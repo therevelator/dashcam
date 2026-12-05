@@ -1,0 +1,273 @@
+import { useMemo, useState } from 'react'
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useCameraDevices } from 'react-native-vision-camera'
+import { ChoiceRow, colors, Header, Row, Section, TextButton, ToggleRow } from '../components/ui'
+import {
+  listCameraOptions,
+  maxResolution,
+  megapixels,
+  resolutionLabel,
+  resolveCameraOption,
+  videoResolutions,
+} from '../lib/cameras'
+import { type Mode, newMode, updateMode, updateSettings, useSettings } from '../lib/settings'
+import { formatBytes, listLoopClips } from '../lib/storage'
+
+export function SettingsScreen({ onBack }: { onBack: () => void }) {
+  const insets = useSafeAreaInsets()
+  const s = useSettings()
+  const [editing, setEditing] = useState<string | null>(null)
+  const loopUsed = useMemo(() => listLoopClips().reduce((a, c) => a + c.size, 0), [])
+
+  return (
+    <View style={[styles.fill, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+      <Header title="Setări" onBack={onBack} />
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}>
+        <Section title="Moduri">
+          {s.modes.map((m) => (
+            <View key={m.id}>
+              <Pressable
+                style={styles.modeRow}
+                onPress={() => updateSettings((x) => ({ ...x, activeModeId: m.id }))}
+              >
+                <View style={[styles.radio, s.activeModeId === m.id && styles.radioOn]} />
+                <Text style={styles.modeName}>{m.name}</Text>
+                <View style={{ flex: 1 }} />
+                <TextButton title={editing === m.id ? 'Gata' : 'Editează'} onPress={() => setEditing(editing === m.id ? null : m.id)} />
+              </Pressable>
+              {editing === m.id && <ModeEditor mode={m} canDelete={s.modes.length > 1} onDone={() => setEditing(null)} />}
+            </View>
+          ))}
+          <View style={styles.modeActions}>
+            <TextButton
+              title="+ Mod nou"
+              onPress={() => {
+                const m = newMode()
+                updateSettings((x) => ({ ...x, modes: [...x.modes, m] }))
+                setEditing(m.id)
+              }}
+            />
+          </View>
+        </Section>
+
+        <Section title="Înregistrare">
+          <ToggleRow
+            label="Pornește înregistrarea la deschidere"
+            value={s.autoStartRecording}
+            onChange={(v) => updateSettings((x) => ({ ...x, autoStartRecording: v }))}
+          />
+          <ToggleRow
+            label="Tap pe ecran salvează clipul"
+            hint="Salvează clipul anterior și pe cel curent, inclusiv câteva secunde de după"
+            value={s.tapToSave}
+            onChange={(v) => updateSettings((x) => ({ ...x, tapToSave: v }))}
+          />
+          <ChoiceRow
+            label="Cât mai înregistrez după eveniment"
+            value={s.postEventSec}
+            options={[5, 10, 15, 30, 60].map((v) => ({ value: v, label: `${v}s` }))}
+            onChange={(v) => updateSettings((x) => ({ ...x, postEventSec: v }))}
+          />
+          <ChoiceRow
+            label="Spațiu maxim pentru buclă"
+            hint={`Folosit acum: ${formatBytes(loopUsed)}. Cele mai vechi clipuri se șterg automat.`}
+            value={s.maxLoopStorageGb}
+            options={[2, 4, 8, 16, 32, 64].map((v) => ({ value: v, label: `${v} GB` }))}
+            onChange={(v) => updateSettings((x) => ({ ...x, maxLoopStorageGb: v }))}
+          />
+          <ToggleRow
+            label="Codecuri de rezoluție mare (Android)"
+            hint="Deblochează rezoluții peste profilele standard (ex. 8K). Poate fi instabil pe unele telefoane."
+            value={s.highResCodecs}
+            onChange={(v) => updateSettings((x) => ({ ...x, highResCodecs: v }))}
+          />
+        </Section>
+
+        <Section title="Afișaj">
+          <ToggleRow
+            label="Viteza GPS pe ecran"
+            value={s.showSpeed}
+            onChange={(v) => updateSettings((x) => ({ ...x, showSpeed: v }))}
+          />
+          <ChoiceRow
+            label="Unitate viteză"
+            value={s.speedUnit}
+            options={[
+              { value: 'kmh', label: 'km/h' },
+              { value: 'mph', label: 'mph' },
+            ]}
+            onChange={(v) => updateSettings((x) => ({ ...x, speedUnit: v }))}
+          />
+        </Section>
+
+        <Section title="Poze">
+          <ToggleRow
+            label="Poze la rezoluția maximă a senzorului"
+            hint="Altfel folosește 4K, mai rapid"
+            value={s.photoMaxResolution}
+            onChange={(v) => updateSettings((x) => ({ ...x, photoMaxResolution: v }))}
+          />
+        </Section>
+
+        <CameraInfo />
+      </ScrollView>
+    </View>
+  )
+}
+
+function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolean; onDone: () => void }) {
+  const devices = useCameraDevices()
+  const options = useMemo(() => listCameraOptions(devices), [devices])
+  const selected = resolveCameraOption(options, mode.cameraKey)
+  const resolutions = useMemo(() => (selected ? videoResolutions(selected.device) : []), [selected])
+  const nativeMax = selected ? maxResolution(selected.device, 'video') : undefined
+  const set = (patch: Partial<Mode>) => updateMode(mode.id, patch)
+
+  return (
+    <View style={styles.editor}>
+      <Row label="Nume">
+        <TextInput
+          value={mode.name}
+          onChangeText={(name) => set({ name })}
+          style={styles.input}
+          placeholderTextColor={colors.muted}
+        />
+      </Row>
+      <ChoiceRow
+        label="Cameră"
+        value={selected?.key ?? ''}
+        vertical
+        options={options.map((o) => ({ value: o.key, label: o.label, detail: o.detail }))}
+        onChange={(cameraKey) => set({ cameraKey, videoResolution: 'max' })}
+      />
+      <ChoiceRow
+        label="Rezoluție video"
+        hint={nativeMax ? `Maxima nativă a camerei: ${resolutionLabel(nativeMax)}` : undefined}
+        value={mode.videoResolution}
+        options={[
+          { value: 'max', label: 'Maximă nativă' },
+          ...resolutions.slice(0, 8).map((r) => ({ value: `${r.width}x${r.height}`, label: resolutionLabel(r) })),
+        ]}
+        onChange={(videoResolution) => set({ videoResolution })}
+      />
+      <ChoiceRow
+        label="Lungime segment"
+        value={mode.segmentSec}
+        options={[60, 120, 180, 300, 600].map((v) => ({ value: v, label: `${v / 60} min` }))}
+        onChange={(segmentSec) => set({ segmentSec })}
+      />
+      <ChoiceRow
+        label="Luminozitate ecran"
+        value={mode.brightness}
+        options={[
+          { value: null, label: 'Sistem' },
+          ...[0.02, 0.1, 0.25, 0.5, 0.75, 1].map((v) => ({ value: v, label: `${Math.round(v * 100)}%` })),
+        ]}
+        onChange={(brightness) => set({ brightness })}
+      />
+      <ChoiceRow
+        label="Ecran negru după"
+        hint="Imaginea dispare, dar înregistrarea continuă. Atinge ecranul ca să revină."
+        value={mode.blackScreenAfterSec}
+        options={[
+          { value: 0, label: 'Niciodată' },
+          { value: 5, label: '5s' },
+          { value: 15, label: '15s' },
+          { value: 30, label: '30s' },
+          { value: 60, label: '1 min' },
+          { value: 300, label: '5 min' },
+        ]}
+        onChange={(blackScreenAfterSec) => set({ blackScreenAfterSec })}
+      />
+      <ChoiceRow
+        label="Compensare expunere"
+        value={mode.exposure}
+        options={[-1, -0.5, 0, 0.3, 0.7, 1, 1.5].map((v) => ({ value: v, label: `${v > 0 ? '+' : ''}${v} EV` }))}
+        onChange={(exposure) => set({ exposure })}
+      />
+      <ToggleRow label="Low light boost" hint="Imagine mai luminoasă noaptea, unde e suportat" value={mode.lowLightBoost} onChange={(lowLightBoost) => set({ lowLightBoost })} />
+      <ToggleRow label="Înregistrează sunet" value={mode.recordAudio} onChange={(recordAudio) => set({ recordAudio })} />
+      <ChoiceRow
+        label="Detecție impact"
+        hint="La o lovitură salvează automat clipul"
+        value={mode.impactSensitivity}
+        options={[
+          { value: 0, label: 'Oprită' },
+          { value: 1, label: 'Mică' },
+          { value: 2, label: 'Medie' },
+          { value: 3, label: 'Mare' },
+        ]}
+        onChange={(impactSensitivity) => set({ impactSensitivity })}
+      />
+      <View style={styles.modeActions}>
+        <TextButton
+          title="Duplică"
+          onPress={() => {
+            const copy = newMode(mode)
+            updateSettings((x) => ({ ...x, modes: [...x.modes, copy] }))
+          }}
+        />
+        {canDelete && (
+          <TextButton
+            title="Șterge modul"
+            danger
+            onPress={() =>
+              Alert.alert('Ștergi modul?', mode.name, [
+                { text: 'Nu', style: 'cancel' },
+                {
+                  text: 'Șterge',
+                  style: 'destructive',
+                  onPress: () => {
+                    updateSettings((x) => {
+                      const modes = x.modes.filter((m) => m.id !== mode.id)
+                      return { ...x, modes, activeModeId: x.activeModeId === mode.id ? modes[0].id : x.activeModeId }
+                    })
+                    onDone()
+                  },
+                },
+              ])
+            }
+          />
+        )}
+      </View>
+    </View>
+  )
+}
+
+function CameraInfo() {
+  const devices = useCameraDevices()
+  return (
+    <Section title="Camerele telefonului">
+      {devices.map((d) => {
+        const photo = maxResolution(d, 'photo')
+        const video = maxResolution(d, 'video')
+        return (
+          <Row
+            key={d.id}
+            label={`${d.localizedName} (${d.position}, ${d.type})`}
+            hint={[
+              photo ? `Foto: ${photo.width}×${photo.height} (${megapixels(photo).toFixed(1)} MP)` : null,
+              video ? `Video: ${resolutionLabel(video)}` : null,
+              `Zoom ${d.minZoom.toFixed(1)}x – ${d.maxZoom.toFixed(0)}x`,
+            ]
+              .filter(Boolean)
+              .join('\n')}
+          />
+        )
+      })}
+    </Section>
+  )
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1, backgroundColor: colors.bg },
+  content: { paddingHorizontal: 16 },
+  modeRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 6, gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.muted },
+  radioOn: { borderColor: colors.accent, backgroundColor: colors.accent },
+  modeName: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  modeActions: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 6, paddingVertical: 4 },
+  editor: { backgroundColor: '#11151a' },
+  input: { color: colors.text, borderBottomWidth: 1, borderBottomColor: colors.border, minWidth: 160, paddingVertical: 4, fontSize: 15 },
+})

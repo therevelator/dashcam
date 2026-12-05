@@ -1,0 +1,104 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+
+  android:
+    needs: typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - name: Build APK (release, semnat cu cheia debug)
+        working-directory: android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+      - run: mv android/app/build/outputs/apk/release/app-release.apk DashCam.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DashCam-android
+          path: DashCam.apk
+
+  ios:
+    needs: typecheck
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx expo prebuild --platform ios
+      - name: Build .app nesemnat
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace ios/DashCam.xcworkspace \
+            -scheme DashCam \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -200
+      - name: Împachetează IPA nesemnat (pentru Sideloadly / AltStore)
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/DashCam.app Payload/
+          zip -qry DashCam-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DashCam-ios-unsigned
+          path: DashCam-unsigned.ipa
+
+  release:
+    # APK-ul se publică și dacă build-ul iOS pică
+    if: always() && needs.android.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: DashCam build ${{ github.run_number }}
+          make_latest: true
+          files: |
+            DashCam.apk
+            DashCam-unsigned.ipa

@@ -3,10 +3,27 @@
   "version": "1.0.0",
   "main": "index.ts",
   "dependencies": {
+    "@expo/vector-icons": "^15.1.1",
     "expo": "~58.1.1",
+    "expo-brightness": "~58.0.3",
+    "expo-build-properties": "~58.0.12",
+    "expo-file-system": "~58.0.16",
+    "expo-haptics": "~58.0.8",
+    "expo-keep-awake": "~58.0.4",
+    "expo-location": "~58.0.24",
+    "expo-media-library": "~58.0.14",
+    "expo-sensors": "~58.0.5",
     "expo-status-bar": "~58.0.5",
+    "expo-system-ui": "~58.0.7",
+    "expo-video": "~58.0.14",
     "react": "19.3.0",
-    "react-native": "0.88.1"
+    "react-native": "0.88.1",
+    "react-native-nitro-image": "^0.15.2",
+    "react-native-nitro-modules": "^0.37.2",
+    "react-native-reanimated": "^4.7.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-vision-camera": "^5.2.5",
+    "react-native-worklets": "^0.13.0"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
@@ -14,8 +31,8 @@
   },
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web"
   },
   "private": true

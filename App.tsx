@@ -1,20 +1,93 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar'
+import * as Location from 'expo-location'
+import * as MediaLibrary from 'expo-media-library'
+import { useEffect, useState } from 'react'
+import { BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera'
+import { colors } from './src/components/ui'
+import { CameraScreen } from './src/screens/CameraScreen'
+import { ClipsScreen } from './src/screens/ClipsScreen'
+import { SettingsScreen } from './src/screens/SettingsScreen'
+import { ensureDirs } from './src/lib/storage'
+
+type Screen = 'camera' | 'settings' | 'clips'
 
 export default function App() {
+  const camera = useCameraPermission()
+  const mic = useMicrophonePermission()
+  const [asked, setAsked] = useState(false)
+  const [screen, setScreen] = useState<Screen>('camera')
+
+  useEffect(() => {
+    ensureDirs()
+    ;(async () => {
+      await camera.requestPermission()
+      await mic.requestPermission()
+      await MediaLibrary.requestPermissionsAsync().catch(() => null)
+      await Location.requestForegroundPermissionsAsync().catch(() => null)
+      setAsked(true)
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (screen !== 'camera') {
+        setScreen('camera')
+        return true
+      }
+      return false
+    })
+    return () => sub.remove()
+  }, [screen])
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
-  );
+    <SafeAreaProvider>
+      <StatusBar hidden />
+      <View style={styles.fill}>
+        {!camera.hasPermission ? (
+          <View style={styles.center}>
+            <Text style={styles.title}>DashCam are nevoie de cameră</Text>
+            <Text style={styles.text}>Fără acces la cameră nu am ce înregistra.</Text>
+            {asked && (
+              <Pressable
+                style={styles.btn}
+                onPress={() => (camera.canRequestPermission ? camera.requestPermission() : Linking.openSettings())}
+              >
+                <Text style={styles.btnText}>{camera.canRequestPermission ? 'Permite accesul' : 'Deschide setările'}</Text>
+              </Pressable>
+            )}
+          </View>
+        ) : (
+          <>
+            {/* Camera rămâne montată și înregistrează și cât timp ești în setări / clipuri */}
+            <CameraScreen
+              visible={screen === 'camera'}
+              onOpenSettings={() => setScreen('settings')}
+              onOpenClips={() => setScreen('clips')}
+            />
+            {screen !== 'camera' && (
+              <View style={StyleSheet.absoluteFill}>
+                {screen === 'settings' ? (
+                  <SettingsScreen onBack={() => setScreen('camera')} />
+                ) : (
+                  <ClipsScreen onBack={() => setScreen('camera')} />
+                )}
+              </View>
+            )}
+          </>
+        )}
+      </View>
+    </SafeAreaProvider>
+  )
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+  fill: { flex: 1, backgroundColor: '#000' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, backgroundColor: colors.bg },
+  title: { color: colors.text, fontSize: 22, fontWeight: '700', marginBottom: 8 },
+  text: { color: colors.muted, fontSize: 15, textAlign: 'center' },
+  btn: { marginTop: 20, backgroundColor: colors.accent, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12 },
+  btnText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+})

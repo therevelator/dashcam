@@ -1,0 +1,160 @@
+import { File, Paths } from 'expo-file-system'
+import { useSyncExternalStore } from 'react'
+
+/** Un mod de condus: preset rapid pentru ecran, cameră și înregistrare. */
+export interface Mode {
+  id: string
+  name: string
+  /** 0..1, sau null = luminozitatea sistemului */
+  brightness: number | null
+  /** după câte secunde fără atingere ecranul devine negru; 0 = niciodată */
+  blackScreenAfterSec: number
+  /** cheie din listCameraOptions(); '' = camera principală din spate */
+  cameraKey: string
+  /** 'max' sau `${w}x${h}` (orientare portret, w < h) */
+  videoResolution: string
+  segmentSec: number
+  recordAudio: boolean
+  /** compensare expunere, în EV */
+  exposure: number
+  /** low light boost (noaptea, dacă telefonul îl suportă) */
+  lowLightBoost: boolean
+  /** 0 = oprit, 1 = mică, 2 = medie, 3 = mare */
+  impactSensitivity: 0 | 1 | 2 | 3
+}
+
+export interface AppSettings {
+  modes: Mode[]
+  activeModeId: string
+  /** limita pentru clipurile din buclă, în GB */
+  maxLoopStorageGb: number
+  /** câte secunde mai înregistrăm după un eveniment înainte să închidem clipul salvat */
+  postEventSec: number
+  autoStartRecording: boolean
+  tapToSave: boolean
+  showSpeed: boolean
+  speedUnit: 'kmh' | 'mph'
+  photoMaxResolution: boolean
+  /** Android: permite codecuri care urcă peste profilele camcorder (8K etc.) */
+  highResCodecs: boolean
+}
+
+const uid = () => Math.random().toString(36).slice(2, 10)
+
+export const defaultModes = (): Mode[] => [
+  {
+    id: 'zi',
+    name: 'Zi',
+    brightness: null,
+    blackScreenAfterSec: 0,
+    cameraKey: '',
+    videoResolution: 'max',
+    segmentSec: 180,
+    recordAudio: true,
+    exposure: 0,
+    lowLightBoost: false,
+    impactSensitivity: 2,
+  },
+  {
+    id: 'noapte',
+    name: 'Noapte',
+    brightness: 0.08,
+    blackScreenAfterSec: 30,
+    cameraKey: '',
+    videoResolution: 'max',
+    segmentSec: 180,
+    recordAudio: true,
+    exposure: 0.7,
+    lowLightBoost: true,
+    impactSensitivity: 2,
+  },
+  {
+    id: 'parcare',
+    name: 'Parcare',
+    brightness: 0.02,
+    blackScreenAfterSec: 5,
+    cameraKey: '',
+    videoResolution: 'max',
+    segmentSec: 300,
+    recordAudio: false,
+    exposure: 0,
+    lowLightBoost: false,
+    impactSensitivity: 3,
+  },
+]
+
+export const defaultSettings = (): AppSettings => ({
+  modes: defaultModes(),
+  activeModeId: 'zi',
+  maxLoopStorageGb: 8,
+  postEventSec: 15,
+  autoStartRecording: true,
+  tapToSave: true,
+  showSpeed: true,
+  speedUnit: 'kmh',
+  photoMaxResolution: true,
+  highResCodecs: false,
+})
+
+export const newMode = (from?: Mode): Mode => ({
+  ...(from ?? defaultModes()[0]),
+  id: uid(),
+  name: from ? `${from.name} (copie)` : 'Mod nou',
+})
+
+export const activeMode = (s: AppSettings): Mode =>
+  s.modes.find((m) => m.id === s.activeModeId) ?? s.modes[0]
+
+// ---- persistență: un JSON în directorul documentelor aplicației ----
+
+const file = new File(Paths.document, 'settings.json')
+
+function load(): AppSettings {
+  try {
+    if (!file.exists) return defaultSettings()
+    const parsed = JSON.parse(file.textSync()) as Partial<AppSettings>
+    const merged: AppSettings = { ...defaultSettings(), ...parsed }
+    // modurile salvate pot fi dintr-o versiune mai veche: completăm câmpurile noi
+    merged.modes = (merged.modes?.length ? merged.modes : defaultModes()).map((m) => ({
+      ...defaultModes()[0],
+      ...m,
+    }))
+    return merged
+  } catch {
+    return defaultSettings()
+  }
+}
+
+let state: AppSettings = load()
+const listeners = new Set<() => void>()
+
+export function getSettings(): AppSettings {
+  return state
+}
+
+export function updateSettings(fn: (s: AppSettings) => AppSettings) {
+  state = fn(state)
+  try {
+    file.write(JSON.stringify(state))
+  } catch (e) {
+    console.warn('Nu am putut salva setările', e)
+  }
+  listeners.forEach((l) => l())
+}
+
+export function updateMode(id: string, patch: Partial<Mode>) {
+  updateSettings((s) => ({
+    ...s,
+    modes: s.modes.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+  }))
+}
+
+export function useSettings(): AppSettings {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => state,
+  )
+}

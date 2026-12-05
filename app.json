@@ -1,25 +1,69 @@
 {
   "expo": {
-    "name": "dashcam",
+    "name": "DashCam",
     "slug": "dashcam",
-    "version": "1.0.0",
-    "orientation": "portrait",
+    "version": "0.1.0",
+    "orientation": "landscape",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#000000",
     "ios": {
-      "supportsTablet": true
+      "bundleIdentifier": "com.dashcam.app",
+      "supportsTablet": true,
+      "requireFullScreen": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "DashCam folosește camera ca să înregistreze drumul.",
+        "NSMicrophoneUsageDescription": "DashCam înregistrează sunetul din mașină, dacă activezi asta în mod.",
+        "UIStatusBarHidden": true,
+        "UIViewControllerBasedStatusBarAppearance": false
+      }
     },
     "android": {
+      "package": "com.dashcam.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#000000",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
+      ],
       "predictiveBackGestureEnabled": false
     },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    }
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "DashCam folosește GPS-ul ca să-ți arate viteza."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "DashCam salvează clipurile și pozele în galerie.",
+          "savePhotosPermission": "DashCam salvează clipurile și pozele în galerie.",
+          "granularPermissions": ["photo", "video"]
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "DashCam folosește accelerometrul ca să detecteze impacturile."
+        }
+      ],
+      "expo-video",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ]
+    ]
   }
 }
