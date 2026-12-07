@@ -5,7 +5,63 @@ export interface CameraOption {
   device: CameraDevice
   zoom: number
   label: string
+  /** etichetă scurtă pentru chip-ul de pe ecranul principal */
+  short: string
   detail: string
+}
+
+/** Cheia specială pentru modul față + spate simultan (multi-cam). */
+export const DUAL_KEY = 'dual'
+
+/** Presetările de rezoluție din care alegi în aplicație (orientare portret, width < height). */
+export const RESOLUTION_PRESETS = [
+  { key: '720p', label: '720p', size: { width: 720, height: 1280 } },
+  { key: '1080p', label: '1080p', size: { width: 1080, height: 1920 } },
+  { key: '2k', label: '2K', size: { width: 1440, height: 2560 } },
+  { key: '4k', label: '4K', size: { width: 2160, height: 3840 } },
+  { key: '8k', label: '8K', size: { width: 4320, height: 7680 } },
+] as const
+export type ResolutionPreset = (typeof RESOLUTION_PRESETS)[number]
+
+/**
+ * Presetările pe care camera le poate filma: căutăm o rezoluție video cu latura mică
+ * cel puțin cât a presetării (4K DCI 4096×2160 contează tot ca 4K).
+ */
+export function supportedPresets(device: CameraDevice | undefined): ResolutionPreset[] {
+  if (!device) return []
+  const sizes = videoResolutions(device)
+  return RESOLUTION_PRESETS.filter((p) =>
+    sizes.some((s) => s.width >= p.size.width * 0.98 && s.height >= p.size.height * 0.9),
+  )
+}
+
+export const presetLabel = (value: string) =>
+  value === 'max' ? 'Max' : RESOLUTION_PRESETS.find((p) => p.key === value)?.label ?? value.replace('x', '×')
+
+/**
+ * Transformă valoarea din mod ('max', cheie de presetare sau `${w}x${h}` din versiunea veche)
+ * într-o țintă de rezoluție pe care camera chiar o suportă. Dacă presetarea e prea mare
+ * pentru cameră, coborâm la cea mai mare presetare suportată.
+ */
+export function resolveVideoTarget(device: CameraDevice, value: string, cap?: Size): Size {
+  const max = maxResolution(device, 'video')
+  let target: Size | undefined
+  if (value === 'max') target = max ? portrait(max) : undefined
+  else {
+    const preset = RESOLUTION_PRESETS.find((p) => p.key === value)
+    if (preset) {
+      const ok = supportedPresets(device)
+      target = ok.some((p) => p.key === preset.key)
+        ? preset.size
+        : [...ok].reverse().find((p) => p.size.width <= preset.size.width)?.size ?? (max ? portrait(max) : undefined)
+    } else {
+      const [w, h] = value.split('x').map(Number)
+      if (w && h) target = { width: w, height: h }
+    }
+  }
+  target ??= RESOLUTION_PRESETS[3].size
+  if (cap && target.width * target.height > cap.width * cap.height) return cap
+  return target
 }
 
 const typeLabel: Record<string, string> = {
@@ -95,6 +151,7 @@ export function listCameraOptions(devices: CameraDevice[]): CameraOption[] {
       device: d,
       zoom: 1,
       label: `${positionLabel(d)} · ${base}`,
+      short: d.position === 'front' ? 'Față' : d.position === 'back' ? (d.type === 'wide-angle' ? 'Spate' : base) : 'Externă',
       detail,
     })
     if (d.minZoom < 0.99 && d.position !== 'front') {
@@ -103,6 +160,7 @@ export function listCameraOptions(devices: CameraDevice[]): CameraOption[] {
         device: d,
         zoom: d.minZoom,
         label: `${positionLabel(d)} · Ultra wide (zoom ${d.minZoom.toFixed(1)}x pe ${base.toLowerCase()})`,
+        short: 'Ultra wide',
         detail,
       })
     }
@@ -117,4 +175,16 @@ export function resolveCameraOption(options: CameraOption[], key: string): Camer
     options.find((o) => o.device.position === 'back' && o.zoom === 1) ??
     options[0]
   )
+}
+
+/**
+ * Ordinea în care chip-ul de cameră de pe ecranul principal trece prin camere:
+ * întâi camera principală din spate, apoi restul camerelor din spate, cele din față,
+ * iar la final modul față + spate (dacă telefonul îl suportă).
+ */
+export function cameraCycle(options: CameraOption[], dualAvailable: boolean): string[] {
+  const main = resolveCameraOption(options, '')
+  const keys = options.map((o) => o.key)
+  const ordered = main ? [main.key, ...keys.filter((k) => k !== main.key)] : keys
+  return dualAvailable ? [...ordered, DUAL_KEY] : ordered
 }

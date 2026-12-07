@@ -9,9 +9,9 @@ export interface Mode {
   brightness: number | null
   /** după câte secunde fără atingere ecranul devine negru; 0 = niciodată */
   blackScreenAfterSec: number
-  /** cheie din listCameraOptions(); '' = camera principală din spate */
+  /** cheie din listCameraOptions(); '' = camera principală din spate; 'dual' = față + spate */
   cameraKey: string
-  /** 'max' sau `${w}x${h}` (orientare portret, w < h) */
+  /** 'max', o cheie din RESOLUTION_PRESETS ('720p' … '8k') sau `${w}x${h}` (versiuni vechi) */
   videoResolution: string
   segmentSec: number
   recordAudio: boolean
@@ -33,6 +33,10 @@ export interface AppSettings {
   autoStartRecording: boolean
   tapToSave: boolean
   showSpeed: boolean
+  /** overlay cu forța g din accelerometru */
+  showGForce: boolean
+  /** overlay cu coordonatele GPS */
+  showGps: boolean
   speedUnit: 'kmh' | 'mph'
   photoMaxResolution: boolean
   /** Android: permite codecuri care urcă peste profilele camcorder (8K etc.) */
@@ -91,6 +95,8 @@ export const defaultSettings = (): AppSettings => ({
   autoStartRecording: true,
   tapToSave: true,
   showSpeed: true,
+  showGForce: true,
+  showGps: true,
   speedUnit: 'kmh',
   photoMaxResolution: true,
   highResCodecs: false,

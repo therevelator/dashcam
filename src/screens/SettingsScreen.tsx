@@ -3,15 +3,20 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCameraDevices } from 'react-native-vision-camera'
 import { ChoiceRow, colors, Header, Row, Section, TextButton, ToggleRow } from '../components/ui'
+import { SENSITIVITY_LABELS } from '../components/Overlay'
+import { useDualPair } from '../hooks/useDualCamera'
+import { IMPACT_THRESHOLDS } from '../hooks/useImpact'
 import {
+  DUAL_KEY,
   listCameraOptions,
   maxResolution,
   megapixels,
+  RESOLUTION_PRESETS,
   resolutionLabel,
   resolveCameraOption,
-  videoResolutions,
+  supportedPresets,
 } from '../lib/cameras'
-import { type Mode, newMode, updateMode, updateSettings, useSettings } from '../lib/settings'
+import { activeMode, type Mode, newMode, updateMode, updateSettings, useSettings } from '../lib/settings'
 import { formatBytes, listLoopClips } from '../lib/storage'
 
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
@@ -90,6 +95,29 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             value={s.showSpeed}
             onChange={(v) => updateSettings((x) => ({ ...x, showSpeed: v }))}
           />
+          <ToggleRow
+            label="Coordonate GPS pe ecran"
+            hint="Latitudine, longitudine și precizia semnalului"
+            value={s.showGps}
+            onChange={(v) => updateSettings((x) => ({ ...x, showGps: v }))}
+          />
+          <ToggleRow
+            label="Accelerometru (g) pe ecran"
+            hint="Forța g live, maximul din ultimele 5 secunde și pragul de impact. Tap pe el schimbă sensibilitatea."
+            value={s.showGForce}
+            onChange={(v) => updateSettings((x) => ({ ...x, showGForce: v }))}
+          />
+          <ChoiceRow
+            label={`Sensibilitate impact (mod ${activeMode(s).name})`}
+            hint={
+              activeMode(s).impactSensitivity
+                ? `Salvează automat clipul peste ${IMPACT_THRESHOLDS[activeMode(s).impactSensitivity]}g`
+                : 'Detecția de impact e oprită'
+            }
+            value={activeMode(s).impactSensitivity}
+            options={([0, 1, 2, 3] as const).map((v) => ({ value: v, label: SENSITIVITY_LABELS[v] }))}
+            onChange={(impactSensitivity) => updateMode(activeMode(s).id, { impactSensitivity })}
+          />
           <ChoiceRow
             label="Unitate viteză"
             value={s.speedUnit}
@@ -119,9 +147,12 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
 function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolean; onDone: () => void }) {
   const devices = useCameraDevices()
   const options = useMemo(() => listCameraOptions(devices), [devices])
+  const dualPair = useDualPair()
+  const isDual = mode.cameraKey === DUAL_KEY && !!dualPair
   const selected = resolveCameraOption(options, mode.cameraKey)
-  const resolutions = useMemo(() => (selected ? videoResolutions(selected.device) : []), [selected])
-  const nativeMax = selected ? maxResolution(selected.device, 'video') : undefined
+  const resDevice = isDual ? dualPair!.back : selected?.device
+  const supported = useMemo(() => supportedPresets(resDevice), [resDevice])
+  const nativeMax = resDevice ? maxResolution(resDevice, 'video') : undefined
   const set = (patch: Partial<Mode>) => updateMode(mode.id, patch)
 
   return (
@@ -136,18 +167,40 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
       </Row>
       <ChoiceRow
         label="Cameră"
-        value={selected?.key ?? ''}
+        value={isDual ? DUAL_KEY : selected?.key ?? ''}
         vertical
-        options={options.map((o) => ({ value: o.key, label: o.label, detail: o.detail }))}
-        onChange={(cameraKey) => set({ cameraKey, videoResolution: 'max' })}
+        options={[
+          ...options.map((o) => ({ value: o.key, label: o.label, detail: o.detail })),
+          ...(dualPair
+            ? [
+                {
+                  value: DUAL_KEY,
+                  label: 'Spate + Față simultan',
+                  detail: 'Spatele pe tot ecranul, habitaclul în colț; două clipuri separate (spate max 1080p, față 720p)',
+                },
+              ]
+            : []),
+        ]}
+        onChange={(cameraKey) => set({ cameraKey })}
       />
+      {dualPair === null && (
+        <Text style={styles.note}>Telefonul nu suportă camera din față și cea din spate în același timp.</Text>
+      )}
       <ChoiceRow
         label="Rezoluție video"
-        hint={nativeMax ? `Maxima nativă a camerei: ${resolutionLabel(nativeMax)}` : undefined}
+        hint={
+          isDual
+            ? 'În modul Spate + Față, camera din spate merge maxim la 1080p'
+            : nativeMax
+              ? `Maxima nativă a camerei: ${resolutionLabel(nativeMax)}. Opțiunile nesuportate nu se pot alege.`
+              : undefined
+        }
         value={mode.videoResolution}
         options={[
-          { value: 'max', label: 'Maximă nativă' },
-          ...resolutions.slice(0, 8).map((r) => ({ value: `${r.width}x${r.height}`, label: resolutionLabel(r) })),
+          ...RESOLUTION_PRESETS.filter(
+            (p) => supported.some((x) => x.key === p.key) && (!isDual || p.size.width <= 1080),
+          ).map((p) => ({ value: p.key as string, label: p.label })),
+          ...(isDual ? [] : [{ value: 'max', label: 'Maximă nativă' }]),
         ]}
         onChange={(videoResolution) => set({ videoResolution })}
       />
@@ -269,5 +322,6 @@ const styles = StyleSheet.create({
   modeName: { color: colors.text, fontSize: 16, fontWeight: '600' },
   modeActions: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 6, paddingVertical: 4 },
   editor: { backgroundColor: '#11151a' },
+  note: { color: colors.muted, fontSize: 12, paddingHorizontal: 14, paddingBottom: 8 },
   input: { color: colors.text, borderBottomWidth: 1, borderBottomColor: colors.border, minWidth: 160, paddingVertical: 4, fontSize: 15 },
 })

@@ -6,19 +6,31 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   Camera,
   CommonResolutions,
+  NativePreviewView,
   useCameraDevices,
   useMicrophonePermission,
   usePhotoOutput,
   VisionCamera,
 } from 'react-native-vision-camera'
+import { GForceBox, GpsBox, QuickPicker } from '../components/Overlay'
 import { RoundButton } from '../components/ui'
-import { useImpact } from '../hooks/useImpact'
+import { useDualCamera, useDualPair } from '../hooks/useDualCamera'
+import { useGForce } from '../hooks/useGForce'
+import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
+import { useLocation } from '../hooks/useLocation'
 import { useLoopRecorder } from '../hooks/useLoopRecorder'
 import { useScreenBrightness } from '../hooks/useScreenBrightness'
-import { useSpeed } from '../hooks/useSpeed'
-import { listCameraOptions, maxResolution, portrait, resolveCameraOption } from '../lib/cameras'
+import {
+  cameraCycle,
+  DUAL_KEY,
+  listCameraOptions,
+  RESOLUTION_PRESETS,
+  resolveCameraOption,
+  resolveVideoTarget,
+  supportedPresets,
+} from '../lib/cameras'
 import { notify, onNotify } from '../lib/events'
-import { activeMode, updateSettings, useSettings } from '../lib/settings'
+import { activeMode, updateMode, updateSettings, useSettings } from '../lib/settings'
 import { saveToGallery } from '../lib/storage'
 
 interface Props {
@@ -43,18 +55,30 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   // ---- cameră + rezoluție ----
   const devices = useCameraDevices()
   const options = useMemo(() => listCameraOptions(devices), [devices])
-  const option = resolveCameraOption(options, mode.cameraKey)
-  const device = option?.device
+  const dualPair = useDualPair()
+  // modul dual cerut, dar telefonul nu-l suportă -> rămânem pe camera principală din spate
+  const isDual = mode.cameraKey === DUAL_KEY && !!dualPair
+  const option = isDual ? undefined : resolveCameraOption(options, mode.cameraKey)
+  const device = isDual ? dualPair!.back : option?.device
 
-  const videoTarget = useMemo(() => {
-    if (!device) return CommonResolutions.UHD_16_9
-    if (mode.videoResolution !== 'max') {
-      const [w, h] = mode.videoResolution.split('x').map(Number)
-      if (w && h) return { width: w, height: h }
-    }
-    const max = maxResolution(device, 'video')
-    return max ? portrait(max) : CommonResolutions.HIGHEST_16_9
-  }, [device, mode.videoResolution])
+  // în multi-cam hardware-ul are buget mai mic: spatele max 1080p, fața 720p
+  const videoTarget = useMemo(
+    () =>
+      device
+        ? resolveVideoTarget(device, mode.videoResolution, isDual ? RESOLUTION_PRESETS[1].size : undefined)
+        : CommonResolutions.UHD_16_9,
+    [device, mode.videoResolution, isDual],
+  )
+  const resolutionChoices = useMemo(() => {
+    const ok = supportedPresets(device)
+    return RESOLUTION_PRESETS.map((p): { value: string; label: string; disabled: boolean } => ({
+      value: p.key as string,
+      label: p.label,
+      disabled: !ok.some((x) => x.key === p.key) || (isDual && p.size.width > 1080),
+    })).concat(isDual ? [] : [{ value: 'max', label: 'Max', disabled: false }])
+  }, [device, isDual])
+  const currentResLabel =
+    RESOLUTION_PRESETS.find((p) => p.size.width === videoTarget.width)?.label ?? `${videoTarget.width}p`
 
   const audio = mode.recordAudio && mic.hasPermission
   // creăm output-ul direct ca să putem trimite și enableHigherResolutionCodecs (hook-ul nu-l expune)
@@ -68,6 +92,19 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       }),
     [videoTarget, audio, settings.highResCodecs],
   )
+  const frontVideoOutput = useMemo(
+    () =>
+      isDual
+        ? VisionCamera.createVideoOutput({
+            targetResolution: RESOLUTION_PRESETS[0].size,
+            enableAudio: false,
+            fileType: 'mp4',
+          })
+        : null,
+    [isDual],
+  )
+  const backPreview = useMemo(() => VisionCamera.createPreviewOutput(), [])
+  const frontPreview = useMemo(() => VisionCamera.createPreviewOutput(), [])
   const photoOutput = usePhotoOutput({
     targetResolution: settings.photoMaxResolution ? CommonResolutions.HIGHEST_4_3 : CommonResolutions.UHD_4_3,
     qualityPrioritization: settings.photoMaxResolution ? 'quality' : 'speed',
@@ -79,12 +116,29 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     const sub = AppState.addEventListener('change', (s) => setAppActive(s === 'active'))
     return () => sub.remove()
   }, [])
-  const configKey = `${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}`
+  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}`
   const configKeyRef = useRef(configKey)
   configKeyRef.current = configKey
   const [running, setRunning] = useState(false)
   const [configuredFor, setConfiguredFor] = useState('')
-  const ready = appActive && running && configuredFor === configKey
+
+  const backOutputs = useMemo(() => [backPreview, videoOutput, photoOutput], [backPreview, videoOutput, photoOutput])
+  const frontOutputs = useMemo(
+    () => (frontVideoOutput ? [frontPreview, frontVideoOutput] : [frontPreview]),
+    [frontPreview, frontVideoOutput],
+  )
+  const dual = useDualCamera({
+    enabled: isDual,
+    pair: dualPair,
+    backOutputs,
+    frontOutputs,
+    backConstraints: [{ resolutionBias: videoOutput }, { fps: 30 }],
+    frontConstraints: frontVideoOutput ? [{ resolutionBias: frontVideoOutput }, { fps: 30 }] : [{ fps: 30 }],
+    isActive: appActive,
+    configKey,
+    onError: (e) => notify(`Cameră dublă: ${e.message}`, 'error'),
+  })
+  const ready = isDual ? appActive && dual.ready : appActive && running && configuredFor === configKey
 
   const loop = useLoopRecorder({
     videoOutput,
@@ -94,21 +148,49 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     postEventSec: settings.postEventSec,
     maxLoopBytes: settings.maxLoopStorageGb * 1024 ** 3,
   })
+  // camera din față în modul dual: buclă separată, în paralel, salvată odată cu spatele
+  const frontLoop = useLoopRecorder({
+    videoOutput: frontVideoOutput,
+    configKey,
+    ready: isDual && ready,
+    segmentSec: mode.segmentSec,
+    postEventSec: settings.postEventSec,
+    maxLoopBytes: settings.maxLoopStorageGb * 1024 ** 3,
+    fileTag: 'FATA',
+    silent: true,
+  })
+  const startAll = useCallback(() => {
+    loop.start()
+    frontLoop.start()
+  }, [loop, frontLoop])
+  const stopAll = useCallback(() => {
+    loop.stop()
+    frontLoop.stop()
+  }, [loop, frontLoop])
+  const saveAll = useCallback(
+    (reason: string) => {
+      loop.saveEvent(reason)
+      frontLoop.saveEvent(reason)
+    },
+    [loop, frontLoop],
+  )
 
   // pornire automată la deschidere
   const autoStarted = useRef(false)
   useEffect(() => {
     if (ready && settings.autoStartRecording && !autoStarted.current) {
       autoStarted.current = true
-      loop.start()
+      startAll()
     }
-  }, [ready, settings.autoStartRecording, loop])
+  }, [ready, settings.autoStartRecording, startAll])
 
   // ---- senzori ----
-  const speed = useSpeed(settings.showSpeed)
+  const gps = useLocation(settings.showSpeed || settings.showGps)
+  const speed = gps?.speed ?? null
+  const gforce = useGForce(settings.showGForce && visible)
   useImpact(mode.impactSensitivity, loop.isRecording, (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
-    loop.saveEvent(`Impact ${g.toFixed(1)}g`)
+    saveAll(`Impact ${g.toFixed(1)}g`)
   })
 
   // ---- ecran negru + luminozitate ----
@@ -167,9 +249,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const save = useCallback(
     (reason: string) => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
-      loop.saveEvent(reason)
+      saveAll(reason)
     },
-    [loop],
+    [saveAll],
   )
 
   const onTapScreen = useCallback(() => {
@@ -177,18 +259,48 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     if (settings.tapToSave) save('Tap')
   }, [save, settings.tapToSave, touch])
 
-  const cycleMode = useCallback(() => {
+  // ---- selecție rapidă de pe ecranul principal ----
+  const [picker, setPicker] = useState<'mode' | 'res' | null>(null)
+  const pickMode = useCallback(
+    (id: string) => {
+      touch()
+      setPicker(null)
+      updateSettings((s) => ({ ...s, activeModeId: id }))
+      notify(`Mod: ${settings.modes.find((m) => m.id === id)?.name ?? ''}`)
+    },
+    [settings.modes, touch],
+  )
+  const pickResolution = useCallback(
+    (videoResolution: string) => {
+      touch()
+      setPicker(null)
+      updateMode(mode.id, { videoResolution })
+    },
+    [mode.id, touch],
+  )
+  const cycle = useMemo(() => cameraCycle(options, !!dualPair), [options, dualPair])
+  const currentCamKey = isDual ? DUAL_KEY : option?.key ?? ''
+  const camLabel = isDual ? 'Spate + Față' : option?.short ?? 'Cameră'
+  const cycleCamera = useCallback(() => {
     touch()
-    const i = settings.modes.findIndex((m) => m.id === mode.id)
-    const next = settings.modes[(i + 1) % settings.modes.length]
-    updateSettings((s) => ({ ...s, activeModeId: next.id }))
-    notify(`Mod: ${next.name}`)
-  }, [mode.id, settings.modes, touch])
+    setPicker(null)
+    if (cycle.length < 2) return
+    const next = cycle[(cycle.indexOf(currentCamKey) + 1) % cycle.length]
+    updateMode(mode.id, { cameraKey: next })
+    const label = next === DUAL_KEY ? 'Spate + Față' : options.find((o) => o.key === next)?.label ?? next
+    notify(`Cameră: ${label}`)
+  }, [cycle, currentCamKey, mode.id, options, touch])
+  const cycleSensitivity = useCallback(() => {
+    touch()
+    const next = ((mode.impactSensitivity + 1) % 4) as 0 | 1 | 2 | 3
+    updateMode(mode.id, { impactSensitivity: next })
+  }, [mode.id, mode.impactSensitivity, touch])
 
   const exposure = device?.supportsExposureBias
     ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure))
     : 0
   const zoom = device ? Math.max(device.minZoom, Math.min(device.maxZoom, option?.zoom ?? 1)) : 1
+  const isRecording = loop.isRecording || frontLoop.isRecording
   const saving = loop.savingUntil > now
   const speedText =
     speed == null ? '--' : String(Math.round(settings.speedUnit === 'kmh' ? speed * 3.6 : speed * 2.23694))
@@ -203,6 +315,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
 
   return (
     <View style={styles.fill}>
+      {isDual ? (
+        <>
+          <NativePreviewView style={StyleSheet.absoluteFill} previewOutput={backPreview} resizeMode="contain" />
+          <View pointerEvents="none" style={[styles.pip, { left: insets.left + 16, bottom: insets.bottom + 16 }]}>
+            <NativePreviewView style={StyleSheet.absoluteFill} previewOutput={frontPreview} resizeMode="cover" />
+          </View>
+        </>
+      ) : (
       <Camera
         style={StyleSheet.absoluteFill}
         device={device}
@@ -219,6 +339,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         onStopped={() => setRunning(false)}
         onError={(e) => notify(`Cameră: ${e.message}`, 'error')}
       />
+      )}
 
       {/* tap oriunde pe imagine = salvează */}
       <Pressable style={StyleSheet.absoluteFill} onPress={onTapScreen} />
@@ -226,14 +347,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       {saving && <View pointerEvents="none" style={styles.savingBorder} />}
 
       <View style={[styles.topLeft, { top: insets.top + 12, left: insets.left + 16 }]} pointerEvents="box-none">
-        <View style={[styles.badge, loop.isRecording ? styles.badgeRec : null]}>
-          <View style={[styles.dot, { backgroundColor: loop.isRecording ? '#fff' : '#777' }]} />
+        <View style={[styles.badge, isRecording ? styles.badgeRec : null]}>
+          <View style={[styles.dot, { backgroundColor: isRecording ? '#fff' : '#777' }]} />
           <Text style={styles.badgeText}>
-            {loop.isRecording ? `REC ${fmtElapsed(now - loop.segmentStartedAt)}` : 'OPRIT'}
+            {isRecording ? `REC ${fmtElapsed(now - loop.segmentStartedAt)}` : 'OPRIT'}
           </Text>
         </View>
-        <Pressable onPress={cycleMode} style={styles.modeChip}>
-          <Text style={styles.modeText}>{mode.name} ▸</Text>
+        <Pressable onPress={() => (touch(), setPicker(picker === 'mode' ? null : 'mode'))} style={styles.modeChip}>
+          <Text style={styles.modeText}>{mode.name} ▾</Text>
+        </Pressable>
+        <Pressable onPress={cycleCamera} style={styles.modeChip}>
+          <Text style={styles.modeText}>{camLabel} ⟳</Text>
+        </Pressable>
+        <Pressable onPress={() => (touch(), setPicker(picker === 'res' ? null : 'res'))} style={styles.modeChip}>
+          <Text style={styles.modeText}>{currentResLabel} ▾</Text>
         </Pressable>
         {saving && (
           <View style={styles.badgeSave}>
@@ -241,6 +368,37 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
           </View>
         )}
       </View>
+
+      {picker && (
+        <View style={[styles.pickerWrap, { top: insets.top + 48, left: insets.left + 16 }]}>
+          {picker === 'mode' ? (
+            <QuickPicker
+              options={settings.modes.map((m) => ({ value: m.id, label: m.name }))}
+              value={mode.id}
+              onPick={pickMode}
+            />
+          ) : (
+            <QuickPicker options={resolutionChoices} value={mode.videoResolution} onPick={pickResolution} />
+          )}
+        </View>
+      )}
+
+      {(settings.showGForce || settings.showGps) && (
+        <View
+          pointerEvents="box-none"
+          style={[styles.overlay, { bottom: insets.bottom + 16, left: insets.left + (isDual ? 216 : 16) }]}
+        >
+          {settings.showGForce && (
+            <GForceBox
+              value={gforce}
+              threshold={IMPACT_THRESHOLDS[mode.impactSensitivity] ?? 0}
+              sensitivity={mode.impactSensitivity}
+              onPress={cycleSensitivity}
+            />
+          )}
+          {settings.showGps && <GpsBox fix={gps} />}
+        </View>
+      )}
 
       {settings.showSpeed && (
         <View style={[styles.speed, { top: insets.top + 8, right: insets.right + 100 }]} pointerEvents="none">
@@ -253,14 +411,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         <RoundButton icon="settings-outline" label="Setări" onPress={() => (touch(), onOpenSettings())} size={46} />
         <RoundButton icon="images-outline" label="Clipuri" onPress={() => (touch(), onOpenClips())} size={46} />
         <RoundButton
-          icon={loop.isRecording ? 'stop' : 'radio-button-on'}
+          icon={isRecording ? 'stop' : 'radio-button-on'}
           size={70}
-          color={loop.isRecording ? '#fff' : '#ff3b30'}
-          iconColor={loop.isRecording ? '#ff3b30' : '#fff'}
+          color={isRecording ? '#fff' : '#ff3b30'}
+          iconColor={isRecording ? '#ff3b30' : '#fff'}
           onPress={() => {
             touch()
-            if (loop.isRecording) loop.stop()
-            else loop.start()
+            if (isRecording) stopAll()
+            else startAll()
           }}
         />
         <RoundButton icon="bookmark" label="Salvează" onPress={() => (touch(), save('Buton'))} size={52} />
@@ -285,7 +443,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
 
       {black && (
         <Pressable style={[StyleSheet.absoluteFill, styles.black]} onPress={touch}>
-          {loop.isRecording && <View style={styles.blackDot} />}
+          {isRecording && <View style={styles.blackDot} />}
         </Pressable>
       )}
     </View>
@@ -312,5 +470,8 @@ const styles = StyleSheet.create({
   toastText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   savingBorder: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 4, borderColor: '#34c759' },
   black: { backgroundColor: '#000' },
+  pip: { position: 'absolute', width: 190, height: 107, borderRadius: 10, overflow: 'hidden', borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)', backgroundColor: '#111' },
+  pickerWrap: { position: 'absolute', maxWidth: '70%' },
+  overlay: { position: 'absolute', flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   blackDot: { position: 'absolute', top: 12, left: 12, width: 6, height: 6, borderRadius: 3, backgroundColor: '#5a0000' },
 })
