@@ -21,6 +21,8 @@ export interface Mode {
   lowLightBoost: boolean
   /** 0 = oprit, 1 = mică, 2 = medie, 3 = mare */
   impactSensitivity: 0 | 1 | 2 | 3
+  /** mod de parcare: camera stă la pândă și înregistrează doar la mișcare / persoană / impact */
+  isParking: boolean
 }
 
 export interface AppSettings {
@@ -52,6 +54,45 @@ export interface AppSettings {
   orientation: 'auto' | 'portrait' | 'landscape'
   /** tema interfeței de pe ecranul camerei */
   uiTheme: 'glass' | 'cluster' | 'hud'
+  /** ștampila (dată, oră, viteză, coordonate) arsă în clipurile salvate și de impact */
+  stampVideo: boolean
+  /** spațiu liber minim pe volum; sub el se șterg cele mai vechi clipuri din buclă */
+  minFreeGb: number
+  /** bip când depășești viteza asta (km/h); 0 = oprit */
+  speedAlertKmh: number
+  batterySaver: BatterySaverSettings
+  autoRecord: AutoRecordSettings
+  parking: ParkingSettings
+}
+
+export interface BatterySaverSettings {
+  enabled: boolean
+  /** după câte secunde fără atingere se reduce luminozitatea */
+  afterSec: number
+  /** luminozitatea în economisire, 0..1 (implicit 30%) */
+  brightness: number
+}
+
+export interface AutoRecordSettings {
+  /** pornește înregistrarea când se pune telefonul la încărcat */
+  onCharger: boolean
+  /** pornește când se conectează Bluetooth-ul mașinii */
+  onBluetooth: boolean
+  /** numele dispozitivului Bluetooth al mașinii ('' = orice dispozitiv audio Bluetooth) */
+  btDevice: string
+  /** oprește înregistrarea când se scoate încărcătorul / se deconectează mașina (nu în parcare) */
+  stopOnDisconnect: boolean
+}
+
+export interface ParkingSettings {
+  /** detecție de persoană (iOS) / mișcare (Android) în fața camerei */
+  detection: boolean
+  /** câte secunde trebuie să stea cineva în cadru ca să pornească înregistrarea */
+  presenceSec: number
+  /** cât mai înregistrăm după ultima detecție */
+  recordSec: number
+  /** 1 = mică … 3 = mare */
+  sensitivity: 1 | 2 | 3
 }
 
 export interface TelegramSettings {
@@ -82,6 +123,7 @@ export const defaultModes = (): Mode[] => [
     exposure: 0,
     lowLightBoost: false,
     impactSensitivity: 2,
+    isParking: false,
   },
   {
     id: 'noapte',
@@ -95,19 +137,21 @@ export const defaultModes = (): Mode[] => [
     exposure: 0.7,
     lowLightBoost: true,
     impactSensitivity: 2,
+    isParking: false,
   },
   {
     id: 'parcare',
     name: 'Parcare',
     brightness: 0.02,
     blackScreenAfterSec: 5,
-    cameraKey: '',
+    cameraKey: 'dual',
     videoResolution: 'max',
     segmentSec: 300,
     recordAudio: false,
     exposure: 0,
     lowLightBoost: false,
     impactSensitivity: 3,
+    isParking: true,
   },
 ]
 
@@ -130,6 +174,12 @@ export const defaultSettings = (): AppSettings => ({
   orientation: 'landscape',
   uiTheme: 'glass',
   telegram: { enabled: false, token: '', chatId: '', sendVideo: true, onImpact: true, onManualSave: false },
+  stampVideo: true,
+  minFreeGb: 2,
+  speedAlertKmh: 0,
+  batterySaver: { enabled: true, afterSec: 30, brightness: 0.3 },
+  autoRecord: { onCharger: false, onBluetooth: false, btDevice: '', stopOnDisconnect: true },
+  parking: { detection: true, presenceSec: 5, recordSec: 60, sensitivity: 2 },
 })
 
 export const newMode = (from?: Mode): Mode => ({
@@ -150,11 +200,16 @@ function load(): AppSettings {
     if (!file.exists) return defaultSettings()
     const parsed = JSON.parse(file.textSync()) as Partial<AppSettings>
     const merged: AppSettings = { ...defaultSettings(), ...parsed }
-    merged.telegram = { ...defaultSettings().telegram, ...(parsed.telegram ?? {}) }
+    const d = defaultSettings()
+    merged.telegram = { ...d.telegram, ...(parsed.telegram ?? {}) }
+    merged.batterySaver = { ...d.batterySaver, ...(parsed.batterySaver ?? {}) }
+    merged.autoRecord = { ...d.autoRecord, ...(parsed.autoRecord ?? {}) }
+    merged.parking = { ...d.parking, ...(parsed.parking ?? {}) }
     // modurile salvate pot fi dintr-o versiune mai veche: completăm câmpurile noi
     merged.modes = (merged.modes?.length ? merged.modes : defaultModes()).map((m) => ({
       ...defaultModes()[0],
       ...m,
+      isParking: m.isParking ?? m.id === 'parcare',
     }))
     return merged
   } catch {

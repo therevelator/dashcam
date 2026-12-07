@@ -4,12 +4,25 @@ plugins {
 }
 
 group = 'expo.modules.dashcamstorage'
-version = '0.1.0'
+version = '0.2.0'
+
+def media3Version = "1.11.1"
 
 android {
   namespace "expo.modules.dashcamstorage"
   defaultConfig {
-    versionCode 1
-    versionName "0.1.0"
+    versionCode 2
+    versionName "0.2.0"
   }
+  lint {
+    // API-urile Media3 marcate @UnstableApi sunt folosite intenționat (Transformer + overlay)
+    disable 'UnsafeOptInUsageError'
+  }
+}
+
+dependencies {
+  // ștampila arsă în video: re-encodare cu overlay (Media3 Transformer)
+  implementation "androidx.media3:media3-transformer:$media3Version"
+  implementation "androidx.media3:media3-effect:$media3Version"
+  implementation "androidx.media3:media3-common:$media3Version"
 }

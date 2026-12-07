@@ -4,6 +4,8 @@ import { Platform } from 'react-native'
 
 import { getVolumes, type StorageVolume } from '../../modules/dashcam-storage/src'
 import { getSettings } from './settings'
+import { toPath, toUri } from './storage-paths'
+import { trackPathFor } from './track'
 
 /** Clipurile din buclă stau în folderul aplicației; doar cele salvate ajung în galerie. */
 export const internalLoopDir = new Directory(Paths.document, 'loop')
@@ -46,6 +48,22 @@ function allSavedDirs(): Directory[] {
   return sd ? [internalSavedDir, new Directory(toUri(sd.savedPath))] : [internalSavedDir]
 }
 
+/** Clipurile de impact (și evenimentele din parcare): blocate, nu le atinge nimic automat. */
+export const internalImpactDir = new Directory(Paths.document, 'impact')
+
+function currentImpactDir(): Directory {
+  if (getSettings().storageLocation === 'sd') {
+    const sd = sdVolume()
+    if (sd?.impactPath) return new Directory(toUri(sd.impactPath))
+  }
+  return internalImpactDir
+}
+
+function allImpactDirs(): Directory[] {
+  const sd = sdVolume()
+  return sd?.impactPath ? [internalImpactDir, new Directory(toUri(sd.impactPath))] : [internalImpactDir]
+}
+
 /** Spațiul liber pe volumul unde scriem acum. */
 function currentFreeBytes(): number {
   if (getSettings().storageLocation === 'sd') {
@@ -58,6 +76,7 @@ function currentFreeBytes(): number {
 export function ensureDirs() {
   if (!internalLoopDir.exists) internalLoopDir.create({ intermediates: true, idempotent: true })
   if (!internalSavedDir.exists) internalSavedDir.create({ intermediates: true, idempotent: true })
+  if (!internalImpactDir.exists) internalImpactDir.create({ intermediates: true, idempotent: true })
 }
 
 /** Fișierele în care se înregistrează acum: nu le atinge nici ștergerea automată, nici „Șterge tot”. */
@@ -72,9 +91,7 @@ export function stamp(d = new Date()) {
   )}${pad(d.getSeconds())}`
 }
 
-/** VisionCamera vrea o cale de fișier, nu un URL file:// */
-export const toPath = (uri: string) => decodeURI(uri.replace(/^file:\/\//, ''))
-export const toUri = (path: string) => (path.startsWith('file://') ? path : `file://${path}`)
+export { toPath, toUri }
 
 export function newLoopFilePath(ext: string, tag?: string) {
   ensureDirs()
@@ -114,12 +131,12 @@ export function enforceLoopLimit(maxBytes: number, protect: string[] = []) {
   const clips = listLoopClips().reverse() // cele mai vechi primele
   let total = clips.reduce((s, c) => s + c.size, 0)
   let freed = 0
-  const minFree = 1024 ** 3
+  const minFree = Math.max(0.5, getSettings().minFreeGb || 0) * 1024 ** 3
   for (const c of clips) {
     if (total <= maxBytes && currentFreeBytes() + freed >= minFree) break
     if (keep.has(toPath(c.uri))) continue
     try {
-      new File(c.uri).delete()
+      deleteWithTrack(c.uri)
       total -= c.size
       freed += c.size
     } catch (e) {
@@ -128,10 +145,24 @@ export function enforceLoopLimit(maxBytes: number, protect: string[] = []) {
   }
 }
 
+/** Șterge clipul și fișierul lui de traseu (.json), dacă există. */
+function deleteWithTrack(uri: string) {
+  new File(uri).delete()
+  try {
+    const t = new File(trackPathFor(uri))
+    if (t.exists) t.delete()
+  } catch {}
+}
+
 export function deleteLoopClip(uri: string) {
   try {
-    new File(uri).delete()
+    deleteWithTrack(uri)
   } catch {}
+}
+
+/** Ștergere manuală din Salvate / Impact (singurul fel în care dispare un clip de impact). */
+export function deleteKeptClip(uri: string) {
+  deleteWithTrack(uri)
 }
 
 /** „Șterge tot”: golește bucla (intern + card), mai puțin clipurile care se înregistrează acum. */
@@ -141,7 +172,7 @@ export function clearLoopClips(): { deleted: number; bytes: number } {
   for (const c of listLoopClips()) {
     if (activeFiles.has(toPath(c.uri))) continue
     try {
-      new File(c.uri).delete()
+      deleteWithTrack(c.uri)
       deleted++
       bytes += c.size
     } catch {}
@@ -182,45 +213,146 @@ async function copyToGallery(pathOrUri: string): Promise<Asset> {
 }
 
 export interface KeptFile {
-  /** calea nouă, din folderul Salvate */
+  /** calea nouă, din folderul Salvate / Impact */
   path: string
-  /** s-a copiat și în galeria telefonului */
-  inGallery: boolean
+}
+
+export interface KeepOptions {
+  /** clip de impact / eveniment din parcare: merge în folderul Impact, blocat */
+  impact?: boolean
+  /** eticheta din ștampilă (ex. „FAȚĂ” pentru camera din habitaclu) */
+  label?: string
+  /** prefixul din numele fișierului pentru clipurile blocate: IMPACT_… sau PARCARE_… */
+  prefix?: 'IMPACT' | 'PARCARE'
+}
+
+/** Mută un fișier într-un folder; între volume (intern <-> card) cade pe copiere + ștergere. */
+async function moveInto(src: File, destDir: Directory): Promise<string> {
+  try {
+    await src.move(destDir)
+    return toPath(src.uri)
+  } catch {
+    await src.copy(destDir)
+    const path = toPath(new File(destDir, src.name).uri)
+    try {
+      src.delete()
+    } catch {}
+    return path
+  }
 }
 
 /**
- * Păstrează un clip sau o poză: îl mută în folderul „Salvate” al aplicației, pe volumul
- * ales (intern / card), unde nu-l mai atinge ștergerea automată a buclei. Asta nu cere
- * nicio permisiune. Dacă e activată opțiunea și avem acces, face și o copie în galerie.
+ * Păstrează un clip sau o poză: îl mută în folderul „Salvate” (sau „Impact”) al aplicației,
+ * pe volumul ales (intern / card), unde nu-l mai atinge ștergerea automată a buclei. Asta nu
+ * cere nicio permisiune. Traseul GPS (.json) merge cu el. Ștampila și copia din galerie se fac
+ * după, pe rând, în fundal (vezi postProcess).
  */
-export async function keepFile(pathOrUri: string): Promise<KeptFile> {
+export async function keepFile(pathOrUri: string, opts: KeepOptions = {}): Promise<KeptFile> {
   ensureDirs()
   const src = new File(toUri(pathOrUri))
-  const destDir = currentSavedDir()
+  const destDir = opts.impact ? currentImpactDir() : currentSavedDir()
   let path = toPath(src.uri)
   if (!path.startsWith(toPath(destDir.uri))) {
-    try {
-      await src.move(destDir)
-      path = toPath(src.uri)
-    } catch {
-      // mutarea între volume (ex. din cache pe card) poate pica: copiem și ștergem sursa
-      await src.copy(destDir)
-      path = toPath(new File(destDir, src.name).uri)
+    let track = new File(toUri(trackPathFor(path)))
+    if (opts.prefix && src.name.startsWith('LOOP_')) {
+      // numele spune de ce e blocat: IMPACT_20261207_…mp4
       try {
-        src.delete()
+        const base = src.name.replace(/^LOOP_/, `${opts.prefix}_`)
+        const hadTrack = track.exists
+        src.rename(base)
+        if (hadTrack) {
+          track.rename(base.replace(/\.(mp4|mov)$/i, '.json'))
+        }
+        track = new File(toUri(trackPathFor(toPath(src.uri))))
+      } catch (e) {
+        console.warn('Nu am putut redenumi', e)
+      }
+    }
+    path = await moveInto(src, destDir)
+    if (track.exists) {
+      try {
+        await moveInto(track, destDir)
       } catch {}
     }
   }
-  let inGallery = false
-  if (getSettings().copyToGallery && (await hasGalleryPermission())) {
+  postProcess(path, opts.label ?? '')
+  return { path }
+}
+
+/** Mută un clip deja salvat în Impact (sau înapoi), ca să-l blochezi manual. */
+export async function moveKept(uri: string, toImpact: boolean): Promise<string> {
+  ensureDirs()
+  const src = new File(uri)
+  const destDir = toImpact ? currentImpactDir() : currentSavedDir()
+  const track = new File(toUri(trackPathFor(toPath(uri))))
+  const path = await moveInto(src, destDir)
+  if (track.exists) {
     try {
-      await copyToGallery(path)
-      inGallery = true
-    } catch (e) {
-      console.warn('Copia în galerie a eșuat', e)
-    }
+      await moveInto(track, destDir)
+    } catch {}
   }
-  return { path, inGallery }
+  return path
+}
+
+// ---- după salvare: ștampilă + galerie, pe rând (re-encodarea e grea, nu rulăm două deodată) ----
+
+let queue: Promise<void> = Promise.resolve()
+let stamper: ((path: string, label: string) => Promise<boolean>) | null = null
+const processing = new Set<string>()
+const procListeners = new Set<() => void>()
+
+/** stamp.ts se înregistrează aici (evităm importul circular) */
+export function registerStamper(fn: (path: string, label: string) => Promise<boolean>) {
+  stamper = fn
+}
+
+/** clipurile care se procesează acum (ștampilă în curs) */
+export const isProcessing = (uri: string) => processing.has(toPath(uri))
+export function onProcessingChanged(l: () => void) {
+  procListeners.add(l)
+  return () => {
+    procListeners.delete(l)
+  }
+}
+
+/** Așteaptă să se termine ștampila pe clipul ăsta (dacă e în lucru). */
+export function whenProcessed(pathOrUri: string): Promise<void> {
+  const p = toPath(pathOrUri)
+  return new Promise((resolve) => {
+    let off = () => {}
+    const check = () => {
+      if (processing.has(p)) return
+      off()
+      resolve()
+    }
+    off = onProcessingChanged(check)
+    check()
+  })
+}
+
+function postProcess(path: string, label: string) {
+  const isVideo = /\.(mp4|mov)$/i.test(path)
+  if (isVideo) {
+    processing.add(path)
+    procListeners.forEach((l) => l())
+  }
+  queue = queue.then(async () => {
+    try {
+      if (isVideo && getSettings().stampVideo && stamper) await stamper(path, label)
+    } catch (e) {
+      console.warn('Ștampila a eșuat', e)
+    } finally {
+      processing.delete(path)
+      procListeners.forEach((l) => l())
+    }
+    if (getSettings().copyToGallery && (await hasGalleryPermission())) {
+      try {
+        await copyToGallery(path)
+      } catch (e) {
+        console.warn('Copia în galerie a eșuat', e)
+      }
+    }
+  })
 }
 
 export interface SavedClip {
@@ -231,10 +363,10 @@ export interface SavedClip {
   isVideo: boolean
 }
 
-export function listSavedClips(): SavedClip[] {
+function listMedia(dirs: Directory[]): SavedClip[] {
   ensureDirs()
   const out: SavedClip[] = []
-  for (const dir of allSavedDirs()) {
+  for (const dir of dirs) {
     try {
       if (!dir.exists) continue
       for (const f of dir.list()) {
@@ -249,6 +381,24 @@ export function listSavedClips(): SavedClip[] {
   }
   return out.sort((a, b) => b.modified - a.modified)
 }
+
+export const listSavedClips = () => listMedia(allSavedDirs())
+
+/** „Șterge tot” din Salvate (intern + card). Clipurile de impact nu se ating. Copiile din galerie rămân. */
+export function clearSavedClips(): { deleted: number; bytes: number } {
+  let deleted = 0
+  let bytes = 0
+  for (const c of listSavedClips()) {
+    if (processing.has(toPath(c.uri))) continue
+    try {
+      deleteWithTrack(c.uri)
+      deleted++
+      bytes += c.size
+    } catch {}
+  }
+  return { deleted, bytes }
+}
+export const listImpactClips = () => listMedia(allImpactDirs())
 
 /**
  * Durata unui clip din buclă, fără să-l deschidem: numele are ora de start

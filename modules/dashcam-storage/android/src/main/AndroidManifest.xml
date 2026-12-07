@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- widget pe ecranul principal: pornește/oprește înregistrarea și salvează clipul -->
+    <receiver
+      android:name="expo.modules.dashcamstorage.DashcamWidgetProvider"
+      android:exported="true"
+      android:label="DashCam">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/dashcam_widget_info" />
+    </receiver>
+  </application>
+</manifest>

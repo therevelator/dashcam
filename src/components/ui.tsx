@@ -133,8 +133,12 @@ export function ChoiceRow<T extends string | number | null>({
 export function Header({ title, onBack, right }: { title: string; onBack: () => void; right?: ReactNode }) {
   return (
     <View style={styles.header}>
-      <Pressable onPress={onBack} hitSlop={12} style={{ padding: 4 }}>
-        <Ionicons name="chevron-back" size={26} color={colors.text} />
+      {/*
+        onPressIn, nu onPress: pe unele telefoane gestul era preluat de un view nativ de dedesubt
+        (preview-ul camerei) și Pressable primea „cancel” în loc de „press”, deci back-ul nu mergea.
+      */}
+      <Pressable onPressIn={onBack} hitSlop={16} style={styles.backBtn}>
+        <Ionicons name="chevron-back" size={28} color={colors.text} />
       </Pressable>
       <Text style={styles.headerTitle}>{title}</Text>
       <View style={{ flex: 1 }} />
@@ -168,6 +172,7 @@ const styles = StyleSheet.create({
   chipText: { color: colors.text, fontSize: 13 },
   chipTextActive: { color: '#fff', fontWeight: '600' },
   chipDetail: { color: colors.muted, fontSize: 11, marginTop: 2 },
+  backBtn: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginLeft: -6 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, gap: 6 },
   headerTitle: { color: colors.text, fontSize: 20, fontWeight: '700' },
   textBtn: { paddingHorizontal: 12, paddingVertical: 8 },

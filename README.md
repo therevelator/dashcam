@@ -4,7 +4,7 @@ Aplicație de dashcam pentru Android și iOS, cod comun în React Native (Expo 5
 
 ## Ce face
 
-- **Loop recording**: segmente de 1–10 minute într-un folder al aplicației; cele mai vechi se șterg automat când treci de limita de spațiu (sau rămâne sub 1 GB liber pe telefon).
+- **Loop recording**: segmente de 1–10 minute într-un folder al aplicației; cele mai vechi se șterg automat când treci de limita de spațiu (sau spațiul liber scade sub minimul setat, implicit 2 GB).
 - **Salvare la tap**: atingi ecranul (sau butonul *Salvează*) și se salvează în galerie, albumul *DashCam*, clipul anterior + cel curent, inclusiv 5–60 s de după eveniment.
 - **Detecție impact** din accelerometru (sensibilitate pe mod), care salvează automat.
 - **Poză** la rezoluția maximă a senzorului, în timpul înregistrării.
@@ -14,10 +14,19 @@ Aplicație de dashcam pentru Android și iOS, cod comun în React Native (Expo 5
 - **Ecranul principal**: chip de mod (listă), chip de cameră (tap = următoarea cameră: spate → celelalte lentile → față → spate + față) și chip de rezoluție (listă).
 - **Moduri** (Zi / Noapte / Parcare + câte vrei): luminozitate ecran, ecran negru după X secunde, cameră, rezoluție, lungime segment, sunet, expunere, low light boost, sensibilitate impact.
 - **Salvare fără permisiuni**: clipurile salvate (tap, buton, impact) și pozele merg în folderul *Salvate* al aplicației, pe memoria internă sau pe cardul SD (Setări → Stocare). Dacă ai dat acces la prima pornire, se copiază și în galeria telefonului (albumul *DashCam*).
-- **Clipuri**: listă cu durată și mărime, *Partajează* pe fiecare clip/poză, *Șterge tot* pentru buclă.
+- **Clipuri**: tab-uri Impact / Salvate / Buclă, durată și mărime, *Partajează* pe fiecare clip/poză, *Șterge tot* la buclă și la salvate.
 - **Alerte Telegram**: la impact (și opțional la salvare manuală) primești imediat un mesaj cu locația, apoi clipul (max 50 MB). Token-ul botului și chat ID-ul se pun în Setări; nu stau în repo.
 - **Segmente** de 1 / 3 / 5 minute. Pe iPhone se suprapun 1 s; pe Android CameraX permite un singur recorder, deci segmentul nou pornește imediat după cel vechi.
 - **Teme**: Glass, Cluster, HUD; orientare automată, portret sau landscape (clipurile urmează orientarea ecranului).
+- **Ștampilă pe video**: data, ora, viteza și coordonatele arse în imagine pe clipurile salvate și de impact (o linie pe secundă, din traseul GPS). VisionCamera nu poate desena peste înregistrare în timp real, așa că clipul se re-encodează imediat după salvare (Media3 pe Android, AVFoundation pe iOS); originalul se înlocuiește doar dacă a reușit.
+- **Traseu pe hartă**: fiecare clip are lângă el un `.json` cu o probă GPS pe secundă; butonul de hartă din Clipuri arată traseul (OpenStreetMap), colorat după viteză.
+- **Clipuri de impact blocate**: impactul și evenimentele din parcare merg în *Clipuri → Impact* (`IMPACT_…`, `PARCARE_…`), nu le șterge nimic automat, iar ștergerea manuală cere dublă confirmare. Orice clip salvat se poate bloca/debloca cu lacătul.
+- **Parcare**: camera stă la pândă (ambele camere, dacă telefonul poate). Pe iPhone detectează persoane, pe Android mișcare (CameraX nu are detecție de persoană). Dacă cineva stă în cadru peste 5 s (setabil) sau e un impact, pornește înregistrarea, blochează clipul și trimite alerta pe Telegram; se oprește după 1 minut de liniște. Telefonul rămâne în mașină pe powerbank, cu aplicația deschisă.
+- **Pornire/oprire automată**: la încărcător și/sau la conectarea Bluetooth-ului mașinii (alegi mașina din listă); oprire la 20 s după deconectare, niciodată în parcare.
+- **Alertă de viteză**: bip (fără voce) peste limita setată.
+- **Microfon on/off** dintr-un buton pe ecran.
+- **Economisire baterie**: după 30 s fără atingere luminozitatea coboară la 30% (ambele setabile).
+- **Widget** pe ecranul principal (Android): Start/Stop și Salvează. Scurtături la apăsare lungă pe iconiță (Android + iOS): pornește/oprește, salvează, mod parcare.
 - **Overlay**: viteză GPS (km/h sau mph), coordonate GPS, forța g din accelerometru cu maximul pe 5 s și pragul de impact (tap pe el schimbă sensibilitatea mică / medie / mare). Fiecare se poate opri din setări.
 
 ## Alerte Telegram
@@ -44,5 +53,6 @@ Ambele apar în *Releases* și ca artefacte ale workflow-ului.
 ## Limitări cunoscute
 
 - Înregistrarea merge doar cu aplicația în față. Pentru mașină folosește modul cu ecran negru în loc să stingi ecranul. Pe iOS sistemul nu permite deloc camera în fundal; pe Android ar fi nevoie de un foreground service nativ (pe listă).
-- Data/ora/viteza/coordonatele/forța g nu sunt încă imprimate în video, apar doar pe ecran.
+- Ștampila se aplică doar clipurilor salvate / de impact (re-encodarea durează cam cât clipul, pe rând, în fundal), nu întregii bucle.
+- Camera nu pornește din fundal: pornirea automată, widget-ul și parcarea merg cu aplicația deschisă (widget-ul o aduce în față).
 - În modul Spate + Față nu se aplică zoom-ul, expunerea și low light boost din mod.

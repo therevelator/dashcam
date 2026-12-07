@@ -2,12 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CameraVideoOutput, Recorder } from 'react-native-vision-camera'
 import { notify } from '../lib/events'
 import { enforceLoopLimit, keepFile, markActive, newLoopFilePath, unmarkActive } from '../lib/storage'
+import { writeTrack } from '../lib/track'
+import { toPath, toUri } from '../lib/storage-paths'
+import { File } from 'expo-file-system'
 
 interface Segment {
   id: number
   recorder: Recorder
   path: string
   locked: boolean
+  /** momentul în care a pornit înregistrarea (pentru traseu și ștampilă) */
+  startedAt: number
 }
 
 interface Options {
@@ -15,6 +20,8 @@ interface Options {
   videoOutput: CameraVideoOutput | null
   /** sufix în numele fișierului, ca două recordere pornite în aceeași secundă să nu se calce */
   fileTag?: string
+  /** eticheta din ștampila arsă în clip (ex. „FAȚĂ”) */
+  label?: string
   /** fără toast-uri (pentru recorderul secundar din modul dual) */
   silent?: boolean
   /** un clip a fost păstrat (mutat în Salvate); `reason` = motivul evenimentului */
@@ -63,13 +70,28 @@ export function useLoopRecorder(opts: Options) {
   const failures = useRef(0)
   const starting = useRef(false)
 
-  const exportClip = useCallback(async (path: string, isEventClip = false) => {
+  const exportClip = useCallback(async (rawPath: string, isEventClip = false) => {
+    // callback-ul nativ dă uneori file://…, alteori calea simplă: normalizăm, altfel același clip
+    // se exporta de două ori și a doua oară fișierul nu mai era în buclă (NoSuchFileException)
+    const path = toPath(rawPath)
     if (exported.current.has(path)) return
     exported.current.add(path)
+    if (!new File(toUri(path)).exists) {
+      // segmentul n-a apucat să scrie nimic (ex. camera din față a pornit și s-a oprit imediat)
+      console.warn('Clipul nu există, nu am ce salva:', path)
+      if (previousPath.current && toPath(previousPath.current) === path) previousPath.current = null
+      return
+    }
     try {
-      const kept = await keepFile(path)
-      if (previousPath.current === path) previousPath.current = null
-      if (!optsRef.current.silent) notify(kept.inGallery ? 'Clip salvat (și în galerie)' : 'Clip salvat în Clipuri', 'save')
+      const reason = lastReason.current
+      const impact = /^(Impact|Parcare)/.test(reason)
+      const kept = await keepFile(path, {
+        impact,
+        label: optsRef.current.label,
+        prefix: impact ? (reason.startsWith('Parcare') ? 'PARCARE' : 'IMPACT') : undefined,
+      })
+      if (previousPath.current && toPath(previousPath.current) === path) previousPath.current = null
+      if (!optsRef.current.silent) notify(impact ? 'Clip blocat în Impact' : 'Clip salvat în Clipuri', 'save')
       optsRef.current.onClipKept?.(kept.path, lastReason.current, isEventClip)
     } catch (e) {
       exported.current.delete(path)
@@ -101,6 +123,7 @@ export function useLoopRecorder(opts: Options) {
         recorder,
         path: recorder.filePath || path,
         locked: Date.now() < lockUntil.current,
+        startedAt: Date.now(),
       }
       markActive(seg.path)
       await recorder.startRecording(
@@ -143,6 +166,7 @@ export function useLoopRecorder(opts: Options) {
     (seg: Segment, filePath: string) => {
       const path = filePath || seg.path
       unmarkActive(seg.path)
+      writeTrack(path, seg.startedAt, Date.now())
       previousPath.current = path
       if (seg.locked) void exportClip(path, seg.id === eventSegId.current)
       if (retiring.current?.id === seg.id) {
@@ -162,6 +186,7 @@ export function useLoopRecorder(opts: Options) {
     (seg: Segment, error: Error) => {
       console.warn('Eroare înregistrare', error)
       unmarkActive(seg.path)
+      writeTrack(seg.path, seg.startedAt, Date.now())
       if (retiring.current?.id === seg.id) {
         retiring.current = null
         return
@@ -194,7 +219,7 @@ export function useLoopRecorder(opts: Options) {
 
   /** Salvează evenimentul: clipul anterior acum, cel curent după postEventSec. */
   const saveEvent = useCallback(
-    (reason: string) => {
+    (reason: string, quiet = false) => {
       const { postEventSec } = optsRef.current
       lastReason.current = reason
       const seg = current.current
@@ -225,7 +250,7 @@ export function useLoopRecorder(opts: Options) {
           })
         } else cur.recorder.stopRecording().catch(() => {})
       }, postEventSec * 1000)
-      if (!optsRef.current.silent) notify(`${reason}: salvez clipul (+${postEventSec}s)`, 'save')
+      if (!optsRef.current.silent && !quiet) notify(`${reason}: salvez clipul (+${postEventSec}s)`, 'save')
     },
     [exportClip, startSegment],
   )
@@ -242,6 +267,7 @@ export function useLoopRecorder(opts: Options) {
           .stopRecording()
           .then(() => {
             unmarkActive(seg.path)
+            writeTrack(seg.path, seg.startedAt, Date.now())
             previousPath.current = seg.path
             if (seg.locked) void exportClip(seg.path, seg.id === eventSegId.current)
           })

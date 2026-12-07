@@ -1,0 +1,201 @@
+import AVFoundation
+import CoreImage
+import ExpoModulesCore
+import UIKit
+
+struct StampOptions: Record {
+  @Field var startMs: Double = 0
+  @Field var times: [Double] = []
+  @Field var lats: [Double] = []
+  @Field var lons: [Double] = []
+  @Field var speeds: [Double] = []
+  @Field var mph: Bool = false
+  @Field var label: String = ""
+}
+
+/// Textul ștampilei pentru un moment din clip.
+final class StampText {
+  let opts: StampOptions
+  private let formatter: DateFormatter
+
+  init(_ opts: StampOptions) {
+    self.opts = opts
+    formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "dd.MM.yyyy  HH:mm:ss"
+  }
+
+  func line(atSecond sec: Int) -> String {
+    let t = opts.startMs + Double(sec) * 1000
+    var parts: [String] = []
+    if !opts.label.isEmpty { parts.append(opts.label) }
+    parts.append(formatter.string(from: Date(timeIntervalSince1970: t / 1000)))
+    var idx = -1
+    for (k, time) in opts.times.enumerated() {
+      if time <= t + 500 { idx = k } else { break }
+    }
+    if idx >= 0, t - opts.times[idx] < 10_000 {
+      let spd = opts.speeds[idx]
+      if spd >= 0 {
+        let v = opts.mph ? spd * 2.23694 : spd * 3.6
+        parts.append("\(Int(v.rounded())) \(opts.mph ? "mph" : "km/h")")
+      }
+      let lat = opts.lats[idx]
+      let lon = opts.lons[idx]
+      parts.append(String(format: "%.5f%@ %.5f%@", abs(lat), lat >= 0 ? "N" : "S", abs(lon), lon >= 0 ? "E" : "W"))
+    } else {
+      parts.append("GPS --")
+    }
+    return parts.joined(separator: "   ")
+  }
+}
+
+/// Imaginea ștampilei pentru secunda curentă; handler-ul Core Image rulează pe alt thread, deci cu lock.
+final class StampCache: @unchecked Sendable {
+  private let text: StampText
+  private let lock = NSLock()
+  private var sec = Int.min
+  private var cached: CIImage?
+
+  init(_ text: StampText) {
+    self.text = text
+  }
+
+  func image(atSecond s: Int, frameHeight: CGFloat) -> CIImage? {
+    lock.lock()
+    defer { lock.unlock() }
+    if s != sec || cached == nil {
+      sec = s
+      cached = StampRenderer.renderStamp(text.line(atSecond: s), frameHeight: frameHeight)
+    }
+    return cached
+  }
+}
+
+public class DashcamStorageModule: Module {
+  private var routeObserver: NSObjectProtocol?
+  private var actionObserver: NSObjectProtocol?
+
+  private func bluetoothDevices() -> [String] {
+    let bt: Set<AVAudioSession.Port> = [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .carAudio]
+    let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+    return Array(Set(outputs.filter { bt.contains($0.portType) }.map { $0.portName }))
+  }
+
+  public func definition() -> ModuleDefinition {
+    Name("DashcamStorage")
+
+    Events("onAudioDevicesChanged", "onQuickAction")
+
+    Function("getVolumes") { () -> [[String: Any]] in
+      return []
+    }
+
+    Function("getBluetoothAudioDevices") { () -> [String] in
+      return self.bluetoothDevices()
+    }
+
+    Function("setWidgetRecording") { (_: Bool) in
+    }
+
+    Function("takePendingAction") { () -> String? in
+      let a = DashcamAppDelegate.pendingAction
+      DashcamAppDelegate.pendingAction = nil
+      return a
+    }
+
+    OnStartObserving {
+      if self.routeObserver == nil {
+        self.routeObserver = NotificationCenter.default.addObserver(
+          forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+          guard let self else { return }
+          self.sendEvent("onAudioDevicesChanged", ["devices": self.bluetoothDevices()])
+        }
+      }
+      if self.actionObserver == nil {
+        self.actionObserver = NotificationCenter.default.addObserver(
+          forName: DashcamAppDelegate.actionNotification, object: nil, queue: .main
+        ) { [weak self] note in
+          guard let self, let action = note.object as? String else { return }
+          DashcamAppDelegate.pendingAction = nil
+          self.sendEvent("onQuickAction", ["action": action])
+        }
+      }
+    }
+
+    OnStopObserving {
+      if let o = self.routeObserver { NotificationCenter.default.removeObserver(o) }
+      if let o = self.actionObserver { NotificationCenter.default.removeObserver(o) }
+      self.routeObserver = nil
+      self.actionObserver = nil
+    }
+
+    AsyncFunction("stampVideo") { (input: String, output: String, opts: StampOptions, promise: Promise) in
+      StampRenderer.stamp(input: input, output: output, opts: opts, promise: promise)
+    }
+  }
+}
+
+/// Re-encodarea cu ștampilă, separat de modul (nu ține de thread-ul principal).
+enum StampRenderer {
+  /// Re-encodează clipul cu ștampila desenată peste fiecare cadru (Core Image).
+  static func stamp(input: String, output: String, opts: StampOptions, promise: Promise) {
+    let asset = AVURLAsset(url: URL(fileURLWithPath: input))
+    let cache = StampCache(StampText(opts))
+
+    let composition = AVMutableVideoComposition(asset: asset) { request in
+      let source = request.sourceImage
+      let extent = source.extent
+      let sec = Int(CMTimeGetSeconds(request.compositionTime))
+      let stamp = cache.image(atSecond: sec, frameHeight: min(extent.width, extent.height))
+      guard let stamp else {
+        request.finish(with: source, context: nil)
+        return
+      }
+      let margin = min(extent.width, extent.height) * 0.03
+      let placed = stamp.transformed(by: CGAffineTransform(translationX: extent.minX + margin, y: extent.minY + margin))
+      request.finish(with: placed.composited(over: source).cropped(to: extent), context: nil)
+    }
+
+    let outURL = URL(fileURLWithPath: output)
+    try? FileManager.default.removeItem(at: outURL)
+    guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else {
+      promise.reject("ERR_STAMP", "Nu pot crea exportul")
+      return
+    }
+    export.videoComposition = composition
+    export.outputURL = outURL
+    export.outputFileType = .mp4
+    export.shouldOptimizeForNetworkUse = false
+    export.exportAsynchronously {
+      switch export.status {
+      case .completed:
+        promise.resolve(output)
+      default:
+        promise.reject("ERR_STAMP", export.error?.localizedDescription ?? "Ștampila a eșuat")
+      }
+    }
+  }
+
+  /// Text alb pe fundal negru semi-transparent, ca imagine Core Image.
+  static func renderStamp(_ line: String, frameHeight: CGFloat) -> CIImage? {
+    let fontSize = max(16, frameHeight / 30)
+    let font = UIFont.monospacedSystemFont(ofSize: fontSize, weight: .bold)
+    let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.white]
+    let str = NSAttributedString(string: line, attributes: attrs)
+    let textSize = str.size()
+    let pad = fontSize * 0.45
+    let size = CGSize(width: ceil(textSize.width + pad * 2), height: ceil(textSize.height + pad * 2))
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = false
+    let img = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+      UIColor(white: 0, alpha: 0.55).setFill()
+      UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: pad).fill()
+      str.draw(at: CGPoint(x: pad, y: pad))
+    }
+    guard let cg = img.cgImage else { return nil }
+    return CIImage(cgImage: cg)
+  }
+}
