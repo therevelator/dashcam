@@ -9,6 +9,7 @@ import { colors } from './src/components/ui'
 import { CameraScreen } from './src/screens/CameraScreen'
 import { ClipsScreen } from './src/screens/ClipsScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
+import { getSettings, updateSettings } from './src/lib/settings'
 import { ensureDirs } from './src/lib/storage'
 
 type Screen = 'camera' | 'settings' | 'clips'
@@ -22,10 +23,15 @@ export default function App() {
   useEffect(() => {
     ensureDirs()
     ;(async () => {
-      await camera.requestPermission()
-      await mic.requestPermission()
-      await MediaLibrary.requestPermissionsAsync().catch(() => null)
-      await Location.requestForegroundPermissionsAsync().catch(() => null)
+      // Toate permisiunile se cer o singură dată, la prima pornire, una după alta (pe Android
+      // dialogurile suprapuse se pot pierde). După asta aplicația nu mai cere nimic.
+      if (!getSettings().permissionsAsked) {
+        await camera.requestPermission().catch(() => false)
+        await mic.requestPermission().catch(() => false)
+        await MediaLibrary.requestPermissionsAsync().catch(() => null)
+        await Location.requestForegroundPermissionsAsync().catch(() => null)
+        updateSettings((s) => ({ ...s, permissionsAsked: true }))
+      }
       setAsked(true)
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps

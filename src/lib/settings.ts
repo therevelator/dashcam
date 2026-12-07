@@ -41,6 +41,8 @@ export interface AppSettings {
   photoMaxResolution: boolean
   /** Android: permite codecuri care urcă peste profilele camcorder (8K etc.) */
   highResCodecs: boolean
+  /** am cerut deja permisiunile la prima pornire; după asta nu mai cerem nimic */
+  permissionsAsked: boolean
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10)
@@ -100,6 +102,7 @@ export const defaultSettings = (): AppSettings => ({
   speedUnit: 'kmh',
   photoMaxResolution: true,
   highResCodecs: false,
+  permissionsAsked: false,
 })
 
 export const newMode = (from?: Mode): Mode => ({
