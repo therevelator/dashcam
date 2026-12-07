@@ -1,0 +1,173 @@
+import { Ionicons } from '@expo/vector-icons'
+import type { ComponentProps } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { gColor, gpsText, gRatio, type HudProps } from './types'
+
+type Icon = ComponentProps<typeof Ionicons>['name']
+
+/** Tema A, „Glass”: pastile translucide, bară de comenzi pe margine. */
+export function GlassHud(p: HudProps) {
+  const { insets: i, portrait } = p
+  const ratio = gRatio(p)
+  const controls = [
+    <Btn key="set" icon="settings-outline" onPress={p.onSettings} />,
+    <View key="save" style={{ alignItems: 'center' }}>
+      <Pressable onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6}>
+        <Ionicons name="bookmark-outline" size={26} color="#111" />
+      </Pressable>
+      {!portrait && <Text style={s.lbl}>Salvează</Text>}
+    </View>,
+    <Pressable key="rec" onPress={p.onRecord} style={s.rec} hitSlop={6}>
+      <View style={p.isRecording ? s.recStop : s.recDot} />
+    </Pressable>,
+    <Btn key="photo" icon="camera-outline" onPress={p.onPhoto} />,
+    <Btn key="clips" icon="play-circle-outline" onPress={p.onClips} />,
+  ]
+  return (
+    <>
+      <View pointerEvents="box-none" style={[s.top, { top: i.top + 14, left: i.left + 16, right: i.right + (portrait ? 16 : 130) }]}>
+        <View pointerEvents="box-none" style={s.row}>
+          <View style={[s.pill, p.isRecording ? s.recPill : s.glass]}>
+            <View style={[s.dot, { backgroundColor: p.isRecording ? '#fff' : '#888' }]} />
+            <Text style={s.pillText}>{p.isRecording ? `REC ${p.elapsed}` : 'OPRIT'}</Text>
+          </View>
+          {portrait && <View style={{ flex: 1 }} />}
+          {portrait && <Status {...p} />}
+        </View>
+        <View pointerEvents="box-none" style={[s.row, { marginTop: 8 }]}>
+          <Chip text={p.modeName} mark="▾" onPress={p.onMode} />
+          <Chip text={p.camLabel} mark="⟳" onPress={p.onCamera} />
+          <Chip text={p.resLabel} mark="▾" onPress={p.onRes} />
+          {p.savingLeft != null && (
+            <View style={[s.pill, { backgroundColor: 'rgba(20,140,70,0.92)' }]}>
+              <Text style={s.pillText}>SALVEZ {p.savingLeft}s</Text>
+            </View>
+          )}
+        </View>
+        {!portrait && (
+          <View style={{ marginTop: 8 }}>
+            <Status {...p} />
+          </View>
+        )}
+      </View>
+
+      {p.speed != null && (
+        <View pointerEvents="none" style={[s.speedBox, { top: i.top + (portrait ? 110 : 14), right: i.right + (portrait ? 18 : 136) }]}>
+          <Text style={[s.speed, portrait && { fontSize: 52 }]}>{p.speed}</Text>
+          <Text style={s.unit}>{p.speedUnit}</Text>
+        </View>
+      )}
+
+      {p.pip && (
+        <View pointerEvents="none" style={[s.pip, portrait ? { right: 16, top: i.top + 190, width: 120, height: 160 } : { right: i.right + 136, top: i.top + 110, width: 190, height: 107 }]}>
+          {p.pip}
+        </View>
+      )}
+
+      {(p.gforce !== undefined || p.gps !== undefined) && (
+        <View
+          pointerEvents="box-none"
+          style={[s.tele, portrait ? { left: 16, right: 16, bottom: i.bottom + 150 } : { left: i.left + 16, bottom: i.bottom + 16 }]}
+        >
+          {p.gforce !== undefined && (
+            <Pressable onPress={p.onSensitivity}>
+              <Text style={s.k}>Forță g</Text>
+              <Text style={s.v}>
+                {(p.gforce?.g ?? 0).toFixed(2)}
+                <Text style={s.small}> g · max {(p.gforce?.peak ?? 0).toFixed(2)}</Text>
+              </Text>
+              <View style={s.bar}>
+                <View style={[s.barFill, { width: `${ratio * 100}%`, backgroundColor: gColor(ratio) }]} />
+              </View>
+              <Text style={s.small}>impact: {p.sensitivityLabel}</Text>
+            </Pressable>
+          )}
+          {p.gforce !== undefined && p.gps !== undefined && <View style={s.sep} />}
+          {p.gps !== undefined && (
+            <View>
+              <Text style={s.k}>GPS{p.gps?.accuracy != null ? ` ±${Math.round(p.gps.accuracy)} m` : ''}</Text>
+              <Text style={s.coords}>{gpsText(p.gps)}</Text>
+            </View>
+          )}
+        </View>
+      )}
+
+      <View
+        style={[
+          s.glass,
+          portrait
+            ? [s.barH, { left: 14, right: 14, bottom: i.bottom + 16 }]
+            : [s.barV, { right: i.right + 16, top: i.top + 14, bottom: i.bottom + 14 }],
+        ]}
+      >
+        {portrait ? [controls[4], controls[3], controls[2], controls[1], controls[0]] : controls}
+      </View>
+    </>
+  )
+}
+
+function Status(p: HudProps) {
+  return (
+    <View style={s.row}>
+      <View style={s.row}>
+        <View style={[s.sdot, { backgroundColor: '#34c759' }]} />
+        <Text style={s.status}>{p.storageLabel}</Text>
+      </View>
+      <View style={[s.row, { marginLeft: 10 }]}>
+        <View style={[s.sdot, { backgroundColor: p.telegramOn ? '#34c759' : '#777' }]} />
+        <Text style={s.status}>Telegram</Text>
+      </View>
+    </View>
+  )
+}
+
+function Chip({ text, mark, onPress }: { text: string; mark: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={[s.pill, s.glass]} hitSlop={4}>
+      <Text style={s.pillText}>{text}</Text>
+      <Text style={s.chev}>{mark}</Text>
+    </Pressable>
+  )
+}
+
+function Btn({ icon, onPress }: { icon: Icon; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={s.btn} hitSlop={6}>
+      <Ionicons name={icon} size={24} color="#fff" />
+    </Pressable>
+  )
+}
+
+const shadow = { textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 8 }
+const s = StyleSheet.create({
+  top: { position: 'absolute' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  glass: { backgroundColor: 'rgba(12,14,18,0.58)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 34, paddingHorizontal: 14, borderRadius: 17 },
+  recPill: { backgroundColor: 'rgba(255,59,48,0.92)' },
+  pillText: { color: '#fff', fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  chev: { color: 'rgba(255,255,255,0.55)', fontSize: 11 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  sdot: { width: 6, height: 6, borderRadius: 3, marginRight: 5 },
+  status: { color: 'rgba(255,255,255,0.85)', fontSize: 11, fontWeight: '600' },
+  speedBox: { position: 'absolute', alignItems: 'flex-end' },
+  speed: { color: '#fff', fontSize: 64, fontWeight: '700', letterSpacing: -2, fontVariant: ['tabular-nums'], ...shadow },
+  unit: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '600', marginTop: -4 },
+  pip: { position: 'absolute', borderRadius: 14, overflow: 'hidden', borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', backgroundColor: '#111' },
+  tele: { position: 'absolute', flexDirection: 'row', gap: 16, alignItems: 'center', backgroundColor: 'rgba(12,14,18,0.58)', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, justifyContent: 'space-between' },
+  k: { color: 'rgba(255,255,255,0.6)', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' },
+  v: { color: '#fff', fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  small: { color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: '500' },
+  coords: { color: '#fff', fontSize: 14, fontWeight: '600', lineHeight: 19, fontVariant: ['tabular-nums'] },
+  bar: { width: 90, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)', marginVertical: 5, overflow: 'hidden' },
+  barFill: { height: 4, borderRadius: 2 },
+  sep: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.15)' },
+  barV: { position: 'absolute', width: 96, borderRadius: 30, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16 },
+  barH: { position: 'absolute', height: 104, borderRadius: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
+  btn: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  save: { backgroundColor: '#fff', width: 58, height: 58, borderRadius: 29 },
+  lbl: { color: 'rgba(255,255,255,0.75)', fontSize: 10, fontWeight: '600', marginTop: 4 },
+  rec: { width: 74, height: 74, borderRadius: 37, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.25)' },
+  recStop: { width: 26, height: 26, borderRadius: 7, backgroundColor: '#ff3b30' },
+  recDot: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#ff3b30' },
+})

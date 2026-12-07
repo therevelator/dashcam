@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CameraVideoOutput, Recorder } from 'react-native-vision-camera'
 import { notify } from '../lib/events'
-import { enforceLoopLimit, newLoopFilePath, saveToGallery } from '../lib/storage'
+import { enforceLoopLimit, keepFile, markActive, newLoopFilePath, unmarkActive } from '../lib/storage'
 
 interface Segment {
   id: number
@@ -17,6 +17,14 @@ interface Options {
   fileTag?: string
   /** fără toast-uri (pentru recorderul secundar din modul dual) */
   silent?: boolean
+  /** un clip a fost păstrat (mutat în Salvate); `reason` = motivul evenimentului */
+  onClipKept?: (path: string, reason: string, isEventClip: boolean) => void
+  /**
+   * Suprapunere între segmente, în secunde: următorul segment pornește înainte să se
+   * închidă cel curent. Merge doar dacă output-ul acceptă două recordere deodată
+   * (iOS cu enablePersistentRecorder); pe Android CameraX permite un singur recorder.
+   */
+  overlapSec?: number
   /** se schimbă când se schimbă camera/rezoluția: segmentul curent se închide și pornim altul */
   configKey: string
   /** camera e pornită și configurată */
@@ -41,30 +49,46 @@ export function useLoopRecorder(opts: Options) {
 
   const want = useRef(false)
   const current = useRef<Segment | null>(null)
+  /** segmentul vechi care încă rulează în fereastra de suprapunere */
+  const retiring = useRef<Segment | null>(null)
+  const handoffTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const previousPath = useRef<string | null>(null)
   const exported = useRef(new Set<string>())
   const lockUntil = useRef(0)
+  const lastReason = useRef('')
+  /** segmentul în care a avut loc ultimul eveniment (clipul care merge cu alerta) */
+  const eventSegId = useRef(0)
   const cutTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const counter = useRef(0)
   const failures = useRef(0)
   const starting = useRef(false)
 
-  const exportClip = useCallback(async (path: string) => {
+  const exportClip = useCallback(async (path: string, isEventClip = false) => {
     if (exported.current.has(path)) return
     exported.current.add(path)
     try {
-      await saveToGallery(path)
-      if (!optsRef.current.silent) notify('Clip salvat în galerie', 'save')
+      const kept = await keepFile(path)
+      if (previousPath.current === path) previousPath.current = null
+      if (!optsRef.current.silent) notify(kept.inGallery ? 'Clip salvat (și în galerie)' : 'Clip salvat în Clipuri', 'save')
+      optsRef.current.onClipKept?.(kept.path, lastReason.current, isEventClip)
     } catch (e) {
       exported.current.delete(path)
       notify(`Nu am putut salva clipul: ${(e as Error).message}`, 'error')
     }
   }, [])
 
-  const startSegment = useCallback(async (): Promise<void> => {
+  const clearHandoff = () => {
+    if (handoffTimer.current) clearTimeout(handoffTimer.current)
+    handoffTimer.current = null
+  }
+
+  /** `handoff` = pornim următorul segment cât timp cel curent încă înregistrează */
+  const startSegment = useCallback(async (handoff = false): Promise<void> => {
     const o = optsRef.current
-    if (!want.current || current.current || starting.current || !o.ready || !o.videoOutput) return
+    if (!want.current || starting.current || !o.ready || !o.videoOutput) return
+    if (current.current && !handoff) return
     starting.current = true
+    const old = handoff ? current.current : null
     try {
       enforceLoopLimit(o.maxLoopBytes, previousPath.current ? [previousPath.current] : [])
       const path = newLoopFilePath('mp4', o.fileTag)
@@ -78,15 +102,28 @@ export function useLoopRecorder(opts: Options) {
         path: recorder.filePath || path,
         locked: Date.now() < lockUntil.current,
       }
-      current.current = seg
+      markActive(seg.path)
       await recorder.startRecording(
         (filePath) => onFinished(seg, filePath),
         (error) => onError(seg, error),
       )
+      if (old) retiring.current = old
+      current.current = seg
       failures.current = 0
       setSegmentStartedAt(Date.now())
       setIsRecording(true)
+      const overlap = o.overlapSec ?? 0
+      clearHandoff()
+      if (overlap > 0 && o.segmentSec > overlap * 2) {
+        // următorul segment pornește cu `overlap` secunde înainte ca maxDuration să-l închidă pe ăsta
+        handoffTimer.current = setTimeout(() => void startSegment(true), (o.segmentSec - overlap) * 1000)
+      }
     } catch (e) {
+      if (handoff) {
+        // n-a mers în paralel: lăsăm segmentul vechi să se închidă normal și pornim după el
+        starting.current = false
+        return
+      }
       current.current = null
       failures.current++
       if (failures.current >= 5) {
@@ -105,8 +142,13 @@ export function useLoopRecorder(opts: Options) {
   const onFinished = useCallback(
     (seg: Segment, filePath: string) => {
       const path = filePath || seg.path
+      unmarkActive(seg.path)
       previousPath.current = path
-      if (seg.locked) void exportClip(path)
+      if (seg.locked) void exportClip(path, seg.id === eventSegId.current)
+      if (retiring.current?.id === seg.id) {
+        retiring.current = null
+        return
+      }
       if (current.current?.id === seg.id) {
         current.current = null
         if (want.current) void startSegment()
@@ -119,6 +161,11 @@ export function useLoopRecorder(opts: Options) {
   const onError = useCallback(
     (seg: Segment, error: Error) => {
       console.warn('Eroare înregistrare', error)
+      unmarkActive(seg.path)
+      if (retiring.current?.id === seg.id) {
+        retiring.current = null
+        return
+      }
       if (current.current?.id === seg.id) {
         current.current = null
         if (want.current) {
@@ -138,6 +185,8 @@ export function useLoopRecorder(opts: Options) {
 
   const stop = useCallback(() => {
     want.current = false
+    clearHandoff()
+    retiring.current?.recorder.stopRecording().catch(() => {})
     const seg = current.current
     if (seg) seg.recorder.stopRecording().catch(() => {})
     else setIsRecording(false)
@@ -147,38 +196,54 @@ export function useLoopRecorder(opts: Options) {
   const saveEvent = useCallback(
     (reason: string) => {
       const { postEventSec } = optsRef.current
-      const prev = previousPath.current
-      if (prev) void exportClip(prev)
+      lastReason.current = reason
       const seg = current.current
+      // în fereastra de suprapunere, segmentul anterior încă scrie: îl marcăm și se salvează când se închide
+      const old = retiring.current
+      if (old) old.locked = true
+      const prev = old ? null : previousPath.current
+      if (prev) void exportClip(prev, !seg)
       if (!seg) {
         if (optsRef.current.silent) return
         notify(prev ? `${reason}: am salvat ultimul clip` : 'Nu înregistrează, nimic de salvat', prev ? 'save' : 'error')
         return
       }
       seg.locked = true
+      eventSegId.current = seg.id
       lockUntil.current = Date.now() + postEventSec * 1000
       setSavingUntil(lockUntil.current)
       if (cutTimer.current) clearTimeout(cutTimer.current)
       cutTimer.current = setTimeout(() => {
         cutTimer.current = null
-        current.current?.recorder.stopRecording().catch(() => {})
+        const overlap = optsRef.current.overlapSec ?? 0
+        const cur = current.current
+        if (!cur) return
+        if (overlap > 0) {
+          // tăiem fără gol: pornim segmentul nou, iar pe cel cu evenimentul îl oprim după suprapunere
+          void startSegment(true).then(() => {
+            setTimeout(() => cur.recorder.stopRecording().catch(() => {}), overlap * 1000)
+          })
+        } else cur.recorder.stopRecording().catch(() => {})
       }, postEventSec * 1000)
       if (!optsRef.current.silent) notify(`${reason}: salvez clipul (+${postEventSec}s)`, 'save')
     },
-    [exportClip],
+    [exportClip, startSegment],
   )
 
   // Schimbare de cameră / rezoluție / stare: închidem segmentul vechi și pornim altul.
   useEffect(() => {
     if (!opts.ready) {
+      clearHandoff()
+      retiring.current?.recorder.stopRecording().catch(() => {})
       const seg = current.current
       current.current = null
       if (seg) {
         seg.recorder
           .stopRecording()
           .then(() => {
+            unmarkActive(seg.path)
             previousPath.current = seg.path
-            if (seg.locked) void exportClip(seg.path)
+            if (seg.locked) void exportClip(seg.path, seg.id === eventSegId.current)
           })
           .catch(() => {})
       }
@@ -194,6 +259,8 @@ export function useLoopRecorder(opts: Options) {
     () => () => {
       want.current = false
       if (cutTimer.current) clearTimeout(cutTimer.current)
+      clearHandoff()
+      retiring.current?.recorder.stopRecording().catch(() => {})
       current.current?.recorder.stopRecording().catch(() => {})
     },
     [],

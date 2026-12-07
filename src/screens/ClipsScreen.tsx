@@ -1,20 +1,30 @@
 import { Ionicons } from '@expo/vector-icons'
-import type { Asset } from 'expo-media-library'
+import * as Sharing from 'expo-sharing'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { useCallback, useEffect, useState } from 'react'
 import { ActivityIndicator, Alert, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors, Header } from '../components/ui'
 import { notify } from '../lib/events'
-import { deleteLoopClip, formatBytes, listGallery, listLoopClips, type LoopClip, saveToGallery } from '../lib/storage'
+import {
+  clearLoopClips,
+  clipDurationSec,
+  formatDuration,
+  deleteLoopClip,
+  formatBytes,
+  keepFile,
+  listLoopClips,
+  listSavedClips,
+  type LoopClip,
+  type SavedClip,
+} from '../lib/storage'
 
 type Tab = 'loop' | 'saved'
 
-interface SavedItem {
-  asset: Asset
-  name: string
-  created: number
-  isVideo: boolean
+/** „02:45 · 312 MB · LOOP_….mp4” pentru clipuri, „4.2 MB · poza.jpg” pentru poze */
+function metaLine(name: string, size: number, modified: number, isVideo: boolean) {
+  const d = isVideo ? clipDurationSec(name, modified) : null
+  return [d != null ? formatDuration(d) : null, formatBytes(size), name].filter(Boolean).join(' · ')
 }
 
 const fmtDate = (ms: number) => (ms ? new Date(ms).toLocaleString('ro-RO') : '')
@@ -23,36 +33,37 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets()
   const [tab, setTab] = useState<Tab>('saved')
   const [loop, setLoop] = useState<LoopClip[]>([])
-  const [saved, setSaved] = useState<SavedItem[] | null>(null)
+  const [saved, setSaved] = useState<SavedClip[] | null>(null)
   const [playing, setPlaying] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
     setLoop(listLoopClips())
-    try {
-      const assets = await listGallery()
-      const items = await Promise.all(
-        assets.map(async (a) => {
-          const info = await a.getInfo()
-          return { asset: a, name: info.filename, created: info.creationTime ?? 0, isVideo: info.mediaType === 'video' }
-        }),
-      )
-      setSaved(items.sort((x, y) => y.created - x.created))
-    } catch {
-      setSaved([])
-    }
+    setSaved(listSavedClips())
   }, [])
+  const loopBytes = loop.reduce((a, c) => a + c.size, 0)
+
+  const clearAll = () =>
+    Alert.alert(
+      'Ștergi toată bucla?',
+      `${loop.length} clipuri, ${formatBytes(loopBytes)}. Clipurile salvate nu se ating, nici cel care se înregistrează acum.`,
+      [
+        { text: 'Nu', style: 'cancel' },
+        {
+          text: 'Șterge tot',
+          style: 'destructive',
+          onPress: () => {
+            const r = clearLoopClips()
+            notify(`Am șters ${r.deleted} clipuri (${formatBytes(r.bytes)})`, 'save')
+            void refresh()
+          },
+        },
+      ],
+    )
 
   useEffect(() => {
     void refresh()
   }, [refresh])
 
-  const playSaved = async (item: SavedItem) => {
-    try {
-      setPlaying(await item.asset.getUri())
-    } catch (e) {
-      notify(`Nu pot deschide: ${(e as Error).message}`, 'error')
-    }
-  }
 
   return (
     <View style={[styles.fill, { paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -75,23 +86,34 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
           keyExtractor={(c) => c.uri}
           contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}
           ListEmptyComponent={<Text style={styles.empty}>Niciun clip în buclă.</Text>}
+          ListHeaderComponent={
+            loop.length ? (
+              <View style={styles.listHeader}>
+                <Text style={styles.itemHint}>
+                  {loop.length} clipuri · {formatBytes(loopBytes)}
+                </Text>
+                <Pressable onPress={clearAll} style={styles.clearBtn} hitSlop={6}>
+                  <Ionicons name="trash" size={16} color="#fff" />
+                  <Text style={styles.clearText}>Șterge tot</Text>
+                </Pressable>
+              </View>
+            ) : undefined
+          }
           renderItem={({ item }) => (
             <View style={styles.item}>
               <Pressable style={styles.itemMain} onPress={() => setPlaying(item.uri)}>
                 <Ionicons name="play-circle" size={30} color={colors.text} />
                 <View>
                   <Text style={styles.itemTitle}>{fmtDate(item.modified)}</Text>
-                  <Text style={styles.itemHint}>
-                    {item.name} · {formatBytes(item.size)}
-                  </Text>
+                  <Text style={styles.itemHint}>{metaLine(item.name, item.size, item.modified, 'isVideo' in item ? Boolean(item.isVideo) : true)}</Text>
                 </View>
               </Pressable>
               <Pressable
                 hitSlop={8}
                 onPress={async () => {
                   try {
-                    await saveToGallery(item.uri)
-                    notify('Clip salvat în galerie', 'save')
+                    const kept = await keepFile(item.uri)
+                    notify(kept.inGallery ? 'Clip salvat (și în galerie)' : 'Clip salvat', 'save')
                     void refresh()
                   } catch (e) {
                     notify(`Eroare: ${(e as Error).message}`, 'error')
@@ -100,6 +122,7 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
               >
                 <Ionicons name="bookmark-outline" size={24} color={colors.text} />
               </Pressable>
+              <ShareButton uri={item.uri} isVideo />
               <Pressable
                 hitSlop={8}
                 onPress={() =>
@@ -126,30 +149,29 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
       ) : (
         <FlatList
           data={saved}
-          keyExtractor={(c) => c.asset.id}
+          keyExtractor={(c) => c.uri}
           contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}
           ListEmptyComponent={<Text style={styles.empty}>Nimic salvat încă. Atinge ecranul în timpul înregistrării ca să salvezi un clip.</Text>}
           renderItem={({ item }) => (
             <View style={styles.item}>
-              <Pressable style={styles.itemMain} onPress={() => item.isVideo && playSaved(item)}>
+              <Pressable style={styles.itemMain} onPress={() => item.isVideo && setPlaying(item.uri)}>
                 <Ionicons name={item.isVideo ? 'videocam' : 'image'} size={26} color={colors.text} />
                 <View>
-                  <Text style={styles.itemTitle}>{fmtDate(item.created)}</Text>
-                  <Text style={styles.itemHint}>{item.name}</Text>
+                  <Text style={styles.itemTitle}>{fmtDate(item.modified)}</Text>
+                  <Text style={styles.itemHint}>{metaLine(item.name, item.size, item.modified, 'isVideo' in item ? Boolean(item.isVideo) : true)}</Text>
                 </View>
               </Pressable>
+              <ShareButton uri={item.uri} isVideo={item.isVideo} />
               <Pressable
                 hitSlop={8}
                 onPress={() =>
-                  Alert.alert('Ștergi din galerie?', item.name, [
+                  Alert.alert('Ștergi clipul salvat?', `${item.name}\nCopia din galeria telefonului, dacă există, rămâne.`, [
                     { text: 'Nu', style: 'cancel' },
                     {
                       text: 'Șterge',
                       style: 'destructive',
-                      onPress: async () => {
-                        try {
-                          await item.asset.delete()
-                        } catch {}
+                      onPress: () => {
+                        deleteLoopClip(item.uri)
                         void refresh()
                       },
                     },
@@ -166,6 +188,27 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
         {playing && <Player uri={playing} onClose={() => setPlaying(null)} />}
       </Modal>
     </View>
+  )
+}
+
+function ShareButton({ uri, isVideo }: { uri: string; isVideo: boolean }) {
+  return (
+    <Pressable
+      hitSlop={8}
+      onPress={async () => {
+        try {
+          if (!(await Sharing.isAvailableAsync())) throw new Error('Partajarea nu e disponibilă pe telefon')
+          await Sharing.shareAsync(uri, {
+            mimeType: isVideo ? 'video/mp4' : 'image/jpeg',
+            dialogTitle: 'Trimite',
+          })
+        } catch (e) {
+          notify(`Nu pot partaja: ${(e as Error).message}`, 'error')
+        }
+      }}
+    >
+      <Ionicons name="share-social-outline" size={24} color={colors.text} />
+    </Pressable>
   )
 }
 
@@ -192,5 +235,8 @@ const styles = StyleSheet.create({
   itemMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   itemTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
   itemHint: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  listHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  clearBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.accent, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 },
+  clearText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   close: { position: 'absolute', top: 20, right: 20, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 20, padding: 6 },
 })

@@ -23,7 +23,8 @@ export function useLocation(enabled: boolean): GpsFix | null {
     let cancelled = false
     let staleTimer: ReturnType<typeof setTimeout> | null = null
     ;(async () => {
-      const perm = await Location.requestForegroundPermissionsAsync()
+      // permisiunea s-a cerut la prima pornire; aici doar verificăm, fără dialog
+      const perm = await Location.getForegroundPermissionsAsync()
       if (cancelled || perm.status !== 'granted') return
       sub = await Location.watchPositionAsync(
         { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 0 },

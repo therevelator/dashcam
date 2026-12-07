@@ -1,3 +1,4 @@
+import * as ScreenOrientation from 'expo-screen-orientation'
 import { StatusBar } from 'expo-status-bar'
 import * as Location from 'expo-location'
 import * as MediaLibrary from 'expo-media-library'
@@ -6,9 +7,11 @@ import { BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-n
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera'
 import { colors } from './src/components/ui'
+import { Toasts } from './src/components/Toasts'
 import { CameraScreen } from './src/screens/CameraScreen'
 import { ClipsScreen } from './src/screens/ClipsScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
+import { getSettings, updateSettings, useSettings } from './src/lib/settings'
 import { ensureDirs } from './src/lib/storage'
 
 type Screen = 'camera' | 'settings' | 'clips'
@@ -22,14 +25,31 @@ export default function App() {
   useEffect(() => {
     ensureDirs()
     ;(async () => {
-      await camera.requestPermission()
-      await mic.requestPermission()
-      await MediaLibrary.requestPermissionsAsync().catch(() => null)
-      await Location.requestForegroundPermissionsAsync().catch(() => null)
+      // Toate permisiunile se cer o singură dată, la prima pornire, una după alta (pe Android
+      // dialogurile suprapuse se pot pierde). După asta aplicația nu mai cere nimic.
+      if (!getSettings().permissionsAsked) {
+        await camera.requestPermission().catch(() => false)
+        await mic.requestPermission().catch(() => false)
+        await MediaLibrary.requestPermissionsAsync().catch(() => null)
+        await Location.requestForegroundPermissionsAsync().catch(() => null)
+        updateSettings((s) => ({ ...s, permissionsAsked: true }))
+      }
       setAsked(true)
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // orientarea aleasă în setări; clipurile o urmează, pentru că output-urile camerei folosesc orientarea interfeței
+  const orientation = useSettings().orientation
+  useEffect(() => {
+    const lock =
+      orientation === 'portrait'
+        ? ScreenOrientation.OrientationLock.PORTRAIT_UP
+        : orientation === 'landscape'
+          ? ScreenOrientation.OrientationLock.LANDSCAPE
+          : ScreenOrientation.OrientationLock.DEFAULT
+    ScreenOrientation.lockAsync(lock).catch(() => {})
+  }, [orientation])
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -78,6 +98,7 @@ export default function App() {
             )}
           </>
         )}
+        <Toasts />
       </View>
     </SafeAreaProvider>
   )

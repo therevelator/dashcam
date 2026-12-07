@@ -13,7 +13,18 @@ Aplicație de dashcam pentru Android și iOS, cod comun în React Native (Expo 5
 - **Rezoluție**: 720p / 1080p / 2K / 4K / 8K sau *Maximă nativă*; ce nu suportă camera e dezactivat.
 - **Ecranul principal**: chip de mod (listă), chip de cameră (tap = următoarea cameră: spate → celelalte lentile → față → spate + față) și chip de rezoluție (listă).
 - **Moduri** (Zi / Noapte / Parcare + câte vrei): luminozitate ecran, ecran negru după X secunde, cameră, rezoluție, lungime segment, sunet, expunere, low light boost, sensibilitate impact.
+- **Salvare fără permisiuni**: clipurile salvate (tap, buton, impact) și pozele merg în folderul *Salvate* al aplicației, pe memoria internă sau pe cardul SD (Setări → Stocare). Dacă ai dat acces la prima pornire, se copiază și în galeria telefonului (albumul *DashCam*).
+- **Clipuri**: listă cu durată și mărime, *Partajează* pe fiecare clip/poză, *Șterge tot* pentru buclă.
+- **Alerte Telegram**: la impact (și opțional la salvare manuală) primești imediat un mesaj cu locația, apoi clipul (max 50 MB). Token-ul botului și chat ID-ul se pun în Setări; nu stau în repo.
+- **Segmente** de 1 / 3 / 5 minute. Pe iPhone se suprapun 1 s; pe Android CameraX permite un singur recorder, deci segmentul nou pornește imediat după cel vechi.
+- **Teme**: Glass, Cluster, HUD; orientare automată, portret sau landscape (clipurile urmează orientarea ecranului).
 - **Overlay**: viteză GPS (km/h sau mph), coordonate GPS, forța g din accelerometru cu maximul pe 5 s și pragul de impact (tap pe el schimbă sensibilitatea mică / medie / mare). Fiecare se poate opri din setări.
+
+## Alerte Telegram
+
+1. În Telegram, scrie-i lui @BotFather `/newbot` și copiază token-ul.
+2. Deschide botul tău și trimite-i `/start` de pe telefonul care trebuie să primească alertele.
+3. În DashCam: Setări → Alerte Telegram → pune token-ul, apasă *Detectează* (completează chat ID-ul), activează și apasă *Trimite un test*.
 
 ## Build
 

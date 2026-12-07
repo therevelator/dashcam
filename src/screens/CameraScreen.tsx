@@ -1,7 +1,8 @@
 import { useKeepAwake } from 'expo-keep-awake'
 import * as Haptics from 'expo-haptics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native'
+import { AppState, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { Paths } from 'expo-file-system'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   Camera,
@@ -12,8 +13,8 @@ import {
   usePhotoOutput,
   VisionCamera,
 } from 'react-native-vision-camera'
-import { GForceBox, GpsBox, QuickPicker } from '../components/Overlay'
-import { RoundButton } from '../components/ui'
+import { HudLayer } from '../components/hud'
+import { QuickPicker, SENSITIVITY_LABELS } from '../components/Overlay'
 import { useDualCamera, useDualPair } from '../hooks/useDualCamera'
 import { useGForce } from '../hooks/useGForce'
 import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
@@ -29,9 +30,10 @@ import {
   resolveVideoTarget,
   supportedPresets,
 } from '../lib/cameras'
-import { notify, onNotify } from '../lib/events'
+import { notify } from '../lib/events'
 import { activeMode, updateMode, updateSettings, useSettings } from '../lib/settings'
-import { saveToGallery } from '../lib/storage'
+import { formatBytes, keepFile, sdVolume } from '../lib/storage'
+import { alertAsync, mapsLink, telegramReady } from '../lib/telegram'
 
 interface Props {
   /** ecranul de cameră e vizibil (nu suntem în setări / clipuri) */
@@ -39,6 +41,20 @@ interface Props {
   onOpenSettings: () => void
   onOpenClips: () => void
 }
+
+/**
+ * CameraX anulează setZoomRatio / setExposureCompensation trimise cât timp camera încă
+ * se deschide ("Camera is not active"). Valorile ajung oricum prin initialZoom /
+ * initialExposureBias la configurare, deci eroarea e inofensivă și nu o arătăm.
+ */
+const isBenignCameraError = (e: Error) => /camera is not active|operation ?cancel/i.test(e.message)
+
+/**
+ * Suprapunerea dintre segmente. Pe iOS output-ul AVAssetWriter acceptă două recordere în
+ * paralel, deci următorul segment pornește cu 1 s înainte. Pe Android, CameraX permite un
+ * singur recorder activ: segmentul nou pornește imediat după cel vechi (gol de sub o secundă).
+ */
+const OVERLAP_SEC = Platform.OS === 'ios' ? 1 : 0
 
 const fmtElapsed = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000))
@@ -48,6 +64,8 @@ const fmtElapsed = (ms: number) => {
 export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   useKeepAwake()
   const insets = useSafeAreaInsets()
+  const { width: winW, height: winH } = useWindowDimensions()
+  const portrait = winH > winW
   const settings = useSettings()
   const mode = activeMode(settings)
   const mic = useMicrophonePermission()
@@ -89,6 +107,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         enableAudio: audio,
         enableHigherResolutionCodecs: settings.highResCodecs,
         fileType: 'mp4',
+        // iOS: pipeline AVAssetWriter, care acceptă două recordere deodată -> segmente suprapuse 1 s
+        enablePersistentRecorder: OVERLAP_SEC > 0,
       }),
     [videoTarget, audio, settings.highResCodecs],
   )
@@ -99,6 +119,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
             targetResolution: RESOLUTION_PRESETS[0].size,
             enableAudio: false,
             fileType: 'mp4',
+            enablePersistentRecorder: OVERLAP_SEC > 0,
           })
         : null,
     [isDual],
@@ -136,9 +157,29 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     frontConstraints: frontVideoOutput ? [{ resolutionBias: frontVideoOutput }, { fps: 30 }] : [{ fps: 30 }],
     isActive: appActive,
     configKey,
-    onError: (e) => notify(`Cameră dublă: ${e.message}`, 'error'),
+    onError: (e) => {
+      if (!isBenignCameraError(e)) notify(`Cameră dublă: ${e.message.split('\n')[0]}`, 'error')
+    },
   })
   const ready = isDual ? appActive && dual.ready : appActive && running && configuredFor === configKey
+
+  // ---- alerte Telegram ----
+  const gpsRef = useRef<{ latitude: number; longitude: number } | null>(null)
+  const wantsAlert = useCallback((reason: string) => {
+    const t = settings.telegram
+    return reason.startsWith('Impact') ? t.onImpact : t.onManualSave
+  }, [settings.telegram])
+  const alertText = useCallback((reason: string) => {
+    const g = gpsRef.current
+    const when = new Date().toLocaleString('ro-RO')
+    return `🚨 DashCam: ${reason} · ${when}${g ? `\n📍 ${mapsLink(g.latitude, g.longitude)}` : ''}`
+  }, [])
+  const onClipKept = useCallback(
+    (label: string) => (path: string, reason: string, isEventClip: boolean) => {
+      if (isEventClip && wantsAlert(reason)) alertAsync(`🎥 ${label} · ${reason}`, path)
+    },
+    [wantsAlert],
+  )
 
   const loop = useLoopRecorder({
     videoOutput,
@@ -147,6 +188,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     segmentSec: mode.segmentSec,
     postEventSec: settings.postEventSec,
     maxLoopBytes: settings.maxLoopStorageGb * 1024 ** 3,
+    overlapSec: OVERLAP_SEC,
+    onClipKept: onClipKept(isDual ? 'Spate' : 'Clip'),
   })
   // camera din față în modul dual: buclă separată, în paralel, salvată odată cu spatele
   const frontLoop = useLoopRecorder({
@@ -156,8 +199,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     segmentSec: mode.segmentSec,
     postEventSec: settings.postEventSec,
     maxLoopBytes: settings.maxLoopStorageGb * 1024 ** 3,
+    overlapSec: OVERLAP_SEC,
     fileTag: 'FATA',
     silent: true,
+    onClipKept: onClipKept('Habitaclu'),
   })
   const startAll = useCallback(() => {
     loop.start()
@@ -171,8 +216,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     (reason: string) => {
       loop.saveEvent(reason)
       frontLoop.saveEvent(reason)
+      // mesajul pleacă imediat, clipul după ce se închide segmentul
+      if (wantsAlert(reason)) alertAsync(alertText(reason))
     },
-    [loop, frontLoop],
+    [loop, frontLoop, wantsAlert, alertText],
   )
 
   // pornire automată la deschidere
@@ -185,8 +232,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   }, [ready, settings.autoStartRecording, startAll])
 
   // ---- senzori ----
-  const gps = useLocation(settings.showSpeed || settings.showGps)
+  const gps = useLocation(settings.showSpeed || settings.showGps || settings.telegram.enabled)
   const speed = gps?.speed ?? null
+  gpsRef.current = gps
   const gforce = useGForce(settings.showGForce && visible)
   useImpact(mode.impactSensitivity, loop.isRecording, (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
@@ -208,20 +256,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   }, [lastTouch, mode.blackScreenAfterSec, visible])
   useScreenBrightness(!visible ? null : black ? 0.01 : mode.brightness)
 
-  // ---- toast ----
-  const [toast, setToast] = useState<{ msg: string; kind: string } | null>(null)
-  useEffect(
-    () =>
-      onNotify((msg, kind) => {
-        setToast({ msg, kind })
-      }),
-    [],
-  )
-  useEffect(() => {
-    if (!toast) return
-    const t = setTimeout(() => setToast(null), 2500)
-    return () => clearTimeout(t)
-  }, [toast])
 
   // ticker pentru durata segmentului
   const [now, setNow] = useState(Date.now())
@@ -239,8 +273,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     setTimeout(() => setFlash(false), 120)
     try {
       const file = await photoOutput.capturePhotoToFile({ flashMode: 'off', enableShutterSound: false }, {})
-      await saveToGallery(file.filePath)
-      notify(`Poză salvată (${file.width}×${file.height})`, 'save')
+      const kept = await keepFile(file.filePath)
+      notify(`Poză salvată (${file.width}×${file.height})${kept.inGallery ? ', și în galerie' : ''}`, 'save')
     } catch (e) {
       notify(`Eroare la poză: ${(e as Error).message}`, 'error')
     }
@@ -301,6 +335,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     : 0
   const zoom = device ? Math.max(device.minZoom, Math.min(device.maxZoom, option?.zoom ?? 1)) : 1
   const isRecording = loop.isRecording || frontLoop.isRecording
+  // eticheta de stocare se recalculează rar (la fiecare minut / schimbare de setare)
+  const minuteTick = Math.floor(now / 60000)
+  const storageLabel = useMemo(() => {
+    const sd = settings.storageLocation === 'sd' ? sdVolume() : undefined
+    return sd ? `SD · ${formatBytes(sd.freeBytes)}` : `Intern · ${formatBytes(Paths.availableDiskSpace)}`
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.storageLocation, minuteTick])
+  const [llbBroken, setLlbBroken] = useState(false)
+  useEffect(() => setLlbBroken(false), [device?.id])
   const saving = loop.savingUntil > now
   const speedText =
     speed == null ? '--' : String(Math.round(settings.speedUnit === 'kmh' ? speed * 3.6 : speed * 2.23694))
@@ -318,9 +361,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       {isDual ? (
         <>
           <NativePreviewView style={StyleSheet.absoluteFill} previewOutput={backPreview} resizeMode="contain" />
-          <View pointerEvents="none" style={[styles.pip, { left: insets.left + 16, bottom: insets.bottom + 16 }]}>
-            <NativePreviewView style={StyleSheet.absoluteFill} previewOutput={frontPreview} resizeMode="cover" />
-          </View>
         </>
       ) : (
       <Camera
@@ -331,13 +371,22 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         isActive={appActive}
         zoom={zoom}
         exposure={exposure}
-        enableLowLightBoost={mode.lowLightBoost && device.supportsLowLightBoost}
+        // CameraX aruncă „Low-light boost is not supported” și la enable(false) pe camerele
+        // fără suport, deci pe acelea nu trimitem deloc proprietatea
+        enableLowLightBoost={device.supportsLowLightBoost && !llbBroken ? mode.lowLightBoost : undefined}
         orientationSource="interface"
         resizeMode="contain"
         onConfigured={() => setConfiguredFor(configKeyRef.current)}
         onStarted={() => setRunning(true)}
         onStopped={() => setRunning(false)}
-        onError={(e) => notify(`Cameră: ${e.message}`, 'error')}
+        onError={(e) => {
+          if (/low-light boost/i.test(e.message)) {
+            // camera zice că suportă, dar nu și cu configurația curentă: îl oprim pentru sesiune
+            if (!llbBroken) notify('Low light boost nu merge cu setările curente, l-am oprit', 'info')
+            setLlbBroken(true)
+          } else if (isBenignCameraError(e)) console.warn('Cameră (ignorat):', e.message)
+          else notify(`Cameră: ${e.message.split('\n')[0]}`, 'error')
+        }}
       />
       )}
 
@@ -346,31 +395,46 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
 
       {saving && <View pointerEvents="none" style={styles.savingBorder} />}
 
-      <View style={[styles.topLeft, { top: insets.top + 12, left: insets.left + 16 }]} pointerEvents="box-none">
-        <View style={[styles.badge, isRecording ? styles.badgeRec : null]}>
-          <View style={[styles.dot, { backgroundColor: isRecording ? '#fff' : '#777' }]} />
-          <Text style={styles.badgeText}>
-            {isRecording ? `REC ${fmtElapsed(now - loop.segmentStartedAt)}` : 'OPRIT'}
-          </Text>
-        </View>
-        <Pressable onPress={() => (touch(), setPicker(picker === 'mode' ? null : 'mode'))} style={styles.modeChip}>
-          <Text style={styles.modeText}>{mode.name} ▾</Text>
-        </Pressable>
-        <Pressable onPress={cycleCamera} style={styles.modeChip}>
-          <Text style={styles.modeText}>{camLabel} ⟳</Text>
-        </Pressable>
-        <Pressable onPress={() => (touch(), setPicker(picker === 'res' ? null : 'res'))} style={styles.modeChip}>
-          <Text style={styles.modeText}>{currentResLabel} ▾</Text>
-        </Pressable>
-        {saving && (
-          <View style={styles.badgeSave}>
-            <Text style={styles.badgeText}>SALVEZ {Math.ceil((loop.savingUntil - now) / 1000)}s</Text>
-          </View>
-        )}
-      </View>
+      <HudLayer
+        theme={settings.uiTheme}
+        portrait={portrait}
+        insets={insets}
+        isRecording={isRecording}
+        elapsed={fmtElapsed(now - loop.segmentStartedAt)}
+        savingLeft={saving ? Math.ceil((loop.savingUntil - now) / 1000) : null}
+        modeName={mode.name}
+        camLabel={camLabel}
+        resLabel={currentResLabel}
+        onMode={() => (touch(), setPicker(picker === 'mode' ? null : 'mode'))}
+        onCamera={cycleCamera}
+        onRes={() => (touch(), setPicker(picker === 'res' ? null : 'res'))}
+        storageLabel={storageLabel}
+        telegramOn={telegramReady(settings.telegram)}
+        speed={settings.showSpeed ? speedText : null}
+        speedUnit={settings.speedUnit === 'kmh' ? 'km/h' : 'mph'}
+        gforce={settings.showGForce ? gforce : undefined}
+        gThreshold={IMPACT_THRESHOLDS[mode.impactSensitivity] ?? 0}
+        sensitivityLabel={SENSITIVITY_LABELS[mode.impactSensitivity] ?? ''}
+        onSensitivity={cycleSensitivity}
+        gps={settings.showGps ? gps : undefined}
+        onRecord={() => {
+          touch()
+          if (isRecording) stopAll()
+          else startAll()
+        }}
+        onSave={() => (touch(), save('Buton'))}
+        onPhoto={takePhoto}
+        onClips={() => (touch(), onOpenClips())}
+        onSettings={() => (touch(), onOpenSettings())}
+        pip={
+          isDual ? (
+            <NativePreviewView style={StyleSheet.absoluteFill} previewOutput={frontPreview} resizeMode="cover" />
+          ) : undefined
+        }
+      />
 
       {picker && (
-        <View style={[styles.pickerWrap, { top: insets.top + 48, left: insets.left + 16 }]}>
+        <View style={[styles.pickerWrap, { top: insets.top + (portrait ? 104 : 58), left: insets.left + 16 }]}>
           {picker === 'mode' ? (
             <QuickPicker
               options={settings.modes.map((m) => ({ value: m.id, label: m.name }))}
@@ -380,62 +444,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
           ) : (
             <QuickPicker options={resolutionChoices} value={mode.videoResolution} onPick={pickResolution} />
           )}
-        </View>
-      )}
-
-      {(settings.showGForce || settings.showGps) && (
-        <View
-          pointerEvents="box-none"
-          style={[styles.overlay, { bottom: insets.bottom + 16, left: insets.left + (isDual ? 216 : 16) }]}
-        >
-          {settings.showGForce && (
-            <GForceBox
-              value={gforce}
-              threshold={IMPACT_THRESHOLDS[mode.impactSensitivity] ?? 0}
-              sensitivity={mode.impactSensitivity}
-              onPress={cycleSensitivity}
-            />
-          )}
-          {settings.showGps && <GpsBox fix={gps} />}
-        </View>
-      )}
-
-      {settings.showSpeed && (
-        <View style={[styles.speed, { top: insets.top + 8, right: insets.right + 100 }]} pointerEvents="none">
-          <Text style={styles.speedValue}>{speedText}</Text>
-          <Text style={styles.speedUnit}>{settings.speedUnit === 'kmh' ? 'km/h' : 'mph'}</Text>
-        </View>
-      )}
-
-      <View style={[styles.side, { right: insets.right + 16 }]}>
-        <RoundButton icon="settings-outline" label="Setări" onPress={() => (touch(), onOpenSettings())} size={46} />
-        <RoundButton icon="images-outline" label="Clipuri" onPress={() => (touch(), onOpenClips())} size={46} />
-        <RoundButton
-          icon={isRecording ? 'stop' : 'radio-button-on'}
-          size={70}
-          color={isRecording ? '#fff' : '#ff3b30'}
-          iconColor={isRecording ? '#ff3b30' : '#fff'}
-          onPress={() => {
-            touch()
-            if (isRecording) stopAll()
-            else startAll()
-          }}
-        />
-        <RoundButton icon="bookmark" label="Salvează" onPress={() => (touch(), save('Buton'))} size={52} />
-        <RoundButton icon="camera" label="Poză" onPress={takePhoto} size={52} />
-      </View>
-
-      {toast && (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.toast,
-            { bottom: insets.bottom + 20 },
-            toast.kind === 'error' ? { backgroundColor: 'rgba(180,30,30,0.9)' } : null,
-            toast.kind === 'save' ? { backgroundColor: 'rgba(20,120,60,0.9)' } : null,
-          ]}
-        >
-          <Text style={styles.toastText}>{toast.msg}</Text>
         </View>
       )}
 
