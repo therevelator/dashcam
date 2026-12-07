@@ -228,7 +228,7 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
         onChange={(cameraKey) => set({ cameraKey })}
       />
       {dualPair === null && (
-        <Text style={styles.note}>Telefonul nu suportă camera din față și cea din spate în același timp.</Text>
+        <Text style={styles.note}>Telefonul nu suportă camera din față și cea din spate în același timp (cere Android 11+ și hardware compatibil), așa că opțiunea Spate + Față lipsește. Modurile care o aveau aleasă merg cu camera din spate.</Text>
       )}
       <ChoiceRow
         label="Rezoluție video"

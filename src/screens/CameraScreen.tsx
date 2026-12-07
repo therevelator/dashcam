@@ -78,7 +78,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   // ---- cameră + rezoluție ----
   const devices = useCameraDevices()
   const options = useMemo(() => listCameraOptions(devices), [devices])
-  const dualPair = useDualPair()
+  const detectedPair = useDualPair()
+  // telefonul zice că poate, dar sesiunea dublă pică la pornire (unele Android-uri vechi): renunțăm până la repornire
+  const [dualFailed, setDualFailed] = useState(false)
+  const dualPair = dualFailed ? null : detectedPair
   // modul dual cerut, dar telefonul nu-l suportă -> rămânem pe camera principală din spate
   const isDual = mode.cameraKey === DUAL_KEY && !!dualPair
   const option = isDual ? undefined : resolveCameraOption(options, mode.cameraKey)
@@ -176,9 +179,22 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     isActive: appActive,
     configKey,
     onError: (e) => {
-      if (!isBenignCameraError(e)) notify(`Cameră dublă: ${e.message.split('\n')[0]}`, 'error')
+      if (isBenignCameraError(e)) return
+      if (!dual.ready) {
+        // n-a pornit deloc: trecem pe camera din spate în loc să rămânem cu ecran negru
+        setDualFailed(true)
+        notify('Telefonul nu poate folosi camera din față și din spate deodată. Merg doar cu camera din spate.', 'error')
+      } else notify(`Cameră dublă: ${e.message.split('\n')[0]}`, 'error')
     },
   })
+  // modul cere față + spate, dar telefonul nu suportă: spunem o dată, nu doar trecem tăcut pe spate
+  const dualWarned = useRef(false)
+  useEffect(() => {
+    if (mode.cameraKey === DUAL_KEY && detectedPair === null && !dualWarned.current) {
+      dualWarned.current = true
+      notify('Telefonul nu suportă față + spate în același timp (cere Android 11+ și hardware compatibil). Folosesc camera din spate.', 'info')
+    }
+  }, [mode.cameraKey, detectedPair])
   const ready = isDual ? appActive && dual.ready : appActive && running && configuredFor === configKey
 
   // ---- alerte Telegram ----
