@@ -2,7 +2,7 @@ import { Accelerometer } from 'expo-sensors'
 import { useEffect, useRef } from 'react'
 
 /** Praguri în g peste gravitație, pentru sensibilitate mică / medie / mare. */
-const THRESHOLDS = [0, 3.0, 2.0, 1.3]
+export const IMPACT_THRESHOLDS = [0, 3.0, 2.0, 1.3]
 const COOLDOWN_MS = 10_000
 const WARMUP_MS = 3_000
 
@@ -15,7 +15,7 @@ export function useImpact(sensitivity: number, enabled: boolean, onImpact: (g: n
   cb.current = onImpact
 
   useEffect(() => {
-    const threshold = THRESHOLDS[sensitivity] ?? 0
+    const threshold = IMPACT_THRESHOLDS[sensitivity] ?? 0
     if (!enabled || threshold <= 0) return
     const startedAt = Date.now()
     let last = 0

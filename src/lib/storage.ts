@@ -20,9 +20,9 @@ export function stamp(d = new Date()) {
 export const toPath = (uri: string) => decodeURI(uri.replace(/^file:\/\//, ''))
 export const toUri = (path: string) => (path.startsWith('file://') ? path : `file://${path}`)
 
-export function newLoopFilePath(ext: string) {
+export function newLoopFilePath(ext: string, tag?: string) {
   ensureDirs()
-  return toPath(new File(loopDir, `LOOP_${stamp()}.${ext}`).uri)
+  return toPath(new File(loopDir, `LOOP_${stamp()}${tag ? `_${tag}` : ''}.${ext}`).uri)
 }
 
 export interface LoopClip {

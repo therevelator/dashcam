@@ -11,7 +11,12 @@ interface Segment {
 }
 
 interface Options {
-  videoOutput: CameraVideoOutput
+  /** null = recorder-ul stă degeaba (ex. camera din față când nu suntem în modul dual) */
+  videoOutput: CameraVideoOutput | null
+  /** sufix în numele fișierului, ca două recordere pornite în aceeași secundă să nu se calce */
+  fileTag?: string
+  /** fără toast-uri (pentru recorderul secundar din modul dual) */
+  silent?: boolean
   /** se schimbă când se schimbă camera/rezoluția: segmentul curent se închide și pornim altul */
   configKey: string
   /** camera e pornită și configurată */
@@ -49,7 +54,7 @@ export function useLoopRecorder(opts: Options) {
     exported.current.add(path)
     try {
       await saveToGallery(path)
-      notify('Clip salvat în galerie', 'save')
+      if (!optsRef.current.silent) notify('Clip salvat în galerie', 'save')
     } catch (e) {
       exported.current.delete(path)
       notify(`Nu am putut salva clipul: ${(e as Error).message}`, 'error')
@@ -58,11 +63,11 @@ export function useLoopRecorder(opts: Options) {
 
   const startSegment = useCallback(async (): Promise<void> => {
     const o = optsRef.current
-    if (!want.current || current.current || starting.current || !o.ready) return
+    if (!want.current || current.current || starting.current || !o.ready || !o.videoOutput) return
     starting.current = true
     try {
       enforceLoopLimit(o.maxLoopBytes, previousPath.current ? [previousPath.current] : [])
-      const path = newLoopFilePath('mp4')
+      const path = newLoopFilePath('mp4', o.fileTag)
       const recorder = await o.videoOutput.createRecorder({
         filePath: path,
         maxDuration: o.segmentSec,
@@ -146,6 +151,7 @@ export function useLoopRecorder(opts: Options) {
       if (prev) void exportClip(prev)
       const seg = current.current
       if (!seg) {
+        if (optsRef.current.silent) return
         notify(prev ? `${reason}: am salvat ultimul clip` : 'Nu înregistrează, nimic de salvat', prev ? 'save' : 'error')
         return
       }
@@ -157,7 +163,7 @@ export function useLoopRecorder(opts: Options) {
         cutTimer.current = null
         current.current?.recorder.stopRecording().catch(() => {})
       }, postEventSec * 1000)
-      notify(`${reason}: salvez clipul (+${postEventSec}s)`, 'save')
+      if (!optsRef.current.silent) notify(`${reason}: salvez clipul (+${postEventSec}s)`, 'save')
     },
     [exportClip],
   )
