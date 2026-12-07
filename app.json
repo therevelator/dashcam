@@ -15,7 +15,24 @@
         "NSCameraUsageDescription": "DashCam folosește camera ca să înregistreze drumul.",
         "NSMicrophoneUsageDescription": "DashCam înregistrează sunetul din mașină, dacă activezi asta în mod.",
         "UIStatusBarHidden": true,
-        "UIViewControllerBasedStatusBarAppearance": false
+        "UIViewControllerBasedStatusBarAppearance": false,
+        "UIApplicationShortcutItems": [
+          {
+            "UIApplicationShortcutItemType": "dashcam.toggle",
+            "UIApplicationShortcutItemTitle": "Pornește / oprește",
+            "UIApplicationShortcutItemIconType": "UIApplicationShortcutIconTypePlay"
+          },
+          {
+            "UIApplicationShortcutItemType": "dashcam.save",
+            "UIApplicationShortcutItemTitle": "Salvează clipul",
+            "UIApplicationShortcutItemIconType": "UIApplicationShortcutIconTypeBookmark"
+          },
+          {
+            "UIApplicationShortcutItemType": "dashcam.parking",
+            "UIApplicationShortcutItemTitle": "Mod parcare",
+            "UIApplicationShortcutItemIconType": "UIApplicationShortcutIconTypeHome"
+          }
+        ]
       }
     },
     "android": {
@@ -40,7 +57,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "DashCam folosește GPS-ul ca să-ți arate viteza."
+          "locationWhenInUsePermission": "DashCam folosește GPS-ul pentru viteză, traseul clipurilor și ștampila de pe video."
         }
       ],
       [
@@ -76,6 +93,7 @@
         }
       ],
       "expo-sharing"
-    ]
+    ],
+    "scheme": "dashcam"
   }
 }

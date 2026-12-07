@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react'
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { getBluetoothAudioDevices } from '../../modules/dashcam-storage/src'
+import { DETECTION_KIND } from '../hooks/useParkingDetector'
+import { testBeep } from '../hooks/useSpeedAlert'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCameraDevices } from 'react-native-vision-camera'
 import { ChoiceRow, colors, Header, Row, Section, TextButton, ToggleRow } from '../components/ui'
@@ -81,8 +84,21 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             label="Spațiu maxim pentru buclă"
             hint={`Folosit acum: ${formatBytes(loopUsed)}. Cele mai vechi clipuri se șterg automat.`}
             value={s.maxLoopStorageGb}
-            options={[2, 4, 8, 16, 32, 64].map((v) => ({ value: v, label: `${v} GB` }))}
+            options={[2, 4, 8, 16, 32, 64, 128, 256].map((v) => ({ value: v, label: `${v} GB` }))}
             onChange={(v) => updateSettings((x) => ({ ...x, maxLoopStorageGb: v }))}
+          />
+          <ChoiceRow
+            label="Spațiu liber minim pe telefon / card"
+            hint="Când spațiul liber scade sub limită, se șterg cele mai vechi clipuri din buclă. Salvatele și Impact nu se ating."
+            value={s.minFreeGb}
+            options={[1, 2, 5, 10, 20].map((v) => ({ value: v, label: `${v} GB` }))}
+            onChange={(v) => updateSettings((x) => ({ ...x, minFreeGb: v }))}
+          />
+          <ToggleRow
+            label="Ștampilă pe video"
+            hint="Data, ora, viteza și coordonatele arse în imagine, pe clipurile salvate și de impact (bun ca probă). Se aplică la câteva secunde după salvare."
+            value={s.stampVideo}
+            onChange={(v) => updateSettings((x) => ({ ...x, stampVideo: v }))}
           />
           <ToggleRow
             label="Codecuri de rezoluție mare (Android)"
@@ -93,6 +109,10 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         </Section>
 
         <StorageSection />
+        <AlertsSection />
+        <ParkingSection />
+        <AutoRecordSection />
+        <BatterySection />
         <TelegramSection />
 
         <Section title="Afișaj">
@@ -208,7 +228,7 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
         onChange={(cameraKey) => set({ cameraKey })}
       />
       {dualPair === null && (
-        <Text style={styles.note}>Telefonul nu suportă camera din față și cea din spate în același timp.</Text>
+        <Text style={styles.note}>Telefonul nu suportă camera din față și cea din spate în același timp (cere Android 11+ și hardware compatibil), așa că opțiunea Spate + Față lipsește. Modurile care o aveau aleasă merg cu camera din spate.</Text>
       )}
       <ChoiceRow
         label="Rezoluție video"
@@ -266,6 +286,12 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
       />
       <ToggleRow label="Low light boost" hint="Imagine mai luminoasă noaptea, unde e suportat" value={mode.lowLightBoost} onChange={(lowLightBoost) => set({ lowLightBoost })} />
       <ToggleRow label="Înregistrează sunet" value={mode.recordAudio} onChange={(recordAudio) => set({ recordAudio })} />
+      <ToggleRow
+        label="Mod de parcare"
+        hint="Camera stă la pândă și înregistrează doar la detecție sau impact; nu se oprește la scoaterea încărcătorului."
+        value={mode.isParking}
+        onChange={(isParking) => set({ isParking })}
+      />
       <ChoiceRow
         label="Detecție impact"
         hint="La o lovitură salvează automat clipul"
@@ -310,6 +336,156 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
         )}
       </View>
     </View>
+  )
+}
+
+function AlertsSection() {
+  const s = useSettings()
+  const mph = s.speedUnit === 'mph'
+  const values = mph ? [0, 30, 45, 55, 65, 75, 85] : [0, 50, 70, 90, 100, 110, 130, 150]
+  // setarea e mereu în km/h; în mph afișăm și alegem în mph
+  const current = mph ? Math.round(s.speedAlertKmh / 1.609) : s.speedAlertKmh
+  return (
+    <Section title="Alertă de viteză">
+      <ChoiceRow
+        label="Bip peste viteza"
+        hint="Un bip scurt când treci de limită, repetat la câteva secunde cât timp rămâi peste. Fără voce."
+        value={values.includes(current) ? current : 0}
+        options={values.map((v) => ({ value: v, label: v ? `${v} ${mph ? 'mph' : 'km/h'}` : 'Oprit' }))}
+        onChange={(v) => updateSettings((x) => ({ ...x, speedAlertKmh: mph ? Math.round(v * 1.609) : v }))}
+      />
+      <View style={styles.modeActions}>
+        <TextButton title="Ascultă bipul" onPress={testBeep} />
+      </View>
+    </Section>
+  )
+}
+
+function ParkingSection() {
+  const s = useSettings()
+  const p = s.parking
+  const set = (patch: Partial<typeof p>) => updateSettings((x) => ({ ...x, parking: { ...x.parking, ...patch } }))
+  return (
+    <Section title="Parcare">
+      <ToggleRow
+        label={`Detecție ${DETECTION_KIND}`}
+        hint={
+          Platform.OS === 'ios'
+            ? 'Pornește înregistrarea (ambele camere, dacă se poate) când o persoană stă în fața camerei.'
+            : 'Pornește înregistrarea (ambele camere, dacă se poate) la mișcare continuă în fața camerei. Android nu are detecție de persoană în cameră, așa că ne uităm la mișcare.'
+        }
+        value={p.detection}
+        onChange={(detection) => set({ detection })}
+      />
+      <ChoiceRow
+        label="Cât trebuie să stea cineva în cadru"
+        value={p.presenceSec}
+        options={[3, 5, 10, 15].map((v) => ({ value: v, label: `${v}s` }))}
+        onChange={(presenceSec) => set({ presenceSec })}
+      />
+      <ChoiceRow
+        label="Sensibilitate detecție"
+        value={p.sensitivity}
+        options={[
+          { value: 1 as const, label: 'Mică' },
+          { value: 2 as const, label: 'Medie' },
+          { value: 3 as const, label: 'Mare' },
+        ]}
+        onChange={(sensitivity) => set({ sensitivity })}
+      />
+      <ChoiceRow
+        label="Înregistrez după ultima detecție"
+        value={p.recordSec}
+        options={[30, 60, 120, 300].map((v) => ({ value: v, label: v < 60 ? `${v}s` : `${v / 60} min` }))}
+        onChange={(recordSec) => set({ recordSec })}
+      />
+      <Row
+        label="Cum se folosește"
+        hint="Alege modul Parcare și lasă telefonul în mașină pe suport, alimentat de la o baterie externă (powerbank). Aplicația trebuie să rămână deschisă pe ecran: camera nu poate filma din fundal. Ecranul se stinge singur. Un impact (accelerometru) trezește și el camera. Clipurile ajung în Clipuri → Impact, blocate, și pe Telegram dacă e activat."
+      />
+    </Section>
+  )
+}
+
+function AutoRecordSection() {
+  const s = useSettings()
+  const a = s.autoRecord
+  const set = (patch: Partial<typeof a>) => updateSettings((x) => ({ ...x, autoRecord: { ...x.autoRecord, ...patch } }))
+  const [devices, setDevices] = useState(() => getBluetoothAudioDevices())
+  const options = [
+    { value: '', label: 'Orice Bluetooth audio' },
+    ...Array.from(new Set([...(a.btDevice ? [a.btDevice] : []), ...devices])).map((d) => ({ value: d, label: d })),
+  ]
+  return (
+    <Section title="Pornire automată">
+      <ToggleRow
+        label="Pornește când pun telefonul la încărcat"
+        value={a.onCharger}
+        onChange={(onCharger) => set({ onCharger })}
+      />
+      <ToggleRow
+        label="Pornește când se conectează mașina (Bluetooth)"
+        hint="Merge cu sistemele audio ale mașinii (și CarPlay / Android Auto pe Bluetooth)."
+        value={a.onBluetooth}
+        onChange={(onBluetooth) => set({ onBluetooth })}
+      />
+      {a.onBluetooth && (
+        <ChoiceRow
+          label="Mașina mea"
+          hint={
+            devices.length
+              ? `Conectat acum: ${devices.join(', ')}`
+              : 'Niciun dispozitiv Bluetooth audio conectat acum. Conectează-te la mașină și apasă Reîncarcă.'
+          }
+          value={a.btDevice}
+          options={options}
+          onChange={(btDevice) => set({ btDevice })}
+        />
+      )}
+      {a.onBluetooth && (
+        <View style={styles.modeActions}>
+          <TextButton title="Reîncarcă lista" onPress={() => setDevices(getBluetoothAudioDevices())} />
+        </View>
+      )}
+      <ToggleRow
+        label="Oprește la deconectare"
+        hint="La 20 s după ce scoți încărcătorul / pleacă Bluetooth-ul. Nu oprește niciodată în modul Parcare."
+        value={a.stopOnDisconnect}
+        onChange={(stopOnDisconnect) => set({ stopOnDisconnect })}
+      />
+      <Row
+        label="De știut"
+        hint="Aplicația trebuie să fie deschisă (poate sta cu ecranul întunecat): camera nu pornește din fundal. Widget-ul de pe ecranul principal o deschide și pornește înregistrarea dintr-o atingere."
+      />
+    </Section>
+  )
+}
+
+function BatterySection() {
+  const s = useSettings()
+  const b = s.batterySaver
+  const set = (patch: Partial<typeof b>) => updateSettings((x) => ({ ...x, batterySaver: { ...x.batterySaver, ...patch } }))
+  return (
+    <Section title="Economisire baterie">
+      <ToggleRow
+        label="Reduce luminozitatea când nu atingi ecranul"
+        hint="Înregistrarea continuă; o atingere readuce luminozitatea."
+        value={b.enabled}
+        onChange={(enabled) => set({ enabled })}
+      />
+      <ChoiceRow
+        label="După"
+        value={b.afterSec}
+        options={[15, 30, 60, 120, 300].map((v) => ({ value: v, label: v < 60 ? `${v}s` : `${v / 60} min` }))}
+        onChange={(afterSec) => set({ afterSec })}
+      />
+      <ChoiceRow
+        label="Luminozitate în economisire"
+        value={b.brightness}
+        options={[0.1, 0.2, 0.3, 0.5, 0.7].map((v) => ({ value: v, label: `${Math.round(v * 100)}%` }))}
+        onChange={(brightness) => set({ brightness })}
+      />
+    </Section>
   )
 }
 

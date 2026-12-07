@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/dashcam_widget_root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/dashcam_widget_bg"
+  android:gravity="center_vertical"
+  android:orientation="horizontal"
+  android:padding="6dp">
+
+  <TextView
+    android:id="@+id/dashcam_widget_toggle"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_marginEnd="6dp"
+    android:layout_weight="1"
+    android:background="@drawable/dashcam_widget_rec"
+    android:gravity="center"
+    android:text="● Start"
+    android:textColor="#FFFFFF"
+    android:textSize="15sp"
+    android:textStyle="bold" />
+
+  <TextView
+    android:id="@+id/dashcam_widget_save"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1"
+    android:background="@drawable/dashcam_widget_save"
+    android:gravity="center"
+    android:text="Salvează"
+    android:textColor="#FFFFFF"
+    android:textSize="15sp"
+    android:textStyle="bold" />
+</LinearLayout>

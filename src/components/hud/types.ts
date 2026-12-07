@@ -37,6 +37,16 @@ export interface HudProps {
   onSettings: () => void
   /** previzualizarea camerei din față (modul spate + față) */
   pip?: ReactNode
+  /** microfonul înregistrează (buton rapid pe ecran) */
+  micOn: boolean
+  /** false = nu avem permisiune pentru microfon */
+  micAvailable: boolean
+  onMic: () => void
+  /** modul parcare: „pândă”, „mișcare 3s”, „înregistrez” etc.; null = nu suntem în parcare */
+  parkingState: string | null
+  /** limita de viteză setată (km/h sau mph, cum e afișajul); 0 = fără */
+  speedLimit: number
+  speedOver: boolean
 }
 
 export const gpsText = (g: GpsFix | null, sep = '\n') =>

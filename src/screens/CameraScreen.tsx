@@ -1,7 +1,7 @@
 import { useKeepAwake } from 'expo-keep-awake'
 import * as Haptics from 'expo-haptics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppState, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { AppState, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { Paths } from 'expo-file-system'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
@@ -21,6 +21,11 @@ import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { useLocation } from '../hooks/useLocation'
 import { useLoopRecorder } from '../hooks/useLoopRecorder'
 import { useScreenBrightness } from '../hooks/useScreenBrightness'
+import { useAutoRecord } from '../hooks/useAutoRecord'
+import { DETECTION_KIND, useParkingDetector } from '../hooks/useParkingDetector'
+import { useSpeedAlert } from '../hooks/useSpeedAlert'
+import { onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
+import { pushSample } from '../lib/track'
 import {
   cameraCycle,
   DUAL_KEY,
@@ -32,7 +37,7 @@ import {
 } from '../lib/cameras'
 import { notify } from '../lib/events'
 import { activeMode, updateMode, updateSettings, useSettings } from '../lib/settings'
-import { formatBytes, keepFile, sdVolume } from '../lib/storage'
+import { formatBytes, keepFile, sdVolume, whenProcessed } from '../lib/storage'
 import { alertAsync, mapsLink, telegramReady } from '../lib/telegram'
 
 interface Props {
@@ -56,6 +61,9 @@ const isBenignCameraError = (e: Error) => /camera is not active|operation ?cance
  */
 const OVERLAP_SEC = Platform.OS === 'ios' ? 1 : 0
 
+/** cât durează clipul cu camera din față la un eveniment, pe telefoanele fără multi-cam */
+const FRONT_SHOT_SEC = 10
+
 const fmtElapsed = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000))
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
@@ -73,10 +81,22 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   // ---- cameră + rezoluție ----
   const devices = useCameraDevices()
   const options = useMemo(() => listCameraOptions(devices), [devices])
-  const dualPair = useDualPair()
+  const detectedPair = useDualPair()
+  // telefonul zice că poate, dar sesiunea dublă pică la pornire (unele Android-uri vechi): renunțăm până la repornire
+  const [dualFailed, setDualFailed] = useState(false)
+  const dualPair = dualFailed ? null : detectedPair
   // modul dual cerut, dar telefonul nu-l suportă -> rămânem pe camera principală din spate
   const isDual = mode.cameraKey === DUAL_KEY && !!dualPair
-  const option = isDual ? undefined : resolveCameraOption(options, mode.cameraKey)
+  // Telefon fără față + spate simultan: la un eveniment (impact / parcare) facem după clipul din spate
+  // un clip scurt cu camera din față. Bucla de condus rămâne pe spate, întreruptă doar pentru eveniment.
+  const frontOption = useMemo(() => options.find((o) => o.device.position === 'front'), [options])
+  const [frontShot, setFrontShot] = useState<string | null>(null)
+  const frontFallback = mode.cameraKey === DUAL_KEY && dualPair === null && !!frontOption
+  const option = isDual
+    ? undefined
+    : frontShot && frontOption
+      ? frontOption
+      : resolveCameraOption(options, mode.cameraKey)
   const device = isDual ? dualPair!.back : option?.device
 
   // în multi-cam hardware-ul are buget mai mic: spatele max 1080p, fața 720p
@@ -98,6 +118,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const currentResLabel =
     RESOLUTION_PRESETS.find((p) => p.size.width === videoTarget.width)?.label ?? `${videoTarget.width}p`
 
+  const parking = mode.isParking
+  const detect = parking && settings.parking.detection
   const audio = mode.recordAudio && mic.hasPermission
   // creăm output-ul direct ca să putem trimite și enableHigherResolutionCodecs (hook-ul nu-l expune)
   const videoOutput = useMemo(
@@ -137,13 +159,24 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     const sub = AppState.addEventListener('change', (s) => setAppActive(s === 'active'))
     return () => sub.remove()
   }, [])
-  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}`
+  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}`
   const configKeyRef = useRef(configKey)
   configKeyRef.current = configKey
   const [running, setRunning] = useState(false)
   const [configuredFor, setConfiguredFor] = useState('')
 
-  const backOutputs = useMemo(() => [backPreview, videoOutput, photoOutput], [backPreview, videoOutput, photoOutput])
+  // ---- parcare: detecția înlocuiește output-ul de poze (CameraX are buget de 3–4 output-uri) ----
+  const parkingTrigger = useRef<(reason: string) => void>(() => {})
+  const parkingActivity = useRef<() => void>(() => {})
+  const detector = useParkingDetector({
+    enabled: parking && settings.parking.detection,
+    sensitivity: settings.parking.sensitivity,
+    presenceSec: settings.parking.presenceSec,
+    onPresence: () => parkingTrigger.current(`Parcare: ${DETECTION_KIND}`),
+    onActivity: () => parkingActivity.current(),
+  })
+  const thirdOutput = detect ? detector.output : photoOutput
+  const backOutputs = useMemo(() => [backPreview, videoOutput, thirdOutput], [backPreview, videoOutput, thirdOutput])
   const frontOutputs = useMemo(
     () => (frontVideoOutput ? [frontPreview, frontVideoOutput] : [frontPreview]),
     [frontPreview, frontVideoOutput],
@@ -158,16 +191,29 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     isActive: appActive,
     configKey,
     onError: (e) => {
-      if (!isBenignCameraError(e)) notify(`Cameră dublă: ${e.message.split('\n')[0]}`, 'error')
+      if (isBenignCameraError(e)) return
+      if (!dual.ready) {
+        // n-a pornit deloc: trecem pe camera din spate în loc să rămânem cu ecran negru
+        setDualFailed(true)
+        notify('Telefonul nu poate folosi camera din față și din spate deodată. Merg doar cu camera din spate.', 'error')
+      } else notify(`Cameră dublă: ${e.message.split('\n')[0]}`, 'error')
     },
   })
+  // modul cere față + spate, dar telefonul nu suportă: spunem o dată, nu doar trecem tăcut pe spate
+  const dualWarned = useRef(false)
+  useEffect(() => {
+    if (mode.cameraKey === DUAL_KEY && detectedPair === null && !dualWarned.current) {
+      dualWarned.current = true
+      notify('Telefonul nu suportă față + spate în același timp (cere Android 11+ și hardware compatibil). Bucla merge pe spate, iar la impact / parcare fac și un clip scurt cu fața.', 'info')
+    }
+  }, [mode.cameraKey, detectedPair])
   const ready = isDual ? appActive && dual.ready : appActive && running && configuredFor === configKey
 
   // ---- alerte Telegram ----
   const gpsRef = useRef<{ latitude: number; longitude: number } | null>(null)
   const wantsAlert = useCallback((reason: string) => {
     const t = settings.telegram
-    return reason.startsWith('Impact') ? t.onImpact : t.onManualSave
+    return /^(Impact|Parcare)/.test(reason) ? t.onImpact : t.onManualSave
   }, [settings.telegram])
   const alertText = useCallback((reason: string) => {
     const g = gpsRef.current
@@ -176,13 +222,21 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   }, [])
   const onClipKept = useCallback(
     (label: string) => (path: string, reason: string, isEventClip: boolean) => {
-      if (isEventClip && wantsAlert(reason)) alertAsync(`🎥 ${label} · ${reason}`, path)
+      // clipul pleacă după ștampilă, ca proba de pe Telegram să aibă data, viteza și poziția arse în ea
+      if (isEventClip && wantsAlert(reason)) void whenProcessed(path).then(() => alertAsync(`🎥 ${label} · ${reason}`, path))
     },
     [wantsAlert],
   )
 
+  const frontFallbackRef = useRef(frontFallback)
+  frontFallbackRef.current = frontFallback
+  const frontShotTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (frontShotTimer.current) clearTimeout(frontShotTimer.current)
+  }, [])
   const loop = useLoopRecorder({
     videoOutput,
+    fileTag: frontShot ? 'FATA' : undefined,
     configKey,
     ready,
     segmentSec: mode.segmentSec,
@@ -201,6 +255,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     maxLoopBytes: settings.maxLoopStorageGb * 1024 ** 3,
     overlapSec: OVERLAP_SEC,
     fileTag: 'FATA',
+    label: 'FAȚĂ',
     silent: true,
     onClipKept: onClipKept('Habitaclu'),
   })
@@ -212,34 +267,199 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     loop.stop()
     frontLoop.stop()
   }, [loop, frontLoop])
+  /** re-blochează segmentele curente fără alertă nouă (parcare: cât timp e cineva acolo) */
+  const relock = useCallback(
+    (reason: string) => {
+      loop.saveEvent(reason, true)
+      frontLoop.saveEvent(reason, true)
+    },
+    [loop, frontLoop],
+  )
   const saveAll = useCallback(
     (reason: string) => {
       loop.saveEvent(reason)
       frontLoop.saveEvent(reason)
       // mesajul pleacă imediat, clipul după ce se închide segmentul
       if (wantsAlert(reason)) alertAsync(alertText(reason))
+      // fără multi-cam: după ce se închide clipul din spate, trecem scurt pe camera din față
+      if (frontFallbackRef.current && /^(Impact|Parcare)/.test(reason) && !frontShotTimer.current) {
+        frontShotTimer.current = setTimeout(() => {
+          frontShotTimer.current = null
+          setFrontShot(reason)
+        }, settings.postEventSec * 1000 + 300)
+      }
     },
-    [loop, frontLoop, wantsAlert, alertText],
+    [loop, frontLoop, wantsAlert, alertText, settings.postEventSec],
   )
+  // clipul din față: îl blocăm imediat ce pornește, îl ținem FRONT_SHOT_SEC, apoi revenim pe spate
+  useEffect(() => {
+    if (!frontShot || !loop.isRecording || !ready) return
+    const lock = setTimeout(() => loop.saveEvent(frontShot, true), 800)
+    const end = setTimeout(() => setFrontShot(null), FRONT_SHOT_SEC * 1000)
+    return () => {
+      clearTimeout(lock)
+      clearTimeout(end)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frontShot, loop.isRecording, ready, loop.segmentStartedAt])
+  // dacă înregistrarea nu pornește pe față (ex. oprită între timp), nu rămânem blocați pe ea
+  useEffect(() => {
+    if (!frontShot) return
+    const t = setTimeout(() => setFrontShot(null), (FRONT_SHOT_SEC + 10) * 1000)
+    return () => clearTimeout(t)
+  }, [frontShot])
 
   // pornire automată la deschidere
   const autoStarted = useRef(false)
   useEffect(() => {
     if (ready && settings.autoStartRecording && !autoStarted.current) {
       autoStarted.current = true
-      startAll()
+      // în parcare camera stă la pândă: pornește singură doar la detecție / impact
+      if (!parking) startAll()
     }
-  }, [ready, settings.autoStartRecording, startAll])
+  }, [ready, settings.autoStartRecording, startAll, parking])
 
   // ---- senzori ----
-  const gps = useLocation(settings.showSpeed || settings.showGps || settings.telegram.enabled)
+  // GPS-ul merge mereu: din el se face traseul clipului și ștampila
+  const gps = useLocation(true)
   const speed = gps?.speed ?? null
   gpsRef.current = gps
+  useEffect(() => {
+    if (gps) pushSample(gps.latitude, gps.longitude, gps.speed)
+  }, [gps])
   const gforce = useGForce(settings.showGForce && visible)
-  useImpact(mode.impactSensitivity, loop.isRecording, (g) => {
+  // în parcare accelerometrul ascultă și cu înregistrarea oprită: un impact trezește camera
+  useImpact(mode.impactSensitivity, loop.isRecording || (parking && ready), (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
-    saveAll(`Impact ${g.toFixed(1)}g`)
+    if (parking) parkingTrigger.current(`Parcare: impact ${g.toFixed(1)}g`)
+    else saveAll(`Impact ${g.toFixed(1)}g`)
   })
+
+  // ---- parcare: detecție / impact -> pornim ambele camere, blocăm clipul, alertă; oprim după recordSec ----
+  const pendingParkingEvent = useRef<string | null>(null)
+  const lastActivity = useRef(0)
+  const incidentAt = useRef(0)
+  const isRecRef = useRef(false)
+  isRecRef.current = loop.isRecording
+  parkingTrigger.current = (reason: string) => {
+    lastActivity.current = Date.now()
+    if (!parking) return
+    if (isRecRef.current) {
+      relock(reason)
+      // alertă nouă doar dacă incidentul anterior s-a terminat de mult
+      if (Date.now() - incidentAt.current > 120_000 && wantsAlert(reason)) alertAsync(alertText(reason))
+      incidentAt.current = Date.now()
+      return
+    }
+    pendingParkingEvent.current = reason
+    incidentAt.current = Date.now()
+    notify(`${reason}: pornesc înregistrarea`, 'save')
+    startAll()
+  }
+  parkingActivity.current = () => {
+    lastActivity.current = Date.now()
+  }
+  // după ce a pornit înregistrarea, blocăm segmentul și trimitem alerta
+  useEffect(() => {
+    if (!loop.isRecording || !pendingParkingEvent.current) return
+    const reason = pendingParkingEvent.current
+    pendingParkingEvent.current = null
+    const t = setTimeout(() => saveAll(reason), 600)
+    return () => clearTimeout(t)
+  }, [loop.isRecording, saveAll])
+  // cât timp e activitate, ținem clipul blocat; după recordSec de liniște oprim
+  useEffect(() => {
+    if (!parking || !loop.isRecording) return
+    const t = setInterval(() => {
+      const idle = Date.now() - lastActivity.current
+      if (idle < 5000) relock('Parcare: activitate')
+      else if (idle > settings.parking.recordSec * 1000 && Date.now() > loop.savingUntil) {
+        stopAll()
+        notify('Parcare: liniște, am oprit înregistrarea')
+      }
+    }, 5000)
+    return () => clearInterval(t)
+  }, [parking, loop.isRecording, loop.savingUntil, relock, stopAll, settings.parking.recordSec])
+  // intrare în parcare: oprim bucla de condus; ieșire din parcare: pornim normal
+  const prevParking = useRef(parking)
+  useEffect(() => {
+    if (prevParking.current === parking) return
+    prevParking.current = parking
+    if (parking) {
+      if (loop.isRecording) stopAll()
+      notify(`Parcare: stau la pândă (${settings.parking.detection ? DETECTION_KIND + ' + ' : ''}impact)`)
+    } else if (settings.autoStartRecording && ready && !loop.isRecording) startAll()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parking])
+
+  // ---- pornire/oprire automată: încărcător / Bluetooth mașină ----
+  useAutoRecord({
+    settings: settings.autoRecord,
+    ready,
+    parking,
+    isRecording: loop.isRecording,
+    start: () => {
+      notify('Pornesc înregistrarea automat')
+      startAll()
+    },
+    stop: (reason) => {
+      notify(`${reason}: opresc înregistrarea`)
+      stopAll()
+    },
+  })
+
+  // ---- alertă de viteză (bip) ----
+  const speedOver = useSpeedAlert(speed, settings.speedAlertKmh)
+
+  // ---- widget + scurtături: dashcam://action/<toggle|save|parking> ----
+  useEffect(() => setWidgetRecording(loop.isRecording), [loop.isRecording])
+  const actionRef = useRef<(a: string) => void>(() => {})
+  actionRef.current = (action: string) => {
+    if (action === 'toggle') {
+      if (loop.isRecording) stopAll()
+      else startAll()
+    } else if (action === 'start') {
+      if (!loop.isRecording) startAll()
+    } else if (action === 'stop') {
+      if (loop.isRecording) stopAll()
+    } else if (action === 'save') {
+      if (loop.isRecording) saveAll('Widget')
+      else {
+        // aplicația abia s-a deschis: pornim și salvăm imediat ce merge
+        pendingParkingEvent.current = 'Widget'
+        startAll()
+      }
+    } else if (action === 'parking') {
+      const pm = settings.modes.find((m) => m.isParking)
+      if (pm) updateSettings((x) => ({ ...x, activeModeId: pm.id }))
+    }
+  }
+  const pendingAction = useRef<string | null>(null)
+  useEffect(() => {
+    const handle = (url: string | null | undefined) => {
+      const m = url ? /^dashcam:\/\/action\/(\w+)/.exec(url) : null
+      if (m) pendingAction.current = m[1]
+    }
+    Linking.getInitialURL().then(handle).catch(() => {})
+    const sub = Linking.addEventListener('url', (e) => handle(e.url))
+    const ios = takePendingAction()
+    if (ios) pendingAction.current = ios
+    const off = onQuickAction((a) => (pendingAction.current = a))
+    return () => {
+      sub.remove()
+      off()
+    }
+  }, [])
+  // acțiunile se execută doar cu camera gata (la pornire la rece mai durează o secundă)
+  useEffect(() => {
+    const t = setInterval(() => {
+      const a = pendingAction.current
+      if (!a || !ready) return
+      pendingAction.current = null
+      actionRef.current(a)
+    }, 400)
+    return () => clearInterval(t)
+  }, [ready])
 
   // ---- ecran negru + luminozitate ----
   const [lastTouch, setLastTouch] = useState(Date.now())
@@ -254,7 +474,17 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     const t = setTimeout(() => setBlack(true), mode.blackScreenAfterSec * 1000)
     return () => clearTimeout(t)
   }, [lastTouch, mode.blackScreenAfterSec, visible])
-  useScreenBrightness(!visible ? null : black ? 0.01 : mode.brightness)
+  // economisire baterie: după afterSec fără atingere luminozitatea coboară la procentul setat (implicit 30%)
+  const [dimmed, setDimmed] = useState(false)
+  const bs = settings.batterySaver
+  useEffect(() => {
+    setDimmed(false)
+    if (!visible || !bs.enabled || bs.afterSec <= 0) return
+    const t = setTimeout(() => setDimmed(true), bs.afterSec * 1000)
+    return () => clearTimeout(t)
+  }, [lastTouch, visible, bs.enabled, bs.afterSec])
+  const dimTarget = dimmed ? Math.min(bs.brightness, mode.brightness ?? 1) : mode.brightness
+  useScreenBrightness(!visible ? null : black ? 0.01 : dimTarget)
 
 
   // ticker pentru durata segmentului
@@ -269,16 +499,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const [flash, setFlash] = useState(false)
   const takePhoto = useCallback(async () => {
     touch()
+    if (detect) {
+      notify('În parcare camera e folosită pentru detecție, pozele nu merg', 'info')
+      return
+    }
     setFlash(true)
     setTimeout(() => setFlash(false), 120)
     try {
       const file = await photoOutput.capturePhotoToFile({ flashMode: 'off', enableShutterSound: false }, {})
-      const kept = await keepFile(file.filePath)
-      notify(`Poză salvată (${file.width}×${file.height})${kept.inGallery ? ', și în galerie' : ''}`, 'save')
+      await keepFile(file.filePath)
+      notify(`Poză salvată (${file.width}×${file.height})`, 'save')
     } catch (e) {
       notify(`Eroare la poză: ${(e as Error).message}`, 'error')
     }
-  }, [photoOutput, touch])
+  }, [photoOutput, touch, detect])
 
   const save = useCallback(
     (reason: string) => {
@@ -324,6 +558,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     const label = next === DUAL_KEY ? 'Spate + Față' : options.find((o) => o.key === next)?.label ?? next
     notify(`Cameră: ${label}`)
   }, [cycle, currentCamKey, mode.id, options, touch])
+  const toggleMic = useCallback(() => {
+    touch()
+    if (!mic.hasPermission) {
+      notify('Aplicația nu are acces la microfon (din setările telefonului)', 'error')
+      return
+    }
+    const next = !mode.recordAudio
+    updateMode(mode.id, { recordAudio: next })
+    notify(next ? 'Microfon pornit' : 'Fără sunet')
+  }, [mic.hasPermission, mode.id, mode.recordAudio, touch])
   const cycleSensitivity = useCallback(() => {
     touch()
     const next = ((mode.impactSensitivity + 1) % 4) as 0 | 1 | 2 | 3
@@ -366,7 +610,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       <Camera
         style={StyleSheet.absoluteFill}
         device={device}
-        outputs={[videoOutput, photoOutput]}
+        outputs={[videoOutput, thirdOutput]}
         constraints={[{ resolutionBias: videoOutput }, { fps: 30 }]}
         isActive={appActive}
         zoom={zoom}
@@ -426,6 +670,26 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         onPhoto={takePhoto}
         onClips={() => (touch(), onOpenClips())}
         onSettings={() => (touch(), onOpenSettings())}
+        micOn={audio}
+        micAvailable={mic.hasPermission}
+        onMic={toggleMic}
+        parkingState={
+          !parking
+            ? null
+            : isRecording
+              ? 'înregistrez'
+              : !settings.parking.detection
+                ? 'pândă: impact'
+                : detector.presentFor > 0
+                  ? `${DETECTION_KIND} ${detector.presentFor}s`
+                  : 'pândă'
+        }
+        speedLimit={
+          settings.speedAlertKmh > 0
+            ? Math.round(settings.speedUnit === 'kmh' ? settings.speedAlertKmh : settings.speedAlertKmh / 1.609)
+            : 0
+        }
+        speedOver={speedOver}
         pip={
           isDual ? (
             <NativePreviewView style={StyleSheet.absoluteFill} previewOutput={frontPreview} resizeMode="cover" />
@@ -434,17 +698,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       />
 
       {picker && (
-        <View style={[styles.pickerWrap, { top: insets.top + (portrait ? 104 : 58), left: insets.left + 16 }]}>
-          {picker === 'mode' ? (
-            <QuickPicker
-              options={settings.modes.map((m) => ({ value: m.id, label: m.name }))}
-              value={mode.id}
-              onPick={pickMode}
-            />
-          ) : (
-            <QuickPicker options={resolutionChoices} value={mode.videoResolution} onPick={pickResolution} />
-          )}
-        </View>
+        <Pressable style={[StyleSheet.absoluteFill, styles.pickerBackdrop]} onPress={() => setPicker(null)}>
+          <Pressable style={styles.pickerSheet} onPress={() => {}}>
+            <Text style={styles.pickerTitle}>{picker === 'mode' ? 'Mod' : 'Rezoluție video'}</Text>
+            {picker === 'mode' ? (
+              <QuickPicker
+                options={settings.modes.map((m) => ({ value: m.id, label: m.name }))}
+                value={mode.id}
+                onPick={pickMode}
+              />
+            ) : (
+              <QuickPicker options={resolutionChoices} value={mode.videoResolution} onPick={pickResolution} />
+            )}
+          </Pressable>
+        </Pressable>
       )}
 
       {flash && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#fff' }]} />}
@@ -479,7 +746,9 @@ const styles = StyleSheet.create({
   savingBorder: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 4, borderColor: '#34c759' },
   black: { backgroundColor: '#000' },
   pip: { position: 'absolute', width: 190, height: 107, borderRadius: 10, overflow: 'hidden', borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)', backgroundColor: '#111' },
-  pickerWrap: { position: 'absolute', maxWidth: '70%' },
+  pickerBackdrop: { backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
+  pickerSheet: { backgroundColor: 'rgba(18,20,24,0.97)', borderRadius: 18, padding: 16, maxWidth: '80%', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.15)' },
+  pickerTitle: { color: '#fff', fontSize: 16, fontWeight: '700', marginBottom: 10 },
   overlay: { position: 'absolute', flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   blackDot: { position: 'absolute', top: 12, left: 12, width: 6, height: 6, borderRadius: 3, backgroundColor: '#5a0000' },
 })

@@ -13,6 +13,8 @@ import { ClipsScreen } from './src/screens/ClipsScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
 import { ensureDirs } from './src/lib/storage'
+// înregistrează ștampila video (re-encodarea după salvare)
+import './src/lib/stamp'
 
 type Screen = 'camera' | 'settings' | 'clips'
 

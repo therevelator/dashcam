@@ -1,3 +1,5 @@
+import { Ionicons } from '@expo/vector-icons'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ClusterHud } from './Cluster'
 import { GlassHud } from './Glass'
 import { HudTheme } from './Hud'
@@ -13,7 +15,56 @@ export const UI_THEMES: { value: UiTheme; label: string }[] = [
 ]
 
 export function HudLayer({ theme, ...p }: HudProps & { theme: UiTheme }) {
-  if (theme === 'cluster') return <ClusterHud {...p} />
-  if (theme === 'hud') return <HudTheme {...p} />
-  return <GlassHud {...p} />
+  const Theme = theme === 'cluster' ? ClusterHud : theme === 'hud' ? HudTheme : GlassHud
+  return (
+    <>
+      <Theme {...p} />
+      <SideToggles {...p} />
+    </>
+  )
 }
+
+/** Comenzi comune tuturor temelor, pe marginea din stânga, la mijloc: microfon, parcare, limită. */
+function SideToggles(p: HudProps) {
+  const { insets: i, portrait } = p
+  return (
+    <View
+      pointerEvents="box-none"
+      style={[
+        st.wrap,
+        portrait ? { left: i.left + 14, top: '42%' } : { left: i.left + 16, top: 0, bottom: 0, justifyContent: 'center' },
+      ]}
+    >
+      <Pressable
+        onPress={p.onMic}
+        hitSlop={8}
+        style={[st.btn, !p.micOn && st.btnOff]}
+        accessibilityLabel={p.micOn ? 'Oprește microfonul' : 'Pornește microfonul'}
+      >
+        <Ionicons name={p.micOn ? 'mic' : 'mic-off'} size={22} color={p.micOn ? '#fff' : '#ff6b6b'} />
+      </Pressable>
+      {p.parkingState != null && (
+        <View style={[st.pill, st.parking]}>
+          <Ionicons name="car" size={14} color="#fff" />
+          <Text style={st.pillText}>{p.parkingState}</Text>
+        </View>
+      )}
+      {p.speedLimit > 0 && (
+        <View style={[st.pill, p.speedOver ? st.over : st.limit]}>
+          <Text style={st.pillText}>{p.speedLimit}</Text>
+        </View>
+      )}
+    </View>
+  )
+}
+
+const st = StyleSheet.create({
+  wrap: { position: 'absolute', gap: 10, alignItems: 'flex-start' },
+  btn: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(12,14,18,0.6)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.15)' },
+  btnOff: { borderColor: 'rgba(255,107,107,0.6)' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 30, borderRadius: 15 },
+  parking: { backgroundColor: 'rgba(30,90,200,0.85)' },
+  limit: { backgroundColor: 'rgba(12,14,18,0.6)', borderWidth: 2, borderColor: '#ff3b30', minWidth: 46, justifyContent: 'center' },
+  over: { backgroundColor: '#ff3b30', minWidth: 46, justifyContent: 'center' },
+  pillText: { color: '#fff', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+})
