@@ -1,0 +1,50 @@
+import type { ReactNode } from 'react'
+import type { EdgeInsets } from 'react-native-safe-area-context'
+import type { GForce } from '../../hooks/useGForce'
+import type { GpsFix } from '../../hooks/useLocation'
+
+/** Tot ce afișează interfața de deasupra camerei; temele decid doar cum arată. */
+export interface HudProps {
+  portrait: boolean
+  insets: EdgeInsets
+  isRecording: boolean
+  /** „02:41” */
+  elapsed: string
+  /** secunde rămase din salvarea în curs, sau null */
+  savingLeft: number | null
+  modeName: string
+  camLabel: string
+  resLabel: string
+  onMode: () => void
+  onCamera: () => void
+  onRes: () => void
+  /** „SD · 41 GB” sau „Intern · 12 GB” */
+  storageLabel: string
+  telegramOn: boolean
+  /** null = ascuns din setări */
+  speed: string | null
+  speedUnit: string
+  /** undefined = ascuns din setări; null = încă nu avem date */
+  gforce: GForce | null | undefined
+  gThreshold: number
+  sensitivityLabel: string
+  onSensitivity: () => void
+  gps: GpsFix | null | undefined
+  onRecord: () => void
+  onSave: () => void
+  onPhoto: () => void
+  onClips: () => void
+  onSettings: () => void
+  /** previzualizarea camerei din față (modul spate + față) */
+  pip?: ReactNode
+}
+
+export const gpsText = (g: GpsFix | null, sep = '\n') =>
+  g ? `${g.latitude.toFixed(5)}° N${sep}${g.longitude.toFixed(5)}° E` : 'GPS: caut semnal…'
+
+export const gRatio = (p: HudProps) => {
+  const g = p.gforce?.g ?? 0
+  return Math.min(1, p.gThreshold > 0 ? g / p.gThreshold : g / 3)
+}
+
+export const gColor = (ratio: number, ok = '#34c759') => (ratio > 0.8 ? '#ff3b30' : ratio > 0.5 ? '#ffcc00' : ok)

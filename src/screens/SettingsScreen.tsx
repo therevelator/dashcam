@@ -3,6 +3,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCameraDevices } from 'react-native-vision-camera'
 import { ChoiceRow, colors, Header, Row, Section, TextButton, ToggleRow } from '../components/ui'
+import { UI_THEMES } from '../components/hud'
 import { SENSITIVITY_LABELS } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
 import { IMPACT_THRESHOLDS } from '../hooks/useImpact'
@@ -17,7 +18,9 @@ import {
   supportedPresets,
 } from '../lib/cameras'
 import { activeMode, type Mode, newMode, updateMode, updateSettings, useSettings } from '../lib/settings'
-import { formatBytes, listLoopClips } from '../lib/storage'
+import { formatBytes, listLoopClips, sdVolume } from '../lib/storage'
+import { detectChatId, sendMessage } from '../lib/telegram'
+import { Paths } from 'expo-file-system'
 
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets()
@@ -89,7 +92,28 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           />
         </Section>
 
+        <StorageSection />
+        <TelegramSection />
+
         <Section title="Afișaj">
+          <ChoiceRow
+            label="Temă"
+            hint="Glass: pastile translucide · Cluster: bandă luminoasă jos · HUD: text direct pe imagine"
+            value={s.uiTheme}
+            options={UI_THEMES}
+            onChange={(uiTheme) => updateSettings((x) => ({ ...x, uiTheme }))}
+          />
+          <ChoiceRow
+            label="Orientare"
+            hint="Clipurile se înregistrează în aceeași orientare ca ecranul"
+            value={s.orientation}
+            options={[
+              { value: 'auto' as const, label: 'Automat' },
+              { value: 'landscape' as const, label: 'Landscape' },
+              { value: 'portrait' as const, label: 'Portret' },
+            ]}
+            onChange={(orientation) => updateSettings((x) => ({ ...x, orientation }))}
+          />
           <ToggleRow
             label="Viteza GPS pe ecran"
             value={s.showSpeed}
@@ -207,7 +231,8 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
       <ChoiceRow
         label="Lungime segment"
         value={mode.segmentSec}
-        options={[60, 120, 180, 300, 600].map((v) => ({ value: v, label: `${v / 60} min` }))}
+        hint="Segmentele consecutive se suprapun ~1 s pe iPhone; pe Android trecerea durează sub o secundă"
+        options={[60, 180, 300].map((v) => ({ value: v, label: `${v / 60} min` }))}
         onChange={(segmentSec) => set({ segmentSec })}
       />
       <ChoiceRow
@@ -285,6 +310,107 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
         )}
       </View>
     </View>
+  )
+}
+
+function StorageSection() {
+  const s = useSettings()
+  const sd = useMemo(() => sdVolume(), [])
+  return (
+    <Section title="Stocare">
+      <ChoiceRow
+        label="Unde se scriu clipurile"
+        hint={
+          sd
+            ? `Card SD: ${formatBytes(sd.freeBytes)} liber din ${formatBytes(sd.totalBytes)}. Intern: ${formatBytes(Paths.availableDiskSpace)} liber.`
+            : `Nu văd niciun card SD. Intern: ${formatBytes(Paths.availableDiskSpace)} liber.`
+        }
+        value={s.storageLocation}
+        options={[
+          { value: 'internal' as const, label: 'Memorie internă' },
+          ...(sd ? [{ value: 'sd' as const, label: 'Card SD' }] : []),
+        ]}
+        onChange={(storageLocation) => updateSettings((x) => ({ ...x, storageLocation }))}
+      />
+      <ToggleRow
+        label="Copiază clipurile salvate și în galerie"
+        hint="Clipurile salvate stau oricum în aplicație (Clipuri → Salvate). Copia în galerie se face doar dacă ai dat acces la prima pornire."
+        value={s.copyToGallery}
+        onChange={(copyToGallery) => updateSettings((x) => ({ ...x, copyToGallery }))}
+      />
+    </Section>
+  )
+}
+
+function TelegramSection() {
+  const s = useSettings()
+  const t = s.telegram
+  const set = (patch: Partial<typeof t>) => updateSettings((x) => ({ ...x, telegram: { ...x.telegram, ...patch } }))
+  const [busy, setBusy] = useState(false)
+  // toast-urile apar doar pe ecranul camerei, aici folosim un dialog simplu
+  const say = (msg: string, _kind?: string) => Alert.alert('Telegram', msg)
+  return (
+    <Section title="Alerte Telegram">
+      <ToggleRow label="Trimite alerte pe Telegram" value={t.enabled} onChange={(enabled) => set({ enabled })} />
+      <Row label="Token bot" hint="De la @BotFather (/newbot). Stă doar pe telefon.">
+        <TextInput
+          value={t.token}
+          onChangeText={(token) => set({ token })}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholder="123456:ABC…"
+          placeholderTextColor={colors.muted}
+          style={styles.input}
+        />
+      </Row>
+      <Row label="Chat ID" hint="Trimite /start botului de pe telefonul care primește alertele, apoi apasă Detectează.">
+        <View style={{ alignItems: 'flex-end', gap: 4 }}>
+          <TextInput
+            value={t.chatId}
+            onChangeText={(chatId) => set({ chatId })}
+            keyboardType="numbers-and-punctuation"
+            placeholder="ex. 123456789"
+            placeholderTextColor={colors.muted}
+            style={styles.input}
+          />
+          <TextButton
+            title={busy ? 'Caut…' : 'Detectează'}
+            onPress={async () => {
+              if (!t.token.trim()) return say('Pune întâi token-ul botului', 'error')
+              setBusy(true)
+              try {
+                const chat = await detectChatId(t.token)
+                if (chat) {
+                  set({ chatId: chat.id })
+                  say(`Chat găsit: ${chat.name}`, 'save')
+                } else say('Niciun mesaj: trimite /start botului și încearcă din nou', 'error')
+              } catch (e) {
+                say(`Telegram: ${(e as Error).message}`, 'error')
+              } finally {
+                setBusy(false)
+              }
+            }}
+          />
+        </View>
+      </Row>
+      <ToggleRow label="Trimite și clipul" hint="Maxim 50 MB pe clip (limita Telegram); peste, trimite doar mesajul." value={t.sendVideo} onChange={(sendVideo) => set({ sendVideo })} />
+      <ToggleRow label="Alertă la impact" value={t.onImpact} onChange={(onImpact) => set({ onImpact })} />
+      <ToggleRow label="Alertă și la salvare manuală" hint="Tap pe ecran sau butonul Salvează" value={t.onManualSave} onChange={(onManualSave) => set({ onManualSave })} />
+      <View style={styles.modeActions}>
+        <TextButton
+          title="Trimite un test"
+          onPress={async () => {
+            try {
+              await sendMessage('DashCam: test de alertă ✅', t)
+              say('Mesaj de test trimis', 'save')
+            } catch (e) {
+              say(`Telegram: ${(e as Error).message}`, 'error')
+            }
+          }}
+        />
+      </View>
+    </Section>
   )
 }
 

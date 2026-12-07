@@ -1,0 +1,158 @@
+import { Ionicons } from '@expo/vector-icons'
+import type { ComponentProps } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { gpsText, type HudProps } from './types'
+
+type Icon = ComponentProps<typeof Ionicons>['name']
+
+/** Tema B, „Cluster”: bandă luminoasă jos, ca un bord; imaginea rămâne liberă. */
+export function ClusterHud(p: HudProps) {
+  const { insets: i, portrait } = p
+  const gps = p.gps !== undefined ? gpsText(p.gps, ', ').replace(/° [NE]/g, '') : null
+  const gText = p.gforce !== undefined ? `${(p.gforce?.g ?? 0).toFixed(2)} g` : null
+  const buttons = (
+    <>
+      <IB icon="play-circle-outline" onPress={p.onClips} />
+      <IB icon="camera-outline" onPress={p.onPhoto} />
+      {portrait ? <RecBtn {...p} /> : null}
+      <Pressable onPress={p.onSave} style={s.saveBtn} hitSlop={6}>
+        <Ionicons name="bookmark-outline" size={18} color="#fff" />
+        {!portrait && <Text style={s.saveText}>Salvează</Text>}
+      </Pressable>
+      {!portrait ? <RecBtn {...p} /> : null}
+      <IB icon="settings-outline" onPress={p.onSettings} />
+    </>
+  )
+  return (
+    <>
+      <View pointerEvents="box-none" style={[s.top, { top: i.top + 14, left: i.left + 14, right: i.right + 14 }]}>
+        <View style={[s.chip, p.isRecording ? s.rec : s.light]}>
+          <View style={[s.dot, { backgroundColor: p.isRecording ? '#fff' : '#888' }]} />
+          <Text style={[s.chipText, p.isRecording && { color: '#fff' }]}>{p.isRecording ? p.elapsed : 'OPRIT'}</Text>
+        </View>
+        <Chip text={p.modeName} mark="▾" onPress={p.onMode} />
+        <Chip text={p.camLabel} mark="⟳" onPress={p.onCamera} />
+        <Chip text={p.resLabel} mark="▾" onPress={p.onRes} />
+        {p.savingLeft != null && (
+          <View style={[s.chip, { backgroundColor: '#1a9b46' }]}>
+            <Text style={[s.chipText, { color: '#fff' }]}>SALVEZ {p.savingLeft}s</Text>
+          </View>
+        )}
+        {!portrait && <View style={{ flex: 1 }} />}
+        {!portrait && (
+          <View style={[s.chip, s.light, { gap: 10 }]}>
+            <Text style={[s.chipText, { color: '#1a9b46' }]}>● {p.storageLabel}</Text>
+            <Text style={[s.chipText, { color: p.telegramOn ? '#1a7fd4' : '#888' }]}>● Telegram</Text>
+          </View>
+        )}
+      </View>
+
+      {p.pip && (
+        <View pointerEvents="none" style={[s.pip, portrait ? { right: 14, top: i.top + 110, width: 100, height: 134 } : { right: i.right + 14, top: i.top + 62, width: 180, height: 101 }]}>
+          {p.pip}
+        </View>
+      )}
+
+      {portrait ? (
+        <View style={[s.light, s.card, { left: 12, right: 12, bottom: i.bottom + 12 }]}>
+          <View style={s.between}>
+            {p.speed != null ? (
+              <View style={s.baseline}>
+                <Text style={[s.big, { fontSize: 38 }]}>{p.speed}</Text>
+                <Text style={s.mini}>{p.speedUnit}</Text>
+              </View>
+            ) : (
+              <View />
+            )}
+            <Pressable onPress={p.onSensitivity} style={{ alignItems: 'flex-end' }}>
+              {gText && <Text style={s.val}>{gText}</Text>}
+              {gps && <Text style={[s.mini, { letterSpacing: 0 }]}>{gps}</Text>}
+            </Pressable>
+          </View>
+          <View style={[s.between, { marginTop: 12 }]}>{buttons}</View>
+        </View>
+      ) : (
+        <View style={[s.light, s.strip, { left: i.left + 14, right: i.right + 14, bottom: i.bottom + 14 }]}>
+          {p.speed != null && (
+            <>
+              <View style={s.baseline}>
+                <Text style={s.big}>{p.speed}</Text>
+                <Text style={s.mini}>{p.speedUnit}</Text>
+              </View>
+              <View style={s.vs} />
+            </>
+          )}
+          {gText && (
+            <>
+              <Pressable onPress={p.onSensitivity}>
+                <Text style={s.mini}>Forță g · {p.sensitivityLabel}</Text>
+                <Text style={s.val}>
+                  {gText} <Text style={{ opacity: 0.5 }}>· max {(p.gforce?.peak ?? 0).toFixed(2)}</Text>
+                </Text>
+              </Pressable>
+              <View style={s.vs} />
+            </>
+          )}
+          {gps && (
+            <View>
+              <Text style={s.mini}>GPS</Text>
+              <Text style={s.val}>{gps}</Text>
+            </View>
+          )}
+          <View style={{ flex: 1 }} />
+          {buttons}
+        </View>
+      )}
+    </>
+  )
+}
+
+function RecBtn(p: HudProps) {
+  return (
+    <Pressable onPress={p.onRecord} style={s.recBtn} hitSlop={6}>
+      <View style={p.isRecording ? s.recStop : s.recDot} />
+    </Pressable>
+  )
+}
+
+function Chip({ text, mark, onPress }: { text: string; mark: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={[s.chip, s.light]} hitSlop={4}>
+      <Text style={s.chipText}>{text}</Text>
+      <Text style={s.mark}>{mark}</Text>
+    </Pressable>
+  )
+}
+
+function IB({ icon, onPress }: { icon: Icon; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={s.ib} hitSlop={6}>
+      <Ionicons name={icon} size={22} color="#111" />
+    </Pressable>
+  )
+}
+
+const s = StyleSheet.create({
+  top: { position: 'absolute', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  light: { backgroundColor: 'rgba(245,247,250,0.88)' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 10 },
+  rec: { backgroundColor: '#ff3b30' },
+  chipText: { color: '#111', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  mark: { color: 'rgba(0,0,0,0.45)', fontSize: 10 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  pip: { position: 'absolute', borderRadius: 12, overflow: 'hidden', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)', backgroundColor: '#111' },
+  strip: { position: 'absolute', height: 76, borderRadius: 22, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, gap: 16 },
+  card: { position: 'absolute', borderRadius: 24, padding: 14 },
+  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  baseline: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
+  big: { color: '#111', fontSize: 44, fontWeight: '800', letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
+  mini: { color: 'rgba(0,0,0,0.5)', fontSize: 10, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' },
+  val: { color: '#111', fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  vs: { width: 1, height: 38, backgroundColor: 'rgba(0,0,0,0.12)' },
+  ib: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.06)' },
+  saveBtn: { height: 44, minWidth: 44, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#111', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  saveText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  recBtn: { width: 58, height: 58, borderRadius: 18, backgroundColor: '#ff3b30', alignItems: 'center', justifyContent: 'center' },
+  recStop: { width: 20, height: 20, borderRadius: 5, backgroundColor: '#fff' },
+  recDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff' },
+})

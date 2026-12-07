@@ -43,6 +43,28 @@ export interface AppSettings {
   highResCodecs: boolean
   /** am cerut deja permisiunile la prima pornire; după asta nu mai cerem nimic */
   permissionsAsked: boolean
+  /** unde se scriu clipurile: memoria internă sau cardul SD (Android) */
+  storageLocation: 'internal' | 'sd'
+  /** clipurile salvate se copiază și în galeria telefonului, dacă avem permisiune */
+  copyToGallery: boolean
+  telegram: TelegramSettings
+  /** orientarea ecranului (și a clipurilor): automat după telefon, portret sau landscape blocat */
+  orientation: 'auto' | 'portrait' | 'landscape'
+  /** tema interfeței de pe ecranul camerei */
+  uiTheme: 'glass' | 'cluster' | 'hud'
+}
+
+export interface TelegramSettings {
+  enabled: boolean
+  /** token-ul botului de la @BotFather; stă doar pe telefon */
+  token: string
+  chatId: string
+  /** trimite și clipul, nu doar mesajul */
+  sendVideo: boolean
+  /** alertă la impact (detecția din accelerometru) */
+  onImpact: boolean
+  /** alertă și la salvare manuală (tap / buton) */
+  onManualSave: boolean
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10)
@@ -103,6 +125,11 @@ export const defaultSettings = (): AppSettings => ({
   photoMaxResolution: true,
   highResCodecs: false,
   permissionsAsked: false,
+  storageLocation: 'internal',
+  copyToGallery: true,
+  orientation: 'landscape',
+  uiTheme: 'glass',
+  telegram: { enabled: false, token: '', chatId: '', sendVideo: true, onImpact: true, onManualSave: false },
 })
 
 export const newMode = (from?: Mode): Mode => ({
@@ -123,6 +150,7 @@ function load(): AppSettings {
     if (!file.exists) return defaultSettings()
     const parsed = JSON.parse(file.textSync()) as Partial<AppSettings>
     const merged: AppSettings = { ...defaultSettings(), ...parsed }
+    merged.telegram = { ...defaultSettings().telegram, ...(parsed.telegram ?? {}) }
     // modurile salvate pot fi dintr-o versiune mai veche: completăm câmpurile noi
     merged.modes = (merged.modes?.length ? merged.modes : defaultModes()).map((m) => ({
       ...defaultModes()[0],
