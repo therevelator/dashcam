@@ -85,7 +85,7 @@ jobs:
 
   release:
     # APK-ul se publică și dacă build-ul iOS pică
-    if: always() && needs.android.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: always() && needs.android.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     needs: [android, ios]
     runs-on: ubuntu-latest
     permissions:
