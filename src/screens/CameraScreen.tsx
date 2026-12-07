@@ -310,6 +310,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     : 0
   const zoom = device ? Math.max(device.minZoom, Math.min(device.maxZoom, option?.zoom ?? 1)) : 1
   const isRecording = loop.isRecording || frontLoop.isRecording
+  const [llbBroken, setLlbBroken] = useState(false)
+  useEffect(() => setLlbBroken(false), [device?.id])
   const saving = loop.savingUntil > now
   const speedText =
     speed == null ? '--' : String(Math.round(settings.speedUnit === 'kmh' ? speed * 3.6 : speed * 2.23694))
@@ -340,14 +342,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         isActive={appActive}
         zoom={zoom}
         exposure={exposure}
-        enableLowLightBoost={mode.lowLightBoost && device.supportsLowLightBoost}
+        // CameraX aruncă „Low-light boost is not supported” și la enable(false) pe camerele
+        // fără suport, deci pe acelea nu trimitem deloc proprietatea
+        enableLowLightBoost={device.supportsLowLightBoost && !llbBroken ? mode.lowLightBoost : undefined}
         orientationSource="interface"
         resizeMode="contain"
         onConfigured={() => setConfiguredFor(configKeyRef.current)}
         onStarted={() => setRunning(true)}
         onStopped={() => setRunning(false)}
         onError={(e) => {
-          if (isBenignCameraError(e)) console.warn('Cameră (ignorat):', e.message)
+          if (/low-light boost/i.test(e.message)) {
+            // camera zice că suportă, dar nu și cu configurația curentă: îl oprim pentru sesiune
+            if (!llbBroken) notify('Low light boost nu merge cu setările curente, l-am oprit', 'info')
+            setLlbBroken(true)
+          } else if (isBenignCameraError(e)) console.warn('Cameră (ignorat):', e.message)
           else notify(`Cameră: ${e.message.split('\n')[0]}`, 'error')
         }}
       />
