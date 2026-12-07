@@ -61,6 +61,9 @@ const isBenignCameraError = (e: Error) => /camera is not active|operation ?cance
  */
 const OVERLAP_SEC = Platform.OS === 'ios' ? 1 : 0
 
+/** cât durează clipul cu camera din față la un eveniment, pe telefoanele fără multi-cam */
+const FRONT_SHOT_SEC = 10
+
 const fmtElapsed = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000))
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
@@ -84,7 +87,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const dualPair = dualFailed ? null : detectedPair
   // modul dual cerut, dar telefonul nu-l suportă -> rămânem pe camera principală din spate
   const isDual = mode.cameraKey === DUAL_KEY && !!dualPair
-  const option = isDual ? undefined : resolveCameraOption(options, mode.cameraKey)
+  // Telefon fără față + spate simultan: la un eveniment (impact / parcare) facem după clipul din spate
+  // un clip scurt cu camera din față. Bucla de condus rămâne pe spate, întreruptă doar pentru eveniment.
+  const frontOption = useMemo(() => options.find((o) => o.device.position === 'front'), [options])
+  const [frontShot, setFrontShot] = useState<string | null>(null)
+  const frontFallback = mode.cameraKey === DUAL_KEY && dualPair === null && !!frontOption
+  const option = isDual
+    ? undefined
+    : frontShot && frontOption
+      ? frontOption
+      : resolveCameraOption(options, mode.cameraKey)
   const device = isDual ? dualPair!.back : option?.device
 
   // în multi-cam hardware-ul are buget mai mic: spatele max 1080p, fața 720p
@@ -192,7 +204,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   useEffect(() => {
     if (mode.cameraKey === DUAL_KEY && detectedPair === null && !dualWarned.current) {
       dualWarned.current = true
-      notify('Telefonul nu suportă față + spate în același timp (cere Android 11+ și hardware compatibil). Folosesc camera din spate.', 'info')
+      notify('Telefonul nu suportă față + spate în același timp (cere Android 11+ și hardware compatibil). Bucla merge pe spate, iar la impact / parcare fac și un clip scurt cu fața.', 'info')
     }
   }, [mode.cameraKey, detectedPair])
   const ready = isDual ? appActive && dual.ready : appActive && running && configuredFor === configKey
@@ -216,8 +228,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     [wantsAlert],
   )
 
+  const frontFallbackRef = useRef(frontFallback)
+  frontFallbackRef.current = frontFallback
+  const frontShotTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (frontShotTimer.current) clearTimeout(frontShotTimer.current)
+  }, [])
   const loop = useLoopRecorder({
     videoOutput,
+    fileTag: frontShot ? 'FATA' : undefined,
     configKey,
     ready,
     segmentSec: mode.segmentSec,
@@ -262,9 +281,33 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       frontLoop.saveEvent(reason)
       // mesajul pleacă imediat, clipul după ce se închide segmentul
       if (wantsAlert(reason)) alertAsync(alertText(reason))
+      // fără multi-cam: după ce se închide clipul din spate, trecem scurt pe camera din față
+      if (frontFallbackRef.current && /^(Impact|Parcare)/.test(reason) && !frontShotTimer.current) {
+        frontShotTimer.current = setTimeout(() => {
+          frontShotTimer.current = null
+          setFrontShot(reason)
+        }, settings.postEventSec * 1000 + 300)
+      }
     },
-    [loop, frontLoop, wantsAlert, alertText],
+    [loop, frontLoop, wantsAlert, alertText, settings.postEventSec],
   )
+  // clipul din față: îl blocăm imediat ce pornește, îl ținem FRONT_SHOT_SEC, apoi revenim pe spate
+  useEffect(() => {
+    if (!frontShot || !loop.isRecording || !ready) return
+    const lock = setTimeout(() => loop.saveEvent(frontShot, true), 800)
+    const end = setTimeout(() => setFrontShot(null), FRONT_SHOT_SEC * 1000)
+    return () => {
+      clearTimeout(lock)
+      clearTimeout(end)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frontShot, loop.isRecording, ready, loop.segmentStartedAt])
+  // dacă înregistrarea nu pornește pe față (ex. oprită între timp), nu rămânem blocați pe ea
+  useEffect(() => {
+    if (!frontShot) return
+    const t = setTimeout(() => setFrontShot(null), (FRONT_SHOT_SEC + 10) * 1000)
+    return () => clearTimeout(t)
+  }, [frontShot])
 
   // pornire automată la deschidere
   const autoStarted = useRef(false)

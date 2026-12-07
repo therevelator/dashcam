@@ -87,7 +87,7 @@ export function useLoopRecorder(opts: Options) {
       const impact = /^(Impact|Parcare)/.test(reason)
       const kept = await keepFile(path, {
         impact,
-        label: optsRef.current.label,
+        label: optsRef.current.label ?? (/_FATA\.(mp4|mov)$/i.test(path) ? 'FAȚĂ' : undefined),
         prefix: impact ? (reason.startsWith('Parcare') ? 'PARCARE' : 'IMPACT') : undefined,
       })
       if (previousPath.current && toPath(previousPath.current) === path) previousPath.current = null
