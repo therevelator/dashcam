@@ -40,6 +40,13 @@ interface Props {
   onOpenClips: () => void
 }
 
+/**
+ * CameraX anulează setZoomRatio / setExposureCompensation trimise cât timp camera încă
+ * se deschide ("Camera is not active"). Valorile ajung oricum prin initialZoom /
+ * initialExposureBias la configurare, deci eroarea e inofensivă și nu o arătăm.
+ */
+const isBenignCameraError = (e: Error) => /camera is not active|operation ?cancel/i.test(e.message)
+
 const fmtElapsed = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000))
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
@@ -136,7 +143,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     frontConstraints: frontVideoOutput ? [{ resolutionBias: frontVideoOutput }, { fps: 30 }] : [{ fps: 30 }],
     isActive: appActive,
     configKey,
-    onError: (e) => notify(`Cameră dublă: ${e.message}`, 'error'),
+    onError: (e) => {
+      if (!isBenignCameraError(e)) notify(`Cameră dublă: ${e.message.split('\n')[0]}`, 'error')
+    },
   })
   const ready = isDual ? appActive && dual.ready : appActive && running && configuredFor === configKey
 
@@ -337,7 +346,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         onConfigured={() => setConfiguredFor(configKeyRef.current)}
         onStarted={() => setRunning(true)}
         onStopped={() => setRunning(false)}
-        onError={(e) => notify(`Cameră: ${e.message}`, 'error')}
+        onError={(e) => {
+          if (isBenignCameraError(e)) console.warn('Cameră (ignorat):', e.message)
+          else notify(`Cameră: ${e.message.split('\n')[0]}`, 'error')
+        }}
       />
       )}
 

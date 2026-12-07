@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system'
-import { Album, Asset } from 'expo-media-library'
+import { Album, Asset, getPermissionsAsync, requestPermissionsAsync } from 'expo-media-library'
+import { Linking, Platform } from 'react-native'
 
 /** Clipurile din buclă stau în sandbox-ul aplicației; doar cele salvate ajung în galerie. */
 export const loopDir = new Directory(Paths.document, 'loop')
@@ -80,8 +81,26 @@ async function getAlbum(): Promise<Album | null> {
   return albumPromise
 }
 
+let writeGranted = false
+/**
+ * Pe Android 10 și mai vechi, scrierea în galerie cere WRITE_EXTERNAL_STORAGE la rulare.
+ * Cererea de la pornire poate fi ratată (dialoguri suprapuse cu camera/microfonul) sau
+ * refuzată, așa că o verificăm și o cerem din nou înainte de fiecare salvare.
+ */
+async function ensureWritePermission() {
+  if (writeGranted || Platform.OS !== 'android') return
+  let perm = await getPermissionsAsync(true)
+  if (!perm.granted && perm.canAskAgain) perm = await requestPermissionsAsync(true)
+  if (!perm.granted) {
+    if (!perm.canAskAgain) Linking.openSettings().catch(() => {})
+    throw new Error('DashCam nu are voie să scrie în galerie. Permite „Fotografii și video” / „Stocare” din setările aplicației.')
+  }
+  writeGranted = true
+}
+
 /** Copiază un fișier în galerie, în albumul DashCam. */
 export async function saveToGallery(pathOrUri: string): Promise<Asset> {
+  await ensureWritePermission()
   const uri = toUri(pathOrUri)
   const album = await getAlbum()
   if (album) return Asset.create(uri, album)
