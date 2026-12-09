@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons'
-import * as Sharing from 'expo-sharing'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ExportSheet, type ExportTarget } from '../components/ExportSheet'
 import { RouteMap } from '../components/RouteMap'
 import { colors, Header } from '../components/ui'
 import { notify } from '../lib/events'
+import { cleanExports } from '../lib/export'
 import {
   clearLoopClips,
   clearSavedClips,
@@ -46,7 +47,10 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
   const [impact, setImpact] = useState<SavedClip[]>([])
   const [playing, setPlaying] = useState<string | null>(null)
   const [route, setRoute] = useState<string | null>(null)
+  const [exporting, setExporting] = useState<ExportTarget | null>(null)
   const [, setProcTick] = useState(0)
+  // copiile exportate (blur / ZIP) rămân în cache după partajare: le curățăm când intri în listă
+  useEffect(() => cleanExports(), [])
 
   const refresh = useCallback(async () => {
     setLoop(listLoopClips())
@@ -152,7 +156,7 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
                 <Ionicons name="bookmark-outline" size={24} color={colors.text} />
               </Pressable>
               <RouteButton uri={item.uri} onOpen={setRoute} />
-              <ShareButton uri={item.uri} isVideo />
+              <ShareButton onPress={() => setExporting({ uri: item.uri, isVideo: true })} />
               <Pressable
                 hitSlop={8}
                 onPress={() =>
@@ -183,6 +187,7 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
           bottom={insets.bottom}
           onPlay={setPlaying}
           onRoute={setRoute}
+          onShare={setExporting}
           refresh={refresh}
         />
       )}
@@ -197,6 +202,7 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
       >
         {route && <RouteMap uri={route} onClose={() => setRoute(null)} />}
       </Modal>
+      <ExportSheet target={exporting} onClose={() => setExporting(null)} />
     </View>
   )
 }
@@ -207,6 +213,7 @@ function KeptList({
   bottom,
   onPlay,
   onRoute,
+  onShare,
   refresh,
 }: {
   impact: boolean
@@ -214,6 +221,7 @@ function KeptList({
   bottom: number
   onPlay: (uri: string) => void
   onRoute: (uri: string) => void
+  onShare: (t: ExportTarget) => void
   refresh: () => Promise<void>
 }) {
   const remove = (item: SavedClip) => {
@@ -331,7 +339,7 @@ function KeptList({
               <Ionicons name={impact ? 'lock-closed' : 'lock-open-outline'} size={22} color={impact ? colors.accent : colors.text} />
             </Pressable>
           )}
-          <ShareButton uri={item.uri} isVideo={item.isVideo} />
+          <ShareButton onPress={() => onShare({ uri: item.uri, isVideo: item.isVideo })} />
           <Pressable hitSlop={8} onPress={() => remove(item)}>
             <Ionicons name="trash-outline" size={24} color={colors.accent} />
           </Pressable>
@@ -352,22 +360,10 @@ function RouteButton({ uri, onOpen }: { uri: string; onOpen: (uri: string) => vo
   )
 }
 
-function ShareButton({ uri, isVideo }: { uri: string; isVideo: boolean }) {
+/** Deschide meniul de export: Blur numere / Lasă așa / Pachet probă. */
+function ShareButton({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable
-      hitSlop={8}
-      onPress={async () => {
-        try {
-          if (!(await Sharing.isAvailableAsync())) throw new Error('Partajarea nu e disponibilă pe telefon')
-          await Sharing.shareAsync(uri, {
-            mimeType: isVideo ? 'video/mp4' : 'image/jpeg',
-            dialogTitle: 'Trimite',
-          })
-        } catch (e) {
-          notify(`Nu pot partaja: ${(e as Error).message}`, 'error')
-        }
-      }}
-    >
+    <Pressable hitSlop={8} onPress={onPress}>
       <Ionicons name="share-social-outline" size={24} color={colors.text} />
     </Pressable>
   )

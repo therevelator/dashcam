@@ -22,6 +22,7 @@ import { endTrip, startTrip, tripActive, tripEvent, tripSample, type TripSummary
 import { QuickPicker, SENSITIVITY_LABELS } from '../components/Overlay'
 import { useDualCamera, useDualPair } from '../hooks/useDualCamera'
 import { useGForce } from '../hooks/useGForce'
+import { useGLog } from '../hooks/useGLog'
 import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { useLocation } from '../hooks/useLocation'
 import { useLoopRecorder } from '../hooks/useLoopRecorder'
@@ -350,6 +351,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     tripSample(gps.latitude, gps.longitude, gps.speed, gps.accuracy)
   }, [gps])
   const gforce = useGForce(settings.showGForce && visible)
+  // forța g intră în traseul clipului (pentru pachetul de probă)
+  useGLog(loop.isRecording)
   // în parcare accelerometrul ascultă și cu înregistrarea oprită: un impact trezește camera
   useImpact(mode.impactSensitivity, loop.isRecording || (parking && ready), (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})

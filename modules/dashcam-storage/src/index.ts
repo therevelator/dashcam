@@ -31,6 +31,7 @@ export interface StampOptions {
 type Events = {
   onAudioDevicesChanged: (e: { devices: string[] }) => void
   onQuickAction: (e: { action: string }) => void
+  onExportProgress: (e: { jobId: string; progress: number }) => void
 }
 
 interface NativeModule {
@@ -40,6 +41,11 @@ interface NativeModule {
   getBluetoothAudioDevices(): string[]
   setWidgetRecording(recording: boolean): void
   takePendingAction(): string | null
+  blurVideoSupported?(): boolean
+  blurPlatesImage?(input: string, output: string): Promise<number>
+  blurPlatesVideo?(input: string, output: string, jobId: string): Promise<number>
+  zipFiles?(entries: { path: string; name: string }[], output: string, jobId: string): Promise<string>
+  cancelExport?(jobId: string): void
   addListener<K extends keyof Events>(name: K, listener: Events[K]): EventSubscription
 }
 
@@ -113,5 +119,49 @@ export function takePendingAction(): string | null {
 export function onQuickAction(cb: (action: string) => void): () => void {
   if (!native) return () => {}
   const sub = native.addListener('onQuickAction', (e) => cb(e.action))
+  return () => sub.remove()
+}
+
+// ---- export: blur pe numere, pachet de probă ----
+
+/** Poze: blur pe orice versiune. Clipuri: Android 10+ și iOS. */
+export const blurImageAvailable = () => !!native?.blurPlatesImage
+export function blurVideoAvailable(): boolean {
+  try {
+    return !!native?.blurPlatesVideo && !!native.blurVideoSupported?.()
+  } catch {
+    return false
+  }
+}
+
+/** Pixelează numerele dintr-o poză; întoarce câte a găsit. */
+export function blurPlatesImage(input: string, output: string): Promise<number> {
+  if (!native?.blurPlatesImage) return Promise.reject(new Error('Modulul nativ lipsește'))
+  return native.blurPlatesImage(input, output)
+}
+
+/** Re-encodează clipul cu numerele pixelate; progresul vine prin onExportProgress. */
+export function blurPlatesVideo(input: string, output: string, jobId: string): Promise<number> {
+  if (!native?.blurPlatesVideo) return Promise.reject(new Error('Modulul nativ lipsește'))
+  return native.blurPlatesVideo(input, output, jobId)
+}
+
+/** ZIP fără compresie pe clipuri (sunt deja comprimate). */
+export function zipFiles(entries: { path: string; name: string }[], output: string, jobId: string): Promise<string> {
+  if (!native?.zipFiles) return Promise.reject(new Error('Modulul nativ lipsește'))
+  return native.zipFiles(entries, output, jobId)
+}
+
+export function cancelExport(jobId: string) {
+  try {
+    native?.cancelExport?.(jobId)
+  } catch {}
+}
+
+export function onExportProgress(jobId: string, cb: (progress: number) => void): () => void {
+  if (!native) return () => {}
+  const sub = native.addListener('onExportProgress', (e) => {
+    if (e.jobId === jobId) cb(e.progress)
+  })
   return () => sub.remove()
 }

@@ -10,6 +10,11 @@ struct TrimOptions: Record {
   @Field var bitrate: Int = 3_500_000
 }
 
+struct ZipEntryRecord: Record {
+  @Field var path: String = ""
+  @Field var name: String = ""
+}
+
 struct StampOptions: Record {
   @Field var startMs: Double = 0
   @Field var times: [Double] = []
@@ -92,7 +97,7 @@ public class DashcamStorageModule: Module {
   public func definition() -> ModuleDefinition {
     Name("DashcamStorage")
 
-    Events("onAudioDevicesChanged", "onQuickAction")
+    Events("onAudioDevicesChanged", "onQuickAction", "onExportProgress")
 
     Function("getVolumes") { () -> [[String: Any]] in
       return []
@@ -136,6 +141,51 @@ public class DashcamStorageModule: Module {
       if let o = self.actionObserver { NotificationCenter.default.removeObserver(o) }
       self.routeObserver = nil
       self.actionObserver = nil
+    }
+
+    Function("blurVideoSupported") { () -> Bool in
+      return true
+    }
+
+    AsyncFunction("blurPlatesImage") { (input: String, output: String, promise: Promise) in
+      DispatchQueue.global(qos: .userInitiated).async {
+        do {
+          let count = try PlateBlur.photo(input: input, output: output)
+          promise.resolve(count)
+        } catch {
+          promise.reject("ERR_BLUR", error.localizedDescription)
+        }
+      }
+    }
+
+    AsyncFunction("blurPlatesVideo") { (input: String, output: String, jobId: String, promise: Promise) in
+      VideoPlateBlur.run(input: input, output: output, jobId: jobId, onProgress: { [weak self] p in
+        self?.sendEvent("onExportProgress", ["jobId": jobId, "progress": min(1, max(0, p))])
+      }, promise: promise)
+    }
+
+    AsyncFunction("zipFiles") { (entries: [ZipEntryRecord], output: String, jobId: String, promise: Promise) in
+      let list = entries.map { (path: $0.path, name: $0.name) }
+      DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        var last = -1.0
+        do {
+          try ZipStore.write(entries: list, output: output, jobId: jobId) { p in
+            if p - last >= 0.01 || p >= 1 {
+              last = p
+              self?.sendEvent("onExportProgress", ["jobId": jobId, "progress": min(1, max(0, p))])
+            }
+          }
+          promise.resolve(output)
+        } catch is CancellationError {
+          promise.reject("ERR_CANCELLED", "Anulat")
+        } catch {
+          promise.reject("ERR_ZIP", error.localizedDescription)
+        }
+      }
+    }
+
+    Function("cancelExport") { (jobId: String) in
+      ExportJobs.shared.cancel(jobId)
     }
 
     AsyncFunction("stampVideo") { (input: String, output: String, opts: StampOptions, promise: Promise) in

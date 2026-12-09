@@ -1,0 +1,307 @@
+import { Directory, File, Paths } from 'expo-file-system'
+import { Platform } from 'react-native'
+
+import {
+  blurImageAvailable,
+  blurPlatesImage,
+  blurPlatesVideo,
+  blurVideoAvailable,
+  cancelExport,
+  onExportProgress,
+  zipFiles,
+} from '../../modules/dashcam-storage/src'
+import { getSettings } from './settings'
+import { clipDurationSec, listImpactClips, listLoopClips, listSavedClips, toPath, toUri } from './storage'
+import { readTrack, type ClipTrack } from './track'
+
+/**
+ * Exportul din listă: copie cu numerele pixelate (blur), sau pachetul de probă (ZIP cu clipul din
+ * spate + față, traseul GPS, viteza și forța g, plus un raport cu amprentele SHA-256).
+ * Totul se face într-un folder temporar din cache; originalele nu se ating.
+ */
+
+export const isVideoName = (name: string) => /\.(mp4|mov)$/i.test(name)
+
+/** Poze: blur pe toate versiunile. Clipuri: doar Android 10+ (și iOS). */
+export function canBlur(isVideo: boolean): boolean {
+  if (!isVideo) return blurImageAvailable()
+  if (Platform.OS === 'android' && Number(Platform.Version) < 29) return false
+  return blurVideoAvailable()
+}
+
+export interface ExportJob {
+  id: string
+  cancel: () => void
+}
+
+let jobCounter = 0
+const newJobId = () => `exp_${Date.now()}_${++jobCounter}`
+
+const exportDir = () => new Directory(Paths.cache, 'export')
+
+function cacheFile(name: string): File {
+  const dir = exportDir()
+  try {
+    if (!dir.exists) dir.create({ intermediates: true, idempotent: true })
+  } catch {}
+  const f = new File(dir, name)
+  try {
+    if (f.exists) f.delete()
+  } catch {}
+  return f
+}
+
+/** Curăță exporturile vechi (rămân în cache după partajare); o facem când se deschide lista. */
+export function cleanExports() {
+  try {
+    const dir = exportDir()
+    if (dir.exists) dir.delete()
+  } catch {}
+}
+
+const nameOf = (uri: string) => decodeURIComponent(uri.split('/').pop() ?? 'clip.mp4')
+
+/**
+ * Copie cu numerele pixelate. `onProgress` 0..1 (pozele nu au progres, sunt rapide).
+ * Întoarce URI-ul copiei și câte numere a găsit.
+ */
+export function blurCopy(
+  uri: string,
+  onProgress: (p: number) => void,
+): { job: ExportJob; result: Promise<{ uri: string; plates: number }> } {
+  const id = newJobId()
+  const name = nameOf(uri)
+  const video = isVideoName(name)
+  const out = cacheFile(name.replace(/\.(mp4|mov|jpe?g|png|heic)$/i, '') + (video ? '_blur.mp4' : '_blur.jpg'))
+  const off = onExportProgress(id, onProgress)
+  const run = video ? blurPlatesVideo(toPath(uri), toPath(out.uri), id) : blurPlatesImage(toPath(uri), toPath(out.uri))
+  const result = run
+    .then((plates) => {
+      if (!out.exists || (out.size ?? 0) < 512) throw new Error('fișierul rezultat e gol')
+      return { uri: out.uri, plates }
+    })
+    .finally(off)
+  return { job: { id, cancel: () => cancelExport(id) }, result }
+}
+
+// ---- pachetul de probă ----
+
+interface Interval {
+  uri: string
+  name: string
+  start: number
+  end: number
+  front: boolean
+}
+
+function intervalOf(uri: string, name: string, modified: number): Interval | null {
+  const front = /_FATA\.(mp4|mov)$/i.test(name)
+  const t = readTrack(uri)
+  if (t) return { uri, name, start: t.start, end: t.end, front }
+  const m = /(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/.exec(name)
+  const dur = clipDurationSec(name, modified)
+  if (!m || dur == null) return null
+  const start = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime()
+  return { uri, name, start, end: start + dur * 1000, front }
+}
+
+/** Clipul pereche (față pentru spate și invers): cel care se suprapune cel mai mult în timp. */
+export function findPair(uri: string): string | null {
+  const all = [
+    ...listImpactClips().filter((c) => c.isVideo),
+    ...listSavedClips().filter((c) => c.isVideo),
+    ...listLoopClips(),
+  ]
+  const me = all.find((c) => toPath(c.uri) === toPath(uri))
+  const mine = me ? intervalOf(me.uri, me.name, me.modified) : null
+  if (!mine) return null
+  let best: { uri: string; overlap: number } | null = null
+  for (const c of all) {
+    if (toPath(c.uri) === toPath(uri)) continue
+    const iv = intervalOf(c.uri, c.name, c.modified)
+    if (!iv || iv.front === mine.front) continue
+    const overlap = Math.min(iv.end, mine.end) - Math.max(iv.start, mine.start)
+    if (overlap > 2000 && (!best || overlap > best.overlap)) best = { uri: c.uri, overlap }
+  }
+  return best?.uri ?? null
+}
+
+const iso = (ms: number) => new Date(ms).toISOString()
+const localTime = (ms: number) => new Date(ms).toLocaleString('ro-RO')
+const mapsLink = (lat: number, lon: number) => `https://maps.google.com/?q=${lat.toFixed(6)},${lon.toFixed(6)}`
+
+function gpx(track: ClipTrack, title: string): string {
+  const pts = track.samples
+    .map(
+      ([ms, lat, lon, spd]) =>
+        `      <trkpt lat="${lat}" lon="${lon}"><time>${iso(track.start + ms)}</time>${
+          spd >= 0 ? `<extensions><speed>${spd}</speed></extensions>` : ''
+        }</trkpt>`,
+    )
+    .join('\n')
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="DashCam" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>${title}</name>
+    <trkseg>
+${pts}
+    </trkseg>
+  </trk>
+</gpx>
+`
+}
+
+/** Un rând pe secundă: oră, poziție, viteză, g maxim în secunda respectivă. */
+function dataCsv(track: ClipTrack, mph: boolean): string {
+  const unit = mph ? 'mph' : 'km/h'
+  const g = track.g ?? []
+  const rows = [`ora_locala;timp_utc;secunda_in_clip;latitudine;longitudine;viteza_${unit.replace('/', '_')};g_max`]
+  let gi = 0
+  for (let i = 0; i < track.samples.length; i++) {
+    const [ms, lat, lon, spd] = track.samples[i]
+    const next = i + 1 < track.samples.length ? track.samples[i + 1][0] : ms + 1000
+    let gmax = -1
+    while (gi < g.length && g[gi][0] < ms) gi++
+    for (let k = gi; k < g.length && g[k][0] < next; k++) gmax = Math.max(gmax, g[k][1])
+    const v = spd >= 0 ? (mph ? spd * 2.23694 : spd * 3.6).toFixed(1) : ''
+    rows.push(
+      [localTime(track.start + ms), iso(track.start + ms), (ms / 1000).toFixed(1), lat, lon, v, gmax >= 0 ? gmax.toFixed(2) : ''].join(
+        ';',
+      ),
+    )
+  }
+  return rows.join('\n') + '\n'
+}
+
+function gCsv(track: ClipTrack): string {
+  const rows = ['timp_utc;secunda_in_clip;g']
+  for (const [ms, g] of track.g ?? []) rows.push([iso(track.start + ms), (ms / 1000).toFixed(2), g.toFixed(2)].join(';'))
+  return rows.join('\n') + '\n'
+}
+
+function report(
+  main: { name: string; sha: string; size: number },
+  pair: { name: string; sha: string; size: number } | null,
+  track: ClipTrack | null,
+  mph: boolean,
+): string {
+  const unit = mph ? 'mph' : 'km/h'
+  const conv = (s: number) => (mph ? s * 2.23694 : s * 3.6)
+  const L: string[] = []
+  L.push('PACHET DE PROBĂ — DashCam', '')
+  if (track) {
+    L.push(`Început:  ${localTime(track.start)}  (${iso(track.start)})`)
+    L.push(`Sfârșit:  ${localTime(track.end)}  (${iso(track.end)})`)
+    L.push(`Durată:   ${Math.round((track.end - track.start) / 1000)} s`, '')
+    const s = track.samples
+    const speeds = s.filter((x) => x[3] >= 0)
+    if (speeds.length) {
+      const max = speeds.reduce((a, b) => (b[3] > a[3] ? b : a))
+      L.push(`Viteză maximă: ${conv(max[3]).toFixed(0)} ${unit}, la ${localTime(track.start + max[0])}`)
+      L.push(`Viteză la final: ${conv(speeds[speeds.length - 1][3]).toFixed(0)} ${unit}`)
+    }
+    if (track.g?.length) {
+      const gm = track.g.reduce((a, b) => (b[1] > a[1] ? b : a))
+      L.push(`Forță g maximă: ${gm[1].toFixed(2)} g (peste gravitație), la ${localTime(track.start + gm[0])}`)
+    }
+    if (s.length) {
+      L.push('', `Poziție la început: ${s[0][1]}, ${s[0][2]}  ${mapsLink(s[0][1], s[0][2])}`)
+      const e = s[s.length - 1]
+      L.push(`Poziție la final:   ${e[1]}, ${e[2]}  ${mapsLink(e[1], e[2])}`)
+    }
+  } else {
+    L.push('Clipul nu are traseu GPS salvat.')
+  }
+  L.push('', 'Fișiere:')
+  L.push(`  ${main.name}  ${(main.size / 1024 ** 2).toFixed(1)} MB  SHA-256 ${main.sha}`)
+  if (pair) L.push(`  ${pair.name}  ${(pair.size / 1024 ** 2).toFixed(1)} MB  SHA-256 ${pair.sha}`)
+  if (track) {
+    L.push('  traseu.gpx — traseul GPS (se deschide în Google Earth, Strava etc.)')
+    L.push(`  date.csv — câte un rând pe secundă: oră, poziție, viteză (${unit}), g maxim`)
+    if (track.g?.length) L.push('  forta_g.csv — forța g de 4 ori pe secundă')
+    L.push('  traseu.json — datele brute ale aplicației')
+  }
+  L.push(
+    '',
+    'Clipurile sunt cele salvate de aplicație, cu data, ora, viteza și coordonatele arse în imagine.',
+    'Forța g e abaterea accelerației față de 1 g (telefon în repaus = 0), măsurată de accelerometrul telefonului.',
+    `Pachet creat la ${localTime(Date.now())}.`,
+  )
+  return L.join('\n') + '\n'
+}
+
+/**
+ * Pachetul de probă: ZIP cu clipul ales + perechea lui (față/spate), traseul, datele de
+ * viteză și g și un raport. Progres: amprentele ~10%, arhiva restul.
+ */
+export function buildEvidence(
+  uri: string,
+  onProgress: (p: number, stage: string) => void,
+): { job: ExportJob; result: Promise<{ uri: string; withPair: boolean }> } {
+  const id = newJobId()
+  let cancelled = false
+  const job: ExportJob = {
+    id,
+    cancel: () => {
+      cancelled = true
+      cancelExport(id)
+    },
+  }
+  const result = (async () => {
+    const mph = getSettings().speedUnit === 'mph'
+    const pairUri = findPair(uri)
+    const frontIsMain = /_FATA\.(mp4|mov)$/i.test(nameOf(uri))
+    const backUri = frontIsMain ? pairUri : uri
+    const frontUri = frontIsMain ? uri : pairUri
+    const ext = (u: string) => (/\.mov$/i.test(u) ? 'mov' : 'mp4')
+
+    onProgress(0, 'Calculez amprentele clipurilor')
+    const describe = async (u: string, name: string) => {
+      const f = new File(u)
+      return { name, sha: await f.digest('SHA-256'), size: f.size ?? 0 }
+    }
+    const entries: { path: string; name: string }[] = []
+    const main = backUri ? await describe(backUri, `spate.${ext(backUri)}`) : null
+    if (cancelled) throw new Error('Anulat')
+    onProgress(0.05, 'Calculez amprentele clipurilor')
+    const front = frontUri ? await describe(frontUri, `fata.${ext(frontUri)}`) : null
+    if (cancelled) throw new Error('Anulat')
+    if (backUri && main) entries.push({ path: toPath(backUri), name: main.name })
+    if (frontUri && front) entries.push({ path: toPath(frontUri), name: front.name })
+
+    // traseul: din clipul din spate; dacă nu are, din cel din față
+    const track = (backUri && readTrack(backUri)) || (frontUri && readTrack(frontUri)) || null
+    const stamp = nameOf(uri).replace(/\.(mp4|mov)$/i, '').replace(/_FATA$/, '')
+    const text = (name: string, body: string) => {
+      const f = cacheFile(`${id}_${name}`)
+      f.write(body)
+      entries.push({ path: toPath(f.uri), name })
+    }
+    const first = (main ?? front)!
+    text('raport.txt', report(first, main && front ? front : null, track, mph))
+    if (track) {
+      text('traseu.gpx', gpx(track, stamp))
+      text('date.csv', dataCsv(track, mph))
+      if (track.g?.length) text('forta_g.csv', gCsv(track))
+      text('traseu.json', JSON.stringify(track))
+    }
+
+    onProgress(0.1, 'Fac arhiva')
+    const out = cacheFile(`PROBA_${stamp.replace(/^(LOOP|IMPACT|PARCARE)_/, '')}.zip`)
+    const off = onExportProgress(id, (p) => onProgress(0.1 + p * 0.9, 'Fac arhiva'))
+    try {
+      await zipFiles(entries, toPath(out.uri), id)
+    } finally {
+      off()
+      for (const e of entries) {
+        if (e.path.includes(`/${id}_`)) {
+          try {
+            new File(toUri(e.path)).delete()
+          } catch {}
+        }
+      }
+    }
+    return { uri: out.uri, withPair: !!(main && front) }
+  })()
+  return { job, result }
+}

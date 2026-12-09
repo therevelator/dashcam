@@ -22,6 +22,8 @@ export interface ClipTrack {
   end: number
   /** [ms de la start, lat, lon, viteză m/s sau -1] */
   samples: [number, number, number, number][]
+  /** forța g (abaterea de la 1g, maximul pe ~250 ms): [ms de la start, g]; lipsește la clipurile vechi */
+  g?: [number, number][]
 }
 
 const MAX_SAMPLES = 6 * 3600
@@ -34,6 +36,25 @@ export function pushSample(lat: number, lon: number, speed: number | null) {
   if (last && t - last.t < 900) return
   buffer.push({ t, lat, lon, spd: speed != null && speed >= 0 ? speed : -1 })
   if (buffer.length > MAX_SAMPLES) buffer.splice(0, buffer.length - MAX_SAMPLES)
+}
+
+const MAX_G = 4 * 6 * 3600
+const gBuffer: { t: number; g: number }[] = []
+
+/** O probă de forță g (maximul pe fereastra ei); o scrie useGLog cât timp înregistrăm. */
+export function pushG(g: number) {
+  gBuffer.push({ t: Date.now(), g })
+  if (gBuffer.length > MAX_G) gBuffer.splice(0, gBuffer.length - MAX_G)
+}
+
+function gBetween(start: number, end: number): [number, number][] {
+  const out: [number, number][] = []
+  for (const s of gBuffer) {
+    if (s.t < start) continue
+    if (s.t > end) break
+    out.push([s.t - start, +s.g.toFixed(2)])
+  }
+  return out
 }
 
 /** Probele dintre start și end, plus ultima de dinainte (ca ștampila să aibă poziție din prima secundă). */
@@ -58,7 +79,8 @@ export function writeTrack(clipPath: string, start: number, end: number) {
       (s) =>
         [s.t - start, +s.lat.toFixed(6), +s.lon.toFixed(6), +s.spd.toFixed(2)] as [number, number, number, number],
     )
-    const track: ClipTrack = { v: 1, start, end, samples }
+    const g = gBetween(start, end)
+    const track: ClipTrack = { v: 1, start, end, samples, ...(g.length ? { g } : {}) }
     new File(toUri(trackPathFor(clipPath))).write(JSON.stringify(track))
   } catch (e) {
     console.warn('Nu am putut scrie traseul', e)

@@ -45,8 +45,19 @@ class StampOptions : Record {
  * - dispozitivele audio Bluetooth conectate (mașina), pentru pornire automată;
  * - widget-ul și scurtăturile de pe ecranul principal.
  */
+class ZipEntryRecord : Record {
+  @Field val path: String = ""
+  @Field val name: String = ""
+}
+
 class DashcamStorageModule : Module() {
   private var audioCallback: AudioDeviceCallback? = null
+  /** exporturile în curs (blur / zip), după id, ca să le putem anula */
+  private val jobs = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>()
+
+  private fun progress(jobId: String, value: Double) {
+    sendEvent("onExportProgress", mapOf("jobId" to jobId, "progress" to value.coerceIn(0.0, 1.0)))
+  }
   private val main = Handler(Looper.getMainLooper())
 
   private val context: Context?
@@ -89,7 +100,7 @@ class DashcamStorageModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DashcamStorage")
 
-    Events("onAudioDevicesChanged")
+    Events("onAudioDevicesChanged", "onExportProgress")
 
     OnCreate {
       context?.let { installShortcuts(it) }
@@ -166,6 +177,69 @@ class DashcamStorageModule : Module() {
           promise.reject("ERR_TRIM", e.message ?: "Tăierea a eșuat", e)
         }
       }
+    }
+
+    /** Blur pe numere în clipuri: doar Android 10+ (pe cele vechi e prea greu). */
+    Function("blurVideoSupported") {
+      Build.VERSION.SDK_INT >= 29
+    }
+
+    AsyncFunction("blurPlatesImage") { input: String, output: String, promise: Promise ->
+      Thread({
+        try {
+          promise.resolve(PhotoBlur.run(input, output))
+        } catch (e: Throwable) {
+          promise.reject("ERR_BLUR", e.message ?: "Blur-ul a eșuat", e)
+        }
+      }, "plate-blur-photo").start()
+    }
+
+    AsyncFunction("blurPlatesVideo") { input: String, output: String, jobId: String, promise: Promise ->
+      val ctx = context
+      if (ctx == null) {
+        promise.reject("ERR_NO_CONTEXT", "Aplicația nu e pornită", null)
+        return@AsyncFunction
+      }
+      if (Build.VERSION.SDK_INT < 29) {
+        promise.reject("ERR_UNSUPPORTED", "Blur pe clipuri merge doar pe Android 10+", null)
+        return@AsyncFunction
+      }
+      val job = VideoPlateBlur(ctx, input, output, { p -> progress(jobId, p) }) { count, error ->
+        jobs.remove(jobId)
+        if (error == null) promise.resolve(count)
+        else if (error is InterruptedException) promise.reject("ERR_CANCELLED", "Anulat", error)
+        else promise.reject("ERR_BLUR", error.message ?: "Blur-ul a eșuat", error)
+      }
+      jobs[jobId] = { job.cancel() }
+      job.start()
+    }
+
+    AsyncFunction("zipFiles") { entries: List<ZipEntryRecord>, output: String, jobId: String, promise: Promise ->
+      val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+      jobs[jobId] = { cancelled.set(true) }
+      Thread({
+        try {
+          var last = -1.0
+          ZipWriter.write(entries.map { ZipWriter.Entry(it.path, it.name) }, output, { cancelled.get() }) { p ->
+            if (p - last >= 0.01 || p >= 1.0) {
+              last = p
+              progress(jobId, p)
+            }
+          }
+          promise.resolve(output)
+        } catch (e: InterruptedException) {
+          promise.reject("ERR_CANCELLED", "Anulat", e)
+        } catch (e: Throwable) {
+          promise.reject("ERR_ZIP", e.message ?: "Arhiva a eșuat", e)
+        } finally {
+          jobs.remove(jobId)
+        }
+      }, "evidence-zip").start()
+    }
+
+    Function("cancelExport") { jobId: String ->
+      jobs.remove(jobId)?.invoke()
+      Unit
     }
 
     Function("getBluetoothAudioDevices") {

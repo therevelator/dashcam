@@ -1,0 +1,364 @@
+package expo.modules.dashcamstorage
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import androidx.annotation.RequiresApi
+import androidx.media3.common.MediaItem
+import androidx.media3.common.OverlaySettings
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.effect.TextureOverlay
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultEncoderFactory
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
+import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.VideoEncoderSettings
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Blur pe numerele de înmatriculare, cu recunoaștere de text locală (ML Kit, fără internet).
+ * Ce pare număr de înmatriculare (litere + cifre, 4–10 caractere, fără punctuație, mai lat
+ * decât înalt) se pixelează. Un număr pe care OCR-ul nu-l poate citi e de regulă prea mic
+ * ca să-l citească și un om, deci ăsta e și criteriul de „lizibil”.
+ */
+object PlateDetector {
+  private val plateRe = Regex("^(?=.*[0-9])(?=.*[A-Z])[A-Z0-9]{4,10}$")
+  private val separators = Regex("[\\s\\-·•]")
+  private const val PUNCT = ".:,/%°'\"()"
+
+  @Volatile private var recognizer: TextRecognizer? = null
+
+  private fun client(): TextRecognizer =
+    recognizer ?: synchronized(this) {
+      recognizer ?: TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).also { recognizer = it }
+    }
+
+  fun looksLikePlate(text: String): Boolean {
+    val up = text.uppercase()
+    if (up.any { it in PUNCT }) return false
+    return plateRe.matches(up.replace(separators, ""))
+  }
+
+  /** Dreptunghiurile numerelor, normalizate la 0..1 față de imagine. Rulează pe un thread de fundal. */
+  fun detect(bmp: Bitmap): List<RectF> {
+    val result = Tasks.await(client().process(InputImage.fromBitmap(bmp, 0)))
+    val w = bmp.width.toFloat()
+    val h = bmp.height.toFloat()
+    val out = mutableListOf<RectF>()
+    for (block in result.textBlocks) {
+      for (line in block.lines) {
+        val box = line.boundingBox ?: continue
+        if (box.width() < box.height() * 1.3f) continue
+        if (looksLikePlate(line.text)) {
+          out.add(RectF(box.left / w, box.top / h, box.right / w, box.bottom / h))
+          continue
+        }
+        // uneori linia are și altceva lipit (ex. „RO B 123 ABC”): ne uităm și la bucăți alăturate
+        val els = line.elements
+        for (i in els.indices) {
+          var text = ""
+          var r: Rect? = null
+          for (j in i until min(els.size, i + 3)) {
+            text += els[j].text
+            val b = els[j].boundingBox ?: break
+            r = if (r == null) Rect(b) else Rect(r).apply { union(b) }
+            if (j > i && looksLikePlate(text) && r.width() >= r.height() * 1.3f) {
+              out.add(RectF(r.left / w, r.top / h, r.right / w, r.bottom / h))
+              break
+            }
+          }
+        }
+      }
+    }
+    return out
+  }
+
+  /** Mărim dreptunghiul (ramă, caractere tăiate de OCR) și îl ținem în imagine. */
+  fun grow(r: RectF, fx: Float = 0.18f, fy: Float = 0.35f): RectF {
+    val dx = r.width() * fx
+    val dy = r.height() * fy
+    return RectF(max(0f, r.left - dx), max(0f, r.top - dy), min(1f, r.right + dx), min(1f, r.bottom + dy))
+  }
+
+  /** Pixelare grosieră: ~8 pătrate pe lățime, 3 pe înălțime. */
+  fun pixelate(src: Bitmap, r: Rect): Bitmap? {
+    val rr = Rect(r)
+    if (!rr.intersect(0, 0, src.width, src.height) || rr.width() < 2 || rr.height() < 2) return null
+    val crop = Bitmap.createBitmap(src, rr.left, rr.top, rr.width(), rr.height())
+    val cols = 8
+    val rows = 3
+    val small = Bitmap.createScaledBitmap(crop, cols, rows, true)
+    if (crop !== src) crop.recycle()
+    return small
+  }
+}
+
+private val nearest = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
+
+/** Poză: blur pe numere și scrie JPEG. Merge pe orice versiune de Android. */
+object PhotoBlur {
+  fun run(input: String, output: String): Int {
+    var bmp = BitmapFactory.decodeFile(input) ?: throw IllegalArgumentException("Nu pot citi poza")
+    val rot = try {
+      when (ExifInterface(input).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> 90
+        ExifInterface.ORIENTATION_ROTATE_180 -> 180
+        ExifInterface.ORIENTATION_ROTATE_270 -> 270
+        else -> 0
+      }
+    } catch (_: Exception) {
+      0
+    }
+    if (rot != 0) {
+      val m = Matrix().apply { postRotate(rot.toFloat()) }
+      val r = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+      if (r !== bmp) bmp.recycle()
+      bmp = r
+    }
+    if (!bmp.isMutable) {
+      val c = bmp.copy(Bitmap.Config.ARGB_8888, true)
+      bmp.recycle()
+      bmp = c
+    }
+    val boxes = PlateDetector.detect(bmp)
+    val canvas = Canvas(bmp)
+    for (n in boxes) {
+      val g = PlateDetector.grow(n)
+      val r = Rect(
+        (g.left * bmp.width).toInt(), (g.top * bmp.height).toInt(),
+        (g.right * bmp.width).toInt(), (g.bottom * bmp.height).toInt()
+      )
+      val pix = PlateDetector.pixelate(bmp, r) ?: continue
+      canvas.drawBitmap(pix, null, r, nearest)
+      pix.recycle()
+    }
+    FileOutputStream(File(output)).use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+    bmp.recycle()
+    return boxes.size
+  }
+}
+
+/** Un număr găsit într-un cadru: unde (0..1) și pixelii lui deja pixelați (8x3). */
+private class FoundPlate(val box: RectF, val patch: Bitmap)
+
+private class Sample(val timeUs: Long, val plates: List<FoundPlate>)
+
+/**
+ * Overlay-ul cu numerele pixelate: un bitmap transparent la jumătate din rezoluție, scalat x2.
+ * Pentru un moment din clip desenăm numerele din probele din jur (±1,5 intervale), deci și
+ * pozițiile dintre două probe sunt acoperite cât timp mașina se mișcă.
+ */
+@UnstableApi
+private class PlateOverlay(
+  private val samples: List<Sample>,
+  private val intervalUs: Long,
+  frameW: Int,
+  frameH: Int
+) : BitmapOverlay() {
+  private val w = max(2, frameW / 2)
+  private val h = max(2, frameH / 2)
+  private var lastKey = Long.MIN_VALUE
+  private var bitmap: Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+  private val settings: OverlaySettings = StaticOverlaySettings.Builder().setScale(2f, 2f).build()
+
+  override fun getBitmap(presentationTimeUs: Long): Bitmap {
+    val window = intervalUs * 3 / 2
+    var first = -1
+    var last = -1
+    for (i in samples.indices) {
+      val t = samples[i].timeUs
+      if (t < presentationTimeUs - window) continue
+      if (t > presentationTimeUs + window) break
+      if (first < 0) first = i
+      last = i
+    }
+    val key = if (first < 0) -1L else first.toLong() * 100_000 + last
+    if (key == lastKey) return bitmap
+    lastKey = key
+    // bitmap nou de fiecare dată: overlay-ul îl reîncarcă pe GPU doar dacă se schimbă obiectul
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    if (first >= 0) {
+      val c = Canvas(bmp)
+      for (i in first..last) {
+        for (p in samples[i].plates) {
+          val g = PlateDetector.grow(p.box)
+          c.drawBitmap(p.patch, null, RectF(g.left * w, g.top * h, g.right * w, g.bottom * h), nearest)
+        }
+      }
+    }
+    bitmap = bmp
+    return bmp
+  }
+
+  override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings = settings
+}
+
+/**
+ * Clip: întâi căutăm numerele în cadre (de ~4 ori pe secundă), apoi re-encodăm clipul cu
+ * pătratele pixelate peste ele (Media3 Transformer). Doar Android 10+ (decodarea cadrelor
+ * și re-encodarea sunt prea grele pe telefoanele vechi).
+ * Progres: 0..0,5 analiza, 0,5..1 re-encodarea.
+ */
+@UnstableApi
+@RequiresApi(29)
+class VideoPlateBlur(
+  private val context: Context,
+  private val input: String,
+  private val output: String,
+  private val onProgress: (Double) -> Unit,
+  onDoneOnce: (Int, Throwable?) -> Unit
+) {
+  @Volatile private var cancelled = false
+  private val doneFlag = java.util.concurrent.atomic.AtomicBoolean(false)
+  private var transformer: Transformer? = null
+  private val main = Handler(Looper.getMainLooper())
+
+  /** rezultatul se raportează o singură dată (anularea Transformer-ului nu cheamă listener-ul) */
+  private val onDone: (Int, Throwable?) -> Unit = { count, error ->
+    if (doneFlag.compareAndSet(false, true)) onDoneOnce(count, error)
+  }
+
+  fun cancel() {
+    cancelled = true
+    main.post {
+      try {
+        transformer?.cancel()
+      } catch (_: Exception) {
+      }
+      if (transformer != null) {
+        try { File(output).delete() } catch (_: Exception) {}
+        onDone(0, InterruptedException("Anulat"))
+      }
+    }
+  }
+
+  fun start() {
+    Thread({ analyze() }, "plate-blur").start()
+  }
+
+  private fun analyze() {
+    val mmr = MediaMetadataRetriever()
+    val samples = mutableListOf<Sample>()
+    var frameW = 0
+    var frameH = 0
+    var bitrate = 0
+    var intervalUs = 250_000L
+    var found = 0
+    try {
+      mmr.setDataSource(input)
+      val durUs = (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000
+      bitrate = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: 0
+      if (durUs <= 0) throw IllegalStateException("Clipul nu are durată")
+      // clipurile lungi: cel mult ~900 de cadre analizate
+      intervalUs = max(250_000L, durUs / 900)
+      var t = 0L
+      while (t <= durUs) {
+        if (cancelled) throw InterruptedException("Anulat")
+        val frame = mmr.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST)
+        if (frame != null) {
+          frameW = frame.width
+          frameH = frame.height
+          val plates = PlateDetector.detect(frame).map { n ->
+            val g = PlateDetector.grow(n)
+            val r = Rect(
+              (g.left * frame.width).toInt(), (g.top * frame.height).toInt(),
+              (g.right * frame.width).toInt(), (g.bottom * frame.height).toInt()
+            )
+            PlateDetector.pixelate(frame, r)?.let { FoundPlate(n, it) }
+          }.filterNotNull()
+          found += plates.size
+          if (plates.isNotEmpty()) samples.add(Sample(t, plates))
+          frame.recycle()
+        }
+        onProgress(0.5 * t / durUs)
+        t += intervalUs
+      }
+    } catch (e: Throwable) {
+      try { mmr.release() } catch (_: Exception) {}
+      onDone(0, e)
+      return
+    }
+    try { mmr.release() } catch (_: Exception) {}
+    onProgress(0.5)
+    if (frameW <= 0) {
+      onDone(0, IllegalStateException("Nu pot citi cadrele clipului"))
+      return
+    }
+    val total = found
+    main.post { encode(samples, intervalUs, frameW, frameH, bitrate, total) }
+  }
+
+  private fun encode(samples: List<Sample>, intervalUs: Long, w: Int, h: Int, bitrate: Int, found: Int) {
+    if (cancelled) {
+      onDone(0, InterruptedException("Anulat"))
+      return
+    }
+    try {
+      val overlay: TextureOverlay = PlateOverlay(samples, intervalUs, w, h)
+      val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(File(input))))
+        .setEffects(Effects(emptyList(), listOf(OverlayEffect(listOf(overlay)))))
+        .build()
+      val encoderBuilder = DefaultEncoderFactory.Builder(context.applicationContext)
+      if (bitrate > 0) {
+        encoderBuilder.setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(bitrate).build())
+      }
+      val holder = ProgressHolder()
+      var finished = false
+      val tr = Transformer.Builder(context.applicationContext)
+        .setEncoderFactory(encoderBuilder.build())
+        .addListener(object : Transformer.Listener {
+          override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+            finished = true
+            if (cancelled) return
+            onProgress(1.0)
+            onDone(found, null)
+          }
+
+          override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+            finished = true
+            onDone(0, if (cancelled) InterruptedException("Anulat") else exportException)
+          }
+        })
+        .build()
+      transformer = tr
+      tr.start(item, output)
+      val poll = object : Runnable {
+        override fun run() {
+          if (finished || cancelled) return
+          if (tr.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
+            onProgress(0.5 + holder.progress / 200.0)
+          }
+          main.postDelayed(this, 400)
+        }
+      }
+      main.postDelayed(poll, 400)
+    } catch (e: Throwable) {
+      onDone(0, e)
+    }
+  }
+}
