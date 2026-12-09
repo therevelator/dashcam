@@ -29,7 +29,8 @@ def main():
         workers=4,
         single_cls=True,
         patience=25,
-        project=str(a.out / 'runs'),
+        # cale absolută: una relativă e pusă de ultralytics sub folderul lui de rulări
+        project=str((a.out / 'runs').resolve()),
         name='det',
         exist_ok=True,
         plots=False,
@@ -38,7 +39,11 @@ def main():
         degrees=0,
         fliplr=0.5,
     )
-    best = YOLO(str(a.out / 'runs' / 'det' / 'weights' / 'best.pt'))
+    # calea reală vine de la trainer (ultralytics poate muta folderul de rulări)
+    best_pt = Path(model.trainer.best)
+    a.out.mkdir(parents=True, exist_ok=True)
+    shutil.copy(best_pt, a.out / 'sign-detector.pt')
+    best = YOLO(str(best_pt))
     exported = Path(best.export(format='tflite', imgsz=a.imgsz))
     tfl = next(exported.parent.glob('*_float32.tflite')) if exported.is_dir() else exported
     if tfl.is_dir():

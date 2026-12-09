@@ -58,6 +58,15 @@ jobs:
         run: python tools/signs-model/train_classifier.py "$GTSRB_DIR" data/background out
       - name: Detector
         run: python tools/signs-model/train_detector.py data/yolo/data.yaml out --epochs "${{ github.event.inputs.epochs || '60' }}"
+      - name: Păstrează ce s-a antrenat (și dacă exportul pică)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: signs-model-out
+          path: |
+            out/*.tflite
+            out/*.pt
+          if-no-files-found: ignore
       - name: Descriere model
         run: |
           cat > out/signs-model.json <<JSON
