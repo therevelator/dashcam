@@ -1,0 +1,77 @@
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { formatDuration, type TripSummary } from '../lib/trip'
+
+/** Cardul de la final de traseu: distanță, viteze, durată, evenimente. Se închide cu o atingere. */
+export function TripCard({ trip, mph, onClose }: { trip: TripSummary; mph: boolean; onClose: () => void }) {
+  const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
+  const dist = mph ? `${(trip.distance / 1609.34).toFixed(1)} mi` : `${(trip.distance / 1000).toFixed(1)} km`
+  const events = trip.impacts + trip.brakes
+  return (
+    <Pressable style={[StyleSheet.absoluteFill, styles.backdrop]} onPress={onClose}>
+      <View style={styles.card}>
+        <Text style={styles.title}>Rezumat călătorie</Text>
+        <Text style={styles.sub}>
+          {new Date(trip.start).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })} –{' '}
+          {new Date(trip.end).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })}
+        </Text>
+        <View style={styles.grid}>
+          <Stat label="Distanță" value={dist} />
+          <Stat label="Durată" value={formatDuration(trip.end - trip.start)} />
+          <Stat label="Viteză medie" value={spd(trip.avgSpeed)} />
+          <Stat label="Viteză maximă" value={spd(trip.maxSpeed)} />
+        </View>
+        <Text style={[styles.events, events > 0 && styles.eventsWarn]}>
+          {events === 0
+            ? 'Fără impacturi sau frânări bruște'
+            : [
+                trip.impacts ? `${trip.impacts} ${trip.impacts === 1 ? 'impact' : 'impacturi'}` : '',
+                trip.brakes ? `${trip.brakes} ${trip.brakes === 1 ? 'frânare bruscă' : 'frânări bruște'}` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ') + ' (clipurile sunt în Impact)'}
+        </Text>
+        <Text style={styles.hint}>Atinge ca să închizi</Text>
+      </View>
+    </Pressable>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  )
+}
+
+/** Banner de avertizare la pornire (spațiu / baterie). */
+export function WarningBanner({ lines, top, onClose }: { lines: string[]; top: number; onClose: () => void }) {
+  return (
+    <Pressable style={[styles.banner, { top }]} onPress={onClose}>
+      {lines.map((l) => (
+        <Text key={l} style={styles.bannerText}>
+          ⚠️ {l}
+        </Text>
+      ))}
+      <Text style={styles.bannerHint}>Atinge ca să ascunzi</Text>
+    </Pressable>
+  )
+}
+
+const styles = StyleSheet.create({
+  backdrop: { backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
+  card: { backgroundColor: 'rgba(18,20,24,0.97)', borderRadius: 18, padding: 18, minWidth: 280, maxWidth: '86%', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.15)' },
+  title: { color: '#fff', fontSize: 18, fontWeight: '800' },
+  sub: { color: '#9aa', fontSize: 13, marginTop: 2 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 12, gap: 10 },
+  stat: { width: 130 },
+  statValue: { color: '#fff', fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  statLabel: { color: '#9aa', fontSize: 12 },
+  events: { color: '#8fd19e', fontSize: 14, fontWeight: '600', marginTop: 14 },
+  eventsWarn: { color: '#ffb340' },
+  hint: { color: '#667', fontSize: 11, marginTop: 10 },
+  banner: { position: 'absolute', alignSelf: 'center', maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: 'rgba(170,90,0,0.94)', gap: 2 },
+  bannerText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  bannerHint: { color: 'rgba(255,255,255,0.75)', fontSize: 11, marginTop: 2 },
+})

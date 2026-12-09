@@ -21,6 +21,13 @@ import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 import java.io.File
 
+class TrimOptions : Record {
+  @Field val startMs: Double = 0.0
+  @Field val endMs: Double = 0.0
+  @Field val maxShortSide: Int = 720
+  @Field val bitrate: Int = 3_500_000
+}
+
 class StampOptions : Record {
   @Field val startMs: Double = 0.0
   @Field val times: List<Double> = emptyList()
@@ -138,6 +145,25 @@ class DashcamStorageModule : Module() {
           }.start()
         } catch (e: Throwable) {
           promise.reject("ERR_STAMP", e.message ?: "Ștampila a eșuat", e)
+        }
+      }
+    }
+
+    AsyncFunction("trimVideo") { input: String, output: String, opts: TrimOptions, promise: Promise ->
+      val ctx = context
+      if (ctx == null) {
+        promise.reject("ERR_NO_CONTEXT", "Aplicația nu e pornită", null)
+        return@AsyncFunction
+      }
+      main.post {
+        try {
+          File(output).delete()
+          VideoTrimmer(ctx, input, output, opts.startMs.toLong(), opts.endMs.toLong(), opts.maxShortSide, opts.bitrate) { error ->
+            if (error == null) promise.resolve(output)
+            else promise.reject("ERR_TRIM", error.message ?: "Tăierea a eșuat", error)
+          }.start()
+        } catch (e: Throwable) {
+          promise.reject("ERR_TRIM", e.message ?: "Tăierea a eșuat", e)
         }
       }
     }

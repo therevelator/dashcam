@@ -10,6 +10,8 @@ import { UI_THEMES } from '../components/hud'
 import { SENSITIVITY_LABELS } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
 import { IMPACT_THRESHOLDS } from '../hooks/useImpact'
+import { BRAKE_THRESHOLDS } from '../hooks/useHardBrake'
+import { formatDuration, listTrips } from '../lib/trip'
 import {
   DUAL_KEY,
   listCameraOptions,
@@ -109,6 +111,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         </Section>
 
         <StorageSection />
+        <DrivingSection />
         <AlertsSection />
         <ParkingSection />
         <AutoRecordSection />
@@ -336,6 +339,57 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
         )}
       </View>
     </View>
+  )
+}
+
+function DrivingSection() {
+  const s = useSettings()
+  const mph = s.speedUnit === 'mph'
+  const trips = useMemo(() => listTrips().slice(0, 5), [])
+  return (
+    <Section title="Condus">
+      <ChoiceRow
+        label="Frânare bruscă"
+        hint="Din accelerometru, confirmată de scăderea vitezei din GPS. Clipul se blochează în Impact, ca la un impact."
+        value={s.hardBrakeSensitivity}
+        options={([0, 1, 2, 3] as const).map((v) => ({
+          value: v,
+          label: v ? ['', 'Mică', 'Medie', 'Mare'][v] : 'Oprit',
+          detail: v ? `${BRAKE_THRESHOLDS[v]}g` : undefined,
+        }))}
+        onChange={(hardBrakeSensitivity) => updateSettings((x) => ({ ...x, hardBrakeSensitivity }))}
+      />
+      <ToggleRow
+        label="Mod noapte automat"
+        hint={
+          Platform.OS === 'android'
+            ? 'Trece singur între modurile Zi și Noapte după senzorul de lumină (sau după soare, din GPS, dacă telefonul nu are senzor). Dacă alegi tu alt mod, rămâne până la următoarea schimbare de lumină.'
+            : 'Trece singur între modurile Zi și Noapte după apus / răsărit (din GPS și oră). Dacă alegi tu alt mod, rămâne până la următoarea schimbare.'
+        }
+        value={s.autoNight}
+        onChange={(autoNight) => updateSettings((x) => ({ ...x, autoNight }))}
+      />
+      <ToggleRow
+        label="Rezumat la final de călătorie"
+        hint="Distanță, durată, viteză medie și maximă, impacturi și frânări bruște, când oprești înregistrarea."
+        value={s.tripSummary}
+        onChange={(tripSummary) => updateSettings((x) => ({ ...x, tripSummary }))}
+      />
+      {trips.length > 0 && (
+        <Row
+          label="Ultimele călătorii"
+          hint={trips
+            .map((t) => {
+              const d = new Date(t.start).toLocaleString('ro-RO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+              const dist = mph ? `${(t.distance / 1609.34).toFixed(1)} mi` : `${(t.distance / 1000).toFixed(1)} km`
+              const max = Math.round(mph ? t.maxSpeed * 2.23694 : t.maxSpeed * 3.6)
+              const ev = t.impacts + t.brakes
+              return `${d} · ${dist} · ${formatDuration(t.end - t.start)} · max ${max}${ev ? ` · ⚠️ ${ev}` : ''}`
+            })
+            .join('\n')}
+        />
+      )}
+    </Section>
   )
 }
 
@@ -570,7 +624,7 @@ function TelegramSection() {
           />
         </View>
       </Row>
-      <ToggleRow label="Trimite și clipul" hint="Maxim 50 MB pe clip (limita Telegram); peste, trimite doar mesajul." value={t.sendVideo} onChange={(sendVideo) => set({ sendVideo })} />
+      <ToggleRow label="Trimite și clipul" hint="Maxim 50 MB pe clip (limita Telegram); peste, trimite doar mesajul. În parcare trimite o copie de ~30 s la 720p în jurul evenimentului (clipul întreg rămâne pe telefon)." value={t.sendVideo} onChange={(sendVideo) => set({ sendVideo })} />
       <ToggleRow label="Alertă la impact" value={t.onImpact} onChange={(onImpact) => set({ onImpact })} />
       <ToggleRow label="Alertă și la salvare manuală" hint="Tap pe ecran sau butonul Salvează" value={t.onManualSave} onChange={(onManualSave) => set({ onManualSave })} />
       <View style={styles.modeActions}>

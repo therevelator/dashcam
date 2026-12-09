@@ -14,6 +14,11 @@ import {
   VisionCamera,
 } from 'react-native-vision-camera'
 import { HudLayer } from '../components/hud'
+import { TripCard, WarningBanner } from '../components/TripCard'
+import { useAutoNight } from '../hooks/useAutoNight'
+import { useHardBrake } from '../hooks/useHardBrake'
+import { useStartupCheck } from '../hooks/useStartupCheck'
+import { endTrip, startTrip, tripActive, tripEvent, tripSample, type TripSummary } from '../lib/trip'
 import { QuickPicker, SENSITIVITY_LABELS } from '../components/Overlay'
 import { useDualCamera, useDualPair } from '../hooks/useDualCamera'
 import { useGForce } from '../hooks/useGForce'
@@ -63,6 +68,9 @@ const OVERLAP_SEC = Platform.OS === 'ios' ? 1 : 0
 
 /** cât durează clipul cu camera din față la un eveniment, pe telefoanele fără multi-cam */
 const FRONT_SHOT_SEC = 10
+
+/** în parcare, clipul trimis pe Telegram e o copie scurtă (720p) în jurul evenimentului */
+const PARKING_TELEGRAM_SEC = 30
 
 const fmtElapsed = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000))
@@ -220,10 +228,19 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     const when = new Date().toLocaleString('ro-RO')
     return `🚨 DashCam: ${reason} · ${when}${g ? `\n📍 ${mapsLink(g.latitude, g.longitude)}` : ''}`
   }, [])
+  // momentul ultimului eveniment și dacă eram în parcare atunci (pentru clipul scurt de Telegram)
+  const lastEventAt = useRef(0)
+  const parkingRef = useRef(parking)
+  parkingRef.current = parking
   const onClipKept = useCallback(
     (label: string) => (path: string, reason: string, isEventClip: boolean) => {
       // clipul pleacă după ștampilă, ca proba de pe Telegram să aibă data, viteza și poziția arse în ea
-      if (isEventClip && wantsAlert(reason)) void whenProcessed(path).then(() => alertAsync(`🎥 ${label} · ${reason}`, path))
+      if (!isEventClip || !wantsAlert(reason)) return
+      // doar în parcare tăiem la ~30 s (720p): la condus rămâne clipul întreg, ca până acum
+      const opts = parkingRef.current || reason.startsWith('Parcare')
+        ? { trimToSec: PARKING_TELEGRAM_SEC, eventAt: lastEventAt.current || undefined }
+        : {}
+      void whenProcessed(path).then(() => alertAsync(`🎥 ${label} · ${reason}`, path, opts))
     },
     [wantsAlert],
   )
@@ -277,6 +294,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   )
   const saveAll = useCallback(
     (reason: string) => {
+      lastEventAt.current = Date.now()
       loop.saveEvent(reason)
       frontLoop.saveEvent(reason)
       // mesajul pleacă imediat, clipul după ce se închide segmentul
@@ -324,16 +342,51 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const gps = useLocation(true)
   const speed = gps?.speed ?? null
   gpsRef.current = gps
+  const speedRef = useRef<number | null>(null)
+  speedRef.current = speed
   useEffect(() => {
-    if (gps) pushSample(gps.latitude, gps.longitude, gps.speed)
+    if (!gps) return
+    pushSample(gps.latitude, gps.longitude, gps.speed)
+    tripSample(gps.latitude, gps.longitude, gps.speed, gps.accuracy)
   }, [gps])
   const gforce = useGForce(settings.showGForce && visible)
   // în parcare accelerometrul ascultă și cu înregistrarea oprită: un impact trezește camera
   useImpact(mode.impactSensitivity, loop.isRecording || (parking && ready), (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
     if (parking) parkingTrigger.current(`Parcare: impact ${g.toFixed(1)}g`)
-    else saveAll(`Impact ${g.toFixed(1)}g`)
+    else {
+      tripEvent('impact')
+      saveAll(`Impact ${g.toFixed(1)}g`)
+    }
   })
+  // frânare bruscă (doar la condus, cu înregistrarea pornită): clipul e tratat ca un impact
+  useHardBrake(settings.hardBrakeSensitivity, loop.isRecording && !parking, speedRef, (g) => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
+    tripEvent('brake')
+    saveAll(`Impact: frână bruscă ${g.toFixed(2)}g`)
+  })
+
+  // ---- rezumat de călătorie: începe cu înregistrarea la condus, se închide la oprire / parcare ----
+  const [trip, setTrip] = useState<TripSummary | null>(null)
+  const tripSummaryOn = useRef(settings.tripSummary)
+  tripSummaryOn.current = settings.tripSummary
+  useEffect(() => {
+    if (loop.isRecording && !parking) {
+      startTrip()
+      return
+    }
+    if (!tripActive()) return
+    // o pauză scurtă (schimbare de cameră / rezoluție) nu închide călătoria
+    const t = setTimeout(() => {
+      const s = endTrip()
+      if (s && tripSummaryOn.current) setTrip(s)
+    }, parking ? 0 : 4000)
+    return () => clearTimeout(t)
+  }, [loop.isRecording, parking])
+
+  // ---- avertizare la pornire (spațiu / baterie) + mod noapte automat ----
+  const [warnings, hideWarnings] = useStartupCheck()
+  useAutoNight(settings.autoNight && !parking, gpsRef)
 
   // ---- parcare: detecție / impact -> pornim ambele camere, blocăm clipul, alertă; oprim după recordSec ----
   const pendingParkingEvent = useRef<string | null>(null)
@@ -712,6 +765,19 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
             )}
           </Pressable>
         </Pressable>
+      )}
+
+      {warnings.length > 0 && <WarningBanner lines={warnings} top={insets.top + 64} onClose={hideWarnings} />}
+
+      {trip && (
+        <TripCard
+          trip={trip}
+          mph={settings.speedUnit === 'mph'}
+          onClose={() => {
+            touch()
+            setTrip(null)
+          }}
+        />
       )}
 
       {flash && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#fff' }]} />}

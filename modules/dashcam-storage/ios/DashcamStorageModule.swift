@@ -3,6 +3,13 @@ import CoreImage
 import ExpoModulesCore
 import UIKit
 
+struct TrimOptions: Record {
+  @Field var startMs: Double = 0
+  @Field var endMs: Double = 0
+  @Field var maxShortSide: Int = 720
+  @Field var bitrate: Int = 3_500_000
+}
+
 struct StampOptions: Record {
   @Field var startMs: Double = 0
   @Field var times: [Double] = []
@@ -133,6 +140,35 @@ public class DashcamStorageModule: Module {
 
     AsyncFunction("stampVideo") { (input: String, output: String, opts: StampOptions, promise: Promise) in
       StampRenderer.stamp(input: input, output: output, opts: opts, promise: promise)
+    }
+
+    // bucată din clip, micșorată (pentru Telegram); bitrate-ul îl alege presetul de 720p
+    AsyncFunction("trimVideo") { (input: String, output: String, opts: TrimOptions, promise: Promise) in
+      let startMs = opts.startMs
+      let endMs = opts.endMs
+      let maxShortSide = opts.maxShortSide
+      let asset = AVURLAsset(url: URL(fileURLWithPath: input))
+      let outURL = URL(fileURLWithPath: output)
+      try? FileManager.default.removeItem(at: outURL)
+      let preset = maxShortSide <= 540 ? AVAssetExportPreset960x540 : AVAssetExportPreset1280x720
+      guard let export = AVAssetExportSession(asset: asset, presetName: preset) else {
+        promise.reject("ERR_TRIM", "Nu pot crea exportul")
+        return
+      }
+      let start = CMTime(value: CMTimeValue(max(0, startMs)), timescale: 1000)
+      let end = endMs > startMs ? CMTime(value: CMTimeValue(endMs), timescale: 1000) : asset.duration
+      export.timeRange = CMTimeRange(start: start, end: end)
+      export.outputURL = outURL
+      export.outputFileType = .mp4
+      export.shouldOptimizeForNetworkUse = true
+      export.exportAsynchronously {
+        switch export.status {
+        case .completed:
+          promise.resolve(output)
+        default:
+          promise.reject("ERR_TRIM", export.error?.localizedDescription ?? "Tăierea a eșuat")
+        }
+      }
     }
   }
 }

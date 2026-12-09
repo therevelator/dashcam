@@ -60,6 +60,12 @@ export interface AppSettings {
   minFreeGb: number
   /** bip când depășești viteza asta (km/h); 0 = oprit */
   speedAlertKmh: number
+  /** frânare bruscă din accelerometru: 0 = oprit, 1 = mică, 2 = medie, 3 = mare; clipul merge în Impact */
+  hardBrakeSensitivity: 0 | 1 | 2 | 3
+  /** rezumat la final de călătorie (distanță, viteze, durată, evenimente) */
+  tripSummary: boolean
+  /** comută singur între modurile Zi și Noapte după lumina de afară */
+  autoNight: boolean
   batterySaver: BatterySaverSettings
   autoRecord: AutoRecordSettings
   parking: ParkingSettings
@@ -177,6 +183,9 @@ export const defaultSettings = (): AppSettings => ({
   stampVideo: true,
   minFreeGb: 2,
   speedAlertKmh: 0,
+  hardBrakeSensitivity: 2,
+  tripSummary: true,
+  autoNight: true,
   batterySaver: { enabled: true, afterSec: 30, brightness: 0.3 },
   autoRecord: { onCharger: false, onBluetooth: false, btDevice: '', stopOnDisconnect: true },
   parking: { detection: true, presenceSec: 5, recordSec: 60, sensitivity: 2 },

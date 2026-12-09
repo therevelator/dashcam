@@ -36,6 +36,7 @@ type Events = {
 interface NativeModule {
   getVolumes(): StorageVolume[]
   stampVideo(input: string, output: string, opts: StampOptions): Promise<string>
+  trimVideo(input: string, output: string, opts: { startMs: number; endMs: number; maxShortSide: number; bitrate: number }): Promise<string>
   getBluetoothAudioDevices(): string[]
   setWidgetRecording(recording: boolean): void
   takePendingAction(): string | null
@@ -59,6 +60,24 @@ export const stampAvailable = () => !!native?.stampVideo
 export function stampVideo(input: string, output: string, opts: StampOptions): Promise<string> {
   if (!native?.stampVideo) return Promise.reject(new Error('Modulul nativ lipsește'))
   return native.stampVideo(input, output, opts)
+}
+
+export const trimAvailable = () => !!native?.trimVideo
+
+/**
+ * Copiază bucata startMs..endMs din `input` în `output`, micșorată la `maxShortSide`
+ * (ex. 720) și re-encodată la `bitrate` (Android; pe iOS decide presetul). Originalul rămâne.
+ */
+export function trimVideo(
+  input: string,
+  output: string,
+  startMs: number,
+  endMs: number,
+  maxShortSide = 720,
+  bitrate = 3_500_000,
+): Promise<string> {
+  if (!native?.trimVideo) return Promise.reject(new Error('Modulul nativ lipsește'))
+  return native.trimVideo(input, output, { startMs, endMs, maxShortSide, bitrate })
 }
 
 /** Numele dispozitivelor audio Bluetooth conectate acum (mașina apare aici). */

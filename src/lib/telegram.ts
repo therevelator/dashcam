@@ -1,7 +1,9 @@
-import { File } from 'expo-file-system'
+import { File, Paths } from 'expo-file-system'
+import { trimAvailable, trimVideo } from '../../modules/dashcam-storage/src'
 import { notify } from './events'
 import { getSettings, type TelegramSettings } from './settings'
-import { toUri } from './storage'
+import { toPath, toUri } from './storage'
+import { readTrack } from './track'
 
 /** Limita Bot API pentru fișiere trimise de bot (50 MB); păstrăm o margine. */
 const MAX_VIDEO_BYTES = 49 * 1024 * 1024
@@ -68,10 +70,56 @@ export async function detectChatId(token: string): Promise<{ id: string; name: s
   return { id: String(c.id), name: c.title ?? c.first_name ?? c.username ?? String(c.id) }
 }
 
+export interface AlertClipOptions {
+  /** taie clipul la atâtea secunde înainte de trimitere (copie separată, 720p) */
+  trimToSec?: number
+  /** momentul evenimentului (ms): bucata tăiată începe cu câteva secunde înainte de el */
+  eventAt?: number
+}
+
+/** cât din bucata tăiată e înainte de eveniment */
+const LEAD_IN_MS = 5_000
+
+/**
+ * Copie scurtă a clipului pentru Telegram: `sec` secunde în jurul evenimentului, la 720p.
+ * Dacă clipul e deja scurt, nu avem modulul nativ sau tăierea pică, întoarcem originalul.
+ */
+async function shortCopy(path: string, sec: number, eventAt?: number): Promise<{ path: string; temp: boolean }> {
+  const src = toPath(path)
+  const track = readTrack(src)
+  const durMs = track ? track.end - track.start : 0
+  const want = sec * 1000
+  if (!trimAvailable() || !track || durMs <= want + 2000) return { path: src, temp: false }
+  let from = eventAt ? Math.max(0, eventAt - track.start - LEAD_IN_MS) : 0
+  if (from + want > durMs) from = Math.max(0, durMs - want)
+  const out = toPath(new File(Paths.cache, `tg_${Date.now()}.mp4`).uri)
+  try {
+    await trimVideo(src, out, from, from + want)
+    return { path: out, temp: true }
+  } catch (e) {
+    console.warn('Tăierea pentru Telegram a eșuat, trimit clipul întreg', e)
+    return { path: src, temp: false }
+  }
+}
+
 /** Alertă fără să blocheze nimic: erorile apar doar ca toast. */
-export function alertAsync(text: string, videoPath?: string) {
+export function alertAsync(text: string, videoPath?: string, opts: AlertClipOptions = {}) {
   const t = getSettings().telegram
   if (!telegramReady(t)) return
-  const job = videoPath && t.sendVideo ? sendVideo(videoPath, text, t) : sendMessage(text, t)
+  const job =
+    videoPath && t.sendVideo
+      ? (async () => {
+          const clip = opts.trimToSec ? await shortCopy(videoPath, opts.trimToSec, opts.eventAt) : { path: videoPath, temp: false }
+          try {
+            await sendVideo(clip.path, text, t)
+          } finally {
+            if (clip.temp) {
+              try {
+                new File(toUri(clip.path)).delete()
+              } catch {}
+            }
+          }
+        })()
+      : sendMessage(text, t)
   job.catch((e) => notify(`Telegram: ${(e as Error).message}`, 'error'))
 }
