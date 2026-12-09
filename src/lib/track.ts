@@ -14,6 +14,10 @@ export interface TrackSample {
   lon: number
   /** m/s, -1 = necunoscută */
   spd: number
+  /** altitudine m, NaN = necunoscută */
+  alt: number
+  /** direcție grade, -1 = necunoscută */
+  hdg: number
 }
 
 export interface ClipTrack {
@@ -21,23 +25,42 @@ export interface ClipTrack {
   /** începutul și sfârșitul clipului, ms */
   start: number
   end: number
-  /** [ms de la start, lat, lon, viteză m/s sau -1] */
-  samples: [number, number, number, number][]
+  /** [ms de la start, lat, lon, viteză m/s sau -1, altitudine m (opțional), direcție grade sau -1 (opțional)] */
+  samples: TrackTuple[]
   /** forța g (abaterea de la 1g, maximul pe ~250 ms): [ms de la start, g]; lipsește la clipurile vechi */
   g?: [number, number][]
   /** semnele de circulație recunoscute: [ms de la start, text] (opțional) */
   signs?: [number, string][]
+  /** numerele de înmatriculare găsite în clip: [ms de la start, număr] (doar local, opțional) */
+  plates?: [number, string][]
+  /** overlay-ul e deja arș în clipul ăsta (ștampila la salvare) */
+  stamped?: boolean
 }
+
+export type TrackTuple = [number, number, number, number, number?, number?]
 
 const MAX_SAMPLES = 6 * 3600
 const buffer: TrackSample[] = []
 
-export function pushSample(lat: number, lon: number, speed: number | null) {
+export function pushSample(
+  lat: number,
+  lon: number,
+  speed: number | null,
+  altitude: number | null = null,
+  heading: number | null = null,
+) {
   const t = Date.now()
   const last = buffer[buffer.length - 1]
   // GPS-ul poate raporta mai des de 1/s; păstrăm cel mult o probă la 900 ms
   if (last && t - last.t < 900) return
-  buffer.push({ t, lat, lon, spd: speed != null && speed >= 0 ? speed : -1 })
+  buffer.push({
+    t,
+    lat,
+    lon,
+    spd: speed != null && speed >= 0 ? speed : -1,
+    alt: altitude ?? NaN,
+    hdg: heading != null && heading >= 0 ? heading : -1,
+  })
   if (buffer.length > MAX_SAMPLES) buffer.splice(0, buffer.length - MAX_SAMPLES)
 }
 
@@ -71,24 +94,20 @@ export function pushSign(label: string) {
 
 function signsBetween(start: number, end: number): [number, string][] {
   const out: [number, string][] = []
-  let before: { t: number; label: string } | undefined
-  for (const s of signBuffer) {
-    if (s.t < start) before = s
-    else if (s.t <= end) out.push([s.t - start, s.label])
-  }
-  // semnul văzut chiar înainte de clip rămâne valabil la începutul lui
-  if (before && start - before.t < 20_000) out.unshift([before.t - start, before.label])
-  // limita de viteză e valabilă mai mult: luăm ultima de dinaintea clipului (cel mult 10 minute)
-  const isLimit = (l: string) => SIGNS.some((s) => s.label === l && (s.limit || s.endsLimit))
+  // semnele rămân valabile până apare altul: luăm ultima limită și ultimul alt semn de dinaintea
+  // clipului (cel mult 30 de minute, ca să nu tragem semne dintr-un drum vechi)
+  const isLimit = (l: string) => SIGNS.some((s) => s.label === l && !!s.limit)
   let lastLimit: { t: number; label: string } | undefined
+  let lastOther: { t: number; label: string } | undefined
   for (const s of signBuffer) {
-    if (s.t >= start) break
-    if (isLimit(s.label)) lastLimit = s
+    if (s.t < start) {
+      if (start - s.t > 30 * 60_000) continue
+      if (isLimit(s.label)) lastLimit = s
+      else lastOther = s
+    } else if (s.t <= end) out.push([s.t - start, s.label])
   }
-  if (lastLimit && lastLimit !== before && start - lastLimit.t < 10 * 60_000) {
-    out.unshift([lastLimit.t - start, lastLimit.label])
-    out.sort((a, b) => a[0] - b[0])
-  }
+  const before = [lastLimit, lastOther].filter((x): x is { t: number; label: string } => !!x).sort((a, b) => a.t - b.t)
+  out.unshift(...before.map((s) => [s.t - start, s.label] as [number, string]))
   return out
 }
 
@@ -112,7 +131,14 @@ export function writeTrack(clipPath: string, start: number, end: number) {
   try {
     const samples = samplesBetween(start, end).map(
       (s) =>
-        [s.t - start, +s.lat.toFixed(6), +s.lon.toFixed(6), +s.spd.toFixed(2)] as [number, number, number, number],
+        [
+          s.t - start,
+          +s.lat.toFixed(6),
+          +s.lon.toFixed(6),
+          +s.spd.toFixed(2),
+          Number.isFinite(s.alt) ? +s.alt.toFixed(1) : -9999,
+          Math.round(s.hdg),
+        ] as TrackTuple,
     )
     const g = gBetween(start, end)
     const signs = signsBetween(start, end)
@@ -142,3 +168,15 @@ export function readTrack(clipPathOrUri: string): ClipTrack | null {
 }
 
 export const hasRoute = (t: ClipTrack | null) => !!t && t.samples.length >= 2
+
+/** Completează fișierul de traseu al clipului (ex. numerele găsite, „are overlay”). */
+export function updateTrack(clipPathOrUri: string, patch: Partial<ClipTrack>): boolean {
+  try {
+    const t = readTrack(clipPathOrUri)
+    if (!t) return false
+    new File(toUri(trackPathFor(clipPathOrUri))).write(JSON.stringify({ ...t, ...patch }))
+    return true
+  } catch {
+    return false
+  }
+}

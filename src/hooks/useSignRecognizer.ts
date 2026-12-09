@@ -14,8 +14,8 @@ import { pushSign } from '../lib/track'
  * ca la antrenare), detectorul dă cutiile semnelor, iar fiecare cutie (cel mult 3) se decupează
  * la 32×32 și trece prin clasificator. Un semn e „confirmat” când îl vedem de două ori la rând
  * în 1,5 s, ca să nu sară afișajul de la o detecție greșită.
- * Limita de viteză rămâne afișată până apare alta (sau un semn de sfârșit), maxim 10 minute;
- * celelalte semne stau pe ecran 6 s.
+ * Limita de viteză rămâne afișată până apare alta (sau un semn de sfârșit), iar celălalt semn
+ * până apare alt semn (maxim 30 de minute, apoi presupunem că e alt drum).
  */
 
 const INTERVAL_MS = 450
@@ -23,8 +23,9 @@ const DET_THRESHOLD = 0.35
 const CLS_THRESHOLD = 0.6
 const MAX_BOXES = 3
 const CROP = 32
-const SHOW_MS = 6_000
-const LIMIT_MS = 10 * 60_000
+/** semnele rămân pe ecran până apare altul; după atât fără niciun semn nou presupunem alt drum */
+const SHOW_MS = 30 * 60_000
+const LIMIT_MS = 30 * 60_000
 const CONFIRM_MS = 1_500
 
 export interface RecognizedSign extends SignInfo {
@@ -127,9 +128,11 @@ export function useSignRecognizer(enabled: boolean) {
     const info = SIGNS[classId]
     if (!info) return
     const sign: RecognizedSign = { ...info, classId, at: now }
-    setCurrent(sign)
     if (info.limit) setLimit(sign)
-    else if (info.endsLimit) setLimit(null)
+    else {
+      if (info.endsLimit) setLimit(null)
+      setCurrent(sign)
+    }
     // în ștampilă: o intrare pe semn nou (nu la fiecare cadru în care îl vedem)
     const lp = lastPushed.current
     if (!lp || lp.classId !== classId || now - lp.at > 15_000) pushSign(info.label)

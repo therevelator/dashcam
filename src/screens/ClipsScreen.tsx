@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, StyleSheet
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ExportSheet, type ExportTarget } from '../components/ExportSheet'
 import { RouteMap } from '../components/RouteMap'
+import { ClipDetails } from '../components/ClipDetails'
 import { colors, Header } from '../components/ui'
 import { notify } from '../lib/events'
 import { cleanExports } from '../lib/export'
@@ -48,6 +49,7 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
   const [playing, setPlaying] = useState<string | null>(null)
   const [viewing, setViewing] = useState<string | null>(null)
   const [route, setRoute] = useState<string | null>(null)
+  const [details, setDetails] = useState<string | null>(null)
   const [exporting, setExporting] = useState<ExportTarget | null>(null)
   const [, setProcTick] = useState(0)
   // copiile exportate (blur / ZIP) rămân în cache după partajare: le curățăm când intri în listă
@@ -189,6 +191,7 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
           onPlay={setPlaying}
           onView={setViewing}
           onRoute={setRoute}
+          onDetails={setDetails}
           onShare={setExporting}
           refresh={refresh}
         />
@@ -212,6 +215,14 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
       >
         {route && <RouteMap uri={route} onClose={() => setRoute(null)} />}
       </Modal>
+      <Modal
+        visible={details != null}
+        animationType="slide"
+        supportedOrientations={['landscape', 'portrait']}
+        onRequestClose={() => setDetails(null)}
+      >
+        {details && <ClipDetails uri={details} onClose={() => setDetails(null)} />}
+      </Modal>
       <ExportSheet target={exporting} onClose={() => setExporting(null)} />
     </View>
   )
@@ -224,6 +235,7 @@ function KeptList({
   onPlay,
   onView,
   onRoute,
+  onDetails,
   onShare,
   refresh,
 }: {
@@ -234,6 +246,7 @@ function KeptList({
   /** pozele se deschid în vizualizator (înainte tap-ul pe o poză nu făcea nimic) */
   onView: (uri: string) => void
   onRoute: (uri: string) => void
+  onDetails: (uri: string) => void
   onShare: (t: ExportTarget) => void
   refresh: () => Promise<void>
 }) {
@@ -341,11 +354,12 @@ function KeptList({
                 <Text style={styles.itemTitle}>{fmtDate(item.modified)}</Text>
               </View>
               <Text style={styles.itemHint}>
-                {isProcessing(item.uri) ? 'aplic ștampila… · ' : ''}
+                {isProcessing(item.uri) ? 'procesez… · ' : ''}
                 {metaLine(item.name, item.size, item.modified, item.isVideo)}
               </Text>
             </View>
           </Pressable>
+          {item.isVideo && <DetailsButton uri={item.uri} onOpen={onDetails} />}
           {item.isVideo && <RouteButton uri={item.uri} onOpen={onRoute} />}
           {item.isVideo && (
             <Pressable hitSlop={8} onPress={() => void toggleLock(item)}>
@@ -359,6 +373,17 @@ function KeptList({
         </View>
       )}
     />
+  )
+}
+
+/** Detaliile clipului (viteze, altitudine, semne, numere) apar dacă avem datele salvate lângă el. */
+function DetailsButton({ uri, onOpen }: { uri: string; onOpen: (uri: string) => void }) {
+  const ok = useMemo(() => !!readTrack(uri), [uri])
+  if (!ok) return null
+  return (
+    <Pressable hitSlop={8} onPress={() => onOpen(uri)}>
+      <Ionicons name="information-circle-outline" size={24} color={colors.text} />
+    </Pressable>
   )
 }
 

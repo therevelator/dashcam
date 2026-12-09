@@ -25,8 +25,10 @@ struct StampOptions: Record {
   @Field var label: String = ""
   @Field var signTimes: [Double] = []
   @Field var signLabels: [String] = []
-  @Field var limitTimes: [Double] = []
-  @Field var limitValues: [Int] = []
+  /// overlay-ul complet, calculat în JS câte unul pe secundă (gol = ștampila simplă)
+  @Field var frameLines: [String] = []
+  @Field var frameLimits: [Int] = []
+  @Field var frameOver: [Bool] = []
 }
 
 /// Textul ștampilei pentru un moment din clip.
@@ -41,16 +43,17 @@ final class StampText {
     formatter.dateFormat = "dd.MM.yyyy  HH:mm:ss"
   }
 
-  /// limita de viteză valabilă la secunda dată (0 = niciuna): ultima văzută, cel mult 10 minute
-  func limit(atSecond sec: Int) -> Int {
-    let t = opts.startMs + Double(sec) * 1000
-    var j = -1
-    for (k, time) in opts.limitTimes.enumerated() {
-      if time <= t + 500 { j = k } else { break }
-    }
-    guard j >= 0, j < opts.limitValues.count, t - opts.limitTimes[j] < 600_000 else { return 0 }
-    return opts.limitValues[j]
+  private func at<T>(_ arr: [T], _ sec: Int) -> T? {
+    arr.isEmpty ? nil : arr[min(max(sec, 0), arr.count - 1)]
   }
+
+  /// limita de viteză de desenat ca semn rotund la secunda dată (0 = niciuna)
+  func limit(atSecond sec: Int) -> Int { at(opts.frameLimits, sec) ?? 0 }
+
+  /// viteza e peste limită la secunda dată
+  func over(atSecond sec: Int) -> Bool { at(opts.frameOver, sec) ?? false }
+
+  func text(atSecond sec: Int) -> String { at(opts.frameLines, sec) ?? line(atSecond: sec) }
 
   func line(atSecond sec: Int) -> String {
     let t = opts.startMs + Double(sec) * 1000
@@ -101,7 +104,8 @@ final class StampCache: @unchecked Sendable {
     defer { lock.unlock() }
     if s != sec || cached == nil {
       sec = s
-      cached = StampRenderer.renderStamp(text.line(atSecond: s), limit: text.limit(atSecond: s), frameHeight: frameHeight)
+      cached = StampRenderer.renderStamp(
+        text.text(atSecond: s), limit: text.limit(atSecond: s), over: text.over(atSecond: s), frameHeight: frameHeight)
     }
     return cached
   }
@@ -183,6 +187,12 @@ public class DashcamStorageModule: Module {
 
     AsyncFunction("blurPlatesVideo") { (input: String, output: String, jobId: String, promise: Promise) in
       VideoPlateBlur.run(input: input, output: output, jobId: jobId, onProgress: { [weak self] p in
+        self?.sendEvent("onExportProgress", ["jobId": jobId, "progress": min(1, max(0, p))])
+      }, promise: promise)
+    }
+
+    AsyncFunction("scanPlates") { (input: String, jobId: String, promise: Promise) in
+      PlateScan.run(input: input, jobId: jobId, onProgress: { [weak self] p in
         self?.sendEvent("onExportProgress", ["jobId": jobId, "progress": min(1, max(0, p))])
       }, promise: promise)
     }
@@ -288,7 +298,7 @@ enum StampRenderer {
   }
 
   /// Text alb pe fundal negru semi-transparent, ca imagine Core Image.
-  static func renderStamp(_ line: String, limit: Int = 0, frameHeight: CGFloat) -> CIImage? {
+  static func renderStamp(_ line: String, limit: Int = 0, over: Bool = false, frameHeight: CGFloat) -> CIImage? {
     let fontSize = max(16, frameHeight / 30)
     let font = UIFont.monospacedSystemFont(ofSize: fontSize, weight: .bold)
     let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.white]
@@ -307,7 +317,7 @@ enum StampRenderer {
       if limit > 0 {
         let ring = d * 0.12
         let circle = CGRect(x: 0, y: size.height - d, width: d, height: d)
-        UIColor.white.setFill()
+        (over ? UIColor(red: 200 / 255, green: 0, blue: 20 / 255, alpha: 0.75) : UIColor.white).setFill()
         UIBezierPath(ovalIn: circle).fill()
         let ringPath = UIBezierPath(ovalIn: circle.insetBy(dx: ring / 2, dy: ring / 2))
         ringPath.lineWidth = ring
@@ -323,7 +333,8 @@ enum StampRenderer {
         num.draw(at: CGPoint(x: circle.midX - ns.width / 2, y: circle.midY - ns.height / 2))
       }
       let boxRect = CGRect(x: d + gap, y: size.height - box.height, width: box.width, height: box.height)
-      UIColor(white: 0, alpha: 0.55).setFill()
+      // peste limită: fundalul ștampilei devine roșu
+      (over ? UIColor(red: 200 / 255, green: 0, blue: 20 / 255, alpha: 0.75) : UIColor(white: 0, alpha: 0.55)).setFill()
       UIBezierPath(roundedRect: boxRect, cornerRadius: pad).fill()
       str.draw(at: CGPoint(x: boxRect.minX + pad, y: boxRect.minY + pad))
     }

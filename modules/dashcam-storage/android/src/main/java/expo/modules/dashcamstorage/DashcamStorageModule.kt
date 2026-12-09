@@ -38,8 +38,9 @@ class StampOptions : Record {
   @Field val label: String = ""
   @Field val signTimes: List<Double> = emptyList()
   @Field val signLabels: List<String> = emptyList()
-  @Field val limitTimes: List<Double> = emptyList()
-  @Field val limitValues: List<Int> = emptyList()
+  @Field val frameLines: List<String> = emptyList()
+  @Field val frameLimits: List<Int> = emptyList()
+  @Field val frameOver: List<Boolean> = emptyList()
 }
 
 /**
@@ -176,8 +177,9 @@ class DashcamStorageModule : Module() {
         opts.label,
         opts.signTimes.toDoubleArray(),
         opts.signLabels,
-        opts.limitTimes.toDoubleArray(),
-        opts.limitValues.toIntArray()
+        opts.frameLines,
+        opts.frameLimits.toIntArray(),
+        opts.frameOver.toBooleanArray()
       )
       main.post {
         try {
@@ -253,6 +255,29 @@ class DashcamStorageModule : Module() {
       }
       jobs[jobId] = { job.cancel() }
       job.start()
+    }
+
+    AsyncFunction("scanPlates") { input: String, jobId: String, promise: Promise ->
+      val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+      jobs[jobId] = { cancelled.set(true) }
+      Thread({
+        try {
+          var last = -1.0
+          val found = PlateScanner.scan(input, { cancelled.get() }) { p ->
+            if (p - last >= 0.02 || p >= 1.0) {
+              last = p
+              progress(jobId, p)
+            }
+          }
+          promise.resolve(found)
+        } catch (e: InterruptedException) {
+          promise.reject("ERR_CANCELLED", "Anulat", e)
+        } catch (e: Throwable) {
+          promise.reject("ERR_SCAN", e.message ?: "Căutarea numerelor a eșuat", e)
+        } finally {
+          jobs.remove(jobId)
+        }
+      }, "plate-scan").start()
     }
 
     AsyncFunction("zipFiles") { entries: List<ZipEntryRecord>, output: String, jobId: String, promise: Promise ->

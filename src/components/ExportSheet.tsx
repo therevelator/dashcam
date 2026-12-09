@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons'
 import * as Sharing from 'expo-sharing'
 import { type ComponentProps, useEffect, useRef, useState } from 'react'
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { notify } from '../lib/events'
 import { blurCopy, buildEvidence, canBlur, type ExportJob } from '../lib/export'
+import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { whenProcessed } from '../lib/storage'
+import { readTrack } from '../lib/track'
 import { colors } from './ui'
 
 export interface ExportTarget {
@@ -42,6 +44,14 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
   const insets = useSafeAreaInsets()
   const [busy, setBusy] = useState<Busy | null>(null)
   const job = useRef<ExportJob | null>(null)
+  // overlay-ul (viteză, poziție, semne…) se alege la fiecare export; implicit pornit
+  const [withOverlay, setWithOverlay] = useState(true)
+  const overlayState = (() => {
+    if (!target?.isVideo || !overlayAvailable()) return 'none' as const
+    if (hasBurnedOverlay(target.uri)) return 'burned' as const
+    return readTrack(target.uri) ? ('ok' as const) : ('none' as const)
+  })()
+  const addOverlay = overlayState === 'ok' && withOverlay
 
   useEffect(() => () => job.current?.cancel(), [])
 
@@ -51,14 +61,20 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
     if (!target) return
     const { uri, isVideo } = target
     // un singur modal: întâi intră progresul, apoi dispare meniul (două modale deodată pe iOS nu merg)
+    const overlay = addOverlay && kind !== 'evidence'
+    const overlayStep = async (src: string) => {
+      setBusy({ title: 'Overlay', stage: 'Ard datele în clip (viteză, poziție, semne…)', progress: null })
+      return overlayCopy(src, '_overlay', uri)
+    }
     if (isVideo || kind !== 'plain') setBusy({ title: 'Pregătesc fișierul', stage: 'Un moment…', progress: null })
     onClose()
     try {
       // dacă ștampila încă se aplică, așteptăm clipul final
       if (isVideo) await whenProcessed(uri)
       if (kind === 'plain') {
+        const out = overlay ? await overlayStep(uri) : uri
         setBusy(null)
-        await share(uri, isVideo ? 'video/mp4' : 'image/jpeg')
+        await share(out, isVideo ? 'video/mp4' : 'image/jpeg')
         return
       }
       if (kind === 'blur') {
@@ -73,6 +89,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
         job.current = j
         const r = await result
         job.current = null
+        const finalUri = overlay ? await overlayStep(r.uri) : r.uri
         setBusy(null)
         notify(
           r.plates
@@ -82,7 +99,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
             : 'N-am găsit numere lizibile; trimit copia oricum',
           'save',
         )
-        await share(r.uri, isVideo ? 'video/mp4' : 'image/jpeg')
+        await share(finalUri, isVideo ? 'video/mp4' : 'image/jpeg')
         return
       }
       setBusy({ title: 'Pachet de probă', stage: 'Pregătesc datele', progress: 0 })
@@ -113,7 +130,12 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
           : 'Pixelez numerele de înmatriculare și trimit copia.',
       })
     }
-    options.push({ key: 'plain', icon: 'share-social-outline', title: 'Lasă așa', hint: 'Trimit fișierul original.' })
+    options.push({
+      key: 'plain',
+      icon: 'share-social-outline',
+      title: 'Lasă așa',
+      hint: addOverlay ? 'Trimit clipul, fără blur, cu overlay-ul ales mai sus.' : 'Trimit fișierul original.',
+    })
     if (target.isVideo) {
       options.push({
         key: 'evidence',
@@ -157,6 +179,19 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
         <Pressable style={styles.backdrop} onPress={onClose}>
           <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]} onPress={() => {}}>
             <Text style={styles.title}>Trimite</Text>
+            {overlayState !== 'none' && (
+              <View style={styles.overlayRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.optionTitle}>Cu overlay</Text>
+                  <Text style={styles.optionHint}>
+                    {overlayState === 'burned'
+                      ? 'Clipul are deja overlay-ul arș (ștampila la salvare era pornită).'
+                      : 'Data, viteza, limita, poziția, altitudinea, panta, semnele… (ce ai bifat în Setări → Overlay). Pentru Blur și Lasă așa.'}
+                  </Text>
+                </View>
+                {overlayState === 'ok' && <Switch value={withOverlay} onValueChange={setWithOverlay} />}
+              </View>
+            )}
             {options.map((o) => (
               <Pressable
                 key={o.key}
@@ -193,6 +228,16 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   title: { color: colors.text, fontSize: 17, fontWeight: '700', marginBottom: 6 },
+  overlayRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    marginBottom: 4,
+    borderRadius: 10,
+    backgroundColor: colors.chip,
+  },
   option: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 10 },
   optionTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
   optionHint: { color: colors.muted, fontSize: 12, marginTop: 2 },

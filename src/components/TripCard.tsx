@@ -1,11 +1,13 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { formatDuration, type TripSummary } from '../lib/trip'
+import { useSettings } from '../lib/settings'
+import { formatDuration, tripExtraLines, type TripSummary } from '../lib/trip'
 
 /** Cardul de la final de traseu: distanță, viteze, durată, evenimente. Se închide cu o atingere. */
 export function TripCard({ trip, mph, onClose }: { trip: TripSummary; mph: boolean; onClose: () => void }) {
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
   const dist = mph ? `${(trip.distance / 1609.34).toFixed(1)} mi` : `${(trip.distance / 1000).toFixed(1)} km`
   const events = trip.impacts + trip.brakes
+  const extra = tripExtraLines(trip, mph, useSettings().tripStats)
   return (
     <Pressable style={[StyleSheet.absoluteFill, styles.backdrop]} onPress={onClose}>
       <View style={styles.card}>
@@ -30,6 +32,11 @@ export function TripCard({ trip, mph, onClose }: { trip: TripSummary; mph: boole
                 .filter(Boolean)
                 .join(' · ') + ' (clipurile sunt în Impact)'}
         </Text>
+        {extra.map((l) => (
+          <Text key={l} style={styles.extra}>
+            {l}
+          </Text>
+        ))}
         <Text style={styles.hint}>Atinge ca să închizi</Text>
       </View>
     </Pressable>
@@ -71,6 +78,7 @@ const styles = StyleSheet.create({
   events: { color: '#8fd19e', fontSize: 14, fontWeight: '600', marginTop: 14 },
   eventsWarn: { color: '#ffb340' },
   hint: { color: '#667', fontSize: 11, marginTop: 10 },
+  extra: { color: '#cdd', fontSize: 13, marginTop: 6 },
   banner: { position: 'absolute', alignSelf: 'center', maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: 'rgba(170,90,0,0.94)', gap: 2 },
   bannerText: { color: '#fff', fontSize: 14, fontWeight: '700' },
   bannerHint: { color: 'rgba(255,255,255,0.75)', fontSize: 11, marginTop: 2 },

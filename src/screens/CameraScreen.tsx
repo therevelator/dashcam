@@ -50,7 +50,8 @@ import {
 } from '../lib/cameras'
 import { notify } from '../lib/events'
 import { concurrentStreamLimit } from '../../modules/dashcam-storage/src'
-import { activeMode, updateMode, updateSettings, useSettings } from '../lib/settings'
+import { activeMode, getSettings, updateMode, updateSettings, useSettings } from '../lib/settings'
+import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { formatBytes, keepFile, sdVolume, whenProcessed } from '../lib/storage'
 import { alertAsync, mapsLink, telegramReady } from '../lib/telegram'
 
@@ -209,6 +210,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   // semnele de circulație: tot pe al treilea output, doar în mers (în parcare are prioritate detecția)
   // În față + spate camera din spate are doar preview + video (vezi mai jos), deci semnele nu au cadre
   const signs = useSignRecognizer(SIGNS_SUPPORTED && settings.signs.enabled && !parking && !isDual)
+  // limita recunoscută, pentru statisticile de călătorie (timp peste limită)
+  const limitRef = useRef(0)
+  limitRef.current = signs.active ? signs.limit?.limit ?? 0 : 0
   const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.active}|${frontTarget?.width ?? 0}|${outputGen}`
 
   // ---- parcare: detecția înlocuiește output-ul de poze (CameraX are buget de 3–4 output-uri) ----
@@ -333,7 +337,19 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         : {}
       const g = gpsRef.current ?? lastFix.current
       const where = g ? `\n📍 ${mapsLink(g.latitude, g.longitude)}` : ''
-      void whenProcessed(path).then(() => alertAsync(`🎥 ${label} · ${reason}${where}`, path, opts))
+      void whenProcessed(path).then(async () => {
+        // clipurile rămân curate; pe Telegram pleacă o copie cu overlay, dacă e bifat
+        let file = path
+        const st = getSettings()
+        if (!st.stampVideo && st.overlay.telegram && overlayAvailable() && !hasBurnedOverlay(path)) {
+          try {
+            file = await overlayCopy(path, '_telegram')
+          } catch (e) {
+            console.warn('Overlay Telegram', e)
+          }
+        }
+        await alertAsync(`🎥 ${label} · ${reason}${where}`, file, opts)
+      })
     },
     [wantsAlert],
   )
@@ -449,8 +465,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   speedRef.current = speed
   useEffect(() => {
     if (!gps) return
-    pushSample(gps.latitude, gps.longitude, gps.speed)
-    tripSample(gps.latitude, gps.longitude, gps.speed, gps.accuracy)
+    pushSample(gps.latitude, gps.longitude, gps.speed, gps.altitude, gps.heading)
+    tripSample(gps.latitude, gps.longitude, gps.speed, gps.accuracy, {
+      altitude: gps.altitude,
+      heading: gps.heading,
+      limitKmh: limitRef.current,
+    })
   }, [gps])
   const gforce = useGForce(settings.showGForce && visible)
   // forța g intră în traseul clipului (pentru pachetul de probă)
@@ -569,7 +589,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   })
 
   // ---- alertă de viteză (bip) ----
-  const speedOver = useSpeedAlert(speed, settings.speedAlertKmh)
+  // limita recunoscută de pe drum (semne) are prioritate față de valoarea fixă din Setări
+  const signLimit = signs.active && settings.signs.limitAlert ? signs.limit?.limit ?? 0 : 0
+  const alertKmh = signLimit > 0 ? signLimit + (settings.signs.limitTolerance ?? 0) : settings.speedAlertKmh
+  const speedOver = useSpeedAlert(speed, alertKmh)
 
   // ---- widget + scurtături: dashcam://action/<toggle|save|parking> ----
   useEffect(() => setWidgetRecording(loop.isRecording), [loop.isRecording])
@@ -854,14 +877,18 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
                   : 'pândă'
         }
         speedLimit={
-          settings.speedAlertKmh > 0
-            ? Math.round(settings.speedUnit === 'kmh' ? settings.speedAlertKmh : settings.speedAlertKmh / 1.609)
+          (signLimit || settings.speedAlertKmh) > 0
+            ? Math.round(
+                settings.speedUnit === 'kmh'
+                  ? signLimit || settings.speedAlertKmh
+                  : (signLimit || settings.speedAlertKmh) / 1.609,
+              )
             : 0
         }
         speedOver={speedOver}
       />
 
-      {signs.active && <SignBadge sign={signs.current} limit={signs.limit} portrait={portrait} insets={insets} />}
+      {signs.active && <SignBadge sign={signs.current} limit={signs.limit} over={speedOver && signLimit > 0} portrait={portrait} insets={insets} />}
 
       {picker && (
         <Pressable style={[StyleSheet.absoluteFill, styles.pickerBackdrop]} onPress={() => setPicker(null)}>

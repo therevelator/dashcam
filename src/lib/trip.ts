@@ -1,4 +1,5 @@
 import { File, Paths } from 'expo-file-system'
+import { getSettings, type TripStatsSettings } from './settings'
 
 /**
  * Rezumatul unei călătorii: se adună din probele GPS (1/s) cât timp înregistrăm în modul
@@ -18,13 +19,54 @@ export interface TripSummary {
   movingMs: number
   impacts: number
   brakes: number
+  /** accelerări bruște și viraje strânse (din GPS); lipsesc la călătoriile vechi */
+  accels?: number
+  turns?: number
+  /** ms peste limita recunoscută și depășirea maximă, km/h */
+  overLimitMs?: number
+  maxOverKmh?: number
+  /** urcare / coborâre totală, m */
+  climb?: number
+  descent?: number
+}
+
+/** prag accelerare bruscă: +3 m/s într-o secundă (~0,3 g) */
+const ACCEL_MS2 = 3
+/** prag viraj strâns: accelerație laterală v·ω peste ~0,4 g */
+const TURN_MS2 = 4
+const EVENT_COOLDOWN_MS = 5000
+
+/** Scor 0–100: pornim de la 100 și scădem pentru evenimente și pentru timpul peste limită. */
+export function tripScore(t: TripSummary): number {
+  const minOver = (t.overLimitMs ?? 0) / 60000
+  const s =
+    100 -
+    10 * t.impacts -
+    5 * t.brakes -
+    3 * (t.accels ?? 0) -
+    3 * (t.turns ?? 0) -
+    Math.min(30, minOver * 2) -
+    Math.min(15, (t.maxOverKmh ?? 0) / 2)
+  return Math.max(0, Math.min(100, Math.round(s)))
 }
 
 const MOVING_MS = 3 / 3.6
 /** salt GPS mai mare de atât între două probe = eroare, nu drum (≈ 250 km/h) */
 const MAX_JUMP_SPEED = 70
 
-let cur: (TripSummary & { lastLat?: number; lastLon?: number; lastT?: number }) | null = null
+let cur:
+  | (TripSummary & {
+      lastLat?: number
+      lastLon?: number
+      lastT?: number
+      lastSpd?: number
+      lastHdg?: number
+      altRef?: number
+      altWin: number[]
+      lastAccelAt: number
+      lastTurnAt: number
+    })
+  | null = null
 
 const hav = (lat1: number, lon1: number, lat2: number, lon2: number) => {
   const R = 6371000
@@ -42,11 +84,35 @@ export function tripActive() {
 export function startTrip() {
   if (cur) return
   const now = Date.now()
-  cur = { start: now, end: now, distance: 0, avgSpeed: 0, maxSpeed: 0, movingMs: 0, impacts: 0, brakes: 0 }
+  cur = {
+    start: now,
+    end: now,
+    distance: 0,
+    avgSpeed: 0,
+    maxSpeed: 0,
+    movingMs: 0,
+    impacts: 0,
+    brakes: 0,
+    accels: 0,
+    turns: 0,
+    overLimitMs: 0,
+    maxOverKmh: 0,
+    climb: 0,
+    descent: 0,
+    altWin: [],
+    lastAccelAt: 0,
+    lastTurnAt: 0,
+  }
 }
 
 /** o probă GPS; `speed` în m/s (null/negativ = necunoscută) */
-export function tripSample(lat: number, lon: number, speed: number | null, accuracy?: number | null) {
+export function tripSample(
+  lat: number,
+  lon: number,
+  speed: number | null,
+  accuracy?: number | null,
+  extra: { altitude?: number | null; heading?: number | null; limitKmh?: number } = {},
+) {
   if (!cur) return
   const t = Date.now()
   // poziție prea imprecisă: o sărim, altfel distanța „crește” cu omul pe loc
@@ -63,6 +129,47 @@ export function tripSample(lat: number, lon: number, speed: number | null, accur
       }
     }
     if (v < MAX_JUMP_SPEED) cur.maxSpeed = Math.max(cur.maxSpeed, v)
+    if (dt < 3 && v < MAX_JUMP_SPEED) {
+      // accelerare bruscă: din viteza GPS
+      if (cur.lastSpd != null && speed != null && speed > 2 && (speed - cur.lastSpd) / dt >= ACCEL_MS2) {
+        if (t - cur.lastAccelAt > EVENT_COOLDOWN_MS) cur.accels = (cur.accels ?? 0) + 1
+        cur.lastAccelAt = t
+      }
+      // viraj strâns: accelerația laterală = viteză × viteza de rotire a direcției
+      const h = extra.heading
+      if (h != null && cur.lastHdg != null && speed != null && speed > 5) {
+        let dh = Math.abs(h - cur.lastHdg) % 360
+        if (dh > 180) dh = 360 - dh
+        if ((speed * ((dh * Math.PI) / 180)) / dt >= TURN_MS2) {
+          if (t - cur.lastTurnAt > EVENT_COOLDOWN_MS) cur.turns = (cur.turns ?? 0) + 1
+          cur.lastTurnAt = t
+        }
+      }
+      // peste limita recunoscută
+      const lim = extra.limitKmh ?? 0
+      if (lim > 0 && speed != null && speed * 3.6 > lim) {
+        cur.overLimitMs = (cur.overLimitMs ?? 0) + dt * 1000
+        cur.maxOverKmh = Math.max(cur.maxOverKmh ?? 0, speed * 3.6 - lim)
+      }
+    }
+  }
+  cur.lastSpd = speed ?? undefined
+  cur.lastHdg = extra.heading ?? undefined
+  // urcare / coborâre: altitudine netezită pe 5 probe, prag 3 m contra zgomotului
+  if (extra.altitude != null) {
+    cur.altWin.push(extra.altitude)
+    if (cur.altWin.length > 5) cur.altWin.shift()
+    if (cur.altWin.length === 5) {
+      const a = cur.altWin.reduce((x, y) => x + y, 0) / 5
+      if (cur.altRef == null) cur.altRef = a
+      else if (a - cur.altRef >= 3) {
+        cur.climb = (cur.climb ?? 0) + a - cur.altRef
+        cur.altRef = a
+      } else if (cur.altRef - a >= 3) {
+        cur.descent = (cur.descent ?? 0) + cur.altRef - a
+        cur.altRef = a
+      }
+    }
   }
   cur.lastLat = lat
   cur.lastLon = lon
@@ -89,6 +196,12 @@ export function endTrip(): TripSummary | null {
     maxSpeed: c.maxSpeed,
     impacts: c.impacts,
     brakes: c.brakes,
+    accels: c.accels,
+    turns: c.turns,
+    overLimitMs: c.overLimitMs,
+    maxOverKmh: c.maxOverKmh,
+    climb: c.climb,
+    descent: c.descent,
   }
   if (s.end - s.start < 60_000 || (s.distance < 300 && s.impacts + s.brakes === 0)) return null
   saveTrip(s)
@@ -123,7 +236,7 @@ export function formatDuration(ms: number) {
 }
 
 /** Rezumatul ca mesaj Telegram. */
-export function tripTelegramText(t: TripSummary, mph: boolean) {
+export function tripTelegramText(t: TripSummary, mph: boolean, o: TripStatsSettings = getSettings().tripStats) {
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
   const dist = mph ? `${(t.distance / 1609.34).toFixed(1)} mi` : `${(t.distance / 1000).toFixed(1)} km`
   const hm = (ms: number) => new Date(ms).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })
@@ -136,5 +249,24 @@ export function tripTelegramText(t: TripSummary, mph: boolean) {
     `Distanță: ${dist} · Durată: ${formatDuration(t.end - t.start)}`,
     `Viteză medie: ${spd(t.avgSpeed)} · maximă: ${spd(t.maxSpeed)}`,
     events.length ? `⚠️ ${events.join(' · ')}` : 'Fără impacturi sau frânări bruște',
+    ...tripExtraLines(t, mph, o),
   ].join('\n')
+}
+
+/** Rândurile suplimentare (după Setări → Statistici călătorie). */
+export function tripExtraLines(t: TripSummary, mph: boolean, o: TripStatsSettings): string[] {
+  const out: string[] = []
+  if (o.drivingEvents && (t.accels != null || t.turns != null))
+    out.push(`Accelerări bruște: ${t.accels ?? 0} · Viraje strânse: ${t.turns ?? 0}`)
+  if (o.overLimit && t.overLimitMs != null) {
+    const over = Math.round(t.overLimitMs / 1000)
+    out.push(
+      over > 0
+        ? `Peste limită: ${over >= 60 ? `${Math.round(over / 60)} min` : `${over} s`}, maxim +${Math.round(mph ? (t.maxOverKmh ?? 0) / 1.609 : t.maxOverKmh ?? 0)} ${mph ? 'mph' : 'km/h'}`
+        : 'Fără depășiri ale limitei recunoscute',
+    )
+  }
+  if (o.elevation && t.climb != null) out.push(`Urcare: ${Math.round(t.climb)} m · Coborâre: ${Math.round(t.descent ?? 0)} m`)
+  if (o.score) out.push(`Scor de condus: ${tripScore(t)}/100`)
+  return out
 }

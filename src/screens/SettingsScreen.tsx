@@ -43,7 +43,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           <Section title={`Telefon cu ${androidVersionLabel()}`}>
             <Row
               label="Funcțiile grele pornesc oprite"
-              hint="Pe Android sub 10 ștampila pe video (re-encodează clipul) și detecția de mișcare din parcare (analizează cadrele) sunt oprite implicit, ca telefonul să nu se încingă și să nu sacadeze înregistrarea. Le poți porni mai jos dacă telefonul duce. Recunoașterea semnelor de circulație cere Android 10 sau mai nou."
+              hint="Pe Android sub 10 detecția de mișcare din parcare (analizează cadrele) e oprită implicit, ca telefonul să nu se încingă și să nu sacadeze înregistrarea; overlay-ul la export merge, dar e mai lent. Le poți porni mai jos dacă telefonul duce. Recunoașterea semnelor de circulație cere Android 10 sau mai nou."
             />
           </Section>
         )}
@@ -108,8 +108,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             onChange={(v) => updateSettings((x) => ({ ...x, minFreeGb: v }))}
           />
           <ToggleRow
-            label="Ștampilă pe video"
-            hint="Data, ora, viteza și coordonatele arse în imagine, pe clipurile salvate și de impact (bun ca probă). Se aplică la câteva secunde după salvare."
+            label="Overlay arș și la salvare"
+            hint="De obicei clipurile rămân curate și alegi overlay-ul la export (Trimite → Cu overlay). Pornit: îl ard direct în clipul salvat, la câteva secunde după salvare (re-encodare, mai lent pe telefoane vechi)."
             value={s.stampVideo}
             onChange={(v) => updateSettings((x) => ({ ...x, stampVideo: v }))}
           />
@@ -125,6 +125,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         <DrivingSection />
         <AlertsSection />
         <SignsSection />
+        <OverlaySection />
+        <PlatesSection />
         <ParkingSection />
         <AutoRecordSection />
         <BatterySection />
@@ -387,6 +389,29 @@ function DrivingSection() {
         value={s.tripSummary}
         onChange={(tripSummary) => updateSettings((x) => ({ ...x, tripSummary }))}
       />
+      <ToggleRow
+        label="Accelerări bruște și viraje strânse"
+        hint="Din GPS: +0,3 g într-o secundă, respectiv accelerație laterală peste ~0,4 g."
+        value={s.tripStats.drivingEvents}
+        onChange={(drivingEvents) => updateSettings((x) => ({ ...x, tripStats: { ...x.tripStats, drivingEvents } }))}
+      />
+      <ToggleRow
+        label="Timp peste limita de pe semne"
+        hint="Cât ai mers peste limita recunoscută și cu cât, maxim (cere recunoașterea semnelor)."
+        value={s.tripStats.overLimit}
+        onChange={(overLimit) => updateSettings((x) => ({ ...x, tripStats: { ...x.tripStats, overLimit } }))}
+      />
+      <ToggleRow
+        label="Urcare / coborâre"
+        value={s.tripStats.elevation}
+        onChange={(elevation) => updateSettings((x) => ({ ...x, tripStats: { ...x.tripStats, elevation } }))}
+      />
+      <ToggleRow
+        label="Scor de condus"
+        hint="0–100: scade la impacturi, frânări și accelerări bruște, viraje strânse și timp peste limită."
+        value={s.tripStats.score}
+        onChange={(score) => updateSettings((x) => ({ ...x, tripStats: { ...x.tripStats, score } }))}
+      />
       {trips.length > 0 && (
         <Row
           label="Ultimele călătorii"
@@ -427,6 +452,57 @@ function AlertsSection() {
   )
 }
 
+function OverlaySection() {
+  const s = useSettings()
+  const o = s.overlay
+  const set = (patch: Partial<typeof o>) => updateSettings((x) => ({ ...x, overlay: { ...x.overlay, ...patch } }))
+  const row = (key: keyof typeof o, label: string, hint?: string) => (
+    <ToggleRow key={key} label={label} hint={hint} value={o[key]} onChange={(v) => set({ [key]: v } as Partial<typeof o>)} />
+  )
+  return (
+    <Section title="Overlay pe video">
+      <Row
+        label="Cum merge"
+        hint="La Trimite alegi „Cu overlay” sau fără. Data și ora apar mereu; restul îl alegi aici. Clipul original nu se atinge, overlay-ul se arde într-o copie."
+      />
+      {row('speed', 'Viteza')}
+      {row('speedLimit', 'Limita de pe semn', 'Semn rotund lângă ștampilă; fundalul devine roșu când ești peste limită.')}
+      {row('signs', 'Semnele de circulație', 'Ultimul semn văzut rămâne până apare altul.')}
+      {row('position', 'Poziția exactă (coordonate)')}
+      {row('altitude', 'Altitudinea', 'Din GPS, cu o abatere de câțiva metri.')}
+      {row('grade', 'Panta drumului', 'În %, din altitudinea GPS pe ultimii 30–80 m.')}
+      {row('heading', 'Direcția de mers (N, NE…)')}
+      {row('gforce', 'Forța g')}
+      {row('street', 'Strada și localitatea', 'Din GPS, cu geocodarea telefonului; la export cere internet.')}
+      {row('telegram', 'Clipurile de pe Telegram cu overlay')}
+    </Section>
+  )
+}
+
+function PlatesSection() {
+  const s = useSettings()
+  const p = s.plates
+  const set = (patch: Partial<typeof p>) => updateSettings((x) => ({ ...x, plates: { ...x.plates, ...patch } }))
+  return (
+    <Section title="Numere de înmatriculare">
+      <ToggleRow
+        label="Salvează numerele găsite"
+        hint="Caut numerele în clip (OCR local) și le salvez cu momentul apariției, lângă clip. Rămân doar pe telefon; le vezi în Clipuri → ⓘ și în pachetul de probă. Sunt date personale: folosește-le doar pentru incidente."
+        value={p.save}
+        onChange={(save) => set({ save, autoOnSave: save ? p.autoOnSave : false })}
+      />
+      {p.save && (
+        <ToggleRow
+          label="Caută automat la fiecare clip salvat"
+          hint="Altfel apeși „Caută numere” în detaliile clipului. Automat durează cam cât clipul și consumă baterie."
+          value={p.autoOnSave}
+          onChange={(autoOnSave) => set({ autoOnSave })}
+        />
+      )}
+    </Section>
+  )
+}
+
 function SignsSection() {
   const s = useSettings()
   const status = useSignsModelStatus()
@@ -461,10 +537,16 @@ function SignsSection() {
         }}
       />
       <ToggleRow
-        label="Semnul în ștampila video"
-        hint="Ultimul semn văzut apare în ștampilă, lângă viteză, timp de 20 s."
-        value={s.signs.inStamp}
-        onChange={(inStamp) => set({ inStamp })}
+        label="Limita de pe semn vs viteza mea"
+        hint="Bipul de viteză folosește limita recunoscută (nu doar valoarea fixă de la Alertă de viteză), iar semnul de pe ecran se colorează când o depășești."
+        value={s.signs.limitAlert}
+        onChange={(limitAlert) => set({ limitAlert })}
+      />
+      <ChoiceRow
+        label="Toleranță peste limită"
+        value={s.signs.limitTolerance}
+        options={[0, 3, 5, 10].map((v) => ({ value: v, label: v ? `+${v} km/h` : 'Exact' }))}
+        onChange={(limitTolerance) => set({ limitTolerance })}
       />
       <Row label="Model" hint={statusText} />
       <View style={styles.modeActions}>

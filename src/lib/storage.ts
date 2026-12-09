@@ -338,7 +338,8 @@ function postProcess(path: string, label: string) {
   }
   queue = queue.then(async () => {
     try {
-      if (isVideo && getSettings().stampVideo && stamper) await stamper(path, label)
+      // overlay la salvare / căutarea numerelor: stamp.ts decide după setări
+      if (isVideo && stamper) await stamper(path, label)
     } catch (e) {
       console.warn('Ștampila a eșuat', e)
     } finally {

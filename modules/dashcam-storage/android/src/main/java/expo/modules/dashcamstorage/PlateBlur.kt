@@ -124,6 +124,40 @@ object PlateDetector {
     return out
   }
 
+  /** Textul numerelor din cadru (majuscule, fără spații / cratime). Rulează pe un thread de fundal. */
+  fun texts(input: Bitmap): List<String> {
+    val bmp = ocrReady(input)
+    try {
+      val result = Tasks.await(client().process(InputImage.fromBitmap(bmp, 0)))
+      val out = mutableListOf<String>()
+      for (block in result.textBlocks) {
+        for (line in block.lines) {
+          val box = line.boundingBox ?: continue
+          if (box.width() < box.height() * 1.3f) continue
+          val compact = line.text.uppercase().replace(separators, "")
+          if (looksLikePlate(line.text)) {
+            out.add(compact)
+            continue
+          }
+          val els = line.elements
+          for (i in els.indices) {
+            var text = ""
+            for (j in i until min(els.size, i + 3)) {
+              text += els[j].text
+              if (j > i && looksLikePlate(text)) {
+                out.add(text.uppercase().replace(separators, ""))
+                break
+              }
+            }
+          }
+        }
+      }
+      return out.distinct()
+    } finally {
+      if (bmp !== input) bmp.recycle()
+    }
+  }
+
   /** Mărim dreptunghiul (ramă, caractere tăiate de OCR) și îl ținem în imagine. */
   fun grow(r: RectF, fx: Float = 0.18f, fy: Float = 0.35f): RectF {
     val dx = r.width() * fx

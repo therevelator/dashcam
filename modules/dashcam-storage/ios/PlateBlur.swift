@@ -40,6 +40,32 @@ enum PlateBlur {
     return out
   }
 
+  /// Textul numerelor din cadru (majuscule, fără spații / cratime).
+  static func texts(_ image: CIImage) -> [String] {
+    let req = VNRecognizeTextRequest()
+    req.recognitionLevel = .accurate
+    req.usesLanguageCorrection = false
+    let handler = VNImageRequestHandler(ciImage: image, options: [:])
+    do {
+      try handler.perform([req])
+    } catch {
+      return []
+    }
+    let w = image.extent.width
+    let h = image.extent.height
+    var out: [String] = []
+    for obs in req.results ?? [] {
+      guard let cand = obs.topCandidates(1).first else { continue }
+      let b = obs.boundingBox
+      if b.width * w < b.height * h * 1.3 { continue }
+      if looksLikePlate(cand.string) {
+        let compact = cand.string.uppercased().components(separatedBy: CharacterSet(charactersIn: " -·•\t")).joined()
+        if !out.contains(compact) { out.append(compact) }
+      }
+    }
+    return out
+  }
+
   static func grow(_ r: CGRect) -> CGRect {
     let g = r.insetBy(dx: -r.width * 0.18, dy: -r.height * 0.35)
     return g.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
@@ -124,6 +150,56 @@ final class ExportJobs: @unchecked Sendable {
   func cancel(_ id: String) {
     lock.lock(); let c = cancels.removeValue(forKey: id); lock.unlock()
     c?()
+  }
+}
+
+/// Numerele dintr-un clip, cu momentul apariției: un cadru pe secundă (cel mult ~600).
+final class CancelFlag: @unchecked Sendable {
+  private let lock = NSLock()
+  private var value = false
+  var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
+  func set() { lock.lock(); value = true; lock.unlock() }
+}
+
+enum PlateScan {
+  static func run(input: String, jobId: String, onProgress: @escaping (Double) -> Void, promise: Promise) {
+    let flag = CancelFlag()
+    ExportJobs.shared.add(jobId) { flag.set() }
+    DispatchQueue.global(qos: .userInitiated).async {
+      defer { ExportJobs.shared.remove(jobId) }
+      let asset = AVURLAsset(url: URL(fileURLWithPath: input))
+      let gen = AVAssetImageGenerator(asset: asset)
+      gen.appliesPreferredTrackTransform = true
+      gen.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 2)
+      gen.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 2)
+      let dur = CMTimeGetSeconds(asset.duration)
+      guard dur > 0 else {
+        promise.reject("ERR_SCAN", "Clipul nu are durată")
+        return
+      }
+      let step = max(1.0, dur / 600)
+      var out: [[String: Any]] = []
+      var lastSeen: [String: Double] = [:]
+      var t = 0.0
+      while t <= dur {
+        if flag.isSet {
+          promise.reject("ERR_CANCELLED", "Anulat")
+          return
+        }
+        if let cg = try? gen.copyCGImage(at: CMTime(seconds: t, preferredTimescale: 600), actualTime: nil) {
+          for p in PlateBlur.texts(CIImage(cgImage: cg)) {
+            let prev = lastSeen[p]
+            lastSeen[p] = t
+            if let prev, t - prev < 5 { continue }
+            out.append(["ms": t * 1000, "text": p])
+          }
+        }
+        onProgress(t / dur)
+        t += step
+      }
+      onProgress(1)
+      promise.resolve(out)
+    }
   }
 }
 

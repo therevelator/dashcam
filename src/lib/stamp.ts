@@ -1,50 +1,69 @@
-import { File, Paths } from 'expo-file-system'
-import { stampAvailable, stampVideo } from '../../modules/dashcam-storage/src'
+import { Directory, File, Paths } from 'expo-file-system'
+import {
+  onExportProgress,
+  scanPlates,
+  scanPlatesAvailable,
+  stampAvailable,
+  stampVideo,
+} from '../../modules/dashcam-storage/src'
 import { notify } from './events'
+import { overlayOptions } from './overlay'
 import { getSettings } from './settings'
 import { registerStamper } from './storage'
 import { toPath, toUri } from './storage-paths'
-import { SIGNS } from './signs'
-import { readTrack } from './track'
+import { readTrack, updateTrack } from './track'
 
 /**
- * Ștampila arsă în clip: dată, oră, viteză și coordonate, câte o linie pe secundă, din traseul
- * GPS salvat lângă clip. VisionCamera nu poate desena peste înregistrare în timp real, așa că
- * re-encodăm clipul imediat după ce e salvat (Media3 pe Android, AVFoundation pe iOS).
- * Clipul original e înlocuit doar dacă re-encodarea a reușit.
+ * Overlay-ul arș în clip (dată, viteză, poziție, altitudine, pantă, semne…), din traseul salvat
+ * lângă clip. VisionCamera nu poate desena peste înregistrare în timp real, așa că re-encodăm o
+ * copie (Media3 pe Android, AVFoundation pe iOS). Înregistrarea în curs nu e atinsă.
+ *
+ * - la export: o copie în cache, originalul rămâne curat (se alege din meniul Trimite);
+ * - pe Telegram: tot o copie;
+ * - opțional, la salvare: originalul e înlocuit (doar dacă re-encodarea a reușit).
  */
+
+const nameOf = (uri: string) => decodeURIComponent(uri.split('/').pop() ?? 'clip.mp4')
+const labelFor = (uri: string) => (/_FATA\.(mp4|mov)$/i.test(nameOf(uri)) ? 'FAȚĂ' : 'DashCam')
+
+export const overlayAvailable = () => stampAvailable()
+
+/** Clipul are deja overlay-ul arș (ștampila la salvare era pornită). */
+export const hasBurnedOverlay = (uri: string) => !!readTrack(uri)?.stamped
+
+/** Re-encodează `input` cu overlay-ul în `output`. Fără traseu GPS salvat nu avem ce desena. */
+export async function renderOverlay(
+  input: string,
+  output: string,
+  label = labelFor(input),
+  /** clipul de la care luăm traseul (pentru copii din cache, ex. varianta cu blur) */
+  trackFrom = input,
+): Promise<void> {
+  const track = readTrack(trackFrom)
+  if (!track) throw new Error('clipul nu are datele de traseu salvate')
+  const opts = await overlayOptions(track, label)
+  await stampVideo(toPath(input), toPath(output), opts)
+  const out = new File(toUri(output))
+  if (!out.exists || (out.size ?? 0) < 1024) throw new Error('fișier gol')
+}
+
+/** O copie cu overlay în cache (pentru export / Telegram). Întoarce URI-ul copiei. */
+export async function overlayCopy(uri: string, suffix = '_overlay', trackFrom = uri): Promise<string> {
+  const dir = new Directory(Paths.cache, 'export')
+  if (!dir.exists) dir.create({ intermediates: true, idempotent: true })
+  const out = new File(dir, nameOf(uri).replace(/\.(mp4|mov)$/i, '') + `${suffix}.mp4`)
+  if (out.exists) out.delete()
+  await renderOverlay(uri, out.uri, labelFor(trackFrom), trackFrom)
+  return out.uri
+}
+
+/** Ștampila la salvare (opțională): înlocuiește originalul cu varianta cu overlay. */
 async function stampClip(path: string, label: string): Promise<boolean> {
-  if (!stampAvailable()) return false
-  const track = readTrack(path)
-  if (!track) return false
-  const start = track.start
-  const all = getSettings().signs.inStamp ? track.signs ?? [] : []
-  const infoOf = (label: string) => SIGNS.find((s) => s.label === label)
-  // limitele de viteză se desenează ca semn rotund (rămân până la alt semn de limită / sfârșit);
-  // celelalte semne apar ca text în ștampilă, 20 s
-  const limits = all.filter((x) => {
-    const i = infoOf(x[1])
-    return !!i && (!!i.limit || !!i.endsLimit)
-  })
-  const signs = all.filter((x) => !infoOf(x[1])?.limit)
-  const opts = {
-    startMs: start,
-    times: track.samples.map((s) => start + s[0]),
-    lats: track.samples.map((s) => s[1]),
-    lons: track.samples.map((s) => s[2]),
-    speeds: track.samples.map((s) => s[3]),
-    mph: getSettings().speedUnit === 'mph',
-    label,
-    signTimes: signs.map((x) => start + x[0]),
-    signLabels: signs.map((x) => x[1]),
-    limitTimes: limits.map((x) => start + x[0]),
-    limitValues: limits.map((x) => infoOf(x[1])?.limit ?? 0),
-  }
-  const name = path.split('/').pop() ?? 'clip.mp4'
+  if (!stampAvailable() || !readTrack(path)) return false
+  const name = nameOf(path)
   const tmp = new File(Paths.cache, `stamp_${Date.now()}_${name.replace(/\.(mov)$/i, '.mp4')}`)
   try {
-    await stampVideo(path, toPath(tmp.uri), opts)
-    if (!tmp.exists || (tmp.size ?? 0) < 1024) throw new Error('fișier gol')
+    await renderOverlay(path, tmp.uri, label || labelFor(path))
     const dest = new File(toUri(path))
     try {
       await tmp.move(dest, { overwrite: true })
@@ -55,14 +74,49 @@ async function stampClip(path: string, label: string): Promise<boolean> {
         tmp.delete()
       } catch {}
     }
+    updateTrack(path, { stamped: true })
     return true
   } catch (e) {
     try {
       if (tmp.exists) tmp.delete()
     } catch {}
-    notify(`Ștampila nu a mers pe ${name}: ${(e as Error).message}`, 'error')
+    notify(`Overlay-ul nu a mers pe ${name}: ${(e as Error).message}`, 'error')
     return false
   }
 }
 
-registerStamper(stampClip)
+// după salvare (în coada din storage): overlay-ul la salvare, apoi numerele, fiecare dacă e pornit
+registerStamper(async (path, label) => {
+  if (getSettings().stampVideo) await stampClip(path, label)
+  await autoScanPlates(path)
+  return true
+})
+
+// ---- numerele de înmatriculare: căutate în clip și salvate lângă el (doar pe telefon) ----
+
+let scanCounter = 0
+
+/** Caută numerele în clip și le scrie în fișierul de traseu. Întoarce câte numere diferite a găsit. */
+export async function findPlates(uri: string, onProgress?: (p: number) => void, jobId = `scan_${Date.now()}_${++scanCounter}`) {
+  if (!scanPlatesAvailable()) throw new Error('Recunoașterea textului lipsește din aplicație')
+  const off = onProgress ? onExportProgress(jobId, onProgress) : () => {}
+  try {
+    const found = await scanPlates(toPath(uri), jobId)
+    const plates = found.map((p) => [Math.round(p.ms), p.text] as [number, string])
+    updateTrack(uri, { plates })
+    return new Set(plates.map((p) => p[1])).size
+  } finally {
+    off()
+  }
+}
+
+/** La salvare, dacă e pornit din Setări: caută numerele automat (după overlay, în aceeași coadă). */
+export async function autoScanPlates(path: string) {
+  const p = getSettings().plates
+  if (!p?.save || !p.autoOnSave || !scanPlatesAvailable() || !readTrack(path)) return
+  try {
+    await findPlates(path)
+  } catch (e) {
+    console.warn('Căutarea numerelor a eșuat', e)
+  }
+}

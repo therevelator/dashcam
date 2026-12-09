@@ -12,6 +12,8 @@ import {
 } from '../../modules/dashcam-storage/src'
 import { getSettings } from './settings'
 import { clipDurationSec, listImpactClips, listLoopClips, listSavedClips, toPath, toUri } from './storage'
+import { gradesOf } from './overlay'
+import { SIGNS } from './signs'
 import { readTrack, type ClipTrack } from './track'
 
 /**
@@ -155,7 +157,14 @@ ${pts}
 function dataCsv(track: ClipTrack, mph: boolean): string {
   const unit = mph ? 'mph' : 'km/h'
   const g = track.g ?? []
-  const rows = [`ora_locala;timp_utc;secunda_in_clip;latitudine;longitudine;viteza_${unit.replace('/', '_')};g_max`]
+  const rows = [
+    `ora_locala;timp_utc;secunda_in_clip;latitudine;longitudine;viteza_${unit.replace('/', '_')};g_max;altitudine_m;panta_procent;directie_grade;limita_kmh;semn`,
+  ]
+  const grades = gradesOf(track.samples)
+  const signs = track.signs ?? []
+  let si = 0
+  let limit = 0
+  let sign = ''
   let gi = 0
   for (let i = 0; i < track.samples.length; i++) {
     const [ms, lat, lon, spd] = track.samples[i]
@@ -164,10 +173,33 @@ function dataCsv(track: ClipTrack, mph: boolean): string {
     while (gi < g.length && g[gi][0] < ms) gi++
     for (let k = gi; k < g.length && g[k][0] < next; k++) gmax = Math.max(gmax, g[k][1])
     const v = spd >= 0 ? (mph ? spd * 2.23694 : spd * 3.6).toFixed(1) : ''
+    while (si < signs.length && signs[si][0] <= ms) {
+      const info = SIGNS.find((x) => x.label === signs[si][1])
+      if (info?.limit) limit = info.limit
+      else {
+        if (info?.endsLimit) limit = 0
+        sign = signs[si][1]
+      }
+      si++
+    }
+    const alt = track.samples[i][4]
+    const hdg = track.samples[i][5]
+    const gr = grades[i]
     rows.push(
-      [localTime(track.start + ms), iso(track.start + ms), (ms / 1000).toFixed(1), lat, lon, v, gmax >= 0 ? gmax.toFixed(2) : ''].join(
-        ';',
-      ),
+      [
+        localTime(track.start + ms),
+        iso(track.start + ms),
+        (ms / 1000).toFixed(1),
+        lat,
+        lon,
+        v,
+        gmax >= 0 ? gmax.toFixed(2) : '',
+        alt != null && alt !== -9999 ? alt.toFixed(0) : '',
+        gr != null ? gr.toFixed(1) : '',
+        hdg != null && hdg >= 0 ? String(hdg) : '',
+        limit || '',
+        sign,
+      ].join(';'),
     )
   }
   return rows.join('\n') + '\n'
@@ -223,7 +255,7 @@ function report(
   }
   L.push(
     '',
-    'Clipurile sunt cele salvate de aplicație, cu data, ora, viteza și coordonatele arse în imagine.',
+    'Clipurile sunt originalele salvate de aplicație (fără overlay), ca amprentele să se potrivească.',
     'Forța g e abaterea accelerației față de 1 g (telefon în repaus = 0), măsurată de accelerometrul telefonului.',
     `Pachet creat la ${localTime(Date.now())}.`,
   )
@@ -283,6 +315,10 @@ export function buildEvidence(
       text('traseu.gpx', gpx(track, stamp))
       text('date.csv', dataCsv(track, mph))
       if (track.g?.length) text('forta_g.csv', gCsv(track))
+      if (track.signs?.length)
+        text('semne.csv', ['timp_utc;secunda_in_clip;semn', ...track.signs.map(([ms, l]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${l}`)].join('\n') + '\n')
+      if (track.plates?.length)
+        text('numere.csv', ['timp_utc;secunda_in_clip;numar', ...track.plates.map(([ms, p]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${p}`)].join('\n') + '\n')
       text('traseu.json', JSON.stringify(track))
     }
 

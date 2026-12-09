@@ -71,6 +71,51 @@ export interface AppSettings {
   autoRecord: AutoRecordSettings
   parking: ParkingSettings
   signs: SignsSettings
+  overlay: OverlaySettings
+  tripStats: TripStatsSettings
+  plates: PlatesSettings
+  /** migrarea „ștampilă la salvare” -> „overlay la export” s-a făcut (o dată) */
+  overlayMigrated?: boolean
+}
+
+/** Ce intră în overlay-ul arș în video (la export / Telegram / ștampila la salvare). */
+export interface OverlaySettings {
+  speed: boolean
+  /** limita recunoscută ca semn rotund + viteza în roșu când o depășești */
+  speedLimit: boolean
+  position: boolean
+  altitude: boolean
+  /** panta drumului, în %, din altitudinea GPS */
+  grade: boolean
+  /** direcția de mers (N, NE…) */
+  heading: boolean
+  gforce: boolean
+  /** strada și localitatea (geocodare din GPS, cere internet la export) */
+  street: boolean
+  /** semnele de circulație recunoscute (rămân până apare altul) */
+  signs: boolean
+  /** clipurile trimise pe Telegram pleacă cu overlay */
+  telegram: boolean
+}
+
+/** Numerele de înmatriculare găsite în clipuri, salvate doar pe telefon, lângă clip. */
+export interface PlatesSettings {
+  /** se pot căuta și salva (din detaliile clipului) */
+  save: boolean
+  /** caută automat în fiecare clip salvat / de impact (durează, consumă baterie) */
+  autoOnSave: boolean
+}
+
+/** Ce statistici apar în rezumatul de călătorie. */
+export interface TripStatsSettings {
+  /** accelerări bruște, viraje strânse (din GPS) */
+  drivingEvents: boolean
+  /** timp și maxim peste limita recunoscută */
+  overLimit: boolean
+  /** urcare / coborâre totală */
+  elevation: boolean
+  /** scor de condus 0–100 */
+  score: boolean
 }
 
 export interface SignsSettings {
@@ -78,6 +123,10 @@ export interface SignsSettings {
   enabled: boolean
   /** ultimul semn văzut intră și în ștampila de pe video */
   inStamp: boolean
+  /** bip după limita recunoscută (nu doar după valoarea fixă de la Alertă de viteză) */
+  limitAlert: boolean
+  /** toleranță peste limită înainte de bip, km/h */
+  limitTolerance: number
 }
 
 export interface BatterySaverSettings {
@@ -190,7 +239,8 @@ export const defaultSettings = (): AppSettings => ({
   uiTheme: 'glass',
   telegram: { enabled: false, token: '', chatId: '', sendVideo: true, onImpact: true, onManualSave: false },
   // pe Android sub 10, re-encodarea (ștampila) și analiza de cadre (parcare) pornesc oprite
-  stampVideo: !IS_OLD_ANDROID,
+  // overlay-ul se alege la export; arderea automată la salvare e opțională (oprită implicit)
+  stampVideo: false,
   minFreeGb: 2,
   speedAlertKmh: 0,
   hardBrakeSensitivity: 2,
@@ -199,7 +249,22 @@ export const defaultSettings = (): AppSettings => ({
   batterySaver: { enabled: true, afterSec: 30, brightness: 0.3 },
   autoRecord: { onCharger: false, onBluetooth: false, btDevice: '', stopOnDisconnect: true },
   parking: { detection: !IS_OLD_ANDROID, presenceSec: 5, recordSec: 60, sensitivity: 2 },
-  signs: { enabled: false, inStamp: true },
+  signs: { enabled: false, inStamp: true, limitAlert: true, limitTolerance: 5 },
+  overlay: {
+    speed: true,
+    speedLimit: true,
+    position: true,
+    altitude: true,
+    grade: true,
+    heading: true,
+    gforce: true,
+    street: false,
+    signs: true,
+    telegram: true,
+  },
+  tripStats: { drivingEvents: true, overLimit: true, elevation: true, score: true },
+  plates: { save: false, autoOnSave: false },
+  overlayMigrated: true,
 })
 
 export const newMode = (from?: Mode): Mode => ({
@@ -226,6 +291,14 @@ function load(): AppSettings {
     merged.autoRecord = { ...d.autoRecord, ...(parsed.autoRecord ?? {}) }
     merged.parking = { ...d.parking, ...(parsed.parking ?? {}) }
     merged.signs = { ...d.signs, ...(parsed.signs ?? {}) }
+    merged.overlay = { ...d.overlay, ...(parsed.overlay ?? {}) }
+    merged.tripStats = { ...d.tripStats, ...(parsed.tripStats ?? {}) }
+    merged.plates = { ...d.plates, ...(parsed.plates ?? {}) }
+    // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
+    if (!parsed.overlayMigrated) {
+      merged.stampVideo = false
+      merged.overlayMigrated = true
+    }
     // modurile salvate pot fi dintr-o versiune mai veche: completăm câmpurile noi
     merged.modes = (merged.modes?.length ? merged.modes : defaultModes()).map((m) => ({
       ...defaultModes()[0],

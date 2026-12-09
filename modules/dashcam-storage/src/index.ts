@@ -29,9 +29,14 @@ export interface StampOptions {
   /** semnele de circulație recunoscute: timp absolut (ms) și textul lor (opțional) */
   signTimes?: number[]
   signLabels?: string[]
-  /** limitele de viteză văzute: timp absolut (ms) și valoarea km/h (0 = sfârșit de limită) */
-  limitTimes?: number[]
-  limitValues?: number[]
+  /**
+   * Overlay-ul complet, câte unul pe secundă de clip (index = secunda): textul (rânduri cu \n),
+   * limita de desenat ca semn rotund (0 = niciuna), viteza peste limită (fundal roșu).
+   * Dacă lipsește, se desenează ștampila simplă din câmpurile de mai sus.
+   */
+  frameLines?: string[]
+  frameLimits?: number[]
+  frameOver?: boolean[]
 }
 
 type Events = {
@@ -51,6 +56,7 @@ interface NativeModule {
   blurVideoSupported?(): boolean
   blurPlatesImage?(input: string, output: string): Promise<number>
   blurPlatesVideo?(input: string, output: string, jobId: string): Promise<number>
+  scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
   zipFiles?(entries: { path: string; name: string }[], output: string, jobId: string): Promise<string>
   cancelExport?(jobId: string): void
   addListener<K extends keyof Events>(name: K, listener: Events[K]): EventSubscription
@@ -180,4 +186,12 @@ export function concurrentStreamLimit(cameraId: string): { width: number; height
   } catch {
     return null
   }
+}
+
+export const scanPlatesAvailable = () => !!native?.scanPlates
+
+/** Numerele de înmatriculare din clip, cu momentul apariției (ms de la începutul clipului). */
+export function scanPlates(input: string, jobId: string): Promise<{ ms: number; text: string }[]> {
+  if (!native?.scanPlates) return Promise.reject(new Error('Modulul nativ lipsește'))
+  return native.scanPlates(input, jobId)
 }
