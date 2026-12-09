@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
@@ -61,9 +62,14 @@ class VideoTrimmer(
     val builder = EditedMediaItem.Builder(mediaItem)
     val shortSide = minOf(w, h)
     if (shortSide > maxShortSide) {
-      // înălțimea de ieșire: în landscape latura scurtă e înălțimea, în portret e lățimea
-      val outH = if (w >= h) maxShortSide else (h.toLong() * maxShortSide / w).toInt()
-      builder.setEffects(Effects(emptyList(), listOf(Presentation.createForHeight(outH))))
+      // latura scurtă devine maxShortSide; ambele laturi pare, altfel unele decodoare (și Telegram)
+      // nu redau clipul H.264
+      val scale = maxShortSide.toDouble() / shortSide
+      val outW = (Math.round(w * scale / 2.0) * 2).toInt()
+      val outH = (Math.round(h * scale / 2.0) * 2).toInt()
+      builder.setEffects(
+        Effects(emptyList(), listOf(Presentation.createForWidthAndHeight(outW, outH, Presentation.LAYOUT_SCALE_TO_FIT)))
+      )
     }
 
     val encoder = DefaultEncoderFactory.Builder(context.applicationContext)
@@ -71,6 +77,9 @@ class VideoTrimmer(
       .build()
 
     Transformer.Builder(context.applicationContext)
+      // H.264 + AAC: formatul pe care Telegram îl redă peste tot (clipul original poate fi HEVC)
+      .setVideoMimeType(MimeTypes.VIDEO_H264)
+      .setAudioMimeType(MimeTypes.AUDIO_AAC)
       .setEncoderFactory(encoder)
       .addListener(object : Transformer.Listener {
         override fun onCompleted(composition: Composition, exportResult: ExportResult) {

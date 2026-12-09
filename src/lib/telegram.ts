@@ -43,13 +43,22 @@ export async function sendVideo(path: string, caption: string, t = getSettings()
     await sendMessage(`${caption}\n(Clipul are ${Math.round(size / 1024 ** 2)} MB, peste limita de 50 MB a Telegram; e salvat pe telefon.)`, t)
     return
   }
-  const form = new FormData()
-  form.append('chat_id', t.chatId.trim())
-  form.append('caption', caption)
-  form.append('supports_streaming', 'true')
-  // React Native trimite fișierul din { uri, name, type }
-  form.append('video', { uri: file.uri, name: file.name, type: 'video/mp4' } as unknown as Blob)
-  await call(t, 'sendVideo', form)
+  const form = (field: 'video' | 'document') => {
+    const f = new FormData()
+    f.append('chat_id', t.chatId.trim())
+    f.append('caption', caption)
+    if (field === 'video') f.append('supports_streaming', 'true')
+    // React Native trimite fișierul din { uri, name, type }
+    f.append(field, { uri: file.uri, name: file.name, type: 'video/mp4' } as unknown as Blob)
+    return f
+  }
+  try {
+    await call(t, 'sendVideo', form('video'))
+  } catch (e) {
+    // Telegram refuză uneori clipul ca video (format / codec): îl trimitem ca fișier, să ajungă oricum
+    console.warn('sendVideo a eșuat, trimit ca document', e)
+    await call(t, 'sendDocument', form('document'))
+  }
 }
 
 /**

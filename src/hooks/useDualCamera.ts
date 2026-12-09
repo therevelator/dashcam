@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  type CameraController,
   type CameraDevice,
   type CameraOutput,
   type CameraSession,
@@ -55,6 +56,10 @@ interface Options {
   isActive: boolean
   /** se schimbă când trebuie reconfigurată sesiunea (rezoluție, audio etc.) */
   configKey: string
+  /** expunerea camerei din spate (din modul curent, deja limitată la ce suportă camera) */
+  exposure: number
+  /** low light boost pe camera din spate (undefined = nu atingem) */
+  lowLightBoost?: boolean
   onError: (e: Error) => void
 }
 
@@ -98,40 +103,56 @@ export function useDualCamera(o: Options) {
       setRunning(false)
       setConfiguredFor('')
       if (s) {
-        const dead = s
-        dead
-          .stop()
-          .catch(() => {})
-          .then(() => dead.configure([]))
-          .catch(() => {})
-          .finally(() => dead.dispose())
+        // configure([]) și dispose() fac unbindAll() pe ProcessCameraProvider, care e comun cu
+        // sesiunea camerei simple. Le trimitem acum, sincron, ca să ajungă pe firul principal
+        // înaintea configurării sesiunii noi; înlănțuite după stop() ajungeau uneori după ea
+        // și o dezlegau (camera nouă rămânea neagră / schimbarea camerei nu avea efect).
+        s.configure([]).catch(() => {})
+        s.dispose()
       }
     }
   }, [o.enabled, o.pair])
 
-  // 2. orientarea output-urilor (aplicația e blocată pe landscape)
+  // 2. orientarea output-urilor
   const orientation = useOrientation(o.enabled ? 'interface' : undefined)
   useEffect(() => {
     if (!orientation) return
     for (const out of [...o.backOutputs, ...o.frontOutputs]) out.outputOrientation = orientation
   }, [orientation, o.backOutputs, o.frontOutputs])
 
+  // 2.1. revenirea din fundal: după stop/start la ConcurrentCamera, preview-ul din față rămânea
+  //      gol (chenar alb). Reconfigurăm sesiunea de la zero la fiecare revenire.
+  const [resumeTick, setResumeTick] = useState(0)
+  const wasActive = useRef(o.isActive)
+  useEffect(() => {
+    if (o.isActive && !wasActive.current) setResumeTick((t) => t + 1)
+    wasActive.current = o.isActive
+  }, [o.isActive])
+
+  // Preview-ul din spate are 3 output-uri, deci în multi-cam CameraX le servește printr-un flux
+  // partajat (stream sharing) și PreviewView îl desenează cu rotația de la legare. Fără
+  // reconfigurare la rotire, imaginea din spate rămânea în portret, întoarsă. Cheia sesiunii
+  // include deci orientarea și revenirile din fundal.
+  const sessionKey = `${o.configKey}|${orientation ?? ''}|${resumeTick}`
+
   // 3. conexiunile spate + față; încercăm de câteva ori, pentru că sesiunea cu o
   //    singură cameră poate încă elibera camera când trecem în modul dual
   const latest = useRef(o)
   latest.current = o
+  const [controllers, setControllers] = useState<CameraController[]>([])
   useEffect(() => {
     if (!session || !o.pair) return
     let cancelled = false
-    const key = o.configKey
+    const key = sessionKey
     const attempt = async (n: number): Promise<void> => {
       const cur = latest.current
       try {
-        await session.configure([
+        const ctrls = await session.configure([
           {
             input: cur.pair!.back,
             outputs: cur.backOutputs.map((output) => ({ output, mirrorMode: 'off' as const })),
             constraints: cur.backConstraints,
+            initialExposureBias: cur.exposure,
           },
           {
             input: cur.pair!.front,
@@ -140,6 +161,7 @@ export function useDualCamera(o: Options) {
           },
         ])
         if (cancelled) return
+        setControllers(ctrls)
         setConfiguredFor(key)
         if (latest.current.isActive && !session.isRunning) await session.start()
       } catch (e) {
@@ -156,14 +178,34 @@ export function useDualCamera(o: Options) {
     }
     // backOutputs/frontOutputs/constraints sunt incluse în configKey
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, o.pair, o.configKey])
+  }, [session, o.pair, sessionKey])
 
   // 4. pornire / oprire (aplicația în fundal)
   useEffect(() => {
-    if (!session || configuredFor !== o.configKey) return
+    if (!session || configuredFor !== sessionKey) return
     if (o.isActive && !session.isRunning) session.start().catch((e) => onError.current(e as Error))
     if (!o.isActive && session.isRunning) session.stop().catch(() => {})
-  }, [session, o.isActive, configuredFor, o.configKey])
+  }, [session, o.isActive, configuredFor, sessionKey])
 
-  return { session, ready: !!session && running && configuredFor === o.configKey }
+  // 5. expunerea și low light boost pe camera din spate: înainte nu ajungeau deloc în modul dual,
+  //    deci schimbarea modului (Zi / Noapte) nu se vedea pe imagine
+  const back = controllers[0]
+  useEffect(() => {
+    if (!back) return
+    back.setExposureBias(o.exposure).catch(() => {})
+  }, [back, o.exposure])
+  useEffect(() => {
+    if (!back || o.lowLightBoost == null) return
+    back.configure({ enableLowLightBoost: o.lowLightBoost }).catch(() => {})
+  }, [back, o.lowLightBoost])
+  useEffect(() => {
+    if (!session) setControllers([])
+  }, [session])
+
+  return {
+    session,
+    ready: !!session && running && configuredFor === sessionKey,
+    /** cheie pentru view-urile de preview: le remontăm după rotire / revenire din fundal */
+    viewKey: `${orientation ?? ''}|${resumeTick}`,
+  }
 }

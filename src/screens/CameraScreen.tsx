@@ -167,17 +167,31 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
 
   // ---- starea sesiunii ----
   const [appActive, setAppActive] = useState(AppState.currentState === 'active')
+  // La fiecare revenire din fundal camera simplă primește o sesiune nouă (vezi `key` pe <Camera>):
+  // după altă aplicație în față sesiunea veche putea rămâne fără cameră și înregistrarea nu mai pornea.
+  const [resumeTick, setResumeTick] = useState(0)
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => setAppActive(s === 'active'))
+    let last = AppState.currentState === 'active'
+    const sub = AppState.addEventListener('change', (s) => {
+      const active = s === 'active'
+      if (active && !last) setResumeTick((t) => t + 1)
+      last = active
+      setAppActive(active)
+    })
     return () => sub.remove()
   }, [])
   // semnele de circulație: tot pe al treilea output, doar în mers (în parcare are prioritate detecția)
   const signs = useSignRecognizer(SIGNS_SUPPORTED && settings.signs.enabled && !parking)
-  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.active}`
+  // camera simplă: o remontăm la schimbarea opțiunii de cameră (inclusiv doar zoom, ex. ultra-wide
+  // pe aceeași cameră logică) și la revenirea din fundal, ca setările să se aplice sigur
+  const cameraMountKey = isDual ? 'dual' : `${option?.key ?? ''}|${resumeTick}`
+  const configKey = `${isDual ? 'dual' : 'single'}|${cameraMountKey}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.active}`
   const configKeyRef = useRef(configKey)
   configKeyRef.current = configKey
   const [running, setRunning] = useState(false)
   const [configuredFor, setConfiguredFor] = useState('')
+  // sesiune nouă de cameră simplă: așteptăm onStarted-ul ei, nu ne bazăm pe starea celei vechi
+  useEffect(() => setRunning(false), [cameraMountKey])
 
   // ---- parcare: detecția înlocuiește output-ul de poze (CameraX are buget de 3–4 output-uri) ----
   const parkingTrigger = useRef<(reason: string) => void>(() => {})
@@ -195,6 +209,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     () => (frontVideoOutput ? [frontPreview, frontVideoOutput] : [frontPreview]),
     [frontPreview, frontVideoOutput],
   )
+  const exposure = device?.supportsExposureBias
+    ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure))
+    : 0
   const dual = useDualCamera({
     enabled: isDual,
     pair: dualPair,
@@ -204,6 +221,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     frontConstraints: frontVideoOutput ? [{ resolutionBias: frontVideoOutput }, { fps: 30 }] : [{ fps: 30 }],
     isActive: appActive,
     configKey,
+    exposure,
+    lowLightBoost: device?.supportsLowLightBoost ? mode.lowLightBoost : undefined,
     onError: (e) => {
       if (isBenignCameraError(e)) return
       if (!dual.ready) {
@@ -639,9 +658,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     updateMode(mode.id, { impactSensitivity: next })
   }, [mode.id, mode.impactSensitivity, touch])
 
-  const exposure = device?.supportsExposureBias
-    ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure))
-    : 0
   const zoom = device ? Math.max(device.minZoom, Math.min(device.maxZoom, option?.zoom ?? 1)) : 1
   const isRecording = loop.isRecording || frontLoop.isRecording
   // eticheta de stocare se recalculează rar (la fiecare minut / schimbare de setare)
@@ -669,10 +685,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     <View style={styles.fill}>
       {isDual ? (
         <>
-          <NativePreviewView style={StyleSheet.absoluteFill} previewOutput={backPreview} resizeMode="contain" />
+          <NativePreviewView
+            key={`back|${dual.viewKey}`}
+            style={StyleSheet.absoluteFill}
+            previewOutput={backPreview}
+            resizeMode="contain"
+          />
         </>
       ) : (
       <Camera
+        key={cameraMountKey}
         style={StyleSheet.absoluteFill}
         device={device}
         outputs={[videoOutput, thirdOutput]}
@@ -757,7 +779,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         speedOver={speedOver}
         pip={
           isDual ? (
-            <NativePreviewView style={StyleSheet.absoluteFill} previewOutput={frontPreview} resizeMode="cover" />
+            <NativePreviewView
+              key={`front|${dual.viewKey}`}
+              style={StyleSheet.absoluteFill}
+              previewOutput={frontPreview}
+              resizeMode="cover"
+            />
           ) : undefined
         }
       />

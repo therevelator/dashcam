@@ -15,6 +15,22 @@ const HOLD_MS = 45_000
 /** fără senzor: soarele sub -3° = întuneric, peste 0° = lumină */
 const SUN_DARK_DEG = -3
 const SUN_LIGHT_DEG = 0
+/**
+ * Cu senzor: cât timp soarele e mai sus de atât, e zi și nu trecem pe Noapte orice ar zice senzorul.
+ * Pe suport, senzorul de lângă camera frontală e des acoperit sau în umbră și citea „întuneric”
+ * ziua în amiaza mare (iar modul Noapte are luminozitate 8% + ecran negru după 30 s).
+ */
+const SUN_DAY_DEG = 6
+
+/**
+ * Poziția soarelui pentru verificarea zi/noapte. Fără GPS estimăm longitudinea din fusul orar
+ * (o oră = 15°) și luăm o latitudine medie europeană: eroarea e de ~1 h, suficient ca să nu
+ * confundăm amiaza cu noaptea.
+ */
+export function sunNow(g: { latitude: number; longitude: number } | null, date = new Date()): number {
+  if (g) return sunElevation(g.latitude, g.longitude, date)
+  return sunElevation(45, (-date.getTimezoneOffset() / 60) * 15, date)
+}
 
 /** Elevația soarelui în grade (formula NOAA simplificată, precizie de ~1°, suficientă aici). */
 export function sunElevation(lat: number, lon: number, date = new Date()): number {
@@ -55,6 +71,8 @@ export function useAutoNight(enabled: boolean, gpsRef: { current: { latitude: nu
     let timer: ReturnType<typeof setInterval> | null = null
 
     const apply = (dark: boolean) => {
+      // senzorul zice întuneric, dar e zi afară (senzor acoperit / umbră): nu schimbăm nimic
+      if (dark && sunNow(gpsRef.current) > SUN_DAY_DEG) return
       if (lastDark.current === dark) return
       lastDark.current = dark
       const s = getSettings()
@@ -84,6 +102,12 @@ export function useAutoNight(enabled: boolean, gpsRef: { current: { latitude: nu
         startSun()
         return
       }
+      // ziua în plină lumină revenim pe Zi chiar dacă senzorul e acoperit (ex. a rămas pe Noapte de ieri)
+      const dayCheck = () => {
+        if (sunNow(gpsRef.current) > SUN_DAY_DEG) apply(false)
+      }
+      dayCheck()
+      timer = setInterval(dayCheck, 60_000)
       let state: 'dark' | 'light' | null = null
       let since = 0
       LightSensor.setUpdateInterval(1000)
@@ -93,8 +117,8 @@ export function useAutoNight(enabled: boolean, gpsRef: { current: { latitude: nu
         if (s !== state) {
           state = s
           since = now
-          // prima citire de la pornire decide imediat, fără așteptare
-          if (s && lastDark.current === null) apply(s === 'dark')
+          // prima citire de la pornire decide imediat doar pentru „lumină”; întunericul trebuie să țină
+          if (s === 'light' && lastDark.current === null) apply(false)
           return
         }
         if (s && now - since >= HOLD_MS) apply(s === 'dark')
