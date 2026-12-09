@@ -180,3 +180,39 @@ export function updateTrack(clipPathOrUri: string, patch: Partial<ClipTrack>): b
     return false
   }
 }
+
+/** Ultima probă GPS (pentru locația unui eveniment din jurnal). */
+export function lastSample(): TrackSample | undefined {
+  return buffer[buffer.length - 1]
+}
+
+/** Vârfurile de forță g peste `min` între start și end (absolut, ms), cel mult unul pe secundă. */
+export function gPeaks(start: number, end: number, min: number): [number, number][] {
+  const out: [number, number][] = []
+  for (const s of gBuffer) {
+    if (s.t < start) continue
+    if (s.t > end) break
+    if (s.g < min) continue
+    const last = out[out.length - 1]
+    if (last && s.t - last[0] < 1000) {
+      if (s.g > last[1]) last[1] = +s.g.toFixed(2)
+    } else out.push([s.t, +s.g.toFixed(2)])
+  }
+  return out
+}
+
+/** Forța g maximă între start și end. */
+export function gMax(start: number, end: number): number {
+  let m = 0
+  for (const s of gBuffer) {
+    if (s.t < start) continue
+    if (s.t > end) break
+    if (s.g > m) m = s.g
+  }
+  return +m.toFixed(2)
+}
+
+/** Semnele recunoscute între start și end: [timp absolut, text]. */
+export function signsIn(start: number, end: number): [number, string][] {
+  return signBuffer.filter((s) => s.t >= start && s.t <= end).map((s) => [s.t, s.label])
+}

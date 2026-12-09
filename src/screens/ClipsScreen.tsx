@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ExportSheet, type ExportTarget } from '../components/ExportSheet'
 import { RouteMap } from '../components/RouteMap'
 import { ClipDetails } from '../components/ClipDetails'
+import { DriverScoreView, JournalList } from '../components/Journal'
 import { colors, Header } from '../components/ui'
 import { notify } from '../lib/events'
 import { cleanExports } from '../lib/export'
@@ -29,8 +30,14 @@ import {
 } from '../lib/storage'
 import { hasRoute, readTrack } from '../lib/track'
 
-type Tab = 'impact' | 'saved' | 'loop'
-const TAB_LABELS: Record<Tab, string> = { impact: 'Impact', saved: 'Salvate', loop: 'Buclă' }
+type Tab = 'impact' | 'saved' | 'loop' | 'journal' | 'score'
+const TAB_LABELS: Record<Tab, string> = {
+  impact: 'Impact',
+  saved: 'Salvate',
+  loop: 'Buclă',
+  journal: 'Jurnal',
+  score: 'Scor șofer',
+}
 
 /** „02:45 · 312 MB · LOOP_….mp4” pentru clipuri, „4.2 MB · poza.jpg” pentru poze */
 function metaLine(name: string, size: number, modified: number, isVideo: boolean) {
@@ -100,8 +107,8 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
         title="Clipuri"
         onBack={onBack}
         right={
-          <View style={styles.tabs}>
-            {(['impact', 'saved', 'loop'] as Tab[]).map((t) => (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexShrink: 1, marginLeft: 8 }} contentContainerStyle={styles.tabs}>
+            {(['impact', 'saved', 'loop', 'journal', 'score'] as Tab[]).map((t) => (
               <Pressable
                 key={t}
                 onPress={() => setTab(t)}
@@ -113,10 +120,14 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
                 </Text>
               </Pressable>
             ))}
-          </View>
+          </ScrollView>
         }
       />
-      {tab === 'loop' ? (
+      {tab === 'journal' ? (
+        <JournalList onPlay={setPlaying} />
+      ) : tab === 'score' ? (
+        <DriverScoreView onPlay={setPlaying} />
+      ) : tab === 'loop' ? (
         <FlatList
           data={loop}
           keyExtractor={(c) => c.uri}
@@ -434,7 +445,7 @@ function Player({ uri, onClose }: { uri: string; onClose: () => void }) {
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
   tabs: { flexDirection: 'row', backgroundColor: colors.card, borderRadius: 10, padding: 3 },
-  tab: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 8 },
+  tab: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
   tabOn: { backgroundColor: colors.accent },
   tabImpact: { backgroundColor: '#c62828' },
   itemImpact: { borderWidth: 1.5, borderColor: '#c62828' },

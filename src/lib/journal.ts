@@ -1,0 +1,430 @@
+import { Directory, File, Paths } from 'expo-file-system'
+import { getSettings } from './settings'
+import { gMax, gPeaks, lastSample, readTrack, samplesBetween, signsIn } from './track'
+import type { TripSummary } from './trip'
+
+/**
+ * Jurnalul de călătorie: tot ce știm despre un drum, în afară de video. Se deschide odată cu
+ * rezumatul de călătorie (înregistrare la condus) și se închide odată cu el. Evenimentele se
+ * adună pe parcurs (cu ora la secundă și locul), restul (traseu, opriri, semne, forța g) se ia
+ * la final din bufferele de traseu. Un fișier JSON per drum, în Documente/journal.
+ */
+export type JournalKind =
+  | 'start'
+  | 'stop'
+  | 'save'
+  | 'impact'
+  | 'brake'
+  | 'accel'
+  | 'turn'
+  | 'overLimit'
+  | 'sign'
+  | 'thermal'
+  | 'power'
+  | 'mode'
+  | 'halt'
+  | 'clip'
+  | 'info'
+
+export interface JournalEvent {
+  /** timpul absolut, ms */
+  t: number
+  kind: JournalKind
+  text: string
+  lat?: number
+  lon?: number
+  /** 0 info, 1 atenție, 2 grav */
+  sev?: 0 | 1 | 2
+}
+
+/** o oprire pe traseu (viteză ~0 cel puțin HALT_MIN_MS) */
+export interface JournalHalt {
+  start: number
+  end: number
+  lat: number
+  lon: number
+}
+
+export interface JournalClip {
+  t: number
+  /** calea clipului (pentru numere și deschidere) */
+  path: string
+  label: string
+  reason: string
+  event: boolean
+}
+
+/** verificarea unui semn Stop / Cedează: viteza minimă în secundele de după semn */
+export interface JournalSignCheck {
+  t: number
+  sign: string
+  minKmh: number
+  ok: boolean
+}
+
+export interface Journal {
+  v: 1
+  id: string
+  start: number
+  end: number
+  summary: TripSummary | null
+  events: JournalEvent[]
+  /** [ms de la start, lat, lon, viteză m/s sau -1, altitudine m sau -9999, direcție sau -1] */
+  route?: [number, number, number, number, number, number][]
+  halts: JournalHalt[]
+  /** [timp absolut, semn] */
+  signs: [number, string][]
+  signChecks: JournalSignCheck[]
+  /** vârfurile de forță g peste 0,3 g: [timp absolut, g] */
+  gPeaks: [number, number][]
+  gMax: number
+  /** [timp absolut, temperatura bateriei °C sau null, starea termică sau null, baterie % sau null, la încărcat 0/1] */
+  temps?: [number, number | null, number | null, number | null, number][]
+  clips: JournalClip[]
+  /** ms de condus noaptea (22:00–06:00) */
+  nightMs: number
+  /** cel mai lung condus fără o pauză de 15 min, ms */
+  longestStintMs: number
+  /** modul de condus și camera la pornire */
+  mode?: string
+}
+
+export interface JournalIndexItem {
+  id: string
+  start: number
+  end: number
+  distance: number
+  events: number
+  score?: number
+}
+
+const HALT_MIN_MS = 20_000
+const HALT_SPEED = 0.8
+const BREAK_MS = 15 * 60_000
+const ORPHAN_MS = 3 * 60_000
+
+const dir = () => new Directory(Paths.document, 'journal')
+const indexFile = () => new File(Paths.document, 'journal', 'index.json')
+
+let live: {
+  start: number
+  events: JournalEvent[]
+  temps: NonNullable<Journal['temps']>
+  clips: JournalClip[]
+  mode?: string
+} | null = null
+/** evenimente fără drum deschis (ex. curentul a revenit chiar înainte de pornire) */
+let orphans: JournalEvent[] = []
+/** ultimul jurnal închis: clipurile salvate după oprire (post-eveniment) se mai lipesc de el */
+let lastClosed: Journal | null = null
+
+const enabled = () => getSettings().journal.enabled
+
+export const journalActive = () => !!live
+
+export function journalStart(mode?: string) {
+  if (!enabled() || live) return
+  const now = Date.now()
+  live = {
+    start: now,
+    events: orphans.filter((e) => now - e.t < ORPHAN_MS),
+    temps: [],
+    clips: [],
+    mode,
+  }
+  orphans = []
+  journalEvent('start', `Pornire înregistrare${mode ? ` (${mode})` : ''}`)
+}
+
+/** Un eveniment cu ora și locul de acum. */
+export function journalEvent(kind: JournalKind, text: string, sev: 0 | 1 | 2 = 0) {
+  if (!enabled()) return
+  const s = lastSample()
+  const t = Date.now()
+  const e: JournalEvent = { t, kind, text, sev }
+  if (s && t - s.t < 30_000) {
+    e.lat = +s.lat.toFixed(6)
+    e.lon = +s.lon.toFixed(6)
+  }
+  if (live) live.events.push(e)
+  else {
+    orphans.push(e)
+    if (orphans.length > 50) orphans.shift()
+  }
+}
+
+/** Temperatură / baterie (o probă pe minut e destul). */
+export function journalTemp(tempC: number | null, status: number | null, battery: number | null, charging: boolean) {
+  if (!live || !getSettings().journal.temps) return
+  const last = live.temps[live.temps.length - 1]
+  const t = Date.now()
+  if (last && t - last[0] < 55_000) return
+  live.temps.push([t, tempC, status, battery != null ? Math.round(battery * 100) : null, charging ? 1 : 0])
+}
+
+/** Un clip păstrat (salvat / impact / parcare). */
+export function journalClip(path: string, label: string, reason: string, event: boolean) {
+  const c: JournalClip = { t: Date.now(), path, label, reason, event }
+  if (live) {
+    live.clips.push(c)
+    return
+  }
+  // clipul post-eveniment se închide după oprire: îl lipim de drumul abia încheiat
+  if (lastClosed && Date.now() - lastClosed.end < 5 * 60_000) {
+    lastClosed.clips.push(c)
+    writeJournal(lastClosed)
+  }
+}
+
+/** Închide jurnalul. Drumurile sub un minut nu se păstrează (teste, porniri scurte). */
+export function journalEnd(summary: TripSummary | null, reason?: string): Journal | null {
+  const l = live
+  live = null
+  if (!l) return null
+  const end = Date.now()
+  if (end - l.start < 60_000) return null
+  const o = getSettings().journal
+  const samples = samplesBetween(l.start, end)
+  const route = samples.map(
+    (s) =>
+      [
+        s.t - l.start,
+        +s.lat.toFixed(6),
+        +s.lon.toFixed(6),
+        +s.spd.toFixed(2),
+        Number.isFinite(s.alt) ? +s.alt.toFixed(1) : -9999,
+        Math.round(s.hdg),
+      ] as [number, number, number, number, number, number],
+  )
+  const halts = findHalts(samples)
+  const signs = signsIn(l.start, end)
+  const events = [...l.events]
+  const lastS = samples[samples.length - 1]
+  events.push({
+    t: end,
+    kind: 'stop',
+    text: `Oprire înregistrare${reason ? `: ${reason}` : ''}`,
+    ...(lastS ? { lat: lastS.lat, lon: lastS.lon } : {}),
+    sev: 0,
+  })
+  for (const h of halts)
+    events.push({ t: h.start, kind: 'halt', text: `Oprire ${durText(h.end - h.start)}`, lat: h.lat, lon: h.lon, sev: 0 })
+  for (const [t, label] of signs) events.push({ t, kind: 'sign', text: `Semn: ${label}`, ...posAt(samples, t), sev: 0 })
+  for (const c of l.clips)
+    events.push({ t: c.t, kind: 'clip', text: `Clip ${c.label.toLowerCase()} păstrat: ${c.reason}`, ...posAt(samples, c.t), sev: 0 })
+  events.sort((a, b) => a.t - b.t)
+  const j: Journal = {
+    v: 1,
+    id: String(l.start),
+    start: l.start,
+    end,
+    summary,
+    events,
+    ...(o.route ? { route } : {}),
+    halts,
+    signs,
+    signChecks: checkSigns(samples, signs),
+    gPeaks: gPeaks(l.start, end, 0.3),
+    gMax: gMax(l.start, end),
+    ...(o.temps ? { temps: l.temps } : {}),
+    clips: l.clips,
+    nightMs: nightMs(samples),
+    longestStintMs: longestStint(samples, halts),
+    mode: l.mode,
+  }
+  writeJournal(j)
+  lastClosed = j
+  prune()
+  return j
+}
+
+const durText = (ms: number) => {
+  const s = Math.round(ms / 1000)
+  if (s < 60) return `${s} s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m} min ${String(s % 60).padStart(2, '0')} s`
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`
+}
+export { durText as journalDuration }
+
+function posAt(samples: { t: number; lat: number; lon: number }[], t: number) {
+  let best: { lat: number; lon: number } | undefined
+  for (const s of samples) {
+    if (s.t > t + 2000) break
+    best = s
+  }
+  return best ? { lat: +best.lat.toFixed(6), lon: +best.lon.toFixed(6) } : {}
+}
+
+const hav = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+  const r = Math.PI / 180
+  const a =
+    Math.sin(((lat2 - lat1) * r) / 2) ** 2 +
+    Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lon2 - lon1) * r) / 2) ** 2
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(a)))
+}
+
+type S = { t: number; lat: number; lon: number; spd: number }
+
+/** viteza unei probe: cea din GPS, altfel din distanța față de proba anterioară */
+function speeds(samples: S[]): number[] {
+  return samples.map((s, i) => {
+    if (s.spd >= 0) return s.spd
+    const p = samples[i - 1]
+    if (!p) return 0
+    const dt = (s.t - p.t) / 1000
+    return dt > 0 ? hav(p.lat, p.lon, s.lat, s.lon) / dt : 0
+  })
+}
+
+function findHalts(samples: S[]): JournalHalt[] {
+  const v = speeds(samples)
+  const out: JournalHalt[] = []
+  let from = -1
+  const close = (i: number) => {
+    if (from < 0) return
+    const a = samples[from]
+    const b = samples[i]
+    if (b.t - a.t >= HALT_MIN_MS) out.push({ start: a.t, end: b.t, lat: +a.lat.toFixed(6), lon: +a.lon.toFixed(6) })
+    from = -1
+  }
+  for (let i = 0; i < samples.length; i++) {
+    // o gaură mare în probe (GPS pierdut) închide oprirea
+    if (from >= 0 && i > 0 && samples[i].t - samples[i - 1].t > 60_000) close(i - 1)
+    if (v[i] < HALT_SPEED) {
+      if (from < 0) from = i
+    } else close(i - 1 >= 0 ? i - 1 : 0)
+  }
+  if (from >= 0) close(samples.length - 1)
+  return out
+}
+
+/** Stop: trebuie să ajungi sub 5 km/h în 20 s după semn; Cedează: sub 30 km/h (estimare). */
+function checkSigns(samples: S[], signs: [number, string][]): JournalSignCheck[] {
+  const v = speeds(samples)
+  const out: JournalSignCheck[] = []
+  for (const [t, sign] of signs) {
+    const limit = sign === 'Stop' ? 5 : sign === 'Cedează trecerea' ? 30 : 0
+    if (!limit) continue
+    let min = Infinity
+    for (let i = 0; i < samples.length; i++) {
+      if (samples[i].t < t) continue
+      if (samples[i].t > t + 20_000) break
+      min = Math.min(min, v[i] * 3.6)
+    }
+    if (!Number.isFinite(min)) continue
+    out.push({ t, sign, minKmh: Math.round(min), ok: min <= limit })
+  }
+  return out
+}
+
+function nightMs(samples: S[]): number {
+  const v = speeds(samples)
+  let ms = 0
+  for (let i = 1; i < samples.length; i++) {
+    const dt = samples[i].t - samples[i - 1].t
+    if (dt > 30_000 || v[i] < HALT_SPEED) continue
+    const h = new Date(samples[i].t).getHours()
+    if (h >= 22 || h < 6) ms += dt
+  }
+  return ms
+}
+
+function longestStint(samples: S[], halts: JournalHalt[]): number {
+  if (samples.length < 2) return 0
+  let from = samples[0].t
+  let best = 0
+  for (const h of halts) {
+    if (h.end - h.start >= BREAK_MS) {
+      best = Math.max(best, h.start - from)
+      from = h.end
+    }
+  }
+  return Math.max(best, samples[samples.length - 1].t - from)
+}
+
+// ---- stocare ----
+
+function writeJournal(j: Journal) {
+  try {
+    const d = dir()
+    if (!d.exists) d.create({ intermediates: true })
+    new File(d, `${j.id}.json`).write(JSON.stringify(j))
+    const idx = listJournals().filter((x) => x.id !== j.id)
+    idx.unshift({
+      id: j.id,
+      start: j.start,
+      end: j.end,
+      distance: j.summary?.distance ?? 0,
+      events: j.events.length,
+      score: journalScoreHook?.(j),
+    })
+    idx.sort((a, b) => b.start - a.start)
+    indexFile().write(JSON.stringify(idx))
+  } catch (e) {
+    console.warn('Nu am putut salva jurnalul', e)
+  }
+}
+
+/** scorul calculat la salvare (îl setează score.ts, ca să nu avem import circular) */
+let journalScoreHook: ((j: Journal) => number) | null = null
+export const setJournalScorer = (f: (j: Journal) => number) => {
+  journalScoreHook = f
+}
+
+export function listJournals(): JournalIndexItem[] {
+  try {
+    const f = indexFile()
+    return f.exists ? (JSON.parse(f.textSync()) as JournalIndexItem[]) : []
+  } catch {
+    return []
+  }
+}
+
+export function readJournal(id: string): Journal | null {
+  try {
+    const f = new File(dir(), `${id}.json`)
+    if (!f.exists) return null
+    const j = JSON.parse(f.textSync()) as Journal
+    return j?.v === 1 ? j : null
+  } catch {
+    return null
+  }
+}
+
+export function deleteJournal(id: string) {
+  try {
+    const f = new File(dir(), `${id}.json`)
+    if (f.exists) f.delete()
+    indexFile().write(JSON.stringify(listJournals().filter((x) => x.id !== id)))
+  } catch (e) {
+    console.warn('Nu am putut șterge jurnalul', e)
+  }
+}
+
+export function deleteAllJournals() {
+  try {
+    const d = dir()
+    if (d.exists) d.delete()
+  } catch (e) {
+    console.warn('Nu am putut șterge jurnalele', e)
+  }
+}
+
+function prune() {
+  const days = getSettings().journal.keepDays
+  if (!days) return
+  const limit = Date.now() - days * 86_400_000
+  for (const j of listJournals()) if (j.start < limit) deleteJournal(j.id)
+}
+
+/** Numerele găsite în clipurile drumului (citite din traseul fiecărui clip, cât timp clipul există). */
+export function journalPlates(j: Journal): { t: number; plate: string; clip: string }[] {
+  if (!getSettings().journal.plates) return []
+  const out: { t: number; plate: string; clip: string }[] = []
+  for (const c of j.clips) {
+    const tr = readTrack(c.path)
+    for (const [dt, plate] of tr?.plates ?? []) out.push({ t: tr!.start + dt, plate, clip: c.path })
+  }
+  return out.sort((a, b) => a.t - b.t)
+}

@@ -191,6 +191,12 @@ public class DashcamStorageModule: Module {
       }, promise: promise)
     }
 
+    /// iOS nu dă temperatura bateriei; starea termică: 0 normal, 1 caldă, 3 serioasă, 4 critică (ca pe Android)
+    Function("getThermal") { () -> [String: Int] in
+      let map: [ProcessInfo.ThermalState: Int] = [.nominal: 0, .fair: 1, .serious: 3, .critical: 4]
+      return ["status": map[ProcessInfo.processInfo.thermalState] ?? 0]
+    }
+
     AsyncFunction("scanPlates") { (input: String, jobId: String, promise: Promise) in
       PlateScan.run(input: input, jobId: jobId, onProgress: { [weak self] p in
         self?.sendEvent("onExportProgress", ["jobId": jobId, "progress": min(1, max(0, p))])

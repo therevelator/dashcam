@@ -129,6 +129,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         <PlatesSection />
         <ParkingSection />
         <AutoRecordSection />
+        <ThermalSection />
+        <JournalSection />
         <BatterySection />
         <TelegramSection />
 
@@ -479,6 +481,94 @@ function OverlaySection() {
   )
 }
 
+function ThermalSection() {
+  const s = useSettings()
+  const t = s.thermal
+  const set = (patch: Partial<typeof t>) => updateSettings((x) => ({ ...x, thermal: { ...x.thermal, ...patch } }))
+  return (
+    <Section title="Protecție termică">
+      <ToggleRow
+        label="Supraveghează temperatura"
+        hint={`Citesc temperatura bateriei${Platform.OS === 'android' ? ' și starea termică a telefonului' : ' (pe iOS doar starea termică)'} la 15 s. Praguri: cald ${t.warmC} °C, fierbinte ${t.hotC} °C, critic ${t.criticalC} °C.`}
+        value={t.enabled}
+        onChange={(enabled) => set({ enabled })}
+      />
+      {t.enabled && (
+        <>
+          <ToggleRow
+            label="Cald: pauză la semne"
+            hint="Recunoașterea semnelor e cea mai grea treabă din aplicație; o opresc până se răcește."
+            value={t.pauseSigns}
+            onChange={(pauseSigns) => set({ pauseSigns })}
+          />
+          <ToggleRow
+            label="Fierbinte: reduc sarcina"
+            hint="Înregistrez cel mult 1080p și ecranul coboară la 30%. Schimbarea rezoluției face un segment nou (pauză de o secundă)."
+            value={t.lowerLoad}
+            onChange={(lowerLoad) => set({ lowerLoad })}
+          />
+          <ToggleRow
+            label="Critic: opresc înregistrarea"
+            hint="Oprire curată, segmentul se salvează. Primești avertizare pe ecran și pe Telegram (dacă e pornit)."
+            value={t.stopAtCritical}
+            onChange={(stopAtCritical) => set({ stopAtCritical })}
+          />
+          {t.stopAtCritical && (
+            <ToggleRow
+              label="Repornește după răcire"
+              value={t.resumeWhenCool}
+              onChange={(resumeWhenCool) => set({ resumeWhenCool })}
+            />
+          )}
+          <ChoiceRow
+            label="Prag critic"
+            hint="Cald și fierbinte se mută odată cu el (−8 și −4 °C)."
+            value={t.criticalC}
+            options={[45, 48, 50, 52].map((v) => ({ value: v, label: `${v} °C` }))}
+            onChange={(criticalC) => set({ criticalC, hotC: criticalC - 4, warmC: criticalC - 8 })}
+          />
+        </>
+      )}
+    </Section>
+  )
+}
+
+function JournalSection() {
+  const s = useSettings()
+  const j = s.journal
+  const set = (patch: Partial<typeof j>) => updateSettings((x) => ({ ...x, journal: { ...x.journal, ...patch } }))
+  return (
+    <Section title="Jurnal de călătorie">
+      <ToggleRow
+        label="Scrie jurnalul fiecărui drum"
+        hint="Tot ce știm despre drum, în afară de video: evenimente cu ora la secundă și locul, opriri cu link Google Maps, semne, statistici, clipuri. Îl vezi în Clipuri → Jurnal; din el se calculează și Scorul șoferului."
+        value={j.enabled}
+        onChange={(enabled) => set({ enabled })}
+      />
+      {j.enabled && (
+        <>
+          <ToggleRow label="Traseul complet" hint="Punctele GPS (1/s), pentru hartă și GPX." value={j.route} onChange={(route) => set({ route })} />
+          <ToggleRow label="Temperatură și baterie" value={j.temps} onChange={(temps) => set({ temps })} />
+          {s.plates.save && (
+            <ToggleRow label="Numere de înmatriculare" hint="Din clipurile drumului, doar local." value={j.plates} onChange={(plates) => set({ plates })} />
+          )}
+          <ChoiceRow
+            label="Păstrează jurnalele"
+            value={j.keepDays}
+            options={[
+              { value: 30, label: '30 zile' },
+              { value: 90, label: '90 zile' },
+              { value: 365, label: '1 an' },
+              { value: 0, label: 'Mereu' },
+            ]}
+            onChange={(keepDays) => set({ keepDays })}
+          />
+        </>
+      )}
+    </Section>
+  )
+}
+
 function PlatesSection() {
   const s = useSettings()
   const p = s.plates
@@ -651,10 +741,19 @@ function AutoRecordSection() {
       )}
       <ToggleRow
         label="Oprește la deconectare"
-        hint="La 20 s după ce scoți încărcătorul / pleacă Bluetooth-ul. Nu oprește niciodată în modul Parcare."
+        hint="Oprire grațioasă: după ce scoți încărcătorul / pleacă Bluetooth-ul mai înregistrez câteva secunde, apoi închid curat segmentul. Nu oprește niciodată în modul Parcare."
         value={a.stopOnDisconnect}
         onChange={(stopOnDisconnect) => set({ stopOnDisconnect })}
       />
+      {a.stopOnDisconnect && (
+        <ChoiceRow
+          label="Așteaptă înainte de oprire"
+          hint="Dacă alimentarea revine în timpul ăsta (cablu mișcat, pornirea motorului), înregistrarea continuă fără nicio pauză, iar întreruperea apare în Jurnal."
+          value={a.graceSec}
+          options={[5, 10, 20, 30].map((v) => ({ value: v, label: `${v} s` }))}
+          onChange={(graceSec) => set({ graceSec })}
+        />
+      )}
       <Row
         label="De știut"
         hint="Aplicația trebuie să fie deschisă (poate sta cu ecranul întunecat): camera nu pornește din fundal. Widget-ul de pe ecranul principal o deschide și pornește înregistrarea dintr-o atingere."

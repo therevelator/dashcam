@@ -28,9 +28,9 @@ function summary(t: ClipTrack) {
  * Traseul clipului pe hartă (OpenStreetMap + Leaflet într-un WebView). Hărțile se încarcă de
  * pe internet; traseul în sine vine din fișierul .json salvat lângă clip.
  */
-export function RouteMap({ uri, onClose }: { uri: string; onClose: () => void }) {
+export function RouteMap({ uri, track: given, onClose }: { uri?: string; track?: ClipTrack; onClose: () => void }) {
   const insets = useSafeAreaInsets()
-  const track = useMemo(() => readTrack(uri), [uri])
+  const track = useMemo(() => given ?? (uri ? readTrack(uri) : null), [uri, given])
   const info = useMemo(() => (track ? summary(track) : null), [track])
   const mph = getSettings().speedUnit === 'mph'
 

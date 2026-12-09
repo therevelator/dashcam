@@ -27,6 +27,10 @@ Aplicație de dashcam pentru Android și iOS, cod comun în React Native (Expo 5
 - **Detalii clip** (Clipuri → ⓘ): distanță, viteze, altitudine, urcare/coborâre, pantă maximă, g maxim, timp peste limită, semnele văzute și, opțional, numerele de înmatriculare găsite (OCR local, salvate doar pe telefon lângă clip). Totul e și în pachetul de probă (date.csv, semne.csv, numere.csv).
 - **Statistici de călătorie**: pe lângă distanță și viteze, accelerări bruște, viraje strânse, timp peste limita recunoscută, urcare/coborâre și un scor de condus; fiecare se poate opri din Setări.
 - **Android 7+**: aplicația merge de la Android 7.0. Sub Android 10 ștampila pe video și detecția de mișcare din parcare pornesc oprite (le poți porni din Setări), iar semnele de circulație nu sunt disponibile.
+- **Oprire grațioasă**: la pierderea alimentării mai înregistrează 5–30 s (implicit 10) și închide curat segmentul; dacă alimentarea revine în interval, înregistrarea merge mai departe, iar întreruperea apare în jurnal.
+- **Protecție termică**: temperatura bateriei + starea termică a telefonului la 15 s. Cald: pauză la semne; fierbinte: max 1080p și ecran 30%; critic: oprire sigură cu avertizare (și Telegram), repornire după răcire.
+- **Jurnal de călătorie** (Clipuri → Jurnal): fiecare drum cu tot în afară de video: evenimente cu ora la secundă și locul, opriri cu durata și link Google Maps, semne, verificări Stop/Cedează, temperaturi, baterie, alimentare, numere, clipuri. Export text / GPX / JSON.
+- **Scor șofer** (Clipuri → Scor șofer): scor 0–100 pe componente cu ponderi fixe (viteză vs limită 30%, frânări 20%, accelerări 10%, viraje 10%, impacturi 10%, Stop/Cedează 10%, oboseală și noapte 10%), tendință pe drumuri și pe 7/30 de zile, explicația fiecărei scăderi și legătură la momentul din jurnal. Regulile sunt în `src/lib/score.ts` și în aplicație („Cum se calculează”).
 - **Pornire/oprire automată**: la încărcător și/sau la conectarea Bluetooth-ului mașinii (alegi mașina din listă); oprire la 20 s după deconectare, niciodată în parcare.
 - **Alertă de viteză**: bip (fără voce) peste limita setată.
 - **Microfon on/off** dintr-un buton pe ecran.

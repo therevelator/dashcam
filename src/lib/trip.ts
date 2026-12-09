@@ -1,4 +1,5 @@
 import { File, Paths } from 'expo-file-system'
+import { journalEvent } from './journal'
 import { getSettings, type TripStatsSettings } from './settings'
 
 /**
@@ -65,6 +66,9 @@ let cur:
       altWin: number[]
       lastAccelAt: number
       lastTurnAt: number
+      /** episodul curent peste limită: de când și dacă l-am trecut deja în jurnal */
+      overSince: number
+      overLogged: boolean
     })
   | null = null
 
@@ -102,6 +106,8 @@ export function startTrip() {
     altWin: [],
     lastAccelAt: 0,
     lastTurnAt: 0,
+    overSince: 0,
+    overLogged: false,
   }
 }
 
@@ -132,7 +138,10 @@ export function tripSample(
     if (dt < 3 && v < MAX_JUMP_SPEED) {
       // accelerare bruscă: din viteza GPS
       if (cur.lastSpd != null && speed != null && speed > 2 && (speed - cur.lastSpd) / dt >= ACCEL_MS2) {
-        if (t - cur.lastAccelAt > EVENT_COOLDOWN_MS) cur.accels = (cur.accels ?? 0) + 1
+        if (t - cur.lastAccelAt > EVENT_COOLDOWN_MS) {
+          cur.accels = (cur.accels ?? 0) + 1
+          journalEvent('accel', `Accelerare bruscă: ${Math.round(cur.lastSpd * 3.6)} → ${Math.round(speed * 3.6)} km/h`, 1)
+        }
         cur.lastAccelAt = t
       }
       // viraj strâns: accelerația laterală = viteză × viteza de rotire a direcției
@@ -141,7 +150,10 @@ export function tripSample(
         let dh = Math.abs(h - cur.lastHdg) % 360
         if (dh > 180) dh = 360 - dh
         if ((speed * ((dh * Math.PI) / 180)) / dt >= TURN_MS2) {
-          if (t - cur.lastTurnAt > EVENT_COOLDOWN_MS) cur.turns = (cur.turns ?? 0) + 1
+          if (t - cur.lastTurnAt > EVENT_COOLDOWN_MS) {
+            cur.turns = (cur.turns ?? 0) + 1
+            journalEvent('turn', `Viraj strâns la ${Math.round(speed * 3.6)} km/h`, 1)
+          }
           cur.lastTurnAt = t
         }
       }
@@ -150,6 +162,15 @@ export function tripSample(
       if (lim > 0 && speed != null && speed * 3.6 > lim) {
         cur.overLimitMs = (cur.overLimitMs ?? 0) + dt * 1000
         cur.maxOverKmh = Math.max(cur.maxOverKmh ?? 0, speed * 3.6 - lim)
+        if (!cur.overSince) cur.overSince = t
+        // în jurnal intră doar episoadele de peste 3 s
+        if (!cur.overLogged && t - cur.overSince >= 3000) {
+          cur.overLogged = true
+          journalEvent('overLimit', `Peste limită: ${Math.round(speed * 3.6)} km/h la limita ${lim}`, 1)
+        }
+      } else {
+        cur.overSince = 0
+        cur.overLogged = false
       }
     }
   }

@@ -56,6 +56,7 @@ interface NativeModule {
   blurVideoSupported?(): boolean
   blurPlatesImage?(input: string, output: string): Promise<number>
   blurPlatesVideo?(input: string, output: string, jobId: string): Promise<number>
+  getThermal?(): { batteryTempC: number | null; status: number | null }
   scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
   zipFiles?(entries: { path: string; name: string }[], output: string, jobId: string): Promise<string>
   cancelExport?(jobId: string): void
@@ -194,4 +195,17 @@ export const scanPlatesAvailable = () => !!native?.scanPlates
 export function scanPlates(input: string, jobId: string): Promise<{ ms: number; text: string }[]> {
   if (!native?.scanPlates) return Promise.reject(new Error('Modulul nativ lipsește'))
   return native.scanPlates(input, jobId)
+}
+
+/**
+ * Temperatura bateriei (°C, doar Android) și starea termică a sistemului
+ * (0 normal, 1 ușoară, 2 moderată, 3 severă, 4 critică, 5 urgență, 6 oprire; iOS: 0/1/3/4).
+ */
+export function getThermal(): { batteryTempC: number | null; status: number | null } {
+  try {
+    const r = native?.getThermal?.()
+    return { batteryTempC: r?.batteryTempC ?? null, status: r?.status ?? null }
+  } catch {
+    return { batteryTempC: null, status: null }
+  }
 }

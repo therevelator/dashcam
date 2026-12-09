@@ -308,6 +308,21 @@ class DashcamStorageModule : Module() {
       Unit
     }
 
+    /**
+     * Temperatura bateriei (°C, din intentul sticky ACTION_BATTERY_CHANGED, merge de la Android 7)
+     * și starea termică a sistemului (PowerManager, Android 10+: 0 = normal … 6 = oprire).
+     */
+    Function("getThermal") {
+      val ctx = context ?: return@Function mapOf<String, Any?>("batteryTempC" to null, "status" to null)
+      val intent = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+      val raw = intent?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
+      val temp = if (raw == Int.MIN_VALUE || raw <= 0) null else raw / 10.0
+      val status = if (Build.VERSION.SDK_INT >= 29) {
+        (ctx.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.currentThermalStatus
+      } else null
+      mapOf("batteryTempC" to temp, "status" to status)
+    }
+
     Function("getBluetoothAudioDevices") {
       bluetoothDevices()
     }

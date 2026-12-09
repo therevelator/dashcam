@@ -74,6 +74,8 @@ export interface AppSettings {
   overlay: OverlaySettings
   tripStats: TripStatsSettings
   plates: PlatesSettings
+  thermal: ThermalSettings
+  journal: JournalSettings
   /** migrarea „ștampilă la salvare” -> „overlay la export” s-a făcut (o dată) */
   overlayMigrated?: boolean
 }
@@ -118,6 +120,36 @@ export interface TripStatsSettings {
   score: boolean
 }
 
+/** Protecție termică: telefonul în parbriz, la soare, se poate încinge. */
+export interface ThermalSettings {
+  enabled: boolean
+  /** cald: pune pe pauză recunoașterea semnelor */
+  pauseSigns: boolean
+  /** fierbinte: coboară rezoluția la max 1080p și luminozitatea ecranului */
+  lowerLoad: boolean
+  /** critic: oprește înregistrarea în siguranță (segmentul se salvează) */
+  stopAtCritical: boolean
+  /** repornește singură înregistrarea după ce s-a răcit */
+  resumeWhenCool: boolean
+  /** pragurile pe temperatura bateriei (°C) — cald / fierbinte / critic */
+  warmC: number
+  hotC: number
+  criticalC: number
+}
+
+/** Jurnalul de călătorie: tot ce știm despre un drum, în afară de video. */
+export interface JournalSettings {
+  enabled: boolean
+  /** traseul complet (puncte GPS) în jurnal */
+  route: boolean
+  /** temperaturi și baterie pe parcurs */
+  temps: boolean
+  /** numerele de înmatriculare găsite în clipurile drumului */
+  plates: boolean
+  /** câte zile păstrăm jurnalele; 0 = pentru totdeauna */
+  keepDays: number
+}
+
 export interface SignsSettings {
   /** recunoașterea semnelor de circulație cu modelul local (Android 10+ / iOS) */
   enabled: boolean
@@ -146,6 +178,11 @@ export interface AutoRecordSettings {
   btDevice: string
   /** oprește înregistrarea când se scoate încărcătorul / se deconectează mașina (nu în parcare) */
   stopOnDisconnect: boolean
+  /**
+   * oprire grațioasă: câte secunde mai înregistrăm după ce pică alimentarea; dacă revine
+   * în intervalul ăsta (o sughițare de cablu), înregistrarea merge mai departe
+   */
+  graceSec: number
 }
 
 export interface ParkingSettings {
@@ -247,7 +284,7 @@ export const defaultSettings = (): AppSettings => ({
   tripSummary: true,
   autoNight: true,
   batterySaver: { enabled: true, afterSec: 30, brightness: 0.3 },
-  autoRecord: { onCharger: false, onBluetooth: false, btDevice: '', stopOnDisconnect: true },
+  autoRecord: { onCharger: false, onBluetooth: false, btDevice: '', stopOnDisconnect: true, graceSec: 10 },
   parking: { detection: !IS_OLD_ANDROID, presenceSec: 5, recordSec: 60, sensitivity: 2 },
   signs: { enabled: false, inStamp: true, limitAlert: true, limitTolerance: 5 },
   overlay: {
@@ -264,6 +301,17 @@ export const defaultSettings = (): AppSettings => ({
   },
   tripStats: { drivingEvents: true, overLimit: true, elevation: true, score: true },
   plates: { save: false, autoOnSave: false },
+  thermal: {
+    enabled: true,
+    pauseSigns: true,
+    lowerLoad: true,
+    stopAtCritical: true,
+    resumeWhenCool: true,
+    warmC: 42,
+    hotC: 46,
+    criticalC: 50,
+  },
+  journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
   overlayMigrated: true,
 })
 
@@ -294,6 +342,8 @@ function load(): AppSettings {
     merged.overlay = { ...d.overlay, ...(parsed.overlay ?? {}) }
     merged.tripStats = { ...d.tripStats, ...(parsed.tripStats ?? {}) }
     merged.plates = { ...d.plates, ...(parsed.plates ?? {}) }
+    merged.thermal = { ...d.thermal, ...(parsed.thermal ?? {}) }
+    merged.journal = { ...d.journal, ...(parsed.journal ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
     if (!parsed.overlayMigrated) {
       merged.stampVideo = false

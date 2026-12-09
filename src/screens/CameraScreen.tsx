@@ -32,6 +32,9 @@ import { useLocation } from '../hooks/useLocation'
 import { useLoopRecorder } from '../hooks/useLoopRecorder'
 import { useScreenBrightness } from '../hooks/useScreenBrightness'
 import { useAutoRecord } from '../hooks/useAutoRecord'
+import { useThermalGuard } from '../hooks/useThermalGuard'
+import { journalClip, journalEnd, journalEvent, journalStart } from '../lib/journal'
+import '../lib/score'
 import { DETECTION_KIND, useParkingDetector } from '../hooks/useParkingDetector'
 import { useSpeedAlert } from '../hooks/useSpeedAlert'
 import { useSignRecognizer } from '../hooks/useSignRecognizer'
@@ -93,6 +96,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const settings = useSettings()
   const mode = activeMode(settings)
   const mic = useMicrophonePermission()
+  // protecție termică: cald -> pauză semne; fierbinte -> max 1080p + ecran mai slab; critic -> oprire
+  const thermal = useThermalGuard(settings.thermal)
+  const thermalHot = settings.thermal.lowerLoad && thermal.level >= 2
 
   // ---- cameră + rezoluție ----
   const devices = useCameraDevices()
@@ -120,13 +126,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   // nu pornește peste ea, coborâm pe rând: limita garantată, apoi presetările mai mici.
   const [dualCap, setDualCap] = useState<Size | null>(null)
   useEffect(() => setDualCap(null), [isDual, mode.videoResolution, dualPair?.back.id])
-  const videoTarget = useMemo(
-    () =>
-      device
-        ? resolveVideoTarget(device, mode.videoResolution, isDual ? dualCap ?? undefined : undefined)
-        : CommonResolutions.UHD_16_9,
-    [device, mode.videoResolution, isDual, dualCap],
-  )
+  const videoTarget = useMemo(() => {
+    if (!device) return CommonResolutions.UHD_16_9
+    let cap = isDual ? dualCap ?? undefined : undefined
+    // telefonul e fierbinte: coborâm la cel mult 1080p până se răcește
+    const hot = RESOLUTION_PRESETS[1].size
+    if (thermalHot && (!cap || cap.width * cap.height > hot.width * hot.height)) cap = hot
+    return resolveVideoTarget(device, mode.videoResolution, cap)
+  }, [device, mode.videoResolution, isDual, dualCap, thermalHot])
   // camera din față: aceeași alegere, dar nu peste spate și nu peste ce poate ea
   const frontTarget = useMemo(
     () => (isDual && dualPair ? resolveVideoTarget(dualPair.front, mode.videoResolution, videoTarget) : null),
@@ -209,7 +216,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   }, [])
   // semnele de circulație: tot pe al treilea output, doar în mers (în parcare are prioritate detecția)
   // În față + spate camera din spate are doar preview + video (vezi mai jos), deci semnele nu au cadre
-  const signs = useSignRecognizer(SIGNS_SUPPORTED && settings.signs.enabled && !parking && !isDual)
+  const signsPaused = settings.thermal.pauseSigns && thermal.level >= 1
+  const signs = useSignRecognizer(SIGNS_SUPPORTED && settings.signs.enabled && !parking && !isDual && !signsPaused)
   // limita recunoscută, pentru statisticile de călătorie (timp peste limită)
   const limitRef = useRef(0)
   limitRef.current = signs.active ? signs.limit?.limit ?? 0 : 0
@@ -329,6 +337,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   parkingRef.current = parking
   const onClipKept = useCallback(
     (label: string) => (path: string, reason: string, isEventClip: boolean) => {
+      journalClip(path, label, reason, isEventClip)
       // clipul pleacă după ștampilă, ca proba de pe Telegram să aibă data, viteza și poziția arse în ea
       if (!isEventClip || !wantsAlert(reason)) return
       // doar în parcare tăiem la ~30 s (720p): la condus rămâne clipul întreg, ca până acum
@@ -413,6 +422,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const saveAll = useCallback(
     (reason: string) => {
       lastEventAt.current = Date.now()
+      if (!/^Impact/.test(reason)) journalEvent('save', `Clip salvat: ${reason}`)
       loop.saveEvent(reason)
       frontLoop.saveEvent(reason)
       // mesajul pleacă imediat, clipul după ce se închide segmentul
@@ -481,6 +491,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     if (parking) parkingTrigger.current(`Parcare: impact ${g.toFixed(1)}g`)
     else {
       tripEvent('impact')
+      journalEvent('impact', `Impact ${g.toFixed(1)}g`, 2)
       saveAll(`Impact ${g.toFixed(1)}g`)
     }
   })
@@ -488,15 +499,27 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   useHardBrake(settings.hardBrakeSensitivity, loop.isRecording && !parking, speedRef, (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
     tripEvent('brake')
+    journalEvent('brake', `Frânare bruscă ${g.toFixed(2)}g la ${Math.round((speedRef.current ?? 0) * 3.6)} km/h`, 1)
     saveAll(`Impact: frână bruscă ${g.toFixed(2)}g`)
   })
 
+  // de ce s-a oprit înregistrarea (pentru jurnal); null = manual
+  const stopReason = useRef<string | null>(null)
+  const modeNameRef = useRef(mode.name)
+  modeNameRef.current = mode.name
+  // schimbarea de mod intră în jurnal
+  const prevModeName = useRef(mode.name)
+  useEffect(() => {
+    if (prevModeName.current !== mode.name) journalEvent('mode', `Mod schimbat: ${prevModeName.current} → ${mode.name}`)
+    prevModeName.current = mode.name
+  }, [mode.name])
   // ---- rezumat de călătorie: începe cu înregistrarea la condus, se închide la oprire / parcare ----
   const [trip, setTrip] = useState<TripSummary | null>(null)
   const tripSummaryOn = useRef(settings.tripSummary)
   tripSummaryOn.current = settings.tripSummary
   useEffect(() => {
     if (loop.isRecording && !parking) {
+      if (!tripActive()) journalStart(modeNameRef.current)
       startTrip()
       return
     }
@@ -504,6 +527,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     // o pauză scurtă (schimbare de cameră / rezoluție) nu închide călătoria
     const t = setTimeout(() => {
       const s = endTrip()
+      journalEnd(s, stopReason.current ?? (parking ? 'intrare în parcare' : 'oprită manual'))
+      stopReason.current = null
       if (s && tripSummaryOn.current) setTrip(s)
       // rezumatul pleacă și pe Telegram, sub comutatorul general de alerte
       if (s && telegramReady()) alertAsync(tripTelegramText(s, settings.speedUnit === 'mph'))
@@ -584,9 +609,34 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     },
     stop: (reason) => {
       notify(`${reason}: opresc înregistrarea`)
+      stopReason.current = reason
       stopAll()
     },
   })
+
+  // ---- protecție termică: la nivel critic oprim curat (segmentul se închide), repornim după răcire ----
+  const thermalStopped = useRef(false)
+  useEffect(() => {
+    const t = settings.thermal
+    if (thermal.level >= 3 && t.enabled && t.stopAtCritical && loop.isRecording) {
+      thermalStopped.current = true
+      const temp = thermal.tempC != null ? ` (${thermal.tempC.toFixed(1)} °C)` : ''
+      const why = `Telefonul e prea fierbinte${temp}`
+      journalEvent('thermal', `${why}: înregistrarea oprită în siguranță`, 2)
+      notify(`${why}: opresc înregistrarea ca să se răcească`, 'info')
+      if (telegramReady()) alertAsync(`🌡️ DashCam: ${why}, am oprit înregistrarea în siguranță (segmentul e salvat).`)
+      stopReason.current = why
+      stopAll()
+    } else if (thermal.level <= 1 && thermalStopped.current) {
+      thermalStopped.current = false
+      if (t.resumeWhenCool && ready && !parking && !loop.isRecording) {
+        journalEvent('thermal', 'S-a răcit: repornesc înregistrarea')
+        notify('Telefonul s-a răcit, repornesc înregistrarea')
+        startAll()
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [thermal.level, loop.isRecording])
 
   // ---- alertă de viteză (bip) ----
   // limita recunoscută de pe drum (semne) are prioritate față de valoarea fixă din Setări
@@ -666,7 +716,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     const t = setTimeout(() => setDimmed(true), bs.afterSec * 1000)
     return () => clearTimeout(t)
   }, [lastTouch, visible, bs.enabled, bs.afterSec])
-  const dimTarget = dimmed ? Math.min(bs.brightness, mode.brightness ?? 1) : mode.brightness
+  let dimTarget = dimmed ? Math.min(bs.brightness, mode.brightness ?? 1) : mode.brightness
+  // ecranul încălzește și el: când e fierbinte, cel mult 30%
+  if (thermalHot) dimTarget = Math.min(dimTarget ?? 1, 0.3)
   useScreenBrightness(!visible ? null : black ? 0.01 : dimTarget)
 
 
