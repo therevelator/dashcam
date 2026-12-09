@@ -58,11 +58,6 @@ export function GlassHud(p: HudProps) {
         </View>
       )}
 
-      {p.pip && (
-        <View pointerEvents="none" style={[s.pip, portrait ? { right: 16, top: i.top + 190, width: 120, height: 160 } : { right: i.right + 136, top: i.top + 110, width: 190, height: 107 }]}>
-          {p.pip}
-        </View>
-      )}
 
       {(p.gforce !== undefined || p.gps !== undefined) && (
         <View
@@ -153,7 +148,6 @@ const s = StyleSheet.create({
   speedBox: { position: 'absolute', alignItems: 'flex-end' },
   speed: { color: '#fff', fontSize: 64, fontWeight: '700', letterSpacing: -2, fontVariant: ['tabular-nums'], ...shadow },
   unit: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '600', marginTop: -4 },
-  pip: { position: 'absolute', borderRadius: 14, overflow: 'hidden', borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', backgroundColor: '#111' },
   tele: { position: 'absolute', flexDirection: 'row', gap: 16, alignItems: 'center', backgroundColor: 'rgba(12,14,18,0.58)', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, justifyContent: 'space-between' },
   k: { color: 'rgba(255,255,255,0.6)', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' },
   v: { color: '#fff', fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },

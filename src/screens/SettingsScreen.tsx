@@ -5,7 +5,7 @@ import { DETECTION_KIND } from '../hooks/useParkingDetector'
 import { testBeep } from '../hooks/useSpeedAlert'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCameraDevices } from 'react-native-vision-camera'
-import { ChoiceRow, colors, Header, Row, Section, TextButton, ToggleRow } from '../components/ui'
+import { ChoiceRow, colors, FieldRow, Header, Row, Section, TextButton, ToggleRow } from '../components/ui'
 import { UI_THEMES } from '../components/hud'
 import { SENSITIVITY_LABELS } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
@@ -648,7 +648,7 @@ function TelegramSection() {
   return (
     <Section title="Alerte Telegram">
       <ToggleRow label="Trimite alerte pe Telegram" value={t.enabled} onChange={(enabled) => set({ enabled })} />
-      <Row label="Token bot" hint="De la @BotFather (/newbot). Stă doar pe telefon.">
+      <FieldRow label="Token bot" hint="De la @BotFather (/newbot). Stă doar pe telefon.">
         <TextInput
           value={t.token}
           onChangeText={(token) => set({ token })}
@@ -657,18 +657,20 @@ function TelegramSection() {
           autoCorrect={false}
           placeholder="123456:ABC…"
           placeholderTextColor={colors.muted}
-          style={styles.input}
+          numberOfLines={1}
+          style={[styles.input, styles.inputBlock]}
         />
-      </Row>
-      <Row label="Chat ID" hint="Trimite /start botului de pe telefonul care primește alertele, apoi apasă Detectează.">
-        <View style={{ alignItems: 'flex-end', gap: 4 }}>
+      </FieldRow>
+      <FieldRow label="Chat ID" hint="Trimite /start botului de pe telefonul care primește alertele, apoi apasă Detectează.">
+        <View style={styles.fieldLine}>
           <TextInput
             value={t.chatId}
             onChangeText={(chatId) => set({ chatId })}
             keyboardType="numbers-and-punctuation"
             placeholder="ex. 123456789"
             placeholderTextColor={colors.muted}
-            style={styles.input}
+            numberOfLines={1}
+            style={[styles.input, styles.inputFull]}
           />
           <TextButton
             title={busy ? 'Caut…' : 'Detectează'}
@@ -689,7 +691,7 @@ function TelegramSection() {
             }}
           />
         </View>
-      </Row>
+      </FieldRow>
       <ToggleRow label="Trimite și clipul" hint="Maxim 50 MB pe clip (limita Telegram); peste, trimite doar mesajul. În parcare trimite o copie de ~30 s la 720p în jurul evenimentului (clipul întreg rămâne pe telefon)." value={t.sendVideo} onChange={(sendVideo) => set({ sendVideo })} />
       <ToggleRow label="Alertă la impact" value={t.onImpact} onChange={(onImpact) => set({ onImpact })} />
       <ToggleRow label="Alertă și la salvare manuală" hint="Tap pe ecran sau butonul Salvează" value={t.onManualSave} onChange={(onManualSave) => set({ onManualSave })} />
@@ -746,4 +748,7 @@ const styles = StyleSheet.create({
   editor: { backgroundColor: '#11151a' },
   note: { color: colors.muted, fontSize: 12, paddingHorizontal: 14, paddingBottom: 8 },
   input: { color: colors.text, borderBottomWidth: 1, borderBottomColor: colors.border, minWidth: 160, paddingVertical: 4, fontSize: 15 },
+  inputFull: { flex: 1, minWidth: 0 },
+  inputBlock: { minWidth: 0, alignSelf: 'stretch' },
+  fieldLine: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 })

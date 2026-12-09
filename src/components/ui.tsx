@@ -68,6 +68,22 @@ export function Row({ label, hint, children }: { label: string; hint?: string; c
   )
 }
 
+/**
+ * Rând pentru câmpuri de text: eticheta și explicația sus, câmpul pe toată lățimea dedesubt.
+ * Într-un Row obișnuit, un TextInput cu valoare lungă (ex. token-ul mascat) creștea cât
+ * conținutul și strivea eticheta la lățime zero: rândul devenea foarte înalt și câmpul
+ * rămânea fără etichetă în mijlocul golului.
+ */
+export function FieldRow({ label, hint, children }: { label: string; hint?: string; children?: ReactNode }) {
+  return (
+    <View style={[styles.row, styles.fieldRow]}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      {hint ? <Text style={styles.rowHint}>{hint}</Text> : null}
+      <View style={styles.fieldBody}>{children}</View>
+    </View>
+  )
+}
+
 export function ToggleRow({
   label,
   hint,
@@ -163,6 +179,8 @@ const styles = StyleSheet.create({
   card: { backgroundColor: colors.card, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   rowLabel: { color: colors.text, fontSize: 15 },
+  fieldRow: { flexDirection: 'column', alignItems: 'stretch' },
+  fieldBody: { marginTop: 8 },
   rowHint: { color: colors.muted, fontSize: 12, marginTop: 2 },
   choice: { paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   chips: { gap: 8, paddingTop: 8 },

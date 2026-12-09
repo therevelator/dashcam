@@ -48,11 +48,6 @@ export function HudTheme(p: HudProps) {
         </Text>
       </View>
 
-      {p.pip && (
-        <View pointerEvents="none" style={[s.pip, portrait ? { right: 16, top: i.top + 86, width: 96, height: 128 } : { right: i.right + 100, top: i.top + 22, width: 180, height: 101 }]}>
-          {p.pip}
-        </View>
-      )}
 
       {p.speed != null && (
         <View
@@ -127,7 +122,6 @@ const s = StyleSheet.create({
   txt: { color: '#fff', fontSize: 12, fontWeight: '700', letterSpacing: 1.5, textTransform: 'uppercase', fontVariant: ['tabular-nums'], ...shadow },
   dim: { opacity: 0.7, fontSize: 10 },
   corner: { position: 'absolute', width: 26, height: 26, borderColor: 'rgba(255,176,32,0.8)' },
-  pip: { position: 'absolute', borderRadius: 12, overflow: 'hidden', borderWidth: 2, borderColor: AMBER, backgroundColor: '#111' },
   speed: { color: '#fff', fontSize: 72, fontWeight: '700', letterSpacing: -2, lineHeight: 76, fontVariant: ['tabular-nums'], ...shadow },
   gval: { color: '#fff', fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'], ...shadow },
   gbar: { width: 120, height: 3, backgroundColor: 'rgba(255,255,255,0.2)', marginTop: 6 },

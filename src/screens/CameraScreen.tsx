@@ -5,7 +5,6 @@ import { AppState, Linking, Platform, Pressable, StyleSheet, Text, useWindowDime
 import { Paths } from 'expo-file-system'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
-  Camera,
   CommonResolutions,
   NativePreviewView,
   useCameraDevices,
@@ -13,14 +12,15 @@ import {
   usePhotoOutput,
   VisionCamera,
 } from 'react-native-vision-camera'
-import { HudLayer } from '../components/hud'
+import { HudLayer, pipFrame } from '../components/hud'
 import { TripCard, WarningBanner } from '../components/TripCard'
 import { useAutoNight } from '../hooks/useAutoNight'
 import { useHardBrake } from '../hooks/useHardBrake'
 import { useStartupCheck } from '../hooks/useStartupCheck'
 import { endTrip, startTrip, tripActive, tripEvent, tripSample, type TripSummary } from '../lib/trip'
 import { QuickPicker, SENSITIVITY_LABELS } from '../components/Overlay'
-import { useDualCamera, useDualPair } from '../hooks/useDualCamera'
+import { useDualPair } from '../hooks/useDualCamera'
+import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine'
 import { useGForce } from '../hooks/useGForce'
 import { useGLog } from '../hooks/useGLog'
 import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
@@ -55,13 +55,6 @@ interface Props {
   onOpenSettings: () => void
   onOpenClips: () => void
 }
-
-/**
- * CameraX anulează setZoomRatio / setExposureCompensation trimise cât timp camera încă
- * se deschide ("Camera is not active"). Valorile ajung oricum prin initialZoom /
- * initialExposureBias la configurare, deci eroarea e inofensivă și nu o arătăm.
- */
-const isBenignCameraError = (e: Error) => /camera is not active|operation ?cancel/i.test(e.message)
 
 /**
  * Suprapunerea dintre segmente. Pe iOS output-ul AVAssetWriter acceptă două recordere în
@@ -133,6 +126,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const parking = mode.isParking
   const detect = parking && settings.parking.detection
   const audio = mode.recordAudio && mic.hasPermission
+  // recorderul nativ s-a blocat (nu pornește / nu se închide): refacem output-urile video de la zero
+  const [outputGen, setOutputGen] = useState(0)
   // creăm output-ul direct ca să putem trimite și enableHigherResolutionCodecs (hook-ul nu-l expune)
   const videoOutput = useMemo(
     () =>
@@ -144,7 +139,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         // iOS: pipeline AVAssetWriter, care acceptă două recordere deodată -> segmente suprapuse 1 s
         enablePersistentRecorder: OVERLAP_SEC > 0,
       }),
-    [videoTarget, audio, settings.highResCodecs],
+    // outputGen: recorder nou dacă cel vechi s-a blocat
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [videoTarget, audio, settings.highResCodecs, outputGen],
   )
   const frontVideoOutput = useMemo(
     () =>
@@ -156,7 +153,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
             enablePersistentRecorder: OVERLAP_SEC > 0,
           })
         : null,
-    [isDual],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isDual, outputGen],
   )
   const backPreview = useMemo(() => VisionCamera.createPreviewOutput(), [])
   const frontPreview = useMemo(() => VisionCamera.createPreviewOutput(), [])
@@ -167,31 +165,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
 
   // ---- starea sesiunii ----
   const [appActive, setAppActive] = useState(AppState.currentState === 'active')
-  // La fiecare revenire din fundal camera simplă primește o sesiune nouă (vezi `key` pe <Camera>):
-  // după altă aplicație în față sesiunea veche putea rămâne fără cameră și înregistrarea nu mai pornea.
-  const [resumeTick, setResumeTick] = useState(0)
   useEffect(() => {
-    let last = AppState.currentState === 'active'
-    const sub = AppState.addEventListener('change', (s) => {
-      const active = s === 'active'
-      if (active && !last) setResumeTick((t) => t + 1)
-      last = active
-      setAppActive(active)
-    })
+    const sub = AppState.addEventListener('change', (s) => setAppActive(s === 'active'))
     return () => sub.remove()
   }, [])
   // semnele de circulație: tot pe al treilea output, doar în mers (în parcare are prioritate detecția)
   const signs = useSignRecognizer(SIGNS_SUPPORTED && settings.signs.enabled && !parking)
-  // camera simplă: o remontăm la schimbarea opțiunii de cameră (inclusiv doar zoom, ex. ultra-wide
-  // pe aceeași cameră logică) și la revenirea din fundal, ca setările să se aplice sigur
-  const cameraMountKey = isDual ? 'dual' : `${option?.key ?? ''}|${resumeTick}`
-  const configKey = `${isDual ? 'dual' : 'single'}|${cameraMountKey}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.active}`
-  const configKeyRef = useRef(configKey)
-  configKeyRef.current = configKey
-  const [running, setRunning] = useState(false)
-  const [configuredFor, setConfiguredFor] = useState('')
-  // sesiune nouă de cameră simplă: așteptăm onStarted-ul ei, nu ne bazăm pe starea celei vechi
-  useEffect(() => setRunning(false), [cameraMountKey])
+  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.active}|${outputGen}`
 
   // ---- parcare: detecția înlocuiește output-ul de poze (CameraX are buget de 3–4 output-uri) ----
   const parkingTrigger = useRef<(reason: string) => void>(() => {})
@@ -204,32 +184,52 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     onActivity: () => parkingActivity.current(),
   })
   const thirdOutput = detect ? detector.output : signs.output ?? photoOutput
-  const backOutputs = useMemo(() => [backPreview, videoOutput, thirdOutput], [backPreview, videoOutput, thirdOutput])
-  const frontOutputs = useMemo(
-    () => (frontVideoOutput ? [frontPreview, frontVideoOutput] : [frontPreview]),
-    [frontPreview, frontVideoOutput],
-  )
   const exposure = device?.supportsExposureBias
     ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure))
     : 0
-  const dual = useDualCamera({
-    enabled: isDual,
-    pair: dualPair,
-    backOutputs,
-    frontOutputs,
-    backConstraints: [{ resolutionBias: videoOutput }, { fps: 30 }],
-    frontConstraints: frontVideoOutput ? [{ resolutionBias: frontVideoOutput }, { fps: 30 }] : [{ fps: 30 }],
-    isActive: appActive,
+  const zoom = device ? Math.max(device.minZoom, Math.min(device.maxZoom, option?.zoom ?? 1)) : 1
+  const [llbBroken, setLlbBroken] = useState(false)
+  useEffect(() => setLlbBroken(false), [device?.id])
+
+  // o singură sesiune pentru camera simplă și pentru față + spate (vezi useCameraEngine)
+  const connections = useMemo((): EngineConnection[] => {
+    if (!device) return []
+    const main: EngineConnection = {
+      device,
+      outputs: [backPreview, videoOutput, thirdOutput],
+      mirrorMode: isDual ? 'off' : 'auto',
+      constraints: [{ resolutionBias: videoOutput }, { fps: 30 }, { resolutionBias: thirdOutput }],
+    }
+    if (!isDual || !dualPair || !frontVideoOutput) return [main]
+    return [
+      main,
+      {
+        device: dualPair.front,
+        outputs: [frontPreview, frontVideoOutput],
+        mirrorMode: 'auto',
+        constraints: [{ resolutionBias: frontVideoOutput }, { fps: 30 }],
+      },
+    ]
+  }, [device, isDual, dualPair, backPreview, frontPreview, videoOutput, frontVideoOutput, thirdOutput])
+  const engine = useCameraEngine({
+    connections,
     configKey,
+    isActive: appActive && !!device,
+    zoom,
     exposure,
-    lowLightBoost: device?.supportsLowLightBoost ? mode.lowLightBoost : undefined,
-    onError: (e) => {
-      if (isBenignCameraError(e)) return
-      if (!dual.ready) {
-        // n-a pornit deloc: trecem pe camera din spate în loc să rămânem cu ecran negru
+    // CameraX aruncă „Low-light boost is not supported” și la enable(false) pe camerele
+    // fără suport, deci pe acelea nu trimitem deloc proprietatea
+    lowLightBoost: device?.supportsLowLightBoost && !llbBroken ? mode.lowLightBoost : undefined,
+    onLowLightBoostError: () => {
+      if (!llbBroken) notify('Low light boost nu merge cu setările curente, l-am oprit', 'info')
+      setLlbBroken(true)
+    },
+    onError: (e, wasReady) => {
+      if (isDual && !wasReady) {
+        // modul dual n-a pornit deloc: trecem pe camera din spate în loc să rămânem cu ecran negru
         setDualFailed(true)
         notify('Telefonul nu poate folosi camera din față și din spate deodată. Merg doar cu camera din spate.', 'error')
-      } else notify(`Cameră dublă: ${e.message.split('\n')[0]}`, 'error')
+      } else notify(`Cameră: ${e.message.split('\n')[0]}`, 'error')
     },
   })
   // modul cere față + spate, dar telefonul nu suportă: spunem o dată, nu doar trecem tăcut pe spate
@@ -240,7 +240,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       notify('Telefonul nu suportă față + spate în același timp (cere Android 11+ și hardware compatibil). Bucla merge pe spate, iar la impact / parcare fac și un clip scurt cu fața.', 'info')
     }
   }, [mode.cameraKey, detectedPair])
-  const ready = isDual ? appActive && dual.ready : appActive && running && configuredFor === configKey
+  const ready = engine.ready
 
   // ---- alerte Telegram ----
   const gpsRef = useRef<{ latitude: number; longitude: number } | null>(null)
@@ -276,6 +276,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   useEffect(() => () => {
     if (frontShotTimer.current) clearTimeout(frontShotTimer.current)
   }, [])
+  // un recorder blocat (ambele bucle pot raporta deodată): refacem output-urile o singură dată
+  const lastStuck = useRef(0)
+  const onStuck = useCallback(() => {
+    if (Date.now() - lastStuck.current < 5000) return
+    lastStuck.current = Date.now()
+    setOutputGen((g) => g + 1)
+  }, [])
   const loop = useLoopRecorder({
     videoOutput,
     fileTag: frontShot ? 'FATA' : undefined,
@@ -286,6 +293,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     maxLoopBytes: settings.maxLoopStorageGb * 1024 ** 3,
     overlapSec: OVERLAP_SEC,
     onClipKept: onClipKept(isDual ? 'Spate' : 'Clip'),
+    onStuck,
   })
   // camera din față în modul dual: buclă separată, în paralel, salvată odată cu spatele
   const frontLoop = useLoopRecorder({
@@ -300,6 +308,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     label: 'FAȚĂ',
     silent: true,
     onClipKept: onClipKept('Habitaclu'),
+    onStuck,
   })
   const startAll = useCallback(() => {
     loop.start()
@@ -658,7 +667,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     updateMode(mode.id, { impactSensitivity: next })
   }, [mode.id, mode.impactSensitivity, touch])
 
-  const zoom = device ? Math.max(device.minZoom, Math.min(device.maxZoom, option?.zoom ?? 1)) : 1
   const isRecording = loop.isRecording || frontLoop.isRecording
   // eticheta de stocare se recalculează rar (la fiecare minut / schimbare de setare)
   const minuteTick = Math.floor(now / 60000)
@@ -667,8 +675,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     return sd ? `SD · ${formatBytes(sd.freeBytes)}` : `Intern · ${formatBytes(Paths.availableDiskSpace)}`
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.storageLocation, minuteTick])
-  const [llbBroken, setLlbBroken] = useState(false)
-  useEffect(() => setLlbBroken(false), [device?.id])
   const saving = loop.savingUntil > now
   const speedText =
     speed == null ? '--' : String(Math.round(settings.speedUnit === 'kmh' ? speed * 3.6 : speed * 2.23694))
@@ -683,42 +689,21 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
 
   return (
     <View style={styles.fill}>
-      {isDual ? (
-        <>
+      {/* Preview-urile stau montate tot timpul, în același loc din arbore: remontarea lor (rotire,
+          temă, revenire din fundal) schimba surfaceProvider-ul în timpul sesiunii și lăsa
+          imaginea neagră / chenarul din față gol. Se schimbă doar stilul. */}
+      <NativePreviewView style={StyleSheet.absoluteFill} previewOutput={backPreview} resizeMode="contain" />
+      {isDual && (
+        <View pointerEvents="none" style={[styles.pipFrame, pipFrame(settings.uiTheme, portrait, insets)]}>
+          {/* TextureView: stă corect peste preview-ul mare, se taie la colțuri și nu-și pierde
+              suprafața când aplicația trece prin fundal (SurfaceView da chenar alb) */}
           <NativePreviewView
-            key={`back|${dual.viewKey}`}
             style={StyleSheet.absoluteFill}
-            previewOutput={backPreview}
-            resizeMode="contain"
+            previewOutput={frontPreview}
+            resizeMode="cover"
+            implementationMode="compatible"
           />
-        </>
-      ) : (
-      <Camera
-        key={cameraMountKey}
-        style={StyleSheet.absoluteFill}
-        device={device}
-        outputs={[videoOutput, thirdOutput]}
-        constraints={[{ resolutionBias: videoOutput }, { fps: 30 }]}
-        isActive={appActive}
-        zoom={zoom}
-        exposure={exposure}
-        // CameraX aruncă „Low-light boost is not supported” și la enable(false) pe camerele
-        // fără suport, deci pe acelea nu trimitem deloc proprietatea
-        enableLowLightBoost={device.supportsLowLightBoost && !llbBroken ? mode.lowLightBoost : undefined}
-        orientationSource="interface"
-        resizeMode="contain"
-        onConfigured={() => setConfiguredFor(configKeyRef.current)}
-        onStarted={() => setRunning(true)}
-        onStopped={() => setRunning(false)}
-        onError={(e) => {
-          if (/low-light boost/i.test(e.message)) {
-            // camera zice că suportă, dar nu și cu configurația curentă: îl oprim pentru sesiune
-            if (!llbBroken) notify('Low light boost nu merge cu setările curente, l-am oprit', 'info')
-            setLlbBroken(true)
-          } else if (isBenignCameraError(e)) console.warn('Cameră (ignorat):', e.message)
-          else notify(`Cameră: ${e.message.split('\n')[0]}`, 'error')
-        }}
-      />
+        </View>
       )}
 
       {/* tap oriunde pe imagine = salvează */}
@@ -750,8 +735,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         gps={settings.showGps ? gps : undefined}
         onRecord={() => {
           touch()
-          if (isRecording) stopAll()
-          else startAll()
+          // „vreau să înregistrez” contează ca pornit: un al doilea tap oprește, nu se pierde
+          if (isRecording || loop.wantsRecording.current) stopAll()
+          else {
+            if (!ready) notify('Camera pornește, încep înregistrarea imediat ce e gata')
+            startAll()
+          }
         }}
         onSave={() => (touch(), save('Buton'))}
         onPhoto={takePhoto}
@@ -777,16 +766,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
             : 0
         }
         speedOver={speedOver}
-        pip={
-          isDual ? (
-            <NativePreviewView
-              key={`front|${dual.viewKey}`}
-              style={StyleSheet.absoluteFill}
-              previewOutput={frontPreview}
-              resizeMode="cover"
-            />
-          ) : undefined
-        }
       />
 
       {signs.active && <SignBadge sign={signs.current} limit={signs.limit} portrait={portrait} insets={insets} />}
@@ -852,7 +831,7 @@ const styles = StyleSheet.create({
   toastText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   savingBorder: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 4, borderColor: '#34c759' },
   black: { backgroundColor: '#000' },
-  pip: { position: 'absolute', width: 190, height: 107, borderRadius: 10, overflow: 'hidden', borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)', backgroundColor: '#111' },
+  pipFrame: { position: 'absolute', overflow: 'hidden', borderWidth: 2, backgroundColor: '#111' },
   pickerBackdrop: { backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   pickerSheet: { backgroundColor: 'rgba(18,20,24,0.97)', borderRadius: 18, padding: 16, maxWidth: '80%', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.15)' },
   pickerTitle: { color: '#fff', fontSize: 16, fontWeight: '700', marginBottom: 10 },

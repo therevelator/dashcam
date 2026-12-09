@@ -1,0 +1,234 @@
+import { useEffect, useRef, useState } from 'react'
+import { Platform } from 'react-native'
+import {
+  type CameraController,
+  type CameraDevice,
+  type CameraOutput,
+  type CameraSession,
+  type Constraint,
+  type MirrorMode,
+  useOrientation,
+  VisionCamera,
+} from 'react-native-vision-camera'
+
+export interface EngineConnection {
+  device: CameraDevice
+  /** primul output e preview-ul conexiunii */
+  outputs: CameraOutput[]
+  mirrorMode: MirrorMode
+  constraints: Constraint[]
+}
+
+interface Options {
+  /** [camera principală] sau [spate, față] în modul dual */
+  connections: EngineConnection[]
+  /**
+   * Identitatea configurației (device-uri, output-uri, rezoluție...). Doar când se schimbă
+   * reconfigurăm sesiunea. Orientarea NU intră aici: rotirea nu trebuie să atingă recorderul.
+   */
+  configKey: string
+  /** aplicația e în față */
+  isActive: boolean
+  /** zoom / expunere / low light boost pentru prima conexiune (camera principală / spate) */
+  zoom: number
+  exposure: number
+  lowLightBoost?: boolean
+  onLowLightBoostError?: (e: Error) => void
+  onError: (e: Error, wasReady: boolean) => void
+}
+
+/** CameraX: comenzi trimise cât camera încă se deschide; se aplică oricum la (re)pornire */
+const isBenign = (e: Error) => /camera is not active|operation ?cancel|not yet ready/i.test(e.message)
+
+/** cât așteptăm să pornească fluxul după start() înainte să reconfigurăm de la zero */
+const START_WATCHDOG_MS = 6000
+const MAX_CONFIGURE_TRIES = 4
+
+/**
+ * O singură sesiune de cameră pentru tot ecranul, pentru camera simplă și pentru față + spate.
+ *
+ * De ce: pe Android toate sesiunile VisionCamera folosesc același ProcessCameraProvider, iar
+ * configure() / dispose() fac unbindAll(). Cu o sesiune pentru <Camera> și alta pentru modul
+ * dual, închiderea uneia o dezlega pe cealaltă (preview negru, schimbarea camerei fără efect).
+ * Aici toate operațiile (configure, start, stop) trec printr-o coadă serială, iar orientarea se
+ * trimite direct pe output-uri, fără reconfigurare (deci fără să oprească înregistrarea).
+ * Pe iOS sesiunea multi-cam e alt tip de obiect, deci acolo o recreăm doar la intrarea / ieșirea
+ * din modul dual.
+ */
+export function useCameraEngine(o: Options) {
+  const wantsMulti = o.connections.length > 1
+  // Android: flag-ul e ignorat, păstrăm aceeași sesiune tot timpul
+  const sessionKind = Platform.OS === 'ios' && wantsMulti ? 'multi' : 'default'
+
+  const [session, setSession] = useState<CameraSession>()
+  const [running, setRunning] = useState(false)
+  const [configuredKey, setConfiguredKey] = useState('')
+  const [controllers, setControllers] = useState<CameraController[]>([])
+  const latest = useRef(o)
+  latest.current = o
+
+  // ---- coadă serială: niciodată două configure/start/stop în paralel ----
+  const queue = useRef<Promise<void>>(Promise.resolve())
+  const enqueue = (op: () => Promise<void>) => {
+    queue.current = queue.current.then(op, op).catch(() => {})
+  }
+
+  // ---- sesiunea ----
+  useEffect(() => {
+    let cancelled = false
+    let s: CameraSession | undefined
+    const subs: { remove: () => void }[] = []
+    VisionCamera.createCameraSession(Platform.OS === 'android' || sessionKind === 'multi')
+      .then((created) => {
+        if (cancelled) {
+          created.dispose()
+          return
+        }
+        s = created
+        subs.push(
+          created.addOnStartedListener(() => setRunning(true)),
+          created.addOnStoppedListener(() => setRunning(false)),
+          created.addOnErrorListener((e) => {
+            if (!isBenign(e)) latest.current.onError(e, true)
+          }),
+        )
+        setSession(created)
+      })
+      .catch((e) => latest.current.onError(e as Error, false))
+    return () => {
+      cancelled = true
+      subs.forEach((x) => x.remove())
+      setSession(undefined)
+      setRunning(false)
+      setConfiguredKey('')
+      setControllers([])
+      if (s) {
+        // imediat, nu înlănțuit: unbindAll() trebuie să ajungă înaintea sesiunii următoare
+        s.configure([]).catch(() => {})
+        s.dispose()
+      }
+    }
+  }, [sessionKind])
+
+  // ---- orientarea: doar pe output-uri (video: pentru segmentele următoare; preview: imediat) ----
+  const orientation = useOrientation('interface')
+  const orientationRef = useRef(orientation)
+  orientationRef.current = orientation
+  const applyOrientation = () => {
+    const or = orientationRef.current
+    if (!or) return
+    for (const c of latest.current.connections) for (const out of c.outputs) out.outputOrientation = or
+  }
+  useEffect(applyOrientation, [orientation, o.configKey])
+
+  // ---- revenirea din fundal: legăm totul de la zero (camera era oprită oricum) ----
+  const [resumeTick, setResumeTick] = useState(0)
+  const wasActive = useRef(o.isActive)
+  useEffect(() => {
+    if (o.isActive && !wasActive.current) setResumeTick((t) => t + 1)
+    wasActive.current = o.isActive
+  }, [o.isActive])
+
+  // reîncercări și watchdog-ul de pornire tot printr-o reconfigurare
+  const [retryTick, setRetryTick] = useState(0)
+  const tries = useRef(0)
+
+  const desiredKey = `${o.configKey}#${resumeTick}#${retryTick}`
+  const desiredKeyRef = useRef(desiredKey)
+  desiredKeyRef.current = desiredKey
+
+  // ---- configure ----
+  useEffect(() => {
+    if (!session) return
+    const key = desiredKey
+    enqueue(async () => {
+      // între timp s-a cerut altă configurație: o lăsăm pe aceea
+      if (desiredKeyRef.current !== key) return
+      const cur = latest.current
+      applyOrientation()
+      try {
+        const ctrls = await session.configure(
+          cur.connections.map((c, i) => ({
+            input: c.device,
+            outputs: c.outputs.map((output) => ({ output, mirrorMode: c.mirrorMode })),
+            constraints: c.constraints,
+            initialZoom: i === 0 ? cur.zoom : undefined,
+            initialExposureBias: i === 0 ? cur.exposure : undefined,
+          })),
+        )
+        if (desiredKeyRef.current !== key) return
+        setControllers(ctrls)
+        setConfiguredKey(key)
+        if (latest.current.isActive) await session.start()
+      } catch (e) {
+        if (desiredKeyRef.current !== key) return
+        tries.current++
+        if (tries.current < MAX_CONFIGURE_TRIES) {
+          // camera poate fi încă ținută de sesiunea / aplicația de dinainte
+          setTimeout(() => setRetryTick((t) => t + 1), 800 * tries.current)
+        } else {
+          latest.current.onError(e as Error, false)
+        }
+      }
+    })
+    // connections sunt descrise de configKey
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, desiredKey])
+
+  const configured = !!session && configuredKey === desiredKey
+
+  // ---- start / stop după starea aplicației ----
+  useEffect(() => {
+    if (!session || !configured) return
+    enqueue(async () => {
+      const active = latest.current.isActive
+      try {
+        if (active && !session.isRunning) await session.start()
+        if (!active && session.isRunning) await session.stop()
+      } catch (e) {
+        if (!isBenign(e as Error)) latest.current.onError(e as Error, true)
+      }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, o.isActive, configured])
+
+  // ---- watchdog: configurată și activă, dar camera nu pornește -> reconfigurăm ----
+  useEffect(() => {
+    if (running) {
+      tries.current = 0
+      return
+    }
+    if (!configured || !o.isActive) return
+    const t = setTimeout(() => {
+      if (tries.current >= MAX_CONFIGURE_TRIES) return
+      tries.current++
+      setRetryTick((x) => x + 1)
+    }, START_WATCHDOG_MS)
+    return () => clearTimeout(t)
+  }, [configured, running, o.isActive])
+
+  // ---- zoom / expunere / low light boost pe camera principală ----
+  // se trimit din nou și când pornește camera: CameraX le refuză cât timp încă se deschide
+  const main = controllers[0]
+  useEffect(() => {
+    if (!main || !running) return
+    main.setZoom(o.zoom).catch(() => {})
+  }, [main, running, o.zoom])
+  useEffect(() => {
+    if (!main || !running) return
+    main.setExposureBias(o.exposure).catch(() => {})
+  }, [main, running, o.exposure])
+  useEffect(() => {
+    if (!main || !running || o.lowLightBoost == null) return
+    main.configure({ enableLowLightBoost: o.lowLightBoost }).catch((e: Error) => {
+      if (!isBenign(e)) latest.current.onLowLightBoostError?.(e)
+    })
+  }, [main, running, o.lowLightBoost])
+
+  return {
+    /** sesiunea e legată exact pe configurația cerută, aplicația e în față și camera merge */
+    ready: configured && running && o.isActive,
+    /** configurația curentă e legată (folosit ca să știm dacă o eroare vine „din mers”) */
+    configured,
+  }
+}

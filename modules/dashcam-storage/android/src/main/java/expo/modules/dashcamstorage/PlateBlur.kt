@@ -64,8 +64,34 @@ object PlateDetector {
     return plateRe.matches(up.replace(separators, ""))
   }
 
+  /** După o eroare internă ML Kit, următoarea detecție pornește cu un client nou. */
+  fun resetClient() {
+    synchronized(this) {
+      try { recognizer?.close() } catch (_: Exception) {}
+      recognizer = null
+    }
+  }
+
+  /**
+   * ML Kit vrea bitmap software ARGB_8888. MediaMetadataRetriever.getFrameAtTime dă cadre RGB_565
+   * (sau HARDWARE pe unele telefoane), iar pe acelea OCR-ul crăpa în interior cu
+   * „Attempt to read from field … on a null object reference”.
+   */
+  fun ocrReady(src: Bitmap): Bitmap =
+    if (src.config == Bitmap.Config.ARGB_8888) src
+    else src.copy(Bitmap.Config.ARGB_8888, false) ?: throw IllegalStateException("Nu pot converti cadrul")
+
   /** Dreptunghiurile numerelor, normalizate la 0..1 față de imagine. Rulează pe un thread de fundal. */
-  fun detect(bmp: Bitmap): List<RectF> {
+  fun detect(input: Bitmap): List<RectF> {
+    val bmp = ocrReady(input)
+    try {
+      return detectIn(bmp)
+    } finally {
+      if (bmp !== input) bmp.recycle()
+    }
+  }
+
+  private fun detectIn(bmp: Bitmap): List<RectF> {
     val result = Tasks.await(client().process(InputImage.fromBitmap(bmp, 0)))
     val w = bmp.width.toFloat()
     val h = bmp.height.toFloat()
@@ -277,13 +303,29 @@ class VideoPlateBlur(
       // clipurile lungi: cel mult ~900 de cadre analizate
       intervalUs = max(250_000L, durUs / 900)
       var t = 0L
+      var ocrErrors = 0
+      var lastOcrError: Throwable? = null
+      var analyzed = 0
       while (t <= durUs) {
         if (cancelled) throw InterruptedException("Anulat")
-        val frame = mmr.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST)
+        val raw = mmr.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST)
+        // o singură conversie la ARGB_8888 software, folosită și de OCR și de pixelare
+        val frame = raw?.let { r -> PlateDetector.ocrReady(r).also { c -> if (c !== r) r.recycle() } }
         if (frame != null) {
           frameW = frame.width
           frameH = frame.height
-          val plates = PlateDetector.detect(frame).map { n ->
+          // un cadru pe care OCR-ul crapă nu strică tot exportul: îl sărim și refacem clientul
+          val boxes = try {
+            PlateDetector.detect(frame).also { analyzed++ }
+          } catch (e: InterruptedException) {
+            throw e
+          } catch (e: Throwable) {
+            ocrErrors++
+            lastOcrError = e
+            PlateDetector.resetClient()
+            emptyList()
+          }
+          val plates = boxes.map { n ->
             val g = PlateDetector.grow(n)
             val r = Rect(
               (g.left * frame.width).toInt(), (g.top * frame.height).toInt(),
@@ -298,6 +340,8 @@ class VideoPlateBlur(
         onProgress(0.5 * t / durUs)
         t += intervalUs
       }
+      // dacă OCR-ul n-a mers pe niciun cadru, nu dăm un clip „curățat” care de fapt nu e
+      if (analyzed == 0 && ocrErrors > 0) throw IllegalStateException("Recunoașterea textului nu merge pe acest telefon", lastOcrError)
     } catch (e: Throwable) {
       try { mmr.release() } catch (_: Exception) {}
       onDone(0, e)

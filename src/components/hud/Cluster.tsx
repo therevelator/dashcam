@@ -47,11 +47,6 @@ export function ClusterHud(p: HudProps) {
         )}
       </View>
 
-      {p.pip && (
-        <View pointerEvents="none" style={[s.pip, portrait ? { right: 14, top: i.top + 110, width: 100, height: 134 } : { right: i.right + 14, top: i.top + 62, width: 180, height: 101 }]}>
-          {p.pip}
-        </View>
-      )}
 
       {portrait ? (
         <View style={[s.light, s.card, { left: 12, right: 12, bottom: i.bottom + 12 }]}>
@@ -140,7 +135,6 @@ const s = StyleSheet.create({
   chipText: { color: '#111', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   mark: { color: 'rgba(0,0,0,0.45)', fontSize: 10 },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  pip: { position: 'absolute', borderRadius: 12, overflow: 'hidden', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)', backgroundColor: '#111' },
   strip: { position: 'absolute', height: 76, borderRadius: 22, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, gap: 16 },
   card: { position: 'absolute', borderRadius: 24, padding: 14 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

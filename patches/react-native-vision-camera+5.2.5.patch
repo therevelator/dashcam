@@ -1,0 +1,70 @@
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
+index 7960056..643b9c8 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
+@@ -10,6 +10,7 @@ import com.margelo.nitro.camera.TargetStabilizationMode
+ import com.margelo.nitro.camera.extensions.converters.fromMirrorMode
+ import com.margelo.nitro.camera.extensions.converters.toMirrorMode
+ import com.margelo.nitro.camera.extensions.converters.toSize
++import com.margelo.nitro.camera.extensions.surfaceRotation
+ import com.margelo.nitro.camera.public.NativeCameraOutput
+ import com.margelo.nitro.camera.public.NativePreviewOutput
+ 
+@@ -18,11 +19,17 @@ class HybridPreviewOutput :
+   NativeCameraOutput,
+   NativePreviewOutput {
+   override val mediaType: MediaType = MediaType.VIDEO
++  // [dashcam patch] The PreviewView only follows the display rotation when it renders through a
++  // SurfaceView with a camera transform. Streams without one (e.g. StreamSharing when a camera
++  // has more outputs than it can stream concurrently, as in multi-cam) are drawn with the
++  // Preview's targetRotation, which was frozen at bind time -> sideways preview after rotating.
++  // Forward the output orientation to Preview.targetRotation; this does not restart the stream.
++  private var explicitOrientation: CameraOrientation? = null
+   override var outputOrientation: CameraOrientation
+-    get() = CameraOrientation.UP
+-    set(_) {
+-      // Setting orientation in a Preview output does nothing.
+-      // It is controlled by the PreviewView.
++    get() = explicitOrientation ?: CameraOrientation.UP
++    set(value) {
++      explicitOrientation = value
++      preview?.targetRotation = value.surfaceRotation
+     }
+   override val mirrorMode: MirrorMode
+     get() {
+@@ -57,6 +64,8 @@ class HybridPreviewOutput :
+         .apply {
+           // isMirrored={...}
+           setMirrorMode(mirrorMode.toMirrorMode())
++          // [dashcam patch] orientation from previous value (if JS ever set one)
++          explicitOrientation?.let { setTargetRotation(it.surfaceRotation) }
+ 
+           // stabilizationMode={...}
+           when (config.previewStabilizationMode) {
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
+index 78cc48c..eca9f73 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
+@@ -52,7 +52,10 @@ class HybridVideoRecorder(
+       this.recordedFileSize = 0.0
+ 
+       // Start recording
+-      this.recording =
++      // [dashcam patch] PendingRecording.start() throws (e.g. "Recorder is already recording" when
++      // the previous recording of this Recorder has not finalized yet). Thrown inside the executor
++      // the JS promise never settled, so the app waited forever and never started recording again.
++      this.recording = try {
+         pendingRecording.start(executor) { event ->
+           when (event) {
+             is VideoRecordEvent.Start -> {
+@@ -104,6 +107,10 @@ class HybridVideoRecorder(
+             }
+           }
+         }
++      } catch (e: Throwable) {
++        promise.reject(e)
++        return@execute
++      }
+     }
+ 
+     return promise

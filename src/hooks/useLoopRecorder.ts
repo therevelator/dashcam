@@ -39,7 +39,31 @@ interface Options {
   segmentSec: number
   postEventSec: number
   maxLoopBytes: number
+  /**
+   * Recorderul nativ nu pornește (nu vine evenimentul Start / zice că încă înregistrează):
+   * ecranul trebuie să refacă output-ul video. După reconfigurare reluăm singuri.
+   */
+  onStuck?: () => void
 }
+
+/** CameraX trimite Start după primul cadru; dacă nu vine în atât, recorderul e blocat */
+const START_TIMEOUT_MS = 8000
+
+const withTimeout = <T,>(p: Promise<T>, ms: number) =>
+  new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('START_TIMEOUT')), ms)
+    p.then(
+      (v) => {
+        clearTimeout(t)
+        resolve(v)
+      },
+      (e) => {
+        clearTimeout(t)
+        reject(e)
+      },
+    )
+  })
+const isStuckError = (e: Error) => /START_TIMEOUT|already|in progress/i.test(e.message)
 
 /**
  * Înregistrare în buclă: segmente de `segmentSec` secunde, fiecare într-un fișier separat.
@@ -126,10 +150,25 @@ export function useLoopRecorder(opts: Options) {
         startedAt: Date.now(),
       }
       markActive(seg.path)
-      await recorder.startRecording(
-        (filePath) => onFinished(seg, filePath),
-        (error) => onError(seg, error),
-      )
+      try {
+        await withTimeout(
+          recorder.startRecording(
+            (filePath) => onFinished(seg, filePath),
+            (error) => onError(seg, error),
+          ),
+          START_TIMEOUT_MS,
+        )
+      } catch (e) {
+        unmarkActive(seg.path)
+        recorder.cancelRecording().catch(() => {})
+        throw e
+      }
+      if (!want.current && !handoff) {
+        // s-a apăsat stop cât porneam: nu lăsăm o înregistrare „fantomă” pornită
+        current.current = seg
+        recorder.stopRecording().catch(() => {})
+        return
+      }
       if (old) retiring.current = old
       current.current = seg
       failures.current = 0
@@ -149,6 +188,12 @@ export function useLoopRecorder(opts: Options) {
       }
       current.current = null
       failures.current++
+      if (isStuckError(e as Error) && o.onStuck) {
+        // recorder nou + reconfigurare; efectul de mai jos repornește când camera e iar gata
+        console.warn('Recorder blocat, refac output-ul video', e)
+        o.onStuck()
+        if (failures.current < 5) return
+      }
       if (failures.current >= 5) {
         want.current = false
         setIsRecording(false)

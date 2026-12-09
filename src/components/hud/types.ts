@@ -36,7 +36,6 @@ export interface HudProps {
   onClips: () => void
   onSettings: () => void
   /** previzualizarea camerei din față (modul spate + față) */
-  pip?: ReactNode
   /** microfonul înregistrează (buton rapid pe ecran) */
   micOn: boolean
   /** false = nu avem permisiune pentru microfon */
