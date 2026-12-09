@@ -1,4 +1,5 @@
 import { File } from 'expo-file-system'
+import { SIGNS } from './signs'
 import { toUri } from './storage-paths'
 
 /**
@@ -77,6 +78,17 @@ function signsBetween(start: number, end: number): [number, string][] {
   }
   // semnul văzut chiar înainte de clip rămâne valabil la începutul lui
   if (before && start - before.t < 20_000) out.unshift([before.t - start, before.label])
+  // limita de viteză e valabilă mai mult: luăm ultima de dinaintea clipului (cel mult 10 minute)
+  const isLimit = (l: string) => SIGNS.some((s) => s.label === l && (s.limit || s.endsLimit))
+  let lastLimit: { t: number; label: string } | undefined
+  for (const s of signBuffer) {
+    if (s.t >= start) break
+    if (isLimit(s.label)) lastLimit = s
+  }
+  if (lastLimit && lastLimit !== before && start - lastLimit.t < 10 * 60_000) {
+    out.unshift([lastLimit.t - start, lastLimit.label])
+    out.sort((a, b) => a[0] - b[0])
+  }
   return out
 }
 

@@ -25,6 +25,8 @@ struct StampOptions: Record {
   @Field var label: String = ""
   @Field var signTimes: [Double] = []
   @Field var signLabels: [String] = []
+  @Field var limitTimes: [Double] = []
+  @Field var limitValues: [Int] = []
 }
 
 /// Textul ștampilei pentru un moment din clip.
@@ -37,6 +39,17 @@ final class StampText {
     formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.dateFormat = "dd.MM.yyyy  HH:mm:ss"
+  }
+
+  /// limita de viteză valabilă la secunda dată (0 = niciuna): ultima văzută, cel mult 10 minute
+  func limit(atSecond sec: Int) -> Int {
+    let t = opts.startMs + Double(sec) * 1000
+    var j = -1
+    for (k, time) in opts.limitTimes.enumerated() {
+      if time <= t + 500 { j = k } else { break }
+    }
+    guard j >= 0, j < opts.limitValues.count, t - opts.limitTimes[j] < 600_000 else { return 0 }
+    return opts.limitValues[j]
   }
 
   func line(atSecond sec: Int) -> String {
@@ -88,7 +101,7 @@ final class StampCache: @unchecked Sendable {
     defer { lock.unlock() }
     if s != sec || cached == nil {
       sec = s
-      cached = StampRenderer.renderStamp(text.line(atSecond: s), frameHeight: frameHeight)
+      cached = StampRenderer.renderStamp(text.line(atSecond: s), limit: text.limit(atSecond: s), frameHeight: frameHeight)
     }
     return cached
   }
@@ -275,21 +288,44 @@ enum StampRenderer {
   }
 
   /// Text alb pe fundal negru semi-transparent, ca imagine Core Image.
-  static func renderStamp(_ line: String, frameHeight: CGFloat) -> CIImage? {
+  static func renderStamp(_ line: String, limit: Int = 0, frameHeight: CGFloat) -> CIImage? {
     let fontSize = max(16, frameHeight / 30)
     let font = UIFont.monospacedSystemFont(ofSize: fontSize, weight: .bold)
     let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.white]
     let str = NSAttributedString(string: line, attributes: attrs)
     let textSize = str.size()
     let pad = fontSize * 0.45
-    let size = CGSize(width: ceil(textSize.width + pad * 2), height: ceil(textSize.height + pad * 2))
+    let box = CGSize(width: ceil(textSize.width + pad * 2), height: ceil(textSize.height + pad * 2))
+    // limita de viteză curentă: semn rotund (alb, cerc roșu) în stânga ștampilei
+    let d: CGFloat = limit > 0 ? ceil(box.height * 1.6) : 0
+    let gap: CGFloat = limit > 0 ? pad : 0
+    let size = CGSize(width: d + gap + box.width, height: max(d, box.height))
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
     format.opaque = false
     let img = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+      if limit > 0 {
+        let ring = d * 0.12
+        let circle = CGRect(x: 0, y: size.height - d, width: d, height: d)
+        UIColor.white.setFill()
+        UIBezierPath(ovalIn: circle).fill()
+        let ringPath = UIBezierPath(ovalIn: circle.insetBy(dx: ring / 2, dy: ring / 2))
+        ringPath.lineWidth = ring
+        UIColor(red: 208 / 255, green: 2 / 255, blue: 27 / 255, alpha: 1).setStroke()
+        ringPath.stroke()
+        let num = NSAttributedString(
+          string: String(limit),
+          attributes: [
+            .font: UIFont.systemFont(ofSize: d * (limit >= 100 ? 0.36 : 0.44), weight: .heavy),
+            .foregroundColor: UIColor.black,
+          ])
+        let ns = num.size()
+        num.draw(at: CGPoint(x: circle.midX - ns.width / 2, y: circle.midY - ns.height / 2))
+      }
+      let boxRect = CGRect(x: d + gap, y: size.height - box.height, width: box.width, height: box.height)
       UIColor(white: 0, alpha: 0.55).setFill()
-      UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: pad).fill()
-      str.draw(at: CGPoint(x: pad, y: pad))
+      UIBezierPath(roundedRect: boxRect, cornerRadius: pad).fill()
+      str.draw(at: CGPoint(x: boxRect.minX + pad, y: boxRect.minY + pad))
     }
     guard let cg = img.cgImage else { return nil }
     return CIImage(cgImage: cg)

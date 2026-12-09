@@ -29,6 +29,9 @@ export interface StampOptions {
   /** semnele de circulație recunoscute: timp absolut (ms) și textul lor (opțional) */
   signTimes?: number[]
   signLabels?: string[]
+  /** limitele de viteză văzute: timp absolut (ms) și valoarea km/h (0 = sfârșit de limită) */
+  limitTimes?: number[]
+  limitValues?: number[]
 }
 
 type Events = {

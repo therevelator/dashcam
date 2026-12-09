@@ -4,6 +4,7 @@ import { notify } from './events'
 import { getSettings } from './settings'
 import { registerStamper } from './storage'
 import { toPath, toUri } from './storage-paths'
+import { SIGNS } from './signs'
 import { readTrack } from './track'
 
 /**
@@ -17,7 +18,15 @@ async function stampClip(path: string, label: string): Promise<boolean> {
   const track = readTrack(path)
   if (!track) return false
   const start = track.start
-  const signs = getSettings().signs.inStamp ? track.signs ?? [] : []
+  const all = getSettings().signs.inStamp ? track.signs ?? [] : []
+  const infoOf = (label: string) => SIGNS.find((s) => s.label === label)
+  // limitele de viteză se desenează ca semn rotund (rămân până la alt semn de limită / sfârșit);
+  // celelalte semne apar ca text în ștampilă, 20 s
+  const limits = all.filter((x) => {
+    const i = infoOf(x[1])
+    return !!i && (!!i.limit || !!i.endsLimit)
+  })
+  const signs = all.filter((x) => !infoOf(x[1])?.limit)
   const opts = {
     startMs: start,
     times: track.samples.map((s) => start + s[0]),
@@ -28,6 +37,8 @@ async function stampClip(path: string, label: string): Promise<boolean> {
     label,
     signTimes: signs.map((x) => start + x[0]),
     signLabels: signs.map((x) => x[1]),
+    limitTimes: limits.map((x) => start + x[0]),
+    limitValues: limits.map((x) => infoOf(x[1])?.limit ?? 0),
   }
   const name = path.split('/').pop() ?? 'clip.mp4'
   const tmp = new File(Paths.cache, `stamp_${Date.now()}_${name.replace(/\.(mov)$/i, '.mp4')}`)

@@ -38,6 +38,8 @@ class StampOptions : Record {
   @Field val label: String = ""
   @Field val signTimes: List<Double> = emptyList()
   @Field val signLabels: List<String> = emptyList()
+  @Field val limitTimes: List<Double> = emptyList()
+  @Field val limitValues: List<Int> = emptyList()
 }
 
 /**
@@ -173,7 +175,9 @@ class DashcamStorageModule : Module() {
         opts.mph,
         opts.label,
         opts.signTimes.toDoubleArray(),
-        opts.signLabels
+        opts.signLabels,
+        opts.limitTimes.toDoubleArray(),
+        opts.limitValues.toIntArray()
       )
       main.post {
         try {

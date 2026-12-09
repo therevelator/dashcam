@@ -44,8 +44,21 @@ class StampData(
   val label: String,
   /** semnele de circulație recunoscute: timp absolut (ms) și textul lor */
   val signTimes: DoubleArray = DoubleArray(0),
-  val signLabels: List<String> = emptyList()
+  val signLabels: List<String> = emptyList(),
+  /** limitele de viteză văzute: timp absolut (ms) și valoarea (0 = sfârșit de limită) */
+  val limitTimes: DoubleArray = DoubleArray(0),
+  val limitValues: IntArray = IntArray(0)
 ) {
+  /** limita de viteză valabilă la secunda dată (0 = niciuna): ultima văzută, cel mult 10 minute */
+  fun limitFor(presentationTimeUs: Long): Int {
+    val t = startMs + presentationTimeUs / 1000.0
+    var j = -1
+    for (k in limitTimes.indices) {
+      if (limitTimes[k] <= t + 500) j = k else break
+    }
+    return if (j >= 0 && j < limitValues.size && t - limitTimes[j] < LIMIT_HOLD_MS) limitValues[j] else 0
+  }
+
   private val dateFmt = SimpleDateFormat("dd.MM.yyyy  HH:mm:ss", Locale.US)
 
   fun lineFor(presentationTimeUs: Long): String {
@@ -84,6 +97,7 @@ class StampData(
 }
 
 private const val SIGN_HOLD_MS = 20_000
+private const val LIMIT_HOLD_MS = 10 * 60_000
 
 /** Overlay-ul desenat cu Canvas: un bitmap nou doar când se schimbă secunda. */
 @UnstableApi
@@ -98,6 +112,16 @@ private class StampOverlay(private val data: StampData, private val frameH: Int)
     setShadowLayer(textSize / 8f, 0f, 0f, Color.BLACK)
   }
   private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(140, 0, 0, 0) }
+  private val signWhite = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+  private val signRed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = Color.rgb(208, 2, 27)
+    style = Paint.Style.STROKE
+  }
+  private val signText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = Color.BLACK
+    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    textAlign = Paint.Align.CENTER
+  }
   private val settings: OverlaySettings = StaticOverlaySettings.Builder()
     .setBackgroundFrameAnchor(-0.98f, -0.96f)
     .setOverlayFrameAnchor(-1f, -1f)
@@ -109,13 +133,30 @@ private class StampOverlay(private val data: StampData, private val frameH: Int)
     if (cached != null && sec == lastSec) return cached
     lastSec = sec
     val text = data.lineFor(sec * 1_000_000)
+    val limit = data.limitFor(sec * 1_000_000)
     val pad = textSize * 0.45f
-    val w = (paint.measureText(text) + pad * 2).toInt().coerceAtLeast(2)
-    val h = (textSize * 1.25f + pad * 2).toInt().coerceAtLeast(2)
+    val boxW = paint.measureText(text) + pad * 2
+    val boxH = textSize * 1.25f + pad * 2
+    // limita de viteză curentă: semn rotund (alb, cerc roșu) în stânga ștampilei
+    val d = if (limit > 0) boxH * 1.6f else 0f
+    val gap = if (limit > 0) pad else 0f
+    val w = (d + gap + boxW).toInt().coerceAtLeast(2)
+    val h = max(d, boxH).toInt().coerceAtLeast(2)
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
-    canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), pad, pad, bgPaint)
-    canvas.drawText(text, pad, pad + textSize, paint)
+    if (limit > 0) {
+      val r = d / 2f
+      val ring = d * 0.12f
+      canvas.drawCircle(r, h - r, r, signWhite)
+      signRed.strokeWidth = ring
+      canvas.drawCircle(r, h - r, r - ring / 2f, signRed)
+      signText.textSize = d * (if (limit >= 100) 0.36f else 0.44f)
+      canvas.drawText(limit.toString(), r, h - r - (signText.descent() + signText.ascent()) / 2f, signText)
+    }
+    val left = d + gap
+    val top = h - boxH
+    canvas.drawRoundRect(RectF(left, top, left + boxW, h.toFloat()), pad, pad, bgPaint)
+    canvas.drawText(text, left + pad, top + pad + textSize, paint)
     bitmap = bmp
     return bmp
   }
