@@ -23,6 +23,8 @@ struct StampOptions: Record {
   @Field var speeds: [Double] = []
   @Field var mph: Bool = false
   @Field var label: String = ""
+  @Field var signTimes: [Double] = []
+  @Field var signLabels: [String] = []
 }
 
 /// Textul ștampilei pentru un moment din clip.
@@ -57,6 +59,14 @@ final class StampText {
       parts.append(String(format: "%.5f%@ %.5f%@", abs(lat), lat >= 0 ? "N" : "S", abs(lon), lon >= 0 ? "E" : "W"))
     } else {
       parts.append("GPS --")
+    }
+    // ultimul semn de circulație văzut, cât timp e proaspăt (20 s)
+    var sidx = -1
+    for (k, time) in opts.signTimes.enumerated() {
+      if time <= t + 500 { sidx = k } else { break }
+    }
+    if sidx >= 0, sidx < opts.signLabels.count, t - opts.signTimes[sidx] < 20_000 {
+      parts.append("[\(opts.signLabels[sidx])]")
     }
     return parts.joined(separator: "   ")
   }

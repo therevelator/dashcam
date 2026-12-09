@@ -1,0 +1,36 @@
+import { Platform } from 'react-native'
+
+/**
+ * Versiunea de Android a telefonului (API level), null pe iOS.
+ * Aplicația merge de la Android 7 (API 24), dar pe telefoanele vechi funcțiile grele
+ * (analiză de cadre, re-encodare video) pornesc oprite implicit.
+ */
+export const ANDROID_API: number | null = Platform.OS === 'android' ? Number(Platform.Version) : null
+
+/** sub Android 10: telefoane vechi, funcțiile grele sunt oprite implicit */
+export const HEAVY_FEATURES_MIN_API = 29
+
+export const IS_OLD_ANDROID = ANDROID_API !== null && ANDROID_API < HEAVY_FEATURES_MIN_API
+
+/** recunoașterea semnelor de circulație: Android 10+ (și iOS) */
+export const SIGNS_SUPPORTED = !IS_OLD_ANDROID
+
+const ANDROID_NAMES: Record<number, string> = {
+  24: '7.0',
+  25: '7.1',
+  26: '8.0',
+  27: '8.1',
+  28: '9',
+  29: '10',
+  30: '11',
+  31: '12',
+  32: '12L',
+  33: '13',
+  34: '14',
+  35: '15',
+  36: '16',
+}
+
+/** „Android 7.1” etc. */
+export const androidVersionLabel = (api: number | null = ANDROID_API) =>
+  api === null ? 'iOS' : `Android ${ANDROID_NAMES[api] ?? `(API ${api})`}`

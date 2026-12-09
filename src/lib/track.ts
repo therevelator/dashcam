@@ -24,6 +24,8 @@ export interface ClipTrack {
   samples: [number, number, number, number][]
   /** forța g (abaterea de la 1g, maximul pe ~250 ms): [ms de la start, g]; lipsește la clipurile vechi */
   g?: [number, number][]
+  /** semnele de circulație recunoscute: [ms de la start, text] (opțional) */
+  signs?: [number, string][]
 }
 
 const MAX_SAMPLES = 6 * 3600
@@ -57,6 +59,27 @@ function gBetween(start: number, end: number): [number, number][] {
   return out
 }
 
+// ---- semne de circulație: evenimente cu timp, pentru ștampilă ----
+const signBuffer: { t: number; label: string }[] = []
+
+/** Un semn recunoscut acum (se cheamă o dată pe semn nou, nu pe fiecare cadru). */
+export function pushSign(label: string) {
+  signBuffer.push({ t: Date.now(), label })
+  if (signBuffer.length > 2000) signBuffer.splice(0, signBuffer.length - 2000)
+}
+
+function signsBetween(start: number, end: number): [number, string][] {
+  const out: [number, string][] = []
+  let before: { t: number; label: string } | undefined
+  for (const s of signBuffer) {
+    if (s.t < start) before = s
+    else if (s.t <= end) out.push([s.t - start, s.label])
+  }
+  // semnul văzut chiar înainte de clip rămâne valabil la începutul lui
+  if (before && start - before.t < 20_000) out.unshift([before.t - start, before.label])
+  return out
+}
+
 /** Probele dintre start și end, plus ultima de dinainte (ca ștampila să aibă poziție din prima secundă). */
 export function samplesBetween(start: number, end: number): TrackSample[] {
   const out: TrackSample[] = []
@@ -80,7 +103,15 @@ export function writeTrack(clipPath: string, start: number, end: number) {
         [s.t - start, +s.lat.toFixed(6), +s.lon.toFixed(6), +s.spd.toFixed(2)] as [number, number, number, number],
     )
     const g = gBetween(start, end)
-    const track: ClipTrack = { v: 1, start, end, samples, ...(g.length ? { g } : {}) }
+    const signs = signsBetween(start, end)
+    const track: ClipTrack = {
+      v: 1,
+      start,
+      end,
+      samples,
+      ...(g.length ? { g } : {}),
+      ...(signs.length ? { signs } : {}),
+    }
     new File(toUri(trackPathFor(clipPath))).write(JSON.stringify(track))
   } catch (e) {
     console.warn('Nu am putut scrie traseul', e)

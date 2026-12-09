@@ -1,5 +1,6 @@
 import { File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
+import { IS_OLD_ANDROID } from './device'
 
 /** Un mod de condus: preset rapid pentru ecran, cameră și înregistrare. */
 export interface Mode {
@@ -69,6 +70,14 @@ export interface AppSettings {
   batterySaver: BatterySaverSettings
   autoRecord: AutoRecordSettings
   parking: ParkingSettings
+  signs: SignsSettings
+}
+
+export interface SignsSettings {
+  /** recunoașterea semnelor de circulație cu modelul local (Android 10+ / iOS) */
+  enabled: boolean
+  /** ultimul semn văzut intră și în ștampila de pe video */
+  inStamp: boolean
 }
 
 export interface BatterySaverSettings {
@@ -180,7 +189,8 @@ export const defaultSettings = (): AppSettings => ({
   orientation: 'landscape',
   uiTheme: 'glass',
   telegram: { enabled: false, token: '', chatId: '', sendVideo: true, onImpact: true, onManualSave: false },
-  stampVideo: true,
+  // pe Android sub 10, re-encodarea (ștampila) și analiza de cadre (parcare) pornesc oprite
+  stampVideo: !IS_OLD_ANDROID,
   minFreeGb: 2,
   speedAlertKmh: 0,
   hardBrakeSensitivity: 2,
@@ -188,7 +198,8 @@ export const defaultSettings = (): AppSettings => ({
   autoNight: true,
   batterySaver: { enabled: true, afterSec: 30, brightness: 0.3 },
   autoRecord: { onCharger: false, onBluetooth: false, btDevice: '', stopOnDisconnect: true },
-  parking: { detection: true, presenceSec: 5, recordSec: 60, sensitivity: 2 },
+  parking: { detection: !IS_OLD_ANDROID, presenceSec: 5, recordSec: 60, sensitivity: 2 },
+  signs: { enabled: false, inStamp: true },
 })
 
 export const newMode = (from?: Mode): Mode => ({
@@ -214,6 +225,7 @@ function load(): AppSettings {
     merged.batterySaver = { ...d.batterySaver, ...(parsed.batterySaver ?? {}) }
     merged.autoRecord = { ...d.autoRecord, ...(parsed.autoRecord ?? {}) }
     merged.parking = { ...d.parking, ...(parsed.parking ?? {}) }
+    merged.signs = { ...d.signs, ...(parsed.signs ?? {}) }
     // modurile salvate pot fi dintr-o versiune mai veche: completăm câmpurile noi
     merged.modes = (merged.modes?.length ? merged.modes : defaultModes()).map((m) => ({
       ...defaultModes()[0],

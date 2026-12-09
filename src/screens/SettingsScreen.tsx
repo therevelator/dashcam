@@ -26,6 +26,8 @@ import { activeMode, type Mode, newMode, updateMode, updateSettings, useSettings
 import { formatBytes, listLoopClips, sdVolume } from '../lib/storage'
 import { detectChatId, sendMessage } from '../lib/telegram'
 import { Paths } from 'expo-file-system'
+import { androidVersionLabel, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
+import { deleteSignsModel, downloadSignsModel, signsModelSize, useSignsModelStatus } from '../lib/signs'
 
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets()
@@ -37,6 +39,15 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     <View style={[styles.fill, { paddingLeft: insets.left, paddingRight: insets.right }]}>
       <Header title="Setări" onBack={onBack} />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}>
+        {IS_OLD_ANDROID && (
+          <Section title={`Telefon cu ${androidVersionLabel()}`}>
+            <Row
+              label="Funcțiile grele pornesc oprite"
+              hint="Pe Android sub 10 ștampila pe video (re-encodează clipul) și detecția de mișcare din parcare (analizează cadrele) sunt oprite implicit, ca telefonul să nu se încingă și să nu sacadeze înregistrarea. Le poți porni mai jos dacă telefonul duce. Recunoașterea semnelor de circulație cere Android 10 sau mai nou."
+            />
+          </Section>
+        )}
+
         <Section title="Moduri">
           {s.modes.map((m) => (
             <View key={m.id}>
@@ -113,6 +124,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         <StorageSection />
         <DrivingSection />
         <AlertsSection />
+        <SignsSection />
         <ParkingSection />
         <AutoRecordSection />
         <BatterySection />
@@ -410,6 +422,60 @@ function AlertsSection() {
       />
       <View style={styles.modeActions}>
         <TextButton title="Ascultă bipul" onPress={testBeep} />
+      </View>
+    </Section>
+  )
+}
+
+function SignsSection() {
+  const s = useSettings()
+  const status = useSignsModelStatus()
+  const set = (patch: Partial<typeof s.signs>) => updateSettings((x) => ({ ...x, signs: { ...x.signs, ...patch } }))
+  if (!SIGNS_SUPPORTED) {
+    return (
+      <Section title="Semne de circulație">
+        <Row
+          label="Indisponibil pe telefonul ăsta"
+          hint={`Recunoașterea semnelor rulează o rețea neuronală pe fiecare cadru și cere Android 10 sau mai nou. Telefonul are ${androidVersionLabel()}.`}
+        />
+      </Section>
+    )
+  }
+  const statusText =
+    status.state === 'ready'
+      ? `Modelul e pe telefon (${formatBytes(signsModelSize())}), merge fără internet.`
+      : status.state === 'downloading'
+        ? 'Descarc modelul…'
+        : status.state === 'error'
+          ? `Descărcarea a eșuat: ${status.message}`
+          : 'Modelul (~15 MB) se descarcă o singură dată când pornești funcția.'
+  return (
+    <Section title="Semne de circulație">
+      <ToggleRow
+        label="Recunoaște semnele"
+        hint="Model local, pe telefon: limitele de viteză, stop, cedează, interzis etc. (semne europene). Le vezi sus pe ecran. Merge doar în mers, nu în parcare, și cât e pornit nu se pot face poze (camera e ocupată)."
+        value={s.signs.enabled}
+        onChange={(enabled) => {
+          set({ enabled })
+          if (enabled && status.state !== 'ready') void downloadSignsModel()
+        }}
+      />
+      <ToggleRow
+        label="Semnul în ștampila video"
+        hint="Ultimul semn văzut apare în ștampilă, lângă viteză, timp de 20 s."
+        value={s.signs.inStamp}
+        onChange={(inStamp) => set({ inStamp })}
+      />
+      <Row label="Model" hint={statusText} />
+      <View style={styles.modeActions}>
+        {status.state === 'ready' ? (
+          <TextButton title="Șterge modelul" danger onPress={deleteSignsModel} />
+        ) : (
+          <TextButton
+            title={status.state === 'downloading' ? 'Se descarcă…' : 'Descarcă acum'}
+            onPress={() => void downloadSignsModel()}
+          />
+        )}
       </View>
     </Section>
   )

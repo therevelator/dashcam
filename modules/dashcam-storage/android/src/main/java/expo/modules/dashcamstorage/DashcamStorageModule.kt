@@ -36,6 +36,8 @@ class StampOptions : Record {
   @Field val speeds: List<Double> = emptyList()
   @Field val mph: Boolean = false
   @Field val label: String = ""
+  @Field val signTimes: List<Double> = emptyList()
+  @Field val signLabels: List<String> = emptyList()
 }
 
 /**
@@ -146,7 +148,9 @@ class DashcamStorageModule : Module() {
         opts.lons.toDoubleArray(),
         opts.speeds.toDoubleArray(),
         opts.mph,
-        opts.label
+        opts.label,
+        opts.signTimes.toDoubleArray(),
+        opts.signLabels
       )
       main.post {
         try {

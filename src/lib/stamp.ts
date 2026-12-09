@@ -17,6 +17,7 @@ async function stampClip(path: string, label: string): Promise<boolean> {
   const track = readTrack(path)
   if (!track) return false
   const start = track.start
+  const signs = getSettings().signs.inStamp ? track.signs ?? [] : []
   const opts = {
     startMs: start,
     times: track.samples.map((s) => start + s[0]),
@@ -25,6 +26,8 @@ async function stampClip(path: string, label: string): Promise<boolean> {
     speeds: track.samples.map((s) => s[3]),
     mph: getSettings().speedUnit === 'mph',
     label,
+    signTimes: signs.map((x) => start + x[0]),
+    signLabels: signs.map((x) => x[1]),
   }
   const name = path.split('/').pop() ?? 'clip.mp4'
   const tmp = new File(Paths.cache, `stamp_${Date.now()}_${name.replace(/\.(mov)$/i, '.mp4')}`)

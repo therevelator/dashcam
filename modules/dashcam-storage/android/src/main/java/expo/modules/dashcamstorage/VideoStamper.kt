@@ -41,7 +41,10 @@ class StampData(
   /** m/s, < 0 = necunoscută */
   val speeds: DoubleArray,
   val mph: Boolean,
-  val label: String
+  val label: String,
+  /** semnele de circulație recunoscute: timp absolut (ms) și textul lor */
+  val signTimes: DoubleArray = DoubleArray(0),
+  val signLabels: List<String> = emptyList()
 ) {
   private val dateFmt = SimpleDateFormat("dd.MM.yyyy  HH:mm:ss", Locale.US)
 
@@ -68,9 +71,19 @@ class StampData(
     } else {
       sb.append("   GPS --")
     }
+    // ultimul semn văzut, cât timp e proaspăt (20 s)
+    var j = -1
+    for (k in signTimes.indices) {
+      if (signTimes[k] <= t + 500) j = k else break
+    }
+    if (j >= 0 && j < signLabels.size && t - signTimes[j] < SIGN_HOLD_MS) {
+      sb.append("   [").append(signLabels[j]).append("]")
+    }
     return sb.toString()
   }
 }
+
+private const val SIGN_HOLD_MS = 20_000
 
 /** Overlay-ul desenat cu Canvas: un bitmap nou doar când se schimbă secunda. */
 @UnstableApi

@@ -30,6 +30,9 @@ import { useScreenBrightness } from '../hooks/useScreenBrightness'
 import { useAutoRecord } from '../hooks/useAutoRecord'
 import { DETECTION_KIND, useParkingDetector } from '../hooks/useParkingDetector'
 import { useSpeedAlert } from '../hooks/useSpeedAlert'
+import { useSignRecognizer } from '../hooks/useSignRecognizer'
+import { SignBadge } from '../components/SignBadge'
+import { SIGNS_SUPPORTED } from '../lib/device'
 import { onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
 import { pushSample } from '../lib/track'
 import {
@@ -168,7 +171,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     const sub = AppState.addEventListener('change', (s) => setAppActive(s === 'active'))
     return () => sub.remove()
   }, [])
-  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}`
+  // semnele de circulație: tot pe al treilea output, doar în mers (în parcare are prioritate detecția)
+  const signs = useSignRecognizer(SIGNS_SUPPORTED && settings.signs.enabled && !parking)
+  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.active}`
   const configKeyRef = useRef(configKey)
   configKeyRef.current = configKey
   const [running, setRunning] = useState(false)
@@ -184,7 +189,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     onPresence: () => parkingTrigger.current(`Parcare: ${DETECTION_KIND}`),
     onActivity: () => parkingActivity.current(),
   })
-  const thirdOutput = detect ? detector.output : photoOutput
+  const thirdOutput = detect ? detector.output : signs.output ?? photoOutput
   const backOutputs = useMemo(() => [backPreview, videoOutput, thirdOutput], [backPreview, videoOutput, thirdOutput])
   const frontOutputs = useMemo(
     () => (frontVideoOutput ? [frontPreview, frontVideoOutput] : [frontPreview]),
@@ -559,6 +564,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       notify('În parcare camera e folosită pentru detecție, pozele nu merg', 'info')
       return
     }
+    if (signs.active) {
+      notify('Cât timp merge recunoașterea semnelor, camera e ocupată și pozele nu merg', 'info')
+      return
+    }
     setFlash(true)
     setTimeout(() => setFlash(false), 120)
     try {
@@ -568,7 +577,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     } catch (e) {
       notify(`Eroare la poză: ${(e as Error).message}`, 'error')
     }
-  }, [photoOutput, touch, detect])
+  }, [photoOutput, touch, detect, signs.active])
 
   const save = useCallback(
     (reason: string) => {
@@ -752,6 +761,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
           ) : undefined
         }
       />
+
+      {signs.active && <SignBadge sign={signs.current} limit={signs.limit} portrait={portrait} insets={insets} />}
 
       {picker && (
         <Pressable style={[StyleSheet.absoluteFill, styles.pickerBackdrop]} onPress={() => setPicker(null)}>
