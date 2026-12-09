@@ -1,0 +1,19 @@
+# ML Kit (OCR pentru blur numere): R8 în modul complet îi strica componentele încărcate prin
+# reflecție -> NullPointerException „Attempt to read from field … on a null object reference”.
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_text_common.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_text_latin.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_common.** { *; }
+-keep class com.google.android.gms.internal.mlkit_common.** { *; }
+-keep class com.google.android.gms.internal.mlkit_** { *; }
+-keep class com.google.android.gms.vision.** { *; }
+-keep class com.google.android.odml.** { *; }
+-keep class com.google.firebase.components.** { *; }
+-keep class com.google.android.gms.tasks.** { *; }
+-keep class * implements com.google.firebase.components.ComponentRegistrar { *; }
+-dontwarn com.google.mlkit.**
+
+# modulul nostru și Media3 (Transformer): stack trace-uri lizibile și nimic tăiat din efecte
+-keep class expo.modules.dashcamstorage.** { *; }
+-keep class androidx.media3.** { *; }
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod

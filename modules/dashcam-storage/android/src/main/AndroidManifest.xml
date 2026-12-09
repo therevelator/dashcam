@@ -1,9 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <application>
-    <!-- modelul OCR din Google Play services se descarcă la instalare, nu la primul blur -->
-    <meta-data
-      android:name="com.google.mlkit.vision.DEPENDENCIES"
-      android:value="ocr" />
     <!-- widget pe ecranul principal: pornește/oprește înregistrarea și salvează clipul -->
     <receiver
       android:name="expo.modules.dashcamstorage.DashcamWidgetProvider"

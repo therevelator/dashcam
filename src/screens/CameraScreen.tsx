@@ -68,6 +68,11 @@ interface Props {
  */
 const OVERLAP_SEC = Platform.OS === 'ios' ? 1 : 0
 
+/** ~0,12 biți/pixel la 30 fps: 720p ≈ 3,3 Mbps, 1080p ≈ 7,5 Mbps, 1440p ≈ 13 Mbps, 4K plafonat la 20 Mbps. */
+function frontBitRate(t: { width: number; height: number }): number {
+  return Math.round(Math.min(20_000_000, Math.max(2_000_000, t.width * t.height * 30 * 0.12)))
+}
+
 /** cât durează clipul cu camera din față la un eveniment, pe telefoanele fără multi-cam */
 const FRONT_SHOT_SEC = 10
 
@@ -176,6 +181,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         ? VisionCamera.createVideoOutput({
             targetResolution: frontTarget,
             enableHigherResolutionCodecs: frontTarget.width >= 2160,
+            // camera față filmează habitaclul: profilul implicit dădea ~20 Mbps (30 MB la 12 s)
+            targetBitRate: frontBitRate(frontTarget),
             enableAudio: false,
             fileType: 'mp4',
             enablePersistentRecorder: OVERLAP_SEC > 0,

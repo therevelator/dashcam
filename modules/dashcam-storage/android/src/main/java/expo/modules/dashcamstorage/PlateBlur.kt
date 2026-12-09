@@ -171,7 +171,13 @@ object PhotoBlur {
       bmp.recycle()
       bmp = c
     }
-    val boxes = PlateDetector.detect(bmp)
+    val boxes = try {
+      PlateDetector.detect(bmp)
+    } catch (e: Throwable) {
+      PlateDetector.resetClient()
+      android.util.Log.e("DashcamPlateBlur", "OCR a crăpat pe poză", e)
+      throw IllegalStateException("Recunoașterea textului nu a mers: ${describe(e)}", e)
+    }
     val canvas = Canvas(bmp)
     for (n in boxes) {
       val g = PlateDetector.grow(n)
@@ -322,6 +328,7 @@ class VideoPlateBlur(
           } catch (e: Throwable) {
             ocrErrors++
             lastOcrError = e
+            if (ocrErrors <= 3) android.util.Log.e("DashcamPlateBlur", "OCR a crăpat la t=${t}us", e)
             PlateDetector.resetClient()
             emptyList()
           }
@@ -342,11 +349,8 @@ class VideoPlateBlur(
       }
       // dacă OCR-ul n-a mers pe niciun cadru, nu dăm un clip „curățat” care de fapt nu e
       if (analyzed == 0 && ocrErrors > 0) {
-        val why = lastOcrError?.message.orEmpty()
         throw IllegalStateException(
-          if (Regex("download|module|unavailable", RegexOption.IGNORE_CASE).containsMatchIn(why))
-            "Modelul de recunoaștere a textului se descarcă din Google Play. Încearcă din nou peste un minut (cu internet)."
-          else "Recunoașterea textului nu a mers: $why",
+          "Recunoașterea textului nu a mers: ${describe(lastOcrError)}",
           lastOcrError
         )
       }
@@ -413,4 +417,13 @@ class VideoPlateBlur(
       onDone(0, e)
     }
   }
+}
+
+/** Mesaj + primele cadre din stack (cauza de la bază), ca să vedem pe telefon unde crapă de fapt. */
+internal fun describe(e: Throwable?): String {
+  if (e == null) return "eroare necunoscută"
+  var root: Throwable = e
+  while (root.cause != null && root.cause !== root) root = root.cause!!
+  val frames = root.stackTrace.take(4).joinToString(" ← ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+  return "${root.javaClass.simpleName}: ${root.message.orEmpty()} [$frames]"
 }

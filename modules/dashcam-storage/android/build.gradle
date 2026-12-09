@@ -13,6 +13,8 @@ android {
   defaultConfig {
     versionCode 2
     versionName "0.2.0"
+    // regulile intră și în aplicație (R8 e pornit în release în șablonul Expo)
+    consumerProguardFiles "consumer-rules.pro"
   }
   lint {
     // API-urile Media3 marcate @UnstableApi sunt folosite intenționat (Transformer + overlay)
@@ -25,8 +27,8 @@ dependencies {
   implementation "androidx.media3:media3-transformer:$media3Version"
   implementation "androidx.media3:media3-effect:$media3Version"
   implementation "androidx.media3:media3-common:$media3Version"
-  // blur pe numere: recunoaștere de text locală. Varianta din Google Play services (modelul vine
-  // prin Play, rulează tot pe telefon): cea inclusă în APK (text-recognition 16.0.1) crăpa în
-  // interior pe Galaxy Fold 8 („Attempt to read from field … on a null object reference”).
-  implementation "com.google.android.gms:play-services-mlkit-text-recognition:19.0.1"
+  // blur pe numere: recunoaștere de text locală, modelul inclus în APK (fără descărcare din Play).
+  // Crăpa cu NPE pe clase obfuscate: R8-ul din release (minify pornit în șablonul Expo) strica
+  // ML Kit; consumer-rules.pro îl ține neatins.
+  implementation "com.google.mlkit:text-recognition:16.0.1"
 }
