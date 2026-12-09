@@ -10,6 +10,7 @@ import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -76,6 +77,15 @@ class VideoTrimmer(
       .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(bitrate).build())
       .build()
 
+    // Clipurile HDR (HLG/HDR10, ex. Galaxy) ieșeau H.264 cu culori HDR, pe care Telegram nu le
+    // redă („unsupported format”): le convertim la SDR. Secvența dintr-un singur clip își ia
+    // pistele din clip (fără sunet adăugat la camera din față, care n-are audio).
+    @Suppress("DEPRECATION")
+    val sequence = EditedMediaItemSequence.Builder(builder.build()).build()
+    val composition = Composition.Builder(sequence)
+      .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+      .build()
+
     Transformer.Builder(context.applicationContext)
       // H.264 + AAC: formatul pe care Telegram îl redă peste tot (clipul original poate fi HEVC)
       .setVideoMimeType(MimeTypes.VIDEO_H264)
@@ -91,6 +101,6 @@ class VideoTrimmer(
         }
       })
       .build()
-      .start(builder.build(), output)
+      .start(composition, output)
   }
 }

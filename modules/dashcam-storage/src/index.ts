@@ -42,6 +42,7 @@ interface NativeModule {
   stampVideo(input: string, output: string, opts: StampOptions): Promise<string>
   trimVideo(input: string, output: string, opts: { startMs: number; endMs: number; maxShortSide: number; bitrate: number }): Promise<string>
   getBluetoothAudioDevices(): string[]
+  concurrentStreamLimit?(cameraId: string): { width: number; height: number } | null
   setWidgetRecording(recording: boolean): void
   takePendingAction(): string | null
   blurVideoSupported?(): boolean
@@ -167,4 +168,13 @@ export function onExportProgress(jobId: string, cb: (progress: number) => void):
     if (e.jobId === jobId) cb(e.progress)
   })
   return () => sub.remove()
+}
+
+/** Rezoluția garantată de telefon pentru o cameră în modul față + spate (portret: width < height). */
+export function concurrentStreamLimit(cameraId: string): { width: number; height: number } | null {
+  try {
+    return native?.concurrentStreamLimit?.(cameraId) ?? null
+  } catch {
+    return null
+  }
 }

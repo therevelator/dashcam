@@ -121,3 +121,20 @@ export function formatDuration(ms: number) {
   if (m < 60) return `${m} min`
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`
 }
+
+/** Rezumatul ca mesaj Telegram. */
+export function tripTelegramText(t: TripSummary, mph: boolean) {
+  const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
+  const dist = mph ? `${(t.distance / 1609.34).toFixed(1)} mi` : `${(t.distance / 1000).toFixed(1)} km`
+  const hm = (ms: number) => new Date(ms).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })
+  const events = [
+    t.impacts ? `${t.impacts} ${t.impacts === 1 ? 'impact' : 'impacturi'}` : '',
+    t.brakes ? `${t.brakes} ${t.brakes === 1 ? 'frânare bruscă' : 'frânări bruște'}` : '',
+  ].filter(Boolean)
+  return [
+    `🏁 DashCam: călătorie încheiată (${hm(t.start)} – ${hm(t.end)})`,
+    `Distanță: ${dist} · Durată: ${formatDuration(t.end - t.start)}`,
+    `Viteză medie: ${spd(t.avgSpeed)} · maximă: ${spd(t.maxSpeed)}`,
+    events.length ? `⚠️ ${events.join(' · ')}` : 'Fără impacturi sau frânări bruște',
+  ].join('\n')
+}

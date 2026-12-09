@@ -84,31 +84,51 @@ export interface AlertClipOptions {
   trimToSec?: number
   /** momentul evenimentului (ms): bucata tăiată începe cu câteva secunde înainte de el */
   eventAt?: number
+  /** locația evenimentului: pleacă și ca pin după mesaj */
+  location?: { latitude: number; longitude: number } | null
 }
 
 /** cât din bucata tăiată e înainte de eveniment */
 const LEAD_IN_MS = 5_000
 
+/** ținta de mărime pentru copia de Telegram (sub limita de 50 MB a botului) */
+const TG_TARGET_BYTES = 44 * 1024 * 1024
+
 /**
- * Copie scurtă a clipului pentru Telegram: `sec` secunde în jurul evenimentului, la 720p.
- * Dacă clipul e deja scurt, nu avem modulul nativ sau tăierea pică, întoarcem originalul.
+ * Copia de Telegram a clipului: mereu re-encodată H.264 + AAC, SDR, 720p, ca să se redea în
+ * orice client (originalul poate fi HEVC / HDR / 4K, pe care Telegram îl arăta „unsupported
+ * format”). Cu `sec`, doar `sec` secunde în jurul evenimentului (parcare); altfel tot clipul, cu
+ * bitrate-ul ales să încapă sub 50 MB. Dacă n-avem modulul nativ sau re-encodarea pică, întoarcem
+ * originalul (pleacă atunci ca document, vezi sendVideo).
  */
-async function shortCopy(path: string, sec: number, eventAt?: number): Promise<{ path: string; temp: boolean }> {
+async function telegramCopy(path: string, sec?: number, eventAt?: number): Promise<{ path: string; temp: boolean }> {
   const src = toPath(path)
+  if (!trimAvailable()) return { path: src, temp: false }
   const track = readTrack(src)
   const durMs = track ? track.end - track.start : 0
-  const want = sec * 1000
-  if (!trimAvailable() || !track || durMs <= want + 2000) return { path: src, temp: false }
-  let from = eventAt ? Math.max(0, eventAt - track.start - LEAD_IN_MS) : 0
-  if (from + want > durMs) from = Math.max(0, durMs - want)
+  let from = 0
+  let to = 0 // 0 = până la final
+  if (sec && durMs > sec * 1000 + 2000) {
+    const want = sec * 1000
+    from = eventAt && track ? Math.max(0, eventAt - track.start - LEAD_IN_MS) : 0
+    if (from + want > durMs) from = Math.max(0, durMs - want)
+    to = from + want
+  }
+  const lenSec = Math.max(5, ((to || durMs || 180_000) - from) / 1000)
+  const bitrate = Math.round(Math.min(3_500_000, Math.max(800_000, (TG_TARGET_BYTES * 8) / lenSec - 128_000)))
   const out = toPath(new File(Paths.cache, `tg_${Date.now()}.mp4`).uri)
   try {
-    await trimVideo(src, out, from, from + want)
+    await trimVideo(src, out, from, to, 720, bitrate)
     return { path: out, temp: true }
   } catch (e) {
-    console.warn('Tăierea pentru Telegram a eșuat, trimit clipul întreg', e)
+    console.warn('Copia pentru Telegram a eșuat, trimit originalul', e)
     return { path: src, temp: false }
   }
+}
+
+/** Trimite și un pin de locație (se deschide direct în hartă în Telegram). */
+export async function sendLocation(lat: number, lon: number, t = getSettings().telegram) {
+  return call(t, 'sendLocation', { chat_id: t.chatId.trim(), latitude: lat, longitude: lon })
 }
 
 /** Alertă fără să blocheze nimic: erorile apar doar ca toast. */
@@ -118,7 +138,7 @@ export function alertAsync(text: string, videoPath?: string, opts: AlertClipOpti
   const job =
     videoPath && t.sendVideo
       ? (async () => {
-          const clip = opts.trimToSec ? await shortCopy(videoPath, opts.trimToSec, opts.eventAt) : { path: videoPath, temp: false }
+          const clip = await telegramCopy(videoPath, opts.trimToSec, opts.eventAt)
           try {
             await sendVideo(clip.path, text, t)
           } finally {
@@ -129,6 +149,8 @@ export function alertAsync(text: string, videoPath?: string, opts: AlertClipOpti
             }
           }
         })()
-      : sendMessage(text, t)
+      : sendMessage(text, t).then(async () => {
+          if (opts.location) await sendLocation(opts.location.latitude, opts.location.longitude, t)
+        })
   job.catch((e) => notify(`Telegram: ${(e as Error).message}`, 'error'))
 }

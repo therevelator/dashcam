@@ -3,10 +3,14 @@ import * as Haptics from 'expo-haptics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { Paths } from 'expo-file-system'
+import * as Location from 'expo-location'
+import { callback } from 'react-native-nitro-modules'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   CommonResolutions,
   NativePreviewView,
+  type PreviewView,
+  type Size,
   useCameraDevices,
   useMicrophonePermission,
   usePhotoOutput,
@@ -17,7 +21,7 @@ import { TripCard, WarningBanner } from '../components/TripCard'
 import { useAutoNight } from '../hooks/useAutoNight'
 import { useHardBrake } from '../hooks/useHardBrake'
 import { useStartupCheck } from '../hooks/useStartupCheck'
-import { endTrip, startTrip, tripActive, tripEvent, tripSample, type TripSummary } from '../lib/trip'
+import { endTrip, startTrip, tripActive, tripEvent, tripSample, tripTelegramText, type TripSummary } from '../lib/trip'
 import { QuickPicker, SENSITIVITY_LABELS } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
 import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine'
@@ -45,6 +49,7 @@ import {
   supportedPresets,
 } from '../lib/cameras'
 import { notify } from '../lib/events'
+import { concurrentStreamLimit } from '../../modules/dashcam-storage/src'
 import { activeMode, updateMode, updateSettings, useSettings } from '../lib/settings'
 import { formatBytes, keepFile, sdVolume, whenProcessed } from '../lib/storage'
 import { alertAsync, mapsLink, telegramReady } from '../lib/telegram'
@@ -104,22 +109,43 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       : resolveCameraOption(options, mode.cameraKey)
   const device = isDual ? dualPair!.back : option?.device
 
-  // în multi-cam hardware-ul are buget mai mic: spatele max 1080p, fața 720p
+  // Față + spate: pornim cu rezoluția aleasă (și 4K, dacă o au camerele). Telefonul garantează în
+  // paralel doar până la limita din SCALER_MANDATORY_CONCURRENT_STREAM_COMBINATIONS; dacă sesiunea
+  // nu pornește peste ea, coborâm pe rând: limita garantată, apoi presetările mai mici.
+  const [dualCap, setDualCap] = useState<Size | null>(null)
+  useEffect(() => setDualCap(null), [isDual, mode.videoResolution, dualPair?.back.id])
   const videoTarget = useMemo(
     () =>
       device
-        ? resolveVideoTarget(device, mode.videoResolution, isDual ? RESOLUTION_PRESETS[1].size : undefined)
+        ? resolveVideoTarget(device, mode.videoResolution, isDual ? dualCap ?? undefined : undefined)
         : CommonResolutions.UHD_16_9,
-    [device, mode.videoResolution, isDual],
+    [device, mode.videoResolution, isDual, dualCap],
   )
+  // camera din față: aceeași alegere, dar nu peste spate și nu peste ce poate ea
+  const frontTarget = useMemo(
+    () => (isDual && dualPair ? resolveVideoTarget(dualPair.front, mode.videoResolution, videoTarget) : null),
+    [isDual, dualPair, mode.videoResolution, videoTarget],
+  )
+  const stepDownDual = useCallback((): boolean => {
+    if (!dualPair) return false
+    const cur = videoTarget.width
+    const limit = concurrentStreamLimit(dualPair.back.id)
+    const smaller = [...RESOLUTION_PRESETS].reverse().filter((p) => p.size.width < cur)
+    const next =
+      (limit && limit.width < cur ? smaller.find((p) => p.size.width <= limit.width) : undefined) ?? smaller[0]
+    if (!next) return false
+    notify(`Față + spate nu pornește la ${cur}p, încerc ${next.label}`, 'info')
+    setDualCap(next.size)
+    return true
+  }, [dualPair, videoTarget.width])
   const resolutionChoices = useMemo(() => {
     const ok = supportedPresets(device)
     return RESOLUTION_PRESETS.map((p): { value: string; label: string; disabled: boolean } => ({
       value: p.key as string,
       label: p.label,
-      disabled: !ok.some((x) => x.key === p.key) || (isDual && p.size.width > 1080),
-    })).concat(isDual ? [] : [{ value: 'max', label: 'Max', disabled: false }])
-  }, [device, isDual])
+      disabled: !ok.some((x) => x.key === p.key),
+    })).concat([{ value: 'max', label: 'Max', disabled: false }])
+  }, [device])
   const currentResLabel =
     RESOLUTION_PRESETS.find((p) => p.size.width === videoTarget.width)?.label ?? `${videoTarget.width}p`
 
@@ -134,7 +160,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       VisionCamera.createVideoOutput({
         targetResolution: videoTarget,
         enableAudio: audio,
-        enableHigherResolutionCodecs: settings.highResCodecs,
+        // 4K+: capabilitățile encoderului, nu profilul de cameră (care la unele camere se oprește la 1440p)
+        enableHigherResolutionCodecs: settings.highResCodecs || videoTarget.width >= 2160,
         fileType: 'mp4',
         // iOS: pipeline AVAssetWriter, care acceptă două recordere deodată -> segmente suprapuse 1 s
         enablePersistentRecorder: OVERLAP_SEC > 0,
@@ -145,18 +172,21 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   )
   const frontVideoOutput = useMemo(
     () =>
-      isDual
+      isDual && frontTarget
         ? VisionCamera.createVideoOutput({
-            targetResolution: RESOLUTION_PRESETS[0].size,
+            targetResolution: frontTarget,
+            enableHigherResolutionCodecs: frontTarget.width >= 2160,
             enableAudio: false,
             fileType: 'mp4',
             enablePersistentRecorder: OVERLAP_SEC > 0,
           })
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isDual, outputGen],
+    [isDual, frontTarget?.width, frontTarget?.height, outputGen],
   )
   const backPreview = useMemo(() => VisionCamera.createPreviewOutput(), [])
+  const backPreviewView = useRef<PreviewView | null>(null)
+  const backPreviewRef = useMemo(() => callback((r: PreviewView) => (backPreviewView.current = r)), [])
   const frontPreview = useMemo(() => VisionCamera.createPreviewOutput(), [])
   const photoOutput = usePhotoOutput({
     targetResolution: settings.photoMaxResolution ? CommonResolutions.HIGHEST_4_3 : CommonResolutions.UHD_4_3,
@@ -170,8 +200,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     return () => sub.remove()
   }, [])
   // semnele de circulație: tot pe al treilea output, doar în mers (în parcare are prioritate detecția)
-  const signs = useSignRecognizer(SIGNS_SUPPORTED && settings.signs.enabled && !parking)
-  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.active}|${outputGen}`
+  // În față + spate camera din spate are doar preview + video (vezi mai jos), deci semnele nu au cadre
+  const signs = useSignRecognizer(SIGNS_SUPPORTED && settings.signs.enabled && !parking && !isDual)
+  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.active}|${frontTarget?.width ?? 0}|${outputGen}`
 
   // ---- parcare: detecția înlocuiește output-ul de poze (CameraX are buget de 3–4 output-uri) ----
   const parkingTrigger = useRef<(reason: string) => void>(() => {})
@@ -184,6 +215,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     onActivity: () => parkingActivity.current(),
   })
   const thirdOutput = detect ? detector.output : signs.output ?? photoOutput
+  // Față + spate la condus: camera din spate primește doar preview + video. Cu un al treilea output,
+  // CameraX nu le mai poate da separat în multi-cam și le servește dintr-un flux partajat (stream
+  // sharing), pe care preview-ul l-a desenat rotit greșit în landscape (Fold 8: imagine pe diagonală,
+  // cerul jos), în timp ce camera din față, cu 2 output-uri, era corectă. Pozele se fac atunci din
+  // imaginea preview-ului. În parcare detecția rămâne (ecranul e stins oricum).
+  const backThird = isDual && !detect ? null : thirdOutput
   const exposure = device?.supportsExposureBias
     ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure))
     : 0
@@ -196,9 +233,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     if (!device) return []
     const main: EngineConnection = {
       device,
-      outputs: [backPreview, videoOutput, thirdOutput],
+      outputs: backThird ? [backPreview, videoOutput, backThird] : [backPreview, videoOutput],
       mirrorMode: isDual ? 'off' : 'auto',
-      constraints: [{ resolutionBias: videoOutput }, { fps: 30 }, { resolutionBias: thirdOutput }],
+      constraints: backThird
+        ? [{ resolutionBias: videoOutput }, { fps: 30 }, { resolutionBias: backThird }]
+        : [{ resolutionBias: videoOutput }, { fps: 30 }],
     }
     if (!isDual || !dualPair || !frontVideoOutput) return [main]
     return [
@@ -210,7 +249,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         constraints: [{ resolutionBias: frontVideoOutput }, { fps: 30 }],
       },
     ]
-  }, [device, isDual, dualPair, backPreview, frontPreview, videoOutput, frontVideoOutput, thirdOutput])
+  }, [device, isDual, dualPair, backPreview, frontPreview, videoOutput, frontVideoOutput, backThird])
   const engine = useCameraEngine({
     connections,
     configKey,
@@ -225,6 +264,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       setLlbBroken(true)
     },
     onError: (e, wasReady) => {
+      if (isDual && !wasReady && stepDownDual()) return
       if (isDual && !wasReady) {
         // modul dual n-a pornit deloc: trecem pe camera din spate în loc să rămânem cu ecran negru
         setDualFailed(true)
@@ -248,11 +288,30 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     const t = settings.telegram
     return /^(Impact|Parcare)/.test(reason) ? t.onImpact : t.onManualSave
   }, [settings.telegram])
-  const alertText = useCallback((reason: string) => {
-    const g = gpsRef.current
-    const when = new Date().toLocaleString('ro-RO')
-    return `🚨 DashCam: ${reason} · ${when}${g ? `\n📍 ${mapsLink(g.latitude, g.longitude)}` : ''}`
+  // Ultima poziție bună: fix-ul live dispare după 5 s fără semnal (ex. parcat sub acoperiș), iar
+  // alertele de parcare plecau atunci fără locație.
+  const lastFix = useRef<{ latitude: number; longitude: number } | null>(null)
+  const whereNow = useCallback(async () => {
+    const g = gpsRef.current ?? lastFix.current
+    if (g) return g
+    try {
+      const p = await Location.getLastKnownPositionAsync()
+      return p ? { latitude: p.coords.latitude, longitude: p.coords.longitude } : null
+    } catch {
+      return null
+    }
   }, [])
+  const sendAlert = useCallback(
+    (reason: string) => {
+      const when = new Date().toLocaleString('ro-RO')
+      void whereNow().then((g) =>
+        alertAsync(`🚨 DashCam: ${reason} · ${when}${g ? `\n📍 ${mapsLink(g.latitude, g.longitude)}` : ''}`, undefined, {
+          location: g,
+        }),
+      )
+    },
+    [whereNow],
+  )
   // momentul ultimului eveniment și dacă eram în parcare atunci (pentru clipul scurt de Telegram)
   const lastEventAt = useRef(0)
   const parkingRef = useRef(parking)
@@ -265,7 +324,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       const opts = parkingRef.current || reason.startsWith('Parcare')
         ? { trimToSec: PARKING_TELEGRAM_SEC, eventAt: lastEventAt.current || undefined }
         : {}
-      void whenProcessed(path).then(() => alertAsync(`🎥 ${label} · ${reason}`, path, opts))
+      const g = gpsRef.current ?? lastFix.current
+      const where = g ? `\n📍 ${mapsLink(g.latitude, g.longitude)}` : ''
+      void whenProcessed(path).then(() => alertAsync(`🎥 ${label} · ${reason}${where}`, path, opts))
     },
     [wantsAlert],
   )
@@ -332,7 +393,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       loop.saveEvent(reason)
       frontLoop.saveEvent(reason)
       // mesajul pleacă imediat, clipul după ce se închide segmentul
-      if (wantsAlert(reason)) alertAsync(alertText(reason))
+      if (wantsAlert(reason)) sendAlert(reason)
       // fără multi-cam: după ce se închide clipul din spate, trecem scurt pe camera din față
       if (frontFallbackRef.current && /^(Impact|Parcare)/.test(reason) && !frontShotTimer.current) {
         frontShotTimer.current = setTimeout(() => {
@@ -341,7 +402,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         }, settings.postEventSec * 1000 + 300)
       }
     },
-    [loop, frontLoop, wantsAlert, alertText, settings.postEventSec],
+    [loop, frontLoop, wantsAlert, sendAlert, settings.postEventSec],
   )
   // clipul din față: îl blocăm imediat ce pornește, îl ținem FRONT_SHOT_SEC, apoi revenim pe spate
   useEffect(() => {
@@ -376,6 +437,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const gps = useLocation(true)
   const speed = gps?.speed ?? null
   gpsRef.current = gps
+  if (gps) lastFix.current = gps
   const speedRef = useRef<number | null>(null)
   speedRef.current = speed
   useEffect(() => {
@@ -416,6 +478,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     const t = setTimeout(() => {
       const s = endTrip()
       if (s && tripSummaryOn.current) setTrip(s)
+      // rezumatul pleacă și pe Telegram, sub comutatorul general de alerte
+      if (s && telegramReady()) alertAsync(tripTelegramText(s, settings.speedUnit === 'mph'))
     }, parking ? 0 : 4000)
     return () => clearTimeout(t)
   }, [loop.isRecording, parking])
@@ -436,7 +500,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     if (isRecRef.current) {
       relock(reason)
       // alertă nouă doar dacă incidentul anterior s-a terminat de mult
-      if (Date.now() - incidentAt.current > 120_000 && wantsAlert(reason)) alertAsync(alertText(reason))
+      if (Date.now() - incidentAt.current > 120_000 && wantsAlert(reason)) sendAlert(reason)
       incidentAt.current = Date.now()
       return
     }
@@ -598,6 +662,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     }
     setFlash(true)
     setTimeout(() => setFlash(false), 120)
+    if (isDual) {
+      // în față + spate nu avem output de poze pe camera din spate: salvăm imaginea preview-ului
+      try {
+        const view = backPreviewView.current
+        if (!view || Platform.OS !== 'android') throw new Error('în modul față + spate pozele merg doar pe Android')
+        const img = await view.takeSnapshot()
+        const path = await img.saveToTemporaryFileAsync('jpg', 92)
+        await keepFile(path)
+        notify(`Poză salvată din preview (${img.width}×${img.height})`, 'save')
+      } catch (e) {
+        notify(`Eroare la poză: ${(e as Error).message}`, 'error')
+      }
+      return
+    }
     try {
       const file = await photoOutput.capturePhotoToFile({ flashMode: 'off', enableShutterSound: false }, {})
       await keepFile(file.filePath)
@@ -605,7 +683,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     } catch (e) {
       notify(`Eroare la poză: ${(e as Error).message}`, 'error')
     }
-  }, [photoOutput, touch, detect, signs.active])
+  }, [photoOutput, touch, detect, signs.active, isDual])
 
   const save = useCallback(
     (reason: string) => {
@@ -692,7 +770,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       {/* Preview-urile stau montate tot timpul, în același loc din arbore: remontarea lor (rotire,
           temă, revenire din fundal) schimba surfaceProvider-ul în timpul sesiunii și lăsa
           imaginea neagră / chenarul din față gol. Se schimbă doar stilul. */}
-      <NativePreviewView style={StyleSheet.absoluteFill} previewOutput={backPreview} resizeMode="contain" />
+      {/* TextureView ca la PiP (care se rotea corect): rotația vine din Preview.targetRotation,
+          nu din afișaj, deci și un flux fără transformarea camerei iese drept */}
+      <NativePreviewView
+        style={StyleSheet.absoluteFill}
+        previewOutput={backPreview}
+        resizeMode="contain"
+        implementationMode="compatible"
+        hybridRef={backPreviewRef}
+      />
       {isDual && (
         <View pointerEvents="none" style={[styles.pipFrame, pipFrame(settings.uiTheme, portrait, insets)]}>
           {/* TextureView: stă corect peste preview-ul mare, se taie la colțuri și nu-și pierde

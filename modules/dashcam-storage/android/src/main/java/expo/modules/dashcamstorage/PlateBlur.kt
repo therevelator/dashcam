@@ -341,7 +341,15 @@ class VideoPlateBlur(
         t += intervalUs
       }
       // dacă OCR-ul n-a mers pe niciun cadru, nu dăm un clip „curățat” care de fapt nu e
-      if (analyzed == 0 && ocrErrors > 0) throw IllegalStateException("Recunoașterea textului nu merge pe acest telefon", lastOcrError)
+      if (analyzed == 0 && ocrErrors > 0) {
+        val why = lastOcrError?.message.orEmpty()
+        throw IllegalStateException(
+          if (Regex("download|module|unavailable", RegexOption.IGNORE_CASE).containsMatchIn(why))
+            "Modelul de recunoaștere a textului se descarcă din Google Play. Încearcă din nou peste un minut (cu internet)."
+          else "Recunoașterea textului nu a mers: $why",
+          lastOcrError
+        )
+      }
     } catch (e: Throwable) {
       try { mmr.release() } catch (_: Exception) {}
       onDone(0, e)

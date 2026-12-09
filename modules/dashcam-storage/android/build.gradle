@@ -25,6 +25,8 @@ dependencies {
   implementation "androidx.media3:media3-transformer:$media3Version"
   implementation "androidx.media3:media3-effect:$media3Version"
   implementation "androidx.media3:media3-common:$media3Version"
-  // blur pe numere: recunoaștere de text locală (modelul latin e inclus în aplicație, merge offline)
-  implementation "com.google.mlkit:text-recognition:16.0.1"
+  // blur pe numere: recunoaștere de text locală. Varianta din Google Play services (modelul vine
+  // prin Play, rulează tot pe telefon): cea inclusă în APK (text-recognition 16.0.1) crăpa în
+  // interior pe Galaxy Fold 8 („Attempt to read from field … on a null object reference”).
+  implementation "com.google.android.gms:play-services-mlkit-text-recognition:19.0.1"
 }

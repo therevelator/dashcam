@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Alert, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ExportSheet, type ExportTarget } from '../components/ExportSheet'
 import { RouteMap } from '../components/RouteMap'
@@ -46,6 +46,7 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
   const [saved, setSaved] = useState<SavedClip[] | null>(null)
   const [impact, setImpact] = useState<SavedClip[]>([])
   const [playing, setPlaying] = useState<string | null>(null)
+  const [viewing, setViewing] = useState<string | null>(null)
   const [route, setRoute] = useState<string | null>(null)
   const [exporting, setExporting] = useState<ExportTarget | null>(null)
   const [, setProcTick] = useState(0)
@@ -186,11 +187,20 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
           data={tab === 'impact' ? impact : saved}
           bottom={insets.bottom}
           onPlay={setPlaying}
+          onView={setViewing}
           onRoute={setRoute}
           onShare={setExporting}
           refresh={refresh}
         />
       )}
+      <Modal
+        visible={viewing != null}
+        animationType="fade"
+        supportedOrientations={['landscape', 'portrait']}
+        onRequestClose={() => setViewing(null)}
+      >
+        {viewing && <PhotoViewer uri={viewing} onClose={() => setViewing(null)} />}
+      </Modal>
       <Modal visible={playing != null} animationType="fade" supportedOrientations={['landscape']} onRequestClose={() => setPlaying(null)}>
         {playing && <Player uri={playing} onClose={() => setPlaying(null)} />}
       </Modal>
@@ -212,6 +222,7 @@ function KeptList({
   data,
   bottom,
   onPlay,
+  onView,
   onRoute,
   onShare,
   refresh,
@@ -220,6 +231,8 @@ function KeptList({
   data: SavedClip[]
   bottom: number
   onPlay: (uri: string) => void
+  /** pozele se deschid în vizualizator (înainte tap-ul pe o poză nu făcea nimic) */
+  onView: (uri: string) => void
   onRoute: (uri: string) => void
   onShare: (t: ExportTarget) => void
   refresh: () => Promise<void>
@@ -316,7 +329,7 @@ function KeptList({
       }
       renderItem={({ item }) => (
         <View style={[styles.item, impact && styles.itemImpact]}>
-          <Pressable style={styles.itemMain} onPress={() => item.isVideo && onPlay(item.uri)}>
+          <Pressable style={styles.itemMain} onPress={() => (item.isVideo ? onPlay(item.uri) : onView(item.uri))}>
             <Ionicons
               name={impact ? 'warning' : item.isVideo ? 'videocam' : 'image'}
               size={26}
@@ -415,4 +428,27 @@ const styles = StyleSheet.create({
   playerBack: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingRight: 12 },
   playerBackText: { color: '#fff', fontSize: 16, fontWeight: '600' },
   playerName: { flex: 1, color: '#aaa', fontSize: 13 },
+})
+
+/** Poza pe tot ecranul; atinge oriunde (sau Înapoi) ca să închizi. */
+function PhotoViewer({ uri, onClose }: { uri: string; onClose: () => void }) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <Pressable style={viewer.fill} onPress={onClose}>
+      {failed ? (
+        <Text style={viewer.msg}>Nu pot deschide poza</Text>
+      ) : (
+        <Image source={{ uri }} style={viewer.fill} resizeMode="contain" onError={() => setFailed(true)} />
+      )}
+      <View style={viewer.close}>
+        <Ionicons name="close" size={26} color="#fff" />
+      </View>
+    </Pressable>
+  )
+}
+
+const viewer = StyleSheet.create({
+  fill: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
+  msg: { color: '#aaa', fontSize: 16 },
+  close: { position: 'absolute', top: 24, right: 24, padding: 8, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.5)' },
 })

@@ -83,7 +83,7 @@ export const megapixels = (s: Size) => (s.width * s.height) / 1e6
 /** Cea mai mare rezoluție (după pixeli) pe care o raportează camera pentru un tip de stream. */
 export function maxResolution(device: CameraDevice, kind: 'video' | 'photo'): Size | undefined {
   try {
-    const sizes = device.getSupportedResolutions(kind)
+    const sizes = kind === 'video' ? videoResolutions(device) : device.getSupportedResolutions(kind)
     return sizes.reduce<Size | undefined>(
       (best, s) => (!best || s.width * s.height > best.width * best.height ? s : best),
       undefined,
@@ -111,6 +111,17 @@ export function videoResolutions(device: CameraDevice): Size[] {
   let sizes: Size[] = []
   try {
     sizes = device.getSupportedResolutions('video')
+  } catch {}
+  // Unele camere (ex. cea din față pe Samsung) raportează pentru formatele „video” doar până la
+  // 1440p, deși encoderul face 4K din fluxul obișnuit. Luăm și rezoluțiile de stream; ce nu merge
+  // în encoder coboară singur (QualitySelector cu listă de rezervă).
+  try {
+    // doar 16:9: altfel „Max” ar ajunge o rezoluție 4:3 de senzor
+    const wide = device.getSupportedResolutions('stream').filter((x) => {
+      const r = Math.max(x.width, x.height) / Math.min(x.width, x.height)
+      return r > 1.7 && r < 1.8
+    })
+    sizes = sizes.concat(wide)
   } catch {}
   const seen = new Set<string>()
   return sizes

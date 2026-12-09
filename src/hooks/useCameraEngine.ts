@@ -67,6 +67,27 @@ export function useCameraEngine(o: Options) {
   const latest = useRef(o)
   latest.current = o
 
+  // starea reală a camerei, citită din coadă (state-ul React vine cu întârziere)
+  const runningRef = useRef(false)
+  const stoppedWaiters = useRef<(() => void)[]>([])
+  const markRunning = (v: boolean) => {
+    runningRef.current = v
+    setRunning(v)
+    if (!v) {
+      stoppedWaiters.current.splice(0).forEach((w) => w())
+    }
+  }
+  /** așteaptă onStopped (camerele închise) cel mult `ms` */
+  const waitStopped = (ms: number) =>
+    new Promise<void>((resolve) => {
+      if (!runningRef.current) return resolve()
+      const t = setTimeout(resolve, ms)
+      stoppedWaiters.current.push(() => {
+        clearTimeout(t)
+        resolve()
+      })
+    })
+
   // ---- coadă serială: niciodată două configure/start/stop în paralel ----
   const queue = useRef<Promise<void>>(Promise.resolve())
   const enqueue = (op: () => Promise<void>) => {
@@ -86,8 +107,8 @@ export function useCameraEngine(o: Options) {
         }
         s = created
         subs.push(
-          created.addOnStartedListener(() => setRunning(true)),
-          created.addOnStoppedListener(() => setRunning(false)),
+          created.addOnStartedListener(() => markRunning(true)),
+          created.addOnStoppedListener(() => markRunning(false)),
           created.addOnErrorListener((e) => {
             if (!isBenign(e)) latest.current.onError(e, true)
           }),
@@ -99,7 +120,7 @@ export function useCameraEngine(o: Options) {
       cancelled = true
       subs.forEach((x) => x.remove())
       setSession(undefined)
-      setRunning(false)
+      markRunning(false)
       setConfiguredKey('')
       setControllers([])
       if (s) {
@@ -132,6 +153,10 @@ export function useCameraEngine(o: Options) {
   // reîncercări și watchdog-ul de pornire tot printr-o reconfigurare
   const [retryTick, setRetryTick] = useState(0)
   const tries = useRef(0)
+  // configurație nouă (ex. rezoluție coborâtă): încercările se numără de la zero
+  useEffect(() => {
+    tries.current = 0
+  }, [o.configKey])
 
   const desiredKey = `${o.configKey}#${resumeTick}#${retryTick}`
   const desiredKeyRef = useRef(desiredKey)
@@ -147,6 +172,17 @@ export function useCameraEngine(o: Options) {
       const cur = latest.current
       applyOrientation()
       try {
+        // Niciodată nu legăm camera din nou cât rulează: pe Android configure() face unbindAll()
+        // și bind imediat, iar cu camera încă deschisă (mai ales în multi-cam) preview-urile
+        // rămâneau negre. Exact ca la revenirea din fundal (care mergea): oprim, așteptăm să se
+        // închidă camerele, legăm, pornim.
+        if (runningRef.current || session.isRunning) {
+          await session.stop()
+          await waitStopped(2000)
+          // CameraX mai eliberează camera câteva zeci de ms după CLOSED
+          await new Promise((r) => setTimeout(r, 150))
+          if (desiredKeyRef.current !== key) return
+        }
         const ctrls = await session.configure(
           cur.connections.map((c, i) => ({
             input: c.device,
@@ -200,7 +236,11 @@ export function useCameraEngine(o: Options) {
     }
     if (!configured || !o.isActive) return
     const t = setTimeout(() => {
-      if (tries.current >= MAX_CONFIGURE_TRIES) return
+      if (tries.current >= MAX_CONFIGURE_TRIES) {
+        // legată, dar camera nu pornește deloc (ex. combinație de rezoluții refuzată în multi-cam)
+        latest.current.onError(new Error('Camera nu pornește cu setările curente'), false)
+        return
+      }
       tries.current++
       setRetryTick((x) => x + 1)
     }, START_WATCHDOG_MS)

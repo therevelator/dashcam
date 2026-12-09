@@ -78,6 +78,29 @@ class DashcamStorageModule : Module() {
       .distinct()
   }
 
+  @androidx.annotation.RequiresApi(30)
+  private fun concurrentLimit(ctx: Context, cameraId: String): Map<String, Int>? {
+    val cm = ctx.getSystemService(android.hardware.camera2.CameraManager::class.java) ?: return null
+    val combos = try {
+      cm.getCameraCharacteristics(cameraId)
+        .get(android.hardware.camera2.CameraCharacteristics.SCALER_MANDATORY_CONCURRENT_STREAM_COMBINATIONS)
+    } catch (_: Exception) {
+      null
+    } ?: return null
+    var best: android.util.Size? = null
+    for (combo in combos) {
+      val streams = combo.streamsInformation
+      if (streams.size < 2) continue
+      for (st in streams) {
+        val s = st.availableSizes.maxByOrNull { it.width.toLong() * it.height } ?: continue
+        val b = best
+        if (b == null || s.width.toLong() * s.height > b.width.toLong() * b.height) best = s
+      }
+    }
+    val b = best ?: return null
+    return mapOf("width" to minOf(b.width, b.height), "height" to maxOf(b.width, b.height))
+  }
+
   private fun installShortcuts(ctx: Context) {
     if (Build.VERSION.SDK_INT < 25) return
     val sm = ctx.getSystemService(ShortcutManager::class.java) ?: return
@@ -181,6 +204,16 @@ class DashcamStorageModule : Module() {
           promise.reject("ERR_TRIM", e.message ?: "Tăierea a eșuat", e)
         }
       }
+    }
+
+    /**
+     * Cea mai mare rezoluție pe care telefonul o GARANTEAZĂ pentru o cameră când merge în paralel
+     * cu alta (SCALER_MANDATORY_CONCURRENT_STREAM_COMBINATIONS, combinațiile cu cel puțin 2 fluxuri:
+     * preview + video). Peste ea poate merge sau nu; o folosim ca treaptă sigură la coborâre.
+     */
+    Function("concurrentStreamLimit") { cameraId: String ->
+      val ctx = context
+      if (Build.VERSION.SDK_INT < 30 || ctx == null) null else concurrentLimit(ctx, cameraId)
     }
 
     /** Blur pe numere în clipuri: doar Android 10+ (pe cele vechi e prea greu). */
