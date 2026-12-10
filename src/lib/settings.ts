@@ -161,6 +161,8 @@ export interface SignsSettings {
   limitAlert: boolean
   /** toleranță peste limită înainte de bip, km/h */
   limitTolerance: number
+  /** modul diagnostic: cutiile și scorurile modelului peste imagine */
+  debug?: boolean
 }
 
 export interface BatterySaverSettings {

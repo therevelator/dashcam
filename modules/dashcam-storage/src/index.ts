@@ -37,6 +37,8 @@ export interface StampOptions {
   frameLines?: string[]
   frameLimits?: number[]
   frameOver?: boolean[]
+  /** pictograma semnului pe secundă (clasa GTSRB, -1 = niciunul), desenată lângă limită */
+  frameSigns?: number[]
 }
 
 type Events = {

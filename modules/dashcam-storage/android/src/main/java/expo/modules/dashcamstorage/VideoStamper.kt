@@ -2,6 +2,7 @@ package expo.modules.dashcamstorage
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -52,8 +53,13 @@ class StampData(
    */
   val frameLines: List<String> = emptyList(),
   val frameLimits: IntArray = IntArray(0),
-  val frameOver: BooleanArray = BooleanArray(0)
+  val frameOver: BooleanArray = BooleanArray(0),
+  /** pictograma ultimului semn pe secundă (clasa GTSRB, -1 = niciunul) */
+  val frameSigns: IntArray = IntArray(0)
 ) {
+  fun signFor(sec: Long): Int =
+    if (frameSigns.isNotEmpty()) frameSigns[sec.toInt().coerceIn(0, frameSigns.size - 1)] else -1
+
   fun textFor(sec: Long): String =
     if (frameLines.isNotEmpty()) frameLines[sec.toInt().coerceIn(0, frameLines.size - 1)]
     else lineFor(sec * 1_000_000)
@@ -103,9 +109,32 @@ class StampData(
 
 private const val SIGN_HOLD_MS = 20_000
 
+/** limita de viteză -> clasa GTSRB a semnului (pentru pictogramă) */
+private val LIMIT_CLASS = mapOf(20 to 0, 30 to 1, 50 to 2, 60 to 3, 70 to 4, 80 to 5, 100 to 7, 120 to 8)
+
 /** Overlay-ul desenat cu Canvas: un bitmap nou doar când se schimbă secunda. */
 @UnstableApi
-private class StampOverlay(private val data: StampData, private val frameH: Int) : BitmapOverlay() {
+private class StampOverlay(
+  private val context: Context,
+  private val data: StampData,
+  private val frameH: Int
+) : BitmapOverlay() {
+  /** pictogramele semnelor (res/drawable-nodpi/dashcam_sign_<clasă>.png), încărcate o dată */
+  private val icons = HashMap<Int, Bitmap?>()
+
+  private fun icon(cls: Int): Bitmap? {
+    if (cls < 0) return null
+    return icons.getOrPut(cls) {
+      try {
+        val id = context.resources.getIdentifier("dashcam_sign_$cls", "drawable", context.packageName)
+        if (id == 0) null
+        else BitmapFactory.decodeResource(context.resources, id, BitmapFactory.Options().apply { inScaled = false })
+      } catch (_: Throwable) {
+        null
+      }
+    }
+  }
+
   private var lastSec = Long.MIN_VALUE
   private var bitmap: Bitmap? = null
   private val textSize = max(16f, frameH / 30f)
@@ -116,6 +145,7 @@ private class StampOverlay(private val data: StampData, private val frameH: Int)
     setShadowLayer(textSize / 8f, 0f, 0f, Color.BLACK)
   }
   private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(140, 0, 0, 0) }
+  private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
   private val overPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(190, 200, 0, 20) }
   private val signWhite = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
   private val signRed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -144,14 +174,22 @@ private class StampOverlay(private val data: StampData, private val frameH: Int)
     val lineH = textSize * 1.25f
     val boxW = lines.maxOf { paint.measureText(it) } + pad * 2
     val boxH = lineH * lines.size + pad * 2
-    // limita de viteză curentă: semn rotund (alb, cerc roșu) în stânga ștampilei
-    val d = if (limit > 0) boxH * 1.6f else 0f
-    val gap = if (limit > 0) pad else 0f
-    val w = (d + gap + boxW).toInt().coerceAtLeast(2)
-    val h = max(d, boxH).toInt().coerceAtLeast(2)
+    // limita de viteză curentă și ultimul alt semn: pictograme în stânga ștampilei
+    val limitIcon = if (limit > 0) LIMIT_CLASS[limit]?.let { icon(it) } else null
+    val signIcon = icon(data.signFor(sec))
+    val d = max(boxH * 1.6f, frameH / 7f)
+    val limitW = if (limit > 0) d + pad else 0f
+    val signW = if (signIcon != null) d + pad else 0f
+    val w = (limitW + signW + boxW).toInt().coerceAtLeast(2)
+    val h = max(if (limitW + signW > 0f) d else 0f, boxH).toInt().coerceAtLeast(2)
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
-    if (limit > 0) {
+    if (limit > 0 && limitIcon != null) {
+      // peste limită: halou roșu în spatele semnului
+      if (over) canvas.drawCircle(d / 2f, h - d / 2f, d / 2f, overPaint)
+      val inset = if (over) d * 0.06f else 0f
+      canvas.drawBitmap(limitIcon, null, RectF(inset, h - d + inset, d - inset, h - inset), iconPaint)
+    } else if (limit > 0) {
       val r = d / 2f
       val ring = d * 0.12f
       canvas.drawCircle(r, h - r, r, if (over) overPaint else signWhite)
@@ -160,7 +198,10 @@ private class StampOverlay(private val data: StampData, private val frameH: Int)
       signText.textSize = d * (if (limit >= 100) 0.36f else 0.44f)
       canvas.drawText(limit.toString(), r, h - r - (signText.descent() + signText.ascent()) / 2f, signText)
     }
-    val left = d + gap
+    if (signIcon != null) {
+      canvas.drawBitmap(signIcon, null, RectF(limitW, h - d, limitW + d, h.toFloat()), iconPaint)
+    }
+    val left = limitW + signW
     val top = h - boxH
     // peste limită: fundalul ștampilei devine roșu
     canvas.drawRoundRect(RectF(left, top, left + boxW, h.toFloat()), pad, pad, if (over) overPaint else bgPaint)
@@ -203,7 +244,7 @@ class VideoStamper(
       try { mmr.release() } catch (_: Exception) {}
     }
 
-    val overlay: TextureOverlay = StampOverlay(data, minOf(w, h))
+    val overlay: TextureOverlay = StampOverlay(context, data, minOf(w, h))
     val effects = Effects(emptyList(), listOf(OverlayEffect(listOf(overlay))))
     val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(File(input))))
       .setEffects(effects)

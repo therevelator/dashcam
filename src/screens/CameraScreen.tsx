@@ -39,7 +39,7 @@ import '../lib/score'
 import { DETECTION_KIND, useParkingDetector } from '../hooks/useParkingDetector'
 import { useSpeedAlert } from '../hooks/useSpeedAlert'
 import { useSignRecognizer } from '../hooks/useSignRecognizer'
-import { SignBadge } from '../components/SignBadge'
+import { SignBadge, SignDiagLayer, type SignStatus } from '../components/SignBadge'
 import { SIGNS_SUPPORTED } from '../lib/device'
 import { onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
 import { pushSample } from '../lib/track'
@@ -222,11 +222,30 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   }, [])
   // semnele de circulație: tot pe al treilea output, doar în mers (în parcare are prioritate detecția)
   // În față + spate camera din spate are doar preview + video (vezi mai jos), deci semnele nu au cadre
-  const signsPaused = settings.thermal.pauseSigns && thermal.level >= 1
-  const signs = useSignRecognizer(SIGNS_SUPPORTED && settings.signs.enabled && !parking && !isDual && !signsPaused)
+  // pauză doar la „fierbinte”: „cald” (42 °C la baterie) e normal pe bord, la soare, și oprea semnele des
+  const signsPaused = settings.thermal.pauseSigns && thermal.level >= 2
+  const signsDiag = !!settings.signs.debug
+  const signs = useSignRecognizer(SIGNS_SUPPORTED && settings.signs.enabled && !parking && !isDual && !signsPaused, signsDiag)
   // limita recunoscută, pentru statisticile de călătorie (timp peste limită)
   const limitRef = useRef(0)
   limitRef.current = signs.active ? signs.limit?.limit ?? 0 : 0
+  // indicatorul de stare al semnelor: rulează sau de ce nu rulează (null = oprite din Setări)
+  const signsStatus: SignStatus | null = (() => {
+    if (!SIGNS_SUPPORTED || !settings.signs.enabled) return null
+    const m = signs.modelStatus
+    if (m.state === 'missing') return { tone: 'warn', text: 'Semne: model lipsă (Setări → Semne)' }
+    if (m.state === 'downloading') return { tone: 'warn', text: 'Semne: descarc modelul…' }
+    if (m.state === 'error') return { tone: 'error', text: `Semne: descărcarea a eșuat` }
+    if (isDual) return { tone: 'warn', text: 'Semne: oprite în Spate+Față' }
+    if (parking) return { tone: 'warn', text: 'Semne: pauză în parcare' }
+    if (signsPaused) return { tone: 'warn', text: 'Semne: pauză, telefon fierbinte' }
+    if (signs.loadError) return { tone: 'error', text: `Semne: modelul nu pornește (${signs.loadError.slice(0, 60)})` }
+    if (!signs.active) return { tone: 'warn', text: 'Semne: pornesc modelul…' }
+    const st = signs.stats
+    if (!st || Date.now() - st.at > 3000) return { tone: 'warn', text: 'Semne: aștept imagine de la cameră' }
+    if (st.errors > 0 && st.rate === 0) return { tone: 'error', text: `Semne: eroare: ${st.lastError.slice(0, 60)}` }
+    return { tone: 'ok', text: `Semne active · ${st.rate.toFixed(1)} analize/s` }
+  })()
   const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.active}|${frontTarget?.width ?? 0}|${outputGen}`
 
   // ---- parcare: detecția înlocuiește output-ul de poze (CameraX are buget de 3–4 output-uri) ----
@@ -955,7 +974,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         speedOver={speedOver}
       />
 
-      {signs.active && <SignBadge sign={signs.current} limit={signs.limit} over={speedOver && signLimit > 0} portrait={portrait} insets={insets} />}
+      {signs.active && signsDiag && <SignDiagLayer diag={signs.diag} stats={signs.stats} insets={insets} portrait={portrait} />}
+      <SignBadge
+        sign={signs.active ? signs.current : null}
+        limit={signs.active ? signs.limit : null}
+        over={speedOver && signLimit > 0}
+        portrait={portrait}
+        insets={insets}
+        status={signsStatus}
+        diagOn={signsDiag}
+        onToggleDiag={() => {
+          touch()
+          updateSettings((x) => ({ ...x, signs: { ...x.signs, debug: !x.signs.debug } }))
+        }}
+      />
 
       {picker && (
         <Pressable style={[StyleSheet.absoluteFill, styles.pickerBackdrop]} onPress={() => setPicker(null)}>

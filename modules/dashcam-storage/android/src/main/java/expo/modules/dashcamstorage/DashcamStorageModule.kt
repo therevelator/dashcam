@@ -41,6 +41,7 @@ class StampOptions : Record {
   @Field val frameLines: List<String> = emptyList()
   @Field val frameLimits: List<Int> = emptyList()
   @Field val frameOver: List<Boolean> = emptyList()
+  @Field val frameSigns: List<Int> = emptyList()
 }
 
 /**
@@ -179,7 +180,8 @@ class DashcamStorageModule : Module() {
         opts.signLabels,
         opts.frameLines,
         opts.frameLimits.toIntArray(),
-        opts.frameOver.toBooleanArray()
+        opts.frameOver.toBooleanArray(),
+        opts.frameSigns.toIntArray()
       )
       main.post {
         try {

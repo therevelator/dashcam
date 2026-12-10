@@ -101,6 +101,8 @@ export interface OverlayFrames {
   frameLines: string[]
   frameLimits: number[]
   frameOver: boolean[]
+  /** pictograma ultimului semn (nu limită) pe secundă: clasa GTSRB, -1 = niciunul */
+  frameSigns: number[]
 }
 
 /** Textul overlay-ului pentru fiecare secundă de clip. */
@@ -122,6 +124,7 @@ export async function buildOverlayFrames(
   const frameLines: string[] = []
   const frameLimits: number[] = []
   const frameOver: boolean[] = []
+  const frameSigns: number[] = []
   let si = -1
   let gi = 0
   let sti = -1
@@ -179,8 +182,9 @@ export async function buildOverlayFrames(
     const lim = o.speedLimit ? limit : 0
     frameLimits.push(lim)
     frameOver.push(lim > 0 && kmh != null && kmh > lim + tolerance)
+    frameSigns.push(o.signs && lastSign ? SIGNS.findIndex((x) => x.label === lastSign) : -1)
   }
-  return { frameLines, frameLimits, frameOver }
+  return { frameLines, frameLimits, frameOver, frameSigns }
 }
 
 /** Opțiunile pentru modulul nativ (câmpurile vechi rămân pentru compatibilitate). */

@@ -619,7 +619,7 @@ function SignsSection() {
     <Section title="Semne de circulație">
       <ToggleRow
         label="Recunoaște semnele"
-        hint="Model local, pe telefon: limitele de viteză, stop, cedează, interzis etc. (semne europene). Le vezi sus pe ecran. Merge doar în mers, nu în parcare, și cât e pornit nu se pot face poze (camera e ocupată)."
+        hint="Model local, pe telefon: limitele de viteză, stop, cedează, interzis etc. (semne europene). Apar mari, ca pictograme, sus pe ecran și rămân până apare altul; dedesubt un indicator arată dacă recunoașterea rulează. Merge doar în mers, cu o singură cameră (nu în Spate+Față, nu în parcare), și cât e pornit nu se pot face poze."
         value={s.signs.enabled}
         onChange={(enabled) => {
           set({ enabled })
@@ -631,6 +631,12 @@ function SignsSection() {
         hint="Bipul de viteză folosește limita recunoscută (nu doar valoarea fixă de la Alertă de viteză), iar semnul de pe ecran se colorează când o depășești."
         value={s.signs.limitAlert}
         onChange={(limitAlert) => set({ limitAlert })}
+      />
+      <ToggleRow
+        label="Mod diagnostic"
+        hint="Desenează peste imagine cutiile găsite de model, cu scorurile (verde = semn recunoscut, galben = sub prag), plus ritmul și erorile. Se poate porni și apăsând indicatorul de pe ecran."
+        value={!!s.signs.debug}
+        onChange={(debug) => set({ debug })}
       />
       <ChoiceRow
         label="Toleranță peste limită"

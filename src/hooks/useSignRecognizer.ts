@@ -12,21 +12,31 @@ import { pushSign } from '../lib/track'
  *
  * La fiecare ~0,5 s: cadrul RGB (1280×720) se micșorează în pătratul detectorului (letterbox,
  * ca la antrenare), detectorul dă cutiile semnelor, iar fiecare cutie (cel mult 3) se decupează
- * la 32×32 și trece prin clasificator. Un semn e „confirmat” când îl vedem de două ori la rând
- * în 1,5 s, ca să nu sară afișajul de la o detecție greșită.
+ * la 32×32 și trece prin clasificator. Un semn e „confirmat” din prima dacă e foarte clar
+ * (clasificator ≥ 85%), altfel când îl vedem de două ori în 3 s.
+ * Worklet-ul raportează o dată pe secundă ce face (cadre, durată, erori), iar în modul diagnostic
+ * și cutiile cu scorurile, ca să se vadă pe ecran ce vede modelul.
  * Limita de viteză rămâne afișată până apare alta (sau un semn de sfârșit), iar celălalt semn
  * până apare alt semn (maxim 30 de minute, apoi presupunem că e alt drum).
  */
 
-const INTERVAL_MS = 450
-const DET_THRESHOLD = 0.35
-const CLS_THRESHOLD = 0.6
-const MAX_BOXES = 3
+/** pauza minimă între două analize; în practică ritmul îl dă cât durează analiza (~150–400 ms) */
+const INTERVAL_MS = 200
+/** prag mic la detector: decide clasificatorul (are și clasa „nu e semn”) */
+const DET_THRESHOLD = 0.25
+const CLS_THRESHOLD = 0.5
+/** un semn clar (clasificator foarte sigur + cutie bună) se confirmă din prima */
+const SURE_CLS = 0.85
+const SURE_DET = 0.45
+const MAX_BOXES = 4
 const CROP = 32
 /** semnele rămân pe ecran până apare altul; după atât fără niciun semn nou presupunem alt drum */
 const SHOW_MS = 30 * 60_000
 const LIMIT_MS = 30 * 60_000
-const CONFIRM_MS = 1_500
+/** altfel trebuie văzut de două ori în intervalul ăsta */
+const CONFIRM_MS = 3_000
+/** cât de des trimite worklet-ul statistici (diagnostic, indicator) */
+const STATS_MS = 1_000
 
 export interface RecognizedSign extends SignInfo {
   classId: number
@@ -67,17 +77,56 @@ function srcIndex(x: number, y: number, info: number[]): number {
   return sy * info[2] + sx * info[3]
 }
 
-export function useSignRecognizer(enabled: boolean) {
+/** o cutie din modul diagnostic: coordonate 0..1 în imaginea dreaptă */
+export interface DiagBox {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  det: number
+  classId: number
+  prob: number
+  /** a trecut de praguri */
+  ok: boolean
+}
+
+export interface SignStats {
+  /** analize pe secundă */
+  rate: number
+  /** durata medie a unei analize, ms */
+  ms: number
+  /** cadrul primit: lățime×înălțime și orientarea */
+  frame: string
+  /** câte cadre au dat eroare în ultima secundă și ultimul mesaj */
+  errors: number
+  lastError: string
+  /** momentul ultimului raport (dacă nu vin rapoarte, worklet-ul nu primește cadre) */
+  at: number
+}
+
+export interface SignDiag {
+  boxes: DiagBox[]
+  /** proporția imaginii drepte (lățime / înălțime) */
+  aspect: number
+  at: number
+}
+
+export function useSignRecognizer(enabled: boolean, diag = false) {
   const modelStatus = useSignsModelStatus()
   const [models, setModels] = useState<{ det: TfliteModel; cls: TfliteModel } | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [stats, setStats] = useState<SignStats | null>(null)
+  const [diagData, setDiagData] = useState<SignDiag | null>(null)
 
   // ---- încărcarea modelului (doar când funcția e pornită și fișierele există) ----
   useEffect(() => {
     if (!enabled || modelStatus.state !== 'ready') {
       setModels(null)
+      setStats(null)
       return
     }
     let cancelled = false
+    setLoadError(null)
     Promise.all([
       loadTensorflowModel({ url: detectorFile().uri }, []),
       loadTensorflowModel({ url: classifierFile().uri }, []),
@@ -86,7 +135,10 @@ export function useSignRecognizer(enabled: boolean) {
         if (!cancelled) setModels({ det, cls })
       })
       .catch((e) => {
-        if (!cancelled) notify(`Modelul de semne nu s-a încărcat: ${(e as Error).message}`, 'error')
+        if (cancelled) return
+        const msg = (e as Error).message ?? String(e)
+        setLoadError(msg)
+        notify(`Modelul de semne nu s-a încărcat: ${msg}`, 'error')
       })
     return () => {
       cancelled = true
@@ -120,18 +172,19 @@ export function useSignRecognizer(enabled: boolean) {
   const pending = useRef<{ classId: number; at: number } | null>(null)
   const lastPushed = useRef<{ classId: number; at: number } | null>(null)
 
-  const onSign = useCallback((classId: number) => {
+  const onSign = useCallback((classId: number, sure: boolean) => {
     const now = Date.now()
     const p = pending.current
     pending.current = { classId, at: now }
-    if (!p || p.classId !== classId || now - p.at > CONFIRM_MS) return
+    if (!sure && (!p || p.classId !== classId || now - p.at > CONFIRM_MS)) return
     const info = SIGNS[classId]
     if (!info) return
     const sign: RecognizedSign = { ...info, classId, at: now }
-    if (info.limit) setLimit(sign)
+    // același semn văzut din nou: păstrăm obiectul (fără animație nouă), doar reîmprospătăm ora
+    if (info.limit) setLimit((l) => (l && l.classId === classId ? { ...l, at: now } : sign))
     else {
       if (info.endsLimit) setLimit(null)
-      setCurrent(sign)
+      setCurrent((c) => (c && c.classId === classId ? { ...c, at: now } : sign))
     }
     // în ștampilă: o intrare pe semn nou (nu la fiecare cadru în care îl vedem)
     const lp = lastPushed.current
@@ -154,8 +207,32 @@ export function useSignRecognizer(enabled: boolean) {
     if (enabled) return
     setCurrent(null)
     setLimit(null)
+    setDiagData(null)
     pending.current = null
   }, [enabled])
+
+  const onStats = useCallback((rate: number, ms: number, frame: string, errors: number, lastError: string) => {
+    setStats({ rate, ms, frame, errors, lastError, at: Date.now() })
+  }, [])
+  const onDiag = useCallback((flat: number[], aspect: number) => {
+    const boxes: DiagBox[] = []
+    for (let i = 0; i + 8 <= flat.length; i += 8) {
+      boxes.push({
+        x1: flat[i],
+        y1: flat[i + 1],
+        x2: flat[i + 2],
+        y2: flat[i + 3],
+        det: flat[i + 4],
+        classId: flat[i + 5],
+        prob: flat[i + 6],
+        ok: flat[i + 7] === 1,
+      })
+    }
+    setDiagData({ boxes, aspect, at: Date.now() })
+  }, [])
+  useEffect(() => {
+    if (!diag) setDiagData(null)
+  }, [diag])
 
   const frameOutput = useFrameOutput({
     targetResolution: { width: 1280, height: 720 },
@@ -163,7 +240,15 @@ export function useSignRecognizer(enabled: boolean) {
     dropFramesWhileBusy: true,
     onFrame(frame: Frame) {
       'worklet'
-      const g = globalThis as unknown as { __signLast?: number }
+      const g = globalThis as unknown as {
+        __signLast?: number
+        __signStatAt?: number
+        __signN?: number
+        __signMs?: number
+        __signErr?: number
+        __signErrMsg?: string
+        __signFrame?: string
+      }
       const t = Date.now()
       if (!detBox || !clsBox || !layout || t - (g.__signLast ?? 0) < INTERVAL_MS) {
         frame.dispose()
@@ -186,6 +271,7 @@ export function useSignRecognizer(enabled: boolean) {
         // dimensiunea imaginii drepte
         const W = oi === 1 || oi === 3 ? fh : fw
         const H = oi === 1 || oi === 3 ? fw : fh
+        g.__signFrame = `${fw}×${fh} ${o} ${pf}`
 
         // 1) letterbox în pătratul S×S, gri 114 ca la antrenare
         const S = layout[0]
@@ -270,6 +356,8 @@ export function useSignRecognizer(enabled: boolean) {
         // 3) clasificatorul pe fiecare cutie; păstrăm cel mai sigur semn
         let best = -1
         let bestScore = 0
+        let bestSure = false
+        const diagFlat: number[] = []
         const crop = new Float32Array(CROP * CROP * 3)
         const cls = clsBox.unbox()
         for (const b of boxes) {
@@ -292,23 +380,47 @@ export function useSignRecognizer(enabled: boolean) {
           const probs = new Float32Array(cls.runSync([crop.buffer])[0])
           let id = 0
           for (let c = 1; c < probs.length; c++) if (probs[c] > probs[id]) id = c
-          if (id === BACKGROUND_CLASS || probs[id] < CLS_THRESHOLD) continue
+          const ok = id !== BACKGROUND_CLASS && probs[id] >= CLS_THRESHOLD
+          if (diag) diagFlat.push(b[1] / W, b[2] / H, b[3] / W, b[4] / H, b[0], id, probs[id], ok ? 1 : 0)
+          if (!ok) continue
           const s = probs[id] * b[0]
           if (s > bestScore) {
             bestScore = s
             best = id
+            bestSure = probs[id] >= SURE_CLS && b[0] >= SURE_DET
           }
         }
-        if (best >= 0) scheduleOnRN(onSign, best)
-      } catch {
-        // cadru invalid sau model nepotrivit: îl sărim
+        if (best >= 0) scheduleOnRN(onSign, best, bestSure)
+        if (diag) scheduleOnRN(onDiag, diagFlat, W / H)
+        g.__signN = (g.__signN ?? 0) + 1
+        g.__signMs = (g.__signMs ?? 0) + (Date.now() - t)
+      } catch (e) {
+        // cadru invalid sau model nepotrivit: îl sărim, dar îl raportăm (indicator + diagnostic)
+        g.__signErr = (g.__signErr ?? 0) + 1
+        g.__signErrMsg = String((e as Error)?.message ?? e).slice(0, 160)
       } finally {
         frame.dispose()
+      }
+      const since = t - (g.__signStatAt ?? 0)
+      if (since >= STATS_MS) {
+        const n = g.__signN ?? 0
+        scheduleOnRN(
+          onStats,
+          g.__signStatAt ? (n * 1000) / since : 0,
+          n ? (g.__signMs ?? 0) / n : 0,
+          g.__signFrame ?? '',
+          g.__signErr ?? 0,
+          g.__signErrMsg ?? '',
+        )
+        g.__signStatAt = t
+        g.__signN = 0
+        g.__signMs = 0
+        g.__signErr = 0
       }
     },
   })
 
   const active = enabled && !!models
   const output: CameraOutput | null = active ? frameOutput : null
-  return { output, current, limit, active, modelStatus }
+  return { output, current, limit, active, modelStatus, loadError, stats, diag: diagData }
 }
