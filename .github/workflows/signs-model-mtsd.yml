@@ -57,14 +57,15 @@ jobs:
             n=$((n+1))
             curl -fL --retry 3 -sS -o "mtsd/zips/$n.zip" "$u"
             echo "arhiva $n: $(du -h "mtsd/zips/$n.zip" | cut -f1)"
-            unzip -l "mtsd/zips/$n.zip" | sed -n '4,7p'; echo "  ... $(unzip -l "mtsd/zips/$n.zip" | tail -1)"
-            if unzip -l "mtsd/zips/$n.zip" | grep -q 'annotations/.*\.json'; then
+            unzip -l "mtsd/zips/$n.zip" > mtsd/listl.txt; sed -n '4,6p' mtsd/listl.txt; echo "  ... $(tail -1 mtsd/listl.txt)"
+            unzip -Z1 "mtsd/zips/$n.zip" > mtsd/list.txt
+            if grep -q 'annotations/.*\.json' mtsd/list.txt; then
               echo "  -> adnotări"
               unzip -q -o "mtsd/zips/$n.zip" -d mtsd/ann && rm "mtsd/zips/$n.zip"
             fi
             df -h / | tail -1
           done <<< "$urls"
-          if ! find mtsd/ann -path '*annotations/*.json' | head -1 | grep -q .; then
+          if [ -z "$(find mtsd/ann -path '*annotations/*.json' -print -quit)" ]; then
             echo "::error::Nu am găsit adnotările MTSD (annotations/*.json) în niciun link. Lipsește linkul arhivei „annotation” din MTSD_URLS."
             exit 1
           fi
@@ -77,7 +78,7 @@ jobs:
             rm -rf mtsd/img
             df -h / | tail -1
           done
-          python tools/signs-model/prepare_mtsd.py finalize mtsd/out | head -80
+          python tools/signs-model/prepare_mtsd.py finalize mtsd/out > mtsd/labels.txt; head -80 mtsd/labels.txt; wc -l mtsd/labels.txt
           tar -C mtsd/out -cf mtsd-crops.tar crops counts.json
           tar -C mtsd/out -cf mtsd-det.tar det
       - uses: actions/upload-artifact@v4
