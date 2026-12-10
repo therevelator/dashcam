@@ -417,7 +417,7 @@ class VideoPlateBlur(
       var finished = false
       // copia pleacă din telefon: H.264 SDR (originalul 4K e HEVC/HDR, „unsupported format” la primitor)
       val br = if (bitrate > 0) minOf(bitrate * 7 / 5, 60_000_000) else 0
-      ShareExport(context, input, output, br, { item }, onTransformer = { transformer = it }) { error ->
+      ShareExport(context, input, output, br, buildItem = { item }, onTransformer = { transformer = it }) { error ->
         finished = true
         if (error == null) {
           if (!cancelled) {

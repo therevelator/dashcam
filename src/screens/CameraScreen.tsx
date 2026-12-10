@@ -340,6 +340,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       journalClip(path, label, reason, isEventClip)
       // clipul pleacă după ștampilă, ca proba de pe Telegram să aibă data, viteza și poziția arse în ea
       if (!isEventClip || !wantsAlert(reason)) return
+      // pe Telegram pleacă doar clipul din spate; alerta lui are deja textul și locația
+      if (label === 'Habitaclu') return
       // doar în parcare tăiem la ~30 s (720p): la condus rămâne clipul întreg, ca până acum
       const opts = parkingRef.current || reason.startsWith('Parcare')
         ? { trimToSec: PARKING_TELEGRAM_SEC, eventAt: lastEventAt.current || undefined }

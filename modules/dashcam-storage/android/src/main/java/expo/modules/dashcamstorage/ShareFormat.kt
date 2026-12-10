@@ -1,7 +1,10 @@
 package expo.modules.dashcamstorage
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaCodecInfo
 import android.media.MediaExtractor
+import android.media.MediaMetadataRetriever
 import android.media.MediaFormat
 import android.os.Build
 import android.util.Log
@@ -103,6 +106,8 @@ class ShareExport(
   private val input: String,
   private val output: String,
   private val bitrate: Int,
+  /** H.264 High @ Level 4.0: profilul pe care îl redă orice client Telegram / WhatsApp */
+  private val strictProfile: Boolean = false,
   private val buildItem: () -> EditedMediaItem,
   private val onTransformer: (Transformer) -> Unit = {},
   private val onDone: (Throwable?) -> Unit
@@ -139,7 +144,15 @@ class ShareExport(
         // dacă encoderul H.264 nu duce rezoluția / bitrate-ul cerut, coboară singur
         .setEnableFallback(true)
         .apply {
-          if (bitrate > 0) setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(bitrate).build())
+          val vs = VideoEncoderSettings.Builder()
+          if (bitrate > 0) vs.setBitrate(bitrate)
+          if (strictProfile) {
+            vs.setEncodingProfileLevel(
+              MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+              MediaCodecInfo.CodecProfileLevel.AVCLevel4
+            )
+          }
+          if (bitrate > 0 || strictProfile) setRequestedVideoEncoderSettings(vs.build())
         }
         .build()
       val tr = Transformer.Builder(context.applicationContext)
@@ -186,5 +199,33 @@ class ShareExport(
     } catch (e: Exception) {
       "nu pot citi ieșirea: ${exportError(e)}"
     }
+  }
+}
+
+/**
+ * Miniatura pentru sendVideo (Bot API: JPEG, max 320 px pe latură, sub 200 kB). Cadrul de la
+ * `atMs`, deja rotit corect de MediaMetadataRetriever.
+ */
+fun videoThumbnail(input: String, output: String, atMs: Long): Boolean {
+  val mmr = MediaMetadataRetriever()
+  try {
+    mmr.setDataSource(input)
+    val frame = mmr.getFrameAtTime(atMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return false
+    val scale = 320.0 / maxOf(frame.width, frame.height)
+    val bmp = if (scale < 1) {
+      Bitmap.createScaledBitmap(frame, (frame.width * scale).toInt().coerceAtLeast(1), (frame.height * scale).toInt().coerceAtLeast(1), true)
+    } else frame
+    var q = 85
+    while (true) {
+      java.io.FileOutputStream(output).use { bmp.compress(Bitmap.CompressFormat.JPEG, q, it) }
+      if (File(output).length() < 190_000 || q <= 40) break
+      q -= 15
+    }
+    return true
+  } catch (e: Exception) {
+    Log.w(TAG, "miniatură $input", e)
+    return false
+  } finally {
+    try { mmr.release() } catch (_: Exception) {}
   }
 }

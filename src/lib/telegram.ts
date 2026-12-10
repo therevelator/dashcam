@@ -1,5 +1,5 @@
 import { File, Paths } from 'expo-file-system'
-import { probeVideo, trimAvailable, trimVideo } from '../../modules/dashcam-storage/src'
+import { probeVideo, trimAvailable, trimVideo, videoThumbnail } from '../../modules/dashcam-storage/src'
 import { notify } from './events'
 import { getSettings, type TelegramSettings } from './settings'
 import { toPath, toUri } from './storage'
@@ -43,25 +43,51 @@ export async function sendVideo(path: string, caption: string, t = getSettings()
     await sendMessage(`${caption}\n(Clipul are ${Math.round(size / 1024 ** 2)} MB, peste limita de 50 MB a Telegram; e salvat pe telefon.)`, t)
     return
   }
+  // Bot API sendVideo: MP4, ≤50 MB; dimensiunile și durata explicite (altfel unele clienturi
+  // ghicesc greșit), plus miniatură JPEG ≤320 px / <200 kB trimisă prin attach://
+  const probe = probeVideo(toPath(path))
+  const track = readTrack(toPath(path))
+  const thumb = new File(Paths.cache, `tg_thumb_${Date.now()}.jpg`)
+  const hasThumb = !asDocument && videoThumbnail(toPath(path), toPath(thumb.uri), 1000)
   const form = (field: 'video' | 'document') => {
     const f = new FormData()
     f.append('chat_id', t.chatId.trim())
     f.append('caption', caption)
-    if (field === 'video') f.append('supports_streaming', 'true')
+    if (field === 'video') {
+      f.append('supports_streaming', 'true')
+      if (probe?.width && probe.height) {
+        f.append('width', String(probe.width))
+        f.append('height', String(probe.height))
+      }
+      if (track) f.append('duration', String(Math.max(1, Math.round((track.end - track.start) / 1000))))
+      if (hasThumb) {
+        f.append('thumbnail', 'attach://thumb')
+        f.append('thumb', { uri: thumb.uri, name: 'thumb.jpg', type: 'image/jpeg' } as unknown as Blob)
+      }
+    }
     // React Native trimite fișierul din { uri, name, type }
     f.append(field, { uri: file.uri, name: file.name, type: 'video/mp4' } as unknown as Blob)
     return f
   }
-  if (asDocument) {
-    await call(t, 'sendDocument', form('document'))
-    return
-  }
   try {
-    await call(t, 'sendVideo', form('video'))
-  } catch (e) {
-    // Telegram refuză uneori clipul ca video (format / codec): îl trimitem ca fișier, să ajungă oricum
-    console.warn('sendVideo a eșuat, trimit ca document', e)
-    await call(t, 'sendDocument', form('document'))
+    if (asDocument) {
+      await call(t, 'sendDocument', form('document'))
+      return
+    }
+    try {
+      await call(t, 'sendVideo', form('video'))
+    } catch (e) {
+      // Telegram refuză uneori clipul ca video (format / codec): îl trimitem ca fișier, să ajungă oricum
+      console.warn('sendVideo a eșuat, trimit ca document', e)
+      notify(`Telegram a refuzat clipul ca video (${(e as Error).message}); îl trimit ca fișier`, 'error')
+      await call(t, 'sendDocument', form('document'))
+    }
+  } finally {
+    if (hasThumb) {
+      try {
+        thumb.delete()
+      } catch {}
+    }
   }
 }
 

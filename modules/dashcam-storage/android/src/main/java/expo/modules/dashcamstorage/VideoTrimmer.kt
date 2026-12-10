@@ -5,6 +5,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
@@ -60,6 +61,10 @@ class VideoTrimmer(
       .build()
 
     val builder = EditedMediaItem.Builder(mediaItem)
+    val effects = mutableListOf<androidx.media3.common.Effect>()
+    // copiile mici (Telegram) la max 30 fps: 4K60 / 1080p60 de la Fold depășesc nivelul H.264
+    // pe care îl redau unele clienturi
+    if (maxShortSide <= 1080) effects += FrameDropEffect.createDefaultFrameDropEffect(30f)
     val shortSide = minOf(w, h)
     if (shortSide > maxShortSide) {
       // latura scurtă devine maxShortSide; ambele laturi pare, altfel unele decodoare (și Telegram)
@@ -67,13 +72,12 @@ class VideoTrimmer(
       val scale = maxShortSide.toDouble() / shortSide
       val outW = (Math.round(w * scale / 2.0) * 2).toInt()
       val outH = (Math.round(h * scale / 2.0) * 2).toInt()
-      builder.setEffects(
-        Effects(emptyList(), listOf(Presentation.createForWidthAndHeight(outW, outH, Presentation.LAYOUT_SCALE_TO_FIT)))
-      )
+      effects += Presentation.createForWidthAndHeight(outW, outH, Presentation.LAYOUT_SCALE_TO_FIT)
     }
+    if (effects.isNotEmpty()) builder.setEffects(Effects(emptyList(), effects))
 
     // H.264 + AAC, SDR, verificat la final (vezi ShareExport): formatul redat peste tot
     val item = builder.build()
-    ShareExport(context, input, output, bitrate, { item }, onDone = onDone).start()
+    ShareExport(context, input, output, bitrate, strictProfile = maxShortSide <= 1080, buildItem = { item }, onDone = onDone).start()
   }
 }

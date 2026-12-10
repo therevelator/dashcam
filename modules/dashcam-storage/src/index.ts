@@ -57,6 +57,7 @@ interface NativeModule {
   blurPlatesImage?(input: string, output: string): Promise<number>
   blurPlatesVideo?(input: string, output: string, jobId: string): Promise<number>
   probeVideo?(input: string): VideoProbe | null
+  videoThumbnail?(input: string, output: string, atMs: number): boolean
   getThermal?(): { batteryTempC: number | null; status: number | null }
   scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
   zipFiles?(entries: { path: string; name: string }[], output: string, jobId: string): Promise<string>
@@ -94,6 +95,15 @@ export interface VideoProbe {
   bitrate: number
   /** H.264 SDR (+ AAC): se redă oriunde fără conversie */
   shareable: boolean
+}
+
+/** Miniatura JPEG ≤320 px (sendVideo pe Telegram). false dacă n-a mers sau nu e suportat. */
+export function videoThumbnail(input: string, output: string, atMs = 1000): boolean {
+  try {
+    return native?.videoThumbnail?.(input, output, atMs) ?? false
+  } catch {
+    return false
+  }
 }
 
 /** Codecul / HDR-ul real al clipului (doar Android; altundeva null = nu știm). */

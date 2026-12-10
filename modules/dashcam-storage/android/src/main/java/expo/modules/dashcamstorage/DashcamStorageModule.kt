@@ -330,6 +330,11 @@ class DashcamStorageModule : Module() {
       }
     }
 
+    /** Miniatura JPEG ≤320 px pentru sendVideo pe Telegram. */
+    Function("videoThumbnail") { input: String, output: String, atMs: Double ->
+      videoThumbnail(input, output, atMs.toLong())
+    }
+
     Function("getThermal") {
       val ctx = context ?: return@Function mapOf<String, Any?>("batteryTempC" to null, "status" to null)
       val intent = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
