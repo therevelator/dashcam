@@ -46,7 +46,8 @@ jobs:
           if [ -z "${MTSD_URLS:-}" ]; then echo "::error::Lipsește secretul MTSD_URLS"; exit 1; fi
           mkdir -p mtsd/ann mtsd/out
           # adnotările întâi (arhiva cu „annotation” în nume), apoi imaginile, pe rând
-          urls=$(printf '%s\n' "$MTSD_URLS" | tr -d '\r' | sed '/^\s*$/d')
+          # linkurile duplicate (copiate de două ori) se iau o singură dată
+          urls=$(printf '%s\n' "$MTSD_URLS" | tr -d '\r' | sed 's/^\s*//;s/\s*$//;/^$/d' | awk '!seen[$0]++')
           ann=$(printf '%s\n' "$urls" | grep -i annotation || true)
           imgs=$(printf '%s\n' "$urls" | grep -vi annotation || true)
           if [ -z "$ann" ]; then echo "::error::Niciun link cu „annotation” în MTSD_URLS"; exit 1; fi
