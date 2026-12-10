@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadTensorflowModel, type TfliteModel } from 'react-native-fast-tflite'
 import { NitroModules } from 'react-native-nitro-modules'
-import { useFrameOutput, type CameraOutput, type Frame } from 'react-native-vision-camera'
-import { scheduleOnRN } from 'react-native-worklets'
+import type { Image } from 'react-native-nitro-image'
+import { useFrameOutput, type CameraOutput, type Frame, type PreviewView } from 'react-native-vision-camera'
+import { createWorkletRuntime, scheduleOnRN, scheduleOnRuntime } from 'react-native-worklets'
 import { notify } from '../lib/events'
 import { BACKGROUND_CLASS, classifierFile, detectorFile, SIGNS, type SignInfo, useSignsModelStatus } from '../lib/signs'
 import { pushSign } from '../lib/track'
@@ -29,6 +30,8 @@ const CLS_THRESHOLD = 0.5
 const SURE_CLS = 0.85
 const SURE_DET = 0.45
 const MAX_BOXES = 4
+/** în Spate+Față: cât de des luăm imaginea preview-ului (~3/s, și doar dacă analiza trecută s-a terminat) */
+const PREVIEW_INTERVAL_MS = 300
 const CROP = 32
 /** semnele rămân pe ecran până apare altul; după atât fără niciun semn nou presupunem alt drum */
 const SHOW_MS = 30 * 60_000
@@ -111,7 +114,217 @@ export interface SignDiag {
   at: number
 }
 
-export function useSignRecognizer(enabled: boolean, diag = false) {
+interface AnalyzeResult {
+  best: number
+  sure: boolean
+  diag: number[]
+  /** dimensiunea imaginii drepte */
+  W: number
+  H: number
+}
+
+/**
+ * Analiza unei imagini: letterbox în pătratul detectorului, detector, NMS, clasificator pe cutii.
+ * `info` = [w, h, stride, bpp, orientare 0..3]; `ch` = pozițiile R, G, B în pixel.
+ * Merge și pe cadrele camerei (worklet-ul frame output-ului) și pe imaginea preview-ului
+ * (în Spate+Față, pe un runtime separat).
+ */
+function analyzePixels(
+  buf: Uint8Array,
+  info: number[],
+  ch: number[],
+  det: TfliteModel,
+  cls: TfliteModel,
+  layout: number[],
+  diag: boolean,
+): AnalyzeResult {
+  'worklet'
+  const fw = info[0]
+  const fh = info[1]
+  const oi = info[4]
+  const rOff = ch[0]
+  const gOff = ch[1]
+  const bOff = ch[2]
+  const W = oi === 1 || oi === 3 ? fh : fw
+  const H = oi === 1 || oi === 3 ? fw : fh
+
+  // 1) letterbox în pătratul S×S, gri 114 ca la antrenare
+  const S = layout[0]
+  const nchw = layout[1] === 1
+  const scale = Math.min(S / W, S / H)
+  const nw = Math.round(W * scale)
+  const nh = Math.round(H * scale)
+  const padX = Math.floor((S - nw) / 2)
+  const padY = Math.floor((S - nh) / 2)
+  const input = new Float32Array(S * S * 3)
+  input.fill(114 / 255)
+  const plane = S * S
+  const colSrc = new Int32Array(nw)
+  for (let x = 0; x < nw; x++) colSrc[x] = Math.floor((x + 0.5) / scale)
+  for (let y = 0; y < nh; y++) {
+    const sy = Math.floor((y + 0.5) / scale)
+    for (let x = 0; x < nw; x++) {
+      const i = srcIndex(colSrc[x], sy, info)
+      const r = buf[i + rOff] / 255
+      const gg = buf[i + gOff] / 255
+      const b = buf[i + bOff] / 255
+      const p = (y + padY) * S + (x + padX)
+      if (nchw) {
+        input[p] = r
+        input[plane + p] = gg
+        input[2 * plane + p] = b
+      } else {
+        input[p * 3] = r
+        input[p * 3 + 1] = gg
+        input[p * 3 + 2] = b
+      }
+    }
+  }
+
+  // 2) detectorul
+  const out = new Float32Array(det.runSync([input.buffer])[0])
+  const chFirst = layout[2] === 1
+  const C = layout[3]
+  const N = layout[4]
+  const at = (c: number, k: number) => (chFirst ? out[c * N + k] : out[k * C + c])
+  const cand: number[][] = []
+  for (let k = 0; k < N; k++) {
+    let score = 0
+    for (let c = 4; c < C; c++) score = Math.max(score, at(c, k))
+    if (score < DET_THRESHOLD) continue
+    let cx = at(0, k)
+    let cy = at(1, k)
+    let bw = at(2, k)
+    let bh = at(3, k)
+    // exporturile noi dau coordonate normalizate 0..1; cele vechi, în pixeli ai pătratului
+    if (cx <= 2 && cy <= 2 && bw <= 2 && bh <= 2) {
+      cx *= S
+      cy *= S
+      bw *= S
+      bh *= S
+    }
+    // înapoi în pixelii imaginii drepte
+    const x1 = (cx - bw / 2 - padX) / scale
+    const y1 = (cy - bh / 2 - padY) / scale
+    const x2 = (cx + bw / 2 - padX) / scale
+    const y2 = (cy + bh / 2 - padY) / scale
+    if (x2 - x1 < 8 || y2 - y1 < 8) continue
+    cand.push([score, x1, y1, x2, y2])
+  }
+  cand.sort((a, b) => b[0] - a[0])
+  // NMS simplu
+  const boxes: number[][] = []
+  for (const c of cand) {
+    let overlap = false
+    for (const b of boxes) {
+      const ix = Math.max(0, Math.min(c[3], b[3]) - Math.max(c[1], b[1]))
+      const iy = Math.max(0, Math.min(c[4], b[4]) - Math.max(c[2], b[2]))
+      const inter = ix * iy
+      const uni = (c[3] - c[1]) * (c[4] - c[2]) + (b[3] - b[1]) * (b[4] - b[2]) - inter
+      if (uni > 0 && inter / uni > 0.45) {
+        overlap = true
+        break
+      }
+    }
+    if (!overlap) boxes.push(c)
+    if (boxes.length >= MAX_BOXES) break
+  }
+
+  // 3) clasificatorul pe fiecare cutie; păstrăm cel mai sigur semn
+  let best = -1
+  let bestScore = 0
+  let bestSure = false
+  const diagFlat: number[] = []
+  const crop = new Float32Array(CROP * CROP * 3)
+  for (const b of boxes) {
+    const mx = (b[3] - b[1]) * 0.05
+    const my = (b[4] - b[2]) * 0.05
+    const x1 = b[1] - mx
+    const y1 = b[2] - my
+    const sw = (b[3] - b[1] + 2 * mx) / CROP
+    const sh = (b[4] - b[2] + 2 * my) / CROP
+    for (let y = 0; y < CROP; y++) {
+      const yy = Math.floor(y1 + (y + 0.5) * sh)
+      for (let x = 0; x < CROP; x++) {
+        const i = srcIndex(Math.floor(x1 + (x + 0.5) * sw), yy, info)
+        const p = (y * CROP + x) * 3
+        crop[p] = buf[i + rOff] / 255
+        crop[p + 1] = buf[i + gOff] / 255
+        crop[p + 2] = buf[i + bOff] / 255
+      }
+    }
+    const probs = new Float32Array(cls.runSync([crop.buffer])[0])
+    let id = 0
+    for (let c = 1; c < probs.length; c++) if (probs[c] > probs[id]) id = c
+    const ok = id !== BACKGROUND_CLASS && probs[id] >= CLS_THRESHOLD
+    if (diag) diagFlat.push(b[1] / W, b[2] / H, b[3] / W, b[4] / H, b[0], id, probs[id], ok ? 1 : 0)
+    if (!ok) continue
+    const sc = probs[id] * b[0]
+    if (sc > bestScore) {
+      bestScore = sc
+      best = id
+      bestSure = probs[id] >= SURE_CLS && b[0] >= SURE_DET
+    }
+  }
+  return { best, sure: bestSure, diag: diagFlat, W, H }
+}
+
+/** statisticile worklet-ului, ținute pe globalThis-ul runtime-ului lui */
+function statsTick(
+  t: number,
+  ok: boolean,
+  err: string,
+  frame: string,
+  onStats: (rate: number, ms: number, frame: string, errors: number, lastError: string) => void,
+) {
+  'worklet'
+  const g = globalThis as unknown as {
+    __signStatAt?: number
+    __signN?: number
+    __signMs?: number
+    __signErr?: number
+    __signErrMsg?: string
+    __signFrame?: string
+  }
+  if (frame) g.__signFrame = frame
+  if (ok) {
+    g.__signN = (g.__signN ?? 0) + 1
+    g.__signMs = (g.__signMs ?? 0) + (Date.now() - t)
+  } else if (err) {
+    g.__signErr = (g.__signErr ?? 0) + 1
+    g.__signErrMsg = err.slice(0, 160)
+  }
+  const since = t - (g.__signStatAt ?? 0)
+  if (since >= STATS_MS) {
+    const n = g.__signN ?? 0
+    scheduleOnRN(
+      onStats,
+      g.__signStatAt ? (n * 1000) / since : 0,
+      n ? (g.__signMs ?? 0) / n : 0,
+      g.__signFrame ?? '',
+      g.__signErr ?? 0,
+      g.__signErrMsg ?? '',
+    )
+    g.__signStatAt = t
+    g.__signN = 0
+    g.__signMs = 0
+    g.__signErr = 0
+  }
+}
+
+export type SignSource = 'frames' | 'preview'
+
+/**
+ * `source`: 'frames' = al treilea output al camerei (o singură cameră); 'preview' = imaginea din
+ * preview-ul camerei din spate, ~3 pe secundă (Spate+Față, unde spatele nu poate avea al treilea
+ * output fără să-și strice orientarea). Camera din față nu e analizată niciodată.
+ */
+export function useSignRecognizer(
+  enabled: boolean,
+  diag = false,
+  source: SignSource = 'frames',
+  previewRef?: RefObject<PreviewView | null>,
+) {
   const modelStatus = useSignsModelStatus()
   const [models, setModels] = useState<{ det: TfliteModel; cls: TfliteModel } | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -240,21 +453,16 @@ export function useSignRecognizer(enabled: boolean, diag = false) {
     dropFramesWhileBusy: true,
     onFrame(frame: Frame) {
       'worklet'
-      const g = globalThis as unknown as {
-        __signLast?: number
-        __signStatAt?: number
-        __signN?: number
-        __signMs?: number
-        __signErr?: number
-        __signErrMsg?: string
-        __signFrame?: string
-      }
+      const g = globalThis as unknown as { __signLast?: number }
       const t = Date.now()
       if (!detBox || !clsBox || !layout || t - (g.__signLast ?? 0) < INTERVAL_MS) {
         frame.dispose()
         return
       }
       g.__signLast = t
+      let ok = false
+      let err = ''
+      let fdesc = ''
       try {
         const buf = new Uint8Array(frame.getPixelBuffer())
         const fw = frame.width
@@ -263,164 +471,97 @@ export function useSignRecognizer(enabled: boolean, diag = false) {
         const pf = frame.pixelFormat
         const bpp = pf === 'rgb-bgra-8-bit' || pf === 'rgb-rgba-8-bit' || stride >= fw * 4 ? 4 : 3
         // ordinea canalelor: BGRA are roșul pe poziția 2
-        const rOff = pf === 'rgb-bgra-8-bit' ? 2 : 0
-        const bOff = pf === 'rgb-bgra-8-bit' ? 0 : 2
+        const ch = pf === 'rgb-bgra-8-bit' ? [2, 1, 0] : [0, 1, 2]
         const o = frame.orientation
         const oi = o === 'right' ? 1 : o === 'down' ? 2 : o === 'left' ? 3 : 0
-        const info = [fw, fh, stride, bpp, oi]
-        // dimensiunea imaginii drepte
-        const W = oi === 1 || oi === 3 ? fh : fw
-        const H = oi === 1 || oi === 3 ? fw : fh
-        g.__signFrame = `${fw}×${fh} ${o} ${pf}`
-
-        // 1) letterbox în pătratul S×S, gri 114 ca la antrenare
-        const S = layout[0]
-        const nchw = layout[1] === 1
-        const scale = Math.min(S / W, S / H)
-        const nw = Math.round(W * scale)
-        const nh = Math.round(H * scale)
-        const padX = Math.floor((S - nw) / 2)
-        const padY = Math.floor((S - nh) / 2)
-        const input = new Float32Array(S * S * 3)
-        input.fill(114 / 255)
-        const plane = S * S
-        for (let y = 0; y < nh; y++) {
-          const sy = Math.floor((y + 0.5) / scale)
-          for (let x = 0; x < nw; x++) {
-            const i = srcIndex(Math.floor((x + 0.5) / scale), sy, info)
-            const r = buf[i + rOff] / 255
-            const gg = buf[i + 1] / 255
-            const b = buf[i + bOff] / 255
-            const p = (y + padY) * S + (x + padX)
-            if (nchw) {
-              input[p] = r
-              input[plane + p] = gg
-              input[2 * plane + p] = b
-            } else {
-              input[p * 3] = r
-              input[p * 3 + 1] = gg
-              input[p * 3 + 2] = b
-            }
-          }
-        }
-
-        // 2) detectorul
-        const out = new Float32Array(detBox.unbox().runSync([input.buffer])[0])
-        const chFirst = layout[2] === 1
-        const C = layout[3]
-        const N = layout[4]
-        const at = (c: number, k: number) => (chFirst ? out[c * N + k] : out[k * C + c])
-        const cand: number[][] = []
-        for (let k = 0; k < N; k++) {
-          let score = 0
-          for (let c = 4; c < C; c++) score = Math.max(score, at(c, k))
-          if (score < DET_THRESHOLD) continue
-          let cx = at(0, k)
-          let cy = at(1, k)
-          let bw = at(2, k)
-          let bh = at(3, k)
-          // exporturile noi dau coordonate normalizate 0..1; cele vechi, în pixeli ai pătratului
-          if (cx <= 2 && cy <= 2 && bw <= 2 && bh <= 2) {
-            cx *= S
-            cy *= S
-            bw *= S
-            bh *= S
-          }
-          // înapoi în pixelii imaginii drepte
-          const x1 = (cx - bw / 2 - padX) / scale
-          const y1 = (cy - bh / 2 - padY) / scale
-          const x2 = (cx + bw / 2 - padX) / scale
-          const y2 = (cy + bh / 2 - padY) / scale
-          if (x2 - x1 < 8 || y2 - y1 < 8) continue
-          cand.push([score, x1, y1, x2, y2])
-        }
-        cand.sort((a, b) => b[0] - a[0])
-        // NMS simplu
-        const boxes: number[][] = []
-        for (const c of cand) {
-          let overlap = false
-          for (const b of boxes) {
-            const ix = Math.max(0, Math.min(c[3], b[3]) - Math.max(c[1], b[1]))
-            const iy = Math.max(0, Math.min(c[4], b[4]) - Math.max(c[2], b[2]))
-            const inter = ix * iy
-            const uni = (c[3] - c[1]) * (c[4] - c[2]) + (b[3] - b[1]) * (b[4] - b[2]) - inter
-            if (uni > 0 && inter / uni > 0.45) {
-              overlap = true
-              break
-            }
-          }
-          if (!overlap) boxes.push(c)
-          if (boxes.length >= MAX_BOXES) break
-        }
-
-        // 3) clasificatorul pe fiecare cutie; păstrăm cel mai sigur semn
-        let best = -1
-        let bestScore = 0
-        let bestSure = false
-        const diagFlat: number[] = []
-        const crop = new Float32Array(CROP * CROP * 3)
-        const cls = clsBox.unbox()
-        for (const b of boxes) {
-          const mx = (b[3] - b[1]) * 0.05
-          const my = (b[4] - b[2]) * 0.05
-          const x1 = b[1] - mx
-          const y1 = b[2] - my
-          const sw = (b[3] - b[1] + 2 * mx) / CROP
-          const sh = (b[4] - b[2] + 2 * my) / CROP
-          for (let y = 0; y < CROP; y++) {
-            const yy = Math.floor(y1 + (y + 0.5) * sh)
-            for (let x = 0; x < CROP; x++) {
-              const i = srcIndex(Math.floor(x1 + (x + 0.5) * sw), yy, info)
-              const p = (y * CROP + x) * 3
-              crop[p] = buf[i + rOff] / 255
-              crop[p + 1] = buf[i + 1] / 255
-              crop[p + 2] = buf[i + bOff] / 255
-            }
-          }
-          const probs = new Float32Array(cls.runSync([crop.buffer])[0])
-          let id = 0
-          for (let c = 1; c < probs.length; c++) if (probs[c] > probs[id]) id = c
-          const ok = id !== BACKGROUND_CLASS && probs[id] >= CLS_THRESHOLD
-          if (diag) diagFlat.push(b[1] / W, b[2] / H, b[3] / W, b[4] / H, b[0], id, probs[id], ok ? 1 : 0)
-          if (!ok) continue
-          const s = probs[id] * b[0]
-          if (s > bestScore) {
-            bestScore = s
-            best = id
-            bestSure = probs[id] >= SURE_CLS && b[0] >= SURE_DET
-          }
-        }
-        if (best >= 0) scheduleOnRN(onSign, best, bestSure)
-        if (diag) scheduleOnRN(onDiag, diagFlat, W / H)
-        g.__signN = (g.__signN ?? 0) + 1
-        g.__signMs = (g.__signMs ?? 0) + (Date.now() - t)
+        fdesc = `${fw}×${fh} ${o} ${pf}`
+        const r = analyzePixels(buf, [fw, fh, stride, bpp, oi], ch, detBox.unbox(), clsBox.unbox(), layout, diag)
+        if (r.best >= 0) scheduleOnRN(onSign, r.best, r.sure)
+        if (diag) scheduleOnRN(onDiag, r.diag, r.W / r.H)
+        ok = true
       } catch (e) {
         // cadru invalid sau model nepotrivit: îl sărim, dar îl raportăm (indicator + diagnostic)
-        g.__signErr = (g.__signErr ?? 0) + 1
-        g.__signErrMsg = String((e as Error)?.message ?? e).slice(0, 160)
+        err = String((e as Error)?.message ?? e)
       } finally {
         frame.dispose()
       }
-      const since = t - (g.__signStatAt ?? 0)
-      if (since >= STATS_MS) {
-        const n = g.__signN ?? 0
-        scheduleOnRN(
-          onStats,
-          g.__signStatAt ? (n * 1000) / since : 0,
-          n ? (g.__signMs ?? 0) / n : 0,
-          g.__signFrame ?? '',
-          g.__signErr ?? 0,
-          g.__signErrMsg ?? '',
-        )
-        g.__signStatAt = t
-        g.__signN = 0
-        g.__signMs = 0
-        g.__signErr = 0
-      }
+      statsTick(t, ok, err, fdesc, onStats)
     },
   })
 
+  // ---- Spate+Față: imaginea preview-ului din spate, analizată pe un runtime separat ----
+  const runtime = useMemo(() => (source === 'preview' ? createWorkletRuntime({ name: 'signs-preview' }) : null), [source])
+  const busy = useRef(false)
+  const live = enabled && !!models && source === 'preview'
+  useEffect(() => {
+    if (!live || !runtime || !detBox || !clsBox || !layout) return
+    let stop = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const done = () => {
+      busy.current = false
+    }
+    const tick = async () => {
+      if (stop) return
+      const view = previewRef?.current
+      if (view && !busy.current) {
+        busy.current = true
+        const t = Date.now()
+        try {
+          const img = await view.takeSnapshot()
+          const imgBox = NitroModules.box(img) as unknown as Boxed<Image>
+          const det = detBox
+          const cls = clsBox
+          const lay = layout
+          const d = diag
+          scheduleOnRuntime(runtime, () => {
+            'worklet'
+            let ok = false
+            let err = ''
+            let fdesc = ''
+            try {
+              let im = imgBox.unbox()
+              // cel mult 1280 pe latura lungă: destul pentru semne, mai rapid de citit
+              const k = Math.min(1, 1280 / Math.max(im.width, im.height))
+              if (k < 1) im = im.resize(Math.round(im.width * k), Math.round(im.height * k))
+              const raw = im.toRawPixelData()
+              const fmt = raw.pixelFormat as string
+              const bpp = fmt.length
+              const ch = [fmt.indexOf('R'), fmt.indexOf('G'), fmt.indexOf('B')]
+              fdesc = `preview ${raw.width}×${raw.height} ${fmt}`
+              const r = analyzePixels(
+                new Uint8Array(raw.buffer),
+                [raw.width, raw.height, raw.width * bpp, bpp, 0],
+                ch,
+                det.unbox(),
+                cls.unbox(),
+                lay,
+                d,
+              )
+              if (r.best >= 0) scheduleOnRN(onSign, r.best, r.sure)
+              if (d) scheduleOnRN(onDiag, r.diag, r.W / r.H)
+              ok = true
+            } catch (e) {
+              err = String((e as Error)?.message ?? e)
+            }
+            statsTick(t, ok, err, fdesc, onStats)
+            scheduleOnRN(done)
+          })
+        } catch (e) {
+          // preview-ul nu e gata încă (pornire, schimbare de mod): încercăm din nou
+          busy.current = false
+          onStats(0, 0, '', 1, `preview: ${(e as Error).message ?? e}`)
+        }
+      }
+      timer = setTimeout(tick, PREVIEW_INTERVAL_MS)
+    }
+    timer = setTimeout(tick, PREVIEW_INTERVAL_MS)
+    return () => {
+      stop = true
+      if (timer) clearTimeout(timer)
+    }
+  }, [live, runtime, detBox, clsBox, layout, diag, previewRef, onSign, onDiag, onStats])
+
   const active = enabled && !!models
-  const output: CameraOutput | null = active ? frameOutput : null
+  const output: CameraOutput | null = active && source === 'frames' ? frameOutput : null
   return { output, current, limit, active, modelStatus, loadError, stats, diag: diagData }
 }

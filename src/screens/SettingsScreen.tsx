@@ -619,7 +619,7 @@ function SignsSection() {
     <Section title="Semne de circulație">
       <ToggleRow
         label="Recunoaște semnele"
-        hint="Model local, pe telefon: limitele de viteză, stop, cedează, interzis etc. (semne europene). Apar mari, ca pictograme, sus pe ecran și rămân până apare altul; dedesubt un indicator arată dacă recunoașterea rulează. Merge doar în mers, cu o singură cameră (nu în Spate+Față, nu în parcare), și cât e pornit nu se pot face poze."
+        hint="Model local, pe telefon: limitele de viteză, stop, cedează, interzis etc. (semne europene). Apar mari, ca pictograme, sus pe ecran și rămân până apare altul; dedesubt un indicator arată dacă recunoașterea rulează. Merge în mers, doar pe camera din spate (și în Spate+Față, din imaginea preview-ului), nu în parcare. Cu o singură cameră, cât e pornit nu se pot face poze."
         value={s.signs.enabled}
         onChange={(enabled) => {
           set({ enabled })

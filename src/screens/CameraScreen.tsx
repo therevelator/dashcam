@@ -225,7 +225,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   // pauză doar la „fierbinte”: „cald” (42 °C la baterie) e normal pe bord, la soare, și oprea semnele des
   const signsPaused = settings.thermal.pauseSigns && thermal.level >= 2
   const signsDiag = !!settings.signs.debug
-  const signs = useSignRecognizer(SIGNS_SUPPORTED && settings.signs.enabled && !parking && !isDual && !signsPaused, signsDiag)
+  // o cameră: al treilea output; Spate+Față: imaginea preview-ului din spate (fața nu se analizează)
+  const signs = useSignRecognizer(
+    SIGNS_SUPPORTED && settings.signs.enabled && !parking && !signsPaused,
+    signsDiag,
+    isDual ? 'preview' : 'frames',
+    backPreviewView,
+  )
   // limita recunoscută, pentru statisticile de călătorie (timp peste limită)
   const limitRef = useRef(0)
   limitRef.current = signs.active ? signs.limit?.limit ?? 0 : 0
@@ -236,7 +242,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     if (m.state === 'missing') return { tone: 'warn', text: 'Semne: model lipsă (Setări → Semne)' }
     if (m.state === 'downloading') return { tone: 'warn', text: 'Semne: descarc modelul…' }
     if (m.state === 'error') return { tone: 'error', text: `Semne: descărcarea a eșuat` }
-    if (isDual) return { tone: 'warn', text: 'Semne: oprite în Spate+Față' }
     if (parking) return { tone: 'warn', text: 'Semne: pauză în parcare' }
     if (signsPaused) return { tone: 'warn', text: 'Semne: pauză, telefon fierbinte' }
     if (signs.loadError) return { tone: 'error', text: `Semne: modelul nu pornește (${signs.loadError.slice(0, 60)})` }
@@ -244,9 +249,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     const st = signs.stats
     if (!st || Date.now() - st.at > 3000) return { tone: 'warn', text: 'Semne: aștept imagine de la cameră' }
     if (st.errors > 0 && st.rate === 0) return { tone: 'error', text: `Semne: eroare: ${st.lastError.slice(0, 60)}` }
-    return { tone: 'ok', text: `Semne active · ${st.rate.toFixed(1)} analize/s` }
+    return { tone: 'ok', text: `Semne active${isDual ? ' (spate)' : ''} · ${st.rate.toFixed(1)} analize/s` }
   })()
-  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.active}|${frontTarget?.width ?? 0}|${outputGen}`
+  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.output ? 1 : 0}|${frontTarget?.width ?? 0}|${outputGen}`
 
   // ---- parcare: detecția înlocuiește output-ul de poze (CameraX are buget de 3–4 output-uri) ----
   const parkingTrigger = useRef<(reason: string) => void>(() => {})
@@ -765,7 +770,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       notify('În parcare camera e folosită pentru detecție, pozele nu merg', 'info')
       return
     }
-    if (signs.active) {
+    if (signs.output) {
       notify('Cât timp merge recunoașterea semnelor, camera e ocupată și pozele nu merg', 'info')
       return
     }
@@ -792,7 +797,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     } catch (e) {
       notify(`Eroare la poză: ${(e as Error).message}`, 'error')
     }
-  }, [photoOutput, touch, detect, signs.active, isDual])
+  }, [photoOutput, touch, detect, signs.output, isDual])
 
   const save = useCallback(
     (reason: string) => {
