@@ -185,10 +185,10 @@ class DashcamStorageModule : Module() {
         try {
           VideoStamper(ctx, input, output, data) { error ->
             if (error == null) promise.resolve(output)
-            else promise.reject("ERR_STAMP", error.message ?: "Ștampila a eșuat", error)
+            else promise.reject("ERR_STAMP", exportError(error), error)
           }.start()
         } catch (e: Throwable) {
-          promise.reject("ERR_STAMP", e.message ?: "Ștampila a eșuat", e)
+          promise.reject("ERR_STAMP", exportError(e), e)
         }
       }
     }
@@ -204,10 +204,10 @@ class DashcamStorageModule : Module() {
           File(output).delete()
           VideoTrimmer(ctx, input, output, opts.startMs.toLong(), opts.endMs.toLong(), opts.maxShortSide, opts.bitrate) { error ->
             if (error == null) promise.resolve(output)
-            else promise.reject("ERR_TRIM", error.message ?: "Tăierea a eșuat", error)
+            else promise.reject("ERR_TRIM", exportError(error), error)
           }.start()
         } catch (e: Throwable) {
-          promise.reject("ERR_TRIM", e.message ?: "Tăierea a eșuat", e)
+          promise.reject("ERR_TRIM", exportError(e), e)
         }
       }
     }
@@ -251,7 +251,7 @@ class DashcamStorageModule : Module() {
         jobs.remove(jobId)
         if (error == null) promise.resolve(count)
         else if (error is InterruptedException) promise.reject("ERR_CANCELLED", "Anulat", error)
-        else promise.reject("ERR_BLUR", error.message ?: "Blur-ul a eșuat", error)
+        else promise.reject("ERR_BLUR", exportError(error), error)
       }
       jobs[jobId] = { job.cancel() }
       job.start()
@@ -312,6 +312,24 @@ class DashcamStorageModule : Module() {
      * Temperatura bateriei (°C, din intentul sticky ACTION_BATTERY_CHANGED, merge de la Android 7)
      * și starea termică a sistemului (PowerManager, Android 10+: 0 = normal … 6 = oprire).
      */
+    /** Codecul / HDR-ul real al clipului: decide dacă la partajare trebuie convertit la H.264 SDR. */
+    Function("probeVideo") { input: String ->
+      try {
+        val p = probeVideo(input)
+        mapOf(
+          "mime" to p.mime,
+          "audioMime" to p.audioMime,
+          "hdr" to p.hdr,
+          "width" to p.width,
+          "height" to p.height,
+          "bitrate" to p.bitrate,
+          "shareable" to p.shareable
+        )
+      } catch (e: Exception) {
+        null
+      }
+    }
+
     Function("getThermal") {
       val ctx = context ?: return@Function mapOf<String, Any?>("batteryTempC" to null, "status" to null)
       val intent = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))

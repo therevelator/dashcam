@@ -413,34 +413,26 @@ class VideoPlateBlur(
       val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(File(input))))
         .setEffects(Effects(emptyList(), listOf(OverlayEffect(listOf(overlay)))))
         .build()
-      val encoderBuilder = DefaultEncoderFactory.Builder(context.applicationContext)
-      if (bitrate > 0) {
-        encoderBuilder.setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(bitrate).build())
-      }
       val holder = ProgressHolder()
       var finished = false
-      val tr = Transformer.Builder(context.applicationContext)
-        .setEncoderFactory(encoderBuilder.build())
-        .addListener(object : Transformer.Listener {
-          override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-            finished = true
-            if (cancelled) return
+      // copia pleacă din telefon: H.264 SDR (originalul 4K e HEVC/HDR, „unsupported format” la primitor)
+      val br = if (bitrate > 0) minOf(bitrate * 7 / 5, 60_000_000) else 0
+      ShareExport(context, input, output, br, { item }, onTransformer = { transformer = it }) { error ->
+        finished = true
+        if (error == null) {
+          if (!cancelled) {
             onProgress(1.0)
             onDone(found, null)
           }
-
-          override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-            finished = true
-            onDone(0, if (cancelled) InterruptedException("Anulat") else exportException)
-          }
-        })
-        .build()
-      transformer = tr
-      tr.start(item, output)
+        } else {
+          onDone(0, if (cancelled) InterruptedException("Anulat") else error)
+        }
+      }.start()
       val poll = object : Runnable {
         override fun run() {
           if (finished || cancelled) return
-          if (tr.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
+          val tr = transformer
+          if (tr != null && tr.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
             onProgress(0.5 + holder.progress / 200.0)
           }
           main.postDelayed(this, 400)

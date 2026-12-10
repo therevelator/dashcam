@@ -209,26 +209,9 @@ class VideoStamper(
       .setEffects(effects)
       .build()
 
-    val encoderBuilder = DefaultEncoderFactory.Builder(context.applicationContext)
-    if (bitrate > 0) {
-      // păstrăm calitatea originalului (minus sunetul, care e mic)
-      encoderBuilder.setRequestedVideoEncoderSettings(
-        VideoEncoderSettings.Builder().setBitrate(bitrate).build()
-      )
-    }
-
-    val transformer = Transformer.Builder(context.applicationContext)
-      .setEncoderFactory(encoderBuilder.build())
-      .addListener(object : Transformer.Listener {
-        override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-          onDone(null)
-        }
-
-        override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-          onDone(exportException)
-        }
-      })
-      .build()
-    transformer.start(item, output)
+    // ieșirea pleacă din telefon (export / Telegram): H.264 SDR, nu HEVC/HDR ca originalul 4K;
+    // H.264 cere ~1,4× bitrate-ul HEVC pentru aceeași calitate
+    val br = if (bitrate > 0) minOf(bitrate * 7 / 5, 60_000_000) else 0
+    ShareExport(context, input, output, br, { item }, onDone = onDone).start()
   }
 }

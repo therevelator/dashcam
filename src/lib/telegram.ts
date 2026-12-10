@@ -1,5 +1,5 @@
 import { File, Paths } from 'expo-file-system'
-import { trimAvailable, trimVideo } from '../../modules/dashcam-storage/src'
+import { probeVideo, trimAvailable, trimVideo } from '../../modules/dashcam-storage/src'
 import { notify } from './events'
 import { getSettings, type TelegramSettings } from './settings'
 import { toPath, toUri } from './storage'
@@ -36,7 +36,7 @@ export async function sendMessage(text: string, t = getSettings().telegram) {
  * Trimite clipul. Dacă trece de limita de 50 MB a botului, trimitem doar un mesaj
  * (clipul rămâne în Salvate pe telefon). Pentru alerte merg bine segmentele scurte la 720p–1080p.
  */
-export async function sendVideo(path: string, caption: string, t = getSettings().telegram) {
+export async function sendVideo(path: string, caption: string, t = getSettings().telegram, asDocument = false) {
   const file = new File(toUri(path))
   const size = file.size ?? 0
   if (size > MAX_VIDEO_BYTES) {
@@ -51,6 +51,10 @@ export async function sendVideo(path: string, caption: string, t = getSettings()
     // React Native trimite fișierul din { uri, name, type }
     f.append(field, { uri: file.uri, name: file.name, type: 'video/mp4' } as unknown as Blob)
     return f
+  }
+  if (asDocument) {
+    await call(t, 'sendDocument', form('document'))
+    return
   }
   try {
     await call(t, 'sendVideo', form('video'))
@@ -99,11 +103,19 @@ const TG_TARGET_BYTES = 44 * 1024 * 1024
  * orice client (originalul poate fi HEVC / HDR / 4K, pe care Telegram îl arăta „unsupported
  * format”). Cu `sec`, doar `sec` secunde în jurul evenimentului (parcare); altfel tot clipul, cu
  * bitrate-ul ales să încapă sub 50 MB. Dacă n-avem modulul nativ sau re-encodarea pică, întoarcem
- * originalul (pleacă atunci ca document, vezi sendVideo).
+ * originalul cu eroarea reală: pleacă atunci ca fișier (document), nu ca video, ca să nu mai apară
+ * „unsupported format” în chat.
  */
-async function telegramCopy(path: string, sec?: number, eventAt?: number): Promise<{ path: string; temp: boolean }> {
+async function telegramCopy(
+  path: string,
+  sec?: number,
+  eventAt?: number,
+): Promise<{ path: string; temp: boolean; error?: string }> {
   const src = toPath(path)
-  if (!trimAvailable()) return { path: src, temp: false }
+  if (!trimAvailable()) {
+    const p = probeVideo(src)
+    return { path: src, temp: false, error: p && !p.shareable ? 'conversia nu e disponibilă pe telefon' : undefined }
+  }
   const track = readTrack(src)
   const durMs = track ? track.end - track.start : 0
   let from = 0
@@ -121,8 +133,12 @@ async function telegramCopy(path: string, sec?: number, eventAt?: number): Promi
     await trimVideo(src, out, from, to, 720, bitrate)
     return { path: out, temp: true }
   } catch (e) {
-    console.warn('Copia pentru Telegram a eșuat, trimit originalul', e)
-    return { path: src, temp: false }
+    const error = (e as Error)?.message ?? String(e)
+    console.warn('Copia pentru Telegram a eșuat, trimit originalul ca fișier', e)
+    try {
+      new File(toUri(out)).delete()
+    } catch {}
+    return { path: src, temp: false, error }
   }
 }
 
@@ -139,8 +155,10 @@ export function alertAsync(text: string, videoPath?: string, opts: AlertClipOpti
     videoPath && t.sendVideo
       ? (async () => {
           const clip = await telegramCopy(videoPath, opts.trimToSec, opts.eventAt)
+          if (clip.error) notify(`Telegram: n-am putut converti clipul (${clip.error}); îl trimit ca fișier`, 'error')
           try {
-            await sendVideo(clip.path, text, t)
+            await sendVideo(clip.path, clip.error ? `${text}\n(clipul original, ca fișier: ${clip.error})`.slice(0, 1000) : text, t, !!clip.error)
+            if (opts.location) await sendLocation(opts.location.latitude, opts.location.longitude, t)
           } finally {
             if (clip.temp) {
               try {

@@ -5,7 +5,7 @@ import { Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { notify } from '../lib/events'
-import { blurCopy, buildEvidence, canBlur, type ExportJob } from '../lib/export'
+import { blurCopy, buildEvidence, canBlur, type ExportJob, shareableVideo } from '../lib/export'
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { whenProcessed } from '../lib/storage'
 import { readTrack } from '../lib/track'
@@ -72,7 +72,12 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
       // dacă ștampila încă se aplică, așteptăm clipul final
       if (isVideo) await whenProcessed(uri)
       if (kind === 'plain') {
-        const out = overlay ? await overlayStep(uri) : uri
+        let out = uri
+        if (overlay) out = await overlayStep(uri)
+        else if (isVideo) {
+          setBusy({ title: 'Pregătesc clipul', stage: 'Îl convertesc în H.264, ca să meargă în orice aplicație', progress: null })
+          out = await shareableVideo(uri)
+        }
         setBusy(null)
         await share(out, isVideo ? 'video/mp4' : 'image/jpeg')
         return

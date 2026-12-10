@@ -1,0 +1,190 @@
+package expo.modules.dashcamstorage
+
+import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.os.Build
+import android.util.Log
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultEncoderFactory
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.VideoEncoderSettings
+import java.io.File
+
+private const val TAG = "DashCamExport"
+
+/** Ce e de fapt în fișier: codecul video, dacă e HDR (HLG / PQ), mărimea. */
+data class VideoProbe(
+  val mime: String?,
+  val hdr: Boolean,
+  val width: Int,
+  val height: Int,
+  val bitrate: Int,
+  val audioMime: String?
+) {
+  /** H.264 SDR (+ AAC sau fără sunet): se redă în orice aplicație, inclusiv Telegram / WhatsApp. */
+  val shareable: Boolean
+    get() = mime == MimeTypes.VIDEO_H264 && !hdr && (audioMime == null || audioMime == MimeTypes.AUDIO_AAC)
+}
+
+fun probeVideo(path: String): VideoProbe {
+  val ex = MediaExtractor()
+  try {
+    ex.setDataSource(path)
+    var mime: String? = null
+    var audio: String? = null
+    var hdr = false
+    var w = 0
+    var h = 0
+    var br = 0
+    for (i in 0 until ex.trackCount) {
+      val f = ex.getTrackFormat(i)
+      val m = f.getString(MediaFormat.KEY_MIME) ?: continue
+      if (m.startsWith("video/") && mime == null) {
+        mime = m
+        w = if (f.containsKey(MediaFormat.KEY_WIDTH)) f.getInteger(MediaFormat.KEY_WIDTH) else 0
+        h = if (f.containsKey(MediaFormat.KEY_HEIGHT)) f.getInteger(MediaFormat.KEY_HEIGHT) else 0
+        if (f.containsKey(MediaFormat.KEY_BIT_RATE)) br = f.getInteger(MediaFormat.KEY_BIT_RATE)
+        if (Build.VERSION.SDK_INT >= 24 && f.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) {
+          val t = f.getInteger(MediaFormat.KEY_COLOR_TRANSFER)
+          hdr = t == MediaFormat.COLOR_TRANSFER_ST2084 || t == MediaFormat.COLOR_TRANSFER_HLG
+        }
+        // Dolby Vision / profile HEVC Main10 HDR fără transfer declarat
+        if (m == MimeTypes.VIDEO_DOLBY_VISION) hdr = true
+      } else if (m.startsWith("audio/") && audio == null) {
+        audio = m
+      }
+    }
+    return VideoProbe(mime, hdr, w, h, br, audio)
+  } finally {
+    try { ex.release() } catch (_: Exception) {}
+  }
+}
+
+/**
+ * Eroarea reală dintr-un export Media3, pe limba omului: codul ExportException (ex.
+ * ERROR_CODE_DECODING_FORMAT_UNSUPPORTED), mesajul și lanțul de cauze. Se și loghează cu stack.
+ */
+fun exportError(e: Throwable?): String {
+  if (e == null) return "eroare necunoscută"
+  Log.e(TAG, "export eșuat", e)
+  val parts = mutableListOf<String>()
+  var c: Throwable? = e
+  var n = 0
+  while (c != null && n < 5) {
+    val name = if (c is ExportException) c.errorCodeName else c.javaClass.simpleName
+    val msg = c.message.orEmpty()
+    if (parts.none { it.endsWith(msg) && msg.isNotEmpty() }) parts += if (msg.isEmpty()) name else "$name: $msg"
+    if (c.cause === c) break
+    c = c.cause
+    n++
+  }
+  return parts.joinToString(" ← ")
+}
+
+/**
+ * Exportul comun pentru tot ce iese din telefon (Telegram, partajare, overlay, blur): mereu
+ * H.264 + AAC, SDR. Originalele 4K sunt HEVC (enableHigherResolutionCodecs) și pe Galaxy des HDR;
+ * aplicațiile de mesagerie arătau „unsupported format” la ele, iar Transformer-ul lăsat pe implicit
+ * păstra HEVC/HDR la ieșire.
+ *
+ * HDR -> SDR se încearcă întâi cu OpenGL, apoi cu MediaCodec (unele telefoane suportă doar una
+ * dintre ele). La final verificăm că fișierul chiar e H.264 SDR. Trebuie pornit pe main.
+ */
+@UnstableApi
+class ShareExport(
+  private val context: Context,
+  private val input: String,
+  private val output: String,
+  private val bitrate: Int,
+  private val buildItem: () -> EditedMediaItem,
+  private val onTransformer: (Transformer) -> Unit = {},
+  private val onDone: (Throwable?) -> Unit
+) {
+  private val errors = mutableListOf<String>()
+
+  fun start() {
+    val hdr = try { probeVideo(input).hdr } catch (e: Exception) {
+      Log.w(TAG, "probe $input", e)
+      false
+    }
+    val modes = if (hdr) {
+      listOf(
+        Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL,
+        Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_MEDIACODEC
+      )
+    } else {
+      listOf(Composition.HDR_MODE_KEEP_HDR) // intrarea e SDR, modul n-are efect
+    }
+    attempt(modes, 0)
+  }
+
+  private fun attempt(modes: List<Int>, i: Int) {
+    if (i >= modes.size) {
+      onDone(IllegalStateException(errors.joinToString(" | ")))
+      return
+    }
+    try { File(output).delete() } catch (_: Exception) {}
+    try {
+      @Suppress("DEPRECATION")
+      val sequence = EditedMediaItemSequence.Builder(buildItem()).build()
+      val composition = Composition.Builder(sequence).setHdrMode(modes[i]).build()
+      val encoder = DefaultEncoderFactory.Builder(context.applicationContext)
+        // dacă encoderul H.264 nu duce rezoluția / bitrate-ul cerut, coboară singur
+        .setEnableFallback(true)
+        .apply {
+          if (bitrate > 0) setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(bitrate).build())
+        }
+        .build()
+      val tr = Transformer.Builder(context.applicationContext)
+        .setVideoMimeType(MimeTypes.VIDEO_H264)
+        .setAudioMimeType(MimeTypes.AUDIO_AAC)
+        .setEncoderFactory(encoder)
+        .addListener(object : Transformer.Listener {
+          override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+            val bad = verify()
+            if (bad == null) {
+              onDone(null)
+            } else {
+              errors += bad
+              attempt(modes, i + 1)
+            }
+          }
+
+          override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+            errors += exportError(exportException)
+            attempt(modes, i + 1)
+          }
+        })
+        .build()
+      onTransformer(tr)
+      tr.start(composition, output)
+    } catch (e: Throwable) {
+      errors += exportError(e)
+      attempt(modes, i + 1)
+    }
+  }
+
+  /** null dacă ieșirea e bună, altfel ce e în neregulă cu ea. */
+  private fun verify(): String? {
+    val f = File(output)
+    if (!f.exists() || f.length() < 1024) return "ieșirea e goală"
+    return try {
+      val p = probeVideo(output)
+      when {
+        p.mime == null -> "ieșirea nu are pistă video"
+        p.mime != MimeTypes.VIDEO_H264 -> "ieșirea a ieșit ${p.mime}, nu H.264"
+        p.hdr -> "ieșirea a rămas HDR"
+        else -> null
+      }
+    } catch (e: Exception) {
+      "nu pot citi ieșirea: ${exportError(e)}"
+    }
+  }
+}

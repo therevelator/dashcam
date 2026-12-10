@@ -8,6 +8,9 @@ import {
   blurVideoAvailable,
   cancelExport,
   onExportProgress,
+  probeVideo,
+  trimAvailable,
+  trimVideo,
   zipFiles,
 } from '../../modules/dashcam-storage/src'
 import { getSettings } from './settings'
@@ -21,6 +24,32 @@ import { readTrack, type ClipTrack } from './track'
  * spate + față, traseul GPS, viteza și forța g, plus un raport cu amprentele SHA-256).
  * Totul se face într-un folder temporar din cache; originalele nu se ating.
  */
+
+/**
+ * Clipul gata de trimis în altă aplicație: originalele 4K sunt HEVC și des HDR, pe care Telegram /
+ * WhatsApp le arată „unsupported format”. Dacă nu e deja H.264 SDR, facem o copie H.264 SDR
+ * (rezoluția păstrată până la 4K). Eroarea conversiei urcă cu mesajul real.
+ */
+export async function shareableVideo(uri: string): Promise<string> {
+  const src = toPath(uri)
+  const p = probeVideo(src)
+  if (!p || p.shareable || !trimAvailable()) return uri
+  const dir = new Directory(Paths.cache, 'export')
+  if (!dir.exists) dir.create({ intermediates: true, idempotent: true })
+  const name = (src.split('/').pop() ?? 'clip').replace(/\.(mp4|mov)$/i, '')
+  const out = new File(dir, `${name}_h264.mp4`)
+  if (out.exists) out.delete()
+  // H.264 are nevoie de ~1,4× bitrate-ul HEVC; fără bitrate citit, ~12 Mbps la 1080p scalat cu pixelii
+  const px = Math.max(1, p.width * p.height)
+  const guess = Math.round((12_000_000 * px) / (1920 * 1080))
+  const bitrate = Math.min(60_000_000, Math.max(4_000_000, p.bitrate > 0 ? Math.round(p.bitrate * 1.4) : guess))
+  try {
+    await trimVideo(src, toPath(out.uri), 0, 0, 2160, bitrate)
+  } catch (e) {
+    throw new Error(`conversia la H.264 a eșuat (${p.mime ?? '?'}${p.hdr ? ', HDR' : ''}): ${(e as Error).message}`)
+  }
+  return out.uri
+}
 
 export const isVideoName = (name: string) => /\.(mp4|mov)$/i.test(name)
 

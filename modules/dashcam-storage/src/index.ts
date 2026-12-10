@@ -56,6 +56,7 @@ interface NativeModule {
   blurVideoSupported?(): boolean
   blurPlatesImage?(input: string, output: string): Promise<number>
   blurPlatesVideo?(input: string, output: string, jobId: string): Promise<number>
+  probeVideo?(input: string): VideoProbe | null
   getThermal?(): { batteryTempC: number | null; status: number | null }
   scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
   zipFiles?(entries: { path: string; name: string }[], output: string, jobId: string): Promise<string>
@@ -83,6 +84,26 @@ export function stampVideo(input: string, output: string, opts: StampOptions): P
 }
 
 export const trimAvailable = () => !!native?.trimVideo
+
+export interface VideoProbe {
+  mime: string | null
+  audioMime: string | null
+  hdr: boolean
+  width: number
+  height: number
+  bitrate: number
+  /** H.264 SDR (+ AAC): se redă oriunde fără conversie */
+  shareable: boolean
+}
+
+/** Codecul / HDR-ul real al clipului (doar Android; altundeva null = nu știm). */
+export function probeVideo(input: string): VideoProbe | null {
+  try {
+    return native?.probeVideo?.(input) ?? null
+  } catch {
+    return null
+  }
+}
 
 /**
  * Copiază bucata startMs..endMs din `input` în `output`, micșorată la `maxShortSide`

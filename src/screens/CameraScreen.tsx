@@ -357,7 +357,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
             console.warn('Overlay Telegram', e)
           }
         }
-        await alertAsync(`🎥 ${label} · ${reason}${where}`, file, opts)
+        await alertAsync(`🎥 ${label} · ${reason}${where}`, file, { ...opts, location: g })
       })
     },
     [wantsAlert],
