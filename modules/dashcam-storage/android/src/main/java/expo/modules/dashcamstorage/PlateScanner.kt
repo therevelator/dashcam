@@ -20,16 +20,24 @@ object PlateScanner {
       val step = max(1_000_000L, durUs / 600)
       var t = 0L
       var errors = 0
+      var frames = 0
+      var noFrame = 0
+      var lastError: Throwable? = null
       while (t <= durUs) {
         if (isCancelled()) throw InterruptedException("Anulat")
+        // unele clipuri (4K HEVC / HDR) nu dau cadru „sync” la orice moment: încercăm și cel mai apropiat
         val raw = mmr.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+          ?: mmr.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST)
+        if (raw == null) noFrame++
         if (raw != null) {
+          frames++
           val texts = try {
             PlateDetector.texts(raw)
           } catch (e: InterruptedException) {
             throw e
           } catch (e: Throwable) {
             errors++
+            lastError = e
             PlateDetector.resetClient()
             if (errors > 20) throw IllegalStateException("Recunoașterea textului nu merge: ${describe(e)}", e)
             emptyList()
@@ -47,6 +55,9 @@ object PlateScanner {
         onProgress(t.toDouble() / durUs)
         t += step
       }
+      // altfel un clip scurt cu OCR-ul stricat ar ieși „fără numere”, nu cu eroarea reală
+      if (frames == 0) throw IllegalStateException("Nu pot extrage cadre din clip ($noFrame încercări; codec nesuportat de MediaMetadataRetriever?)")
+      if (errors == frames) throw IllegalStateException("Recunoașterea textului nu merge: ${describe(lastError)}", lastError)
     } finally {
       try { mmr.release() } catch (_: Exception) {}
     }

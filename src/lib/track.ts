@@ -35,6 +35,11 @@ export interface ClipTrack {
   plates?: [number, string][]
   /** overlay-ul e deja arș în clipul ăsta (ștampila la salvare) */
   stamped?: boolean
+  /**
+   * fișier creat după, fără date GPS/senzori (ex. doar pentru numerele găsite într-un clip
+   * care nu avea traseul salvat): start = ora din numele clipului, end = start
+   */
+  bare?: boolean
 }
 
 export type TrackTuple = [number, number, number, number, number?, number?]
@@ -124,6 +129,27 @@ export function samplesBetween(start: number, end: number): TrackSample[] {
   return out
 }
 
+/**
+ * Scriem întâi într-un .tmp și apoi mutăm peste: dacă aplicația e omorâtă în timpul scrierii
+ * (oprire, fundal), nu rămâne un JSON tăiat pe jumătate care face clipul „fără date”.
+ */
+function writeJson(clipPathOrUri: string, data: ClipTrack) {
+  const dest = new File(toUri(trackPathFor(clipPathOrUri)))
+  const tmp = new File(dest.uri + '.tmp')
+  try {
+    if (tmp.exists) tmp.delete()
+    tmp.write(JSON.stringify(data))
+    tmp.move(dest, { overwrite: true })
+  } catch (e) {
+    try {
+      if (tmp.exists) tmp.delete()
+    } catch {}
+    // a doua șansă: scriere directă
+    dest.write(JSON.stringify(data))
+    console.warn('Traseu scris direct (mutarea .tmp a eșuat)', e)
+  }
+}
+
 /** Calea fișierului de traseu pentru un clip: același nume, extensia .json */
 export const trackPathFor = (clipPathOrUri: string) => clipPathOrUri.replace(/\.(mp4|mov)$/i, '.json')
 
@@ -150,33 +176,79 @@ export function writeTrack(clipPath: string, start: number, end: number) {
       ...(g.length ? { g } : {}),
       ...(signs.length ? { signs } : {}),
     }
-    new File(toUri(trackPathFor(clipPath))).write(JSON.stringify(track))
+    writeJson(clipPath, track)
   } catch (e) {
     console.warn('Nu am putut scrie traseul', e)
   }
 }
 
-export function readTrack(clipPathOrUri: string): ClipTrack | null {
+export type TrackState = 'ok' | 'missing' | 'corrupt' | 'error'
+
+export interface TrackInfo {
+  track: ClipTrack | null
+  state: TrackState
+  /** calea fișierului .json căutat */
+  path: string
+  /** mărimea fișierului (dacă există) */
+  size?: number
+  /** mesajul erorii (JSON stricat / citire eșuată) */
+  detail?: string
+}
+
+/** Citește fișierul de traseu și spune și DE CE nu merge (pentru ecranul de detalii). */
+export function trackInfo(clipPathOrUri: string): TrackInfo {
+  const path = toUri(trackPathFor(clipPathOrUri))
   try {
-    const f = new File(toUri(trackPathFor(clipPathOrUri)))
-    if (!f.exists) return null
-    const t = JSON.parse(f.textSync()) as ClipTrack
-    return t?.v === 1 ? t : null
-  } catch {
-    return null
+    const f = new File(path)
+    if (!f.exists) return { track: null, state: 'missing', path }
+    const size = f.size ?? 0
+    let t: ClipTrack
+    try {
+      t = JSON.parse(f.textSync()) as ClipTrack
+    } catch (e) {
+      return { track: null, state: 'corrupt', path, size, detail: (e as Error).message }
+    }
+    if (t?.v !== 1 || !Array.isArray(t.samples)) {
+      return { track: null, state: 'corrupt', path, size, detail: `format necunoscut (v=${String(t?.v)})` }
+    }
+    return { track: t, state: 'ok', path, size }
+  } catch (e) {
+    return { track: null, state: 'error', path, detail: (e as Error).message }
   }
+}
+
+export function readTrack(clipPathOrUri: string): ClipTrack | null {
+  return trackInfo(clipPathOrUri).track
+}
+
+/** Ora de început din numele clipului (LOOP_20261209_144533.mp4 / IMPACT_… / PARCARE_…). */
+export function startFromName(clipPathOrUri: string): number | null {
+  const name = decodeURIComponent(clipPathOrUri.split('/').pop() ?? '')
+  const m = /(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/.exec(name)
+  if (!m) return null
+  const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6])
+  return Number.isFinite(d.getTime()) ? d.getTime() : null
 }
 
 export const hasRoute = (t: ClipTrack | null) => !!t && t.samples.length >= 2
 
-/** Completează fișierul de traseu al clipului (ex. numerele găsite, „are overlay”). */
+/**
+ * Completează fișierul de traseu al clipului (ex. numerele găsite, „are overlay”). Dacă clipul
+ * n-are fișier (sau e stricat), îl creăm „gol” (bare), ca numerele găsite să nu se piardă.
+ */
 export function updateTrack(clipPathOrUri: string, patch: Partial<ClipTrack>): boolean {
   try {
-    const t = readTrack(clipPathOrUri)
-    if (!t) return false
-    new File(toUri(trackPathFor(clipPathOrUri))).write(JSON.stringify({ ...t, ...patch }))
+    let t = readTrack(clipPathOrUri)
+    if (!t) {
+      // clipul a dispărut între timp (ex. bucla l-a șters): nu lăsăm un .json orfan
+      if (!new File(toUri(clipPathOrUri)).exists) return false
+      const start = startFromName(clipPathOrUri) ?? Date.now()
+      t = { v: 1, start, end: start, samples: [], bare: true }
+    }
+    writeJson(clipPathOrUri, { ...t, ...patch })
     return true
-  } catch {
+  } catch (e) {
+    console.warn('Nu am putut completa traseul', e)
     return false
   }
 }
