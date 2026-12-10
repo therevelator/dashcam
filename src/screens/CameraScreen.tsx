@@ -1,7 +1,7 @@
 import { useKeepAwake } from 'expo-keep-awake'
 import * as Haptics from 'expo-haptics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppState, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { Animated, AppState, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { Paths } from 'expo-file-system'
 import * as Location from 'expo-location'
 import { callback } from 'react-native-nitro-modules'
@@ -26,6 +26,7 @@ import { QuickPicker, SENSITIVITY_LABELS } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
 import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine'
 import { useGForce } from '../hooks/useGForce'
+import { usePipDrag } from '../hooks/usePipDrag'
 import { useGLog } from '../hooks/useGLog'
 import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { useLocation } from '../hooks/useLocation'
@@ -94,6 +95,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const { width: winW, height: winH } = useWindowDimensions()
   const portrait = winH > winW
   const settings = useSettings()
+  // chenarul camerei din față (dual): poziția temei, mutabil cu degetul
+  const pipBase = pipFrame(settings.uiTheme, portrait, insets)
+  const pipDrag = usePipDrag(pipBase, winW, winH, portrait)
+  const { right: _pipRight, ...pipRest } = pipBase
+  const pip = { ...pipRest, left: winW - pipBase.right - pipBase.width }
   const mode = activeMode(settings)
   const mic = useMicrophonePermission()
   // protecție termică: cald -> pauză semne; fierbinte -> max 1080p + ecran mai slab; critic -> oprire
@@ -864,7 +870,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         hybridRef={backPreviewRef}
       />
       {isDual && (
-        <View pointerEvents="none" style={[styles.pipFrame, pipFrame(settings.uiTheme, portrait, insets)]}>
+        <Animated.View pointerEvents="none" style={[styles.pipFrame, pip, { transform: pipDrag.transform }]}>
           {/* TextureView: stă corect peste preview-ul mare, se taie la colțuri și nu-și pierde
               suprafața când aplicația trece prin fundal (SurfaceView da chenar alb) */}
           <NativePreviewView
@@ -873,11 +879,18 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
             resizeMode="cover"
             implementationMode="compatible"
           />
-        </View>
+        </Animated.View>
       )}
 
       {/* tap oriunde pe imagine = salvează */}
       <Pressable style={StyleSheet.absoluteFill} onPress={onTapScreen} />
+      {/* mânerul de tragere al chenarului din față: deasupra zonei de tap, același loc cu chenarul */}
+      {isDual && (
+        <Animated.View
+          {...pipDrag.panHandlers}
+          style={[styles.pipHandle, { left: pip.left, top: pip.top, width: pip.width, height: pip.height }, { transform: pipDrag.transform }]}
+        />
+      )}
 
       {saving && <View pointerEvents="none" style={styles.savingBorder} />}
 
@@ -1006,6 +1019,7 @@ const styles = StyleSheet.create({
   savingBorder: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 4, borderColor: '#34c759' },
   black: { backgroundColor: '#000' },
   pipFrame: { position: 'absolute', overflow: 'hidden', borderWidth: 2, backgroundColor: '#111' },
+  pipHandle: { position: 'absolute', backgroundColor: 'transparent' },
   pickerBackdrop: { backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   pickerSheet: { backgroundColor: 'rgba(18,20,24,0.97)', borderRadius: 18, padding: 16, maxWidth: '80%', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.15)' },
   pickerTitle: { color: '#fff', fontSize: 16, fontWeight: '700', marginBottom: 10 },

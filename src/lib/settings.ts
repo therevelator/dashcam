@@ -55,6 +55,8 @@ export interface AppSettings {
   orientation: 'auto' | 'portrait' | 'landscape'
   /** tema interfeței de pe ecranul camerei */
   uiTheme: 'glass' | 'cluster' | 'hud'
+  /** poziția chenarului cu camera din față (mod dual), mutat cu degetul: fracții 0..1 din spațiul liber */
+  pipPos?: { portrait?: { x: number; y: number }; landscape?: { x: number; y: number } }
   /** ștampila (dată, oră, viteză, coordonate) arsă în clipurile salvate și de impact */
   stampVideo: boolean
   /** spațiu liber minim pe volum; sub el se șterg cele mai vechi clipuri din buclă */
