@@ -12,7 +12,7 @@ import { useSyncExternalStore } from 'react'
  */
 
 /** versiunea modelului cerută de aplicație: un model mai vechi de pe telefon se înlocuiește singur */
-export const MODEL_VERSION = 2
+export const MODEL_VERSION = 3
 const releaseUrl = (v: number) => `https://github.com/therevelator/dashcam/releases/download/signs-model-v${v}`
 const FILES = ['sign-detector.tflite', 'sign-classifier.tflite', 'signs-model.json'] as const
 
@@ -25,6 +25,8 @@ export const BACKGROUND_CLASS = 43
 
 export interface SignInfo {
   label: string
+  /** tipul semnului, pentru pictograma generică a claselor fără desen propriu (MTSD) */
+  kind?: 'reg' | 'warn' | 'info' | 'comp'
   /** limita de viteză, km/h (doar pentru semnele de limită) */
   limit?: number
   /** semnul anulează limita curentă (sfârșit de limită / de restricții) */
@@ -150,6 +152,22 @@ export function localModelVersion(): number {
   }
 }
 
+/**
+ * Clasele 74+ vin din modelul descărcat (signs-model.json → extra, din Mapillary): le adăugăm la
+ * SIGNS când se încarcă modelul. Nu au pictogramă desenată: aplicația le arată generic, după tip.
+ */
+export const BUILTIN_CLASSES = 74
+function applyExtras() {
+  SIGNS.length = BUILTIN_CLASSES
+  try {
+    const f = new File(dir, 'signs-model.json')
+    if (!f.exists) return
+    const extra = JSON.parse(f.textSync()).extra as { label: string; kind?: SignInfo['kind']; limit?: number }[] | undefined
+    for (const e of extra ?? []) SIGNS.push({ label: e.label, kind: e.kind, limit: e.limit })
+  } catch {}
+}
+applyExtras()
+
 let status: ModelStatus = present() ? { state: 'ready', version: localModelVersion() } : { state: 'missing' }
 const listeners = new Set<() => void>()
 const setStatus = (s: ModelStatus) => {
@@ -180,7 +198,10 @@ export async function downloadSignsModel(quiet = false): Promise<boolean> {
   try {
     tmp.create({ intermediates: true })
     // versiunea nouă; dacă nu e publicată încă și n-avem niciun model, luăm v1 ca să meargă ceva
-    const versions = quiet ? [MODEL_VERSION] : [MODEL_VERSION, 1]
+    // în fundal: doar versiuni mai noi decât cea de pe telefon
+    const have = before.state === 'ready' ? before.version : 0
+    const versions: number[] = []
+    for (let v = MODEL_VERSION; v >= 1; v--) if (!quiet || v > have) versions.push(v)
     let lastErr: unknown = null
     for (const v of versions) {
       try {
@@ -203,6 +224,7 @@ export async function downloadSignsModel(quiet = false): Promise<boolean> {
       if (dest.exists) dest.delete()
       new File(tmp, name).move(dest)
     }
+    applyExtras()
     setStatus({ state: 'ready', version: localModelVersion() })
     return true
   } catch (e) {
@@ -227,6 +249,7 @@ export function deleteSignsModel() {
   try {
     if (dir.exists) dir.delete()
   } catch {}
+  applyExtras()
   setStatus({ state: 'missing' })
 }
 

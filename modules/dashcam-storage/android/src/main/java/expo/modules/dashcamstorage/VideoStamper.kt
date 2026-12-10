@@ -55,7 +55,9 @@ class StampData(
   val frameLimits: IntArray = IntArray(0),
   val frameOver: BooleanArray = BooleanArray(0),
   /** pictograma ultimului semn pe secundă (clasa GTSRB, -1 = niciunul) */
-  val frameSigns: IntArray = IntArray(0)
+  val frameSigns: IntArray = IntArray(0),
+  /** clasele 74+ fără pictogramă: „tip\ttext”, indicele 0 = clasa 74 */
+  val extraSigns: List<String> = emptyList()
 ) {
   fun signFor(sec: Long): Int =
     if (frameSigns.isNotEmpty()) frameSigns[sec.toInt().coerceIn(0, frameSigns.size - 1)] else -1
@@ -122,17 +124,56 @@ private class StampOverlay(
   /** pictogramele semnelor (res/drawable-nodpi/dashcam_sign_<clasă>.png), încărcate o dată */
   private val icons = HashMap<Int, Bitmap?>()
 
+  private fun drawable(name: String): Bitmap? =
+    try {
+      val id = context.resources.getIdentifier(name, "drawable", context.packageName)
+      if (id == 0) null
+      else BitmapFactory.decodeResource(context.resources, id, BitmapFactory.Options().apply { inScaled = false })
+    } catch (_: Throwable) {
+      null
+    }
+
   private fun icon(cls: Int): Bitmap? {
     if (cls < 0) return null
-    return icons.getOrPut(cls) {
-      try {
-        val id = context.resources.getIdentifier("dashcam_sign_$cls", "drawable", context.packageName)
-        if (id == 0) null
-        else BitmapFactory.decodeResource(context.resources, id, BitmapFactory.Options().apply { inScaled = false })
-      } catch (_: Throwable) {
-        null
-      }
+    return icons.getOrPut(cls) { drawable("dashcam_sign_$cls") ?: generic(cls) }
+  }
+
+  /** semn fără pictogramă (din Mapillary): forma după tip, cu textul scris în ea */
+  private fun generic(cls: Int): Bitmap? {
+    val meta = data.extraSigns.getOrNull(cls - 74) ?: return null
+    val kind = meta.substringBefore('\t')
+    val text = meta.substringAfter('\t')
+    val base = drawable("dashcam_sign_generic_$kind") ?: drawable("dashcam_sign_generic_info") ?: return null
+    val bmp = base.copy(Bitmap.Config.ARGB_8888, true)
+    val c = Canvas(bmp)
+    val s = bmp.width.toFloat()
+    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = if (kind == "info") Color.WHITE else Color.BLACK
+      typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+      textAlign = Paint.Align.CENTER
     }
+    val num = text.removePrefix("Limită ").toIntOrNull()
+    if (num != null) {
+      p.textSize = s * 0.32f
+      c.drawText(num.toString(), s / 2f, s / 2f - (p.descent() + p.ascent()) / 2f, p)
+      return bmp
+    }
+    // textul pe cel mult 3 rânduri, cât încape în formă
+    p.textSize = s * 0.11f
+    val maxW = s * 0.56f
+    val lines = mutableListOf<String>()
+    var cur = ""
+    for (w in text.split(' ')) {
+      val t = if (cur.isEmpty()) w else "$cur $w"
+      if (p.measureText(t) <= maxW || cur.isEmpty()) cur = t else { lines.add(cur); cur = w }
+    }
+    if (cur.isNotEmpty()) lines.add(cur)
+    val shown = lines.take(3)
+    val lh = p.textSize * 1.1f
+    val cy = if (kind == "warn") s * 0.62f else s / 2f
+    val top = cy - lh * shown.size / 2f
+    shown.forEachIndexed { i, l -> c.drawText(l, s / 2f, top + lh * (i + 0.8f), p) }
+    return bmp
   }
 
   private var lastSec = Long.MIN_VALUE

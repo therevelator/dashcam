@@ -39,6 +39,8 @@ export interface StampOptions {
   frameOver?: boolean[]
   /** pictograma semnului pe secundă (clasa GTSRB, -1 = niciunul), desenată lângă limită */
   frameSigns?: number[]
+  /** clasele 74+ (fără pictogramă): „tip\ttext” pe clasă, de la indicele 74 */
+  extraSigns?: string[]
 }
 
 type Events = {

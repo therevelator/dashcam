@@ -3,7 +3,7 @@ import { Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'reac
 import type { EdgeInsets } from 'react-native-safe-area-context'
 import type { RecognizedSign, SignDiag, SignStats } from '../hooks/useSignRecognizer'
 import { SIGNS } from '../lib/signs'
-import { SIGN_ICONS } from '../lib/signIcons'
+import { GENERIC_ICONS, SIGN_ICONS } from '../lib/signIcons'
 
 export interface SignStatus {
   /** ok = rulează, warn = pornit dar nu rulează (model lipsă, dual, cald), error = a picat */
@@ -57,7 +57,11 @@ function PopIcon({ classId, size, halo }: { classId: number; size: number; halo?
     return () => loop.stop()
   }, [halo, pulse])
 
-  const src = SIGN_ICONS[classId]
+  const own = SIGN_ICONS[classId]
+  const info = SIGNS[classId]
+  // clasele din Mapillary nu au desen propriu: forma după tip + textul semnului
+  const src = own ?? GENERIC_ICONS[info?.kind ?? 'info']
+  const genericText = own ? null : info?.limit ? String(info.limit) : (info?.label ?? '')
   if (!src) return null
   return (
     <View style={{ width: size, height: size }}>
@@ -79,6 +83,21 @@ function PopIcon({ classId, size, halo }: { classId: number; size: number; halo?
       )}
       <Animated.View style={[styles.iconShadow, { transform: [{ scale }] }]}>
         <Image source={src} style={{ width: size, height: size }} resizeMode="contain" />
+        {genericText ? (
+          <View style={[StyleSheet.absoluteFill, styles.genericWrap, info?.kind === 'warn' && { paddingTop: size * 0.28 }]}>
+            <Text
+              style={[
+                styles.genericText,
+                { fontSize: info?.limit ? size * 0.32 : size * 0.12 },
+                info?.kind === 'info' && { color: '#fff' },
+              ]}
+              numberOfLines={info?.limit ? 1 : 3}
+              adjustsFontSizeToFit
+            >
+              {genericText}
+            </Text>
+          </View>
+        ) : null}
       </Animated.View>
     </View>
   )
@@ -195,6 +214,8 @@ const styles = StyleSheet.create({
   },
   glow: { position: 'absolute', backgroundColor: 'rgba(255,255,255,0.55)' },
   halo: { position: 'absolute', backgroundColor: 'rgba(255,30,30,0.75)' },
+  genericWrap: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: '22%' },
+  genericText: { color: '#000', fontWeight: '900', textAlign: 'center' },
   label: {
     color: '#fff',
     fontSize: 15,

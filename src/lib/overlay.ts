@@ -1,7 +1,7 @@
 import * as Location from 'expo-location'
 import type { StampOptions } from '../../modules/dashcam-storage/src'
 import { getSettings, type OverlaySettings } from './settings'
-import { isLimitSign, SIGNS } from './signs'
+import { BUILTIN_CLASSES, isLimitSign, SIGNS } from './signs'
 import type { ClipTrack } from './track'
 
 /**
@@ -200,5 +200,7 @@ export async function overlayOptions(track: ClipTrack, label: string): Promise<S
     mph: getSettings().speedUnit === 'mph',
     label,
     ...frames,
+    // semnele din Mapillary (74+) n-au pictogramă: nativul desenează forma după tip + textul
+    extraSigns: SIGNS.slice(BUILTIN_CLASSES).map((x) => `${x.kind ?? 'info'}\t${x.label}`),
   }
 }

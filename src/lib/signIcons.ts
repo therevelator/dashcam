@@ -78,3 +78,11 @@ export const SIGN_ICONS: ImageSourcePropType[] = [
   require('../../assets/signs/72.png'),
   require('../../assets/signs/73.png'),
 ]
+
+/** formele goale pentru semnele fără pictogramă (clasele din Mapillary) */
+export const GENERIC_ICONS = {
+  reg: require('../../assets/signs/generic_reg.png'),
+  warn: require('../../assets/signs/generic_warn.png'),
+  info: require('../../assets/signs/generic_info.png'),
+  comp: require('../../assets/signs/generic_comp.png'),
+} as const
