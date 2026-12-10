@@ -387,10 +387,11 @@ function KeptList({
   )
 }
 
-/** Detaliile clipului (viteze, altitudine, semne, numere) apar dacă avem datele salvate lângă el. */
+/**
+ * Detaliile clipului (viteze, altitudine, semne, numere). Butonul apare la orice clip: dacă lipsesc
+ * datele, ecranul spune de ce și tot poți căuta numerele.
+ */
 function DetailsButton({ uri, onOpen }: { uri: string; onOpen: (uri: string) => void }) {
-  const ok = useMemo(() => !!readTrack(uri), [uri])
-  if (!ok) return null
   return (
     <Pressable hitSlop={8} onPress={() => onOpen(uri)}>
       <Ionicons name="information-circle-outline" size={24} color={colors.text} />

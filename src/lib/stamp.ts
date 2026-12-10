@@ -103,7 +103,11 @@ export async function findPlates(uri: string, onProgress?: (p: number) => void, 
   try {
     const found = await scanPlates(toPath(uri), jobId)
     const plates = found.map((p) => [Math.round(p.ms), p.text] as [number, string])
-    updateTrack(uri, { plates })
+    if (!updateTrack(uri, { plates })) {
+      throw new Error(
+        new File(toUri(uri)).exists ? 'n-am putut scrie numerele lângă clip' : 'clipul a fost șters între timp (bucla?)',
+      )
+    }
     return new Set(plates.map((p) => p[1])).size
   } finally {
     off()
@@ -113,7 +117,7 @@ export async function findPlates(uri: string, onProgress?: (p: number) => void, 
 /** La salvare, dacă e pornit din Setări: caută numerele automat (după overlay, în aceeași coadă). */
 export async function autoScanPlates(path: string) {
   const p = getSettings().plates
-  if (!p?.save || !p.autoOnSave || !scanPlatesAvailable() || !readTrack(path)) return
+  if (!p?.save || !p.autoOnSave || !scanPlatesAvailable()) return
   try {
     await findPlates(path)
   } catch (e) {
