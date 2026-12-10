@@ -1,7 +1,7 @@
 import * as Location from 'expo-location'
 import type { StampOptions } from '../../modules/dashcam-storage/src'
 import { getSettings, type OverlaySettings } from './settings'
-import { SIGNS } from './signs'
+import { isLimitSign, SIGNS } from './signs'
 import type { ClipTrack } from './track'
 
 /**
@@ -140,9 +140,10 @@ export async function buildOverlayFrames(
     while (sgi + 1 < signs.length && signs[sgi + 1][0] <= ms + 500) {
       sgi++
       const info = signInfo(signs[sgi][1])
-      if (info?.limit) limit = info.limit
+      if (isLimitSign(info)) limit = info?.limit ?? 0
       else {
         if (info?.endsLimit) limit = 0
+        if (info?.limit) limit = info.limit
         lastSign = signs[sgi][1]
       }
     }

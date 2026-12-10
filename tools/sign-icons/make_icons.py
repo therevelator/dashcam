@@ -104,10 +104,127 @@ def arc_pts(cx, cy, r, a0, a1, n=24):
     return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
 
 
-def make(cid):
+N_CLASSES = 74
+BACKGROUND = 43
+
+
+def blue_square(d):
+    d.rounded_rectangle((14, 14, S - 14, S - 14), 26, fill=WHITE)
+    d.rounded_rectangle((26, 26, S - 26, S - 26), 18, fill=BLUE)
+
+
+def town_board(d, name, end):
+    d.rectangle((6, 130, S - 6, S - 130), fill=BLACK)
+    d.rectangle((18, 142, S - 18, S - 142), fill=WHITE)
+    size = 80
+    while size > 30 and font(size).getlength(name) > S - 70:
+        size -= 4
+    text(d, name, S / 2, S / 2 + 2, size, BLACK)
+    if end:
+        d.line([(40, S - 150), (S - 40, 150)], fill=RED, width=30)
+
+
+def make(cid, town='LOCALITATE'):
     im = Image.new('RGBA', (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    limits = {0: 20, 1: 30, 2: 50, 3: 60, 4: 70, 5: 80, 7: 100, 8: 120}
+    limits = {0: 20, 1: 30, 2: 50, 3: 60, 4: 70, 5: 80, 7: 100, 8: 120, 44: 40, 45: 90, 46: 130, 54: 10, 55: 110}
+    if cid == BACKGROUND:
+        return im.resize((OUT, OUT), Image.LANCZOS)
+    if cid == 47 or cid == 48:
+        circle(d, BLUE, RED, 50)
+        c = S / 2
+        r = S / 2 - 50
+        k = r * 0.72
+        d.line([(c - k, c - k), (c + k, c + k)], fill=RED, width=48)
+        if cid == 47:
+            d.line([(c - k, c + k), (c + k, c - k)], fill=RED, width=48)
+        return im.resize((OUT, OUT), Image.LANCZOS)
+    if cid in (49, 50, 51):
+        blue_square(d)
+        c = S / 2
+        if cid == 49:
+            arrow(d, [(c, c + 160), (c, c - 80)], 56)
+        elif cid == 50:
+            d.polygon([(c, 70), (S - 70, S - 90), (70, S - 90)], fill=WHITE)
+            paste(im, emoji('🚶', 230), c, c + 40)
+            for k in range(4):
+                d.rectangle((120 + k * 75, S - 130, 160 + k * 75, S - 100), fill=BLACK)
+        else:
+            text(d, 'P', c, c + 10, 330, WHITE)
+        return im.resize((OUT, OUT), Image.LANCZOS)
+    if cid in (52, 53):
+        town_board(d, town, cid == 53)
+        return im.resize((OUT, OUT), Image.LANCZOS)
+    c = S / 2
+    if cid in (56, 57, 58, 61, 65, 66, 67):
+        # interdicții: cerc alb cu inel roșu și pictogramă neagră (bara roșie unde e cazul)
+        circle(d, WHITE, RED, 62)
+        if cid == 56:
+            arrow(d, [(c + 60, c + 120), (c + 60, c - 40)] + arc_pts(c, c - 40, 60, 0, -180, 12)[1:] + [(c - 60, c + 30)], 34, 0.9, BLACK)
+        elif cid == 57:
+            arrow(d, [(c + 40, c + 130), (c + 40, c - 20), (c - 70, c - 20)], 38, 0.9, BLACK)
+        elif cid == 58:
+            arrow(d, [(c - 40, c + 130), (c - 40, c - 20), (c + 70, c - 20)], 38, 0.9, BLACK)
+        elif cid == 61:
+            arrow(d, [(c - 50, c + 130), (c - 50, c - 90)], 34, 0.9, BLACK)
+            arrow(d, [(c + 50, c - 130), (c + 50, c + 90)], 34, 0.9, RED)
+        elif cid == 65:
+            text(d, '3,5t', c, c + 6, 130)
+        elif cid == 66:
+            paste(im, emoji('🚶', 230), c, c)
+        elif cid == 67:
+            paste(im, emoji('🚲', 250), c, c)
+        if cid in (56, 57, 58):
+            r = S / 2 - 62
+            k = r * 0.7
+            d.line([(c - k, c - k), (c + k, c + k)], fill=RED, width=40)
+        return im.resize((OUT, OUT), Image.LANCZOS)
+    if cid in (60, 62, 63, 64, 69):
+        blue_square(d)
+        if cid == 60:
+            arrow(d, [(c - 55, c + 150), (c - 55, c - 80)], 40)
+            arrow(d, [(c + 55, c - 150), (c + 55, c + 80)], 40, 1.0, RED)
+        elif cid == 62:
+            d.rectangle((c - 34, c - 70, c + 34, c + 170), fill=WHITE)
+            d.rectangle((c - 130, c - 150, c + 130, c - 70), fill=RED)
+        elif cid in (63, 64):
+            # autostrada: două benzi în perspectivă și un pod
+            d.polygon([(c - 160, S - 50), (c - 25, c - 40), (c - 10, c - 40), (c - 60, S - 50)], fill=WHITE)
+            d.polygon([(c + 160, S - 50), (c + 25, c - 40), (c + 10, c - 40), (c + 60, S - 50)], fill=WHITE)
+            d.rectangle((c - 170, c - 90, c + 170, c - 55), fill=WHITE)
+            d.rectangle((c - 140, c - 55, c - 115, c - 5), fill=WHITE)
+            d.rectangle((c + 115, c - 55, c + 140, c - 5), fill=WHITE)
+            if cid == 64:
+                d.line([(60, S - 60), (S - 60, 60)], fill=RED, width=34)
+        elif cid == 69:
+            paste(im, emoji('🚌', 280, WHITE), c, c)
+        return im.resize((OUT, OUT), Image.LANCZOS)
+    if cid == 68:
+        circle(d, BLUE)
+        paste(im, emoji('🚲', 300, WHITE), c, c)
+        return im.resize((OUT, OUT), Image.LANCZOS)
+    if cid == 59:
+        d.polygon([(c, 6), (S - 6, c), (c, S - 6), (6, c)], fill=BLACK)
+        d.polygon([(c, 22), (S - 22, c), (c, S - 22), (22, c)], fill=WHITE)
+        d.polygon([(c, 80), (S - 80, c), (c, S - 80), (80, c)], fill=YELLOW)
+        for k in range(-2, 3):
+            o = k * 34
+            d.line([(150 + o, S - 150 + o), (S - 150 + o, 150 + o)], fill=BLACK, width=12)
+        return im.resize((OUT, OUT), Image.LANCZOS)
+    if cid in (70, 71, 72, 73):
+        cx, cy = tri(d)
+        cy += 22
+        if cid == 70:
+            paste(im, emoji('🚂', 200), cx, cy + 10)
+        elif cid == 71:
+            paste(im, emoji('🐄', 200), cx, cy + 10)
+        elif cid == 72:
+            d.polygon([(cx - 110, cy + 90), (cx + 110, cy + 90), (cx + 110, cy - 10)], fill=BLACK)
+            text(d, '10%', cx - 30, cy + 10, 60)
+        elif cid == 73:
+            arrow(d, [(cx - 35, cy + 95), (cx - 35, cy - 50)], 26, 1.0, BLACK)
+            arrow(d, [(cx + 35, cy - 70), (cx + 35, cy + 75)], 26, 1.0, BLACK)
+        return im.resize((OUT, OUT), Image.LANCZOS)
     if cid in limits:
         circle(d, WHITE, RED, 62)
         v = str(limits[cid])
@@ -236,7 +353,7 @@ def main():
     res = ROOT / 'modules' / 'dashcam-storage' / 'android' / 'src' / 'main' / 'res' / 'drawable-nodpi'
     assets.mkdir(parents=True, exist_ok=True)
     res.mkdir(parents=True, exist_ok=True)
-    for cid in range(43):
+    for cid in range(N_CLASSES):
         im = make(cid)
         im.save(assets / f'{cid}.png', optimize=True)
         im.save(res / f'dashcam_sign_{cid}.png', optimize=True)
@@ -246,7 +363,7 @@ def main():
         '',
         '/** pictograma fiecărei clase GTSRB (index = clasa) */',
         'export const SIGN_ICONS: ImageSourcePropType[] = [',
-        *[f"  require('../../assets/signs/{cid}.png')," for cid in range(43)],
+        *[f"  require('../../assets/signs/{cid}.png')," for cid in range(N_CLASSES)],
         ']',
         '',
     ]

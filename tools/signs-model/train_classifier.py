@@ -1,7 +1,8 @@
-"""Clasificatorul: CNN mic pe GTSRB (43 de semne) + o clasă „nu e semn” (fundal din GTSDB).
+"""Clasificatorul: CNN mic pe GTSRB (43 de semne, poze reale) + clasa 43 „nu e semn” (fundal din
+GTSDB) + clasele 44+ (semne europene fără poze reale în GTSRB), sintetice din pictograme (synth.py).
 
 Ieșire: out/sign-classifier.tflite — intrare [1, 32, 32, 3] float32 0..1 (RGB),
-ieșire [1, 44] probabilități; indicele 43 = fundal.
+ieșire [1, N] probabilități (N = synth.N_CLASSES); indicele 43 = fundal.
 GTSRB: GTSRB/Final_Training/Images/000NN/*.ppm cu GT-000NN.csv
 (Filename;Width;Height;Roi.X1;Roi.Y1;Roi.X2;Roi.Y2;ClassId).
 """
@@ -13,9 +14,11 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import synth
+
 SIZE = 32
-N_SIGNS = 43
-BACKGROUND = 43
+N_CLASSES = synth.N_CLASSES
+BACKGROUND = synth.BACKGROUND
 
 
 def load_gtsrb(root: Path, rnd: random.Random):
@@ -42,6 +45,8 @@ def main():
     ap.add_argument('background', type=Path, help='decupajele de fundal din prepare_gtsdb.py')
     ap.add_argument('out', type=Path)
     ap.add_argument('--epochs', type=int, default=20)
+    ap.add_argument('--synth-bg', type=Path, help='poze de drum (GTSDB) pentru fundalul semnelor sintetice')
+    ap.add_argument('--synth-per-class', type=int, default=1500)
     a = ap.parse_args()
 
     import tensorflow as tf
@@ -51,6 +56,13 @@ def main():
     for p in sorted(a.background.glob('*.png')):
         xs.append(np.asarray(Image.open(p).convert('RGB').resize((SIZE, SIZE)), dtype=np.uint8))
         ys.append(BACKGROUND)
+    if a.synth_bg:
+        bgs = [Image.open(p).convert('RGB') for p in sorted(a.synth_bg.glob('*.jpg')) if not p.name.startswith('syn_')]
+        for cid in synth.SYNTH_CLASSES:
+            for _ in range(a.synth_per_class):
+                xs.append(synth.classifier_sample(cid, rnd.choice(bgs), rnd, SIZE))
+                ys.append(cid)
+        print(f'sintetice: {len(synth.SYNTH_CLASSES)} clase x {a.synth_per_class}')
     x = np.stack(xs).astype(np.float32) / 255.0
     y = np.array(ys, dtype=np.int64)
     idx = np.random.default_rng(3).permutation(len(x))
@@ -77,7 +89,7 @@ def main():
     t = L.Flatten()(t)
     t = L.Dense(256, activation='relu')(t)
     t = L.Dropout(0.4)(t)
-    out = L.Dense(N_SIGNS + 1, activation='softmax')(t)
+    out = L.Dense(N_CLASSES, activation='softmax')(t)
     model = tf.keras.Model(inp, out)
     model.compile(optimizer='adam', loss='sparse_categorical_crossentropy', metrics=['accuracy'])
     model.fit(
@@ -90,6 +102,12 @@ def main():
     )
     _, acc = model.evaluate(x[:n_val], y[:n_val], verbose=0)
     print(f'clasificator acuratețe validare={acc:.4f}')
+    pred = model.predict(x[:n_val], verbose=0).argmax(1)
+    yv = y[:n_val]
+    real = yv < BACKGROUND
+    syn = yv > BACKGROUND
+    print(f'clasificator: semne reale (GTSRB) {float((pred[real] == yv[real]).mean()):.4f}, '
+          f'sintetice {float((pred[syn] == yv[syn]).mean()) if syn.any() else 0:.4f}')
 
     # la inferență augmentarea e inactivă; convertim doar graful de inferență
     infer = tf.keras.Model(inp, model(inp, training=False))

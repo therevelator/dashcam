@@ -11,7 +11,9 @@ import { useSyncExternalStore } from 'react'
  * funcția din Setări. După asta totul merge pe telefon, fără internet.
  */
 
-const RELEASE_URL = 'https://github.com/therevelator/dashcam/releases/download/signs-model-v1'
+/** versiunea modelului cerută de aplicație: un model mai vechi de pe telefon se înlocuiește singur */
+export const MODEL_VERSION = 2
+const releaseUrl = (v: number) => `https://github.com/therevelator/dashcam/releases/download/signs-model-v${v}`
 const FILES = ['sign-detector.tflite', 'sign-classifier.tflite', 'signs-model.json'] as const
 
 const dir = new Directory(Paths.document, 'signs-model')
@@ -29,7 +31,11 @@ export interface SignInfo {
   endsLimit?: boolean
 }
 
-/** Cele 43 de clase GTSRB (semne europene, aceleași ca în România), cu nume pe scurt. */
+/**
+ * Clasele modelului (index = clasa): 0–42 GTSRB (antrenate pe poze reale), 43 = „nu e semn”,
+ * 44+ semne europene care lipsesc din GTSRB, antrenate pe semne sintetice (tools/signs-model/synth.py).
+ * Pictogramele sunt în assets/signs/<clasă>.png (tools/sign-icons/make_icons.py).
+ */
 export const SIGNS: SignInfo[] = [
   { label: 'Limită 20', limit: 20 },
   { label: 'Limită 30', limit: 30 },
@@ -74,14 +80,55 @@ export const SIGNS: SignInfo[] = [
   { label: 'Sens giratoriu' },
   { label: 'Sfârșit depășire interzisă' },
   { label: 'Sfârșit depășire interzisă camioane' },
+  // 43: clasa „nu e semn” (nu se afișează niciodată)
+  { label: '—' },
+  { label: 'Limită 40', limit: 40 },
+  { label: 'Limită 90', limit: 90 },
+  { label: 'Limită 130', limit: 130 },
+  { label: 'Oprire interzisă' },
+  { label: 'Staționare interzisă' },
+  { label: 'Sens unic' },
+  { label: 'Trecere pentru pietoni' },
+  { label: 'Parcare' },
+  { label: 'Intrare în localitate', limit: 50 },
+  { label: 'Ieșire din localitate', endsLimit: true },
+  { label: 'Limită 10', limit: 10 },
+  { label: 'Limită 110', limit: 110 },
+  { label: 'Întoarcerea interzisă' },
+  { label: 'Virajul la stânga interzis' },
+  { label: 'Virajul la dreapta interzis' },
+  { label: 'Sfârșitul drumului cu prioritate' },
+  { label: 'Prioritate față de sensul opus' },
+  { label: 'Prioritate pentru sensul opus' },
+  { label: 'Drum fără ieșire' },
+  { label: 'Autostradă', limit: 130 },
+  { label: 'Sfârșit de autostradă', endsLimit: true },
+  { label: 'Interzis peste 3,5 t' },
+  { label: 'Accesul interzis pietonilor' },
+  { label: 'Accesul interzis bicicletelor' },
+  { label: 'Pistă pentru biciclete' },
+  { label: 'Stație de autobuz' },
+  { label: 'Trecere la nivel cu calea ferată' },
+  { label: 'Animale domestice' },
+  { label: 'Pantă periculoasă' },
+  { label: 'Circulație în ambele sensuri' },
 ]
+
+/** semnul de limită pentru o valoare (ex. 50 -> clasa „Limită 50”), pentru pictogramă */
+export function limitClassOf(kmh: number): number {
+  return SIGNS.findIndex((x) => x.limit === kmh && x.label.startsWith('Limită'))
+}
+
+/** semnul e chiar o limită de viteză (nu localitate / autostradă, care doar implică o limită) */
+export const isLimitSign = (info: SignInfo | undefined) => !!info?.limit && info.label.startsWith('Limită')
 
 // ---- starea modelului (descărcat / se descarcă / eroare) ----
 
 export type ModelStatus =
   | { state: 'missing' }
   | { state: 'downloading' }
-  | { state: 'ready' }
+  /** version = versiunea de pe telefon; updating = se descarcă în fundal una nouă (cea veche merge) */
+  | { state: 'ready'; version: number; updating?: boolean }
   | { state: 'error'; message: string }
 
 const present = () => {
@@ -92,7 +139,18 @@ const present = () => {
   }
 }
 
-let status: ModelStatus = present() ? { state: 'ready' } : { state: 'missing' }
+/** versiunea modelului de pe telefon (din signs-model.json; fără fișier = 1) */
+export function localModelVersion(): number {
+  try {
+    const f = new File(dir, 'signs-model.json')
+    if (!f.exists) return 1
+    return Number(JSON.parse(f.textSync()).version) || 1
+  } catch {
+    return 1
+  }
+}
+
+let status: ModelStatus = present() ? { state: 'ready', version: localModelVersion() } : { state: 'missing' }
 const listeners = new Set<() => void>()
 const setStatus = (s: ModelStatus) => {
   status = s
@@ -109,26 +167,49 @@ export function useSignsModelStatus(): ModelStatus {
   )
 }
 
-/** Descarcă modelul (o singură dată). Fișierele vechi se înlocuiesc doar dacă au venit toate. */
-export async function downloadSignsModel(): Promise<boolean> {
-  if (status.state === 'downloading') return false
-  setStatus({ state: 'downloading' })
+/**
+ * Descarcă modelul (o singură dată). Fișierele vechi se înlocuiesc doar dacă au venit toate.
+ * `quiet`: actualizare în fundal; modelul vechi rămâne folosit, iar la eșec nu se schimbă nimic.
+ */
+export async function downloadSignsModel(quiet = false): Promise<boolean> {
+  if (status.state === 'downloading' || (status.state === 'ready' && status.updating)) return false
+  const before = status
+  if (quiet && before.state === 'ready') setStatus({ ...before, updating: true })
+  else setStatus({ state: 'downloading' })
   const tmp = new Directory(Paths.cache, `signs-model-${Date.now()}`)
   try {
     tmp.create({ intermediates: true })
-    for (const name of FILES) {
-      const f = await File.downloadFileAsync(`${RELEASE_URL}/${name}`, new File(tmp, name))
-      if (!f.exists || (f.size ?? 0) < 64) throw new Error(`${name} e gol`)
+    // versiunea nouă; dacă nu e publicată încă și n-avem niciun model, luăm v1 ca să meargă ceva
+    const versions = quiet ? [MODEL_VERSION] : [MODEL_VERSION, 1]
+    let lastErr: unknown = null
+    for (const v of versions) {
+      try {
+        for (const name of FILES) {
+          const dest = new File(tmp, name)
+          if (dest.exists) dest.delete()
+          const f = await File.downloadFileAsync(`${releaseUrl(v)}/${name}`, dest)
+          if (!f.exists || (f.size ?? 0) < 64) throw new Error(`${name} e gol`)
+        }
+        lastErr = null
+        break
+      } catch (e) {
+        lastErr = e
+      }
     }
+    if (lastErr) throw lastErr
     if (!dir.exists) dir.create({ intermediates: true })
     for (const name of FILES) {
       const dest = new File(dir, name)
       if (dest.exists) dest.delete()
       new File(tmp, name).move(dest)
     }
-    setStatus({ state: 'ready' })
+    setStatus({ state: 'ready', version: localModelVersion() })
     return true
   } catch (e) {
+    if (quiet && before.state === 'ready') {
+      setStatus({ ...before, updating: false })
+      return false
+    }
     const msg = (e as Error).message ?? String(e)
     setStatus({
       state: 'error',
@@ -155,4 +236,12 @@ export function signsModelSize(): number {
   } catch {
     return 0
   }
+}
+
+let updateTried = false
+/** Model vechi pe telefon: încearcă o dată pe pornire să-l înlocuiască în fundal cu versiunea nouă. */
+export function updateSignsModelIfOld() {
+  if (updateTried || status.state !== 'ready' || status.version >= MODEL_VERSION) return
+  updateTried = true
+  void downloadSignsModel(true)
 }

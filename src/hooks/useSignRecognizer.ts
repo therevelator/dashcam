@@ -5,7 +5,16 @@ import type { Image } from 'react-native-nitro-image'
 import { useFrameOutput, type CameraOutput, type Frame, type PreviewView } from 'react-native-vision-camera'
 import { createWorkletRuntime, scheduleOnRN, scheduleOnRuntime } from 'react-native-worklets'
 import { notify } from '../lib/events'
-import { BACKGROUND_CLASS, classifierFile, detectorFile, SIGNS, type SignInfo, useSignsModelStatus } from '../lib/signs'
+import {
+  BACKGROUND_CLASS,
+  classifierFile,
+  detectorFile,
+  isLimitSign,
+  limitClassOf,
+  SIGNS,
+  type SignInfo,
+  useSignsModelStatus,
+} from '../lib/signs'
 import { pushSign } from '../lib/track'
 
 /**
@@ -356,7 +365,7 @@ export function useSignRecognizer(
     return () => {
       cancelled = true
     }
-  }, [enabled, modelStatus.state])
+  }, [enabled, modelStatus.state, modelStatus.state === 'ready' ? modelStatus.version : 0])
 
   // forma tensorilor: [mărimea pătratului, NCHW?, ieșire canal-întâi?, nr. canale ieșire, nr. cutii]
   const layout = useMemo(() => {
@@ -394,9 +403,15 @@ export function useSignRecognizer(
     if (!info) return
     const sign: RecognizedSign = { ...info, classId, at: now }
     // același semn văzut din nou: păstrăm obiectul (fără animație nouă), doar reîmprospătăm ora
-    if (info.limit) setLimit((l) => (l && l.classId === classId ? { ...l, at: now } : sign))
+    if (isLimitSign(info)) setLimit((l) => (l && l.classId === classId ? { ...l, at: now } : sign))
     else {
       if (info.endsLimit) setLimit(null)
+      // localitate / autostradă: aduc și limita implicită (50 / 130), afișată ca semn de limită
+      if (info.limit) {
+        const lc = limitClassOf(info.limit)
+        const li = SIGNS[lc]
+        if (li) setLimit((l) => (l && l.classId === lc ? { ...l, at: now } : { ...li, classId: lc, at: now }))
+      }
       setCurrent((c) => (c && c.classId === classId ? { ...c, at: now } : sign))
     }
     // în ștampilă: o intrare pe semn nou (nu la fiecare cadru în care îl vedem)

@@ -41,6 +41,7 @@ import { useSpeedAlert } from '../hooks/useSpeedAlert'
 import { useSignRecognizer } from '../hooks/useSignRecognizer'
 import { SignBadge, SignDiagLayer, type SignStatus } from '../components/SignBadge'
 import { SIGNS_SUPPORTED } from '../lib/device'
+import { updateSignsModelIfOld } from '../lib/signs'
 import { onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
 import { pushSample } from '../lib/track'
 import {
@@ -235,6 +236,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   // limita recunoscută, pentru statisticile de călătorie (timp peste limită)
   const limitRef = useRef(0)
   limitRef.current = signs.active ? signs.limit?.limit ?? 0 : 0
+  // model vechi pe telefon: îl înlocuiește în fundal cu versiunea nouă (cel vechi merge până atunci)
+  useEffect(() => {
+    if (SIGNS_SUPPORTED && settings.signs.enabled) updateSignsModelIfOld()
+  }, [settings.signs.enabled])
   // indicatorul de stare al semnelor: rulează sau de ce nu rulează (null = oprite din Setări)
   const signsStatus: SignStatus | null = (() => {
     if (!SIGNS_SUPPORTED || !settings.signs.enabled) return null
@@ -249,7 +254,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     const st = signs.stats
     if (!st || Date.now() - st.at > 3000) return { tone: 'warn', text: 'Semne: aștept imagine de la cameră' }
     if (st.errors > 0 && st.rate === 0) return { tone: 'error', text: `Semne: eroare: ${st.lastError.slice(0, 60)}` }
-    return { tone: 'ok', text: `Semne active${isDual ? ' (spate)' : ''} · ${st.rate.toFixed(1)} analize/s` }
+    const upd = m.state === 'ready' && m.updating ? ' · descarc modelul nou' : ''
+    return { tone: 'ok', text: `Semne active${isDual ? ' (spate)' : ''} · ${st.rate.toFixed(1)} analize/s${upd}` }
   })()
   const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.output ? 1 : 0}|${frontTarget?.width ?? 0}|${outputGen}`
 

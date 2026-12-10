@@ -9,19 +9,20 @@ on:
     branches: [main]
     paths:
       - 'tools/signs-model/**'
+      - 'tools/sign-icons/**'
       - '.github/workflows/signs-model.yml'
   workflow_dispatch:
     inputs:
       epochs:
         description: Epoci pentru detector
-        default: '60'
+        default: '35'
 
 concurrency:
   group: signs-model
   cancel-in-progress: false
 
 env:
-  TAG: signs-model-v1
+  TAG: signs-model-v2
   GTSDB_URL: https://sid.erda.dk/public/archives/ff17dc924eba88d5d01a807357d6614c/FullIJCNN2013.zip
   GTSRB_URL: https://sid.erda.dk/public/archives/daaeac0d7ce1152aea9b61d9f1e19370/GTSRB-Training_fixed.zip
 
@@ -38,6 +39,8 @@ jobs:
           python-version: '3.13'
       - name: Dependențe (torch pe CPU)
         run: |
+          # fonturile pentru pictogramele semnelor sintetice (tools/sign-icons)
+          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-noto-color-emoji
           python -m pip install --upgrade pip
           pip install torch==2.14.1 torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install ultralytics==8.4.231 litert-torch==0.10.0 tensorflow==2.22.0 pillow
@@ -53,11 +56,11 @@ jobs:
           echo "GTSDB_DIR=$(dirname "$(find data/gtsdb -name gt.txt | head -1)")" >> "$GITHUB_ENV"
           echo "GTSRB_DIR=$(dirname "$(dirname "$(find data/gtsrb -name 'GT-00000.csv' | head -1)")")" >> "$GITHUB_ENV"
       - name: Pregătire set detector
-        run: python tools/signs-model/prepare_gtsdb.py "$GTSDB_DIR" data/yolo --background data/background
+        run: python tools/signs-model/prepare_gtsdb.py "$GTSDB_DIR" data/yolo --background data/background --synth
       - name: Clasificator
-        run: python tools/signs-model/train_classifier.py "$GTSRB_DIR" data/background out
+        run: python tools/signs-model/train_classifier.py "$GTSRB_DIR" data/background out --synth-bg data/yolo/images/train
       - name: Detector
-        run: python tools/signs-model/train_detector.py data/yolo/data.yaml out --epochs "${{ github.event.inputs.epochs || '60' }}"
+        run: python tools/signs-model/train_detector.py data/yolo/data.yaml out --epochs "${{ github.event.inputs.epochs || '35' }}"
       - name: Păstrează ce s-a antrenat (și dacă exportul pică)
         if: always()
         uses: actions/upload-artifact@v4
@@ -71,12 +74,12 @@ jobs:
         run: |
           cat > out/signs-model.json <<JSON
           {
-            "version": 1,
+            "version": 2,
             "built": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
             "commit": "${GITHUB_SHA}",
             "detector": "sign-detector.tflite",
             "classifier": "sign-classifier.tflite",
-            "classes": 43,
+            "classes": 74,
             "background": 43
           }
           JSON
@@ -87,7 +90,7 @@ jobs:
           name: Model semne de circulație
           body: |
             Modelul local pentru recunoașterea semnelor (descărcat de aplicație din Setări).
-            Detector YOLOv8n antrenat pe GTSDB, clasificator CNN pe GTSRB (43 de semne europene).
+            Detector YOLOv8n antrenat pe GTSDB + semne sintetice lipite, clasificator CNN pe GTSRB (43 de semne, poze reale) + 30 de semne europene sintetice din pictograme (clasele 44–73); clasa 43 = fundal.
           make_latest: false
           prerelease: true
           files: |

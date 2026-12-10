@@ -110,7 +110,7 @@ class StampData(
 private const val SIGN_HOLD_MS = 20_000
 
 /** limita de viteză -> clasa GTSRB a semnului (pentru pictogramă) */
-private val LIMIT_CLASS = mapOf(20 to 0, 30 to 1, 50 to 2, 60 to 3, 70 to 4, 80 to 5, 100 to 7, 120 to 8)
+private val LIMIT_CLASS = mapOf(10 to 54, 20 to 0, 30 to 1, 40 to 44, 50 to 2, 60 to 3, 70 to 4, 80 to 5, 90 to 45, 100 to 7, 110 to 55, 120 to 8, 130 to 46)
 
 /** Overlay-ul desenat cu Canvas: un bitmap nou doar când se schimbă secunda. */
 @UnstableApi

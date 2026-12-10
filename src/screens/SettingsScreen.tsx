@@ -27,7 +27,7 @@ import { formatBytes, listLoopClips, sdVolume } from '../lib/storage'
 import { detectChatId, sendMessage } from '../lib/telegram'
 import { Paths } from 'expo-file-system'
 import { androidVersionLabel, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
-import { deleteSignsModel, downloadSignsModel, signsModelSize, useSignsModelStatus } from '../lib/signs'
+import { deleteSignsModel, downloadSignsModel, MODEL_VERSION, signsModelSize, useSignsModelStatus } from '../lib/signs'
 
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets()
@@ -609,7 +609,9 @@ function SignsSection() {
   }
   const statusText =
     status.state === 'ready'
-      ? `Modelul e pe telefon (${formatBytes(signsModelSize())}), merge fără internet.`
+      ? `Modelul v${status.version} e pe telefon (${formatBytes(signsModelSize())}), merge fără internet.${
+          status.updating ? ' Descarc versiunea nouă în fundal…' : status.version < MODEL_VERSION ? ` Versiunea ${MODEL_VERSION} (mai multe semne) se ia singură când e publicată.` : ''
+        }`
       : status.state === 'downloading'
         ? 'Descarc modelul…'
         : status.state === 'error'
