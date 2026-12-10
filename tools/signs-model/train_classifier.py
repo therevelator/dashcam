@@ -47,6 +47,9 @@ def main():
     ap.add_argument('--epochs', type=int, default=20)
     ap.add_argument('--synth-bg', type=Path, help='poze de drum (GTSDB) pentru fundalul semnelor sintetice')
     ap.add_argument('--synth-per-class', type=int, default=1500)
+    ap.add_argument('--mtsd', type=Path, help='decupajele MTSD (prepare_mtsd.py: <out>/crops/<etichetă>/)')
+    ap.add_argument('--mtsd-min', type=int, default=60, help='minim de decupaje ca o etichetă nouă să devină clasă')
+    ap.add_argument('--mtsd-max-new', type=int, default=250)
     a = ap.parse_args()
 
     import tensorflow as tf
@@ -63,6 +66,55 @@ def main():
                 xs.append(synth.classifier_sample(cid, rnd.choice(bgs), rnd, SIZE))
                 ys.append(cid)
         print(f'sintetice: {len(synth.SYNTH_CLASSES)} clase x {a.synth_per_class}')
+    n_classes = N_CLASSES
+    extra = []
+    if a.mtsd:
+        import mtsd_classes as mc
+
+        # etichetele MTSD grupate pe eticheta de bază (variantele grafice --gN = același semn)
+        groups: dict = {}
+        for d in sorted((a.mtsd / 'crops').iterdir()):
+            files = sorted(d.glob('*.png'))
+            groups.setdefault(mc.base(d.name), []).extend(files)
+        new = []
+        mapped_n = 0
+        for b, files in groups.items():
+            cid = mc.mapped_class(b)
+            if cid is None:
+                if len(files) >= a.mtsd_min:
+                    new.append((b, files))
+                continue
+            for p in files:
+                xs.append(np.asarray(Image.open(p).convert('RGB'), dtype=np.uint8))
+                ys.append(cid)
+            mapped_n += len(files)
+        new.sort(key=lambda bf: -len(bf[1]))
+        new = new[: a.mtsd_max_new]
+        for i, (b, files) in enumerate(new):
+            cid = N_CLASSES + i
+            info = {'label': mc.ro_name(b), 'kind': mc.kind_of(b), 'mtsd': b, 'n': len(files)}
+            sp = mc.speed_of(b)
+            if sp:
+                info['limit'] = sp
+            extra.append(info)
+            for p in files:
+                xs.append(np.asarray(Image.open(p).convert('RGB'), dtype=np.uint8))
+                ys.append(cid)
+        # nume unice (aplicația caută semnele după nume)
+        seen = {}
+        for e in extra:
+            k = e['label']
+            if k in seen:
+                seen[k] += 1
+                e['label'] = f"{k} ({seen[k]})"
+            else:
+                seen[k] = 1
+        n_classes = N_CLASSES + len(extra)
+        print(f'MTSD: {mapped_n} poze reale pe clasele existente, {len(extra)} clase noi')
+    import json as _json
+
+    a.out.mkdir(parents=True, exist_ok=True)
+    (a.out / 'classes-extra.json').write_text(_json.dumps(extra, ensure_ascii=False))
     x = np.stack(xs).astype(np.float32) / 255.0
     y = np.array(ys, dtype=np.int64)
     idx = np.random.default_rng(3).permutation(len(x))
@@ -89,7 +141,7 @@ def main():
     t = L.Flatten()(t)
     t = L.Dense(256, activation='relu')(t)
     t = L.Dropout(0.4)(t)
-    out = L.Dense(N_CLASSES, activation='softmax')(t)
+    out = L.Dense(n_classes, activation='softmax')(t)
     model = tf.keras.Model(inp, out)
     model.compile(optimizer='adam', loss='sparse_categorical_crossentropy', metrics=['accuracy'])
     model.fit(
@@ -105,9 +157,13 @@ def main():
     pred = model.predict(x[:n_val], verbose=0).argmax(1)
     yv = y[:n_val]
     real = yv < BACKGROUND
-    syn = yv > BACKGROUND
-    print(f'clasificator: semne reale (GTSRB) {float((pred[real] == yv[real]).mean()):.4f}, '
-          f'sintetice {float((pred[syn] == yv[syn]).mean()) if syn.any() else 0:.4f}')
+    syn = (yv > BACKGROUND) & (yv < N_CLASSES)
+    new = yv >= N_CLASSES
+    acc_of = lambda m: float((pred[m] == yv[m]).mean()) if m.any() else 0.0  # noqa: E731
+    print(f'clasificator: 0–42 {acc_of(real):.4f}, 44–73 {acc_of(syn):.4f}, MTSD noi {acc_of(new):.4f}')
+    # acuratețea pe fiecare clasă, pentru raport
+    per = {int(c): round(acc_of(yv == c), 3) for c in np.unique(yv)}
+    (a.out / 'classifier-per-class.json').write_text(_json.dumps(per))
 
     # la inferență augmentarea e inactivă; convertim doar graful de inferență
     infer = tf.keras.Model(inp, model(inp, training=False))

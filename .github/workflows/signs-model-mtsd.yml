@@ -1,0 +1,208 @@
+name: Model semne v3 (Mapillary)
+
+# Modelul de semne antrenat și pe Mapillary Traffic Sign Dataset (poze reale din toată lumea,
+# 300+ tipuri de semne). Pornește doar manual: linkurile de descărcare MTSD (din contul Mapillary,
+# după acceptarea licenței de cercetare) stau în secretul MTSD_URLS, câte unul pe rând, și expiră
+# după câteva zile. Publică release-ul signs-model-v3, pe care aplicația îl ia singură.
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: Epoci pentru detector
+        default: '22'
+      det_max:
+        description: Câte poze MTSD intră la detector
+        default: '1200'
+
+concurrency:
+  group: signs-model-mtsd
+  cancel-in-progress: false
+
+env:
+  TAG: signs-model-v3
+  GTSDB_URL: https://sid.erda.dk/public/archives/ff17dc924eba88d5d01a807357d6614c/FullIJCNN2013.zip
+  GTSRB_URL: https://sid.erda.dk/public/archives/daaeac0d7ce1152aea9b61d9f1e19370/GTSRB-Training_fixed.zip
+
+jobs:
+  # 1) MTSD: arhivă cu arhivă (descarcă, dezarhivează, decupează, șterge), ca să încapă pe disc
+  mtsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Loc pe disc
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+      - run: pip install pillow
+      - name: Descarcă și decupează MTSD
+        env:
+          MTSD_URLS: ${{ secrets.MTSD_URLS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MTSD_URLS:-}" ]; then echo "::error::Lipsește secretul MTSD_URLS"; exit 1; fi
+          mkdir -p mtsd/ann mtsd/out
+          # adnotările întâi (arhiva cu „annotation” în nume), apoi imaginile, pe rând
+          urls=$(printf '%s\n' "$MTSD_URLS" | tr -d '\r' | sed '/^\s*$/d')
+          ann=$(printf '%s\n' "$urls" | grep -i annotation || true)
+          imgs=$(printf '%s\n' "$urls" | grep -vi annotation || true)
+          if [ -z "$ann" ]; then echo "::error::Niciun link cu „annotation” în MTSD_URLS"; exit 1; fi
+          while read -r u; do
+            echo "::add-mask::$u"
+            curl -fL --retry 3 -o mtsd/ann.zip "$u"
+            unzip -q -o mtsd/ann.zip -d mtsd/ann && rm mtsd/ann.zip
+          done <<< "$ann"
+          i=0
+          while read -r u; do
+            [ -z "$u" ] && continue
+            echo "::add-mask::$u"
+            i=$((i+1))
+            echo "arhiva de imagini $i"
+            curl -fL --retry 3 -o mtsd/img.zip "$u"
+            mkdir -p mtsd/img
+            unzip -q -o mtsd/img.zip -d mtsd/img && rm mtsd/img.zip
+            python tools/signs-model/prepare_mtsd.py extract mtsd/img mtsd/out --ann mtsd/ann --det-max "${{ github.event.inputs.det_max || '1200' }}"
+            rm -rf mtsd/img
+            df -h / | tail -1
+          done <<< "$imgs"
+          python tools/signs-model/prepare_mtsd.py finalize mtsd/out | head -80
+          tar -C mtsd/out -cf mtsd-crops.tar crops counts.json
+          tar -C mtsd/out -cf mtsd-det.tar det
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mtsd-data
+          path: |
+            mtsd-crops.tar
+            mtsd-det.tar
+          retention-days: 7
+
+  # 2a) clasificatorul: GTSRB + fundal + sintetice + MTSD
+  classifier:
+    needs: mtsd
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Dependențe
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-noto-color-emoji
+          pip install tensorflow==2.22.0 pillow
+      - uses: actions/download-artifact@v4
+        with:
+          name: mtsd-data
+      - name: Date
+        run: |
+          mkdir -p data mtsd && tar -C mtsd -xf mtsd-crops.tar && rm mtsd-*.tar
+          curl -fL --retry 3 -o data/gtsdb.zip "$GTSDB_URL"
+          curl -fL --retry 3 -o data/gtsrb.zip "$GTSRB_URL"
+          unzip -q data/gtsdb.zip -d data/gtsdb && unzip -q data/gtsrb.zip -d data/gtsrb && rm data/*.zip
+          echo "GTSDB_DIR=$(dirname "$(find data/gtsdb -name gt.txt | head -1)")" >> "$GITHUB_ENV"
+          echo "GTSRB_DIR=$(dirname "$(dirname "$(find data/gtsrb -name 'GT-00000.csv' | head -1)")")" >> "$GITHUB_ENV"
+      - name: Fundal (din GTSDB)
+        run: python tools/signs-model/prepare_gtsdb.py "$GTSDB_DIR" data/yolo --background data/background
+      - name: Clasificator
+        run: python tools/signs-model/train_classifier.py "$GTSRB_DIR" data/background out --synth-bg data/yolo/images/train --synth-per-class 800 --mtsd mtsd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: classifier
+          path: |
+            out/sign-classifier.tflite
+            out/classes-extra.json
+            out/classifier-per-class.json
+
+  # 2b) detectorul: GTSDB + semne sintetice lipite + subset MTSD (în paralel cu clasificatorul)
+  detector:
+    needs: mtsd
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Dependențe
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-noto-color-emoji
+          pip install torch==2.14.1 torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install ultralytics==8.4.231 litert-torch==0.10.0 tensorflow==2.22.0 pillow
+      - uses: actions/download-artifact@v4
+        with:
+          name: mtsd-data
+      - name: Date
+        run: |
+          mkdir -p data mtsd && tar -C mtsd -xf mtsd-det.tar && rm mtsd-*.tar
+          curl -fL --retry 3 -o data/gtsdb.zip "$GTSDB_URL"
+          unzip -q data/gtsdb.zip -d data/gtsdb && rm data/*.zip
+          GTSDB_DIR=$(dirname "$(find data/gtsdb -name gt.txt | head -1)")
+          python tools/signs-model/prepare_gtsdb.py "$GTSDB_DIR" data/yolo --synth
+          for s in train val; do
+            cp mtsd/det/images/$s/* data/yolo/images/$s/ 2>/dev/null || true
+            cp mtsd/det/labels/$s/* data/yolo/labels/$s/ 2>/dev/null || true
+          done
+          ls data/yolo/images/train | wc -l
+      - name: Detector
+        run: python tools/signs-model/train_detector.py data/yolo/data.yaml out --epochs "${{ github.event.inputs.epochs || '22' }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: detector
+          path: |
+            out/sign-detector.tflite
+            out/sign-detector.pt
+          if-no-files-found: ignore
+
+  # 3) release-ul signs-model-v3
+  publish:
+    needs: [classifier, detector]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+          merge-multiple: true
+      - name: Descriere model
+        run: |
+          mkdir -p out
+          cp art/sign-detector.tflite art/sign-classifier.tflite out/
+          python3 - <<'PY'
+          import json, os
+          extra = json.load(open('art/classes-extra.json'))
+          json.dump({
+              'version': 3,
+              'built': os.popen('date -u +%Y-%m-%dT%H:%M:%SZ').read().strip(),
+              'commit': os.environ['GITHUB_SHA'],
+              'detector': 'sign-detector.tflite',
+              'classifier': 'sign-classifier.tflite',
+              'classes': 74 + len(extra),
+              'background': 43,
+              'extra': extra,
+          }, open('out/signs-model.json', 'w'), ensure_ascii=False)
+          per = json.load(open('art/classifier-per-class.json'))
+          print('clase noi din MTSD:', len(extra))
+          for i, e in enumerate(extra):
+              print(f"{74 + i:4d} {per.get(str(74 + i), 0):.3f} {e['n']:5d}  {e['label']}  ({e['mtsd']})")
+          PY
+          cp art/classifier-per-class.json out/
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Model semne de circulație v3 (Mapillary)
+          body: |
+            Detector YOLOv8n pe GTSDB + subset Mapillary (MTSD) + semne sintetice; clasificator pe GTSRB,
+            MTSD (poze reale, licență de cercetare Mapillary) și semne sintetice. Clasele 0–73 ca în v2,
+            74+ tipuri de semne din MTSD (lista în signs-model.json → extra).
+          make_latest: false
+          prerelease: true
+          files: |
+            out/sign-detector.tflite
+            out/sign-classifier.tflite
+            out/signs-model.json
+            out/classifier-per-class.json

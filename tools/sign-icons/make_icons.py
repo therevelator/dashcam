@@ -357,6 +357,22 @@ def main():
         im = make(cid)
         im.save(assets / f'{cid}.png', optimize=True)
         im.save(res / f'dashcam_sign_{cid}.png', optimize=True)
+    # forme goale pentru semnele fără desen propriu (clasele din Mapillary); textul îl pune aplicația
+    for kind in ('reg', 'warn', 'info', 'comp'):
+        im = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        if kind == 'reg':
+            circle(d, WHITE, RED, 62)
+        elif kind == 'warn':
+            tri(d)
+        elif kind == 'info':
+            blue_square(d)
+        else:
+            d.rounded_rectangle((6, 120, S - 6, S - 120), 20, fill=BLACK)
+            d.rounded_rectangle((18, 132, S - 18, S - 132), 14, fill=WHITE)
+        im = im.resize((OUT, OUT), Image.LANCZOS)
+        im.save(assets / f'generic_{kind}.png', optimize=True)
+        im.save(res / f'dashcam_sign_generic_{kind}.png', optimize=True)
     lines = [
         '// generat de tools/sign-icons/make_icons.py — nu edita de mână',
         'import type { ImageSourcePropType } from \'react-native\'',
@@ -365,6 +381,11 @@ def main():
         'export const SIGN_ICONS: ImageSourcePropType[] = [',
         *[f"  require('../../assets/signs/{cid}.png')," for cid in range(N_CLASSES)],
         ']',
+        '',
+        '/** formele goale pentru semnele fără pictogramă (clasele din Mapillary) */',
+        'export const GENERIC_ICONS = {',
+        *[f"  {k}: require('../../assets/signs/generic_{k}.png')," for k in ('reg', 'warn', 'info', 'comp')],
+        '} as const',
         '',
     ]
     (ROOT / 'src' / 'lib' / 'signIcons.ts').write_text('\n'.join(lines))
