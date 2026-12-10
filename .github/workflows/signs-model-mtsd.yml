@@ -57,6 +57,7 @@ jobs:
             n=$((n+1))
             curl -fL --retry 3 -sS -o "mtsd/zips/$n.zip" "$u"
             echo "arhiva $n: $(du -h "mtsd/zips/$n.zip" | cut -f1)"
+            unzip -l "mtsd/zips/$n.zip" | sed -n '4,7p'; echo "  ... $(unzip -l "mtsd/zips/$n.zip" | tail -1)"
             if unzip -l "mtsd/zips/$n.zip" | grep -q 'annotations/.*\.json'; then
               echo "  -> adnotări"
               unzip -q -o "mtsd/zips/$n.zip" -d mtsd/ann && rm "mtsd/zips/$n.zip"
