@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
+import { MTSD_RO } from './signsRo'
 
 /**
  * Recunoașterea semnelor de circulație: modelul local și ce știm despre semne.
@@ -162,8 +163,18 @@ function applyExtras() {
   try {
     const f = new File(dir, 'signs-model.json')
     if (!f.exists) return
-    const extra = JSON.parse(f.textSync()).extra as { label: string; kind?: SignInfo['kind']; limit?: number }[] | undefined
-    for (const e of extra ?? []) SIGNS.push({ label: e.label, kind: e.kind, limit: e.limit })
+    const extra = JSON.parse(f.textSync()).extra as
+      | { label: string; kind?: SignInfo['kind']; limit?: number; mtsd?: string }[]
+      | undefined
+    const used = new Set(SIGNS.map((x) => x.label))
+    for (const e of extra ?? []) {
+      let label = (e.mtsd && MTSD_RO[e.mtsd]) || e.label
+      if (used.has(label)) label = `${label} (${SIGNS.length})`
+      used.add(label)
+      // limitele electronice (ex. „led-100”) sunt tot limite
+      const led = e.mtsd?.match(/speed-limit-led-(\d+)/)
+      SIGNS.push({ label, kind: e.kind, limit: e.limit ?? (led ? Number(led[1]) : undefined) })
+    }
   } catch {}
 }
 applyExtras()
