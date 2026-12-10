@@ -45,21 +45,43 @@ jobs:
           set -euo pipefail
           if [ -z "${MTSD_URLS:-}" ]; then echo "::error::Lipsește secretul MTSD_URLS"; exit 1; fi
           mkdir -p mtsd/ann mtsd/out
-          # adnotările întâi (arhiva cu „annotation” în nume), apoi imaginile, pe rând
           # linkurile duplicate (copiate de două ori) se iau o singură dată
           urls=$(printf '%s\n' "$MTSD_URLS" | tr -d '\r' | sed 's/^\s*//;s/\s*$//;/^$/d' | awk '!seen[$0]++')
-          ann=$(printf '%s\n' "$urls" | grep -i annotation || true)
-          imgs=$(printf '%s\n' "$urls" | grep -vi annotation || true)
-          if [ -z "$ann" ]; then echo "::error::Niciun link cu „annotation” în MTSD_URLS"; exit 1; fi
+          while read -r u; do echo "::add-mask::$u"; done <<< "$urls"
+          echo "linkuri: $(printf '%s\n' "$urls" | wc -l)"
+          # numele fișierelor nu se văd în linkurile semnate: arhiva de adnotări e cea mică (sub 1 GB)
+          size_of() {
+            curl -sL --max-time 30 -r 0-0 -D - -o /dev/null "$1" | tr -d '\r' | awk 'tolower($1)=="content-range:"{split($2,a,"/"); s=a[2]} END{print s+0}'
+          }
+          : > ann.list; : > img.list
           while read -r u; do
-            echo "::add-mask::$u"
-            curl -fL --retry 3 -o mtsd/ann.zip "$u"
-            unzip -q -o mtsd/ann.zip -d mtsd/ann && rm mtsd/ann.zip
-          done <<< "$ann"
+            sz=$(size_of "$u" || echo 0)
+            echo "arhivă: $((sz / 1048576)) MB"
+            if [ "$sz" -gt 0 ] && [ "$sz" -lt 1073741824 ]; then echo "$u" >> ann.list; else echo "$u" >> img.list; fi
+          done <<< "$urls"
+          # dacă n-am putut afla mărimile, căutăm adnotările după conținut
+          if [ ! -s ann.list ]; then
+            : > img2.list
+            while read -r u; do
+              curl -fL --retry 3 -o mtsd/x.zip "$u"
+              if unzip -l mtsd/x.zip | grep -q 'annotations/.*\.json'; then
+                unzip -q -o mtsd/x.zip -d mtsd/ann; echo "$u" >> ann.list
+              else echo "$u" >> img2.list; fi
+              rm -f mtsd/x.zip
+            done < img.list
+            mv img2.list img.list
+          else
+            while read -r u; do
+              curl -fL --retry 3 -o mtsd/ann.zip "$u"
+              unzip -q -o mtsd/ann.zip -d mtsd/ann && rm mtsd/ann.zip
+            done < ann.list
+          fi
+          if ! find mtsd/ann -path '*annotations/*.json' | head -1 | grep -q .; then
+            echo "::error::Nu am găsit adnotările MTSD (annotations/*.json) în niciun link"; exit 1
+          fi
           i=0
           while read -r u; do
             [ -z "$u" ] && continue
-            echo "::add-mask::$u"
             i=$((i+1))
             echo "arhiva de imagini $i"
             curl -fL --retry 3 -o mtsd/img.zip "$u"
@@ -68,7 +90,7 @@ jobs:
             python tools/signs-model/prepare_mtsd.py extract mtsd/img mtsd/out --ann mtsd/ann --det-max "${{ github.event.inputs.det_max || '1200' }}"
             rm -rf mtsd/img
             df -h / | tail -1
-          done <<< "$imgs"
+          done < img.list
           python tools/signs-model/prepare_mtsd.py finalize mtsd/out | head -80
           tar -C mtsd/out -cf mtsd-crops.tar crops counts.json
           tar -C mtsd/out -cf mtsd-det.tar det
