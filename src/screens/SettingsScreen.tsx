@@ -3,6 +3,7 @@ import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, Vi
 import { dualUnsupportedReason, getBluetoothAudioDevices } from '../../modules/dashcam-storage/src'
 import { DETECTION_KIND } from '../hooks/useParkingDetector'
 import { testBeep } from '../hooks/useSpeedAlert'
+import { selfTestSigns } from '../hooks/useSignRecognizer'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCameraDevices } from 'react-native-vision-camera'
 import { ChoiceRow, colors, FieldRow, Header, Row, Section, TextButton, ToggleRow } from '../components/ui'
@@ -598,6 +599,8 @@ function PlatesSection() {
 function SignsSection() {
   const s = useSettings()
   const status = useSignsModelStatus()
+  const [testing, setTesting] = useState(false)
+  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null)
   const set = (patch: Partial<typeof s.signs>) => updateSettings((x) => ({ ...x, signs: { ...x.signs, ...patch } }))
   if (!SIGNS_SUPPORTED) {
     return (
@@ -649,9 +652,24 @@ function SignsSection() {
         onChange={(limitTolerance) => set({ limitTolerance })}
       />
       <Row label="Model" hint={statusText} />
+      {test && <Row label={test.ok ? 'Autotest: OK' : 'Autotest: NU merge'} hint={test.text} />}
       <View style={styles.modeActions}>
         {status.state === 'ready' ? (
-          <TextButton title="Șterge modelul" danger onPress={deleteSignsModel} />
+          <>
+            <TextButton
+              title={testing ? 'Testez…' : 'Testează modelul'}
+              onPress={() => {
+                if (testing) return
+                setTesting(true)
+                setTest(null)
+                void selfTestSigns().then((r) => {
+                  setTest(r)
+                  setTesting(false)
+                })
+              }}
+            />
+            <TextButton title="Șterge modelul" danger onPress={deleteSignsModel} />
+          </>
         ) : (
           <TextButton
             title={status.state === 'downloading' ? 'Se descarcă…' : 'Descarcă acum'}

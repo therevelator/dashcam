@@ -1,11 +1,13 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AppState } from 'react-native'
 import { loadTensorflowModel, type TfliteModel } from 'react-native-fast-tflite'
 import { NitroModules } from 'react-native-nitro-modules'
-import type { Image } from 'react-native-nitro-image'
+import { loadImage, type Image } from 'react-native-nitro-image'
 import { useFrameOutput, type CameraOutput, type Frame, type PreviewView } from 'react-native-vision-camera'
 import { createWorkletRuntime, scheduleOnRN, scheduleOnRuntime } from 'react-native-worklets'
 import { IS_OLD_ANDROID } from '../lib/device'
 import { notify } from '../lib/events'
+import { journalEvent } from '../lib/journal'
 import {
   BACKGROUND_CLASS,
   classifierFile,
@@ -61,6 +63,8 @@ const LIMIT_MS = 30 * 60_000
 const CONFIRM_MS = 4_000
 /** cât de des trimite worklet-ul statistici (diagnostic, indicator) */
 const STATS_MS = 1_000
+/** fără nicio analiză reușită din cadrele camerei atâta timp: trecem pe imaginea preview-ului */
+const FALLBACK_MS = 10_000
 
 export interface RecognizedSign extends SignInfo {
   classId: number
@@ -126,6 +130,9 @@ export interface SignStats {
   /** câte cadre au dat eroare în ultima secundă și ultimul mesaj */
   errors: number
   lastError: string
+  /** cutii găsite de detector / semne recunoscute, în ultima secundă */
+  boxes: number
+  hits: number
   /** momentul ultimului raport (dacă nu vin rapoarte, worklet-ul nu primește cadre) */
   at: number
 }
@@ -140,6 +147,8 @@ export interface SignDiag {
 interface AnalyzeResult {
   best: number
   sure: boolean
+  /** câte cutii a găsit detectorul (după NMS) */
+  nb: number
   diag: number[]
   /** dimensiunea imaginii drepte */
   W: number
@@ -325,7 +334,7 @@ function analyzePixels(
       bestSure = probs[id] >= SURE_CLS && b[0] >= SURE_DET
     }
   }
-  return { best, sure: bestSure, diag: diagFlat, W, H }
+  return { best, sure: bestSure, nb: boxes.length, diag: diagFlat, W, H }
 }
 
 /** statisticile worklet-ului, ținute pe globalThis-ul runtime-ului lui */
@@ -334,7 +343,9 @@ function statsTick(
   ok: boolean,
   err: string,
   frame: string,
-  onStats: (rate: number, ms: number, frame: string, errors: number, lastError: string) => void,
+  onStats: (rate: number, ms: number, frame: string, errors: number, lastError: string, boxes: number, hits: number) => void,
+  nb = 0,
+  hit = false,
 ) {
   'worklet'
   const g = globalThis as unknown as {
@@ -344,10 +355,14 @@ function statsTick(
     __signErr?: number
     __signErrMsg?: string
     __signFrame?: string
+    __signBoxes?: number
+    __signHits?: number
   }
   if (frame) g.__signFrame = frame
   if (ok) {
     g.__signN = (g.__signN ?? 0) + 1
+    g.__signBoxes = (g.__signBoxes ?? 0) + nb
+    if (hit) g.__signHits = (g.__signHits ?? 0) + 1
     g.__signMs = (g.__signMs ?? 0) + (Date.now() - t)
   } else if (err) {
     g.__signErr = (g.__signErr ?? 0) + 1
@@ -363,7 +378,11 @@ function statsTick(
       g.__signFrame ?? '',
       g.__signErr ?? 0,
       g.__signErrMsg ?? '',
+      g.__signBoxes ?? 0,
+      g.__signHits ?? 0,
     )
+    g.__signBoxes = 0
+    g.__signHits = 0
     g.__signStatAt = t
     g.__signN = 0
     g.__signMs = 0
@@ -389,6 +408,9 @@ export function useSignRecognizer(
   // telefoanele sub Android 10: o analiză la ~0,6 s (la „moderat”, o dată pe secundă)
   const intervalMs = slow ? SLOW_INTERVAL_MS : IS_OLD_ANDROID ? OLD_INTERVAL_MS : INTERVAL_MS
   const modelStatus = useSignsModelStatus()
+  // al treilea output nu dă cadre analizabile pe telefonul ăsta: trecem pe imaginea preview-ului
+  const [fallback, setFallback] = useState(false)
+  const src: SignSource = source === 'preview' || fallback ? 'preview' : 'frames'
   const [models, setModels] = useState<{ det: TfliteModel; cls: TfliteModel } | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [stats, setStats] = useState<SignStats | null>(null)
@@ -495,9 +517,21 @@ export function useSignRecognizer(
     pending.current = null
   }, [enabled])
 
-  const onStats = useCallback((rate: number, ms: number, frame: string, errors: number, lastError: string) => {
-    setStats({ rate, ms, frame, errors, lastError, at: Date.now() })
-  }, [])
+  // ultima analiză reușită (pentru comutarea automată pe preview) și totalurile pentru Jurnal
+  const lastOkAt = useRef(0)
+  const totals = useRef({ n: 0, boxes: 0, hits: 0 })
+  const onStats = useCallback(
+    (rate: number, ms: number, frame: string, errors: number, lastError: string, boxes = 0, hits = 0) => {
+      const now = Date.now()
+      if (rate > 0) lastOkAt.current = now
+      const tt = totals.current
+      tt.n += Math.round(rate * (STATS_MS / 1000))
+      tt.boxes += boxes
+      tt.hits += hits
+      setStats({ rate, ms, frame, errors, lastError, boxes, hits, at: now })
+    },
+    [],
+  )
   const onDiag = useCallback((flat: number[], aspect: number) => {
     const boxes: DiagBox[] = []
     for (let i = 0; i + 8 <= flat.length; i += 8) {
@@ -534,6 +568,8 @@ export function useSignRecognizer(
       let ok = false
       let err = ''
       let fdesc = ''
+      let nb = 0
+      let hit = false
       try {
         const buf = new Uint8Array(frame.getPixelBuffer())
         const fw = frame.width
@@ -547,6 +583,8 @@ export function useSignRecognizer(
         const oi = o === 'right' ? 1 : o === 'down' ? 2 : o === 'left' ? 3 : 0
         fdesc = `${fw}×${fh} ${o} ${pf}`
         const r = analyzePixels(buf, [fw, fh, stride, bpp, oi], ch, detBox.unbox(), clsBox.unbox(), layout, diag)
+        nb = r.nb
+        hit = r.best >= 0
         if (r.best >= 0) scheduleOnRN(onSign, r.best, r.sure)
         if (diag) scheduleOnRN(onDiag, r.diag, r.W / r.H)
         ok = true
@@ -556,14 +594,14 @@ export function useSignRecognizer(
       } finally {
         frame.dispose()
       }
-      statsTick(t, ok, err, fdesc, onStats)
+      statsTick(t, ok, err, fdesc, onStats, nb, hit)
     },
   })
 
   // ---- Spate+Față: imaginea preview-ului din spate, analizată pe un runtime separat ----
-  const runtime = useMemo(() => (source === 'preview' ? createWorkletRuntime({ name: 'signs-preview' }) : null), [source])
+  const runtime = useMemo(() => (src === 'preview' ? createWorkletRuntime({ name: 'signs-preview' }) : null), [src])
   const busy = useRef(false)
-  const live = enabled && !!models && source === 'preview'
+  const live = enabled && !!models && src === 'preview'
   useEffect(() => {
     if (!live || !runtime || !detBox || !clsBox || !layout) return
     let stop = false
@@ -589,6 +627,8 @@ export function useSignRecognizer(
             let ok = false
             let err = ''
             let fdesc = ''
+            let nb = 0
+            let hit = false
             try {
               let im = imgBox.unbox()
               // cel mult 1280 pe latura lungă: destul pentru semne, mai rapid de citit
@@ -608,19 +648,21 @@ export function useSignRecognizer(
                 lay,
                 d,
               )
+              nb = r.nb
+              hit = r.best >= 0
               if (r.best >= 0) scheduleOnRN(onSign, r.best, r.sure)
               if (d) scheduleOnRN(onDiag, r.diag, r.W / r.H)
               ok = true
             } catch (e) {
               err = String((e as Error)?.message ?? e)
             }
-            statsTick(t, ok, err, fdesc, onStats)
+            statsTick(t, ok, err, fdesc, onStats, nb, hit)
             scheduleOnRN(done)
           })
         } catch (e) {
           // preview-ul nu e gata încă (pornire, schimbare de mod): încercăm din nou
           busy.current = false
-          onStats(0, 0, '', 1, `preview: ${(e as Error).message ?? e}`)
+          onStats(0, 0, '', 1, `preview: ${(e as Error).message ?? e}`, 0, 0)
         }
       }
       timer = setTimeout(tick, slow ? SLOW_INTERVAL_MS : PREVIEW_INTERVAL_MS)
@@ -633,6 +675,102 @@ export function useSignRecognizer(
   }, [live, runtime, detBox, clsBox, layout, diag, previewRef, onSign, onDiag, onStats, slow])
 
   const active = enabled && !!models
-  const output: CameraOutput | null = active && source === 'frames' ? frameOutput : null
-  return { output, current, limit, active, modelStatus, loadError, stats, diag: diagData }
+  const output: CameraOutput | null = active && src === 'frames' ? frameOutput : null
+
+  // ---- comutarea automată: 10 s cu aplicația în față și nicio analiză reușită din cadrele camerei ----
+  useEffect(() => {
+    if (!active || src !== 'frames') return
+    let since = Date.now()
+    const t = setInterval(() => {
+      const now = Date.now()
+      if (AppState.currentState !== 'active') {
+        since = now
+        return
+      }
+      if (now - Math.max(since, lastOkAt.current) < FALLBACK_MS) return
+      setFallback(true)
+      journalEvent('sign', 'Semne: camera nu dă cadre pentru analiză, trec pe imaginea preview-ului', 1)
+      notify('Semne: analizez imaginea de pe ecran (camera nu dă cadre separate)', 'info')
+    }, 2000)
+    return () => clearInterval(t)
+  }, [active, src])
+  useEffect(() => {
+    if (!enabled) setFallback(false)
+  }, [enabled])
+
+  // ---- Jurnal: o linie la 10 minute, ca să vedem după drum ce a văzut detectorul ----
+  useEffect(() => {
+    if (!active) return
+    totals.current = { n: 0, boxes: 0, hits: 0 }
+    const t = setInterval(() => {
+      const x = totals.current
+      journalEvent(
+        'sign',
+        `Semne (${src === 'frames' ? 'cadre' : 'preview'}): ${x.n} analize, ${x.boxes} cutii găsite, ${x.hits} semne recunoscute în 10 min`,
+      )
+      totals.current = { n: 0, boxes: 0, hits: 0 }
+    }, 10 * 60_000)
+    return () => clearInterval(t)
+  }, [active, src])
+
+  return { output, current, limit, active, modelStatus, loadError, stats, diag: diagData, source: src }
+}
+
+/**
+ * Autotest din Setări: modelul de pe telefon, pe un cadru din trafic inclus în aplicație (trecere de
+ * pietoni, la 1 s din clipul de test), cu exact aceeași analiză ca pe cadrele camerei.
+ * Dacă aici iese bine și pe drum nu, problema e la imaginea primită de la cameră, nu la model.
+ */
+export async function selfTestSigns(): Promise<{ ok: boolean; text: string }> {
+  const t0 = Date.now()
+  try {
+    const [det, cls] = await Promise.all([
+      loadTensorflowModel({ url: detectorFile().uri }, []),
+      loadTensorflowModel({ url: classifierFile().uri }, []),
+    ])
+    const inShape = det.inputs[0]?.shape ?? []
+    const outShape = det.outputs[0]?.shape ?? []
+    const nchw = inShape[1] === 3
+    const chFirst = outShape[1] < outShape[2]
+    const layout = [
+      nchw ? inShape[2] : inShape[1],
+      nchw ? 1 : 0,
+      chFirst ? 1 : 0,
+      chFirst ? outShape[1] : outShape[2],
+      chFirst ? outShape[2] : outShape[1],
+    ]
+    const img = await loadImage(require('../../assets/signs/test-frame.jpg'))
+    const raw = img.toRawPixelData()
+    const fmt = raw.pixelFormat as string
+    const bpp = fmt.length
+    const ch = [fmt.indexOf('R'), fmt.indexOf('G'), fmt.indexOf('B')]
+    const t1 = Date.now()
+    const r = analyzePixels(
+      new Uint8Array(raw.buffer),
+      [raw.width, raw.height, raw.width * bpp, bpp, 0],
+      ch,
+      det,
+      cls,
+      layout,
+      true,
+    )
+    const ms = Date.now() - t1
+    const found: string[] = []
+    for (let i = 0; i + 8 <= r.diag.length; i += 8) {
+      const id = r.diag[i + 5]
+      if (r.diag[i + 7] === 1) found.push(`${SIGNS[id]?.label ?? `#${id}`} ${Math.round(r.diag[i + 6] * 100)}%`)
+    }
+    const shapes = `detector ${inShape.join('×')} → ${outShape.join('×')}`
+    if (r.best < 0)
+      return {
+        ok: false,
+        text: `Modelul NU a găsit semnul de pe imaginea de test (${r.nb} cutii). ${shapes}, ${raw.width}×${raw.height} ${fmt}, ${ms} ms.`,
+      }
+    return {
+      ok: true,
+      text: `Modelul merge: ${found.join(', ')}. O analiză durează ${ms} ms (încărcare ${t1 - t0} ms).`,
+    }
+  } catch (e) {
+    return { ok: false, text: `Autotestul a picat: ${(e as Error).message ?? e}` }
+  }
 }

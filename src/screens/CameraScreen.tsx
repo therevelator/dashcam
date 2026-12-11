@@ -266,8 +266,23 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     if (!st || Date.now() - st.at > 3000) return { tone: 'warn', text: 'Semne: aștept imagine de la cameră' }
     if (st.errors > 0 && st.rate === 0) return { tone: 'error', text: `Semne: eroare: ${st.lastError.slice(0, 60)}` }
     const upd = m.state === 'ready' && m.updating ? ' · descarc modelul nou' : ''
-    return { tone: 'ok', text: `Semne active${isDual ? ' (spate)' : ''} · ${st.rate.toFixed(1)} analize/s${upd}` }
+    const src = signs.source === 'preview' ? (isDual ? ' (spate, ecran)' : ' (ecran)') : ''
+    return {
+      tone: 'ok',
+      text: `Semne active${src} · ${st.rate.toFixed(1)} analize/s · ${Math.round(st.ms)} ms · ${st.boxes} cutii${upd}`,
+    }
   })()
+  // în Jurnal: de ce nu merg semnele (pauză termică, eroare, fără cadre), o dată pe schimbare
+  const signsWhy = signsStatus && signsStatus.tone !== 'ok' ? signsStatus.text.replace(/\(.*$/, '').trim() : ''
+  const lastSignsWhy = useRef('')
+  useEffect(() => {
+    if (!signsWhy || signsWhy === lastSignsWhy.current) return
+    const t = setTimeout(() => {
+      lastSignsWhy.current = signsWhy
+      journalEvent('sign', signsWhy, 1)
+    }, 5000)
+    return () => clearTimeout(t)
+  }, [signsWhy])
   const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.output ? 1 : 0}|${frontTarget?.width ?? 0}|${outputGen}`
 
   // ---- parcare: detecția înlocuiește output-ul de poze (CameraX are buget de 3–4 output-uri) ----

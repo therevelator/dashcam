@@ -219,8 +219,8 @@ export function SignBadge({ sign, limit, over, portrait, insets, status, onToggl
       )}
       {/* viteza e ascunsă din Setări: varianta mică stă aici, sus */}
       {!chipsInHud && <SignChips sign={sign} limit={limit} over={over} size={40} />}
-      {/* starea (rulează / de ce nu) doar în modul diagnostic; altfel pe ecran stau doar semnele */}
-      {diagOn && (
+      {/* starea: mereu când ceva nu merge (pauză, eroare, fără cadre); „rulează” doar în modul diagnostic */}
+      {(diagOn || status.tone !== 'ok') && (
         <Pressable onPress={onToggleDiag} hitSlop={10} style={[styles.pill, styles.pillDiag]}>
           <View
             style={[
