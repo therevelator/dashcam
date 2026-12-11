@@ -24,11 +24,35 @@ function summary(t: ClipTrack) {
   return { pts, meters, maxSpd }
 }
 
+/** un punct marcat pe traseu (impact, frânare, oprire, clip…) */
+export interface MapMarker {
+  lat: number
+  lon: number
+  color: string
+  /** textul din bula de la atingere */
+  label: string
+  /** marcaj mare (ex. viteza maximă) */
+  big?: boolean
+}
+
 /**
  * Traseul clipului pe hartă (OpenStreetMap + Leaflet într-un WebView). Hărțile se încarcă de
  * pe internet; traseul în sine vine din fișierul .json salvat lângă clip.
  */
-export function RouteMap({ uri, track: given, onClose }: { uri?: string; track?: ClipTrack; onClose: () => void }) {
+export function RouteMap({
+  uri,
+  track: given,
+  onClose,
+  markers,
+  embedded,
+}: {
+  uri?: string
+  track?: ClipTrack
+  onClose?: () => void
+  markers?: MapMarker[]
+  /** hartă mică în pagină: fără gesturi (le-ar fura derularea), fără bara de sus */
+  embedded?: boolean
+}) {
   const insets = useSafeAreaInsets()
   const track = useMemo(() => given ?? (uri ? readTrack(uri) : null), [uri, given])
   const info = useMemo(() => (track ? summary(track) : null), [track])
@@ -37,27 +61,48 @@ export function RouteMap({ uri, track: given, onClose }: { uri?: string; track?:
   const html = useMemo(() => {
     if (!track || !info) return ''
     // viteza pe fiecare punct colorează linia: verde încet, roșu repede
-    const data = JSON.stringify(track.samples.map((s) => [s[1], s[2], s[3]]))
+    // trasee lungi (8 h = 28 800 de puncte): rărim la ~4000, linia arată la fel
+    const step = Math.max(1, Math.ceil(track.samples.length / 4000))
+    const pts = track.samples.filter((_, i) => i % step === 0 || i === track.samples.length - 1)
+    const data = JSON.stringify(pts.map((s) => [s[1], s[2], s[3]]))
+    const mk = JSON.stringify((markers ?? []).map((m) => [m.lat, m.lon, m.color, m.label, m.big ? 1 : 0])).replace(/</g, '\\u003c')
+    const opts = embedded
+      ? "{zoomControl:false,attributionControl:true,dragging:false,touchZoom:false,doubleClickZoom:false,scrollWheelZoom:false,boxZoom:false,keyboard:false,tap:false}"
+      : '{zoomControl:false,attributionControl:true}'
     return `<!DOCTYPE html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>html,body,#m{height:100%;margin:0;background:#111}</style></head><body><div id="m"></div><script>
 var d=${data};
-var map=L.map('m',{zoomControl:false,attributionControl:true});
+var mk=${mk};
+var map=L.map('m',${opts});
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
 function col(v){var k=Math.max(0,Math.min(1,(v*3.6)/130));var r=Math.round(60+195*k),g=Math.round(200-150*k);return 'rgb('+r+','+g+',70)'}
 for(var i=1;i<d.length;i++){L.polyline([[d[i-1][0],d[i-1][1]],[d[i][0],d[i][1]]],{color:col(d[i][2]),weight:6,opacity:.9}).addTo(map)}
 var all=d.map(function(p){return [p[0],p[1]]});
 L.circleMarker(all[0],{radius:8,color:'#fff',fillColor:'#2e7d32',fillOpacity:1}).addTo(map).bindTooltip('Start');
 L.circleMarker(all[all.length-1],{radius:8,color:'#fff',fillColor:'#c62828',fillOpacity:1}).addTo(map).bindTooltip('Sfârșit');
-map.fitBounds(L.latLngBounds(all),{padding:[40,40],maxZoom:17});
+mk.forEach(function(m){L.circleMarker([m[0],m[1]],{radius:m[4]?9:6,color:'#fff',weight:2,fillColor:m[2],fillOpacity:1}).addTo(map).bindPopup(m[3])});
+map.fitBounds(L.latLngBounds(all),{padding:[${embedded ? 18 : 40},${embedded ? 18 : 40}],maxZoom:17});
 </script></body></html>`
-  }, [track, info])
+  }, [track, info, markers, embedded])
 
   const start = track ? new Date(track.start).toLocaleString('ro-RO') : ''
   const km = info ? (mph ? info.meters / 1609.34 : info.meters / 1000) : 0
   const vmax = info ? Math.round(info.maxSpd * (mph ? 2.23694 : 3.6)) : 0
+
+  if (embedded)
+    return track && info && info.pts.length >= 2 ? (
+      <WebView
+        originWhitelist={['*']}
+        source={{ html, baseUrl: 'https://localhost/' }}
+        style={styles.fill}
+        javaScriptEnabled
+        scrollEnabled={false}
+        setSupportMultipleWindows={false}
+      />
+    ) : null
 
   return (
     <View style={styles.fill}>
@@ -84,7 +129,7 @@ map.fitBounds(L.latLngBounds(all),{padding:[40,40],maxZoom:17});
             </Text>
           )}
         </View>
-        <Pressable onPressIn={onClose} hitSlop={16} style={styles.close}>
+        <Pressable onPressIn={() => onClose?.()} hitSlop={16} style={styles.close}>
           <Ionicons name="close" size={26} color="#fff" />
         </Pressable>
       </View>

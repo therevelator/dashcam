@@ -71,6 +71,8 @@ interface Props {
   visible: boolean
   onOpenSettings: () => void
   onOpenClips: () => void
+  /** deschide călătoria abia încheiată în Clipuri → Călătorii */
+  onOpenTrip: (start: number) => void
 }
 
 /**
@@ -106,7 +108,7 @@ const fmtElapsed = (ms: number) => {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
 
-export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
+export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip }: Props) {
   useKeepAwake()
   const insets = useSafeAreaInsets()
   const { width: winW, height: winH } = useWindowDimensions()
@@ -1213,6 +1215,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
           onClose={() => {
             touch()
             setTrip(null)
+          }}
+          onOpen={() => {
+            touch()
+            const start = trip.start
+            setTrip(null)
+            onOpenTrip(start)
           }}
         />
       )}
