@@ -120,11 +120,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const dualPair = dualFailed ? null : detectedPair
   // modul dual cerut, dar telefonul nu-l suportă -> rămânem pe camera principală din spate
   const isDual = mode.cameraKey === DUAL_KEY && !!dualPair
-  // Telefon fără față + spate simultan: la un eveniment (impact / parcare) facem după clipul din spate
-  // un clip scurt cu camera din față. Bucla de condus rămâne pe spate, întreruptă doar pentru eveniment.
   const frontOption = useMemo(() => options.find((o) => o.device.position === 'front'), [options])
   const [frontShot, setFrontShot] = useState<string | null>(null)
-  const frontFallback = mode.cameraKey === DUAL_KEY && dualPair === null && !!frontOption
+  // fără multi-cam rămânem doar pe spate (Ionut, 2026-12-11: clipul scurt cu fața după impact n-are rost)
+  const frontFallback = false
   const option = isDual
     ? undefined
     : frontShot && frontOption
@@ -344,7 +343,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   useEffect(() => {
     if (mode.cameraKey === DUAL_KEY && detectedPair === null && !dualWarned.current) {
       dualWarned.current = true
-      notify('Telefonul nu suportă față + spate în același timp (cere Android 11+ și hardware compatibil). Bucla merge pe spate, iar la impact / parcare fac și un clip scurt cu fața.', 'info')
+      notify('Telefonul nu suportă față + spate în același timp (cere Android 11+ și hardware compatibil). Merg doar cu camera din spate.', 'info')
     }
   }, [mode.cameraKey, detectedPair])
   const ready = engine.ready
