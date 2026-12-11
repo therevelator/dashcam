@@ -286,7 +286,7 @@ class VideoStamper(
     }
 
     val overlay: TextureOverlay = StampOverlay(context, data, minOf(w, h))
-    val effects = Effects(emptyList(), listOf(OverlayEffect(listOf(overlay))))
+    val effects = Effects(emptyList(), listOf<androidx.media3.common.Effect>(OverlayEffect(listOf(overlay))) + encoderFitEffects(input))
     val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(File(input))))
       .setEffects(effects)
       .build()

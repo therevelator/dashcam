@@ -130,7 +130,12 @@ export function videoResolutions(device: CameraDevice): Size[] {
       const k = `${s.width}x${s.height}`
       if (seen.has(k)) return false
       seen.add(k)
-      return s.width >= 480
+      if (s.width < 480) return false
+      // Unele camere vechi (ex. Note 8, Android 9) dau la „video” și mărimea senzorului 4:3
+      // (4032×3024), pe care encoderul nu o poate înregistra. Peste 4K acceptăm doar 16:9 (8K real).
+      const r = s.height / s.width
+      if (s.height > 4096 && (r < 1.7 || r > 1.8)) return false
+      return true
     })
     .sort((a, b) => b.width * b.height - a.width * a.height)
 }

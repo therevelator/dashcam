@@ -854,12 +854,19 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const cycleCamera = useCallback(() => {
     touch()
     setPicker(null)
-    if (cycle.length < 2) return
+    if (cycle.length < 2) {
+      if (dualPair === null) notify('Telefonul are o singură cameră de folosit și nu poate filma față + spate deodată (cere Android 11+ și hardware compatibil).', 'info')
+      return
+    }
     const next = cycle[(cycle.indexOf(currentCamKey) + 1) % cycle.length]
+    // ultimul pas al ciclului: pe telefoanele fără față + spate simultan spunem de ce lipsește
+    if (dualPair === null && cycle.indexOf(next) === 0) {
+      notify('Față + spate deodată nu merge pe acest telefon (cere Android 11+ și hardware compatibil).', 'info')
+    }
     updateMode(mode.id, { cameraKey: next })
     const label = next === DUAL_KEY ? 'Spate + Față' : options.find((o) => o.key === next)?.label ?? next
     notify(`Cameră: ${label}`)
-  }, [cycle, currentCamKey, mode.id, options, touch])
+  }, [cycle, currentCamKey, mode.id, options, touch, dualPair])
   const toggleMic = useCallback(() => {
     touch()
     if (!mic.hasPermission) {

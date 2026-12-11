@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { gpsText, type HudProps } from './types'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
@@ -8,6 +8,9 @@ type Icon = ComponentProps<typeof Ionicons>['name']
 /** Tema B, „Cluster”: bandă luminoasă jos, ca un bord; imaginea rămâne liberă. */
 export function ClusterHud(p: HudProps) {
   const { insets: i, portrait } = p
+  const { width: winW } = useWindowDimensions()
+  // ecrane landscape înguste (ex. Note 8, ~850 dp): GPS-ul nu mai încape lângă butoane; butoanele au prioritate
+  const narrow = winW - i.left - i.right < 940
   const gps = p.gps !== undefined ? gpsText(p.gps, ', ').replace(/° [NE]/g, '') : null
   const gText = p.gforce !== undefined ? `${(p.gforce?.g ?? 0).toFixed(2)} g` : null
   const buttons = (
@@ -90,14 +93,16 @@ export function ClusterHud(p: HudProps) {
               <View style={s.vs} />
             </>
           )}
-          {gps && (
-            <View>
+          {gps && !narrow && (
+            <View style={{ flexShrink: 1, minWidth: 0 }}>
               <Text style={s.mini}>GPS</Text>
-              <Text style={s.val}>{gps}</Text>
+              <Text style={s.val} numberOfLines={1}>
+                {gps}
+              </Text>
             </View>
           )}
           <View style={{ flex: 1 }} />
-          {buttons}
+          <View style={s.btnRow}>{buttons}</View>
         </View>
       )}
     </>
@@ -144,6 +149,7 @@ const s = StyleSheet.create({
   big: { color: '#111', fontSize: 44, fontWeight: '800', letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
   mini: { color: 'rgba(0,0,0,0.5)', fontSize: 10, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' },
   val: { color: '#111', fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  btnRow: { flexDirection: 'row', alignItems: 'center', gap: 16, flexShrink: 0 },
   vs: { width: 1, height: 38, backgroundColor: 'rgba(0,0,0,0.12)' },
   ib: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.06)' },
   saveBtn: { height: 44, minWidth: 44, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#111', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

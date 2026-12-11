@@ -66,7 +66,11 @@ class VideoTrimmer(
     // pe care îl redau unele clienturi
     if (maxShortSide <= 1080) effects += FrameDropEffect.createDefaultFrameDropEffect(30f)
     val shortSide = minOf(w, h)
-    if (shortSide > maxShortSide) {
+    if (maxShortSide > 1080) {
+      // copia de partajare (până la 4K): rezoluția și cadrele le alegem după ce duce encoderul,
+      // nu lăsăm Media3 să coboare singur (ieșeau clipuri de ~848×478)
+      effects += encoderFitEffects(input, maxShortSide)
+    } else if (shortSide > maxShortSide) {
       // latura scurtă devine maxShortSide; ambele laturi pare, altfel unele decodoare (și Telegram)
       // nu redau clipul H.264
       val scale = maxShortSide.toDouble() / shortSide

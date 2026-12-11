@@ -402,7 +402,7 @@ class VideoPlateBlur(
     }
     try {
       val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(File(input))))
-        .setEffects(Effects(emptyList(), listOf(PlateBlurEffect(plates))))
+        .setEffects(Effects(emptyList(), listOf<androidx.media3.common.Effect>(PlateBlurEffect(plates)) + encoderFitEffects(input)))
         .build()
       val holder = ProgressHolder()
       var finished = false
@@ -518,7 +518,7 @@ class VideoPlateBlur(
     try {
       val overlay: TextureOverlay = PlateOverlay(samples, intervalUs, w, h)
       val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(File(input))))
-        .setEffects(Effects(emptyList(), listOf(OverlayEffect(listOf(overlay)))))
+        .setEffects(Effects(emptyList(), listOf<androidx.media3.common.Effect>(OverlayEffect(listOf(overlay))) + encoderFitEffects(input)))
         .build()
       val holder = ProgressHolder()
       var finished = false

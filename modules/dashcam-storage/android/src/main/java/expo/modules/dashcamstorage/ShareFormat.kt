@@ -229,3 +229,72 @@ fun videoThumbnail(input: String, output: String, atMs: Long): Boolean {
     try { mmr.release() } catch (_: Exception) {}
   }
 }
+
+/**
+ * Efectele care fac copia H.264 posibilă pe encoderul telefonului FĂRĂ să lăsăm Media3 să aleagă
+ * singur o rezoluție mai mică. Cu fallback-ul automat, un original 4K60 HEVC ieșea la ~848×478:
+ * encoderul H.264 nu ducea 4K la 60 fps, iar Media3 cobora rezoluția în pași până mergea.
+ * Aici alegem noi: rezoluția originală dacă encoderul o duce, altfel 30 fps la aceeași rezoluție,
+ * apoi pe rând 1440p / 1080p / 720p (latura scurtă), mereu cu laturi pare.
+ */
+@UnstableApi
+fun encoderFitEffects(input: String, maxShortSide: Int = 4320): List<androidx.media3.common.Effect> {
+  var w = 0
+  var h = 0
+  val mmr = MediaMetadataRetriever()
+  try {
+    mmr.setDataSource(input)
+    w = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+    h = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+    val rot = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+    if (rot == 90 || rot == 270) {
+      val t = w; w = h; h = t
+    }
+  } catch (e: Exception) {
+    Log.w(TAG, "encoderFit $input", e)
+  } finally {
+    try { mmr.release() } catch (_: Exception) {}
+  }
+  if (w <= 0 || h <= 0) return emptyList()
+  val fps = VideoFrames.probeFps(input)
+  val caps = try {
+    android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
+      .filter { it.isEncoder && it.supportedTypes.any { t -> t.equals(MimeTypes.VIDEO_H264, ignoreCase = true) } }
+      .mapNotNull { try { it.getCapabilitiesForType(MimeTypes.VIDEO_H264).videoCapabilities } catch (_: Exception) { null } }
+  } catch (e: Exception) {
+    Log.w(TAG, "lista encoderelor", e)
+    emptyList()
+  }
+  if (caps.isEmpty()) return emptyList()
+  val short0 = minOf(w, h)
+  fun dims(short: Int): Pair<Int, Int> {
+    val s = short.toDouble() / short0
+    return Pair((Math.round(w * s / 2.0) * 2).toInt(), (Math.round(h * s / 2.0) * 2).toInt())
+  }
+  fun supported(cw: Int, ch: Int, f: Double): Boolean = caps.any { c ->
+    // encoderele declară de obicei mărimile în landscape; Media3 rotește singur cadrele portret
+    val lw = maxOf(cw, ch)
+    val lh = minOf(cw, ch)
+    try { c.areSizeAndRateSupported(lw, lh, f) || c.areSizeAndRateSupported(cw, ch, f) } catch (_: Exception) { false }
+  }
+  val shorts = (listOf(short0) + listOf(2160, 1440, 1080, 720).filter { it < short0 }).filter { it <= maxShortSide }
+    .ifEmpty { listOf(minOf(short0, maxShortSide)) }
+  val rates = if (fps > 31) listOf(fps, 30.0) else listOf(fps)
+  for (s in shorts) {
+    val (cw, ch) = dims(s)
+    for (f in rates) {
+      if (!supported(cw, ch, f)) continue
+      val out = mutableListOf<androidx.media3.common.Effect>()
+      if (f < fps) out += androidx.media3.effect.FrameDropEffect.createDefaultFrameDropEffect(f.toFloat())
+      if (s < short0) out += androidx.media3.effect.Presentation.createForWidthAndHeight(cw, ch, androidx.media3.effect.Presentation.LAYOUT_SCALE_TO_FIT)
+      Log.i(TAG, "copie H.264: ${w}x$h @${fps.toInt()} -> ${cw}x$ch @${f.toInt()}")
+      return out
+    }
+  }
+  // nimic declarat suportat: 1080p30, care merge pe orice telefon cu encoder H.264 hardware
+  val (cw, ch) = dims(minOf(1080, short0))
+  val out = mutableListOf<androidx.media3.common.Effect>()
+  if (fps > 31) out += androidx.media3.effect.FrameDropEffect.createDefaultFrameDropEffect(30f)
+  if (ch != h || cw != w) out += androidx.media3.effect.Presentation.createForWidthAndHeight(cw, ch, androidx.media3.effect.Presentation.LAYOUT_SCALE_TO_FIT)
+  return out
+}
