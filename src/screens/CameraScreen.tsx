@@ -54,7 +54,7 @@ import {
   supportedPresets,
 } from '../lib/cameras'
 import { notify } from '../lib/events'
-import { concurrentStreamLimit } from '../../modules/dashcam-storage/src'
+import { concurrentStreamLimit, dualUnsupportedReason } from '../../modules/dashcam-storage/src'
 import { activeMode, getSettings, updateMode, updateSettings, useSettings } from '../lib/settings'
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { formatBytes, keepFile, sdVolume, whenProcessed } from '../lib/storage'
@@ -343,7 +343,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   useEffect(() => {
     if (mode.cameraKey === DUAL_KEY && detectedPair === null && !dualWarned.current) {
       dualWarned.current = true
-      notify('Telefonul nu suportă față + spate în același timp (cere Android 11+ și hardware compatibil). Merg doar cu camera din spate.', 'info')
+      notify(`Telefonul nu suportă față + spate în același timp. ${dualUnsupportedReason() ?? ''} Merg doar cu camera din spate.`, 'info')
     }
   }, [mode.cameraKey, detectedPair])
   const ready = engine.ready
@@ -863,13 +863,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     touch()
     setPicker(null)
     if (cycle.length < 2) {
-      if (dualPair === null) notify('Telefonul are o singură cameră de folosit și nu poate filma față + spate deodată (cere Android 11+ și hardware compatibil).', 'info')
+      if (dualPair === null) notify(`Față + spate deodată nu merge aici. ${dualUnsupportedReason() ?? ''}`.trim(), 'info')
       return
     }
     const next = cycle[(cycle.indexOf(currentCamKey) + 1) % cycle.length]
     // ultimul pas al ciclului: pe telefoanele fără față + spate simultan spunem de ce lipsește
     if (dualPair === null && cycle.indexOf(next) === 0) {
-      notify('Față + spate deodată nu merge pe acest telefon (cere Android 11+ și hardware compatibil).', 'info')
+      notify(`Față + spate deodată nu merge pe acest telefon. ${dualUnsupportedReason() ?? ''}`.trim(), 'info')
     }
     updateMode(mode.id, { cameraKey: next })
     const label = next === DUAL_KEY ? 'Spate + Față' : options.find((o) => o.key === next)?.label ?? next

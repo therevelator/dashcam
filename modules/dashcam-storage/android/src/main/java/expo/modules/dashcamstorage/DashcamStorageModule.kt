@@ -351,6 +351,21 @@ class DashcamStorageModule : Module() {
 
     // telefonul e în priză, chiar dacă nu încarcă acum: încinse, Samsung-urile opresc încărcarea
     // („not charging”) fără să fie scos cablul, iar pornirea / oprirea automată credea că a picat curentul
+    // de ce lipsește Spate + Față: ce declară producătorul (Android 11+ are API-ul, dar e opțional)
+    Function("concurrentCameraInfo") {
+      val ctx = context ?: return@Function null
+      val feature = if (Build.VERSION.SDK_INT >= 30) {
+        ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_CONCURRENT)
+      } else false
+      val sets = if (Build.VERSION.SDK_INT >= 30) {
+        try {
+          val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+          cm.concurrentCameraIds.map { it.sorted().joinToString("+") }
+        } catch (_: Exception) { emptyList() }
+      } else emptyList()
+      mapOf("api" to Build.VERSION.SDK_INT, "feature" to feature, "sets" to sets)
+    }
+
     Function("isPlugged") {
       val ctx = context ?: return@Function null
       val intent = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))

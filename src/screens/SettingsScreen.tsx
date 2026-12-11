@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { getBluetoothAudioDevices } from '../../modules/dashcam-storage/src'
+import { dualUnsupportedReason, getBluetoothAudioDevices } from '../../modules/dashcam-storage/src'
 import { DETECTION_KIND } from '../hooks/useParkingDetector'
 import { testBeep } from '../hooks/useSpeedAlert'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -253,7 +253,10 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
         onChange={(cameraKey) => set({ cameraKey })}
       />
       {dualPair === null && (
-        <Text style={styles.note}>Telefonul nu suportă camera din față și cea din spate în același timp (cere Android 11+ și hardware compatibil), așa că opțiunea Spate + Față lipsește. Modurile care o aveau aleasă merg cu camera din spate.</Text>
+        <Text style={styles.note}>
+          Telefonul nu suportă camera din față și cea din spate în același timp, așa că opțiunea Spate + Față lipsește.{' '}
+          {dualUnsupportedReason() ?? 'Cere Android 11+ și hardware compatibil.'} Modurile care o aveau aleasă merg cu camera din spate.
+        </Text>
       )}
       <ChoiceRow
         label="Rezoluție video"

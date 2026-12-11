@@ -63,6 +63,7 @@ interface NativeModule {
   probeVideo?(input: string): VideoProbe | null
   videoThumbnail?(input: string, output: string, atMs: number): boolean
   isPlugged?(): boolean | null
+  concurrentCameraInfo?(): { api: number; feature: boolean; sets: string[] } | null
   getThermal?(): { batteryTempC: number | null; status: number | null; headroom?: number | null }
   scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
   zipFiles?(entries: { path: string; name: string }[], output: string, jobId: string): Promise<string>
@@ -240,6 +241,23 @@ export function scanPlates(input: string, jobId: string): Promise<{ ms: number; 
  * Temperatura bateriei (°C, doar Android) și starea termică a sistemului
  * (0 normal, 1 ușoară, 2 moderată, 3 severă, 4 critică, 5 urgență, 6 oprire; iOS: 0/1/3/4).
  */
+/**
+ * De ce nu merge Spate + Față pe un telefon, pe limba omului (null = nu știm / iOS).
+ * Android 11+ are API-ul de camere simultane, dar producătorul trebuie să-l declare.
+ */
+export function dualUnsupportedReason(): string | null {
+  try {
+    const i = native?.concurrentCameraInfo?.()
+    if (!i) return null
+    if (i.api < 30) return 'Android-ul telefonului e mai vechi de 11, iar camerele simultane au apărut în Android 11.'
+    if (!i.feature || i.sets.length === 0)
+      return 'Producătorul telefonului nu declară nicio pereche de camere care să meargă deodată (limită a telefonului, nu a aplicației).'
+    return `Telefonul declară camere simultane (${i.sets.join(', ')}), dar nu și o pereche față + spate folosibilă.`
+  } catch {
+    return null
+  }
+}
+
 /** în priză (Android: EXTRA_PLUGGED), chiar dacă încărcarea e pusă pe pauză de căldură; null = nu știm */
 export function isPlugged(): boolean | null {
   try {
