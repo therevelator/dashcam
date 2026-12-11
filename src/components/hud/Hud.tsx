@@ -56,6 +56,7 @@ export function HudTheme(p: HudProps) {
         >
           <Text style={[s.speed, portrait && { fontSize: 56 }]}>{p.speed}</Text>
           <Text style={[s.txt, { color: AMBER, fontSize: 11 }]}>{p.speedUnit}</Text>
+          {p.signs}
         </View>
       )}
 

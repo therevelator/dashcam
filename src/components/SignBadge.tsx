@@ -25,13 +25,31 @@ interface Props {
   /** apăsarea pe indicator pornește / oprește modul diagnostic */
   onToggleDiag?: () => void
   diagOn?: boolean
+  /** true = varianta mică e desenată lângă viteză (de HUD); false = viteza e ascunsă, o punem sus */
+  chipsInHud?: boolean
+}
+
+/** cât stă semnul mare pe ecran după ce apare, apoi rămâne mic lângă viteză */
+export const BIG_MS = 4_000
+
+/** true cât semnul e „proaspăt” (în primele BIG_MS); se re-randează singur când expiră */
+export function useFresh(sign: RecognizedSign | null) {
+  const left = sign ? BIG_MS - (Date.now() - sign.since) : 0
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (left <= 0) return
+    const t = setTimeout(() => tick((n) => n + 1), left + 20)
+    return () => clearTimeout(t)
+  }, [sign?.since, left > 0]) // eslint-disable-line react-hooks/exhaustive-deps
+  return left > 0
 }
 
 /** Pictograma unui semn, cu animație scurtă când apare un semn nou: crește mare, apoi se așază. */
-function PopIcon({ classId, size, halo }: { classId: number; size: number; halo?: boolean }) {
+function PopIcon({ classId, size, halo, pop = true }: { classId: number; size: number; halo?: boolean; pop?: boolean }) {
   const scale = useRef(new Animated.Value(1)).current
   const glow = useRef(new Animated.Value(0)).current
   useEffect(() => {
+    if (!pop) return
     scale.setValue(1.9)
     glow.setValue(1)
     Animated.parallel([
@@ -48,7 +66,7 @@ function PopIcon({ classId, size, halo }: { classId: number; size: number; halo?
         useNativeDriver: true,
       }),
     ]).start()
-  }, [classId, scale, glow])
+  }, [classId, scale, glow, pop])
 
   // peste limită: semnul pulsează
   const pulse = useRef(new Animated.Value(0)).current
@@ -149,25 +167,58 @@ function PopIcon({ classId, size, halo }: { classId: number; size: number; halo?
  * Semnele recunoscute, mari, sus la mijloc: limita curentă + ultimul alt semn, ca pictograme reale.
  * În modul diagnostic (Setări → Semne), dedesubt și starea: rulează / de ce nu; apăsată, îl oprește.
  */
-export function SignBadge({ sign, limit, over, portrait, insets, status, onToggleDiag, diagOn }: Props) {
-  if (!status) return null
+interface ChipsProps {
+  sign: RecognizedSign | null
+  limit: RecognizedSign | null
+  over?: boolean
+  size?: number
+}
+
+/** Varianta mică, lângă viteză: limita + ultimul semn, după ce au stat câteva secunde mari. */
+export function SignChips({ sign, limit, over, size = 44 }: ChipsProps) {
   const other = sign && !sign.limit ? sign : null
+  const freshLimit = useFresh(limit)
+  const freshOther = useFresh(other)
+  const l = limit && !freshLimit ? limit : null
+  const o = other && !freshOther ? other : null
+  if (!l && !o) return null
+  return (
+    <View pointerEvents="none" style={styles.chips}>
+      {l ? <PopIcon classId={l.classId} size={size} halo={over} pop={false} /> : null}
+      {o ? <PopIcon classId={o.classId} size={size} pop={false} /> : null}
+    </View>
+  )
+}
+
+/**
+ * Semn nou: apare mare, sus la mijloc, câteva secunde (BIG_MS), apoi rămâne mic lângă viteză
+ * (SignChips, desenat de HUD). În modul diagnostic, dedesubt și starea: rulează / de ce nu.
+ */
+export function SignBadge({ sign, limit, over, portrait, insets, status, onToggleDiag, diagOn, chipsInHud }: Props) {
+  const other = sign && !sign.limit ? sign : null
+  const freshLimit = useFresh(limit)
+  const freshOther = useFresh(other)
+  if (!status) return null
+  const bigLimit = limit && freshLimit ? limit : null
+  const bigOther = other && freshOther ? other : null
   const size = portrait ? 112 : 96
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + (portrait ? 74 : 10) }]}>
-      {(limit || other) && (
+      {(bigLimit || bigOther) && (
         <View pointerEvents="none" style={styles.row}>
-          {limit ? <PopIcon classId={limit.classId} size={size} halo={over} /> : null}
-          {other ? (
+          {bigLimit ? <PopIcon classId={bigLimit.classId} size={size} halo={over} /> : null}
+          {bigOther ? (
             <View style={styles.col}>
-              <PopIcon classId={other.classId} size={size} />
+              <PopIcon classId={bigOther.classId} size={size} />
               <Text style={styles.label} numberOfLines={1}>
-                {SIGNS[other.classId]?.label ?? other.label}
+                {SIGNS[bigOther.classId]?.label ?? bigOther.label}
               </Text>
             </View>
           ) : null}
         </View>
       )}
+      {/* viteza e ascunsă din Setări: varianta mică stă aici, sus */}
+      {!chipsInHud && <SignChips sign={sign} limit={limit} over={over} size={40} />}
       {/* starea (rulează / de ce nu) doar în modul diagnostic; altfel pe ecran stau doar semnele */}
       {diagOn && (
         <Pressable onPress={onToggleDiag} hitSlop={10} style={[styles.pill, styles.pillDiag]}>
@@ -261,6 +312,7 @@ export function SignDiagLayer({ diag, stats, insets, portrait }: DiagProps) {
 }
 
 const styles = StyleSheet.create({
+  chips: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   wrap: {
     position: 'absolute',
     alignSelf: 'center',

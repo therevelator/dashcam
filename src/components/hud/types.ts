@@ -5,6 +5,8 @@ import type { GpsFix } from '../../hooks/useLocation'
 
 /** Tot ce afișează interfața de deasupra camerei; temele decid doar cum arată. */
 export interface HudProps {
+  /** semnele recunoscute, mici, lângă viteză (null = nimic) */
+  signs?: ReactNode
   portrait: boolean
   insets: EdgeInsets
   isRecording: boolean

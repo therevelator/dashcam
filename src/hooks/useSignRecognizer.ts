@@ -32,12 +32,16 @@ import { pushSign } from '../lib/track'
 
 /** pauza minimă între două analize; în practică ritmul îl dă cât durează analiza (~150–400 ms) */
 const INTERVAL_MS = 200
-/** prag mic la detector: decide clasificatorul (are și clasa „nu e semn”) */
-const DET_THRESHOLD = 0.25
-const CLS_THRESHOLD = 0.5
+/**
+ * Pragurile au crescut după testul din casă (haine, dulap -> „30”, „Drum cu prioritate”):
+ * clasa „nu e semn” e antrenată pe fundal de drum, nu pe interioare, așa că la prag mic orice
+ * pată roșie rotundă trecea drept semn.
+ */
+const DET_THRESHOLD = 0.35
+const CLS_THRESHOLD = 0.75
 /** un semn clar (clasificator foarte sigur + cutie bună) se confirmă din prima */
-const SURE_CLS = 0.85
-const SURE_DET = 0.45
+const SURE_CLS = 0.95
+const SURE_DET = 0.6
 const MAX_BOXES = 4
 /** în Spate+Față: cât de des luăm imaginea preview-ului (~3/s, și doar dacă analiza trecută s-a terminat) */
 const PREVIEW_INTERVAL_MS = 300
@@ -54,6 +58,8 @@ export interface RecognizedSign extends SignInfo {
   classId: number
   /** momentul ultimei confirmări, ms */
   at: number
+  /** când a apărut semnul (pentru afișarea mare din primele secunde) */
+  since: number
 }
 
 interface Boxed<T> {
@@ -333,6 +339,8 @@ export function useSignRecognizer(
   diag = false,
   source: SignSource = 'frames',
   previewRef?: RefObject<PreviewView | null>,
+  /** false = mașina stă (GPS sub 5 km/h): nu luăm semne noi, ca să nu „vedem” semne prin casă */
+  movingRef?: RefObject<boolean>,
 ) {
   const modelStatus = useSignsModelStatus()
   const [models, setModels] = useState<{ det: TfliteModel; cls: TfliteModel } | null>(null)
@@ -391,17 +399,20 @@ export function useSignRecognizer(
   // ---- rezultatul pe firul de UI: confirmare, ce afișăm, ce intră în ștampilă ----
   const [current, setCurrent] = useState<RecognizedSign | null>(null)
   const [limit, setLimit] = useState<RecognizedSign | null>(null)
-  const pending = useRef<{ classId: number; at: number } | null>(null)
+  const pending = useRef<{ classId: number; at: number; hits: number } | null>(null)
   const lastPushed = useRef<{ classId: number; at: number } | null>(null)
 
   const onSign = useCallback((classId: number, sure: boolean) => {
+    if (movingRef && movingRef.current === false) return
     const now = Date.now()
+    // confirmare pe mai multe cadre: același semn de 2 ori (scor foarte mare) sau de 3 ori, în 3 s
     const p = pending.current
-    pending.current = { classId, at: now }
-    if (!sure && (!p || p.classId !== classId || now - p.at > CONFIRM_MS)) return
+    const hits = p && p.classId === classId && now - p.at <= CONFIRM_MS ? p.hits + 1 : 1
+    pending.current = { classId, at: hits === 1 ? now : p!.at, hits }
+    if (hits < (sure ? 2 : 3)) return
     const info = SIGNS[classId]
     if (!info) return
-    const sign: RecognizedSign = { ...info, classId, at: now }
+    const sign: RecognizedSign = { ...info, classId, at: now, since: now }
     // același semn văzut din nou: păstrăm obiectul (fără animație nouă), doar reîmprospătăm ora
     if (isLimitSign(info)) setLimit((l) => (l && l.classId === classId ? { ...l, at: now } : sign))
     else {
@@ -410,7 +421,7 @@ export function useSignRecognizer(
       if (info.limit) {
         const lc = limitClassOf(info.limit)
         const li = SIGNS[lc]
-        if (li) setLimit((l) => (l && l.classId === lc ? { ...l, at: now } : { ...li, classId: lc, at: now }))
+        if (li) setLimit((l) => (l && l.classId === lc ? { ...l, at: now } : { ...li, classId: lc, at: now, since: now }))
       }
       setCurrent((c) => (c && c.classId === classId ? { ...c, at: now } : sign))
     }

@@ -39,7 +39,7 @@ import '../lib/score'
 import { DETECTION_KIND, useParkingDetector } from '../hooks/useParkingDetector'
 import { useSpeedAlert } from '../hooks/useSpeedAlert'
 import { useSignRecognizer } from '../hooks/useSignRecognizer'
-import { SignBadge, SignDiagLayer, type SignStatus } from '../components/SignBadge'
+import { SignBadge, SignChips, SignDiagLayer, type SignStatus } from '../components/SignBadge'
 import { SIGNS_SUPPORTED } from '../lib/device'
 import { updateSignsModelIfOld } from '../lib/signs'
 import { onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
@@ -226,12 +226,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   // pauză doar la „fierbinte”: „cald” (42 °C la baterie) e normal pe bord, la soare, și oprea semnele des
   const signsPaused = settings.thermal.pauseSigns && thermal.level >= 2
   const signsDiag = !!settings.signs.debug
+  // semne noi doar când mașina merge (GPS ≥ 5 km/h); fără fix GPS (tunel, parcare subterană) le lăsăm
+  // să treacă. Pe loc, prin casă sau în parcare, nu „vedem” semne în haine și pe pereți.
+  const movingRef = useRef(true)
   // o cameră: al treilea output; Spate+Față: imaginea preview-ului din spate (fața nu se analizează)
   const signs = useSignRecognizer(
     SIGNS_SUPPORTED && settings.signs.enabled && !parking && !signsPaused,
     signsDiag,
     isDual ? 'preview' : 'frames',
     backPreviewView,
+    movingRef,
   )
   // limita recunoscută, pentru statisticile de călătorie (timp peste limită)
   const limitRef = useRef(0)
@@ -511,6 +515,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   if (gps) lastFix.current = gps
   const speedRef = useRef<number | null>(null)
   speedRef.current = speed
+  movingRef.current = speed == null || speed * 3.6 >= 5
   useEffect(() => {
     if (!gps) return
     pushSample(gps.latitude, gps.longitude, gps.speed, gps.altitude, gps.heading)
@@ -973,8 +978,21 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
                   ? `${DETECTION_KIND} ${detector.presentFor}s`
                   : 'pândă'
         }
+        signs={
+          signs.active && settings.showSpeed ? (
+            <SignChips
+              sign={signs.current}
+              limit={signs.limit}
+              over={speedOver && signLimit > 0}
+              size={portrait ? 44 : 40}
+            />
+          ) : null
+        }
         speedLimit={
-          (signLimit || settings.speedAlertKmh) > 0
+          // limita recunoscută se vede deja ca semn lângă viteză; pastila rămâne pentru alerta fixă
+          signLimit > 0 && settings.showSpeed
+            ? 0
+            : (signLimit || settings.speedAlertKmh) > 0
             ? Math.round(
                 settings.speedUnit === 'kmh'
                   ? signLimit || settings.speedAlertKmh
@@ -994,6 +1012,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         insets={insets}
         status={signsStatus}
         diagOn={signsDiag}
+        chipsInHud={settings.showSpeed}
         onToggleDiag={() => {
           touch()
           updateSettings((x) => ({ ...x, signs: { ...x.signs, debug: !x.signs.debug } }))

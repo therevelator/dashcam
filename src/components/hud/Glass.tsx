@@ -52,9 +52,16 @@ export function GlassHud(p: HudProps) {
       </View>
 
       {p.speed != null && (
-        <View pointerEvents="none" style={[s.speedBox, { top: i.top + (portrait ? 110 : 14), right: i.right + (portrait ? 18 : 136) }]}>
-          <Text style={[s.speed, portrait && { fontSize: 52 }]}>{p.speed}</Text>
-          <Text style={s.unit}>{p.speedUnit}</Text>
+        <View
+          pointerEvents="none"
+          style={[s.speedBox, { top: i.top + (portrait ? 110 : 14), right: i.right + (portrait ? 18 : 136), flexDirection: 'row', alignItems: 'center', gap: 10 }]}
+        >
+          {/* semnele stau în stânga vitezei, ca să nu intre peste PiP-ul din dreapta */}
+          {p.signs}
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text style={[s.speed, portrait && { fontSize: 52 }]}>{p.speed}</Text>
+            <Text style={s.unit}>{p.speedUnit}</Text>
+          </View>
         </View>
       )}
 

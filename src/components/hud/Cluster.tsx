@@ -55,6 +55,7 @@ export function ClusterHud(p: HudProps) {
               <View style={s.baseline}>
                 <Text style={[s.big, { fontSize: 38 }]}>{p.speed}</Text>
                 <Text style={s.mini}>{p.speedUnit}</Text>
+                {p.signs}
               </View>
             ) : (
               <View />
@@ -73,6 +74,7 @@ export function ClusterHud(p: HudProps) {
               <View style={s.baseline}>
                 <Text style={s.big}>{p.speed}</Text>
                 <Text style={s.mini}>{p.speedUnit}</Text>
+                {p.signs}
               </View>
               <View style={s.vs} />
             </>
