@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 350
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,10 +39,27 @@ jobs:
           python -m pip install --upgrade pip
           pip install torch==2.14.1 torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install ultralytics==8.4.231 litert-torch==0.10.0 tensorflow==2.22.0 pillow pyarrow huggingface_hub
+      # tools/plates-model/from_run.txt = id-ul unei rulări cu greutățile deja antrenate: doar exportăm
+      - name: Greutăți dintr-o rulare anterioară
+        id: prev
+        run: |
+          if [ -s tools/plates-model/from_run.txt ]; then echo "run=$(tr -dc 0-9 < tools/plates-model/from_run.txt)" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/download-artifact@v4
+        if: steps.prev.outputs.run != ''
+        with:
+          name: plates-model-out
+          path: prev
+          run-id: ${{ steps.prev.outputs.run }}
+          github-token: ${{ github.token }}
       - name: Date
+        if: steps.prev.outputs.run == ''
         run: python tools/plates-model/prepare_plates.py data/plates
       - name: Antrenare + export
+        if: steps.prev.outputs.run == ''
         run: python tools/plates-model/train_plates.py data/plates/data.yaml out --hours "${{ github.event.inputs.hours || '4' }}"
+      - name: Doar export
+        if: steps.prev.outputs.run != ''
+        run: python tools/plates-model/train_plates.py data/none.yaml out --from-pt prev/plate-detector.pt"
       - name: Păstrează ce s-a antrenat
         if: always()
         uses: actions/upload-artifact@v4
@@ -74,8 +92,8 @@ jobs:
             YOLOv8n, o clasă, antrenat pe keremberke/license-plate-object-detection (CC BY 4.0).
           make_latest: false
           prerelease: true
+          fail_on_unmatched_files: false
           files: |
             out/plate-detector.tflite
-            out/plate-detector-f32.tflite
             out/plates-model.json
             out/metrics.txt

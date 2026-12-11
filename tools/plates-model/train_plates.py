@@ -18,7 +18,11 @@ def main():
     ap.add_argument('--hours', type=float, default=4.0)
     ap.add_argument('--imgsz', type=int, default=512)
     ap.add_argument('--export-size', type=int, default=640)
+    ap.add_argument('--from-pt', type=Path, default=None, help='doar export, din greutăți deja antrenate')
     a = ap.parse_args()
+    if a.from_pt:
+        export(a, a.from_pt)
+        return
 
     model = YOLO('yolov8n.pt')
     model.train(
@@ -40,18 +44,23 @@ def main():
         degrees=3,
         fliplr=0.0,
     )
-    best_pt = Path(model.trainer.best)
+    export(a, Path(model.trainer.best))
+
+
+def export(a, best_pt: Path):
     a.out.mkdir(parents=True, exist_ok=True)
-    shutil.copy(best_pt, a.out / 'plate-detector.pt')
+    if best_pt.resolve() != (a.out / 'plate-detector.pt').resolve():
+        shutil.copy(best_pt, a.out / 'plate-detector.pt')
     best = YOLO(str(best_pt))
-    exported = Path(best.export(format='tflite', imgsz=a.export_size, half=True))
+    # float32 (exportul litert din ultralytics 8.4 nu mai face FP16)
+    exported = Path(best.export(format='tflite', imgsz=a.export_size))
     folder = exported if exported.is_dir() else exported.parent
-    f16 = next(iter(sorted(folder.rglob('*float16.tflite'))), None)
-    f32 = next(iter(sorted(folder.rglob('*float32.tflite'))), None)
-    print('export:', exported, f16, f32)
-    shutil.copy(f16 or f32 or exported, a.out / 'plate-detector.tflite')
-    if f32:
-        shutil.copy(f32, a.out / 'plate-detector-f32.tflite')
+    cands = sorted(folder.rglob('*.tflite')) if not exported.is_file() else [exported]
+    f32 = next((c for c in cands if 'float32' in c.name), cands[0] if cands else None)
+    print('export:', exported, cands)
+    shutil.copy(f32, a.out / 'plate-detector.tflite')
+    if not a.data.exists():
+        return
     metrics = best.val(data=str(a.data), imgsz=a.export_size, device='cpu', plots=False)
     print(f'plates mAP50={metrics.box.map50:.3f} mAP50-95={metrics.box.map:.3f}')
     (a.out / 'metrics.txt').write_text(f'mAP50={metrics.box.map50:.3f}\nmAP50-95={metrics.box.map:.3f}\n')
