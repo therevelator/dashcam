@@ -54,10 +54,9 @@ export async function shareableVideo(uri: string): Promise<string> {
 
 export const isVideoName = (name: string) => /\.(mp4|mov)$/i.test(name)
 
-/** Poze: blur pe toate versiunile. Clipuri: doar Android 10+ (și iOS). */
+/** Blur pe poze și clipuri, pe orice versiune (pe telefoanele vechi clipurile merg doar mai încet). */
 export function canBlur(isVideo: boolean): boolean {
   if (!isVideo) return blurImageAvailable()
-  if (Platform.OS === 'android' && Number(Platform.Version) < 29) return false
   return blurVideoAvailable()
 }
 

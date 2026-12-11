@@ -1,6 +1,5 @@
 import { File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
-import { IS_OLD_ANDROID } from './device'
 
 /** Un mod de condus: preset rapid pentru ecran, cameră și înregistrare. */
 export interface Mode {
@@ -295,7 +294,7 @@ export const defaultSettings = (): AppSettings => ({
   autoNight: true,
   batterySaver: { enabled: true, afterSec: 30, brightness: 0.3 },
   autoRecord: { onCharger: false, onBluetooth: false, btDevice: '', stopOnDisconnect: true, graceSec: 10 },
-  parking: { detection: !IS_OLD_ANDROID, presenceSec: 5, recordSec: 60, sensitivity: 2 },
+  parking: { detection: true, presenceSec: 5, recordSec: 60, sensitivity: 2 },
   signs: { enabled: false, inStamp: true, limitAlert: true, limitTolerance: 5 },
   overlay: {
     speed: true,

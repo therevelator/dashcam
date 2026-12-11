@@ -42,8 +42,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         {IS_OLD_ANDROID && (
           <Section title={`Telefon cu ${androidVersionLabel()}`}>
             <Row
-              label="Funcțiile grele pornesc oprite"
-              hint="Pe Android sub 10 detecția de mișcare din parcare (analizează cadrele) e oprită implicit, ca telefonul să nu se încingă și să nu sacadeze înregistrarea; overlay-ul la export merge, dar e mai lent. Le poți porni mai jos dacă telefonul duce. Recunoașterea semnelor de circulație cere Android 10 sau mai nou."
+              label="Totul merge, unele lucruri mai încet"
+              hint="Semnele de circulație se analizează mai rar (cam o dată pe secundă), blur-ul și overlay-ul la export durează mai mult, iar protecția termică se ia după temperatura bateriei (Android sub 10 nu raportează starea termică). Față + spate simultan cere Android 11, deci lipsește."
             />
           </Section>
         )}

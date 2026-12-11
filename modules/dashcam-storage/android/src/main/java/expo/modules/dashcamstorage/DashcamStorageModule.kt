@@ -226,9 +226,9 @@ class DashcamStorageModule : Module() {
       if (Build.VERSION.SDK_INT < 30 || ctx == null) null else concurrentLimit(ctx, cameraId)
     }
 
-    /** Blur pe numere în clipuri: doar Android 10+ (pe cele vechi e prea greu). */
+    /** Blur pe numere în clipuri: pe orice versiune suportată (pe telefoanele vechi doar mai încet). */
     Function("blurVideoSupported") {
-      Build.VERSION.SDK_INT >= 29
+      true
     }
 
     AsyncFunction("blurPlatesImage") { input: String, output: String, modelPath: String?, promise: Promise ->
@@ -245,10 +245,6 @@ class DashcamStorageModule : Module() {
       val ctx = context
       if (ctx == null) {
         promise.reject("ERR_NO_CONTEXT", "Aplicația nu e pornită", null)
-        return@AsyncFunction
-      }
-      if (Build.VERSION.SDK_INT < 29) {
-        promise.reject("ERR_UNSUPPORTED", "Blur pe clipuri merge doar pe Android 10+", null)
         return@AsyncFunction
       }
       val job = VideoPlateBlur(ctx, input, output, modelPath, { p -> progress(jobId, p) }) { count, error ->

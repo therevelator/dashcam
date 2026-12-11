@@ -4,6 +4,7 @@ import { NitroModules } from 'react-native-nitro-modules'
 import type { Image } from 'react-native-nitro-image'
 import { useFrameOutput, type CameraOutput, type Frame, type PreviewView } from 'react-native-vision-camera'
 import { createWorkletRuntime, scheduleOnRN, scheduleOnRuntime } from 'react-native-worklets'
+import { IS_OLD_ANDROID } from '../lib/device'
 import { notify } from '../lib/events'
 import {
   BACKGROUND_CLASS,
@@ -32,6 +33,8 @@ import { pushSign } from '../lib/track'
 
 /** pauza minimă între două analize; în practică ritmul îl dă cât durează analiza (~150–400 ms) */
 const INTERVAL_MS = 200
+/** Android sub 10: mai rar, procesoarele vechi se încing ușor */
+const OLD_INTERVAL_MS = 600
 /** telefonul e „moderat” (protecția termică): o analiză pe secundă */
 const SLOW_INTERVAL_MS = 1000
 /**
@@ -383,7 +386,8 @@ export function useSignRecognizer(
   /** protecția termică: telefonul e „moderat”, analizăm mai rar */
   slow = false,
 ) {
-  const intervalMs = slow ? SLOW_INTERVAL_MS : INTERVAL_MS
+  // telefoanele sub Android 10: o analiză la ~0,6 s (la „moderat”, o dată pe secundă)
+  const intervalMs = slow ? SLOW_INTERVAL_MS : IS_OLD_ANDROID ? OLD_INTERVAL_MS : INTERVAL_MS
   const modelStatus = useSignsModelStatus()
   const [models, setModels] = useState<{ det: TfliteModel; cls: TfliteModel } | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)

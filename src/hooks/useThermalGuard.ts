@@ -31,9 +31,12 @@ const POLL_MS = 15_000
 const HEADROOM_SOON = 0.9
 
 /** PowerManager: 0 none, 1 light, 2 moderate, 3 severe, 4 critical, 5 emergency, 6 shutdown */
-export function levelOf(status: number | null, headroom: number | null): ThermalLevel {
+export function levelOf(status: number | null, headroom: number | null, batteryC: number | null = null): ThermalLevel {
   let l: ThermalLevel = 0
   if (status != null) l = status >= 5 ? 4 : status >= 4 ? 3 : status >= 3 ? 2 : status >= 2 ? 1 : 0
+  // Android sub 10 nu raportează starea termică: ne luăm după baterie, cu praguri largi și fără
+  // oprire (sistemul închide singur camera dacă e chiar periculos)
+  else if (batteryC != null) l = batteryC >= 48 ? 3 : batteryC >= 45 ? 2 : batteryC >= 42 ? 1 : 0
   if (l === 0 && headroom != null && headroom >= HEADROOM_SOON) l = 1
   return l
 }
@@ -72,7 +75,7 @@ export function useThermalGuard(s: ThermalSettings) {
         }
         return
       }
-      const now = levelOf(status, headroom)
+      const now = levelOf(status, headroom, batteryTempC)
       const prev = levelRef.current
       let next = prev
       if (now > prev) {

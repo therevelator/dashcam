@@ -303,7 +303,6 @@ private class PlateOverlay(
  * Progres: 0..0,5 analiza, 0,5..1 re-encodarea.
  */
 @UnstableApi
-@RequiresApi(29)
 class VideoPlateBlur(
   private val context: Context,
   private val input: String,

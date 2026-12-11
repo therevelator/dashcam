@@ -12,8 +12,11 @@ export const HEAVY_FEATURES_MIN_API = 29
 
 export const IS_OLD_ANDROID = ANDROID_API !== null && ANDROID_API < HEAVY_FEATURES_MIN_API
 
-/** recunoașterea semnelor de circulație: Android 10+ (și iOS) */
-export const SIGNS_SUPPORTED = !IS_OLD_ANDROID
+/**
+ * Recunoașterea semnelor merge pe orice Android suportat (TFLite merge de la Android 5);
+ * pe telefoanele sub Android 10 analizăm mai rar (vezi useSignRecognizer), ca să nu se încingă.
+ */
+export const SIGNS_SUPPORTED = true
 
 const ANDROID_NAMES: Record<number, string> = {
   24: '7.0',
