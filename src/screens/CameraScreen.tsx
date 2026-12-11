@@ -84,6 +84,8 @@ const FRONT_SHOT_SEC = 10
 
 /** în parcare, clipul trimis pe Telegram e o copie scurtă (720p) în jurul evenimentului */
 const PARKING_TELEGRAM_SEC = 30
+/** după o oprire automată, călătoria rămâne deschisă atât: dacă repornim în interval, continuă același drum */
+const TRIP_RESUME_MS = 5 * 60_000
 
 const fmtElapsed = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000))
@@ -563,16 +565,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   }, [mode.name])
   // ---- rezumat de călătorie: începe cu înregistrarea la condus, se închide la oprire / parcare ----
   const [trip, setTrip] = useState<TripSummary | null>(null)
+  /** ultima oprire a venit din pornirea / oprirea automată (curent / Bluetooth), nu de la buton */
+  const autoStopped = useRef(false)
   const tripSummaryOn = useRef(settings.tripSummary)
   tripSummaryOn.current = settings.tripSummary
   useEffect(() => {
     if (loop.isRecording && !parking) {
+      autoStopped.current = false
       if (!tripActive()) journalStart(modeNameRef.current)
       startTrip()
       return
     }
     if (!tripActive()) return
-    // o pauză scurtă (schimbare de cameră / rezoluție) nu închide călătoria
+    // o pauză scurtă (schimbare de cameră / rezoluție) nu închide călătoria; după o oprire automată
+    // (motorul oprit la semafor, priza care pică) așteptăm câteva minute: dacă repornim, e același drum
     const t = setTimeout(() => {
       const s = endTrip()
       journalEnd(s, stopReason.current ?? (parking ? 'intrare în parcare' : 'oprită manual'))
@@ -580,7 +586,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       if (s && tripSummaryOn.current) setTrip(s)
       // rezumatul pleacă și pe Telegram, sub comutatorul general de alerte
       if (s && telegramReady()) alertAsync(tripTelegramText(s, settings.speedUnit === 'mph'))
-    }, parking ? 0 : 4000)
+    }, parking ? 0 : autoStopped.current ? TRIP_RESUME_MS : 4000)
     return () => clearTimeout(t)
   }, [loop.isRecording, parking])
 
@@ -658,8 +664,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     stop: (reason) => {
       notify(`${reason}: opresc înregistrarea`)
       stopReason.current = reason
+      autoStopped.current = true
       stopAll()
     },
+    speedKmh: speed != null && speed >= 0 ? speed * 3.6 : null,
   })
 
   // ---- protecție termică: la nivel critic oprim curat (segmentul se închide), repornim după răcire ----
@@ -674,6 +682,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       notify(`${why}: opresc înregistrarea ca să se răcească`, 'info')
       if (telegramReady()) alertAsync(`🌡️ DashCam: ${why}, am oprit înregistrarea în siguranță (segmentul e salvat).`)
       stopReason.current = why
+      autoStopped.current = true
       stopAll()
     } else if (thermal.level <= 2 && thermalStopped.current) {
       thermalStopped.current = false

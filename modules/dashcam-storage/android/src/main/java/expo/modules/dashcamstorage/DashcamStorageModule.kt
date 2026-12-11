@@ -353,6 +353,15 @@ class DashcamStorageModule : Module() {
       mapOf("batteryTempC" to temp, "status" to status, "headroom" to headroom)
     }
 
+    // telefonul e în priză, chiar dacă nu încarcă acum: încinse, Samsung-urile opresc încărcarea
+    // („not charging”) fără să fie scos cablul, iar pornirea / oprirea automată credea că a picat curentul
+    Function("isPlugged") {
+      val ctx = context ?: return@Function null
+      val intent = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+      val plugged = intent?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, -1) ?: -1
+      if (plugged < 0) null else plugged != 0
+    }
+
     Function("getBluetoothAudioDevices") {
       bluetoothDevices()
     }

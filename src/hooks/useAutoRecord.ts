@@ -1,9 +1,14 @@
 import * as Battery from 'expo-battery'
 import { useEffect, useRef, useState } from 'react'
-import { getBluetoothAudioDevices, onBluetoothAudioChanged } from '../../modules/dashcam-storage/src'
+import { getBluetoothAudioDevices, isPlugged, onBluetoothAudioChanged } from '../../modules/dashcam-storage/src'
 import { notify } from '../lib/events'
 import { journalEvent } from '../lib/journal'
 import type { AutoRecordSettings } from '../lib/settings'
+
+/** peste viteza asta mașina „merge” */
+const MOVING_KMH = 8
+/** fără alimentare, oprim doar după ce mașina a stat pe loc atât (semafor, ambuteiaj = nu) */
+const STILL_MS = 3 * 60_000
 
 const isPowered = (s: Battery.BatteryState) => s === Battery.BatteryState.CHARGING || s === Battery.BatteryState.FULL
 
@@ -18,10 +23,16 @@ export function usePowerAndBluetooth(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return
     let alive = true
-    Battery.getBatteryStateAsync()
-      .then((s) => alive && setCharging(isPowered(s)))
-      .catch(() => {})
-    const sub = Battery.addBatteryStateListener(({ batteryState }) => setCharging(isPowered(batteryState)))
+    // „alimentat” = în priză, nu „încarcă acum”: încălzit, telefonul pune încărcarea pe pauză cu
+    // cablul în el, iar asta nu e un motiv să oprim înregistrarea
+    const powered = (s: Battery.BatteryState) => isPowered(s) || isPlugged() === true
+    const refresh = () =>
+      Battery.getBatteryStateAsync()
+        .then((s) => alive && setCharging(powered(s)))
+        .catch(() => {})
+    void refresh()
+    const sub = Battery.addBatteryStateListener(({ batteryState }) => setCharging(powered(batteryState)))
+    const plugPoll = setInterval(refresh, 5_000)
     setBtDevices(getBluetoothAudioDevices())
     const off = onBluetoothAudioChanged(setBtDevices)
     // pe iOS evenimentul de rută vine doar cu sesiunea audio activă: verificăm și periodic
@@ -31,6 +42,7 @@ export function usePowerAndBluetooth(enabled: boolean) {
       sub.remove()
       off()
       clearInterval(poll)
+      clearInterval(plugPoll)
     }
   }, [enabled])
 
@@ -55,6 +67,8 @@ export function useAutoRecord(opts: {
   isRecording: boolean
   start: () => void
   stop: (reason: string) => void
+  /** viteza GPS curentă, km/h (null = necunoscută) */
+  speedKmh?: number | null
 }) {
   const { settings } = opts
   const enabled = settings.onCharger || settings.onBluetooth
@@ -66,6 +80,10 @@ export function useAutoRecord(opts: {
 
   const ref = useRef(opts)
   ref.current = opts
+  // ultima dată când mașina chiar mergea: la semafor / în trafic (start-stop care taie priza,
+  // Bluetooth care se reconectează) nu oprim, doar după ce stăm pe loc STILL_MS
+  const movingAt = useRef(0)
+  if (opts.speedKmh != null && opts.speedKmh >= MOVING_KMH) movingAt.current = Date.now()
   const prev = useRef<boolean | null>(null)
   const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lostAt = useRef(0)
@@ -105,15 +123,21 @@ export function useAutoRecord(opts: {
       const o0 = ref.current
       if (o0.isRecording && !o0.parking)
         notify(`${settings.onBluetooth ? 'Mașina s-a deconectat' : 'Alimentarea a picat'}: mai înregistrez ${graceMs / 1000} s`)
-      stopTimer.current = setTimeout(() => {
+      const check = () => {
         stopTimer.current = null
         const o = ref.current
-        if (!o.parking && o.isRecording) {
-          const why = settings.onBluetooth ? 'Mașina s-a deconectat' : 'Încărcătorul a fost scos'
-          journalEvent('power', `${why}: oprire grațioasă după ${graceMs / 1000} s`, 1)
-          o.stop(why)
+        if (o.parking || !o.isRecording) return
+        const still = Date.now() - movingAt.current
+        if (still < STILL_MS) {
+          // am mers de curând: probabil semafor / trafic; mai verificăm până pornim sau stăm de-a binelea
+          stopTimer.current = setTimeout(check, 15_000)
+          return
         }
-      }, graceMs)
+        const why = settings.onBluetooth ? 'Mașina s-a deconectat' : 'Încărcătorul a fost scos'
+        journalEvent('power', `${why}: oprire grațioasă după ${graceMs / 1000} s`, 1)
+        o.stop(why)
+      }
+      stopTimer.current = setTimeout(check, graceMs)
     }
   }, [trigger, enabled, charging, settings.stopOnDisconnect, settings.onBluetooth, graceMs])
 
