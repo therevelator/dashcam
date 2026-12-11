@@ -5,27 +5,43 @@ import { notify } from '../lib/events'
 import { journalEvent, journalTemp } from '../lib/journal'
 import type { ThermalSettings } from '../lib/settings'
 
-/** 0 normal, 1 cald, 2 fierbinte, 3 critic */
-export type ThermalLevel = 0 | 1 | 2 | 3
+/**
+ * Treptele protecției termice, luate DOAR din starea termică a sistemului (PowerManager pe
+ * Android 10+, ProcessInfo.thermalState pe iOS). Temperatura bateriei se scrie doar în jurnal:
+ * pe bord, la soare sau la încărcare, bateria are ușor 35–45 °C fără ca telefonul să fie în pericol,
+ * iar siguranța încărcării o gestionează sistemul singur.
+ *
+ * 0 normal · 1 moderat · 2 sever · 3 critic · 4 urgență
+ */
+export type ThermalLevel = 0 | 1 | 2 | 3 | 4
 
-export const THERMAL_LABELS = ['normal', 'cald', 'fierbinte', 'critic'] as const
+export const THERMAL_LABELS = ['normal', 'moderat', 'sever', 'critic', 'urgență'] as const
+
+/** ce face aplicația pe fiecare treaptă (pentru Setări și jurnal) */
+export const THERMAL_ACTIONS = [
+  'totul pornit',
+  'semne mai rar, ecran 30%',
+  'semne oprite, ecran la minim',
+  'max 1080p (segment nou)',
+  'înregistrarea se oprește, repornește după răcire',
+] as const
 
 const POLL_MS = 15_000
-/** la coborâre vrem 2 citiri la rând sub prag, cu 2 °C margine, ca să nu pâlpâie */
-const COOL_MARGIN = 2
+/** prognoza sistemului (Android 11+): ≥ 0,9 = în curând „sever”; reducem din timp */
+const HEADROOM_SOON = 0.9
 
-function levelOf(temp: number | null, status: number | null, s: ThermalSettings, margin = 0): ThermalLevel {
-  // starea sistemului (Android 10+ / iOS): 2 moderată, 3 severă, 4+ critică
-  const bySys: ThermalLevel = status == null ? 0 : status >= 4 ? 3 : status >= 3 ? 2 : status >= 2 ? 1 : 0
-  const byTemp: ThermalLevel =
-    temp == null ? 0 : temp >= s.criticalC - margin ? 3 : temp >= s.hotC - margin ? 2 : temp >= s.warmC - margin ? 1 : 0
-  return Math.max(bySys, byTemp) as ThermalLevel
+/** PowerManager: 0 none, 1 light, 2 moderate, 3 severe, 4 critical, 5 emergency, 6 shutdown */
+export function levelOf(status: number | null, headroom: number | null): ThermalLevel {
+  let l: ThermalLevel = 0
+  if (status != null) l = status >= 5 ? 4 : status >= 4 ? 3 : status >= 3 ? 2 : status >= 2 ? 1 : 0
+  if (l === 0 && headroom != null && headroom >= HEADROOM_SOON) l = 1
+  return l
 }
 
 /**
- * Protecția termică: citește temperatura bateriei și starea termică a telefonului la 15 s.
- * Nivelul crește imediat, dar scade doar după ce s-a răcit clar (două citiri, 2 °C sub prag).
- * Ce face cu nivelul decide CameraScreen (pauză semne, rezoluție, oprire).
+ * Citește starea termică la 15 s. Nivelul urcă imediat, coboară o treaptă abia după două
+ * citiri la rând mai jos (ca să nu pâlpâie rezoluția / semnele).
+ * Ce face cu nivelul decide CameraScreen.
  */
 export function useThermalGuard(s: ThermalSettings) {
   const [level, setLevel] = useState<ThermalLevel>(0)
@@ -38,7 +54,7 @@ export function useThermalGuard(s: ThermalSettings) {
   useEffect(() => {
     let alive = true
     const read = async () => {
-      const { batteryTempC, status } = getThermal()
+      const { batteryTempC, status, headroom } = getThermal()
       let battery: number | null = null
       let charging = false
       try {
@@ -49,40 +65,36 @@ export function useThermalGuard(s: ThermalSettings) {
       if (!alive) return
       setTempC(batteryTempC)
       journalTemp(batteryTempC, status, battery != null && battery >= 0 ? battery : null, charging)
-      const cfg = sRef.current
-      if (!cfg.enabled) {
+      if (!sRef.current.enabled) {
         if (levelRef.current !== 0) {
           levelRef.current = 0
           setLevel(0)
         }
         return
       }
-      const now = levelOf(batteryTempC, status, cfg)
+      const now = levelOf(status, headroom)
       const prev = levelRef.current
       let next = prev
       if (now > prev) {
         next = now
         coolReads.current = 0
       } else if (now < prev) {
-        // răcire: nivelul calculat cu marginea trebuie să fie și el mai mic, de două ori la rând
-        const withMargin = levelOf(batteryTempC, status, cfg, COOL_MARGIN)
-        if (withMargin < prev) coolReads.current++
-        else coolReads.current = 0
+        coolReads.current++
         if (coolReads.current >= 2) {
-          next = withMargin
+          next = (prev - 1) as ThermalLevel
           coolReads.current = 0
         }
       } else coolReads.current = 0
       if (next !== prev) {
         levelRef.current = next
         setLevel(next)
-        const t = batteryTempC != null ? ` (${batteryTempC.toFixed(1)} °C)` : ''
+        const t = batteryTempC != null ? `, baterie ${batteryTempC.toFixed(1)} °C` : ''
         const text =
           next > prev
-            ? `Telefonul e ${THERMAL_LABELS[next]}${t}`
+            ? `Telefonul: ${THERMAL_LABELS[next]}${t} → ${THERMAL_ACTIONS[next]}`
             : `Telefonul s-a răcit: ${THERMAL_LABELS[next]}${t}`
-        journalEvent('thermal', text, next >= 2 ? 2 : next === 1 ? 1 : 0)
-        if (next > prev && next >= 1) notify(text, 'info')
+        journalEvent('thermal', text, next >= 3 ? 2 : next >= 1 ? 1 : 0)
+        if (next > prev && next >= 2) notify(text, 'info')
       }
     }
     void read()

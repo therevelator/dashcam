@@ -1,0 +1,180 @@
+package expo.modules.dashcamstorage
+
+import android.graphics.RectF
+import org.tensorflow.lite.Interpreter
+import java.io.Closeable
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** O detecție: coordonate 0..1 în imaginea întreagă (dreaptă), scorul detectorului. */
+class PlateDet(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val score: Float) {
+  val w get() = x2 - x1
+  val h get() = y2 - y1
+  val cx get() = (x1 + x2) / 2
+  val cy get() = (y1 + y2) / 2
+
+  fun iou(o: PlateDet): Float {
+    val ix = max(0f, min(x2, o.x2) - max(x1, o.x1))
+    val iy = max(0f, min(y2, o.y2) - max(y1, o.y1))
+    val inter = ix * iy
+    val uni = w * h + o.w * o.h - inter
+    return if (uni > 0f) inter / uni else 0f
+  }
+}
+
+/**
+ * Imaginea analizată: RGB împachetat (0xRRGGBB) în IntArray, deja dreaptă (rotația aplicată).
+ * Latura lungă e ~1280 px: destul pentru numere, ieftin de citit.
+ */
+class RgbFrame(val width: Int, val height: Int) {
+  val px = IntArray(width * height)
+}
+
+/**
+ * Detectorul de numere de înmatriculare (YOLOv8n, o clasă, TFLite) din release-ul plates-model-v1.
+ * Intrare [1,3,S,S] sau [1,S,S,3] float 0..1 (letterbox gri 114), ieșire [1,5,N] sau [1,N,5]
+ * cu cx, cy, w, h (normalizate sau în pixeli ai pătratului) și scorul.
+ * Rulează pe CPU (XNNPACK, 4 fire), pe firul celui care îl creează.
+ */
+class PlateModel(path: String) : Closeable {
+  private val interpreter: Interpreter
+  val size: Int
+  private val nchw: Boolean
+  private val chFirst: Boolean
+  private val channels: Int
+  private val count: Int
+  private val input: ByteBuffer
+  private val output: ByteBuffer
+  private val lut = FloatArray(256) { it / 255f }
+
+  init {
+    val file = File(path)
+    if (!file.exists()) throw IllegalStateException("Modelul de numere lipsește ($path)")
+    val opts = Interpreter.Options()
+    opts.setNumThreads(4)
+    interpreter = Interpreter(file, opts)
+    val inShape = interpreter.getInputTensor(0).shape()
+    val outShape = interpreter.getOutputTensor(0).shape()
+    nchw = inShape.size == 4 && inShape[1] == 3
+    size = if (nchw) inShape[2] else inShape[1]
+    chFirst = outShape[1] < outShape[2]
+    channels = if (chFirst) outShape[1] else outShape[2]
+    count = if (chFirst) outShape[2] else outShape[1]
+    input = ByteBuffer.allocateDirect(size * size * 3 * 4).order(ByteOrder.nativeOrder())
+    output = ByteBuffer.allocateDirect(channels * count * 4).order(ByteOrder.nativeOrder())
+  }
+
+  override fun close() {
+    try { interpreter.close() } catch (_: Exception) {}
+  }
+
+  /**
+   * Caută numere în zona (rx, ry, rw, rh) a imaginii, micșorată / mărită în pătratul S×S
+   * (letterbox). Întoarce cutiile în coordonate 0..1 ale imaginii întregi.
+   */
+  fun detect(img: RgbFrame, rx: Int, ry: Int, rw: Int, rh: Int, threshold: Float): List<PlateDet> {
+    val s = size
+    val scale = min(s.toFloat() / rw, s.toFloat() / rh)
+    val nw = max(1, (rw * scale).roundToInt())
+    val nh = max(1, (rh * scale).roundToInt())
+    val padX = (s - nw) / 2
+    val padY = (s - nh) / 2
+    val fb = input.asFloatBuffer()
+    val gray = 114f / 255f
+    val plane = s * s
+    // gri peste tot, apoi imaginea în mijloc
+    for (i in 0 until plane * 3) fb.put(i, gray)
+    val colSrc = IntArray(nw) { x -> min(rw - 1, ((x + 0.5f) / scale).toInt()) + rx }
+    for (y in 0 until nh) {
+      val sy = min(rh - 1, ((y + 0.5f) / scale).toInt()) + ry
+      val row = sy * img.width
+      for (x in 0 until nw) {
+        val c = img.px[row + colSrc[x]]
+        val p = (y + padY) * s + (x + padX)
+        val r = lut[(c shr 16) and 0xff]
+        val g = lut[(c shr 8) and 0xff]
+        val b = lut[c and 0xff]
+        if (nchw) {
+          fb.put(p, r)
+          fb.put(plane + p, g)
+          fb.put(2 * plane + p, b)
+        } else {
+          fb.put(p * 3, r)
+          fb.put(p * 3 + 1, g)
+          fb.put(p * 3 + 2, b)
+        }
+      }
+    }
+    input.rewind()
+    output.rewind()
+    interpreter.run(input, output)
+    output.rewind()
+    val ob = output.asFloatBuffer()
+    fun at(c: Int, k: Int): Float = if (chFirst) ob.get(c * count + k) else ob.get(k * channels + c)
+    val out = ArrayList<PlateDet>()
+    for (k in 0 until count) {
+      var score = 0f
+      for (c in 4 until channels) score = max(score, at(c, k))
+      if (score < threshold) continue
+      var cx = at(0, k)
+      var cy = at(1, k)
+      var bw = at(2, k)
+      var bh = at(3, k)
+      if (cx <= 2f && cy <= 2f && bw <= 2f && bh <= 2f) {
+        cx *= s; cy *= s; bw *= s; bh *= s
+      }
+      // pătrat -> pixeli ai zonei -> 0..1 în imaginea întreagă
+      val x1 = ((cx - bw / 2 - padX) / scale + rx) / img.width
+      val y1 = ((cy - bh / 2 - padY) / scale + ry) / img.height
+      val x2 = ((cx + bw / 2 - padX) / scale + rx) / img.width
+      val y2 = ((cy + bh / 2 - padY) / scale + ry) / img.height
+      if (x2 <= x1 || y2 <= y1) continue
+      out.add(PlateDet(clamp01(x1), clamp01(y1), clamp01(x2), clamp01(y2), score))
+    }
+    return nms(out, 0.45f)
+  }
+
+  /**
+   * Toată imaginea + (opțional) bucăți la rezoluție întreagă, pentru numerele mici și departe.
+   */
+  fun detectFrame(img: RgbFrame, tiles: Boolean, threshold: Float): List<PlateDet> {
+    val all = ArrayList<PlateDet>()
+    all.addAll(detect(img, 0, 0, img.width, img.height, threshold))
+    val s = size
+    if (tiles && max(img.width, img.height) > s * 1.5f) {
+      val nx = (img.width + s - 1) / s
+      val ny = (img.height + s - 1) / s
+      if (nx * ny <= 6) {
+        for (ty in 0 until ny) {
+          for (tx in 0 until nx) {
+            val tw = min(s, img.width)
+            val th = min(s, img.height)
+            // bucățile acoperă egal imaginea (se suprapun puțin)
+            val x = if (nx == 1) (img.width - tw) / 2 else (tx * (img.width - tw)) / (nx - 1)
+            val y = if (ny == 1) (img.height - th) / 2 else (ty * (img.height - th)) / (ny - 1)
+            all.addAll(detect(img, x, y, tw, th, threshold))
+          }
+        }
+      }
+    }
+    return nms(all, 0.4f)
+  }
+
+  companion object {
+    fun clamp01(v: Float) = min(1f, max(0f, v))
+
+    fun nms(list: List<PlateDet>, iouMax: Float): List<PlateDet> {
+      val sorted = list.sortedByDescending { it.score }
+      val keep = ArrayList<PlateDet>()
+      for (d in sorted) {
+        if (keep.none { it.iou(d) > iouMax }) keep.add(d)
+        if (keep.size >= 32) break
+      }
+      return keep
+    }
+  }
+}

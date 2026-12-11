@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system'
 import { Platform } from 'react-native'
+import { ensurePlatesModel } from './platesModel'
 
 import {
   blurImageAvailable,
@@ -105,7 +106,10 @@ export function blurCopy(
   const video = isVideoName(name)
   const out = cacheFile(name.replace(/\.(mp4|mov|jpe?g|png|heic)$/i, '') + (video ? '_blur.mp4' : '_blur.jpg'))
   const off = onExportProgress(id, onProgress)
-  const run = video ? blurPlatesVideo(toPath(uri), toPath(out.uri), id) : blurPlatesImage(toPath(uri), toPath(out.uri))
+  // detectorul de numere se descarcă singur la primul blur; fără el (fără internet) merge OCR-ul vechi
+  const run = ensurePlatesModel().then((model) =>
+    video ? blurPlatesVideo(toPath(uri), toPath(out.uri), id, model) : blurPlatesImage(toPath(uri), toPath(out.uri), model),
+  )
   const result = run
     .then((plates) => {
       if (!out.exists || (out.size ?? 0) < 512) throw new Error('fișierul rezultat e gol')

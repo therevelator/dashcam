@@ -174,7 +174,7 @@ public class DashcamStorageModule: Module {
       return true
     }
 
-    AsyncFunction("blurPlatesImage") { (input: String, output: String, promise: Promise) in
+    AsyncFunction("blurPlatesImage") { (input: String, output: String, _modelPath: String?, promise: Promise) in
       DispatchQueue.global(qos: .userInitiated).async {
         do {
           let count = try PlateBlur.photo(input: input, output: output)
@@ -185,7 +185,7 @@ public class DashcamStorageModule: Module {
       }
     }
 
-    AsyncFunction("blurPlatesVideo") { (input: String, output: String, jobId: String, promise: Promise) in
+    AsyncFunction("blurPlatesVideo") { (input: String, output: String, jobId: String, _modelPath: String?, promise: Promise) in
       VideoPlateBlur.run(input: input, output: output, jobId: jobId, onProgress: { [weak self] p in
         self?.sendEvent("onExportProgress", ["jobId": jobId, "progress": min(1, max(0, p))])
       }, promise: promise)
@@ -193,7 +193,7 @@ public class DashcamStorageModule: Module {
 
     /// iOS nu dă temperatura bateriei; starea termică: 0 normal, 1 caldă, 3 serioasă, 4 critică (ca pe Android)
     Function("getThermal") { () -> [String: Int] in
-      let map: [ProcessInfo.ThermalState: Int] = [.nominal: 0, .fair: 1, .serious: 3, .critical: 4]
+      let map: [ProcessInfo.ThermalState: Int] = [.nominal: 0, .fair: 1, .serious: 3, .critical: 5]
       return ["status": map[ProcessInfo.processInfo.thermalState] ?? 0]
     }
 

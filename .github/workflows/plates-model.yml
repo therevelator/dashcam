@@ -1,0 +1,81 @@
+name: Model numere de înmatriculare
+
+# Antrenează detectorul local de numere (YOLOv8n, o clasă) folosit la „Blur numere” și îl
+# publică în release-ul `plates-model-v1`. Aplicația îl descarcă singură la primul blur.
+on:
+  # doar pe branch-urile de lucru: la intrarea pe main nu se reantrenează (modelul e deja publicat)
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'tools/plates-model/**'
+      - '.github/workflows/plates-model.yml'
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: Ore de antrenare
+        default: '4'
+
+concurrency:
+  group: plates-model
+  cancel-in-progress: false
+
+env:
+  TAG: plates-model-v1
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Dependențe (torch pe CPU)
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch==2.14.1 torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install ultralytics==8.4.231 litert-torch==0.10.0 tensorflow==2.22.0 pillow pyarrow huggingface_hub
+      - name: Date
+        run: python tools/plates-model/prepare_plates.py data/plates
+      - name: Antrenare + export
+        run: python tools/plates-model/train_plates.py data/plates/data.yaml out --hours "${{ github.event.inputs.hours || '4' }}"
+      - name: Păstrează ce s-a antrenat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plates-model-out
+          path: |
+            out/*.tflite
+            out/*.pt
+            out/metrics.txt
+          if-no-files-found: ignore
+      - name: Descriere model
+        run: |
+          cat > out/plates-model.json <<JSON
+          {
+            "version": 1,
+            "built": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "commit": "${GITHUB_SHA}",
+            "detector": "plate-detector.tflite",
+            "source": "keremberke/license-plate-object-detection (CC BY 4.0)"
+          }
+          JSON
+          ls -la out
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: Model numere de înmatriculare
+          body: |
+            Detectorul local de numere de înmatriculare pentru „Blur numere” (descărcat automat de aplicație).
+            YOLOv8n, o clasă, antrenat pe keremberke/license-plate-object-detection (CC BY 4.0).
+          make_latest: false
+          prerelease: true
+          files: |
+            out/plate-detector.tflite
+            out/plate-detector-f32.tflite
+            out/plates-model.json
+            out/metrics.txt

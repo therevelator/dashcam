@@ -231,17 +231,17 @@ class DashcamStorageModule : Module() {
       Build.VERSION.SDK_INT >= 29
     }
 
-    AsyncFunction("blurPlatesImage") { input: String, output: String, promise: Promise ->
+    AsyncFunction("blurPlatesImage") { input: String, output: String, modelPath: String?, promise: Promise ->
       Thread({
         try {
-          promise.resolve(PhotoBlur.run(input, output))
+          promise.resolve(PhotoBlur.run(input, output, modelPath))
         } catch (e: Throwable) {
           promise.reject("ERR_BLUR", e.message ?: "Blur-ul a eșuat", e)
         }
       }, "plate-blur-photo").start()
     }
 
-    AsyncFunction("blurPlatesVideo") { input: String, output: String, jobId: String, promise: Promise ->
+    AsyncFunction("blurPlatesVideo") { input: String, output: String, jobId: String, modelPath: String?, promise: Promise ->
       val ctx = context
       if (ctx == null) {
         promise.reject("ERR_NO_CONTEXT", "Aplicația nu e pornită", null)
@@ -251,7 +251,7 @@ class DashcamStorageModule : Module() {
         promise.reject("ERR_UNSUPPORTED", "Blur pe clipuri merge doar pe Android 10+", null)
         return@AsyncFunction
       }
-      val job = VideoPlateBlur(ctx, input, output, { p -> progress(jobId, p) }) { count, error ->
+      val job = VideoPlateBlur(ctx, input, output, modelPath, { p -> progress(jobId, p) }) { count, error ->
         jobs.remove(jobId)
         if (error == null) promise.resolve(count)
         else if (error is InterruptedException) promise.reject("ERR_CANCELLED", "Anulat", error)
@@ -344,10 +344,13 @@ class DashcamStorageModule : Module() {
       val intent = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
       val raw = intent?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
       val temp = if (raw == Int.MIN_VALUE || raw <= 0) null else raw / 10.0
-      val status = if (Build.VERSION.SDK_INT >= 29) {
-        (ctx.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.currentThermalStatus
+      val pm = ctx.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+      val status = if (Build.VERSION.SDK_INT >= 29) pm?.currentThermalStatus else null
+      // prognoza pe 10 s: 1,0 = sistemul ajunge la „sever”; NaN dacă e cerută prea des / nu e suportată
+      val headroom = if (Build.VERSION.SDK_INT >= 30) {
+        try { pm?.getThermalHeadroom(10)?.toDouble()?.takeIf { !it.isNaN() } } catch (_: Exception) { null }
       } else null
-      mapOf("batteryTempC" to temp, "status" to status)
+      mapOf("batteryTempC" to temp, "status" to status, "headroom" to headroom)
     }
 
     Function("getBluetoothAudioDevices") {

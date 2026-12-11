@@ -58,11 +58,11 @@ interface NativeModule {
   setWidgetRecording(recording: boolean): void
   takePendingAction(): string | null
   blurVideoSupported?(): boolean
-  blurPlatesImage?(input: string, output: string): Promise<number>
-  blurPlatesVideo?(input: string, output: string, jobId: string): Promise<number>
+  blurPlatesImage?(input: string, output: string, modelPath: string | null): Promise<number>
+  blurPlatesVideo?(input: string, output: string, jobId: string, modelPath: string | null): Promise<number>
   probeVideo?(input: string): VideoProbe | null
   videoThumbnail?(input: string, output: string, atMs: number): boolean
-  getThermal?(): { batteryTempC: number | null; status: number | null }
+  getThermal?(): { batteryTempC: number | null; status: number | null; headroom?: number | null }
   scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
   zipFiles?(entries: { path: string; name: string }[], output: string, jobId: string): Promise<string>
   cancelExport?(jobId: string): void
@@ -184,15 +184,18 @@ export function blurVideoAvailable(): boolean {
 }
 
 /** Pixelează numerele dintr-o poză; întoarce câte a găsit. */
-export function blurPlatesImage(input: string, output: string): Promise<number> {
+export function blurPlatesImage(input: string, output: string, modelPath: string | null = null): Promise<number> {
   if (!native?.blurPlatesImage) return Promise.reject(new Error('Modulul nativ lipsește'))
-  return native.blurPlatesImage(input, output)
+  return native.blurPlatesImage(input, output, modelPath)
 }
 
-/** Re-encodează clipul cu numerele pixelate; progresul vine prin onExportProgress. */
-export function blurPlatesVideo(input: string, output: string, jobId: string): Promise<number> {
+/**
+ * Re-encodează clipul cu numerele pixelate; progresul vine prin onExportProgress.
+ * `modelPath` = detectorul de numere (fiecare cadru); null = varianta veche cu OCR.
+ */
+export function blurPlatesVideo(input: string, output: string, jobId: string, modelPath: string | null = null): Promise<number> {
   if (!native?.blurPlatesVideo) return Promise.reject(new Error('Modulul nativ lipsește'))
-  return native.blurPlatesVideo(input, output, jobId)
+  return native.blurPlatesVideo(input, output, jobId, modelPath)
 }
 
 /** ZIP fără compresie pe clipuri (sunt deja comprimate). */
@@ -236,11 +239,16 @@ export function scanPlates(input: string, jobId: string): Promise<{ ms: number; 
  * Temperatura bateriei (°C, doar Android) și starea termică a sistemului
  * (0 normal, 1 ușoară, 2 moderată, 3 severă, 4 critică, 5 urgență, 6 oprire; iOS: 0/1/3/4).
  */
-export function getThermal(): { batteryTempC: number | null; status: number | null } {
+export function getThermal(): { batteryTempC: number | null; status: number | null; headroom: number | null } {
   try {
     const r = native?.getThermal?.()
-    return { batteryTempC: r?.batteryTempC ?? null, status: r?.status ?? null }
+    const h = r?.headroom
+    return {
+      batteryTempC: r?.batteryTempC ?? null,
+      status: r?.status ?? null,
+      headroom: typeof h === 'number' && Number.isFinite(h) ? h : null,
+    }
   } catch {
-    return { batteryTempC: null, status: null }
+    return { batteryTempC: null, status: null, headroom: null }
   }
 }

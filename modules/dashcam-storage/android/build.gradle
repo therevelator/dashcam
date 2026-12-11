@@ -31,4 +31,7 @@ dependencies {
   // Crăpa cu NPE pe clase obfuscate: R8-ul din release (minify pornit în șablonul Expo) strica
   // ML Kit; consumer-rules.pro îl ține neatins.
   implementation "com.google.mlkit:text-recognition:16.0.1"
+  // blur numere: detectorul de numere (TFLite) pe fiecare cadru. Aceeași versiune ca
+  // react-native-fast-tflite (semnele), deci o singură copie a bibliotecii native în APK.
+  implementation "com.google.ai.edge.litert:litert:1.4.0"
 }

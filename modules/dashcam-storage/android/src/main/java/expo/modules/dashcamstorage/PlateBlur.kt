@@ -182,7 +182,7 @@ private val nearest = Paint().apply { isFilterBitmap = false; isAntiAlias = fals
 
 /** Poză: blur pe numere și scrie JPEG. Merge pe orice versiune de Android. */
 object PhotoBlur {
-  fun run(input: String, output: String): Int {
+  fun run(input: String, output: String, modelPath: String? = null): Int {
     var bmp = BitmapFactory.decodeFile(input) ?: throw IllegalArgumentException("Nu pot citi poza")
     val rot = try {
       when (ExifInterface(input).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
@@ -205,7 +205,19 @@ object PhotoBlur {
       bmp.recycle()
       bmp = c
     }
-    val boxes = try {
+    // detectorul de numere (dacă e descărcat), pe toată poza și pe bucăți; OCR-ul doar ca rezervă
+    val fromModel: List<RectF>? = if (modelPath != null && File(modelPath).exists()) {
+      try {
+        PlateModel(modelPath).use { m ->
+          val frame = VideoFrames.fromBitmap(bmp, 1920)
+          m.detectFrame(frame, tiles = true, threshold = 0.25f).map { RectF(it.x1, it.y1, it.x2, it.y2) }
+        }
+      } catch (e: Throwable) {
+        android.util.Log.e("DashcamPlateBlur", "detectorul de numere a crăpat pe poză", e)
+        null
+      }
+    } else null
+    val boxes = fromModel ?: try {
       PlateDetector.detect(bmp)
     } catch (e: Throwable) {
       PlateDetector.resetClient()
@@ -296,6 +308,8 @@ class VideoPlateBlur(
   private val context: Context,
   private val input: String,
   private val output: String,
+  /** detectorul de numere (plates-model); null / lipsă = varianta veche cu OCR */
+  private val modelPath: String?,
   private val onProgress: (Double) -> Unit,
   onDoneOnce: (Int, Throwable?) -> Unit
 ) {
@@ -324,7 +338,100 @@ class VideoPlateBlur(
   }
 
   fun start() {
-    Thread({ analyze() }, "plate-blur").start()
+    val useModel = modelPath != null && File(modelPath).exists()
+    Thread({ if (useModel) analyzeWithModel(modelPath!!) else analyze() }, "plate-blur").start()
+  }
+
+  /**
+   * Varianta nouă: detectorul de numere pe FIECARE cadru (imagine de 1280 px + bucăți la rezoluție
+   * întreagă pentru numerele mici, la fiecare al doilea cadru), urmărire cu umplerea golurilor,
+   * apoi pixelare pe GPU în re-encodare. Progres: 0..0,6 analiza, 0,6..1 re-encodarea.
+   */
+  private fun analyzeWithModel(path: String) {
+    val t0 = System.currentTimeMillis()
+    val times = ArrayList<Long>()
+    val tracker = PlateTracker()
+    var bitrate = 0
+    var model: PlateModel? = null
+    val frames = VideoFrames(input)
+    try {
+      bitrate = try { probeVideo(input).bitrate } catch (_: Exception) { 0 }
+      model = PlateModel(path)
+      val m = model
+      val fps = VideoFrames.probeFps(input)
+      var idx = 0
+      var lastProgress = 0L
+      frames.read { tUs, frame ->
+        if (cancelled) throw InterruptedException("Anulat")
+        // bucățile (numere mici, departe) la fiecare al doilea cadru; urmărirea umple restul
+        val dets = m.detectFrame(frame, tiles = idx % 2 == 0, threshold = 0.12f)
+        tracker.add(idx, dets)
+        times.add(tUs)
+        idx++
+        val now = System.currentTimeMillis()
+        if (now - lastProgress > 300) {
+          lastProgress = now
+          val dur = frames.durationUs
+          val p = if (dur > 0) tUs.toDouble() / dur else idx / (fps * 60.0)
+          onProgress(0.6 * p.coerceIn(0.0, 1.0))
+        }
+        true
+      }
+      if (times.isEmpty()) throw IllegalStateException("Nu pot citi cadrele clipului (${frames.method})")
+    } catch (e: Throwable) {
+      try { model?.close() } catch (_: Exception) {}
+      onDone(0, e)
+      return
+    }
+    try { model?.close() } catch (_: Exception) {}
+    val boxes = tracker.result(times.size)
+    val plates = PlateBoxes(times.toLongArray(), boxes)
+    val found = tracker.trackCount()
+    android.util.Log.i(
+      "DashcamPlateBlur",
+      "analiză: ${times.size} cadre (${frames.method}), ${plates.framesWithPlates} cu numere, $found numere, ${System.currentTimeMillis() - t0} ms"
+    )
+    onProgress(0.6)
+    main.post { encodeWithEffect(plates, bitrate, found) }
+  }
+
+  private fun encodeWithEffect(plates: PlateBoxes, bitrate: Int, found: Int) {
+    if (cancelled) {
+      onDone(0, InterruptedException("Anulat"))
+      return
+    }
+    try {
+      val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(File(input))))
+        .setEffects(Effects(emptyList(), listOf(PlateBlurEffect(plates))))
+        .build()
+      val holder = ProgressHolder()
+      var finished = false
+      val br = if (bitrate > 0) minOf(bitrate * 7 / 5, 60_000_000) else 0
+      ShareExport(context, input, output, br, buildItem = { item }, onTransformer = { transformer = it }) { error ->
+        finished = true
+        if (error == null) {
+          if (!cancelled) {
+            onProgress(1.0)
+            onDone(found, null)
+          }
+        } else {
+          onDone(0, if (cancelled) InterruptedException("Anulat") else error)
+        }
+      }.start()
+      val poll = object : Runnable {
+        override fun run() {
+          if (finished || cancelled) return
+          val tr = transformer
+          if (tr != null && tr.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
+            onProgress(0.6 + holder.progress * 0.004)
+          }
+          main.postDelayed(this, 400)
+        }
+      }
+      main.postDelayed(poll, 400)
+    } catch (e: Throwable) {
+      onDone(0, e)
+    }
   }
 
   private fun analyze() {

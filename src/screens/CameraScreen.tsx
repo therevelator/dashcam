@@ -103,9 +103,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const pip = { ...pipRest, left: winW - pipBase.right - pipBase.width }
   const mode = activeMode(settings)
   const mic = useMicrophonePermission()
-  // protecție termică: cald -> pauză semne; fierbinte -> max 1080p + ecran mai slab; critic -> oprire
+  // protecție termică pe treptele sistemului (useThermalGuard): moderat -> semne mai rar + ecran 30%;
+  // sever -> semne oprite + ecran la minim; critic -> max 1080p; urgență -> oprire, repornire după răcire
   const thermal = useThermalGuard(settings.thermal)
-  const thermalHot = settings.thermal.lowerLoad && thermal.level >= 2
+  const thermalOn = settings.thermal.enabled && settings.thermal.lowerLoad
+  const thermalHot = thermalOn && thermal.level >= 3
 
   // ---- cameră + rezoluție ----
   const devices = useCameraDevices()
@@ -141,6 +143,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     if (thermalHot && (!cap || cap.width * cap.height > hot.width * hot.height)) cap = hot
     return resolveVideoTarget(device, mode.videoResolution, cap)
   }, [device, mode.videoResolution, isDual, dualCap, thermalHot])
+  // limita buclei după rezoluția aleasă în mod (nu după cea redusă temporar de căldură, ca să nu ștergem clipuri 4K)
+  const loopBytes = useMemo(() => {
+    const chosen = device ? resolveVideoTarget(device, mode.videoResolution) : null
+    const uhd = !!chosen && Math.min(chosen.width, chosen.height) > 1080
+    return (uhd ? settings.loopGb4k : settings.loopGb1080) * 1024 ** 3
+  }, [device, mode.videoResolution, settings.loopGb4k, settings.loopGb1080])
   // camera din față: aceeași alegere, dar nu peste spate și nu peste ce poate ea
   const frontTarget = useMemo(
     () => (isDual && dualPair ? resolveVideoTarget(dualPair.front, mode.videoResolution, videoTarget) : null),
@@ -224,7 +232,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   // semnele de circulație: tot pe al treilea output, doar în mers (în parcare are prioritate detecția)
   // În față + spate camera din spate are doar preview + video (vezi mai jos), deci semnele nu au cadre
   // pauză doar la „fierbinte”: „cald” (42 °C la baterie) e normal pe bord, la soare, și oprea semnele des
-  const signsPaused = settings.thermal.pauseSigns && thermal.level >= 2
+  const signsPaused = settings.thermal.enabled && settings.thermal.pauseSigns && thermal.level >= 2
+  const signsSlow = settings.thermal.enabled && settings.thermal.pauseSigns && thermal.level >= 1
   const signsDiag = !!settings.signs.debug
   // o cameră: al treilea output; Spate+Față: imaginea preview-ului din spate (fața nu se analizează)
   const signs = useSignRecognizer(
@@ -232,6 +241,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     signsDiag,
     isDual ? 'preview' : 'frames',
     backPreviewView,
+    signsSlow,
   )
   // limita recunoscută, pentru statisticile de călătorie (timp peste limită)
   const limitRef = useRef(0)
@@ -248,7 +258,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     if (m.state === 'downloading') return { tone: 'warn', text: 'Semne: descarc modelul…' }
     if (m.state === 'error') return { tone: 'error', text: `Semne: descărcarea a eșuat` }
     if (parking) return { tone: 'warn', text: 'Semne: pauză în parcare' }
-    if (signsPaused) return { tone: 'warn', text: 'Semne: pauză, telefon fierbinte' }
+    if (signsPaused) return { tone: 'warn', text: 'Semne: pauză, telefonul e încins (sever)' }
     if (signs.loadError) return { tone: 'error', text: `Semne: modelul nu pornește (${signs.loadError.slice(0, 60)})` }
     if (!signs.active) return { tone: 'warn', text: 'Semne: pornesc modelul…' }
     const st = signs.stats
@@ -421,7 +431,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     ready,
     segmentSec: mode.segmentSec,
     postEventSec: settings.postEventSec,
-    maxLoopBytes: settings.maxLoopStorageGb * 1024 ** 3,
+    maxLoopBytes: loopBytes,
     overlapSec: OVERLAP_SEC,
     onClipKept: onClipKept(isDual ? 'Spate' : 'Clip'),
     onStuck,
@@ -433,7 +443,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     ready: isDual && ready,
     segmentSec: mode.segmentSec,
     postEventSec: settings.postEventSec,
-    maxLoopBytes: settings.maxLoopStorageGb * 1024 ** 3,
+    maxLoopBytes: loopBytes,
     overlapSec: OVERLAP_SEC,
     fileTag: 'FATA',
     label: 'FAȚĂ',
@@ -656,16 +666,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const thermalStopped = useRef(false)
   useEffect(() => {
     const t = settings.thermal
-    if (thermal.level >= 3 && t.enabled && t.stopAtCritical && loop.isRecording) {
+    if (thermal.level >= 4 && t.enabled && t.stopAtCritical && loop.isRecording) {
       thermalStopped.current = true
-      const temp = thermal.tempC != null ? ` (${thermal.tempC.toFixed(1)} °C)` : ''
-      const why = `Telefonul e prea fierbinte${temp}`
+      const temp = thermal.tempC != null ? ` (baterie ${thermal.tempC.toFixed(1)} °C)` : ''
+      const why = `Sistemul raportează supraîncălzire de urgență${temp}`
       journalEvent('thermal', `${why}: înregistrarea oprită în siguranță`, 2)
       notify(`${why}: opresc înregistrarea ca să se răcească`, 'info')
       if (telegramReady()) alertAsync(`🌡️ DashCam: ${why}, am oprit înregistrarea în siguranță (segmentul e salvat).`)
       stopReason.current = why
       stopAll()
-    } else if (thermal.level <= 1 && thermalStopped.current) {
+    } else if (thermal.level <= 2 && thermalStopped.current) {
       thermalStopped.current = false
       if (t.resumeWhenCool && ready && !parking && !loop.isRecording) {
         journalEvent('thermal', 'S-a răcit: repornesc înregistrarea')
@@ -755,8 +765,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     return () => clearTimeout(t)
   }, [lastTouch, visible, bs.enabled, bs.afterSec])
   let dimTarget = dimmed ? Math.min(bs.brightness, mode.brightness ?? 1) : mode.brightness
-  // ecranul încălzește și el: când e fierbinte, cel mult 30%
-  if (thermalHot) dimTarget = Math.min(dimTarget ?? 1, 0.3)
+  // ecranul încălzește și el: moderat -> cel mult 30%, sever și peste -> la minim (nu negru)
+  if (thermalOn && thermal.level >= 2) dimTarget = Math.min(dimTarget ?? 1, 0.05)
+  else if (thermalOn && thermal.level >= 1) dimTarget = Math.min(dimTarget ?? 1, 0.3)
   useScreenBrightness(!visible ? null : black ? 0.01 : dimTarget)
 
 

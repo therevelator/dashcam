@@ -94,11 +94,17 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             onChange={(v) => updateSettings((x) => ({ ...x, postEventSec: v }))}
           />
           <ChoiceRow
-            label="Spațiu maxim pentru buclă"
+            label="Buclă la 4K (peste 1080p)"
             hint={`Folosit acum: ${formatBytes(loopUsed)}. Cele mai vechi clipuri se șterg automat.`}
-            value={s.maxLoopStorageGb}
-            options={[2, 4, 8, 16, 32, 64, 128, 256].map((v) => ({ value: v, label: `${v} GB` }))}
-            onChange={(v) => updateSettings((x) => ({ ...x, maxLoopStorageGb: v }))}
+            value={s.loopGb4k}
+            options={[16, 32, 64, 128].map((v) => ({ value: v, label: `${v} GB` }))}
+            onChange={(v) => updateSettings((x) => ({ ...x, loopGb4k: v }))}
+          />
+          <ChoiceRow
+            label="Buclă la 1080p și mai jos"
+            value={s.loopGb1080}
+            options={[4, 8, 16, 32].map((v) => ({ value: v, label: `${v} GB` }))}
+            onChange={(v) => updateSettings((x) => ({ ...x, loopGb1080: v }))}
           />
           <ChoiceRow
             label="Spațiu liber minim pe telefon / card"
@@ -488,28 +494,28 @@ function ThermalSection() {
   return (
     <Section title="Protecție termică">
       <ToggleRow
-        label="Supraveghează temperatura"
-        hint={`Citesc temperatura bateriei${Platform.OS === 'android' ? ' și starea termică a telefonului' : ' (pe iOS doar starea termică)'} la 15 s. Praguri: cald ${t.warmC} °C, fierbinte ${t.hotC} °C, critic ${t.criticalC} °C.`}
+        label="Urmăresc starea termică a telefonului"
+        hint={`Mă iau după treptele raportate de ${Platform.OS === 'android' ? 'Android' : 'iOS'} (moderat, sever, critic, urgență), nu după temperatura bateriei: pe bord sau la încărcare bateria are ușor 35–45 °C, iar încărcarea o protejează sistemul singur. Temperatura bateriei apare doar în jurnal.`}
         value={t.enabled}
         onChange={(enabled) => set({ enabled })}
       />
       {t.enabled && (
         <>
           <ToggleRow
-            label="Cald: pauză la semne"
-            hint="Recunoașterea semnelor e cea mai grea treabă din aplicație; o opresc până se răcește."
+            label="Semne: mai rar la moderat, oprite la sever"
+            hint="Recunoașterea semnelor e cea mai grea treabă din aplicație după înregistrare."
             value={t.pauseSigns}
             onChange={(pauseSigns) => set({ pauseSigns })}
           />
           <ToggleRow
-            label="Fierbinte: reduc sarcina"
-            hint="Înregistrez cel mult 1080p și ecranul coboară la 30%. Schimbarea rezoluției face un segment nou (pauză de o secundă)."
+            label="Reduc sarcina"
+            hint="Moderat: ecran 30%. Sever: ecran la minim. Critic: cel mult 1080p (schimbarea rezoluției face un segment nou, pauză de o secundă)."
             value={t.lowerLoad}
             onChange={(lowerLoad) => set({ lowerLoad })}
           />
           <ToggleRow
-            label="Critic: opresc înregistrarea"
-            hint="Oprire curată, segmentul se salvează. Primești avertizare pe ecran și pe Telegram (dacă e pornit)."
+            label="Urgență: opresc înregistrarea"
+            hint="Doar când sistemul zice „urgență” (pasul dinaintea opririi forțate a camerei). Oprire curată, segmentul se salvează, avertizare pe ecran și pe Telegram."
             value={t.stopAtCritical}
             onChange={(stopAtCritical) => set({ stopAtCritical })}
           />
@@ -520,13 +526,6 @@ function ThermalSection() {
               onChange={(resumeWhenCool) => set({ resumeWhenCool })}
             />
           )}
-          <ChoiceRow
-            label="Prag critic"
-            hint="Cald și fierbinte se mută odată cu el (−8 și −4 °C)."
-            value={t.criticalC}
-            options={[45, 48, 50, 52].map((v) => ({ value: v, label: `${v} °C` }))}
-            onChange={(criticalC) => set({ criticalC, hotC: criticalC - 4, warmC: criticalC - 8 })}
-          />
         </>
       )}
     </Section>

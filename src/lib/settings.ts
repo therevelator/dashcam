@@ -29,8 +29,12 @@ export interface Mode {
 export interface AppSettings {
   modes: Mode[]
   activeModeId: string
-  /** limita pentru clipurile din buclă, în GB */
+  /** (vechi) limita unică pentru buclă; acum limita depinde de rezoluție: loopGb4k / loopGb1080 */
   maxLoopStorageGb: number
+  /** limita buclei când filmăm peste 1080p (2K / 4K / 8K), în GB */
+  loopGb4k: number
+  /** limita buclei la 1080p și mai jos, în GB */
+  loopGb1080: number
   /** câte secunde mai înregistrăm după un eveniment înainte să închidem clipul salvat */
   postEventSec: number
   autoStartRecording: boolean
@@ -264,6 +268,8 @@ export const defaultSettings = (): AppSettings => ({
   modes: defaultModes(),
   activeModeId: 'zi',
   maxLoopStorageGb: 8,
+  loopGb4k: 16,
+  loopGb1080: 8,
   postEventSec: 15,
   autoStartRecording: true,
   tapToSave: true,

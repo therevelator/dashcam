@@ -1,0 +1,164 @@
+package expo.modules.dashcamstorage
+
+import android.content.Context
+import android.opengl.GLES20
+import androidx.media3.common.VideoFrameProcessingException
+import androidx.media3.common.util.GlProgram
+import androidx.media3.common.util.GlUtil
+import androidx.media3.common.util.Size
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.BaseGlShaderProgram
+import androidx.media3.effect.GlEffect
+import androidx.media3.effect.GlShaderProgram
+import kotlin.math.abs
+import kotlin.math.min
+
+/** cel mult atâtea numere acoperite într-un cadru (uniform-urile shader-ului au mărime fixă) */
+private const val MAX_BOXES = 24
+
+/**
+ * Cutiile fiecărui cadru, după timp. `timesUs` = timpii cadrelor relativi la primul cadru,
+ * crescători; `boxes[i]` = x1, y1, x2, y2 (0..1, origine sus-stânga) pentru cadrul i.
+ */
+class PlateBoxes(private val timesUs: LongArray, private val boxes: Array<FloatArray>) {
+  /** cutiile cadrului cel mai apropiat de `tUs` (relativ la primul cadru) */
+  fun at(tUs: Long): FloatArray {
+    if (timesUs.isEmpty()) return FloatArray(0)
+    var lo = 0
+    var hi = timesUs.size - 1
+    while (lo < hi) {
+      val mid = (lo + hi) ushr 1
+      if (timesUs[mid] < tUs) lo = mid + 1 else hi = mid
+    }
+    // lo = primul cadru cu timpul >= tUs; comparăm și cu cel dinainte
+    val i = if (lo > 0 && abs(timesUs[lo - 1] - tUs) <= abs(timesUs[lo] - tUs)) lo - 1 else lo
+    // cadrele vecine se adună: dacă potrivirea timpului e la un cadru distanță, tot e acoperit
+    val near = ArrayList<Float>()
+    for (j in maxOf(0, i - 1)..minOf(timesUs.size - 1, i + 1)) {
+      if (j != i && abs(timesUs[j] - tUs) > 50_000) continue
+      for (v in boxes[j]) near.add(v)
+    }
+    return near.toFloatArray()
+  }
+
+  val framesWithPlates get() = boxes.count { it.isNotEmpty() }
+}
+
+/**
+ * Pixelarea numerelor direct pe GPU, în lanțul de efecte Media3: fiecare cadru primește
+ * cutiile lui (fără bitmap-uri pe CPU, fără încărcări de texturi). În interiorul unei cutii,
+ * imaginea devine un mozaic de ~10×3 pătrate, fiecare cu media culorilor din el.
+ */
+@UnstableApi
+class PlateBlurEffect(private val plates: PlateBoxes) : GlEffect {
+  override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
+    PlateBlurShaderProgram(plates, useHdr)
+}
+
+@UnstableApi
+private class PlateBlurShaderProgram(private val plates: PlateBoxes, useHdr: Boolean) :
+  BaseGlShaderProgram(useHdr, 1) {
+
+  private val program: GlProgram
+  private var width = 0
+  private var height = 0
+  private var firstPts = Long.MIN_VALUE
+  private val uniformBoxes = FloatArray(MAX_BOXES * 4)
+
+  init {
+    try {
+      program = GlProgram(VERTEX, FRAGMENT)
+      program.setBufferAttribute(
+        "aFramePosition",
+        GlUtil.getNormalizedCoordinateBounds(),
+        GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE
+      )
+    } catch (e: GlUtil.GlException) {
+      throw VideoFrameProcessingException(e)
+    }
+  }
+
+  override fun configure(inputWidth: Int, inputHeight: Int): Size {
+    width = inputWidth
+    height = inputHeight
+    return Size(inputWidth, inputHeight)
+  }
+
+  override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+    if (firstPts == Long.MIN_VALUE) firstPts = presentationTimeUs
+    val b = plates.at(presentationTimeUs - firstPts)
+    val n = min(MAX_BOXES, b.size / 4)
+    for (i in 0 until n) {
+      // GL: originea texturii e jos-stânga; cutiile noastre au originea sus-stânga
+      uniformBoxes[i * 4] = b[i * 4]
+      uniformBoxes[i * 4 + 1] = 1f - b[i * 4 + 3]
+      uniformBoxes[i * 4 + 2] = b[i * 4 + 2]
+      uniformBoxes[i * 4 + 3] = 1f - b[i * 4 + 1]
+    }
+    try {
+      program.use()
+      program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
+      program.bindAttributesAndUniforms()
+      // vectorii nu trec prin GlProgram (acolo un uniform e o singură valoare)
+      val ids = IntArray(1)
+      GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, ids, 0)
+      val pid = ids[0]
+      GLES20.glUniform1f(GLES20.glGetUniformLocation(pid, "uCount"), n.toFloat())
+      if (n > 0) GLES20.glUniform4fv(GLES20.glGetUniformLocation(pid, "uBoxes"), n, uniformBoxes, 0)
+      GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+      GlUtil.checkGlError()
+    } catch (e: GlUtil.GlException) {
+      throw VideoFrameProcessingException(e, presentationTimeUs)
+    }
+  }
+
+  override fun release() {
+    super.release()
+    try {
+      program.delete()
+    } catch (e: GlUtil.GlException) {
+      throw VideoFrameProcessingException(e)
+    }
+  }
+
+  companion object {
+    private val VERTEX = """
+attribute vec4 aFramePosition;
+varying vec2 vTexSamplingCoord;
+void main() {
+  gl_Position = aFramePosition;
+  vTexSamplingCoord = vec2(aFramePosition.x * 0.5 + 0.5, aFramePosition.y * 0.5 + 0.5);
+}
+"""
+
+    private val FRAGMENT = """
+precision highp float;
+uniform sampler2D uTexSampler;
+uniform float uCount;
+uniform vec4 uBoxes[$MAX_BOXES];
+varying vec2 vTexSamplingCoord;
+
+void main() {
+  vec2 uv = vTexSamplingCoord;
+  for (int i = 0; i < $MAX_BOXES; i++) {
+    if (float(i) >= uCount) break;
+    vec4 b = uBoxes[i];
+    if (uv.x >= b.x && uv.x <= b.z && uv.y >= b.y && uv.y <= b.w) {
+      // mozaic: 10 coloane, 3 rânduri pe cutie; fiecare pătrat = media a 9 puncte din el
+      vec2 cell = vec2((b.z - b.x) / 10.0, (b.w - b.y) / 3.0);
+      vec2 origin = b.xy + (floor((uv - b.xy) / cell) + 0.5) * cell;
+      vec4 sum = vec4(0.0);
+      for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+          sum += texture2D(uTexSampler, origin + vec2(float(dx), float(dy)) * cell * 0.33);
+        }
+      }
+      gl_FragColor = sum / 9.0;
+      return;
+    }
+  }
+  gl_FragColor = texture2D(uTexSampler, uv);
+}
+"""
+  }
+}

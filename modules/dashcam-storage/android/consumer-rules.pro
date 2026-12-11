@@ -17,3 +17,7 @@
 -keep class expo.modules.dashcamstorage.** { *; }
 -keep class androidx.media3.** { *; }
 -keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
+
+# LiteRT / TensorFlow Lite (detectorul de numere): clasele chemate din JNI nu au voie să fie redenumite
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn org.tensorflow.lite.**

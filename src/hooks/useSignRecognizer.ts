@@ -20,7 +20,7 @@ import { pushSign } from '../lib/track'
 /**
  * Recunoașterea semnelor de circulație din cadrele camerei din spate.
  *
- * La fiecare ~0,5 s: cadrul RGB (1280×720) se micșorează în pătratul detectorului (letterbox,
+ * La fiecare ~0,2 s (1 s când telefonul e „moderat”): cadrul RGB (1280×720) se micșorează în pătratul detectorului (letterbox,
  * ca la antrenare), detectorul dă cutiile semnelor, iar fiecare cutie (cel mult 3) se decupează
  * la 32×32 și trece prin clasificator. Un semn e „confirmat” din prima dacă e foarte clar
  * (clasificator ≥ 85%), altfel când îl vedem de două ori în 3 s.
@@ -32,6 +32,8 @@ import { pushSign } from '../lib/track'
 
 /** pauza minimă între două analize; în practică ritmul îl dă cât durează analiza (~150–400 ms) */
 const INTERVAL_MS = 200
+/** telefonul e „moderat” (protecția termică): o analiză pe secundă */
+const SLOW_INTERVAL_MS = 1000
 /**
  * Pragurile au crescut după testul din casă (haine, dulap -> „30”, „Drum cu prioritate”):
  * clasa „nu e semn” e antrenată pe fundal de drum, nu pe interioare, așa că la prag mic orice
@@ -39,9 +41,12 @@ const INTERVAL_MS = 200
  */
 const DET_THRESHOLD = 0.35
 const CLS_THRESHOLD = 0.75
-/** un semn clar (clasificator foarte sigur + cutie bună) se confirmă din prima */
-const SURE_CLS = 0.95
-const SURE_DET = 0.6
+/**
+ * Un semn clar (clasificator foarte sigur + cutie bună) se confirmă din prima. Testul offline pe
+ * clipul din trafic (2026-12-11) a dat semnele reale la clasificator 0,99–1,0 și detector 0,5–0,85.
+ */
+const SURE_CLS = 0.9
+const SURE_DET = 0.45
 const MAX_BOXES = 4
 /** în Spate+Față: cât de des luăm imaginea preview-ului (~3/s, și doar dacă analiza trecută s-a terminat) */
 const PREVIEW_INTERVAL_MS = 300
@@ -50,7 +55,7 @@ const CROP = 32
 const SHOW_MS = 30 * 60_000
 const LIMIT_MS = 30 * 60_000
 /** altfel trebuie văzut de două ori în intervalul ăsta */
-const CONFIRM_MS = 3_000
+const CONFIRM_MS = 4_000
 /** cât de des trimite worklet-ul statistici (diagnostic, indicator) */
 const STATS_MS = 1_000
 
@@ -163,7 +168,9 @@ function analyzePixels(
   const W = oi === 1 || oi === 3 ? fh : fw
   const H = oi === 1 || oi === 3 ? fw : fh
 
-  // 1) letterbox în pătratul S×S, gri 114 ca la antrenare
+  // 1) letterbox în pătratul S×S, gri 114 ca la antrenare.
+  // Tabelele (de unde vine fiecare pixel) și tamponul de intrare se refolosesc între cadre:
+  // înainte alocam ~5 MB și apelam srcIndex de 230.000 de ori pe cadru, adică CPU (și căldură) degeaba.
   const S = layout[0]
   const nchw = layout[1] === 1
   const scale = Math.min(S / W, S / H)
@@ -171,33 +178,67 @@ function analyzePixels(
   const nh = Math.round(H * scale)
   const padX = Math.floor((S - nw) / 2)
   const padY = Math.floor((S - nh) / 2)
-  const input = new Float32Array(S * S * 3)
-  input.fill(114 / 255)
   const plane = S * S
-  const colSrc = new Int32Array(nw)
-  for (let x = 0; x < nw; x++) colSrc[x] = Math.floor((x + 0.5) / scale)
-  for (let y = 0; y < nh; y++) {
-    const sy = Math.floor((y + 0.5) / scale)
-    for (let x = 0; x < nw; x++) {
-      const i = srcIndex(colSrc[x], sy, info)
-      const r = buf[i + rOff] / 255
-      const gg = buf[i + gOff] / 255
-      const b = buf[i + bOff] / 255
-      const p = (y + padY) * S + (x + padX)
-      if (nchw) {
-        input[p] = r
-        input[plane + p] = gg
-        input[2 * plane + p] = b
-      } else {
-        input[p * 3] = r
-        input[p * 3 + 1] = gg
-        input[p * 3 + 2] = b
+  const cache = globalThis as unknown as {
+    __lbKey?: string
+    __lbSrc?: Int32Array
+    __lbDst?: Int32Array
+    __lbInput?: Float32Array
+    __lut?: Float32Array
+  }
+  const key = `${fw}x${fh}:${info[2]}:${info[3]}:${oi}:${S}:${nchw ? 1 : 0}`
+  if (cache.__lbKey !== key || !cache.__lbSrc || !cache.__lbDst || !cache.__lbInput) {
+    const src = new Int32Array(nw * nh)
+    const dst = new Int32Array(nw * nh)
+    const colSrc = new Int32Array(nw)
+    for (let x = 0; x < nw; x++) colSrc[x] = Math.floor((x + 0.5) / scale)
+    let n = 0
+    for (let y = 0; y < nh; y++) {
+      const sy = Math.floor((y + 0.5) / scale)
+      for (let x = 0; x < nw; x++) {
+        src[n] = srcIndex(colSrc[x], sy, info)
+        dst[n] = (y + padY) * S + (x + padX)
+        n++
       }
+    }
+    const inp = new Float32Array(S * S * 3)
+    inp.fill(114 / 255)
+    cache.__lbSrc = src
+    cache.__lbDst = dst
+    cache.__lbInput = inp
+    cache.__lbKey = key
+  }
+  if (!cache.__lut) {
+    const lut = new Float32Array(256)
+    for (let i = 0; i < 256; i++) lut[i] = i / 255
+    cache.__lut = lut
+  }
+  const lut = cache.__lut
+  const srcTab = cache.__lbSrc
+  const dstTab = cache.__lbDst
+  const input = cache.__lbInput
+  const count = srcTab.length
+  if (nchw) {
+    const p2 = 2 * plane
+    for (let k = 0; k < count; k++) {
+      const i = srcTab[k]
+      const p = dstTab[k]
+      input[p] = lut[buf[i + rOff]]
+      input[plane + p] = lut[buf[i + gOff]]
+      input[p2 + p] = lut[buf[i + bOff]]
+    }
+  } else {
+    for (let k = 0; k < count; k++) {
+      const i = srcTab[k]
+      const p = dstTab[k] * 3
+      input[p] = lut[buf[i + rOff]]
+      input[p + 1] = lut[buf[i + gOff]]
+      input[p + 2] = lut[buf[i + bOff]]
     }
   }
 
   // 2) detectorul
-  const out = new Float32Array(det.runSync([input.buffer])[0])
+  const out = new Float32Array(det.runSync([input.buffer as ArrayBuffer])[0])
   const chFirst = layout[2] === 1
   const C = layout[3]
   const N = layout[4]
@@ -263,9 +304,9 @@ function analyzePixels(
       for (let x = 0; x < CROP; x++) {
         const i = srcIndex(Math.floor(x1 + (x + 0.5) * sw), yy, info)
         const p = (y * CROP + x) * 3
-        crop[p] = buf[i + rOff] / 255
-        crop[p + 1] = buf[i + gOff] / 255
-        crop[p + 2] = buf[i + bOff] / 255
+        crop[p] = lut[buf[i + rOff]]
+        crop[p + 1] = lut[buf[i + gOff]]
+        crop[p + 2] = lut[buf[i + bOff]]
       }
     }
     const probs = new Float32Array(cls.runSync([crop.buffer])[0])
@@ -339,7 +380,10 @@ export function useSignRecognizer(
   diag = false,
   source: SignSource = 'frames',
   previewRef?: RefObject<PreviewView | null>,
+  /** protecția termică: telefonul e „moderat”, analizăm mai rar */
+  slow = false,
 ) {
+  const intervalMs = slow ? SLOW_INTERVAL_MS : INTERVAL_MS
   const modelStatus = useSignsModelStatus()
   const [models, setModels] = useState<{ det: TfliteModel; cls: TfliteModel } | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -402,11 +446,11 @@ export function useSignRecognizer(
 
   const onSign = useCallback((classId: number, sure: boolean) => {
     const now = Date.now()
-    // confirmare pe mai multe cadre: același semn de 2 ori (scor foarte mare) sau de 3 ori, în 3 s
+    // confirmare: un semn clar din prima, altfel același semn de 2 ori în 4 s
     const p = pending.current
     const hits = p && p.classId === classId && now - p.at <= CONFIRM_MS ? p.hits + 1 : 1
     pending.current = { classId, at: hits === 1 ? now : p!.at, hits }
-    if (hits < (sure ? 2 : 3)) return
+    if (hits < (sure ? 1 : 2)) return
     const info = SIGNS[classId]
     if (!info) return
     const sign: RecognizedSign = { ...info, classId, at: now, since: now }
@@ -478,7 +522,7 @@ export function useSignRecognizer(
       'worklet'
       const g = globalThis as unknown as { __signLast?: number }
       const t = Date.now()
-      if (!detBox || !clsBox || !layout || t - (g.__signLast ?? 0) < INTERVAL_MS) {
+      if (!detBox || !clsBox || !layout || t - (g.__signLast ?? 0) < intervalMs) {
         frame.dispose()
         return
       }
@@ -575,14 +619,14 @@ export function useSignRecognizer(
           onStats(0, 0, '', 1, `preview: ${(e as Error).message ?? e}`)
         }
       }
-      timer = setTimeout(tick, PREVIEW_INTERVAL_MS)
+      timer = setTimeout(tick, slow ? SLOW_INTERVAL_MS : PREVIEW_INTERVAL_MS)
     }
-    timer = setTimeout(tick, PREVIEW_INTERVAL_MS)
+    timer = setTimeout(tick, slow ? SLOW_INTERVAL_MS : PREVIEW_INTERVAL_MS)
     return () => {
       stop = true
       if (timer) clearTimeout(timer)
     }
-  }, [live, runtime, detBox, clsBox, layout, diag, previewRef, onSign, onDiag, onStats])
+  }, [live, runtime, detBox, clsBox, layout, diag, previewRef, onSign, onDiag, onStats, slow])
 
   const active = enabled && !!models
   const output: CameraOutput | null = active && source === 'frames' ? frameOutput : null
