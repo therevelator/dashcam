@@ -2,6 +2,8 @@ package expo.modules.dashcamstorage
 
 import android.graphics.RectF
 import org.tensorflow.lite.Interpreter
+import org.tensorflow.lite.gpu.CompatibilityList
+import org.tensorflow.lite.gpu.GpuDelegate
 import java.io.Closeable
 import java.io.File
 import java.nio.ByteBuffer
@@ -38,10 +40,13 @@ class RgbFrame(val width: Int, val height: Int) {
  * Detectorul de numere de înmatriculare (YOLOv8n, o clasă, TFLite) din release-ul plates-model-v1.
  * Intrare [1,3,S,S] sau [1,S,S,3] float 0..1 (letterbox gri 114), ieșire [1,5,N] sau [1,N,5]
  * cu cx, cy, w, h (normalizate sau în pixeli ai pătratului) și scorul.
- * Rulează pe CPU (XNNPACK, 4 fire), pe firul celui care îl creează.
+ * Rulează pe GPU dacă se poate, altfel pe CPU (XNNPACK, 4 fire), pe firul celui care îl creează.
  */
 class PlateModel(path: String) : Closeable {
   private val interpreter: Interpreter
+  private val gpuDelegate: GpuDelegate?
+  /** pe ce rulează: „GPU” sau „CPU” */
+  val backend: String
   val size: Int
   private val nchw: Boolean
   private val chFirst: Boolean
@@ -54,9 +59,35 @@ class PlateModel(path: String) : Closeable {
   init {
     val file = File(path)
     if (!file.exists()) throw IllegalStateException("Modelul de numere lipsește ($path)")
-    val opts = Interpreter.Options()
-    opts.setNumThreads(4)
-    interpreter = Interpreter(file, opts)
+    // GPU-ul (OpenCL / OpenGL, fp32 ca să dea aceleași scoruri ca pe CPU) dacă telefonul e pe lista
+    // compatibilă și pornește; altfel CPU cu XNNPACK pe 4 fire, ca înainte
+    var gpu: GpuDelegate? = null
+    var interp: Interpreter? = null
+    try {
+      val compat = CompatibilityList()
+      if (compat.isDelegateSupportedOnThisDevice) {
+        val g = GpuDelegate(compat.bestOptionsForThisDevice.setPrecisionLossAllowed(false))
+        gpu = g
+        val it = Interpreter(file, Interpreter.Options().addDelegate(g))
+        interp = it
+        // o rulare de probă: unele drivere pică abia la prima inferență
+        val inT = it.getInputTensor(0)
+        val outT = it.getOutputTensor(0)
+        val tin = ByteBuffer.allocateDirect(inT.numBytes()).order(ByteOrder.nativeOrder())
+        val tout = ByteBuffer.allocateDirect(outT.numBytes()).order(ByteOrder.nativeOrder())
+        it.run(tin, tout)
+      }
+    } catch (e: Throwable) {
+      android.util.Log.w("DashcamPlateModel", "GPU indisponibil, merg pe CPU: $e")
+      try { interp?.close() } catch (_: Throwable) {}
+      try { gpu?.close() } catch (_: Throwable) {}
+      interp = null
+      gpu = null
+    }
+    if (interp == null) interp = Interpreter(file, Interpreter.Options().setNumThreads(4))
+    interpreter = interp
+    gpuDelegate = gpu
+    backend = if (gpu != null) "GPU" else "CPU"
     val inShape = interpreter.getInputTensor(0).shape()
     val outShape = interpreter.getOutputTensor(0).shape()
     nchw = inShape.size == 4 && inShape[1] == 3
@@ -70,6 +101,7 @@ class PlateModel(path: String) : Closeable {
 
   override fun close() {
     try { interpreter.close() } catch (_: Exception) {}
+    try { gpuDelegate?.close() } catch (_: Exception) {}
   }
 
   /**

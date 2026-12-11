@@ -60,6 +60,7 @@ interface NativeModule {
   blurVideoSupported?(): boolean
   blurPlatesImage?(input: string, output: string, modelPath: string | null): Promise<number>
   blurPlatesVideo?(input: string, output: string, jobId: string, modelPath: string | null): Promise<number>
+  lastBlurStats?(): string
   probeVideo?(input: string): VideoProbe | null
   videoThumbnail?(input: string, output: string, atMs: number): boolean
   isPlugged?(): boolean | null
@@ -195,6 +196,15 @@ export function blurPlatesImage(input: string, output: string, modelPath: string
  * Re-encodează clipul cu numerele pixelate; progresul vine prin onExportProgress.
  * `modelPath` = detectorul de numere (fiecare cadru); null = varianta veche cu OCR.
  */
+/** cât a durat ultimul blur pe clip (căutare / re-encodare, GPU sau CPU); gol dacă nu știm */
+export function lastBlurStats(): string {
+  try {
+    return native?.lastBlurStats?.() ?? ''
+  } catch {
+    return ''
+  }
+}
+
 export function blurPlatesVideo(input: string, output: string, jobId: string, modelPath: string | null = null): Promise<number> {
   if (!native?.blurPlatesVideo) return Promise.reject(new Error('Modulul nativ lipsește'))
   return native.blurPlatesVideo(input, output, jobId, modelPath)

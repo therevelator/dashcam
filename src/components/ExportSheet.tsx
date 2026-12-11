@@ -5,6 +5,7 @@ import { Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { notify } from '../lib/events'
+import { lastBlurStats } from '../../modules/dashcam-storage/src'
 import { blurCopy, buildEvidence, canBlur, type ExportJob, shareableVideo } from '../lib/export'
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { whenProcessed } from '../lib/storage'
@@ -96,10 +97,11 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
         job.current = null
         const finalUri = overlay ? await overlayStep(r.uri) : r.uri
         setBusy(null)
+        const took = isVideo ? lastBlurStats() : ''
         notify(
           r.plates
             ? isVideo
-              ? 'Gata, numerele găsite sunt pixelate'
+              ? `Gata, numerele găsite sunt pixelate${took ? ` (${took})` : ''}`
               : `Gata, am pixelat ${r.plates} ${r.plates === 1 ? 'număr' : 'numere'}`
             : 'N-am găsit numere lizibile; trimit copia oricum',
           'save',

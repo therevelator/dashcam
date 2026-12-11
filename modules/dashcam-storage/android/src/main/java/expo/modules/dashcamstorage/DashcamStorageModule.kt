@@ -257,6 +257,8 @@ class DashcamStorageModule : Module() {
       job.start()
     }
 
+    Function("lastBlurStats") { VideoPlateBlur.lastStats }
+
     AsyncFunction("scanPlates") { input: String, jobId: String, promise: Promise ->
       val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
       jobs[jobId] = { cancelled.set(true) }

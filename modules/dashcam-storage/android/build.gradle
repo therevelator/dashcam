@@ -34,4 +34,6 @@ dependencies {
   // blur numere: detectorul de numere (TFLite) pe fiecare cadru. Aceeași versiune ca
   // react-native-fast-tflite (semnele), deci o singură copie a bibliotecii native în APK.
   implementation "com.google.ai.edge.litert:litert:1.4.0"
+  // delegatul GPU pentru detectorul de numere (aceeași versiune o aduce deja react-native-fast-tflite)
+  implementation "com.google.ai.edge.litert:litert-gpu:1.4.0"
 }

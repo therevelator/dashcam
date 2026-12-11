@@ -297,7 +297,7 @@ private class PlateOverlay(
 }
 
 /**
- * Clip: întâi căutăm numerele în cadre (de ~4 ori pe secundă), apoi re-encodăm clipul cu
+ * Clip: întâi căutăm numerele în fiecare cadru (detector pe GPU dacă se poate), apoi re-encodăm clipul cu
  * pătratele pixelate peste ele (Media3 Transformer). Doar Android 10+ (decodarea cadrelor
  * și re-encodarea sunt prea grele pe telefoanele vechi).
  * Progres: 0..0,5 analiza, 0,5..1 re-encodarea.
@@ -316,6 +316,15 @@ class VideoPlateBlur(
   private val doneFlag = java.util.concurrent.atomic.AtomicBoolean(false)
   private var transformer: Transformer? = null
   private val main = Handler(Looper.getMainLooper())
+  private var analyzeMs = 0L
+  private var encodeStart = 0L
+  private var frameCount = 0
+  private var backend = "OCR"
+
+  companion object {
+    /** durata ultimului blur pe clip, pentru mesajul de la final (citit din JS) */
+    @Volatile var lastStats: String = ""
+  }
 
   /** rezultatul se raportează o singură dată (anularea Transformer-ului nu cheamă listener-ul) */
   private val onDone: (Int, Throwable?) -> Unit = { count, error ->
@@ -357,6 +366,7 @@ class VideoPlateBlur(
       bitrate = try { probeVideo(input).bitrate } catch (_: Exception) { 0 }
       model = PlateModel(path)
       val m = model
+      backend = m.backend
       val fps = VideoFrames.probeFps(input)
       var idx = 0
       var lastProgress = 0L
@@ -383,6 +393,8 @@ class VideoPlateBlur(
       return
     }
     try { model?.close() } catch (_: Exception) {}
+    analyzeMs = System.currentTimeMillis() - t0
+    frameCount = times.size
     val boxes = tracker.result(times.size)
     val plates = PlateBoxes(times.toLongArray(), boxes)
     val found = tracker.trackCount()
@@ -395,6 +407,8 @@ class VideoPlateBlur(
   }
 
   private fun encodeWithEffect(plates: PlateBoxes, bitrate: Int, found: Int) {
+    encodeStart = System.currentTimeMillis()
+    lastStats = ""
     if (cancelled) {
       onDone(0, InterruptedException("Anulat"))
       return
@@ -410,6 +424,13 @@ class VideoPlateBlur(
         finished = true
         if (error == null) {
           if (!cancelled) {
+            val enc = System.currentTimeMillis() - encodeStart
+            lastStats = String.format(
+              java.util.Locale.ROOT,
+              "%d cadre: căutare %.1f s (%s, %.0f ms/cadru), re-encodare %.1f s",
+              frameCount, analyzeMs / 1000.0, backend, if (frameCount > 0) analyzeMs.toDouble() / frameCount else 0.0, enc / 1000.0
+            )
+            android.util.Log.i("DashcamPlateBlur", lastStats)
             onProgress(1.0)
             onDone(found, null)
           }

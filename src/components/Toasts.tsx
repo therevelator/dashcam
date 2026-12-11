@@ -13,7 +13,7 @@ export function Toasts() {
   useEffect(() => onNotify((msg, kind) => setToast({ msg, kind, id: Date.now() })), [])
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), toast.kind === 'error' ? 4000 : 2500)
+    const t = setTimeout(() => setToast(null), Math.max(toast.kind === 'error' ? 4000 : 2500, toast.msg.length * 60))
     return () => clearTimeout(t)
   }, [toast])
   if (!toast) return null
