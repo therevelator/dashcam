@@ -59,7 +59,7 @@ jobs:
         run: python tools/plates-model/train_plates.py data/plates/data.yaml out --hours "${{ github.event.inputs.hours || '4' }}"
       - name: Doar export
         if: steps.prev.outputs.run != ''
-        run: python tools/plates-model/train_plates.py data/none.yaml out --from-pt prev/plate-detector.pt"
+        run: python tools/plates-model/train_plates.py data/none.yaml out --from-pt prev/plate-detector.pt
       - name: Păstrează ce s-a antrenat
         if: always()
         uses: actions/upload-artifact@v4
