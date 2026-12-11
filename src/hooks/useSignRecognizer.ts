@@ -339,8 +339,6 @@ export function useSignRecognizer(
   diag = false,
   source: SignSource = 'frames',
   previewRef?: RefObject<PreviewView | null>,
-  /** false = mașina stă (GPS sub 5 km/h): nu luăm semne noi, ca să nu „vedem” semne prin casă */
-  movingRef?: RefObject<boolean>,
 ) {
   const modelStatus = useSignsModelStatus()
   const [models, setModels] = useState<{ det: TfliteModel; cls: TfliteModel } | null>(null)
@@ -403,7 +401,6 @@ export function useSignRecognizer(
   const lastPushed = useRef<{ classId: number; at: number } | null>(null)
 
   const onSign = useCallback((classId: number, sure: boolean) => {
-    if (movingRef && movingRef.current === false) return
     const now = Date.now()
     // confirmare pe mai multe cadre: același semn de 2 ori (scor foarte mare) sau de 3 ori, în 3 s
     const p = pending.current

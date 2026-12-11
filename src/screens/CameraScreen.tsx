@@ -226,16 +226,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   // pauză doar la „fierbinte”: „cald” (42 °C la baterie) e normal pe bord, la soare, și oprea semnele des
   const signsPaused = settings.thermal.pauseSigns && thermal.level >= 2
   const signsDiag = !!settings.signs.debug
-  // semne noi doar când mașina merge (GPS ≥ 5 km/h); fără fix GPS (tunel, parcare subterană) le lăsăm
-  // să treacă. Pe loc, prin casă sau în parcare, nu „vedem” semne în haine și pe pereți.
-  const movingRef = useRef(true)
   // o cameră: al treilea output; Spate+Față: imaginea preview-ului din spate (fața nu se analizează)
   const signs = useSignRecognizer(
     SIGNS_SUPPORTED && settings.signs.enabled && !parking && !signsPaused,
     signsDiag,
     isDual ? 'preview' : 'frames',
     backPreviewView,
-    movingRef,
   )
   // limita recunoscută, pentru statisticile de călătorie (timp peste limită)
   const limitRef = useRef(0)
@@ -515,7 +511,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   if (gps) lastFix.current = gps
   const speedRef = useRef<number | null>(null)
   speedRef.current = speed
-  movingRef.current = speed == null || speed * 3.6 >= 5
   useEffect(() => {
     if (!gps) return
     pushSample(gps.latitude, gps.longitude, gps.speed, gps.altitude, gps.heading)
