@@ -49,7 +49,8 @@ export default function App() {
         ? ScreenOrientation.OrientationLock.PORTRAIT_UP
         : orientation === 'landscape'
           ? ScreenOrientation.OrientationLock.LANDSCAPE
-          : ScreenOrientation.OrientationLock.DEFAULT
+          : // după senzor, chiar dacă rotirea automată din sistem e oprită (telefonul stă în suport)
+            ScreenOrientation.OrientationLock.ALL
     ScreenOrientation.lockAsync(lock).catch(() => {})
   }, [orientation])
 

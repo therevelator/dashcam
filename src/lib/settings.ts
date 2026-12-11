@@ -83,6 +83,8 @@ export interface AppSettings {
   journal: JournalSettings
   /** migrarea „ștampilă la salvare” -> „overlay la export” s-a făcut (o dată) */
   overlayMigrated?: boolean
+  /** o dată: orientarea implicită trece de la „landscape fix” la rotire după senzor */
+  orientationMigrated?: boolean
 }
 
 /** Ce intră în overlay-ul arș în video (la export / Telegram / ștampila la salvare). */
@@ -281,7 +283,7 @@ export const defaultSettings = (): AppSettings => ({
   permissionsAsked: false,
   storageLocation: 'internal',
   copyToGallery: true,
-  orientation: 'landscape',
+  orientation: 'auto',
   uiTheme: 'glass',
   telegram: { enabled: false, token: '', chatId: '', sendVideo: true, onImpact: true, onManualSave: false },
   // pe Android sub 10, re-encodarea (ștampila) și analiza de cadre (parcare) pornesc oprite
@@ -322,6 +324,7 @@ export const defaultSettings = (): AppSettings => ({
   },
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
   overlayMigrated: true,
+  orientationMigrated: true,
 })
 
 export const newMode = (from?: Mode): Mode => ({
@@ -354,6 +357,11 @@ function load(): AppSettings {
     merged.thermal = { ...d.thermal, ...(parsed.thermal ?? {}) }
     merged.journal = { ...d.journal, ...(parsed.journal ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
+    // landscape-ul fix implicit bloca rotirea pe telefoanele noi (Note 8, Moto G04): trecem pe automat, o dată
+    if (!parsed.orientationMigrated) {
+      if (merged.orientation === 'landscape') merged.orientation = 'auto'
+      merged.orientationMigrated = true
+    }
     if (!parsed.overlayMigrated) {
       merged.stampVideo = false
       merged.overlayMigrated = true
