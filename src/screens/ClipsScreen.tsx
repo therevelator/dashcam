@@ -30,12 +30,12 @@ import {
 } from '../lib/storage'
 import { hasRoute, readTrack } from '../lib/track'
 
-type Tab = 'impact' | 'saved' | 'loop' | 'journal' | 'score'
-const TAB_LABELS: Record<Tab, string> = {
+export type ClipsTab = 'impact' | 'saved' | 'loop' | 'journal' | 'score'
+const TAB_LABELS: Record<ClipsTab, string> = {
   impact: 'Impact',
   saved: 'Salvate',
   loop: 'Buclă',
-  journal: 'Jurnal',
+  journal: 'Călătorii',
   score: 'Scor șofer',
 }
 
@@ -47,9 +47,18 @@ function metaLine(name: string, size: number, modified: number, isVideo: boolean
 
 const fmtDate = (ms: number) => (ms ? new Date(ms).toLocaleString('ro-RO') : '')
 
-export function ClipsScreen({ onBack }: { onBack: () => void }) {
+export function ClipsScreen({
+  onBack,
+  initialTab,
+  openTrip,
+}: {
+  onBack: () => void
+  initialTab?: ClipsTab
+  /** startul unei călătorii de deschis direct (din rezumatul de la final de drum) */
+  openTrip?: number
+}) {
   const insets = useSafeAreaInsets()
-  const [tab, setTab] = useState<Tab>('saved')
+  const [tab, setTab] = useState<ClipsTab>(initialTab ?? 'saved')
   const [loop, setLoop] = useState<LoopClip[]>([])
   const [saved, setSaved] = useState<SavedClip[] | null>(null)
   const [impact, setImpact] = useState<SavedClip[]>([])
@@ -108,7 +117,7 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
         onBack={onBack}
         right={
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexShrink: 1, marginLeft: 8 }} contentContainerStyle={styles.tabs}>
-            {(['impact', 'saved', 'loop', 'journal', 'score'] as Tab[]).map((t) => (
+            {(['journal', 'impact', 'saved', 'loop', 'score'] as ClipsTab[]).map((t) => (
               <Pressable
                 key={t}
                 onPress={() => setTab(t)}
@@ -124,7 +133,7 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
         }
       />
       {tab === 'journal' ? (
-        <JournalList onPlay={setPlaying} />
+        <JournalList onPlay={setPlaying} openStart={openTrip} />
       ) : tab === 'score' ? (
         <DriverScoreView onPlay={setPlaying} />
       ) : tab === 'loop' ? (

@@ -44,7 +44,8 @@ export interface ClipTrack {
 
 export type TrackTuple = [number, number, number, number, number?, number?]
 
-const MAX_SAMPLES = 6 * 3600
+// 10 h la 1/s: jurnalul unui drum de 8 h are tot traseul (ținta: 8 h continuu)
+const MAX_SAMPLES = 10 * 3600
 const buffer: TrackSample[] = []
 
 export function pushSample(
@@ -69,7 +70,7 @@ export function pushSample(
   if (buffer.length > MAX_SAMPLES) buffer.splice(0, buffer.length - MAX_SAMPLES)
 }
 
-const MAX_G = 4 * 6 * 3600
+const MAX_G = 4 * 10 * 3600
 const gBuffer: { t: number; g: number }[] = []
 
 /** O probă de forță g (maximul pe fereastra ei); o scrie useGLog cât timp înregistrăm. */

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { File, Paths } from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
-import { type ComponentProps, useMemo, useState } from 'react'
+import { type ComponentProps, useEffect, useMemo, useState } from 'react'
 import { Alert, FlatList, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { notify } from '../lib/events'
@@ -13,15 +13,17 @@ import {
   type JournalIndexItem,
   type JournalKind,
   journalPlates,
+  fillPlaces,
   listJournals,
+  listJournalsFull,
   readJournal,
 } from '../lib/journal'
 import { NOT_MEASURED, SCORE_RULES, scoreColor, scoreJournal, scoreWord, type DriverScore } from '../lib/score'
 import { getSettings, useSettings } from '../lib/settings'
 import { toUri } from '../lib/storage-paths'
 import type { ClipTrack } from '../lib/track'
-import { formatDuration, tripScore } from '../lib/trip'
-import { RouteMap } from './RouteMap'
+import { formatDuration, listTrips, tripScore, type TripSummary } from '../lib/trip'
+import { type MapMarker, RouteMap } from './RouteMap'
 import { colors } from './ui'
 
 type IconName = ComponentProps<typeof Ionicons>['name']
@@ -53,15 +55,47 @@ const KIND_ICON: Record<JournalKind, IconName> = {
 }
 const SEV_COLOR = [colors.muted, '#f9a825', colors.accent]
 
-// ---- lista de jurnale (tab „Jurnal”) ----
+// ---- lista de călătorii (tab „Călătorii”) ----
 
-export function JournalList({ onPlay }: { onPlay: (uri: string) => void }) {
+/** O călătorie din listă: cu jurnal complet sau doar rezumatul din trips.json (jurnal oprit / drum vechi). */
+type TripItem = JournalIndexItem & { summaryOnly?: TripSummary }
+
+function allTrips(): TripItem[] {
+  const js: TripItem[] = listJournalsFull()
+  // rezumatele fără jurnal: journalStart pornește cu câteva ms înaintea rezumatului
+  for (const t of listTrips()) {
+    if (js.some((j) => Math.abs(j.start - t.start) < 10_000)) continue
+    js.push({
+      id: `trip-${t.start}`,
+      start: t.start,
+      end: t.end,
+      distance: t.distance,
+      events: t.impacts + t.brakes + (t.accels ?? 0) + (t.turns ?? 0),
+      score: tripScore(t),
+      movingMs: t.movingMs,
+      avgSpeed: t.avgSpeed,
+      maxSpeed: t.maxSpeed,
+      impacts: t.impacts,
+      brakes: t.brakes,
+      summaryOnly: t,
+    })
+  }
+  return js.sort((a, b) => b.start - a.start)
+}
+
+export function JournalList({ onPlay, openStart }: { onPlay: (uri: string) => void; openStart?: number }) {
   const insets = useSafeAreaInsets()
   const [rev, setRev] = useState(0)
-  const items = useMemo(() => listJournals(), [rev])
-  const [open, setOpen] = useState<{ id: string; focus?: number } | null>(null)
+  const items = useMemo(() => allTrips(), [rev])
+  const [open, setOpen] = useState<{ id: string; focus?: number } | null>(() => {
+    // venit din rezumatul de la final de drum: deschidem direct călătoria
+    if (openStart == null) return null
+    const it = allTrips().find((x) => Math.abs(x.start - openStart) < 10_000)
+    return it ? { id: it.id } : null
+  })
   const settings = useSettings()
   const mph = settings.speedUnit === 'mph'
+  const openItem = open ? items.find((x) => x.id === open.id) : undefined
 
   return (
     <>
@@ -69,49 +103,139 @@ export function JournalList({ onPlay }: { onPlay: (uri: string) => void }) {
         data={items}
         keyExtractor={(j) => j.id}
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}
+        ListHeaderComponent={items.length ? <Totals items={items} mph={mph} /> : undefined}
         ListEmptyComponent={
           <Text style={styles.empty}>
             {settings.journal.enabled
-              ? 'Niciun drum în jurnal încă. Jurnalul se scrie singur cât înregistrezi la condus (drumurile sub un minut nu intră).'
-              : 'Jurnalul e oprit din Setări → Jurnal de călătorie.'}
+              ? 'Nicio călătorie încă. Se salvează singure cât înregistrezi la condus (drumurile sub un minut nu intră): traseul pe hartă, vitezele, scorul, evenimentele, opririle și clipurile.'
+              : 'Jurnalul e oprit din Setări → Jurnal de călătorie, deci se păstrează doar rezumatul.'}
           </Text>
         }
         renderItem={({ item }) => <JournalRow item={item} mph={mph} onPress={() => setOpen({ id: item.id })} />}
       />
       <Modal visible={!!open} animationType="slide" onRequestClose={() => setOpen(null)}>
-        {open && (
-          <JournalDetail
-            id={open.id}
-            focus={open.focus}
-            onPlay={onPlay}
-            onClose={() => setOpen(null)}
-            onDeleted={() => {
-              setOpen(null)
-              setRev((r) => r + 1)
-            }}
-          />
-        )}
+        {open &&
+          (openItem?.summaryOnly ? (
+            <SummaryOnlyDetail t={openItem.summaryOnly} onClose={() => setOpen(null)} />
+          ) : (
+            <JournalDetail
+              id={open.id}
+              focus={open.focus}
+              onPlay={onPlay}
+              onClose={() => {
+                setOpen(null)
+                setRev((r) => r + 1)
+              }}
+              onDeleted={() => {
+                setOpen(null)
+                setRev((r) => r + 1)
+              }}
+            />
+          ))}
       </Modal>
     </>
   )
 }
 
-function JournalRow({ item, mph, onPress }: { item: JournalIndexItem; mph: boolean; onPress: () => void }) {
+/** Totaluri sus: 7 zile, 30 de zile, tot. */
+function Totals({ items, mph }: { items: TripItem[]; mph: boolean }) {
+  const sum = (days: number | null) => {
+    const from = days == null ? 0 : Date.now() - days * 86_400_000
+    const xs = items.filter((x) => x.start >= from)
+    const m = xs.reduce((a, x) => a + x.distance, 0)
+    return {
+      n: xs.length,
+      dist: mph ? m / 1609.34 : m / 1000,
+      ms: xs.reduce((a, x) => a + (x.movingMs || x.end - x.start), 0),
+      vmax: Math.max(0, ...xs.map((x) => x.maxSpeed ?? 0)),
+    }
+  }
+  const cols: [string, ReturnType<typeof sum>][] = [
+    ['7 zile', sum(7)],
+    ['30 de zile', sum(30)],
+    ['Total', sum(null)],
+  ]
+  const u = mph ? 'mi' : 'km'
+  return (
+    <View style={styles.totals}>
+      {cols.map(([label, t]) => (
+        <View key={label} style={{ flex: 1 }}>
+          <Text style={styles.muted}>{label}</Text>
+          <Text style={styles.statValue}>
+            {t.dist.toFixed(t.dist < 100 ? 1 : 0)} {u}
+          </Text>
+          <Text style={styles.muted}>
+            {t.n} {t.n === 1 ? 'drum' : 'drumuri'} · {formatDuration(t.ms)}
+          </Text>
+          <Text style={styles.muted}>max {Math.round(t.vmax * (mph ? 2.23694 : 3.6))} {mph ? 'mph' : 'km/h'}</Text>
+        </View>
+      ))}
+    </View>
+  )
+}
+
+function JournalRow({ item, mph, onPress }: { item: TripItem; mph: boolean; onPress: () => void }) {
   const km = mph ? item.distance / 1609.34 : item.distance / 1000
+  const spd = (v?: number) => `${Math.round((v ?? 0) * (mph ? 2.23694 : 3.6))}`
+  const route = item.from || item.to ? `${item.from ?? '?'} → ${item.to ?? '?'}` : null
   return (
     <Pressable style={styles.card} onPress={onPress}>
       <View style={{ flex: 1 }}>
         <Text style={styles.cardTitle}>
           {dateLong(item.start)}
         </Text>
+        {route && (
+          <Text style={styles.cardRoute} numberOfLines={2}>
+            {route}
+          </Text>
+        )}
         <Text style={styles.cardHint}>
-          {clock(item.start)} – {clock(item.end)} · {formatDuration(item.end - item.start)} · {km.toFixed(1)}{' '}
-          {mph ? 'mi' : 'km'} · {item.events} evenimente
+          {clock(item.start).slice(0, 5)} – {clock(item.end).slice(0, 5)} · {formatDuration(item.end - item.start)} ·{' '}
+          {km.toFixed(1)} {mph ? 'mi' : 'km'}
+        </Text>
+        <Text style={styles.cardHint}>
+          medie {spd(item.avgSpeed)} · max {spd(item.maxSpeed)} {mph ? 'mph' : 'km/h'}
+          {item.impacts ? ` · ⚠️ ${item.impacts} impact${item.impacts === 1 ? '' : 'uri'}` : ''}
+          {item.brakes ? ` · ✋ ${item.brakes} frân${item.brakes === 1 ? 'are' : 'ări'}` : ''}
+          {item.clips ? ` · 🎬 ${item.clips}` : ''}
+          {item.summaryOnly ? ' · doar rezumat' : ''}
         </Text>
       </View>
       {item.score != null && <ScorePill score={item.score} />}
       <Ionicons name="chevron-forward" size={20} color={colors.muted} />
     </Pressable>
+  )
+}
+
+/** Călătorie fără jurnal (doar rezumatul): cifrele, fără hartă. */
+function SummaryOnlyDetail({ t, onClose }: { t: TripSummary; onClose: () => void }) {
+  const insets = useSafeAreaInsets()
+  const mph = useSettings().speedUnit === 'mph'
+  const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
+  return (
+    <View style={[styles.fill, { paddingTop: insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
+      <Head title="Călătorie" onClose={onClose} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }}>
+        <Text style={styles.h1}>{dateLong(t.start)}</Text>
+        <Text style={styles.sub}>
+          {clock(t.start)} – {clock(t.end)}
+        </Text>
+        <View style={styles.grid}>
+          <Stat label="Distanță" value={mph ? `${(t.distance / 1609.34).toFixed(1)} mi` : `${(t.distance / 1000).toFixed(1)} km`} />
+          <Stat label="Durată" value={formatDuration(t.end - t.start)} />
+          <Stat label="În mișcare" value={formatDuration(t.movingMs)} />
+          <Stat label="Viteză medie" value={spd(t.avgSpeed)} />
+          <Stat label="Viteză maximă" value={spd(t.maxSpeed)} />
+          <Stat label="Scor" value={`${tripScore(t)}/100`} />
+          <Stat label="Impacturi / frânări" value={`${t.impacts} / ${t.brakes}`} />
+          <Stat label="Accelerări / viraje" value={`${t.accels ?? 0} / ${t.turns ?? 0}`} />
+          <Stat label="Urcare / coborâre" value={`${Math.round(t.climb ?? 0)} / ${Math.round(t.descent ?? 0)} m`} />
+        </View>
+        <Text style={[styles.muted, { marginTop: 16 }]}>
+          Pentru drumul ăsta există doar rezumatul (jurnalul era oprit sau drumul e mai vechi), deci fără traseu și cronologie.
+        </Text>
+      </ScrollView>
+    </View>
   )
 }
 
@@ -141,7 +265,19 @@ export function JournalDetail({
 }) {
   const insets = useSafeAreaInsets()
   const settings = useSettings()
-  const j = useMemo(() => readJournal(id), [id])
+  const [j, setJ] = useState(() => readJournal(id))
+  // plecarea / sosirea ca adrese: dacă la închidere n-a fost internet, încercăm acum
+  useEffect(() => {
+    if (!j || (j.places?.from && j.places?.to)) return
+    let alive = true
+    void fillPlaces(j).then((n) => alive && n && setJ(n))
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+  const markers = useMemo(() => (j ? journalMarkers(j, settings.speedUnit === 'mph') : []), [j, settings.speedUnit])
+  const prof = useMemo(() => (j ? routeProfile(j) : null), [j])
   const score = useMemo(() => (j ? scoreJournal(j) : null), [j])
   const plates = useMemo(() => (j ? journalPlates(j) : []), [j])
   const [map, setMap] = useState(false)
@@ -189,6 +325,25 @@ export function JournalDetail({
           {clock(j.start)} – {clock(j.end)}
           {j.mode ? ` · mod ${j.mode}` : ''}
         </Text>
+        {(j.places?.from || j.places?.to) && (
+          <Text style={styles.cardRoute}>
+            {j.places?.from ?? '?'} → {j.places?.to ?? '?'}
+          </Text>
+        )}
+
+        {track && (
+          <>
+            <Pressable style={styles.mapBox} onPress={() => setMap(true)}>
+              <View pointerEvents="none" style={{ flex: 1 }}>
+                <RouteMap track={track} markers={markers} embedded />
+              </View>
+              <View style={styles.mapHint}>
+                <Text style={styles.chipText}>Atinge pentru hartă mare</Text>
+              </View>
+            </Pressable>
+            <MapLegend />
+          </>
+        )}
 
         {focused.length > 0 && (
           <>
@@ -225,6 +380,52 @@ export function JournalDetail({
           {j.nightMs > 0 && <Stat label="Condus noaptea" value={formatDuration(j.nightMs)} />}
         </View>
 
+        {prof?.maxAt && (
+          <View style={[styles.evRow, { marginTop: 10 }]}>
+            <Ionicons name="speedometer-outline" size={16} color={colors.accent} style={{ marginTop: 2 }} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.evText}>
+                Viteza maximă {spd(prof.maxAt.v)} la <Text style={styles.time}>{clock(prof.maxAt.t)}</Text>
+              </Text>
+              <MapsLink lat={prof.maxAt.lat} lon={prof.maxAt.lon} />
+            </View>
+          </View>
+        )}
+
+        {prof && prof.speed.length > 1 && (
+          <>
+            <Text style={styles.section}>Viteza pe parcurs</Text>
+            <Profile values={prof.speed.map((v) => v * (mph ? 2.23694 : 3.6))} color={speedColor} unit={mph ? 'mph' : 'km/h'} />
+            <View style={styles.chartAxis}>
+              <Text style={styles.muted}>{clock(j.start).slice(0, 5)}</Text>
+              <Text style={styles.muted}>{clock(j.end).slice(0, 5)}</Text>
+            </View>
+          </>
+        )}
+        {prof && prof.alt.length > 1 && (
+          <>
+            <Text style={styles.section}>Altitudine</Text>
+            <Profile values={prof.alt} base={Math.min(...prof.alt)} color={() => '#5c8ddb'} unit="m" />
+          </>
+        )}
+        {prof && prof.bands.some((b) => b.ms > 0) && (
+          <>
+            <Text style={styles.section}>Timp pe trepte de viteză</Text>
+            {prof.bands.map((b) => {
+              const tot = prof.bands.reduce((a, x) => a + x.ms, 0) || 1
+              return (
+                <View key={b.label} style={styles.band}>
+                  <Text style={styles.bandLabel}>{mph ? b.labelMph : b.label}</Text>
+                  <View style={styles.bandBar}>
+                    <View style={{ width: `${(100 * b.ms) / tot}%`, height: '100%', backgroundColor: b.color }} />
+                  </View>
+                  <Text style={styles.bandVal}>{formatDuration(b.ms)}</Text>
+                </View>
+              )
+            })}
+          </>
+        )}
+
         <View style={styles.actions}>
           {score && (
             <Pressable style={styles.btn} onPress={() => setShowScore((x) => !x)}>
@@ -254,7 +455,7 @@ export function JournalDetail({
 
         <Text style={styles.section}>Cronologie</Text>
         {j.events.map((e, i) => (
-          <EventRow key={i} e={e} hl={near(e)} />
+          <EventRow key={i} e={e} hl={near(e)} clip={onPlay ? clipFor(j, e) : null} onPlay={onPlay} />
         ))}
 
         {j.halts.length > 0 && (
@@ -350,13 +551,23 @@ export function JournalDetail({
         </Pressable>
       </ScrollView>
       <Modal visible={map} animationType="slide" onRequestClose={() => setMap(false)}>
-        {map && track && <RouteMap track={track} onClose={() => setMap(false)} />}
+        {map && track && <RouteMap track={track} markers={markers} onClose={() => setMap(false)} />}
       </Modal>
     </View>
   )
 }
 
-function EventRow({ e, hl }: { e: JournalEvent; hl?: boolean }) {
+function EventRow({
+  e,
+  hl,
+  clip,
+  onPlay,
+}: {
+  e: JournalEvent
+  hl?: boolean
+  clip?: string | null
+  onPlay?: (uri: string) => void
+}) {
   return (
     <View style={[styles.evRow, hl && styles.hl]}>
       <Ionicons name={KIND_ICON[e.kind] ?? 'ellipse-outline'} size={16} color={SEV_COLOR[e.sev ?? 0]} style={{ marginTop: 2 }} />
@@ -364,9 +575,157 @@ function EventRow({ e, hl }: { e: JournalEvent; hl?: boolean }) {
         <Text style={styles.evText}>
           <Text style={styles.time}>{clock(e.t)}</Text>  {e.text}
         </Text>
+        {clip && (
+          <Text style={styles.link} onPress={() => onPlay?.(clip)}>
+            ▶ Vezi clipul
+          </Text>
+        )}
         {e.lat != null && e.lon != null && (e.kind === 'halt' || e.kind === 'stop' || e.kind === 'start' || (e.sev ?? 0) > 0) && (
           <MapsLink lat={e.lat} lon={e.lon} />
         )}
+      </View>
+    </View>
+  )
+}
+
+/** clipul păstrat pentru un impact / o frânare: cel salvat în minutul și jumătate de după */
+function clipFor(j: Journal, e: JournalEvent): string | null {
+  if (e.kind !== 'impact' && e.kind !== 'brake' && e.kind !== 'save') return null
+  for (const c of j.clips) {
+    if (c.t < e.t - 5000 || c.t > e.t + 90_000) continue
+    const uri = toUri(c.path)
+    try {
+      if (new File(uri).exists) return uri
+    } catch {}
+  }
+  return null
+}
+
+const MARK: Partial<Record<JournalKind, [string, string]>> = {
+  impact: ['#ff3b30', 'Impact'],
+  brake: ['#ff9500', 'Frânare bruscă'],
+  accel: ['#ffd60a', 'Accelerare'],
+  turn: ['#bf5af2', 'Viraj strâns'],
+  overLimit: ['#ff2d92', 'Peste limită'],
+  halt: ['#8e8e93', 'Oprire'],
+  clip: ['#0a84ff', 'Clip'],
+  save: ['#0a84ff', 'Salvare'],
+}
+
+function journalMarkers(j: Journal, mph: boolean): MapMarker[] {
+  const out: MapMarker[] = []
+  for (const e of j.events) {
+    const m = MARK[e.kind]
+    if (!m || e.lat == null || e.lon == null) continue
+    out.push({ lat: e.lat, lon: e.lon, color: m[0], label: `${clock(e.t)} · ${e.text}`, big: e.kind === 'impact' })
+  }
+  const p = routeProfile(j)
+  if (p.maxAt)
+    out.push({
+      lat: p.maxAt.lat,
+      lon: p.maxAt.lon,
+      color: '#ffffff',
+      label: `${clock(p.maxAt.t)} · viteza maximă ${Math.round(p.maxAt.v * (mph ? 2.23694 : 3.6))} ${mph ? 'mph' : 'km/h'}`,
+      big: true,
+    })
+  return out
+}
+
+function MapLegend() {
+  const items: [string, string][] = [
+    ['#ff3b30', 'impact'],
+    ['#ff9500', 'frânare'],
+    ['#ffd60a', 'accelerare'],
+    ['#bf5af2', 'viraj'],
+    ['#ff2d92', 'peste limită'],
+    ['#8e8e93', 'oprire'],
+    ['#0a84ff', 'clip'],
+    ['#ffffff', 'viteza max'],
+  ]
+  return (
+    <View style={styles.legend}>
+      {items.map(([c, l]) => (
+        <View key={l} style={styles.legendItem}>
+          <View style={[styles.legendDot, { backgroundColor: c }]} />
+          <Text style={styles.muted}>{l}</Text>
+        </View>
+      ))}
+    </View>
+  )
+}
+
+const BANDS = [
+  { max: 30, label: 'sub 30', labelMph: 'sub 19', color: '#34c759' },
+  { max: 50, label: '30–50', labelMph: '19–31', color: '#8bd450' },
+  { max: 90, label: '50–90', labelMph: '31–56', color: '#ffd60a' },
+  { max: 130, label: '90–130', labelMph: '56–81', color: '#ff9500' },
+  { max: Infinity, label: 'peste 130', labelMph: 'peste 81', color: '#ff3b30' },
+]
+const speedColor = (kmh: number) => {
+  const k = Math.max(0, Math.min(1, kmh / 130))
+  return `rgb(${Math.round(60 + 195 * k)},${Math.round(200 - 150 * k)},70)`
+}
+
+/** Profilul drumului din traseu: viteza și altitudinea pe ~80 de coloane, treptele de viteză, momentul vitezei maxime. */
+function routeProfile(j: Journal) {
+  const r = j.route ?? []
+  const COLS = 80
+  const speed: number[] = []
+  const alt: number[] = []
+  const bands = BANDS.map((b) => ({ ...b, ms: 0 }))
+  let maxAt: { t: number; v: number; lat: number; lon: number } | null = null
+  if (r.length < 2) return { speed, alt, bands, maxAt }
+  const span = Math.max(1, r[r.length - 1][0] - r[0][0])
+  const sMax = new Array<number>(COLS).fill(-1)
+  const aSum = new Array<number>(COLS).fill(0)
+  const aN = new Array<number>(COLS).fill(0)
+  for (let i = 0; i < r.length; i++) {
+    const [ms, lat, lon, v, a] = r[i]
+    const c = Math.min(COLS - 1, Math.floor(((ms - r[0][0]) / span) * COLS))
+    if (v >= 0 && v < 70) {
+      sMax[c] = Math.max(sMax[c], v)
+      if (!maxAt || v > maxAt.v) maxAt = { t: j.start + ms, v, lat, lon }
+      if (i > 0) {
+        const dt = ms - r[i - 1][0]
+        if (dt > 0 && dt < 30_000 && v >= 0.8) {
+          const kmh = v * 3.6
+          bands.find((b) => kmh < b.max)!.ms += dt
+        }
+      }
+    }
+    if (a !== -9999) {
+      aSum[c] += a
+      aN[c]++
+    }
+  }
+  for (let c = 0; c < COLS; c++) speed.push(Math.max(0, sMax[c]))
+  if (aN.some((n) => n > 0)) {
+    let last = aSum.find((_, c) => aN[c] > 0)! / aN[aN.findIndex((n) => n > 0)]
+    for (let c = 0; c < COLS; c++) {
+      if (aN[c]) last = aSum[c] / aN[c]
+      alt.push(last)
+    }
+  }
+  return { speed, alt, bands, maxAt }
+}
+
+/** Grafic simplu din bare (fără bibliotecă de grafice). */
+function Profile({ values, color, unit, base = 0 }: { values: number[]; color: (v: number) => string; unit: string; base?: number }) {
+  const max = Math.max(...values)
+  const top = Math.max(1, max - base)
+  return (
+    <View>
+      <Text style={[styles.muted, { marginBottom: 4 }]}>
+        max {Math.round(max)} {unit}
+        {base ? ` · min ${Math.round(base)} ${unit}` : ''}
+      </Text>
+      <View style={styles.prof}>
+        {values.map((v, i) => (
+          <View
+            key={i}
+            style={{ flex: 1, height: `${Math.max(2, (100 * (v - base)) / top)}%`, backgroundColor: color(v), borderRadius: 1 }}
+          />
+        ))}
       </View>
     </View>
   )
@@ -760,6 +1119,18 @@ const styles = StyleSheet.create({
   },
   cardTitle: { color: colors.text, fontSize: 15, fontWeight: '700', textTransform: 'capitalize' },
   cardHint: { color: colors.muted, fontSize: 12, marginTop: 3 },
+  cardRoute: { color: colors.text, fontSize: 13, marginTop: 3 },
+  totals: { flexDirection: 'row', gap: 10, backgroundColor: colors.card, borderRadius: 14, padding: 14, marginBottom: 14 },
+  mapBox: { height: 240, borderRadius: 14, overflow: 'hidden', marginTop: 14, backgroundColor: colors.card },
+  mapHint: { position: 'absolute', right: 8, bottom: 8, backgroundColor: 'rgba(0,0,0,0.7)', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  legendDot: { width: 10, height: 10, borderRadius: 5 },
+  prof: { flexDirection: 'row', alignItems: 'flex-end', height: 90, gap: 1, backgroundColor: colors.card, borderRadius: 12, padding: 6 },
+  band: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 3 },
+  bandLabel: { color: colors.text, fontSize: 13, width: 92, fontVariant: ['tabular-nums'] },
+  bandBar: { flex: 1, height: 10, borderRadius: 5, backgroundColor: colors.chip, overflow: 'hidden' },
+  bandVal: { color: colors.muted, fontSize: 12, width: 64, textAlign: 'right', fontVariant: ['tabular-nums'] },
   pill: { minWidth: 40, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12, alignItems: 'center' },
   pillBig: { minWidth: 72, paddingVertical: 14, borderRadius: 20 },
   pillText: { color: '#fff', fontWeight: '800', fontSize: 15 },

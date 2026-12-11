@@ -9,7 +9,7 @@ import { useCameraPermission, useMicrophonePermission } from 'react-native-visio
 import { colors } from './src/components/ui'
 import { Toasts } from './src/components/Toasts'
 import { CameraScreen } from './src/screens/CameraScreen'
-import { ClipsScreen } from './src/screens/ClipsScreen'
+import { ClipsScreen, type ClipsTab } from './src/screens/ClipsScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
 import { ensureDirs } from './src/lib/storage'
@@ -23,6 +23,8 @@ export default function App() {
   const mic = useMicrophonePermission()
   const [asked, setAsked] = useState(false)
   const [screen, setScreen] = useState<Screen>('camera')
+  /** cu ce tab se deschide Clipuri (și ce călătorie, din rezumatul de la final de drum) */
+  const [clipsAt, setClipsAt] = useState<{ tab?: ClipsTab; trip?: number }>({})
 
   useEffect(() => {
     ensureDirs()
@@ -88,14 +90,21 @@ export default function App() {
             <CameraScreen
               visible={screen === 'camera'}
               onOpenSettings={() => setScreen('settings')}
-              onOpenClips={() => setScreen('clips')}
+              onOpenClips={() => {
+                setClipsAt({})
+                setScreen('clips')
+              }}
+              onOpenTrip={(start) => {
+                setClipsAt({ tab: 'journal', trip: start })
+                setScreen('clips')
+              }}
             />
             {screen !== 'camera' && (
               <View style={StyleSheet.absoluteFill}>
                 {screen === 'settings' ? (
                   <SettingsScreen onBack={() => setScreen('camera')} />
                 ) : (
-                  <ClipsScreen onBack={() => setScreen('camera')} />
+                  <ClipsScreen onBack={() => setScreen('camera')} initialTab={clipsAt.tab} openTrip={clipsAt.trip} />
                 )}
               </View>
             )}

@@ -1,4 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system'
+import * as Location from 'expo-location'
 import { getSettings } from './settings'
 import { gMax, gPeaks, lastSample, readTrack, samplesBetween, signsIn } from './track'
 import type { TripSummary } from './trip'
@@ -87,6 +88,8 @@ export interface Journal {
   longestStintMs: number
   /** modul de condus și camera la pornire */
   mode?: string
+  /** de unde / până unde (geocodarea telefonului, completată după salvare când e internet) */
+  places?: { from?: string; to?: string }
 }
 
 export interface JournalIndexItem {
@@ -96,6 +99,15 @@ export interface JournalIndexItem {
   distance: number
   events: number
   score?: number
+  /** lipsesc la jurnalele salvate înainte de tab-ul Călătorii: se citesc din fișier la nevoie */
+  movingMs?: number
+  avgSpeed?: number
+  maxSpeed?: number
+  impacts?: number
+  brakes?: number
+  clips?: number
+  from?: string
+  to?: string
 }
 
 const HALT_MIN_MS = 20_000
@@ -235,6 +247,9 @@ export function journalEnd(summary: TripSummary | null, reason?: string): Journa
   writeJournal(j)
   lastClosed = j
   prune()
+  void fillPlaces(j).then((n) => {
+    if (n && lastClosed?.id === n.id) lastClosed = n
+  })
   return j
 }
 
@@ -358,11 +373,75 @@ function writeJournal(j: Journal) {
       distance: j.summary?.distance ?? 0,
       events: j.events.length,
       score: journalScoreHook?.(j),
+      ...indexExtra(j),
     })
     idx.sort((a, b) => b.start - a.start)
     indexFile().write(JSON.stringify(idx))
   } catch (e) {
     console.warn('Nu am putut salva jurnalul', e)
+  }
+}
+
+function indexExtra(j: Journal) {
+  return {
+    movingMs: j.summary?.movingMs ?? 0,
+    avgSpeed: j.summary?.avgSpeed ?? 0,
+    maxSpeed: j.summary?.maxSpeed ?? 0,
+    impacts: j.summary?.impacts ?? j.events.filter((e) => e.kind === 'impact').length,
+    brakes: j.summary?.brakes ?? j.events.filter((e) => e.kind === 'brake').length,
+    clips: j.clips.length,
+    from: j.places?.from,
+    to: j.places?.to,
+  }
+}
+
+/** Rescrie un jurnal (ex. după ce am aflat locurile de plecare / sosire). */
+export const saveJournal = (j: Journal) => writeJournal(j)
+
+/** Indexul completat: intrările vechi (fără viteze / locuri) se citesc o dată din fișier și se rescriu. */
+export function listJournalsFull(): JournalIndexItem[] {
+  const idx = listJournals()
+  let changed = false
+  const out = idx.map((it) => {
+    if (it.maxSpeed != null) return it
+    const j = readJournal(it.id)
+    if (!j) return it
+    changed = true
+    return { ...it, ...indexExtra(j) }
+  })
+  if (changed)
+    try {
+      indexFile().write(JSON.stringify(out))
+    } catch {}
+  return out
+}
+
+const placeName = (r: Location.LocationGeocodedAddress) =>
+  [r.street ?? r.name, r.city ?? r.subregion ?? r.region].filter((x, i, a) => x && a.indexOf(x) === i).join(', ')
+
+/**
+ * Plecarea și sosirea ca adrese (geocoderul telefonului, are nevoie de internet). Se încearcă la
+ * închiderea drumului și din nou când deschizi călătoria, până reușește.
+ */
+export async function fillPlaces(j: Journal): Promise<Journal | null> {
+  if (j.places?.from && j.places?.to) return null
+  const r = j.route
+  const first = r?.[0] ?? j.events.find((e) => e.lat != null)
+  const last = r?.[r.length - 1] ?? [...j.events].reverse().find((e) => e.lat != null)
+  if (!first || !last) return null
+  const ll = (p: typeof first) => (Array.isArray(p) ? { latitude: p[1], longitude: p[2] } : { latitude: p.lat!, longitude: p.lon! })
+  try {
+    const [a] = await Location.reverseGeocodeAsync(ll(first))
+    const [b] = await Location.reverseGeocodeAsync(ll(last))
+    const places = { from: a ? placeName(a) : undefined, to: b ? placeName(b) : undefined }
+    if (!places.from && !places.to) return null
+    // între timp jurnalul se poate fi schimbat (clip lipit după oprire): pornim de la ce e pe disc
+    const cur = readJournal(j.id) ?? j
+    const next = { ...cur, places }
+    writeJournal(next)
+    return next
+  } catch {
+    return null
   }
 }
 
