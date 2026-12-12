@@ -1,5 +1,6 @@
 import { File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
+import { IS_OLD_ANDROID } from './device'
 
 /** Un mod de condus: preset rapid pentru ecran, cameră și înregistrare. */
 export interface Mode {
@@ -81,6 +82,9 @@ export interface AppSettings {
   plates: PlatesSettings
   thermal: ThermalSettings
   journal: JournalSettings
+  sensors: SensorSettings
+  /** ecranul rămâne aprins (fără ecran negru / economisire) în modurile de condus; parcarea nu e atinsă */
+  keepScreenOn: boolean
   /** migrarea „ștampilă la salvare” -> „overlay la export” s-a făcut (o dată) */
   overlayMigrated?: boolean
   /** o dată: orientarea implicită trece de la „landscape fix” la rotire după senzor */
@@ -142,6 +146,28 @@ export interface ThermalSettings {
   warmC: number
   hotC: number
   criticalC: number
+  /** avertizare din timp: estimează când ajunge la „sever” și spune înainte */
+  earlyWarning: boolean
+}
+
+/** Funcțiile din senzorii telefonului; fiecare se oprește singură dacă senzorul lipsește. */
+export interface SensorSettings {
+  /** accelerări bruște și viraje strânse din accelerometru + giroscop (fără ei, din GPS) */
+  motionEvents: boolean
+  /** harta gropilor: șocuri verticale la mers, cu locul din GPS */
+  potholes: boolean
+  /** 1 = mică … 3 = mare */
+  potholeSensitivity: 1 | 2 | 3
+  /** șoc puternic urmat de oprire = posibil accident: clip blocat, locul, alertă */
+  accident: boolean
+  /** altitudine și pantă din barometru (dacă telefonul are) */
+  barometer: boolean
+  /** busola / direcția (magnetometru + GPS) pe ecran */
+  compass: boolean
+  /** senzorul de lumină corectează puțin expunerea (soare puternic / amurg) */
+  lightExposure: boolean
+  /** stabilizarea video a camerei (giroscop + decupare, făcută de telefon) */
+  stabilization: boolean
 }
 
 /** Jurnalul de călătorie: tot ce știm despre un drum, în afară de video. */
@@ -203,6 +229,8 @@ export interface ParkingSettings {
   recordSec: number
   /** 1 = mică … 3 = mare */
   sensitivity: 1 | 2 | 3
+  /** mișcarea telefonului (accelerometru: înclinare / zdruncinare) pornește înregistrarea */
+  motion: boolean
 }
 
 export interface TelegramSettings {
@@ -296,7 +324,7 @@ export const defaultSettings = (): AppSettings => ({
   autoNight: true,
   batterySaver: { enabled: true, afterSec: 30, brightness: 0.3 },
   autoRecord: { onCharger: false, onBluetooth: false, btDevice: '', stopOnDisconnect: true, graceSec: 10 },
-  parking: { detection: true, presenceSec: 5, recordSec: 60, sensitivity: 2 },
+  parking: { detection: true, presenceSec: 5, recordSec: 60, sensitivity: 2, motion: true },
   signs: { enabled: false, inStamp: true, limitAlert: true, limitTolerance: 5 },
   overlay: {
     speed: true,
@@ -321,8 +349,21 @@ export const defaultSettings = (): AppSettings => ({
     warmC: 42,
     hotC: 46,
     criticalC: 50,
+    earlyWarning: true,
   },
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
+  sensors: {
+    motionEvents: true,
+    potholes: true,
+    potholeSensitivity: 2,
+    accident: true,
+    barometer: true,
+    compass: true,
+    lightExposure: true,
+    // pe telefoanele vechi stabilizarea mai adaugă o trecere prin GPU la 4K: pornită doar pe Android 10+
+    stabilization: !IS_OLD_ANDROID,
+  },
+  keepScreenOn: false,
   overlayMigrated: true,
   orientationMigrated: true,
 })
@@ -356,6 +397,7 @@ function load(): AppSettings {
     merged.plates = { ...d.plates, ...(parsed.plates ?? {}) }
     merged.thermal = { ...d.thermal, ...(parsed.thermal ?? {}) }
     merged.journal = { ...d.journal, ...(parsed.journal ?? {}) }
+    merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
     // landscape-ul fix implicit bloca rotirea pe telefoanele noi (Note 8, Moto G04): trecem pe automat, o dată
     if (!parsed.orientationMigrated) {

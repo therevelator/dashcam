@@ -42,6 +42,8 @@ const KIND_ICON: Record<JournalKind, IconName> = {
   brake: 'hand-left-outline',
   accel: 'rocket-outline',
   turn: 'return-up-forward-outline',
+  pothole: 'trail-sign-outline',
+  accident: 'medkit-outline',
   overLimit: 'speedometer-outline',
   sign: 'alert-circle-outline',
   thermal: 'thermometer-outline',

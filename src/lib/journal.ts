@@ -17,6 +17,8 @@ export type JournalKind =
   | 'brake'
   | 'accel'
   | 'turn'
+  | 'pothole'
+  | 'accident'
   | 'overLimit'
   | 'sign'
   | 'thermal'

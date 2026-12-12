@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from 'expo-sensors'
+import { POTHOLE_THRESHOLDS } from '../hooks/useDrivingSensors'
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { dualUnsupportedReason, getBluetoothAudioDevices } from '../../modules/dashcam-storage/src'
 import { DETECTION_KIND } from '../hooks/useParkingDetector'
@@ -130,6 +132,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
 
         <StorageSection />
         <DrivingSection />
+        <SensorsSection />
         <AlertsSection />
         <SignsSection />
         <OverlaySection />
@@ -159,6 +162,12 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
               { value: 'portrait' as const, label: 'Portret' },
             ]}
             onChange={(orientation) => updateSettings((x) => ({ ...x, orientation }))}
+          />
+          <ToggleRow
+            label="Ține ecranul aprins"
+            hint="În modurile Zi și Noapte (și cele de condus făcute de tine) ecranul nu se mai înnegrește și nu mai coboară luminozitatea după o vreme fără atingere. Rămâne luminozitatea modului (Noapte: 8%) și reducerea la telefon încins. Parcarea nu e atinsă."
+            value={s.keepScreenOn}
+            onChange={(v) => updateSettings((x) => ({ ...x, keepScreenOn: v }))}
           />
           <ToggleRow
             label="Viteza GPS pe ecran"
@@ -403,7 +412,7 @@ function DrivingSection() {
       />
       <ToggleRow
         label="Accelerări bruște și viraje strânse"
-        hint="Din GPS: +0,3 g într-o secundă, respectiv accelerație laterală peste ~0,4 g."
+        hint="Din accelerometru și giroscop (Setări → Senzori); fără ei, din GPS: +0,3 g într-o secundă, respectiv accelerație laterală peste ~0,4 g."
         value={s.tripStats.drivingEvents}
         onChange={(drivingEvents) => updateSettings((x) => ({ ...x, tripStats: { ...x.tripStats, drivingEvents } }))}
       />
@@ -505,6 +514,12 @@ function ThermalSection() {
       />
       {t.enabled && (
         <>
+          <ToggleRow
+            label="Avertizare din timp"
+            hint="Urmăresc cât de repede se încălzește telefonul (prognoza sistemului pe Android 11+, bateria pe telefoanele vechi). Dacă la ritmul ăsta ajunge la „sever” în mai puțin de 10 minute, te anunț înainte să intre protecția."
+            value={t.earlyWarning}
+            onChange={(earlyWarning) => set({ earlyWarning })}
+          />
           <ToggleRow
             label="Semne: mai rar la moderat, oprite la sever"
             hint="Recunoașterea semnelor e cea mai grea treabă din aplicație după înregistrare."
@@ -712,6 +727,12 @@ function ParkingSection() {
           { value: 3 as const, label: 'Mare' },
         ]}
         onChange={(sensitivity) => set({ sensitivity })}
+      />
+      <ToggleRow
+        label="Mișcarea telefonului pornește înregistrarea"
+        hint="Accelerometrul simte când mașina se înclină (cineva se sprijină, se deschide o ușă, o ridică cineva) sau se zgâlțâie. Sensibilitatea de mai sus contează și aici. Merge și fără detecția din imagine, deci și pe telefoanele vechi."
+        value={p.motion}
+        onChange={(motion) => set({ motion })}
       />
       <ChoiceRow
         label="Înregistrez după ultima detecție"
@@ -961,3 +982,105 @@ const styles = StyleSheet.create({
   inputBlock: { minWidth: 0, alignSelf: 'stretch' },
   fieldLine: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 })
+
+function SensorsSection() {
+  const s = useSettings()
+  const n = s.sensors
+  const set = (patch: Partial<typeof n>) => updateSettings((x) => ({ ...x, sensors: { ...x.sensors, ...patch } }))
+  const [has, setHas] = useState<Record<string, boolean> | null>(null)
+  useEffect(() => {
+    let alive = true
+    void Promise.all(
+      (
+        [
+          ['accel', Accelerometer],
+          ['gyro', Gyroscope],
+          ['mag', Magnetometer],
+          ['baro', Barometer],
+          ['light', LightSensor],
+        ] as const
+      ).map(async ([k, sensor]) => [k, await sensor.isAvailableAsync().catch(() => false)] as const),
+    ).then((r) => alive && setHas(Object.fromEntries(r)))
+    return () => {
+      alive = false
+    }
+  }, [])
+  const missing = (k: string) => has != null && !has[k]
+  const no = ' Telefonul nu are senzorul, funcția stă oprită.'
+  return (
+    <Section title="Senzori">
+      {has && (
+        <Row
+          label="Senzorii telefonului"
+          hint={[
+            ['accel', 'accelerometru'],
+            ['gyro', 'giroscop'],
+            ['mag', 'magnetometru (busolă)'],
+            ['baro', 'barometru'],
+            ['light', 'senzor de lumină'],
+          ]
+            .map(([k, l]) => `${has[k] ? '✓' : '✗'} ${l}`)
+            .join('\n')}
+        />
+      )}
+      <ToggleRow
+        label="Accelerări și viraje din senzori"
+        hint={`Accelerometru + giroscop, 20 de citiri pe secundă, cât înregistrezi la condus. Viraj strâns = cât de repede se rotește mașina × viteza, peste ~0,4 g lateral. Intră în scorul de condus.${missing('gyro') ? ' Fără giroscop, virajele rămân din GPS.' : ''}${missing('accel') ? no : ''}`}
+        value={n.motionEvents}
+        onChange={(motionEvents) => set({ motionEvents })}
+      />
+      <ToggleRow
+        label="Harta gropilor"
+        hint={`Șocurile verticale de la peste 15 km/h, cu locul din GPS. Le vezi în Clipuri → Gropi; aceeași groapă (15 m) adună treceri.${missing('accel') ? no : ''}`}
+        value={n.potholes}
+        onChange={(potholes) => set({ potholes })}
+      />
+      {n.potholes && (
+        <ChoiceRow
+          label="Sensibilitate gropi"
+          value={n.potholeSensitivity}
+          options={([1, 2, 3] as const).map((v) => ({
+            value: v,
+            label: ['', 'Mică', 'Medie', 'Mare'][v],
+            detail: `${POTHOLE_THRESHOLDS[v]}g`,
+          }))}
+          onChange={(potholeSensitivity) => set({ potholeSensitivity })}
+        />
+      )}
+      <ToggleRow
+        label="Detecție de accident"
+        hint={`Șoc peste 2,5 g la peste 25 km/h, urmat de mașina oprită 10 s: clipul se blochează în Impact cu locul, intră în jurnal și pleacă alerta pe Telegram (dacă e pornită alerta la impact).${missing('accel') ? no : ''}`}
+        value={n.accident}
+        onChange={(accident) => set({ accident })}
+      />
+      <ToggleRow
+        label="Altitudine și pantă din barometru"
+        hint={`Barometrul simte și 1 m de urcare; GPS-ul dă nivelul. Altitudinea intră în traseu, urcare/coborâre și overlay, panta apare pe ecran lângă busolă.${missing('baro') ? ' Telefonul nu are barometru: rămâne altitudinea din GPS.' : ''}`}
+        value={n.barometer}
+        onChange={(barometer) => set({ barometer })}
+      />
+      <ToggleRow
+        label="Busolă pe ecran"
+        hint={`Direcția de mers, pantă și altitudine, pe marginea din stânga. În mers din GPS; pe loc din magnetometru, corectat după GPS. Pe loc direcția intră și în traseul clipului.${missing('mag') ? ' Fără magnetometru: doar din GPS, în mers.' : ''}`}
+        value={n.compass}
+        onChange={(compass) => set({ compass })}
+      />
+      <ToggleRow
+        label="Expunere după lumină"
+        hint={
+          Platform.OS === 'android'
+            ? `Senzorul de lumină corectează puțin expunerea modului: −0,3 EV în soare puternic, +0,3 EV la amurg (ținut 20 s, ca să nu reacționeze la poduri și umbre). Trecerea Zi/Noapte e la Condus → Mod noapte automat.${missing('light') ? no : ''}`
+            : 'iOS nu dă aplicațiilor senzorul de lumină.'
+        }
+        value={n.lightExposure}
+        onChange={(lightExposure) => set({ lightExposure })}
+      />
+      <ToggleRow
+        label="Stabilizare video"
+        hint={`Stabilizarea telefonului (giroscop + decupare): imaginea tremură mai puțin pe drum prost, dar cadrul se strânge puțin. Doar cu o cameră (nu Spate+Față, nu Parcare); dacă nu merge cu rezoluția aleasă, camera renunță singură la ea.${IS_OLD_ANDROID ? ' Pe telefonul ăsta (Android vechi) e oprită implicit: la 4K poate sacada.' : ''}`}
+        value={n.stabilization}
+        onChange={(stabilization) => set({ stabilization })}
+      />
+    </Section>
+  )
+}

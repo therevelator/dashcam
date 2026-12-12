@@ -67,6 +67,12 @@ function SideToggles(p: HudProps) {
           <Text style={st.pillText}>{p.parkingState}</Text>
         </View>
       )}
+      {!!p.compass && (
+        <View style={[st.pill, st.compass]}>
+          <Ionicons name="compass-outline" size={14} color="#fff" />
+          <Text style={st.pillText}>{p.compass}</Text>
+        </View>
+      )}
       {p.speedLimit > 0 && (
         <View style={[st.pill, p.speedOver ? st.over : st.limit]}>
           <Text style={st.pillText}>{p.speedLimit}</Text>
@@ -82,6 +88,7 @@ const st = StyleSheet.create({
   btnOff: { borderColor: 'rgba(255,107,107,0.6)' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 30, borderRadius: 15 },
   parking: { backgroundColor: 'rgba(30,90,200,0.85)' },
+  compass: { backgroundColor: 'rgba(12,14,18,0.6)' },
   limit: { backgroundColor: 'rgba(12,14,18,0.6)', borderWidth: 2, borderColor: '#ff3b30', minWidth: 46, justifyContent: 'center' },
   over: { backgroundColor: '#ff3b30', minWidth: 46, justifyContent: 'center' },
   pillText: { color: '#fff', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },

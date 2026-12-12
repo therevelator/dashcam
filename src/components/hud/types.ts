@@ -48,6 +48,8 @@ export interface HudProps {
   /** limita de viteză setată (km/h sau mph, cum e afișajul); 0 = fără */
   speedLimit: number
   speedOver: boolean
+  /** busolă / pantă / altitudine din senzori, ex. „NE 45° · ↗ 6% · 312 m”; null = ascuns */
+  compass?: string | null
 }
 
 export const gpsText = (g: GpsFix | null, sep = '\n') =>

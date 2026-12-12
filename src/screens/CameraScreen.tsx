@@ -20,8 +20,14 @@ import { HudLayer, pipFrame } from '../components/hud'
 import { TripCard, WarningBanner } from '../components/TripCard'
 import { useAutoNight } from '../hooks/useAutoNight'
 import { useHardBrake } from '../hooks/useHardBrake'
+import { useDrivingSensors } from '../hooks/useDrivingSensors'
+import { useLightExposure } from '../hooks/useLightExposure'
+import { compassText, useOrientationSensors } from '../hooks/useOrientationSensors'
+import { useParkingMotion } from '../hooks/useParkingMotion'
+import type { GpsFix } from '../hooks/useLocation'
+import { addPothole, potholeLevel, POTHOLE_LABELS } from '../lib/potholes'
 import { useStartupCheck } from '../hooks/useStartupCheck'
-import { endTrip, startTrip, tripActive, tripEvent, tripSample, tripTelegramText, type TripSummary } from '../lib/trip'
+import { endTrip, setTripSensorEvents, startTrip, tripActive, tripEvent, tripSample, tripTelegramText, type TripSummary } from '../lib/trip'
 import { QuickPicker, SENSITIVITY_LABELS } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
 import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine'
@@ -255,7 +261,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   // În față + spate camera din spate are doar preview + video (vezi mai jos), deci semnele nu au cadre
   // pauză doar la „fierbinte”: „cald” (42 °C la baterie) e normal pe bord, la soare, și oprea semnele des
   const signsPaused = settings.thermal.enabled && settings.thermal.pauseSigns && thermal.level >= 2
-  const signsSlow = settings.thermal.enabled && settings.thermal.pauseSigns && thermal.level >= 1
+  // pe Android 9 și mai vechi, la peste 1080p, semnele merg la 1/s: encoderul 4K are nevoie de procesor
+  const signsSlow = (settings.thermal.enabled && settings.thermal.pauseSigns && thermal.level >= 1) || heavyOld
   const signsDiag = !!settings.signs.debug
   // o cameră: al treilea output; Spate+Față: imaginea preview-ului din spate (fața nu se analizează)
   const signs = useSignRecognizer(
@@ -305,7 +312,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     }, 5000)
     return () => clearTimeout(t)
   }, [signsWhy])
-  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${heavyOld ? 'old' : ''}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.output ? 1 : 0}|${frontTarget?.width ?? 0}|${outputGen}`
+  // stabilizarea video a telefonului (giroscop + decupare); dacă nu merge cu restul, CameraX renunță singur la ea
+  const stabilize = (() => {
+    if (!settings.sensors.stabilization || !device || detect || isDual) return false
+    try {
+      return device.supportsVideoStabilizationMode('standard')
+    } catch {
+      return false
+    }
+  })()
+  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${heavyOld ? 'old' : ''}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.output ? 1 : 0}|${frontTarget?.width ?? 0}|${stabilize ? 1 : 0}|${outputGen}`
 
   // ---- parcare: detecția înlocuiește output-ul de poze (CameraX are buget de 3–4 output-uri) ----
   const parkingTrigger = useRef<(reason: string) => void>(() => {})
@@ -324,8 +340,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   // cerul jos), în timp ce camera din față, cu 2 output-uri, era corectă. Pozele se fac atunci din
   // imaginea preview-ului. În parcare detecția rămâne (ecranul e stins oricum).
   const backThird = isDual && !detect ? null : thirdOutput
+  // senzorul de lumină: ±0,3 EV peste expunerea modului (soare puternic / amurg), nu în parcare
+  const lightEv = useLightExposure(settings.sensors.lightExposure && !parking)
   const exposure = device?.supportsExposureBias
-    ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure))
+    ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure + lightEv))
     : 0
   const zoom = device ? Math.max(device.minZoom, Math.min(device.maxZoom, option?.zoom ?? 1)) : 1
   const [llbBroken, setLlbBroken] = useState(false)
@@ -342,9 +360,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         { resolutionBias: videoOutput },
         { fps: 30 },
         ...(backThird ? [{ resolutionBias: backThird }] : []),
-        // Android vechi: fără stabilizare electronică (decupare + procesare în plus pe fiecare cadru 4K);
-        // telefonul stă fix în suport oricum
-        ...(IS_OLD_ANDROID ? [{ videoStabilizationMode: 'off' as const }] : []),
+        // stabilizarea din Setări → Senzori; pe Android vechi oprită explicit (procesare în plus pe fiecare cadru 4K)
+        ...(stabilize
+          ? [{ videoStabilizationMode: 'standard' as const }]
+          : IS_OLD_ANDROID
+            ? [{ videoStabilizationMode: 'off' as const }]
+            : []),
       ],
     }
     if (!isDual || !dualPair || !frontVideoOutput) return [main]
@@ -357,7 +378,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         constraints: [{ resolutionBias: frontVideoOutput }, { fps: 30 }],
       },
     ]
-  }, [device, isDual, dualPair, backPreview, frontPreview, videoOutput, frontVideoOutput, backThird])
+  }, [device, isDual, dualPair, backPreview, frontPreview, videoOutput, frontVideoOutput, backThird, stabilize])
   const engine = useCameraEngine({
     connections,
     configKey,
@@ -561,14 +582,27 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const gps = useLocation(true)
   const speed = gps?.speed ?? null
   gpsRef.current = gps
+  const gpsFixRef = useRef<GpsFix | null>(null)
+  gpsFixRef.current = gps
   if (gps) lastFix.current = gps
   const speedRef = useRef<number | null>(null)
   speedRef.current = speed
+  // busolă (magnetometru) și altitudine / pantă (barometru), dacă telefonul le are
+  const orient = useOrientationSensors(
+    { compass: settings.sensors.compass && visible, barometer: settings.sensors.barometer },
+    gpsFixRef,
+  )
+  const orientRef = useRef(orient)
+  orientRef.current = orient
   useEffect(() => {
     if (!gps) return
-    pushSample(gps.latitude, gps.longitude, gps.speed, gps.altitude, gps.heading)
+    // altitudinea barometrică (legată de GPS) e mult mai liniștită; direcția pe loc vine din busolă
+    const o = orientRef.current
+    const altitude = o.altitude ?? gps.altitude
+    const heading = gps.heading ?? (o.headingSrc === 'mag' ? o.heading : null)
+    pushSample(gps.latitude, gps.longitude, gps.speed, altitude, heading)
     tripSample(gps.latitude, gps.longitude, gps.speed, gps.accuracy, {
-      altitude: gps.altitude,
+      altitude,
       heading: gps.heading,
       limitKmh: limitRef.current,
     })
@@ -593,6 +627,50 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     journalEvent('brake', `Frânare bruscă ${g.toFixed(2)}g la ${Math.round((speedRef.current ?? 0) * 3.6)} km/h`, 1)
     saveAll(`Impact: frână bruscă ${g.toFixed(2)}g`)
   })
+
+  // ---- accelerometru + giroscop la condus: accelerări, viraje, gropi, accident ----
+  const sn = settings.sensors
+  const drivingHas = useDrivingSensors(
+    {
+      enabled: loop.isRecording && !parking,
+      motionEvents: sn.motionEvents,
+      potholes: sn.potholes,
+      potholeSensitivity: sn.potholeSensitivity,
+      accident: sn.accident,
+      speedRef,
+    },
+    {
+      onAccel: (from, to) => {
+        tripEvent('accel')
+        journalEvent('accel', `Accelerare bruscă: ${Math.round(from)} → ${Math.round(to)} km/h`, 1)
+      },
+      onTurn: (lat, kmh) => {
+        tripEvent('turn')
+        journalEvent('turn', `Viraj strâns la ${Math.round(kmh)} km/h (${(lat / 9.81).toFixed(2)} g lateral)`, 1)
+      },
+      onPothole: (g) => {
+        const f = gpsRef.current ?? lastFix.current
+        if (!f) return
+        const p = addPothole(f.latitude, f.longitude, g)
+        const lvl = potholeLevel(g)
+        tripEvent('pothole')
+        // în jurnal intră toate, dar doar cele mari apar ca eveniment de atenție (pe hartă)
+        journalEvent('pothole', `Groapă ${POTHOLE_LABELS[lvl]} (${g.toFixed(2)} g)${p.n > 1 ? `, a ${p.n}-a trecere` : ''}`, lvl === 2 ? 1 : 0)
+      },
+      onAccident: (g, kmh) => {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {})
+        const why = `Impact: posibil accident (${g.toFixed(1)}g la ${Math.round(kmh)} km/h, apoi oprire)`
+        journalEvent('accident', why.replace('Impact: p', 'P'), 2)
+        notify(`${why.replace('Impact: p', 'P')}: clipul e blocat cu locul`, 'error')
+        saveAll(why)
+      },
+    },
+  )
+  // cu senzori, accelerările / virajele nu se mai deduc din GPS (1/s, mai grosier)
+  useEffect(() => {
+    const on = sn.motionEvents && !!drivingHas?.accel
+    setTripSensorEvents(on, on && !!drivingHas?.gyro)
+  }, [sn.motionEvents, drivingHas])
 
   // de ce s-a oprit înregistrarea (pentru jurnal); null = manual
   const stopReason = useRef<string | null>(null)
@@ -659,6 +737,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   parkingActivity.current = () => {
     lastActivity.current = Date.now()
   }
+  // mașina mișcată (înclinare / zgâlțâială) trezește camera, ca detecția din imagine
+  // (atingerea ecranului mișcă și ea telefonul în suport: 5 s după o atingere nu contează)
+  const touchedAt = useRef(0)
+  useParkingMotion(parking && ready && settings.parking.motion, settings.parking.sensitivity, (what) => {
+    if (Date.now() - touchedAt.current < 5000) return
+    parkingTrigger.current(`Parcare: ${what}`)
+  })
   // după ce a pornit înregistrarea, blocăm segmentul și trimitem alerta
   useEffect(() => {
     if (!loop.isRecording || !pendingParkingEvent.current) return
@@ -796,24 +881,27 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const [lastTouch, setLastTouch] = useState(Date.now())
   const [black, setBlack] = useState(false)
   const touch = useCallback(() => {
+    touchedAt.current = Date.now()
     setLastTouch(Date.now())
     setBlack(false)
   }, [])
+  // „Ține ecranul aprins”: în modurile de condus fără ecran negru și fără economisire (parcarea rămâne cum e)
+  const keepOn = settings.keepScreenOn && !parking
   useEffect(() => {
     setBlack(false)
-    if (!visible || mode.blackScreenAfterSec <= 0) return
+    if (!visible || keepOn || mode.blackScreenAfterSec <= 0) return
     const t = setTimeout(() => setBlack(true), mode.blackScreenAfterSec * 1000)
     return () => clearTimeout(t)
-  }, [lastTouch, mode.blackScreenAfterSec, visible])
+  }, [lastTouch, mode.blackScreenAfterSec, visible, keepOn])
   // economisire baterie: după afterSec fără atingere luminozitatea coboară la procentul setat (implicit 30%)
   const [dimmed, setDimmed] = useState(false)
   const bs = settings.batterySaver
   useEffect(() => {
     setDimmed(false)
-    if (!visible || !bs.enabled || bs.afterSec <= 0) return
+    if (!visible || keepOn || !bs.enabled || bs.afterSec <= 0) return
     const t = setTimeout(() => setDimmed(true), bs.afterSec * 1000)
     return () => clearTimeout(t)
-  }, [lastTouch, visible, bs.enabled, bs.afterSec])
+  }, [lastTouch, visible, keepOn, bs.enabled, bs.afterSec])
   let dimTarget = dimmed ? Math.min(bs.brightness, mode.brightness ?? 1) : mode.brightness
   // ecranul încălzește și el: moderat -> cel mult 30%, sever și peste -> 15%. La 5% (cât era)
   // imaginea părea neagră ziua, în mașină, iar atingerea nu ajuta. Acum o atingere dă ecranul
@@ -1072,6 +1160,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
             : 0
         }
         speedOver={speedOver}
+        compass={(() => {
+          if (!settings.sensors.compass || parking) return null
+          const parts: string[] = []
+          if (orient.heading != null) parts.push(compassText(orient.heading))
+          if (orient.grade != null && Math.abs(orient.grade) >= 2)
+            parts.push(`${orient.grade > 0 ? '↗' : '↘'} ${Math.abs(Math.round(orient.grade))}%`)
+          if (orient.altitude != null && orient.hasBaro) parts.push(`${Math.round(orient.altitude)} m`)
+          return parts.length ? parts.join(' · ') : null
+        })()}
       />
 
       {signs.active && signsDiag && <SignDiagLayer diag={signs.diag} stats={signs.stats} insets={insets} portrait={portrait} />}

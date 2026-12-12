@@ -26,6 +26,10 @@ export interface TripSummary {
   /** ms peste limita recunoscută și depășirea maximă, km/h */
   overLimitMs?: number
   maxOverKmh?: number
+  /** gropi simțite pe drum (accelerometru) */
+  potholes?: number
+  /** de unde vin accelerările / virajele: senzori (accelerometru + giroscop) sau GPS */
+  motionSource?: 'sensors' | 'gps'
   /** urcare / coborâre totală, m */
   climb?: number
   descent?: number
@@ -54,6 +58,14 @@ export function tripScore(t: TripSummary): number {
 const MOVING_MS = 3 / 3.6
 /** salt GPS mai mare de atât între două probe = eroare, nu drum (≈ 250 km/h) */
 const MAX_JUMP_SPEED = 70
+
+/** accelerări / viraje din senzori: atunci detecția din GPS (1/s, mai grosieră) tace */
+let sensorAccels = false
+let sensorTurns = false
+export function setTripSensorEvents(accels: boolean, turns: boolean) {
+  sensorAccels = accels
+  sensorTurns = turns
+}
 
 let cur:
   | (TripSummary & {
@@ -99,6 +111,7 @@ export function startTrip() {
     brakes: 0,
     accels: 0,
     turns: 0,
+    potholes: 0,
     overLimitMs: 0,
     maxOverKmh: 0,
     climb: 0,
@@ -137,7 +150,7 @@ export function tripSample(
     if (v < MAX_JUMP_SPEED) cur.maxSpeed = Math.max(cur.maxSpeed, v)
     if (dt < 3 && v < MAX_JUMP_SPEED) {
       // accelerare bruscă: din viteza GPS
-      if (cur.lastSpd != null && speed != null && speed > 2 && (speed - cur.lastSpd) / dt >= ACCEL_MS2) {
+      if (!sensorAccels && cur.lastSpd != null && speed != null && speed > 2 && (speed - cur.lastSpd) / dt >= ACCEL_MS2) {
         if (t - cur.lastAccelAt > EVENT_COOLDOWN_MS) {
           cur.accels = (cur.accels ?? 0) + 1
           journalEvent('accel', `Accelerare bruscă: ${Math.round(cur.lastSpd * 3.6)} → ${Math.round(speed * 3.6)} km/h`, 1)
@@ -146,7 +159,7 @@ export function tripSample(
       }
       // viraj strâns: accelerația laterală = viteză × viteza de rotire a direcției
       const h = extra.heading
-      if (h != null && cur.lastHdg != null && speed != null && speed > 5) {
+      if (!sensorTurns && h != null && cur.lastHdg != null && speed != null && speed > 5) {
         let dh = Math.abs(h - cur.lastHdg) % 360
         if (dh > 180) dh = 360 - dh
         if ((speed * ((dh * Math.PI) / 180)) / dt >= TURN_MS2) {
@@ -197,10 +210,13 @@ export function tripSample(
   cur.lastT = t
 }
 
-export function tripEvent(kind: 'impact' | 'brake') {
+export function tripEvent(kind: 'impact' | 'brake' | 'accel' | 'turn' | 'pothole') {
   if (!cur) return
   if (kind === 'impact') cur.impacts++
-  else cur.brakes++
+  else if (kind === 'brake') cur.brakes++
+  else if (kind === 'accel') cur.accels = (cur.accels ?? 0) + 1
+  else if (kind === 'turn') cur.turns = (cur.turns ?? 0) + 1
+  else cur.potholes = (cur.potholes ?? 0) + 1
 }
 
 /** Închide călătoria. Întoarce rezumatul doar dacă a fost un drum adevărat (nu un test de 20 s). */
@@ -219,6 +235,8 @@ export function endTrip(): TripSummary | null {
     brakes: c.brakes,
     accels: c.accels,
     turns: c.turns,
+    potholes: c.potholes,
+    motionSource: sensorAccels || sensorTurns ? 'sensors' : 'gps',
     overLimitMs: c.overLimitMs,
     maxOverKmh: c.maxOverKmh,
     climb: c.climb,
@@ -278,7 +296,10 @@ export function tripTelegramText(t: TripSummary, mph: boolean, o: TripStatsSetti
 export function tripExtraLines(t: TripSummary, mph: boolean, o: TripStatsSettings): string[] {
   const out: string[] = []
   if (o.drivingEvents && (t.accels != null || t.turns != null))
-    out.push(`Accelerări bruște: ${t.accels ?? 0} · Viraje strânse: ${t.turns ?? 0}`)
+    out.push(
+      `Accelerări bruște: ${t.accels ?? 0} · Viraje strânse: ${t.turns ?? 0}${t.motionSource === 'sensors' ? ' (senzori)' : ''}`,
+    )
+  if (t.potholes) out.push(`Gropi: ${t.potholes}`)
   if (o.overLimit && t.overLimitMs != null) {
     const over = Math.round(t.overLimitMs / 1000)
     out.push(

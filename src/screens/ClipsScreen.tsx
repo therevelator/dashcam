@@ -7,6 +7,7 @@ import { ExportSheet, type ExportTarget } from '../components/ExportSheet'
 import { RouteMap } from '../components/RouteMap'
 import { ClipDetails } from '../components/ClipDetails'
 import { DriverScoreView, JournalList } from '../components/Journal'
+import { PotholeMap } from '../components/PotholeMap'
 import { colors, Header } from '../components/ui'
 import { notify } from '../lib/events'
 import { cleanExports } from '../lib/export'
@@ -30,13 +31,14 @@ import {
 } from '../lib/storage'
 import { hasRoute, readTrack } from '../lib/track'
 
-type Tab = 'impact' | 'saved' | 'loop' | 'journal' | 'score'
+type Tab = 'impact' | 'saved' | 'loop' | 'journal' | 'score' | 'potholes'
 const TAB_LABELS: Record<Tab, string> = {
   impact: 'Impact',
   saved: 'Salvate',
   loop: 'Buclă',
   journal: 'Jurnal',
   score: 'Scor șofer',
+  potholes: 'Gropi',
 }
 
 /** „02:45 · 312 MB · LOOP_….mp4” pentru clipuri, „4.2 MB · poza.jpg” pentru poze */
@@ -108,7 +110,7 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
         onBack={onBack}
         right={
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexShrink: 1, marginLeft: 8 }} contentContainerStyle={styles.tabs}>
-            {(['impact', 'saved', 'loop', 'journal', 'score'] as Tab[]).map((t) => (
+            {(['impact', 'saved', 'loop', 'journal', 'score', 'potholes'] as Tab[]).map((t) => (
               <Pressable
                 key={t}
                 onPress={() => setTab(t)}
@@ -123,7 +125,9 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
           </ScrollView>
         }
       />
-      {tab === 'journal' ? (
+      {tab === 'potholes' ? (
+        <PotholeMap />
+      ) : tab === 'journal' ? (
         <JournalList onPlay={setPlaying} />
       ) : tab === 'score' ? (
         <DriverScoreView onPlay={setPlaying} />

@@ -55,13 +55,15 @@ export const SCORE_RULES: { key: string; label: string; weight: number; rule: st
     key: 'accels',
     label: 'Accelerări bruște',
     weight: 10,
-    rule: '−10 puncte pentru fiecare accelerare bruscă (peste +3 m/s într-o secundă) la 100 km.',
+    rule:
+      '−10 puncte pentru fiecare accelerare bruscă la 100 km: ~0,3 g ținut din accelerometru și confirmat de GPS (+9 km/h), sau, fără senzor, +3 m/s într-o secundă din GPS.',
   },
   {
     key: 'turns',
     label: 'Viraje strânse',
     weight: 10,
-    rule: '−10 puncte pentru fiecare viraj cu accelerație laterală peste ~0,4 g la 100 km.',
+    rule:
+      '−10 puncte pentru fiecare viraj cu accelerație laterală peste ~0,4 g la 100 km: giroscop (cât de repede se rotește mașina) × viteza GPS, sau doar GPS dacă telefonul n-are giroscop.',
   },
   {
     key: 'impacts',

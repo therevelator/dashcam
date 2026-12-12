@@ -1,0 +1,96 @@
+import { File, Paths } from 'expo-file-system'
+
+/**
+ * Harta gropilor: fiecare șoc vertical la mers (din accelerometru) cu locul din GPS.
+ * Gropile la mai puțin de MERGE_M una de alta sunt aceeași groapă: crește numărul de treceri
+ * și păstrăm șocul cel mai mare. Un JSON mic în Documente, doar pe telefon.
+ */
+export interface Pothole {
+  lat: number
+  lon: number
+  /** cel mai mare șoc vertical măsurat, în g */
+  g: number
+  /** de câte ori am trecut prin ea */
+  n: number
+  first: number
+  last: number
+}
+
+const MERGE_M = 15
+const MAX = 5000
+const file = () => new File(Paths.document, 'potholes.json')
+
+let cache: Pothole[] | null = null
+const listeners = new Set<() => void>()
+
+const hav = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+  const r = Math.PI / 180
+  const a =
+    Math.sin(((lat2 - lat1) * r) / 2) ** 2 +
+    Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lon2 - lon1) * r) / 2) ** 2
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(a)))
+}
+
+/** mică / medie / mare după șocul vertical */
+export const potholeLevel = (g: number): 0 | 1 | 2 => (g >= 1.6 ? 2 : g >= 1 ? 1 : 0)
+export const POTHOLE_LABELS = ['mică', 'medie', 'mare'] as const
+
+export function listPotholes(): Pothole[] {
+  if (cache) return cache
+  try {
+    const f = file()
+    cache = f.exists ? (JSON.parse(f.textSync()) as Pothole[]) : []
+  } catch {
+    cache = []
+  }
+  return cache
+}
+
+function save(list: Pothole[]) {
+  cache = list
+  try {
+    file().write(JSON.stringify(list))
+  } catch (e) {
+    console.warn('Nu am putut salva gropile', e)
+  }
+  listeners.forEach((l) => l())
+}
+
+/** O groapă nouă sau încă o trecere prin una cunoscută. Întoarce groapa (cu n actualizat). */
+export function addPothole(lat: number, lon: number, g: number): Pothole {
+  const list = listPotholes().slice()
+  const t = Date.now()
+  // căutăm de la coadă: cele recente sunt cel mai probabil pe drumul de acum
+  for (let i = list.length - 1; i >= 0; i--) {
+    const p = list[i]
+    if (Math.abs(p.lat - lat) > 0.0003 || Math.abs(p.lon - lon) > 0.0005) continue
+    if (hav(p.lat, p.lon, lat, lon) > MERGE_M) continue
+    // aceeași trecere (șocurile de la roțile din față și din spate): nu numărăm de două ori
+    const sameRun = t - p.last < 20_000
+    const q: Pothole = { ...p, g: Math.max(p.g, g), n: sameRun ? p.n : p.n + 1, last: t }
+    list.splice(i, 1)
+    list.push(q)
+    save(list)
+    return q
+  }
+  const q: Pothole = { lat: +lat.toFixed(6), lon: +lon.toFixed(6), g: +g.toFixed(2), n: 1, first: t, last: t }
+  list.push(q)
+  if (list.length > MAX) list.splice(0, list.length - MAX)
+  save(list)
+  return q
+}
+
+export function deletePotholesNear(lat: number, lon: number, m = MERGE_M) {
+  save(listPotholes().filter((p) => hav(p.lat, p.lon, lat, lon) > m))
+}
+
+export function clearPotholes() {
+  save([])
+}
+
+export function onPotholesChanged(l: () => void) {
+  listeners.add(l)
+  return () => {
+    listeners.delete(l)
+  }
+}
