@@ -1,0 +1,65 @@
+name: Harta limitelor
+
+# Face harta offline cu limitele de viteză (România, OpenStreetMap) și o publică în release-ul
+# `speed-map-ro-v1`. Aplicația o descarcă din Setări → Limite de viteză din hartă.
+# Se reface singură o dată pe lună (OSM se actualizează mereu); din aplicație: „Actualizează harta”.
+on:
+  push:
+    branches: ['claude/**', 'main']
+    paths:
+      - 'tools/speed-map/**'
+      - '.github/workflows/speed-map.yml'
+  schedule:
+    - cron: '17 3 2 * *'
+  workflow_dispatch:
+
+concurrency:
+  group: speed-map
+  cancel-in-progress: false
+
+env:
+  TAG: speed-map-ro-v1
+  PBF_URL: https://download.geofabrik.de/europe/romania-latest.osm.pbf
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Dependențe
+        run: pip install osmium==4.4.0
+      - name: Date OSM (Geofabrik)
+        run: |
+          mkdir -p data out
+          curl -fsSL --retry 3 -o data/ro.osm.pbf "$PBF_URL"
+          ls -la data
+      - name: Construiește harta
+        run: |
+          python tools/speed-map/build_speed_map.py data/ro.osm.pbf out/ro-speed.bin | tee out/stats.txt
+          ls -la out
+      - name: Verificare (câteva drumuri cunoscute)
+        run: node --experimental-strip-types tools/speed-map/check_speed_map.mts out/ro-speed.bin | tee -a out/stats.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: Harta limitelor de viteză (România)
+          body: |
+            Limitele de viteză pentru DashCam, din OpenStreetMap (© contribuitorii OpenStreetMap, licență ODbL).
+            Unde harta nu are limita pusă, aplicația folosește limita legală după tipul drumului și localitate (marcată „estimată”).
+            Refăcută lunar.
+          make_latest: false
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: |
+            out/ro-speed.bin
+            out/stats.txt

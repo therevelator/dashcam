@@ -28,6 +28,7 @@ import { formatBytes, listLoopClips, sdVolume } from '../lib/storage'
 import { detectChatId, sendMessage } from '../lib/telegram'
 import { Paths } from 'expo-file-system'
 import { androidVersionLabel, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
+import { deleteSpeedMap, downloadSpeedMap, formatBuilt, useSpeedMapStatus } from '../lib/speedMap'
 import { deleteSignsModel, downloadSignsModel, MODEL_VERSION, signsModelSize, useSignsModelStatus } from '../lib/signs'
 
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
@@ -131,6 +132,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         <StorageSection />
         <DrivingSection />
         <AlertsSection />
+        <SpeedMapSection />
         <SignsSection />
         <OverlaySection />
         <PlatesSection />
@@ -592,6 +594,70 @@ function PlatesSection() {
           onChange={(autoOnSave) => set({ autoOnSave })}
         />
       )}
+    </Section>
+  )
+}
+
+function SpeedMapSection() {
+  const s = useSettings()
+  const m = s.speedMap
+  const status = useSpeedMapStatus()
+  const [updating, setUpdating] = useState(false)
+  const set = (patch: Partial<typeof m>) => updateSettings((x) => ({ ...x, speedMap: { ...x.speedMap, ...patch } }))
+  const statusText =
+    status.state === 'ready'
+      ? `Harta e pe telefon (${formatBytes(status.size)}, ${status.ways.toLocaleString('ro-RO')} drumuri, date OSM din ${formatBuilt(status.built)}). Merge fără internet.`
+      : status.state === 'downloading'
+        ? 'Descarc harta…'
+        : status.state === 'error'
+          ? `Descărcarea a eșuat: ${status.message}`
+          : 'Harta României se descarcă o singură dată (câteva zeci de MB, mai bine pe Wi-Fi).'
+  return (
+    <Section title="Limite de viteză din hartă">
+      <ToggleRow
+        label="Ia limita din hartă"
+        hint="Limita drumului pe care mergi, după GPS, din OpenStreetMap: nu depinde de cameră, deci merge și noaptea, pe orice Android. Unde harta nu are limita pusă, se folosește cea legală (localitate 50, drum național 90, drum european / expres 100, autostradă 130), afișată cu „~”. Are prioritate față de semnele citite de cameră."
+        value={m.enabled}
+        onChange={(enabled) => {
+          set({ enabled })
+          if (enabled && status.state !== 'ready') void downloadSpeedMap()
+        }}
+      />
+      <ToggleRow
+        label="Bip după limita din hartă"
+        hint="Bipul de viteză folosește limita drumului (plus toleranța de la Semne de circulație), nu doar valoarea fixă."
+        value={m.alert}
+        onChange={(alert) => set({ alert })}
+      />
+      <ToggleRow
+        label="Și limitele estimate"
+        hint="Bip și pe drumurile unde limita e dedusă din tipul drumului (afișată cu „~”). Oprit: bip doar unde limita e pusă explicit în hartă."
+        value={m.useEstimated}
+        onChange={(useEstimated) => set({ useEstimated })}
+      />
+      <Row label="Harta" hint={statusText} />
+      <View style={styles.modeActions}>
+        {status.state === 'ready' ? (
+          <>
+            <TextButton
+              title={updating ? 'Actualizez…' : 'Actualizează harta'}
+              onPress={() => {
+                if (updating) return
+                setUpdating(true)
+                downloadSpeedMap()
+                  .catch((e) => Alert.alert('Harta limitelor', (e as Error).message))
+                  .finally(() => setUpdating(false))
+              }}
+            />
+            <TextButton title="Șterge harta" danger onPress={deleteSpeedMap} />
+          </>
+        ) : (
+          <TextButton
+            title={status.state === 'downloading' ? 'Se descarcă…' : 'Descarcă harta'}
+            onPress={() => void downloadSpeedMap()}
+          />
+        )}
+      </View>
     </Section>
   )
 }

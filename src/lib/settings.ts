@@ -76,6 +76,7 @@ export interface AppSettings {
   autoRecord: AutoRecordSettings
   parking: ParkingSettings
   signs: SignsSettings
+  speedMap: SpeedMapSettings
   overlay: OverlaySettings
   tripStats: TripStatsSettings
   plates: PlatesSettings
@@ -168,6 +169,15 @@ export interface SignsSettings {
   limitTolerance: number
   /** modul diagnostic: cutiile și scorurile modelului peste imagine */
   debug?: boolean
+}
+
+/** Limita de viteză din harta descărcată (OpenStreetMap), după poziția GPS: fără cameră, merge și noaptea. */
+export interface SpeedMapSettings {
+  enabled: boolean
+  /** bipul de viteză folosește limita din hartă */
+  alert: boolean
+  /** și limitele legale deduse din tipul drumului (unde harta nu are semnul pus) */
+  useEstimated: boolean
 }
 
 export interface BatterySaverSettings {
@@ -298,6 +308,7 @@ export const defaultSettings = (): AppSettings => ({
   autoRecord: { onCharger: false, onBluetooth: false, btDevice: '', stopOnDisconnect: true, graceSec: 10 },
   parking: { detection: true, presenceSec: 5, recordSec: 60, sensitivity: 2 },
   signs: { enabled: false, inStamp: true, limitAlert: true, limitTolerance: 5 },
+  speedMap: { enabled: true, alert: true, useEstimated: true },
   overlay: {
     speed: true,
     speedLimit: true,
@@ -351,6 +362,7 @@ function load(): AppSettings {
     merged.autoRecord = { ...d.autoRecord, ...(parsed.autoRecord ?? {}) }
     merged.parking = { ...d.parking, ...(parsed.parking ?? {}) }
     merged.signs = { ...d.signs, ...(parsed.signs ?? {}) }
+    merged.speedMap = { ...d.speedMap, ...(parsed.speedMap ?? {}) }
     merged.overlay = { ...d.overlay, ...(parsed.overlay ?? {}) }
     merged.tripStats = { ...d.tripStats, ...(parsed.tripStats ?? {}) }
     merged.plates = { ...d.plates, ...(parsed.plates ?? {}) }
