@@ -228,7 +228,7 @@ export function SignBadge({ sign, limit, over, portrait, insets, status, onToggl
               status.tone === 'ok' ? styles.dotOk : status.tone === 'warn' ? styles.dotWarn : styles.dotErr,
             ]}
           />
-          <Text style={styles.pillText} numberOfLines={1}>
+          <Text style={styles.pillText} numberOfLines={status.tone === 'error' ? 4 : 1}>
             {status.text}
           </Text>
         </Pressable>
@@ -358,7 +358,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.6)',
   },
   pillDiag: { borderWidth: 1, borderColor: '#2ee66b' },
-  pillText: { color: '#fff', fontSize: 12, fontWeight: '700', maxWidth: 260 },
+  pillText: { color: '#fff', fontSize: 12, fontWeight: '700', maxWidth: 320, flexShrink: 1 },
   dot: { width: 9, height: 9, borderRadius: 5 },
   dotOk: { backgroundColor: '#2ee66b' },
   dotWarn: { backgroundColor: '#ffb020' },

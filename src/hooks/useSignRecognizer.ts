@@ -366,7 +366,7 @@ function statsTick(
     g.__signMs = (g.__signMs ?? 0) + (Date.now() - t)
   } else if (err) {
     g.__signErr = (g.__signErr ?? 0) + 1
-    g.__signErrMsg = err.slice(0, 160)
+    g.__signErrMsg = err.slice(0, 400)
   }
   const since = t - (g.__signStatAt ?? 0)
   if (since >= STATS_MS) {
@@ -414,6 +414,7 @@ export function useSignRecognizer(
   const [models, setModels] = useState<{ det: TfliteModel; cls: TfliteModel } | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [stats, setStats] = useState<SignStats | null>(null)
+  const statsRef = useRef<SignStats | null>(null)
   const [diagData, setDiagData] = useState<SignDiag | null>(null)
 
   // ---- încărcarea modelului (doar când funcția e pornită și fișierele există) ----
@@ -519,16 +520,23 @@ export function useSignRecognizer(
 
   // ultima analiză reușită (pentru comutarea automată pe preview) și totalurile pentru Jurnal
   const lastOkAt = useRef(0)
+  /** de când pică fiecare cadru (eroare la citire), fără nicio analiză reușită */
+  const errSince = useRef(0)
   const totals = useRef({ n: 0, boxes: 0, hits: 0 })
   const onStats = useCallback(
     (rate: number, ms: number, frame: string, errors: number, lastError: string, boxes = 0, hits = 0) => {
       const now = Date.now()
       if (rate > 0) lastOkAt.current = now
+      if (errors > 0 && rate === 0) {
+        if (!errSince.current) errSince.current = now
+      } else errSince.current = 0
       const tt = totals.current
       tt.n += Math.round(rate * (STATS_MS / 1000))
       tt.boxes += boxes
       tt.hits += hits
-      setStats({ rate, ms, frame, errors, lastError, boxes, hits, at: now })
+      const st = { rate, ms, frame, errors, lastError, boxes, hits, at: now }
+      statsRef.current = st
+      setStats(st)
     },
     [],
   )
@@ -571,17 +579,18 @@ export function useSignRecognizer(
       let nb = 0
       let hit = false
       try {
-        const buf = new Uint8Array(frame.getPixelBuffer())
         const fw = frame.width
         const fh = frame.height
         const stride = frame.bytesPerRow
         const pf = frame.pixelFormat
+        const o = frame.orientation
+        // descrierea cadrului înainte de citire: dacă citirea pică, eroarea spune ce fel de cadru era
+        fdesc = `${fw}×${fh} ${o} ${pf} ${stride}B/rând`
+        const buf = new Uint8Array(frame.getPixelBuffer())
         const bpp = pf === 'rgb-bgra-8-bit' || pf === 'rgb-rgba-8-bit' || stride >= fw * 4 ? 4 : 3
         // ordinea canalelor: BGRA are roșul pe poziția 2
         const ch = pf === 'rgb-bgra-8-bit' ? [2, 1, 0] : [0, 1, 2]
-        const o = frame.orientation
         const oi = o === 'right' ? 1 : o === 'down' ? 2 : o === 'left' ? 3 : 0
-        fdesc = `${fw}×${fh} ${o} ${pf}`
         const r = analyzePixels(buf, [fw, fh, stride, bpp, oi], ch, detBox.unbox(), clsBox.unbox(), layout, diag)
         nb = r.nb
         hit = r.best >= 0
@@ -590,7 +599,7 @@ export function useSignRecognizer(
         ok = true
       } catch (e) {
         // cadru invalid sau model nepotrivit: îl sărim, dar îl raportăm (indicator + diagnostic)
-        err = String((e as Error)?.message ?? e)
+        err = `${String((e as Error)?.message ?? e)} [${fdesc}]`
       } finally {
         frame.dispose()
       }
@@ -687,9 +696,17 @@ export function useSignRecognizer(
         since = now
         return
       }
-      if (now - Math.max(since, lastOkAt.current) < FALLBACK_MS) return
+      // cadrele vin, dar nu se pot citi (eroare la fiecare): trecem după 3 s, nu după 10
+      const failing = errSince.current > 0 && now - errSince.current >= 3000
+      if (!failing && now - Math.max(since, lastOkAt.current) < FALLBACK_MS) return
       setFallback(true)
-      journalEvent('sign', 'Semne: camera nu dă cadre pentru analiză, trec pe imaginea preview-ului', 1)
+      journalEvent(
+        'sign',
+        failing
+          ? `Semne: cadrele camerei nu se pot citi (${statsRef.current?.lastError ?? '?'}), trec pe imaginea preview-ului`
+          : 'Semne: camera nu dă cadre pentru analiză, trec pe imaginea preview-ului',
+        1,
+      )
       notify('Semne: analizez imaginea de pe ecran (camera nu dă cadre separate)', 'info')
     }, 2000)
     return () => clearInterval(t)

@@ -264,7 +264,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     if (!signs.active) return { tone: 'warn', text: 'Semne: pornesc modelul…' }
     const st = signs.stats
     if (!st || Date.now() - st.at > 3000) return { tone: 'warn', text: 'Semne: aștept imagine de la cameră' }
-    if (st.errors > 0 && st.rate === 0) return { tone: 'error', text: `Semne: eroare: ${st.lastError.slice(0, 60)}` }
+    if (st.errors > 0 && st.rate === 0) return { tone: 'error', text: `Semne: eroare: ${st.lastError.slice(0, 300)}` }
     const upd = m.state === 'ready' && m.updating ? ' · descarc modelul nou' : ''
     const src = signs.source === 'preview' ? (isDual ? ' (spate, ecran)' : ' (ecran)') : ''
     return {
@@ -273,7 +273,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     }
   })()
   // în Jurnal: de ce nu merg semnele (pauză termică, eroare, fără cadre), o dată pe schimbare
-  const signsWhy = signsStatus && signsStatus.tone !== 'ok' ? signsStatus.text.replace(/\(.*$/, '').trim() : ''
+  const signsWhy = signsStatus && signsStatus.tone !== 'ok' ? signsStatus.text : ''
   const lastSignsWhy = useRef('')
   useEffect(() => {
     if (!signsWhy || signsWhy === lastSignsWhy.current) return
