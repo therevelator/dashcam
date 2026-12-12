@@ -50,8 +50,13 @@ const CLS_THRESHOLD = 0.75
  * Un semn clar (clasificator foarte sigur + cutie bună) se confirmă din prima. Testul offline pe
  * clipul din trafic (2026-12-11) a dat semnele reale la clasificator 0,99–1,0 și detector 0,5–0,85.
  */
-const SURE_CLS = 0.9
-const SURE_DET = 0.45
+const SURE_CLS = 0.95
+const SURE_DET = 0.5
+/** latura minimă a unui semn în imaginea dreaptă (px, la ~1280 pe latura lungă) */
+const MIN_SIGN_PX = 24
+/** semnele cu centrul în stânga acestei fracții și sub OVERHEAD_Y sunt ale contrasensului */
+const LEFT_LIMIT = 0.4
+const OVERHEAD_Y = 0.3
 const MAX_BOXES = 4
 /** în Spate+Față: cât de des luăm imaginea preview-ului (~3/s, și doar dacă analiza trecută s-a terminat) */
 const PREVIEW_INTERVAL_MS = 300
@@ -276,7 +281,13 @@ function analyzePixels(
     const y1 = (cy - bh / 2 - padY) / scale
     const x2 = (cx + bw / 2 - padX) / scale
     const y2 = (cy + bh / 2 - padY) / scale
-    if (x2 - x1 < 8 || y2 - y1 < 8) continue
+    // prea mic (departe, nelizibil) -> sărit
+    if (x2 - x1 < MIN_SIGN_PX || y2 - y1 < MIN_SIGN_PX) continue
+    // partea stângă, la nivelul drumului = semnele pentru contrasens / altă stradă (circulăm pe dreapta);
+    // cele sus (portale, semne suspendate) rămân
+    const mx = (x1 + x2) / 2 / W
+    const my = (y1 + y2) / 2 / H
+    if (mx < LEFT_LIMIT && my > OVERHEAD_Y) continue
     cand.push([score, x1, y1, x2, y2])
   }
   cand.sort((a, b) => b[0] - a[0])
@@ -477,9 +488,12 @@ export function useSignRecognizer(
     const p = pending.current
     const hits = p && p.classId === classId && now - p.at <= CONFIRM_MS ? p.hits + 1 : 1
     pending.current = { classId, at: hits === 1 ? now : p!.at, hits }
-    if (hits < (sure ? 1 : 2)) return
     const info = SIGNS[classId]
     if (!info) return
+    // interdicțiile (cerc roșu) se confundă ușor între ele și cu alte semne rotunde, iar
+    // autostrada / localitatea schimbă limita de viteză: niciodată din prima
+    const strict = /interzis/i.test(info.label) || (!!info.limit && !isLimitSign(info))
+    if (hits < (strict ? (sure ? 2 : 3) : sure ? 1 : 2)) return
     const sign: RecognizedSign = { ...info, classId, at: now, since: now }
     // același semn văzut din nou: păstrăm obiectul (fără animație nouă), doar reîmprospătăm ora
     if (isLimitSign(info)) setLimit((l) => (l && l.classId === classId ? { ...l, at: now } : sign))
