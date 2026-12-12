@@ -85,7 +85,7 @@ export interface AppSettings {
   sensors: SensorSettings
   /** ecranul rămâne aprins (fără ecran negru / economisire) în modurile de condus; parcarea nu e atinsă */
   keepScreenOn: boolean
-  /** Developer mode: ascuns (7 atingeri pe versiunea din josul Setărilor), doar pentru teste */
+  /** Developer mode: doar în build-ul de test (DEV_TOOLS), ignorat în APK-ul public */
   dev: DevSettings
   /** migrarea „ștampilă la salvare” -> „overlay la export” s-a făcut (o dată) */
   overlayMigrated?: boolean
@@ -154,7 +154,6 @@ export interface ThermalSettings {
 
 /** Funcțiile din senzorii telefonului; fiecare se oprește singură dacă senzorul lipsește. */
 export interface DevSettings {
-  enabled: boolean
   /** Android: trecerea clasică între segmente (aștepți închiderea, apoi pornești din JS), pentru comparație */
   classicHandoff: boolean
   /** segmente scurte pentru test (secunde); 0 = cât zice modul */
@@ -374,7 +373,7 @@ export const defaultSettings = (): AppSettings => ({
     stabilization: !IS_OLD_ANDROID,
   },
   keepScreenOn: false,
-  dev: { enabled: false, classicHandoff: false, segmentSec: 0 },
+  dev: { classicHandoff: false, segmentSec: 0 },
   overlayMigrated: true,
   orientationMigrated: true,
 })

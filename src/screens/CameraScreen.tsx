@@ -46,7 +46,7 @@ import { DETECTION_KIND, useParkingDetector } from '../hooks/useParkingDetector'
 import { useSpeedAlert } from '../hooks/useSpeedAlert'
 import { useSignRecognizer } from '../hooks/useSignRecognizer'
 import { SignBadge, SignChips, SignDiagLayer, type SignStatus } from '../components/SignBadge'
-import { IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
+import { DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { updateSignsModelIfOld } from '../lib/signs'
 import { onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
 import { pushSample } from '../lib/track'
@@ -489,8 +489,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     setOutputGen((g) => g + 1)
   }, [])
   // Developer mode: segmente scurte pentru test și trecerea clasică (comparație)
-  const segmentSec = settings.dev.enabled && settings.dev.segmentSec > 0 ? settings.dev.segmentSec : mode.segmentSec
-  const queueHandoff = Platform.OS === 'android' && !(settings.dev.enabled && settings.dev.classicHandoff)
+  const segmentSec = DEV_TOOLS && settings.dev.segmentSec > 0 ? settings.dev.segmentSec : mode.segmentSec
+  const queueHandoff = Platform.OS === 'android' && !(DEV_TOOLS && settings.dev.classicHandoff)
   const loop = useLoopRecorder({
     videoOutput,
     fileTag: frontShot ? 'FATA' : undefined,

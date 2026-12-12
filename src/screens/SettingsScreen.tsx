@@ -29,7 +29,8 @@ import { activeMode, type Mode, newMode, updateMode, updateSettings, useSettings
 import { formatBytes, listLoopClips, sdVolume } from '../lib/storage'
 import { detectChatId, sendMessage } from '../lib/telegram'
 import { Paths } from 'expo-file-system'
-import { androidVersionLabel, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
+import { androidVersionLabel, DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
+import { useDevMetrics } from '../lib/devMetrics'
 import { clearSegLog, segGaps, segLogText, useSegLog } from '../lib/segLog'
 import { deleteSignsModel, downloadSignsModel, MODEL_VERSION, signsModelSize, useSignsModelStatus } from '../lib/signs'
 
@@ -219,8 +220,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         </Section>
 
         <CameraInfo />
-        {s.dev.enabled && <DevSection />}
-        <DevUnlock />
+        {DEV_TOOLS && <DevSection />}
       </ScrollView>
     </View>
   )
@@ -1088,35 +1088,12 @@ function SensorsSection() {
   )
 }
 
-/** 7 atingeri pe rândul de versiune pornesc / opresc Developer mode (ascuns, doar pentru teste). */
-function DevUnlock() {
-  const s = useSettings()
-  const [taps, setTaps] = useState(0)
-  const left = 7 - taps
-  return (
-    <Pressable
-      onPress={() => {
-        const n = taps + 1
-        if (n >= 7) {
-          updateSettings((x) => ({ ...x, dev: { ...x.dev, enabled: !x.dev.enabled } }))
-          setTaps(0)
-        } else setTaps(n)
-      }}
-      style={{ paddingVertical: 18, alignItems: 'center' }}
-    >
-      <Text style={{ color: colors.muted, fontSize: 12 }}>
-        {`DashCam · ${Platform.OS === 'android' ? androidVersionLabel() : 'iOS'}`}
-        {taps >= 3 && left > 0 ? ` · încă ${left} pentru Developer mode ${s.dev.enabled ? 'oprit' : 'pornit'}` : ''}
-      </Text>
-    </Pressable>
-  )
-}
-
 /** Developer mode: continuitatea segmentelor (gol / suprapunere între clipuri, cadre pierdute). */
 function DevSection() {
   const s = useSettings()
   const d = s.dev
   const set = (patch: Partial<typeof d>) => updateSettings((x) => ({ ...x, dev: { ...x.dev, ...patch } }))
+  const metrics = useDevMetrics()
   const log = useSegLog()
   const gaps = useMemo(() => segGaps(log), [log])
   const precise = gaps.filter((g) => g.precise)
@@ -1127,7 +1104,7 @@ function DevSection() {
       `Cel mai mare gol: ${worst.toFixed(0)} ms. Cadre pierdute în total ≈ ${lost}.`
     : 'Încă nicio trecere între segmente. Pornește înregistrarea și lasă 2–3 segmente să treacă (pune segmente de 15 s mai jos).'
   return (
-    <Section title="Developer mode">
+    <Section title="Developer mode (build de test)">
       <ChoiceRow
         label="Segmente de test"
         value={d.segmentSec}
@@ -1156,6 +1133,9 @@ function DevSection() {
             hint={`${g.from.name} → ${g.to.name}\n${g.to.handoff === 'queue' ? 'coadă' : g.to.handoff === 'overlap' ? 'suprapunere' : 'clasic'}${g.from.finalizeMs != null ? ` · închidere fișier ${g.from.finalizeMs.toFixed(0)} ms` : ''}${g.from.frames ? ` · ${g.from.frames} cadre, ${(1000 / g.frameMs).toFixed(1)} fps` : ''}`}
           />
         ))}
+      {metrics.map(([k, v]) => (
+        <Row key={k} label={k} hint={`${v.value} · acum ${Math.round((Date.now() - v.at) / 1000)} s`} />
+      ))}
       <View style={styles.modeActions}>
         <TextButton title="Trimite lista" onPress={() => void Share.share({ message: segLogText() })} />
         <TextButton title="Golește" onPress={clearSegLog} />
