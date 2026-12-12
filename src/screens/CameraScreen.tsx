@@ -34,6 +34,7 @@ import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine
 import { useGForce } from '../hooks/useGForce'
 import { usePipDrag } from '../hooks/usePipDrag'
 import { useGLog } from '../hooks/useGLog'
+import { vehicleFrame } from '../lib/telemetry'
 import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { useLocation } from '../hooks/useLocation'
 import { useLoopRecorder } from '../hooks/useLoopRecorder'
@@ -603,6 +604,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
     const altitude = o.altitude ?? gps.altitude
     const heading = gps.heading ?? (o.headingSrc === 'mag' ? o.heading : null)
     pushSample(gps.latitude, gps.longitude, gps.speed, altitude, heading)
+    // variația vitezei din GPS învață axa „înainte” a telefonului (telemetria pe axele mașinii)
+    vehicleFrame.gps(gps.speed, gps.heading ?? -1, Date.now())
     tripSample(gps.latitude, gps.longitude, gps.speed, gps.accuracy, {
       altitude,
       heading: gps.heading,
@@ -611,7 +614,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
   }, [gps])
   const gforce = useGForce(settings.showGForce && visible)
   // forța g intră în traseul clipului (pentru pachetul de probă)
-  useGLog(loop.isRecording)
+  useGLog(loop.isRecording, settings.sensors.telemetry)
   // în parcare accelerometrul ascultă și cu înregistrarea oprită: un impact trezește camera
   useImpact(mode.impactSensitivity, loop.isRecording || (parking && ready), (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})

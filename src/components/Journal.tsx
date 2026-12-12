@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { File, Paths } from 'expo-file-system'
+import * as Print from 'expo-print'
 import * as Sharing from 'expo-sharing'
 import { type ComponentProps, useEffect, useMemo, useState } from 'react'
 import { Alert, FlatList, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -23,6 +24,8 @@ import { getSettings, useSettings } from '../lib/settings'
 import { toUri } from '../lib/storage-paths'
 import type { ClipTrack } from '../lib/track'
 import { formatDuration, listTrips, tripScore, type TripSummary } from '../lib/trip'
+import { journalCsv, journalHtml } from '../lib/tripReport'
+import { GForceSection } from './GForce'
 import { type MapMarker, RouteMap } from './RouteMap'
 import { colors } from './ui'
 
@@ -428,6 +431,8 @@ export function JournalDetail({
           </>
         )}
 
+        {j.tele && j.tele.length > 1 && <GForceSection j={j} />}
+
         <View style={styles.actions}>
           {score && (
             <Pressable style={styles.btn} onPress={() => setShowScore((x) => !x)}>
@@ -451,6 +456,12 @@ export function JournalDetail({
           )}
           <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'json')}>
             <Text style={styles.btnText}>JSON</Text>
+          </Pressable>
+          <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'csv')}>
+            <Text style={styles.btnText}>CSV</Text>
+          </Pressable>
+          <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'pdf')}>
+            <Text style={styles.btnText}>Raport PDF</Text>
           </Pressable>
         </View>
         {showScore && score && <ScoreBreakdown score={score} />}
@@ -1084,19 +1095,29 @@ ${pts}
 }
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-async function exportJournal(j: Journal, kind: 'txt' | 'gpx' | 'json') {
+async function exportJournal(j: Journal, kind: 'txt' | 'gpx' | 'json' | 'csv' | 'pdf') {
   try {
     const mph = getSettings().speedUnit === 'mph'
     const stamp = new Date(j.start).toISOString().slice(0, 16).replace(/[:T]/g, '-')
+    if (kind === 'pdf') {
+      const { uri } = await Print.printToFileAsync({ html: journalHtml(j, mph), width: 595, height: 842 })
+      const dest = new File(Paths.cache, `calatorie_${stamp}.pdf`)
+      if (dest.exists) dest.delete()
+      new File(uri).move(dest)
+      await Sharing.shareAsync(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Trimite raportul' })
+      return
+    }
     const f = new File(Paths.cache, `jurnal_${stamp}.${kind}`)
     const body =
       kind === 'txt'
         ? journalText(j, mph)
         : kind === 'gpx'
           ? journalGpx(j)
-          : JSON.stringify({ ...j, plates: journalPlates(j) }, null, 1)
+          : kind === 'csv'
+            ? journalCsv(j)
+            : JSON.stringify({ ...j, plates: journalPlates(j) }, null, 1)
     f.write(body)
-    const mime = kind === 'txt' ? 'text/plain' : kind === 'gpx' ? 'application/gpx+xml' : 'application/json'
+    const mime = { txt: 'text/plain', gpx: 'application/gpx+xml', csv: 'text/csv', json: 'application/json' }[kind]
     await Sharing.shareAsync(f.uri, { mimeType: mime, dialogTitle: 'Trimite jurnalul' })
   } catch (e) {
     notify(`Nu am putut exporta jurnalul: ${(e as Error).message}`, 'error')

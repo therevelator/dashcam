@@ -1,4 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
+import { File, Paths } from 'expo-file-system'
+import * as Sharing from 'expo-sharing'
 import { useMemo, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -7,11 +9,22 @@ import { clipStats } from '../lib/clipinfo'
 import { notify } from '../lib/events'
 import { updateSettings, useSettings } from '../lib/settings'
 import { findPlates } from '../lib/stamp'
-import { trackInfo, updateTrack, type TrackInfo } from '../lib/track'
+import { type ClipTrack, trackInfo, updateTrack, type TrackInfo } from '../lib/track'
+import { clipCsv } from '../lib/tripReport'
 import { colors } from './ui'
 
 const fmtClock = (ms: number) =>
   new Date(ms).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+async function shareCsv(uri: string, track: ClipTrack) {
+  try {
+    const f = new File(Paths.cache, nameOf(uri).replace(/\.(mp4|mov)$/i, '') + '_telemetrie.csv')
+    f.write(clipCsv(track))
+    await Sharing.shareAsync(f.uri, { mimeType: 'text/csv', dialogTitle: 'Telemetria clipului' })
+  } catch (e) {
+    notify(`Nu am putut exporta telemetria: ${(e as Error).message}`, 'error')
+  }
+}
+
 const nameOf = (uri: string) => decodeURIComponent(uri.split('/').pop() ?? '')
 
 /** De ce nu avem date: spus pe față, cu calea fișierului căutat (pentru diagnostic). */
@@ -123,6 +136,16 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
                 value={st.overLimitSec > 0 ? `${st.overLimitSec} s (max +${Math.round(st.maxOverKmh)})` : '—'}
               />
             </View>
+            <View style={styles.actions}>
+              <Pressable style={styles.btn} onPress={() => void shareCsv(uri, track)}>
+                <Text style={styles.btnText}>Telemetrie CSV</Text>
+              </Pressable>
+            </View>
+            {!track.tele?.length && (
+              <Text style={[styles.muted, { marginTop: 6 }]}>
+                Clipul nu are telemetrie pe axe (înregistrat înainte de funcție sau cu telemetria oprită): CSV-ul are doar GPS-ul.
+              </Text>
+            )}
             {!track.samples.length && (
               <Text style={[styles.muted, { marginTop: 8 }]}>
                 Fără puncte GPS în clip (locație oprită sau fără semnal), de-aia distanța și vitezele sunt zero.

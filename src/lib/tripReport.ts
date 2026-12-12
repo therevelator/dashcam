@@ -1,0 +1,230 @@
+import { gStats } from './gstats'
+import type { Journal } from './journal'
+import type { ClipTrack } from './track'
+import { scoreJournal, scoreWord } from './score'
+import { formatDuration } from './trip'
+
+/** Exporturile unei călătorii: CSV pe secundă (GPS + telemetrie + evenimente) și raportul PDF (HTML). */
+
+const iso = (ms: number) => new Date(ms).toISOString()
+const clock = (ms: number) => new Date(ms).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const dateLong = (ms: number) =>
+  new Date(ms).toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+const csvCell = (v: string | number) => {
+  const s = String(v)
+  return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+/**
+ * O linie pe secundă: ora, poziția, viteza, altitudinea, direcția, forța g pe axe și evenimentele
+ * din secunda aia. Se deschide direct în Excel / Sheets sau în programele de overlay video.
+ */
+export function journalCsv(j: Pick<Journal, 'start' | 'route' | 'tele' | 'events'>): string {
+  const rows = new Map<number, (string | number)[]>()
+  const sec = (ms: number) => Math.floor(ms / 1000)
+  const row = (s: number) => {
+    let r = rows.get(s)
+    if (!r) {
+      r = new Array(13).fill('')
+      r[0] = iso(j.start + s * 1000)
+      r[1] = s
+      rows.set(s, r)
+    }
+    return r
+  }
+  for (const [ms, lat, lon, spd, alt, hdg] of j.route ?? []) {
+    const r = row(sec(ms))
+    r[2] = lat
+    r[3] = lon
+    r[4] = spd >= 0 ? +(spd * 3.6).toFixed(1) : ''
+    r[5] = alt !== -9999 ? alt : ''
+    r[6] = hdg >= 0 ? hdg : ''
+  }
+  for (const [ms, glon, glat, gvert, ghor] of j.tele ?? []) {
+    const r = row(sec(ms))
+    r[7] = glon
+    r[8] = glat
+    r[9] = gvert
+    r[10] = ghor ?? ''
+  }
+  for (const e of j.events) {
+    const r = row(sec(e.t - j.start))
+    r[11] = r[11] ? `${r[11]} | ${e.kind}` : e.kind
+    r[12] = r[12] ? `${r[12]} | ${e.text}` : e.text
+  }
+  const head = [
+    'ora_utc',
+    'secunda',
+    'lat',
+    'lon',
+    'viteza_kmh',
+    'altitudine_m',
+    'directie_grade',
+    'g_fata_spate',
+    'g_lateral',
+    'g_vertical',
+    'g_orizontal',
+    'eveniment',
+    'detalii',
+  ]
+  const out = [head.join(',')]
+  for (const s of [...rows.keys()].sort((a, b) => a - b)) out.push(rows.get(s)!.map(csvCell).join(','))
+  return out.join('\n')
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** Traseul ca SVG (proiecție plată pe cutia traseului, suficientă pentru un oraș / o țară). */
+function routeSvg(j: Journal, w: number, h: number): string {
+  const r = j.route ?? []
+  if (r.length < 2) return ''
+  let minLat = Infinity
+  let maxLat = -Infinity
+  let minLon = Infinity
+  let maxLon = -Infinity
+  for (const p of r) {
+    minLat = Math.min(minLat, p[1])
+    maxLat = Math.max(maxLat, p[1])
+    minLon = Math.min(minLon, p[2])
+    maxLon = Math.max(maxLon, p[2])
+  }
+  const k = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180)
+  const dx = Math.max(1e-5, (maxLon - minLon) * k)
+  const dy = Math.max(1e-5, maxLat - minLat)
+  const sc = Math.min((w - 20) / dx, (h - 20) / dy)
+  const ox = (w - dx * sc) / 2
+  const oy = (h - dy * sc) / 2
+  const X = (lon: number) => ox + (lon - minLon) * k * sc
+  const Y = (lat: number) => h - oy - (lat - minLat) * sc
+  const step = Math.max(1, Math.ceil(r.length / 1500))
+  const segs: string[] = []
+  for (let i = step; i < r.length; i += step) {
+    const a = r[i - step]
+    const b = r[i]
+    const kmh = Math.max(0, b[3]) * 3.6
+    const c = kmh < 30 ? '#34c759' : kmh < 50 ? '#8bd450' : kmh < 90 ? '#e0b000' : kmh < 130 ? '#ff9500' : '#ff3b30'
+    segs.push(`<line x1="${X(a[2]).toFixed(1)}" y1="${Y(a[1]).toFixed(1)}" x2="${X(b[2]).toFixed(1)}" y2="${Y(b[1]).toFixed(1)}" stroke="${c}"/>`)
+  }
+  const ev = j.events
+    .filter((e) => e.lat != null && (e.sev ?? 0) >= 1)
+    .map((e) => `<circle cx="${X(e.lon!).toFixed(1)}" cy="${Y(e.lat!).toFixed(1)}" r="4" fill="${e.sev === 2 ? '#c62828' : '#f9a825'}"/>`)
+  const a = r[0]
+  const b = r[r.length - 1]
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="background:#f4f4f6;border-radius:8px">
+<g stroke-width="3" stroke-linecap="round">${segs.join('')}</g>${ev.join('')}
+<circle cx="${X(a[2])}" cy="${Y(a[1])}" r="6" fill="#2e7d32"/><circle cx="${X(b[2])}" cy="${Y(b[1])}" r="6" fill="#111"/></svg>`
+}
+
+/** Grafic de bare SVG (valori pe coloane). */
+function barsSvg(values: number[], w: number, h: number, color: string, signed = false): string {
+  if (!values.length) return ''
+  const m = Math.max(signed ? 0.3 : 1, ...values.map(Math.abs))
+  const bw = w / values.length
+  const mid = signed ? h / 2 : h
+  const bars = values
+    .map((v, i) => {
+      const bh = (Math.abs(v) / m) * (signed ? h / 2 : h)
+      const y = v >= 0 ? mid - bh : mid
+      const c = signed && v < 0 ? '#ff3b30' : color
+      return `<rect x="${(i * bw).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, bw - 1).toFixed(1)}" height="${bh.toFixed(1)}" fill="${c}"/>`
+    })
+    .join('')
+  return `<svg width="${w}" height="${h}" style="background:#f4f4f6;border-radius:6px">${bars}${signed ? `<line x1="0" x2="${w}" y1="${mid}" y2="${mid}" stroke="#999"/>` : ''}</svg>`
+}
+
+function cols(values: [number, number][], span: number, n = 120): number[] {
+  const out = new Array<number>(n).fill(0)
+  for (const [t, v] of values) {
+    const c = Math.min(n - 1, Math.floor((t / Math.max(1, span)) * n))
+    if (Math.abs(v) > Math.abs(out[c])) out[c] = v
+  }
+  return out
+}
+
+/** Raportul călătoriei ca pagină HTML (A4), transformat în PDF de expo-print. */
+export function journalHtml(j: Journal, mph: boolean): string {
+  const s = j.summary
+  const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
+  const dist = (m: number) => (mph ? `${(m / 1609.34).toFixed(1)} mi` : `${(m / 1000).toFixed(1)} km`)
+  const sc = scoreJournal(j)
+  const g = gStats(j.tele ?? [])
+  const span = j.end - j.start
+  const speedCols = cols(
+    (j.route ?? []).filter((p) => p[3] >= 0).map((p) => [p[0], p[3] * (mph ? 2.23694 : 3.6)] as [number, number]),
+    span,
+  )
+  const altCols = cols((j.route ?? []).filter((p) => p[4] !== -9999).map((p) => [p[0], p[4]] as [number, number]), span)
+  const altMin = Math.min(...altCols.filter((x) => x), Infinity)
+  const lonCols = cols((j.tele ?? []).map((p) => [p[0], p[1]] as [number, number]), span)
+  const stat = (label: string, value: string) => `<div class="st"><b>${esc(value)}</b><span>${esc(label)}</span></div>`
+  const stats: string[] = []
+  if (s) {
+    stats.push(stat('Distanță', dist(s.distance)))
+    stats.push(stat('Durată', formatDuration(s.end - s.start)))
+    stats.push(stat('În mișcare', formatDuration(s.movingMs)))
+    stats.push(stat('Viteză medie', spd(s.avgSpeed)))
+    stats.push(stat('Viteză maximă', spd(s.maxSpeed)))
+    stats.push(stat('Impacturi / frânări', `${s.impacts} / ${s.brakes}`))
+    stats.push(stat('Accelerări / viraje', `${s.accels ?? 0} / ${s.turns ?? 0}`))
+    if (s.overLimitMs) stats.push(stat('Peste limită', `${formatDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)}`))
+    stats.push(stat('Urcare / coborâre', `${Math.round(s.climb ?? 0)} / ${Math.round(s.descent ?? 0)} m`))
+  }
+  stats.push(stat('Opriri', String(j.halts.length)))
+  stats.push(stat('Semne văzute', String(j.signs.length)))
+  if (g.axes) {
+    stats.push(stat('Frânare maximă', `${g.maxBrake.toFixed(2)} g`))
+    stats.push(stat('Accelerare maximă', `${g.maxAccel.toFixed(2)} g`))
+    stats.push(stat('Lateral max', `${Math.max(g.maxLeft, g.maxRight).toFixed(2)} g`))
+  } else stats.push(stat('Forță g maximă', `${j.gMax.toFixed(2)} g`))
+  if (j.nightMs) stats.push(stat('Condus noaptea', formatDuration(j.nightMs)))
+  if (j.longestStintMs) stats.push(stat('Cel mai lung fără pauză', formatDuration(j.longestStintMs)))
+
+  const events = j.events
+    .filter((e) => e.kind !== 'sign' || j.events.length < 300)
+    .map(
+      (e) =>
+        `<tr class="s${e.sev ?? 0}"><td>${clock(e.t)}</td><td>${esc(e.text)}</td><td>${
+          e.lat != null ? `<a href="https://www.google.com/maps?q=${e.lat},${e.lon}">hartă</a>` : ''
+        }</td></tr>`,
+    )
+    .join('')
+  const comps = sc.components
+    .map((c) => `<tr><td>${esc(c.label)}</td><td>${c.score ?? '—'}</td><td>${esc(c.why.join('; '))}</td></tr>`)
+    .join('')
+
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{font-family:-apple-system,Roboto,sans-serif;color:#111;margin:28px;font-size:12px}
+h1{font-size:20px;margin:0;text-transform:capitalize}h2{font-size:14px;margin:18px 0 6px}
+.sub{color:#666;margin:2px 0 10px}.grid{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0}
+.st{width:150px}.st b{display:block;font-size:15px}.st span{color:#666;font-size:11px}
+.score{display:inline-block;padding:6px 12px;border-radius:12px;color:#fff;font-weight:800;font-size:18px}
+table{border-collapse:collapse;width:100%}td{padding:3px 6px;border-bottom:1px solid #eee;vertical-align:top}
+tr.s1 td{background:#fff8e1}tr.s2 td{background:#ffebee}a{color:#1565c0}
+.muted{color:#888;font-size:10px}
+</style></head><body>
+<h1>Călătorie · ${esc(dateLong(j.start))}</h1>
+<div class="sub">${clock(j.start)} – ${clock(j.end)}${j.mode ? ` · mod ${esc(j.mode)}` : ''}${
+    j.places?.from || j.places?.to ? `<br>${esc(j.places?.from ?? '?')} → ${esc(j.places?.to ?? '?')}` : ''
+  }</div>
+<span class="score" style="background:${sc.total >= 85 ? '#2e7d32' : sc.total >= 70 ? '#f9a825' : '#c62828'}">${sc.total}/100</span>
+<span style="margin-left:8px">${esc(scoreWord(sc.total))}</span>
+${routeSvg(j, 540, 300)}
+<div class="grid">${stats.join('')}</div>
+${speedCols.some((x) => x) ? `<h2>Viteza</h2>${barsSvg(speedCols, 540, 70, '#1e88e5')}` : ''}
+${Number.isFinite(altMin) ? `<h2>Altitudine (min ${Math.round(altMin)} m)</h2>${barsSvg(altCols.map((a) => (a ? a - altMin + 1 : 0)), 540, 50, '#5c8ddb')}` : ''}
+${g.axes ? `<h2>Forța g față/spate (sus accelerare, jos frânare)</h2>${barsSvg(lonCols, 540, 60, '#34c759', true)}` : ''}
+<h2>Scor șofer</h2><table>${comps}</table>
+<h2>Cronologie</h2><table>${events}</table>
+<p class="muted">Generat de DashCam · ${esc(new Date().toLocaleString('ro-RO'))}</p>
+</body></html>`
+}
+
+/** CSV-ul unui clip (secunda 0 = începutul clipului): pentru overlay în editoare video sau Excel. */
+export function clipCsv(t: ClipTrack): string {
+  return journalCsv({
+    start: t.start,
+    route: t.samples.map((p) => [p[0], p[1], p[2], p[3], p[4] ?? -9999, p[5] ?? -1]),
+    tele: t.tele,
+    events: (t.signs ?? []).map(([ms, label]) => ({ t: t.start + ms, kind: 'sign' as const, text: label })),
+  })
+}

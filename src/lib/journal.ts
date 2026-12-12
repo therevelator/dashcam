@@ -2,6 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system'
 import * as Location from 'expo-location'
 import { getSettings } from './settings'
 import { gMax, gPeaks, lastSample, readTrack, samplesBetween, signsIn } from './track'
+import { type TeleTuple, teleBetween } from './telemetry'
 import type { TripSummary } from './trip'
 
 /**
@@ -78,6 +79,8 @@ export interface Journal {
   /** [timp absolut, semn] */
   signs: [number, string][]
   signChecks: JournalSignCheck[]
+  /** telemetria pe secundă (vârfurile cu semn): [ms de la start, față/spate, stânga/dreapta, sus/jos, orizontal] */
+  tele?: TeleTuple[]
   /** vârfurile de forță g peste 0,3 g: [timp absolut, g] */
   gPeaks: [number, number][]
   gMax: number
@@ -240,6 +243,7 @@ export function journalEnd(summary: TripSummary | null, reason?: string): Journa
     signChecks: checkSigns(samples, signs),
     gPeaks: gPeaks(l.start, end, 0.3),
     gMax: gMax(l.start, end),
+    ...(getSettings().sensors.telemetry ? { tele: teleBetween(l.start, end, 1000) } : {}),
     ...(o.temps ? { temps: l.temps } : {}),
     clips: l.clips,
     nightMs: nightMs(samples),

@@ -1,5 +1,7 @@
 import { File } from 'expo-file-system'
 import { SIGNS } from './signs'
+import { getSettings } from './settings'
+import { type TeleTuple, teleBetween } from './telemetry'
 import { toUri } from './storage-paths'
 
 /**
@@ -29,6 +31,8 @@ export interface ClipTrack {
   samples: TrackTuple[]
   /** forța g (abaterea de la 1g, maximul pe ~250 ms): [ms de la start, g]; lipsește la clipurile vechi */
   g?: [number, number][]
+  /** telemetria (forța g pe axele mașinii, 5/s): [ms de la start, față/spate, stânga/dreapta, sus/jos, orizontal] */
+  tele?: TeleTuple[]
   /** semnele de circulație recunoscute: [ms de la start, text] (opțional) */
   signs?: [number, string][]
   /** numerele de înmatriculare găsite în clip: [ms de la start, număr] (doar local, opțional) */
@@ -169,12 +173,14 @@ export function writeTrack(clipPath: string, start: number, end: number) {
     )
     const g = gBetween(start, end)
     const signs = signsBetween(start, end)
+    const tele = getSettings().sensors.telemetry ? teleBetween(start, end) : []
     const track: ClipTrack = {
       v: 1,
       start,
       end,
       samples,
       ...(g.length ? { g } : {}),
+      ...(tele.length ? { tele } : {}),
       ...(signs.length ? { signs } : {}),
     }
     writeJson(clipPath, track)

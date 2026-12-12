@@ -83,6 +83,7 @@ export interface AppSettings {
   thermal: ThermalSettings
   journal: JournalSettings
   sensors: SensorSettings
+  dev: DevSettings
   /** ecranul rămâne aprins (fără ecran negru / economisire) în modurile de condus; parcarea nu e atinsă */
   keepScreenOn: boolean
   /** migrarea „ștampilă la salvare” -> „overlay la export” s-a făcut (o dată) */
@@ -168,6 +169,19 @@ export interface SensorSettings {
   lightExposure: boolean
   /** stabilizarea video a camerei (giroscop + decupare, făcută de telefon) */
   stabilization: boolean
+  /** telemetria: forța g pe axele mașinii, 5/s, în clip (CSV) și în călătorie */
+  telemetry: boolean
+  /** widgetul de forță g (cerc + valori) pe ecranul camerei */
+  liveTelemetry: boolean
+  /** nivela de orizont pe cameră: auto = la pornire, cât mașina stă; always = mereu; off */
+  horizon: 'auto' | 'always' | 'off'
+}
+
+/** Mod dezvoltator (ascuns: 7 atingeri pe versiune în Setări), doar pentru teste. */
+export interface DevSettings {
+  enabled: boolean
+  /** panoul cu cifre peste cameră */
+  overlay: boolean
 }
 
 /** Jurnalul de călătorie: tot ce știm despre un drum, în afară de video. */
@@ -362,7 +376,11 @@ export const defaultSettings = (): AppSettings => ({
     lightExposure: true,
     // pe telefoanele vechi stabilizarea mai adaugă o trecere prin GPU la 4K: pornită doar pe Android 10+
     stabilization: !IS_OLD_ANDROID,
+    telemetry: true,
+    liveTelemetry: false,
+    horizon: 'auto',
   },
+  dev: { enabled: false, overlay: true },
   keepScreenOn: false,
   overlayMigrated: true,
   orientationMigrated: true,
@@ -398,6 +416,7 @@ function load(): AppSettings {
     merged.thermal = { ...d.thermal, ...(parsed.thermal ?? {}) }
     merged.journal = { ...d.journal, ...(parsed.journal ?? {}) }
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
+    merged.dev = { ...d.dev, ...(parsed.dev ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
     // landscape-ul fix implicit bloca rotirea pe telefoanele noi (Note 8, Moto G04): trecem pe automat, o dată
     if (!parsed.orientationMigrated) {
