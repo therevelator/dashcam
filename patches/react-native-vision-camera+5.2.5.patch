@@ -68,3 +68,25 @@ index 78cc48c..eca9f73 100644
      }
  
      return promise
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
+index b69d28f..a8290dc 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
+@@ -54,9 +54,14 @@ fun ImageProxy.getPixelBuffer(): DisposableArrayBuffer {
+     hardwareBuffer?.use { hardwareBuffer ->
+       if (hardwareBuffer.isCpuReadable) {
+         // Fast Path: We have a CPU-readable HardwareBuffer.
+-        val arrayBuffer = ArrayBuffer.wrap(hardwareBuffer)
+-        return DisposableArrayBuffer(arrayBuffer) {
+-          // no release
++        // DashCam: aplicația are minSdk 24, iar Nitro compilat sub NDK 26 aruncă
++        // „ArrayBuffer(HardwareBuffer) requires NDK API 26” -> cădem pe planurile CPU de mai jos.
++        try {
++          val arrayBuffer = ArrayBuffer.wrap(hardwareBuffer)
++          return DisposableArrayBuffer(arrayBuffer) {
++            // no release
++          }
++        } catch (_: Throwable) {
+         }
+       }
+     }
