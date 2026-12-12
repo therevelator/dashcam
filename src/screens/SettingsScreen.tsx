@@ -25,9 +25,11 @@ import {
   resolveCameraOption,
   supportedPresets,
 } from '../lib/cameras'
-import { activeMode, type Mode, newMode, updateMode, updateSettings, useSettings } from '../lib/settings'
+import { activeMode, type Mode, newMode, type TelegramEvent, updateMode, updateSettings, useSettings } from '../lib/settings'
 import { formatBytes, listLoopClips, sdVolume } from '../lib/storage'
 import { detectChatId, sendMessage } from '../lib/telegram'
+import { alertAsync, clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
+import { dailySummaryText } from '../hooks/useTelegramWatch'
 import { Paths } from 'expo-file-system'
 import { androidVersionLabel, DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { useDevErrors, useDevMetrics } from '../lib/devMetrics'
@@ -928,20 +930,105 @@ function TelegramSection() {
       <ToggleRow label="Trimite și clipul" hint="Maxim 50 MB pe clip (limita Telegram); peste, trimite doar mesajul. În parcare trimite o copie de ~30 s la 720p în jurul evenimentului (clipul întreg rămâne pe telefon)." value={t.sendVideo} onChange={(sendVideo) => set({ sendVideo })} />
       <ToggleRow label="Alertă la impact" value={t.onImpact} onChange={(onImpact) => set({ onImpact })} />
       <ToggleRow label="Alertă și la salvare manuală" hint="Tap pe ecran sau butonul Salvează" value={t.onManualSave} onChange={(onManualSave) => set({ onManualSave })} />
+      {TELEGRAM_EVENTS.map(([key, label, hint]) => (
+        <ToggleRow
+          key={key}
+          label={label}
+          hint={hint}
+          value={t.events[key] !== false}
+          onChange={(v) => set({ events: { ...t.events, [key]: v } })}
+        />
+      ))}
+      {t.events.daily !== false && (
+        <ChoiceRow
+          label="Ora rezumatului zilnic"
+          value={t.dailyHour}
+          options={[8, 12, 18, 20, 21, 22, 23].map((h) => ({ value: h, label: `${h}:00` }))}
+          onChange={(dailyHour) => set({ dailyHour })}
+        />
+      )}
+      <ToggleRow
+        label="Detalii în fiecare alertă"
+        hint="Adresa (stradă, număr, oraș), viteza și direcția, modul, bateria, temperatura și spațiul liber din momentul evenimentului, plus butoane Google Maps și Waze."
+        value={t.richDetails}
+        onChange={(richDetails) => set({ richDetails })}
+      />
+      <ToggleRow
+        label="Informările fără sunet"
+        hint="Rezumatele, GPS-ul, motorul pornit/oprit vin fără sunet. Impactul, parcarea, alimentarea, bateria și supraîncălzirea vin mereu cu sunet."
+        value={t.silentInfo}
+        onChange={(silentInfo) => set({ silentInfo })}
+      />
+      <TelegramQueueRow />
       <View style={styles.modeActions}>
         <TextButton
           title="Trimite un test"
           onPress={async () => {
             try {
-              await sendMessage('DashCam: test de alertă ✅', t)
+              await sendMessage('<b>DashCam: test de alertă ✅</b>\nAșa arată o alertă; impactul vine și cu clipul, adresa și butoane de hartă.', t, {
+                html: true,
+              })
               say('Mesaj de test trimis', 'save')
             } catch (e) {
               say(`Telegram: ${(e as Error).message}`, 'error')
             }
           }}
         />
+        <TextButton
+          title="Rezumatul zilei acum"
+          onPress={() => {
+            void alertAsync(dailySummaryText(), undefined, { plain: true })
+            say('Pus în coadă: pleacă în câteva secunde', 'save')
+          }}
+        />
       </View>
     </Section>
+  )
+}
+
+const TELEGRAM_EVENTS: [TelegramEvent, string, string?][] = [
+  ['parking', 'Parcare: mișcare / persoană / lovitură', 'Cu clipul scurt (~30 s) și locul; sub comutatorul „Alertă la impact”.'],
+  ['recStopped', 'Înregistrarea s-a oprit', 'Oprire automată (Bluetooth / alimentare), supraîncălzire, recorder blocat.'],
+  ['thermal', 'Telefonul se supraîncălzește', 'La nivelul „critic”, înainte de oprire.'],
+  ['power', 'Alimentarea a picat / a revenit', 'Telefonul e permanent în priză (modulul de parcare): dacă trece pe baterie peste 1 minut, afli.'],
+  ['battery', 'Baterie descărcată', 'Sub 20% și sub 10%, doar când nu e în priză.'],
+  ['storage', 'Spațiu puțin', 'Cel mult o dată la 6 ore.'],
+  ['gpsLost', 'GPS pierdut / revenit', 'Doar la condus, după 3 minute fără poziție.'],
+  ['engine', 'Motor pornit / oprit, Parcare automată', 'Când trec singur pe Parcare sau înapoi pe condus.'],
+  ['obd', 'OBD: erori motor, tensiune baterie mică', 'Coduri de eroare noi (Check Engine) și bateria mașinii sub prag în parcare.'],
+  ['trip', 'Rezumat la final de drum'],
+  ['daily', 'Rezumatul zilei', 'Drumuri, km, evenimente, clipuri păstrate, spațiu liber.'],
+  ['appStart', 'Aplicația a pornit', 'Bun de știut după o repornire a telefonului sau un crash.'],
+]
+
+function TelegramQueueRow() {
+  const [, setRev] = useState(0)
+  useEffect(() => onTelegramQueue(() => setRev((r) => r + 1)), [])
+  const q = telegramQueueStatus()
+  if (!q.pending && !q.lastError)
+    return (
+      <Row
+        label="Coada de trimitere: goală"
+        hint="Fără internet, alertele așteaptă aici și pleacă singure când revine conexiunea, cu ora reală a evenimentului."
+      />
+    )
+  return (
+    <>
+      <Row
+        label={`În așteptare: ${q.pending}${q.videos ? ` (${q.videos} cu clip)` : ''}`}
+        hint={[
+          q.lastError ? `Ultima eroare: ${q.lastError}` : null,
+          q.nextAt ? `Următoarea încercare: ${new Date(Math.max(q.nextAt, Date.now())).toLocaleTimeString('ro-RO')}` : null,
+          'Pleacă singure când revine internetul; după 36 h fără net se renunță (evenimentele rămân în Jurnal).',
+        ]
+          .filter(Boolean)
+          .join('\n')}
+      />
+      <View style={styles.modeActions}>
+        <TextButton title="Încearcă acum" onPress={flushTelegramQueue} />
+        <TextButton title="Golește coada" onPress={clearTelegramQueue} />
+      </View>
+    </>
   )
 }
 

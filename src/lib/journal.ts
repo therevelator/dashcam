@@ -29,6 +29,9 @@ export type JournalKind =
   | 'halt'
   | 'clip'
   | 'info'
+  | 'telegram'
+  | 'engine'
+  | 'obd'
 
 export interface JournalEvent {
   /** timpul absolut, ms */

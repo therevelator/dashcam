@@ -1,0 +1,228 @@
+import * as Battery from 'expo-battery'
+import { File, Paths } from 'expo-file-system'
+import { useEffect, useRef } from 'react'
+import { isPlugged } from '../../modules/dashcam-storage/src'
+import type { GpsFix } from './useLocation'
+import { THERMAL_LABELS, type ThermalLevel } from './useThermalGuard'
+import { journalEvent } from '../lib/journal'
+import { getSettings } from '../lib/settings'
+import { formatBytes, listImpactClips, listSavedClips, sdVolume } from '../lib/storage'
+import { alertAsync, telegramQueueStatus, telegramWants } from '../lib/telegramQueue'
+import { formatDuration, listTrips } from '../lib/trip'
+
+/** GPS-ul pierdut atâta timp cât înregistrăm la condus = alertă (tunel scurt / parcare subterană = nu) */
+const GPS_LOST_MS = 3 * 60_000
+/** alimentarea trebuie să lipsească atâta ca să fie alertă (cablu mișcat, pornirea motorului = nu) */
+const POWER_LOST_MS = 60_000
+const LOW_SPACE_EXTRA = 1.5 * 1024 ** 3
+const STORAGE_REPEAT_MS = 6 * 3600_000
+
+const STATE_FILE = new File(Paths.document, 'telegram-state.json')
+function readState(): { lastDaily?: string } {
+  try {
+    return STATE_FILE.exists ? JSON.parse(STATE_FILE.textSync()) : {}
+  } catch {
+    return {}
+  }
+}
+function writeState(s: { lastDaily?: string }) {
+  try {
+    STATE_FILE.write(JSON.stringify(s))
+  } catch {}
+}
+
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
+
+/** Rezumatul zilei: drumuri, km, timp la volan, evenimente, clipuri păstrate, spațiu, coada Telegram. */
+export function dailySummaryText(now = new Date()): string {
+  const s = getSettings()
+  const mph = s.speedUnit === 'mph'
+  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const trips = listTrips().filter((t) => t.start >= from)
+  const dist = trips.reduce((a, t) => a + t.distance, 0)
+  const moving = trips.reduce((a, t) => a + t.movingMs, 0)
+  const maxV = trips.reduce((a, t) => Math.max(a, t.maxSpeed), 0)
+  const sum = (k: 'impacts' | 'brakes' | 'accels' | 'turns' | 'potholes') => trips.reduce((a, t) => a + (t[k] ?? 0), 0)
+  const today = (c: { modified: number }) => c.modified >= from
+  const saved = listSavedClips().filter(today).length
+  const impact = listImpactClips().filter(today).length
+  const sd = s.storageLocation === 'sd' ? sdVolume() : undefined
+  const free = sd ? sd.freeBytes : Paths.availableDiskSpace
+  const q = telegramQueueStatus()
+  const lines = [`📊 Rezumatul zilei · ${now.toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long' })}`]
+  if (trips.length) {
+    lines.push(
+      `${trips.length} ${trips.length === 1 ? 'drum' : 'drumuri'} · ${mph ? `${(dist / 1609.34).toFixed(1)} mi` : `${(dist / 1000).toFixed(1)} km`} · la volan ${formatDuration(moving)}`,
+      `Viteză maximă: ${Math.round(mph ? maxV * 2.23694 : maxV * 3.6)} ${mph ? 'mph' : 'km/h'}`,
+    )
+    const ev = [
+      sum('impacts') && `${sum('impacts')} impacturi`,
+      sum('brakes') && `${sum('brakes')} frânări bruște`,
+      sum('accels') && `${sum('accels')} accelerări bruște`,
+      sum('turns') && `${sum('turns')} viraje strânse`,
+      sum('potholes') && `${sum('potholes')} gropi`,
+    ].filter(Boolean)
+    lines.push(ev.length ? `⚠️ ${ev.join(' · ')}` : 'Fără evenimente la condus')
+  } else lines.push('Niciun drum azi')
+  lines.push(`Clipuri păstrate azi: ${saved} salvate · ${impact} impact`, `Spațiu liber: ${formatBytes(free)}${sd ? ' (card)' : ''}`)
+  if (q.pending > 1) lines.push(`Alerte Telegram încă în coadă: ${q.pending - 1}`)
+  return lines.join('\n')
+}
+
+/**
+ * Urmărește lucrurile care merită o notificare pe Telegram și nu vin din altă parte:
+ * GPS pierdut, spațiu puțin, alimentarea picată, baterie descărcată, temperatură critică,
+ * pornirea aplicației, rezumatul zilnic. Doar citiri ieftine, o dată la câteva secunde.
+ */
+export function useTelegramWatch(o: {
+  gps: GpsFix | null
+  recording: boolean
+  parking: boolean
+  thermalLevel: ThermalLevel
+  thermalC: number | null
+  modeName: string
+}) {
+  const ref = useRef(o)
+  ref.current = o
+
+  // ---- pornirea aplicației (după un crash / repornire a telefonului știi că filmează iar) ----
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (telegramWants('appStart')) alertAsync(`▶️ DashCam pornit\nMod ${ref.current.modeName}`, undefined, { event: 'appStart' })
+    }, 8000)
+    return () => clearTimeout(t)
+  }, [])
+
+  // ---- GPS pierdut în timp ce înregistrăm la condus ----
+  const gpsLostAt = useRef<number | null>(null)
+  const gpsAlerted = useRef(false)
+  const hasFix = !!o.gps
+  useEffect(() => {
+    if (hasFix) {
+      if (gpsAlerted.current && gpsLostAt.current) {
+        const min = Math.round((Date.now() - gpsLostAt.current) / 60000)
+        alertAsync(`📡 GPS revenit\nFără semnal ${min} min`, undefined, { event: 'gpsLost' })
+      }
+      gpsLostAt.current = null
+      gpsAlerted.current = false
+      return
+    }
+    if (gpsLostAt.current == null) gpsLostAt.current = Date.now()
+  }, [hasFix])
+  useEffect(() => {
+    const id = setInterval(() => {
+      const r = ref.current
+      if (gpsLostAt.current == null || gpsAlerted.current) return
+      if (!r.recording || r.parking) {
+        gpsLostAt.current = Date.now()
+        return
+      }
+      if (Date.now() - gpsLostAt.current > GPS_LOST_MS) {
+        gpsAlerted.current = true
+        journalEvent('info', 'GPS pierdut de peste 3 minute', 1)
+        alertAsync('📡 GPS pierdut\nDe peste 3 minute nu am poziție: clipurile n-au viteză și traseu până revine.', undefined, {
+          event: 'gpsLost',
+        })
+      }
+    }, 15_000)
+    return () => clearInterval(id)
+  }, [])
+
+  // ---- temperatură critică (urgența și oprirea au alerta lor, din ecranul camerei) ----
+  const prevThermal = useRef(o.thermalLevel)
+  useEffect(() => {
+    const prev = prevThermal.current
+    prevThermal.current = o.thermalLevel
+    if (o.thermalLevel === 3 && prev < 3) {
+      const t = o.thermalC != null ? `, baterie ${o.thermalC.toFixed(1)} °C` : ''
+      alertAsync(`🔥 Telefonul e ${THERMAL_LABELS[3]}${t}\nÎncă înregistrez, cu sarcina redusă. Dacă urcă la „urgență”, opresc curat și repornesc după răcire.`, undefined, {
+        event: 'thermal',
+      })
+    }
+  }, [o.thermalLevel, o.thermalC])
+
+  // ---- alimentare, baterie, spațiu, rezumat zilnic: o citire la 20 s ----
+  useEffect(() => {
+    let alive = true
+    let unpoweredSince: number | null = null
+    let powerAlerted = false
+    let batteryAlerted = 1 // pragul deja anunțat (1 = niciunul)
+    let storageAt = 0
+    const tick = async () => {
+      let level = -1
+      let powered: boolean | null = null
+      try {
+        const [l, st] = await Promise.all([Battery.getBatteryLevelAsync(), Battery.getBatteryStateAsync()])
+        level = l
+        powered = st === Battery.BatteryState.CHARGING || st === Battery.BatteryState.FULL || isPlugged() === true
+      } catch {}
+      if (!alive) return
+      const now = Date.now()
+      const pct = level >= 0 ? `${Math.round(level * 100)}%` : '?'
+      // alimentarea: telefonul stă permanent în priză (modulul de parcare), deci lipsa ei e o problemă
+      if (powered === false) {
+        if (unpoweredSince == null) unpoweredSince = now
+        if (!powerAlerted && now - unpoweredSince > POWER_LOST_MS) {
+          powerAlerted = true
+          alertAsync(
+            `🔌 Alimentarea a picat\nTelefonul merge pe baterie (${pct})${ref.current.parking ? ' în parcare: modulul de alimentare s-a oprit sau cablul a ieșit' : ''}.`,
+            undefined,
+            { event: 'power' },
+          )
+        }
+      } else if (powered === true) {
+        if (powerAlerted && unpoweredSince != null)
+          alertAsync(`🔌 Alimentarea a revenit\nDupă ${formatDuration(now - unpoweredSince)} pe baterie (${pct})`, undefined, {
+            event: 'power',
+            silent: true,
+          })
+        unpoweredSince = null
+        powerAlerted = false
+        batteryAlerted = 1
+      }
+      // bateria telefonului, doar când nu e în priză
+      if (powered === false && level >= 0) {
+        const step = level < 0.1 ? 0.1 : level < 0.2 ? 0.2 : 1
+        if (step < batteryAlerted) {
+          batteryAlerted = step
+          alertAsync(
+            `🪫 Baterie ${pct}\n${step <= 0.1 ? 'Telefonul se va opri curând și camera odată cu el.' : 'Telefonul nu e în priză.'}`,
+            undefined,
+            { event: 'battery' },
+          )
+        }
+      }
+      // spațiu: bucla șterge singură, dar sub minim nu mai are loc nici clipul curent
+      if (now - storageAt > STORAGE_REPEAT_MS) {
+        try {
+          const s = getSettings()
+          const sd = s.storageLocation === 'sd' ? sdVolume() : undefined
+          const free = sd ? sd.freeBytes : Paths.availableDiskSpace
+          const min = Math.max(0.5, s.minFreeGb || 0) * 1024 ** 3
+          if (free < min + LOW_SPACE_EXTRA) {
+            storageAt = now
+            alertAsync(`💾 Spațiu puțin: ${formatBytes(free)} liber${sd ? ' pe card' : ''}\nBucla șterge des clipurile vechi; golește Clipuri → Salvate sau mută pe card.`, undefined, {
+              event: 'storage',
+            })
+          }
+        } catch {}
+      }
+      // rezumatul zilei, o dată pe zi după ora aleasă
+      const s = getSettings()
+      const d = new Date()
+      if (telegramWants('daily') && d.getHours() >= s.telegram.dailyHour) {
+        const st = readState()
+        if (st.lastDaily !== dayKey(d)) {
+          writeState({ ...st, lastDaily: dayKey(d) })
+          alertAsync(dailySummaryText(d), undefined, { event: 'daily', plain: true })
+        }
+      }
+    }
+    void tick()
+    const id = setInterval(tick, 20_000)
+    return () => {
+      alive = false
+      clearInterval(id)
+    }
+  }, [])
+}

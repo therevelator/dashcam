@@ -69,7 +69,9 @@ import { concurrentStreamLimit, dualUnsupportedReason } from '../../modules/dash
 import { activeMode, getSettings, updateMode, updateSettings, useSettings } from '../lib/settings'
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { formatBytes, keepFile, sdVolume, whenProcessed } from '../lib/storage'
-import { alertAsync, mapsLink, telegramReady } from '../lib/telegram'
+import { telegramReady } from '../lib/telegram'
+import { alertAsync, setTelegramLive, startTelegramQueue } from '../lib/telegramQueue'
+import { useTelegramWatch } from '../hooks/useTelegramWatch'
 
 interface Props {
   /** ecranul de cameră e vizibil (nu suntem în setări / clipuri) */
@@ -426,7 +428,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
   const gpsRef = useRef<{ latitude: number; longitude: number } | null>(null)
   const wantsAlert = useCallback((reason: string) => {
     const t = settings.telegram
-    return /^(Impact|Parcare)/.test(reason) ? t.onImpact : t.onManualSave
+    if (reason.startsWith('Parcare')) return t.onImpact && t.events.parking !== false
+    return reason.startsWith('Impact') ? t.onImpact : t.onManualSave
   }, [settings.telegram])
   // Ultima poziție bună: fix-ul live dispare după 5 s fără semnal (ex. parcat sub acoperiș), iar
   // alertele de parcare plecau atunci fără locație.
@@ -443,11 +446,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
   }, [])
   const sendAlert = useCallback(
     (reason: string) => {
-      const when = new Date().toLocaleString('ro-RO')
       void whereNow().then((g) =>
-        alertAsync(`🚨 DashCam: ${reason} · ${when}${g ? `\n📍 ${mapsLink(g.latitude, g.longitude)}` : ''}`, undefined, {
-          location: g,
-        }),
+        alertAsync(`🚨 ${reason}`, undefined, { location: g, silent: false }),
       )
     },
     [whereNow],
@@ -468,7 +468,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
         ? { trimToSec: PARKING_TELEGRAM_SEC, eventAt: lastEventAt.current || undefined }
         : {}
       const g = gpsRef.current ?? lastFix.current
-      const where = g ? `\n📍 ${mapsLink(g.latitude, g.longitude)}` : ''
       void whenProcessed(path).then(async () => {
         // clipurile rămân curate; pe Telegram pleacă o copie cu overlay, dacă e bifat
         let file = path
@@ -480,7 +479,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
             console.warn('Overlay Telegram', e)
           }
         }
-        await alertAsync(`🎥 ${label} · ${reason}${where}`, file, { ...opts, location: g })
+        await alertAsync(`🎥 ${reason} · ${label}`, file, { ...opts, location: g, silent: false })
       })
     },
     [wantsAlert],
@@ -497,6 +496,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
   const onStuck = useCallback(() => {
     if (Date.now() - lastStuck.current < 5000) return
     lastStuck.current = Date.now()
+    alertAsync('⚠️ Recorderul s-a blocat\nL-am refăcut automat; dacă repetă, deschide aplicația.', undefined, { event: 'recStopped' })
     setOutputGen((g) => g + 1)
   }, [])
   const loop = useLoopRecorder({
@@ -598,6 +598,17 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
   if (gps) lastFix.current = gps
   const speedRef = useRef<number | null>(null)
   speedRef.current = speed
+
+  // ---- Telegram: coada (trimite și ce a rămas de data trecută) + starea curentă pentru detalii ----
+  useEffect(() => startTelegramQueue(), [])
+  setTelegramLive({
+    speedKmh: speed != null ? speed * 3.6 : null,
+    heading: gps?.heading ?? null,
+    modeName: mode.name,
+    recording: loop.isRecording,
+    parking,
+  })
+  useTelegramWatch({ gps, recording: loop.isRecording, parking, thermalLevel: thermal.level, thermalC: thermal.tempC, modeName: mode.name })
   // busolă (magnetometru) și altitudine / pantă (barometru), dacă telefonul le are
   const orient = useOrientationSensors(
     { compass: settings.sensors.compass && visible, barometer: settings.sensors.barometer },
@@ -736,7 +747,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
       stopReason.current = null
       if (s && tripSummaryOn.current) setTrip(s)
       // rezumatul pleacă și pe Telegram, sub comutatorul general de alerte
-      if (s && telegramReady()) alertAsync(tripTelegramText(s, settings.speedUnit === 'mph'))
+      if (s && telegramReady()) alertAsync(tripTelegramText(s, settings.speedUnit === 'mph'), undefined, { event: 'trip', plain: true })
     }, parking ? 0 : autoStopped.current ? TRIP_RESUME_MS : 4000)
     return () => clearTimeout(t)
   }, [loop.isRecording, parking])
@@ -821,6 +832,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
     },
     stop: (reason) => {
       notify(`${reason}: opresc înregistrarea`)
+      alertAsync(`⏹ Înregistrarea oprită automat\n${reason}`, undefined, { event: 'recStopped' })
       stopReason.current = reason
       autoStopped.current = true
       stopAll()
@@ -838,7 +850,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
       const why = `Sistemul raportează supraîncălzire de urgență${temp}`
       journalEvent('thermal', `${why}: înregistrarea oprită în siguranță`, 2)
       notify(`${why}: opresc înregistrarea ca să se răcească`, 'info')
-      if (telegramReady()) alertAsync(`🌡️ DashCam: ${why}, am oprit înregistrarea în siguranță (segmentul e salvat).`)
+      void whereNow().then((g) =>
+        alertAsync(`🌡️ Înregistrarea oprită: supraîncălzire\n${why}. Segmentul e salvat; repornesc singur după răcire.`, undefined, {
+          event: 'recStopped',
+          location: g,
+        }),
+      )
       stopReason.current = why
       autoStopped.current = true
       stopAll()

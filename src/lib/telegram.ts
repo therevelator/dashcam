@@ -1,7 +1,7 @@
 import { File, Paths } from 'expo-file-system'
 import { probeVideo, trimAvailable, trimVideo, videoThumbnail } from '../../modules/dashcam-storage/src'
 import { notify } from './events'
-import { getSettings, type TelegramSettings } from './settings'
+import { getSettings, type TelegramEvent, type TelegramSettings } from './settings'
 import { toPath, toUri } from './storage'
 import { readTrack } from './track'
 
@@ -10,15 +10,57 @@ const MAX_VIDEO_BYTES = 49 * 1024 * 1024
 
 const api = (t: TelegramSettings, method: string) => `https://api.telegram.org/bot${t.token.trim()}/${method}`
 
+/**
+ * Eroare de la Telegram sau de rețea, clasificată pentru coada de trimitere:
+ * - `retryable`: fără internet, 429 (prea multe mesaje), 5xx -> mai încercăm;
+ * - `fatal`: token / chat greșit, bot blocat -> nu are rost să insistăm.
+ */
+export class TelegramError extends Error {
+  constructor(
+    message: string,
+    readonly code: number | null,
+    readonly retryable: boolean,
+    readonly retryAfterMs = 0,
+  ) {
+    super(message)
+  }
+  get fatal() {
+    return this.code === 401 || this.code === 403 || (this.code === 400 && /chat not found|bot was blocked|user is deactivated/i.test(this.message))
+  }
+}
+
+const CALL_TIMEOUT_MS = 120_000
+
 async function call(t: TelegramSettings, method: string, body: FormData | Record<string, unknown>) {
   const isForm = body instanceof FormData
-  const res = await fetch(api(t, method), {
-    method: 'POST',
-    headers: isForm ? undefined : { 'Content-Type': 'application/json' },
-    body: isForm ? body : JSON.stringify(body),
-  })
-  const json = (await res.json().catch(() => null)) as { ok: boolean; description?: string; result?: unknown } | null
-  if (!json?.ok) throw new Error(json?.description ?? `HTTP ${res.status}`)
+  const ctrl = new AbortController()
+  // un upload agățat (semnal slab) nu ține coada blocată la nesfârșit
+  const timer = setTimeout(() => ctrl.abort(), isForm ? CALL_TIMEOUT_MS * 3 : CALL_TIMEOUT_MS)
+  let res: Response
+  try {
+    res = await fetch(api(t, method), {
+      method: 'POST',
+      headers: isForm ? undefined : { 'Content-Type': 'application/json' },
+      body: isForm ? body : JSON.stringify(body),
+      signal: ctrl.signal,
+    })
+  } catch (e) {
+    throw new TelegramError(`fără conexiune (${(e as Error)?.message ?? e})`, null, true)
+  } finally {
+    clearTimeout(timer)
+  }
+  const json = (await res.json().catch(() => null)) as {
+    ok: boolean
+    description?: string
+    error_code?: number
+    parameters?: { retry_after?: number }
+    result?: unknown
+  } | null
+  if (!json?.ok) {
+    const code = json?.error_code ?? res.status
+    const retryAfter = (json?.parameters?.retry_after ?? 0) * 1000
+    throw new TelegramError(json?.description ?? `HTTP ${res.status}`, code, code === 429 || code >= 500, retryAfter)
+  }
   return json.result
 }
 
@@ -28,19 +70,49 @@ export function mapsLink(lat: number, lon: number) {
   return `https://maps.google.com/?q=${lat.toFixed(6)},${lon.toFixed(6)}`
 }
 
-export async function sendMessage(text: string, t = getSettings().telegram) {
-  return call(t, 'sendMessage', { chat_id: t.chatId.trim(), text, disable_web_page_preview: true })
+export function wazeLink(lat: number, lon: number) {
+  return `https://waze.com/ul?ll=${lat.toFixed(6)},${lon.toFixed(6)}&navigate=yes`
+}
+
+/** Textul pus într-un mesaj cu parse_mode HTML. */
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+export interface SendExtra {
+  /** textul e HTML (escapat de noi) */
+  html?: boolean
+  /** fără sunet la destinatar */
+  silent?: boolean
+  /** butoane cu link sub mesaj, pe un rând */
+  buttons?: { text: string; url: string }[]
+}
+
+const markup = (e?: SendExtra) =>
+  e?.buttons?.length ? { inline_keyboard: [e.buttons.map((b) => ({ text: b.text, url: b.url }))] } : undefined
+
+export async function sendMessage(text: string, t = getSettings().telegram, extra?: SendExtra) {
+  return call(t, 'sendMessage', {
+    chat_id: t.chatId.trim(),
+    text: text.slice(0, 4096),
+    disable_web_page_preview: true,
+    ...(extra?.html ? { parse_mode: 'HTML' } : {}),
+    ...(extra?.silent ? { disable_notification: true } : {}),
+    ...(markup(extra) ? { reply_markup: markup(extra) } : {}),
+  })
 }
 
 /**
  * Trimite clipul. Dacă trece de limita de 50 MB a botului, trimitem doar un mesaj
  * (clipul rămâne în Salvate pe telefon). Pentru alerte merg bine segmentele scurte la 720p–1080p.
  */
-export async function sendVideo(path: string, caption: string, t = getSettings().telegram, asDocument = false) {
+export async function sendVideo(path: string, caption: string, t = getSettings().telegram, asDocument = false, extra?: SendExtra) {
   const file = new File(toUri(path))
+  if (!file.exists) {
+    await sendMessage(`${caption}\n(clipul nu mai e pe telefon)`, t, extra)
+    return
+  }
   const size = file.size ?? 0
   if (size > MAX_VIDEO_BYTES) {
-    await sendMessage(`${caption}\n(Clipul are ${Math.round(size / 1024 ** 2)} MB, peste limita de 50 MB a Telegram; e salvat pe telefon.)`, t)
+    await sendMessage(`${caption}\n(Clipul are ${Math.round(size / 1024 ** 2)} MB, peste limita de 50 MB a Telegram; e salvat pe telefon.)`, t, extra)
     return
   }
   // Bot API sendVideo: MP4, ≤50 MB; dimensiunile și durata explicite (altfel unele clienturi
@@ -52,7 +124,11 @@ export async function sendVideo(path: string, caption: string, t = getSettings()
   const form = (field: 'video' | 'document') => {
     const f = new FormData()
     f.append('chat_id', t.chatId.trim())
-    f.append('caption', caption)
+    f.append('caption', caption.slice(0, 1024))
+    if (extra?.html) f.append('parse_mode', 'HTML')
+    if (extra?.silent) f.append('disable_notification', 'true')
+    const m = markup(extra)
+    if (m) f.append('reply_markup', JSON.stringify(m))
     if (field === 'video') {
       f.append('supports_streaming', 'true')
       if (probe?.width && probe.height) {
@@ -77,7 +153,8 @@ export async function sendVideo(path: string, caption: string, t = getSettings()
     try {
       await call(t, 'sendVideo', form('video'))
     } catch (e) {
-      // Telegram refuză uneori clipul ca video (format / codec): îl trimitem ca fișier, să ajungă oricum
+      // fără net: lăsăm coada să reîncerce; altfel Telegram a refuzat clipul ca video (format / codec)
+      if (e instanceof TelegramError && (e.retryable || e.fatal)) throw e
       console.warn('sendVideo a eșuat, trimit ca document', e)
       notify(`Telegram a refuzat clipul ca video (${(e as Error).message}); îl trimit ca fișier`, 'error')
       await call(t, 'sendDocument', form('document'))
@@ -110,6 +187,12 @@ export async function detectChatId(token: string): Promise<{ id: string; name: s
 }
 
 export interface AlertClipOptions {
+  /** ce fel de eveniment e (preferințele din Setări → Telegram); fără = alertă de impact / salvare */
+  event?: TelegramEvent
+  /** forțează fără sunet / cu sunet; implicit informările merg fără sunet dacă e bifat în Setări */
+  silent?: boolean
+  /** fără detaliile automate (adresă, baterie, spațiu…), ex. rezumatele care au deja tot */
+  plain?: boolean
   /** taie clipul la atâtea secunde înainte de trimitere (copie separată, 720p) */
   trimToSec?: number
   /** momentul evenimentului (ms): bucata tăiată începe cu câteva secunde înainte de el */
@@ -132,7 +215,7 @@ const TG_TARGET_BYTES = 44 * 1024 * 1024
  * originalul cu eroarea reală: pleacă atunci ca fișier (document), nu ca video, ca să nu mai apară
  * „unsupported format” în chat.
  */
-async function telegramCopy(
+export async function telegramCopy(
   path: string,
   sec?: number,
   eventAt?: number,
@@ -169,32 +252,11 @@ async function telegramCopy(
 }
 
 /** Trimite și un pin de locație (se deschide direct în hartă în Telegram). */
-export async function sendLocation(lat: number, lon: number, t = getSettings().telegram) {
-  return call(t, 'sendLocation', { chat_id: t.chatId.trim(), latitude: lat, longitude: lon })
-}
-
-/** Alertă fără să blocheze nimic: erorile apar doar ca toast. */
-export function alertAsync(text: string, videoPath?: string, opts: AlertClipOptions = {}) {
-  const t = getSettings().telegram
-  if (!telegramReady(t)) return
-  const job =
-    videoPath && t.sendVideo
-      ? (async () => {
-          const clip = await telegramCopy(videoPath, opts.trimToSec, opts.eventAt)
-          if (clip.error) notify(`Telegram: n-am putut converti clipul (${clip.error}); îl trimit ca fișier`, 'error')
-          try {
-            await sendVideo(clip.path, clip.error ? `${text}\n(clipul original, ca fișier: ${clip.error})`.slice(0, 1000) : text, t, !!clip.error)
-            if (opts.location) await sendLocation(opts.location.latitude, opts.location.longitude, t)
-          } finally {
-            if (clip.temp) {
-              try {
-                new File(toUri(clip.path)).delete()
-              } catch {}
-            }
-          }
-        })()
-      : sendMessage(text, t).then(async () => {
-          if (opts.location) await sendLocation(opts.location.latitude, opts.location.longitude, t)
-        })
-  job.catch((e) => notify(`Telegram: ${(e as Error).message}`, 'error'))
+export async function sendLocation(lat: number, lon: number, t = getSettings().telegram, silent = false) {
+  return call(t, 'sendLocation', {
+    chat_id: t.chatId.trim(),
+    latitude: lat,
+    longitude: lon,
+    ...(silent ? { disable_notification: true } : {}),
+  })
 }

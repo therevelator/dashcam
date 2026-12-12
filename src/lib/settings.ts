@@ -85,6 +85,8 @@ export interface AppSettings {
   sensors: SensorSettings
   /** Developer mode (doar build-ul de test, DEV_TOOLS): panoul cu cifre peste cameră */
   devOverlay: boolean
+  engine: EngineSettings
+  obd: ObdSettings
   /** ecranul rămâne aprins (fără ecran negru / economisire) în modurile de condus; parcarea nu e atinsă */
   keepScreenOn: boolean
   /** migrarea „ștampilă la salvare” -> „overlay la export” s-a făcut (o dată) */
@@ -253,6 +255,83 @@ export interface TelegramSettings {
   onImpact: boolean
   /** alertă și la salvare manuală (tap / buton) */
   onManualSave: boolean
+  /** ce alte evenimente pleacă pe Telegram (impactul și salvarea manuală au comutatoarele de mai sus) */
+  events: Record<TelegramEvent, boolean>
+  /** ora (0–23) la care pleacă rezumatul zilei, dacă e bifat */
+  dailyHour: number
+  /** informările (rezumate, GPS, motor) vin fără sunet; alertele (impact, parcare, baterie) cu sunet */
+  silentInfo: boolean
+  /** adresa (geocodare inversă), viteza, bateria, temperatura și spațiul liber în fiecare alertă */
+  richDetails: boolean
+}
+
+/** Evenimentele care pot pleca pe Telegram, pe lângă impact / salvare manuală. */
+export type TelegramEvent =
+  | 'parking'
+  | 'recStopped'
+  | 'thermal'
+  | 'storage'
+  | 'gpsLost'
+  | 'power'
+  | 'battery'
+  | 'engine'
+  | 'trip'
+  | 'daily'
+  | 'appStart'
+  | 'obd'
+
+/** Motorul pornit / oprit fără să ne bazăm pe încărcare (telefonul e alimentat permanent). */
+export interface EngineSettings {
+  /** trece singur pe Parcare când mașina stă (motor oprit) și înapoi pe condus la plecare */
+  autoParking: boolean
+  /** după câte minute pe loc (fără alte semne de motor pornit) trecem pe Parcare */
+  parkAfterMin: number
+  /** Bluetooth-ul mașinii (dispozitivul din Pornire automată) = contact pus */
+  useBluetooth: boolean
+  /** vibrațiile motorului simțite de accelerometru (după calibrare) */
+  vibration: boolean
+  /** nivelul de vibrații măsurat cu motorul pornit / oprit (calibrare); null = necalibrat */
+  vibOn: number | null
+  vibOff: number | null
+  /** OBD-II: turație / tensiune / viteză de la mașină, când adaptorul e conectat */
+  useObd: boolean
+  /** modul de condus în care revenim la plecare (ultimul folosit înainte de parcare) */
+  driveModeId: string
+}
+
+/** Adaptorul OBD-II (ELM327) și profilurile mașinilor. */
+export interface ObdSettings {
+  enabled: boolean
+  /** adresa adaptorului și tipul legăturii; '' = niciunul ales */
+  address: string
+  name: string
+  transport: 'classic' | 'ble'
+  /** se conectează singur când pornește aplicația / revine adaptorul */
+  autoConnect: boolean
+  /** valorile OBD în HUD (doar cele pe care mașina chiar le are) */
+  showInHud: boolean
+  /** alertă pe ecran + Telegram sub tensiunea asta în parcare (V); 0 = oprit */
+  lowVoltage: number
+  /** citește codurile de eroare la conectare și anunță dacă apar unele noi */
+  checkDtc: boolean
+  /** id-ul profilului ales pentru mașina curentă (detectat după VIN când se poate) */
+  activeCarId: string
+  cars: ObdCarProfile[]
+}
+
+export interface ObdCarProfile {
+  id: string
+  name: string
+  /** VIN-ul citit (mod 09), dacă mașina îl dă */
+  vin?: string
+  /** protocolul raportat de adaptor (ATDPN / ATDP) */
+  protocol?: string
+  /** PID-urile mod 01 pe care mașina zice că le are (din 0100/0120/…), hex „0C”, „0D”… */
+  pids: string[]
+  /** combustibil, pentru consumul din MAF: benzină / motorină / electric (fără consum) */
+  fuel: 'petrol' | 'diesel' | 'ev' | 'unknown'
+  /** ultima dată când s-a conectat */
+  lastSeen?: number
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10)
@@ -322,7 +401,31 @@ export const defaultSettings = (): AppSettings => ({
   copyToGallery: true,
   orientation: 'auto',
   uiTheme: 'glass',
-  telegram: { enabled: false, token: '', chatId: '', sendVideo: true, onImpact: true, onManualSave: false },
+  telegram: {
+    enabled: false,
+    token: '',
+    chatId: '',
+    sendVideo: true,
+    onImpact: true,
+    onManualSave: false,
+    events: {
+      parking: true,
+      recStopped: true,
+      thermal: true,
+      storage: true,
+      gpsLost: true,
+      power: true,
+      battery: true,
+      engine: true,
+      trip: true,
+      daily: true,
+      appStart: false,
+      obd: true,
+    },
+    dailyHour: 21,
+    silentInfo: true,
+    richDetails: true,
+  },
   // pe Android sub 10, re-encodarea (ștampila) și analiza de cadre (parcare) pornesc oprite
   // overlay-ul se alege la export; arderea automată la salvare e opțională (oprită implicit)
   stampVideo: false,
@@ -376,6 +479,28 @@ export const defaultSettings = (): AppSettings => ({
     horizon: 'auto',
   },
   devOverlay: true,
+  engine: {
+    autoParking: true,
+    parkAfterMin: 10,
+    useBluetooth: true,
+    vibration: false,
+    vibOn: null,
+    vibOff: null,
+    useObd: true,
+    driveModeId: 'zi',
+  },
+  obd: {
+    enabled: false,
+    address: '',
+    name: '',
+    transport: 'classic',
+    autoConnect: true,
+    showInHud: true,
+    lowVoltage: 11.9,
+    checkDtc: true,
+    activeCarId: '',
+    cars: [],
+  },
   keepScreenOn: false,
   overlayMigrated: true,
   orientationMigrated: true,
@@ -401,6 +526,9 @@ function load(): AppSettings {
     const merged: AppSettings = { ...defaultSettings(), ...parsed }
     const d = defaultSettings()
     merged.telegram = { ...d.telegram, ...(parsed.telegram ?? {}) }
+    merged.telegram.events = { ...d.telegram.events, ...(parsed.telegram?.events ?? {}) }
+    merged.engine = { ...d.engine, ...(parsed.engine ?? {}) }
+    merged.obd = { ...d.obd, ...(parsed.obd ?? {}) }
     merged.batterySaver = { ...d.batterySaver, ...(parsed.batterySaver ?? {}) }
     merged.autoRecord = { ...d.autoRecord, ...(parsed.autoRecord ?? {}) }
     merged.parking = { ...d.parking, ...(parsed.parking ?? {}) }

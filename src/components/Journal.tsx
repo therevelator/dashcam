@@ -57,6 +57,9 @@ const KIND_ICON: Record<JournalKind, IconName> = {
   halt: 'pause-circle-outline',
   clip: 'film-outline',
   info: 'information-circle-outline',
+  telegram: 'paper-plane-outline',
+  engine: 'car-outline',
+  obd: 'hardware-chip-outline',
 }
 const EVENTS_PAGE = 150
 const SEV_COLOR = [colors.muted, '#f9a825', colors.accent]
