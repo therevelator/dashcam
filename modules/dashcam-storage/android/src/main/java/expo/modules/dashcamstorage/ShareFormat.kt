@@ -8,6 +8,7 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaFormat
 import android.os.Build
 import android.util.Log
+import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Composition
@@ -108,6 +109,8 @@ class ShareExport(
   private val bitrate: Int,
   /** H.264 High @ Level 4.0: profilul pe care îl redă orice client Telegram / WhatsApp */
   private val strictProfile: Boolean = false,
+  /** cadrele pot aștepta după analiză (blurul în paralel): fără limita de 10 s dintre mostre */
+  private val noMuxerTimeout: Boolean = false,
   private val buildItem: () -> EditedMediaItem,
   private val onTransformer: (Transformer) -> Unit = {},
   private val onDone: (Throwable?) -> Unit
@@ -159,6 +162,7 @@ class ShareExport(
         .setVideoMimeType(MimeTypes.VIDEO_H264)
         .setAudioMimeType(MimeTypes.AUDIO_AAC)
         .setEncoderFactory(encoder)
+        .apply { if (noMuxerTimeout) setMaxDelayBetweenMuxerSamplesMs(C.TIME_UNSET) }
         .addListener(object : Transformer.Listener {
           override fun onCompleted(composition: Composition, exportResult: ExportResult) {
             val bad = verify()

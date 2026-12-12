@@ -20,9 +20,14 @@ private const val MAX_BOXES = 24
  * Cutiile fiecărui cadru, după timp. `timesUs` = timpii cadrelor relativi la primul cadru,
  * crescători; `boxes[i]` = x1, y1, x2, y2 (0..1, origine sus-stânga) pentru cadrul i.
  */
-class PlateBoxes(private val timesUs: LongArray, private val boxes: Array<FloatArray>) {
+/** de unde ia shader-ul cutiile unui cadru */
+interface BoxSource {
+  fun at(tUs: Long): FloatArray
+}
+
+class PlateBoxes(private val timesUs: LongArray, private val boxes: Array<FloatArray>) : BoxSource {
   /** cutiile cadrului cel mai apropiat de `tUs` (relativ la primul cadru) */
-  fun at(tUs: Long): FloatArray {
+  override fun at(tUs: Long): FloatArray {
     if (timesUs.isEmpty()) return FloatArray(0)
     var lo = 0
     var hi = timesUs.size - 1
@@ -45,18 +50,56 @@ class PlateBoxes(private val timesUs: LongArray, private val boxes: Array<FloatA
 }
 
 /**
+ * Cutiile publicate din mers de analiză, ca re-encodarea să ruleze în paralel cu ea.
+ * Urmărirea e offline (umple golurile din detecțiile de după), așa că un cadru e „gata” abia
+ * când analiza a trecut cu `PlateTracker.STABLE_LAG` cadre de el. Shader-ul așteaptă până atunci.
+ */
+class LivePlateBoxes : BoxSource {
+  private val lock = Object()
+  private var cur = PlateBoxes(LongArray(0), emptyArray())
+  private var readyUs = Long.MIN_VALUE
+  private var done = false
+  @Volatile private var failed = false
+
+  /** analiza: cutiile de până acum; `readyUs` = ultimul timp care nu se mai schimbă */
+  fun publish(boxes: PlateBoxes, readyUs: Long, done: Boolean) {
+    synchronized(lock) {
+      cur = boxes
+      this.readyUs = readyUs
+      this.done = done
+      lock.notifyAll()
+    }
+  }
+
+  /** analiza a picat / s-a anulat: nu mai ține re-encodarea pe loc */
+  fun fail() {
+    failed = true
+    synchronized(lock) { lock.notifyAll() }
+  }
+
+  override fun at(tUs: Long): FloatArray {
+    val b: PlateBoxes
+    synchronized(lock) {
+      while (!done && !failed && tUs > readyUs) lock.wait(250)
+      b = cur
+    }
+    return b.at(tUs)
+  }
+}
+
+/**
  * Pixelarea numerelor direct pe GPU, în lanțul de efecte Media3: fiecare cadru primește
  * cutiile lui (fără bitmap-uri pe CPU, fără încărcări de texturi). În interiorul unei cutii,
  * imaginea devine un mozaic de ~10×3 pătrate, fiecare cu media culorilor din el.
  */
 @UnstableApi
-class PlateBlurEffect(private val plates: PlateBoxes) : GlEffect {
+class PlateBlurEffect(private val plates: BoxSource) : GlEffect {
   override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
     PlateBlurShaderProgram(plates, useHdr)
 }
 
 @UnstableApi
-private class PlateBlurShaderProgram(private val plates: PlateBoxes, useHdr: Boolean) :
+private class PlateBlurShaderProgram(private val plates: BoxSource, useHdr: Boolean) :
   BaseGlShaderProgram(useHdr, 1) {
 
   private val program: GlProgram

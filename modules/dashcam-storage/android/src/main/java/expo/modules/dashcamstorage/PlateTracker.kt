@@ -155,6 +155,15 @@ class PlateTracker(
     min(a.score, b.score)
   )
 
+  companion object {
+    /**
+     * Rezultatul unui cadru nu se mai schimbă după ce analiza a trecut cu atâtea cadre de el:
+     * o detecție nouă la cadrul n atinge doar cadrele de după n - maxGap - 1 (interpolare) și
+     * n - pad (pista nouă se prelungește înapoi). 30 + 1 + 8, cu rezervă.
+     */
+    const val STABLE_LAG = 48
+  }
+
   /** câte piste reale (numere distincte) */
   fun trackCount(): Int = (done + active).count { it.strongHits >= 1 }
 }

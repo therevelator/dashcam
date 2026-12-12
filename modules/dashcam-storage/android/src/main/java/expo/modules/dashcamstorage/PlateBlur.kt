@@ -317,7 +317,10 @@ class VideoPlateBlur(
   private var transformer: Transformer? = null
   private val main = Handler(Looper.getMainLooper())
   private var analyzeMs = 0L
-  private var encodeStart = 0L
+  // analiza și re-encodarea rulează în paralel (fire diferite)
+  @Volatile private var analysisP = 0.0
+  @Volatile private var encodeP = 0.0
+  @Volatile private var encodeError: Throwable? = null
   private var frameCount = 0
   private var backend = "OCR"
 
@@ -359,58 +362,108 @@ class VideoPlateBlur(
     val t0 = System.currentTimeMillis()
     val times = ArrayList<Long>()
     val tracker = PlateTracker()
-    var bitrate = 0
+    val live = LivePlateBoxes()
     var model: PlateModel? = null
-    val frames = VideoFrames(input)
+    analysisP = 0.0
+    encodeP = 0.0
+    encodeError = null
+    lastStats = ""
+    var analysisDone = false
+    var encodeDone = false
+    var found = 0
+    fun finishIfBoth() {
+      // pe main: rezultatul abia când și analiza, și re-encodarea s-au terminat
+      if (!analysisDone || !encodeDone) return
+      val err = encodeError
+      if (err != null) {
+        onDone(0, if (cancelled) InterruptedException("Anulat") else err)
+        return
+      }
+      if (cancelled) return
+      val total = System.currentTimeMillis() - t0
+      lastStats = String.format(
+        java.util.Locale.ROOT,
+        "%d cadre în %.0f s: căutare %.0f s (%s, %.0f ms/cadru), re-encodare în paralel",
+        frameCount, total / 1000.0, analyzeMs / 1000.0, backend,
+        if (frameCount > 0) analyzeMs.toDouble() / frameCount else 0.0
+      )
+      android.util.Log.i("DashcamPlateBlur", lastStats)
+      onProgress(1.0)
+      onDone(found, null)
+    }
     try {
-      bitrate = try { probeVideo(input).bitrate } catch (_: Exception) { 0 }
       model = PlateModel(path)
       val m = model
       backend = m.backend
+      val bitrate = try { probeVideo(input).bitrate } catch (_: Exception) { 0 }
+      // modelul lat (v2) vede cadrul la lățimea lui (960): citim cadrele direct la mărimea asta
+      val frames = VideoFrames(input, if (m.wide) m.inW else 1280)
       val fps = VideoFrames.probeFps(input)
+      // re-encodarea pornește acum și ia cutiile pe măsură ce analiza le face
+      main.post { encodeLive(live, bitrate, { p -> encodeP = p; onProgress(0.5 * analysisP + 0.5 * p) }) { err ->
+        encodeDone = true
+        encodeError = err
+        if (err != null) live.fail()
+        finishIfBoth()
+      } }
       var idx = 0
       var lastProgress = 0L
+      fun publish(done: Boolean) {
+        val n = times.size
+        val res = tracker.result(n)
+        val ready = n - 1 - PlateTracker.STABLE_LAG
+        live.publish(PlateBoxes(times.toLongArray(), res), if (ready >= 0) times[ready] else Long.MIN_VALUE, done)
+      }
       frames.read { tUs, frame ->
-        if (cancelled) throw InterruptedException("Anulat")
-        // bucățile (numere mici, departe) la fiecare al doilea cadru; urmărirea umple restul
+        if (cancelled || encodeError != null) throw InterruptedException("Anulat")
+        // v1 (pătrat): bucăți la rezoluție întreagă la fiecare al doilea cadru; v2 nu are nevoie
         val dets = m.detectFrame(frame, tiles = idx % 2 == 0, threshold = 0.12f)
         tracker.add(idx, dets)
         times.add(tUs)
         idx++
+        if (idx % 24 == 0) publish(false)
         val now = System.currentTimeMillis()
         if (now - lastProgress > 300) {
           lastProgress = now
           val dur = frames.durationUs
           val p = if (dur > 0) tUs.toDouble() / dur else idx / (fps * 60.0)
-          onProgress(0.6 * p.coerceIn(0.0, 1.0))
+          analysisP = p.coerceIn(0.0, 1.0)
+          onProgress(0.5 * analysisP + 0.5 * encodeP)
         }
         true
       }
       if (times.isEmpty()) throw IllegalStateException("Nu pot citi cadrele clipului (${frames.method})")
+      analyzeMs = System.currentTimeMillis() - t0
+      frameCount = times.size
+      publish(true)
+      found = tracker.trackCount()
+      analysisP = 1.0
+      android.util.Log.i(
+        "DashcamPlateBlur",
+        "analiză: ${times.size} cadre (${frames.method}, ${m.inW}×${m.inH}, ${m.backend}), $found numere, $analyzeMs ms"
+      )
     } catch (e: Throwable) {
       try { model?.close() } catch (_: Exception) {}
-      onDone(0, e)
+      live.fail()
+      main.post {
+        cancelled = true
+        try { transformer?.cancel() } catch (_: Exception) {}
+        try { File(output).delete() } catch (_: Exception) {}
+        onDone(0, if (encodeError != null) encodeError else e)
+      }
       return
     }
     try { model?.close() } catch (_: Exception) {}
-    analyzeMs = System.currentTimeMillis() - t0
-    frameCount = times.size
-    val boxes = tracker.result(times.size)
-    val plates = PlateBoxes(times.toLongArray(), boxes)
-    val found = tracker.trackCount()
-    android.util.Log.i(
-      "DashcamPlateBlur",
-      "analiză: ${times.size} cadre (${frames.method}), ${plates.framesWithPlates} cu numere, $found numere, ${System.currentTimeMillis() - t0} ms"
-    )
-    onProgress(0.6)
-    main.post { encodeWithEffect(plates, bitrate, found) }
+    main.post {
+      analysisDone = true
+      finishIfBoth()
+    }
   }
 
-  private fun encodeWithEffect(plates: PlateBoxes, bitrate: Int, found: Int) {
-    encodeStart = System.currentTimeMillis()
-    lastStats = ""
+  /** Re-encodarea cu pixelarea pe GPU, pornită pe main; cadrele așteaptă cutiile din `plates`. */
+  private fun encodeLive(plates: LivePlateBoxes, bitrate: Int, onP: (Double) -> Unit, onEnd: (Throwable?) -> Unit) {
     if (cancelled) {
-      onDone(0, InterruptedException("Anulat"))
+      onEnd(InterruptedException("Anulat"))
       return
     }
     try {
@@ -420,37 +473,21 @@ class VideoPlateBlur(
       val holder = ProgressHolder()
       var finished = false
       val br = if (bitrate > 0) minOf(bitrate * 7 / 5, 60_000_000) else 0
-      ShareExport(context, input, output, br, buildItem = { item }, onTransformer = { transformer = it }) { error ->
+      ShareExport(context, input, output, br, noMuxerTimeout = true, buildItem = { item }, onTransformer = { transformer = it }) { error ->
         finished = true
-        if (error == null) {
-          if (!cancelled) {
-            val enc = System.currentTimeMillis() - encodeStart
-            lastStats = String.format(
-              java.util.Locale.ROOT,
-              "%d cadre: căutare %.1f s (%s, %.0f ms/cadru), re-encodare %.1f s",
-              frameCount, analyzeMs / 1000.0, backend, if (frameCount > 0) analyzeMs.toDouble() / frameCount else 0.0, enc / 1000.0
-            )
-            android.util.Log.i("DashcamPlateBlur", lastStats)
-            onProgress(1.0)
-            onDone(found, null)
-          }
-        } else {
-          onDone(0, if (cancelled) InterruptedException("Anulat") else error)
-        }
+        onEnd(error)
       }.start()
       val poll = object : Runnable {
         override fun run() {
           if (finished || cancelled) return
           val tr = transformer
-          if (tr != null && tr.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
-            onProgress(0.6 + holder.progress * 0.004)
-          }
+          if (tr != null && tr.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) onP(holder.progress / 100.0)
           main.postDelayed(this, 400)
         }
       }
       main.postDelayed(poll, 400)
     } catch (e: Throwable) {
-      onDone(0, e)
+      onEnd(e)
     }
   }
 

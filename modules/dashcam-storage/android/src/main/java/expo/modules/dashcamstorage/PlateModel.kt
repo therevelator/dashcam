@@ -47,7 +47,13 @@ class PlateModel(path: String) : Closeable {
   private val gpuDelegate: GpuDelegate?
   /** pe ce rulează: „GPU” sau „CPU” */
   val backend: String
-  val size: Int
+  /** intrarea modelului: lățime × înălțime (pătrat la v1, 960×544 la v2) */
+  val inW: Int
+  val inH: Int
+  /** latura mai mare a intrării (pentru bucăți și pentru mărimea cadrelor citite) */
+  val size: Int get() = max(inW, inH)
+  /** model dreptunghiular 16:9: cadrul întreg dintr-o singură trecere, fără bucăți */
+  val wide: Boolean get() = inW >= inH * 3 / 2
   private val nchw: Boolean
   private val chFirst: Boolean
   private val channels: Int
@@ -55,6 +61,9 @@ class PlateModel(path: String) : Closeable {
   private val input: ByteBuffer
   private val output: ByteBuffer
   private val lut = FloatArray(256) { it / 255f }
+  /** intrarea pregătită în memorie obișnuită și copiată dintr-o bucată (put pe FloatBuffer, element cu element, era lent) */
+  private val staging: FloatArray
+  private var stagingKey = ""
 
   init {
     val file = File(path)
@@ -91,11 +100,13 @@ class PlateModel(path: String) : Closeable {
     val inShape = interpreter.getInputTensor(0).shape()
     val outShape = interpreter.getOutputTensor(0).shape()
     nchw = inShape.size == 4 && inShape[1] == 3
-    size = if (nchw) inShape[2] else inShape[1]
+    inH = if (nchw) inShape[2] else inShape[1]
+    inW = if (nchw) inShape[3] else inShape[2]
     chFirst = outShape[1] < outShape[2]
     channels = if (chFirst) outShape[1] else outShape[2]
     count = if (chFirst) outShape[2] else outShape[1]
-    input = ByteBuffer.allocateDirect(size * size * 3 * 4).order(ByteOrder.nativeOrder())
+    input = ByteBuffer.allocateDirect(inW * inH * 3 * 4).order(ByteOrder.nativeOrder())
+    staging = FloatArray(inW * inH * 3)
     output = ByteBuffer.allocateDirect(channels * count * 4).order(ByteOrder.nativeOrder())
   }
 
@@ -109,38 +120,49 @@ class PlateModel(path: String) : Closeable {
    * (letterbox). Întoarce cutiile în coordonate 0..1 ale imaginii întregi.
    */
   fun detect(img: RgbFrame, rx: Int, ry: Int, rw: Int, rh: Int, threshold: Float): List<PlateDet> {
-    val s = size
-    val scale = min(s.toFloat() / rw, s.toFloat() / rh)
-    val nw = max(1, (rw * scale).roundToInt())
-    val nh = max(1, (rh * scale).roundToInt())
-    val padX = (s - nw) / 2
-    val padY = (s - nh) / 2
-    val fb = input.asFloatBuffer()
-    val gray = 114f / 255f
-    val plane = s * s
-    // gri peste tot, apoi imaginea în mijloc
-    for (i in 0 until plane * 3) fb.put(i, gray)
+    val sw = inW
+    val sh = inH
+    val scale = min(sw.toFloat() / rw, sh.toFloat() / rh)
+    val nw = min(sw, max(1, (rw * scale).roundToInt()))
+    val nh = min(sh, max(1, (rh * scale).roundToInt()))
+    val padX = (sw - nw) / 2
+    val padY = (sh - nh) / 2
+    val plane = sw * sh
+    val st = staging
+    // gri doar când se schimbă geometria (zona imaginii se suprascrie oricum la fiecare cadru)
+    val key = "$nw:$nh"
+    if (key != stagingKey) {
+      java.util.Arrays.fill(st, 114f / 255f)
+      stagingKey = key
+    }
     val colSrc = IntArray(nw) { x -> min(rw - 1, ((x + 0.5f) / scale).toInt()) + rx }
+    val px = img.px
+    val lut = lut
     for (y in 0 until nh) {
       val sy = min(rh - 1, ((y + 0.5f) / scale).toInt()) + ry
       val row = sy * img.width
-      for (x in 0 until nw) {
-        val c = img.px[row + colSrc[x]]
-        val p = (y + padY) * s + (x + padX)
-        val r = lut[(c shr 16) and 0xff]
-        val g = lut[(c shr 8) and 0xff]
-        val b = lut[c and 0xff]
-        if (nchw) {
-          fb.put(p, r)
-          fb.put(plane + p, g)
-          fb.put(2 * plane + p, b)
-        } else {
-          fb.put(p * 3, r)
-          fb.put(p * 3 + 1, g)
-          fb.put(p * 3 + 2, b)
+      var p = (y + padY) * sw + padX
+      if (nchw) {
+        for (x in 0 until nw) {
+          val c = px[row + colSrc[x]]
+          st[p] = lut[(c shr 16) and 0xff]
+          st[plane + p] = lut[(c shr 8) and 0xff]
+          st[2 * plane + p] = lut[c and 0xff]
+          p++
+        }
+      } else {
+        for (x in 0 until nw) {
+          val c = px[row + colSrc[x]]
+          val q = p * 3
+          st[q] = lut[(c shr 16) and 0xff]
+          st[q + 1] = lut[(c shr 8) and 0xff]
+          st[q + 2] = lut[c and 0xff]
+          p++
         }
       }
     }
+    input.rewind()
+    input.asFloatBuffer().put(st)
     input.rewind()
     output.rewind()
     interpreter.run(input, output)
@@ -157,7 +179,7 @@ class PlateModel(path: String) : Closeable {
       var bw = at(2, k)
       var bh = at(3, k)
       if (cx <= 2f && cy <= 2f && bw <= 2f && bh <= 2f) {
-        cx *= s; cy *= s; bw *= s; bh *= s
+        cx *= sw; cy *= sh; bw *= sw; bh *= sh
       }
       // pătrat -> pixeli ai zonei -> 0..1 în imaginea întreagă
       val x1 = ((cx - bw / 2 - padX) / scale + rx) / img.width
@@ -176,18 +198,21 @@ class PlateModel(path: String) : Closeable {
   fun detectFrame(img: RgbFrame, tiles: Boolean, threshold: Float): List<PlateDet> {
     val all = ArrayList<PlateDet>()
     all.addAll(detect(img, 0, 0, img.width, img.height, threshold))
-    val s = size
-    if (tiles && max(img.width, img.height) > s * 1.5f) {
-      val nx = (img.width + s - 1) / s
-      val ny = (img.height + s - 1) / s
+    // bucăți de mărimea intrării modelului, la rezoluția imaginii (numerele mici, departe).
+    // Modelul lat (v2) pe un cadru 16:9 citit la lățimea lui nu are nevoie de ele.
+    val w = img.width
+    val h = img.height
+    if (tiles && max(w.toFloat() / inW, h.toFloat() / inH) > 1.25f) {
+      val tw = min(inW, w)
+      val th = min(inH, h)
+      val nx = (w + tw - 1) / tw
+      val ny = (h + th - 1) / th
       if (nx * ny <= 6) {
         for (ty in 0 until ny) {
           for (tx in 0 until nx) {
-            val tw = min(s, img.width)
-            val th = min(s, img.height)
             // bucățile acoperă egal imaginea (se suprapun puțin)
-            val x = if (nx == 1) (img.width - tw) / 2 else (tx * (img.width - tw)) / (nx - 1)
-            val y = if (ny == 1) (img.height - th) / 2 else (ty * (img.height - th)) / (ny - 1)
+            val x = if (nx == 1) (w - tw) / 2 else (tx * (w - tw)) / (nx - 1)
+            val y = if (ny == 1) (h - th) / 2 else (ty * (h - th)) / (ny - 1)
             all.addAll(detect(img, x, y, tw, th, threshold))
           }
         }

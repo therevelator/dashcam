@@ -56,10 +56,10 @@ jobs:
         run: python tools/plates-model/prepare_plates.py data/plates
       - name: Antrenare + export
         if: steps.prev.outputs.run == ''
-        run: python tools/plates-model/train_plates.py data/plates/data.yaml out --hours "${{ github.event.inputs.hours || '4' }}" --export-size 544,960 --int8
+        run: python tools/plates-model/train_plates.py data/plates/data.yaml out --hours "${{ github.event.inputs.hours || '4' }}" --export-size 640 --int8
       - name: Doar export
         if: steps.prev.outputs.run != ''
-        run: python tools/plates-model/train_plates.py data/plates/data.yaml out --from-pt prev/plate-detector.pt --export-size 544,960 --int8
+        run: python tools/plates-model/train_plates.py data/plates/data.yaml out --from-pt prev/plate-detector.pt --export-size 640 --int8
       - name: Păstrează ce s-a antrenat
         if: always()
         uses: actions/upload-artifact@v4
@@ -75,7 +75,7 @@ jobs:
           cat > out/plates-model.json <<JSON
           {
             "version": 2,
-            "input": [544, 960],
+            "input": [640, 640],
             "built": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
             "commit": "${GITHUB_SHA}",
             "detector": "plate-detector.tflite",
@@ -91,7 +91,7 @@ jobs:
           body: |
             Detectorul local de numere de înmatriculare pentru „Blur numere” (descărcat automat de aplicație).
             YOLOv8n, o clasă, antrenat pe keremberke/license-plate-object-detection (CC BY 4.0).
-            v2: intrare dreptunghiulară 544×960 (cadrul 16:9 întreg într-o singură trecere) + variantă INT8.
+            v2: aceeași rețea ca v1, plus variantă INT8 (de ~2-3 ori mai rapidă pe procesor).
           make_latest: false
           prerelease: true
           fail_on_unmatched_files: false
