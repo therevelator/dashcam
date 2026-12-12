@@ -85,6 +85,7 @@ export interface AppSettings {
   sensors: SensorSettings
   /** ecranul rămâne aprins (fără ecran negru / economisire) în modurile de condus; parcarea nu e atinsă */
   keepScreenOn: boolean
+  remote: RemoteSettings
   /** migrarea „ștampilă la salvare” -> „overlay la export” s-a făcut (o dată) */
   overlayMigrated?: boolean
   /** o dată: orientarea implicită trece de la „landscape fix” la rotire după senzor */
@@ -246,6 +247,20 @@ export interface TelegramSettings {
   onManualSave: boolean
 }
 
+/** acces de la distanță (bot Telegram) + transferul local */
+export interface RemoteSettings {
+  /** comenzi prin botul de Telegram (stare, locație, clip, poză, bliț); doar din chatul privat salvat */
+  telegram: boolean
+  /** comenzile care dau locația / clipuri / poze (restul: doar stare și bliț) */
+  allowSensitive: boolean
+  /** cât clipește blițul implicit (secunde) */
+  flashSec: number
+  /** și ecranul face stroboscop (merge și unde lanterna nu poate porni) */
+  screenStrobe: boolean
+  /** serverul local se oprește singur după atâtea minute fără nicio cerere */
+  transferIdleMin: number
+}
+
 const uid = () => Math.random().toString(36).slice(2, 10)
 
 export const defaultModes = (): Mode[] => [
@@ -364,6 +379,7 @@ export const defaultSettings = (): AppSettings => ({
     stabilization: !IS_OLD_ANDROID,
   },
   keepScreenOn: false,
+  remote: { telegram: false, allowSensitive: true, flashSec: 30, screenStrobe: true, transferIdleMin: 15 },
   overlayMigrated: true,
   orientationMigrated: true,
 })
@@ -398,6 +414,7 @@ function load(): AppSettings {
     merged.thermal = { ...d.thermal, ...(parsed.thermal ?? {}) }
     merged.journal = { ...d.journal, ...(parsed.journal ?? {}) }
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
+    merged.remote = { ...d.remote, ...(parsed.remote ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
     // landscape-ul fix implicit bloca rotirea pe telefoanele noi (Note 8, Moto G04): trecem pe automat, o dată
     if (!parsed.orientationMigrated) {

@@ -28,7 +28,7 @@ export function currentLoopDir(): Directory {
 }
 
 /** Toate folderele de buclă (intern + card), ca să nu „dispară” clipurile când schimbi setarea. */
-function allLoopDirs(): Directory[] {
+export function allLoopDirs(): Directory[] {
   const sd = sdVolume()
   return sd ? [internalLoopDir, new Directory(toUri(sd.path))] : [internalLoopDir]
 }
@@ -43,7 +43,7 @@ function currentSavedDir(): Directory {
   return internalSavedDir
 }
 
-function allSavedDirs(): Directory[] {
+export function allSavedDirs(): Directory[] {
   const sd = sdVolume()
   return sd ? [internalSavedDir, new Directory(toUri(sd.savedPath))] : [internalSavedDir]
 }
@@ -59,13 +59,13 @@ function currentImpactDir(): Directory {
   return internalImpactDir
 }
 
-function allImpactDirs(): Directory[] {
+export function allImpactDirs(): Directory[] {
   const sd = sdVolume()
   return sd?.impactPath ? [internalImpactDir, new Directory(toUri(sd.impactPath))] : [internalImpactDir]
 }
 
 /** Spațiul liber pe volumul unde scriem acum. */
-function currentFreeBytes(): number {
+export function currentFreeBytes(): number {
   if (getSettings().storageLocation === 'sd') {
     const sd = sdVolume()
     if (sd) return sd.freeBytes

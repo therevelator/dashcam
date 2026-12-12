@@ -3,6 +3,8 @@ import { useVideoPlayer, VideoView } from 'expo-video'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { LocalTransfer } from '../components/LocalTransfer'
+import { localServerAvailable } from '../../modules/dashcam-storage/src'
 import { ExportSheet, type ExportTarget } from '../components/ExportSheet'
 import { RouteMap } from '../components/RouteMap'
 import { ClipDetails } from '../components/ClipDetails'
@@ -52,6 +54,7 @@ const fmtDate = (ms: number) => (ms ? new Date(ms).toLocaleString('ro-RO') : '')
 export function ClipsScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets()
   const [tab, setTab] = useState<Tab>('saved')
+  const [transfer, setTransfer] = useState(false)
   const [loop, setLoop] = useState<LoopClip[]>([])
   const [saved, setSaved] = useState<SavedClip[] | null>(null)
   const [impact, setImpact] = useState<SavedClip[]>([])
@@ -122,9 +125,16 @@ export function ClipsScreen({ onBack }: { onBack: () => void }) {
                 </Text>
               </Pressable>
             ))}
+            {localServerAvailable() && (
+              <Pressable onPress={() => setTransfer(true)} style={[styles.tab, styles.tabTransfer]} hitSlop={6}>
+                <Ionicons name="wifi" size={16} color={colors.text} />
+                <Text style={styles.tabText}>Transfer</Text>
+              </Pressable>
+            )}
           </ScrollView>
         }
       />
+      <LocalTransfer visible={transfer} onClose={() => setTransfer(false)} />
       {tab === 'potholes' ? (
         <PotholeMap />
       ) : tab === 'journal' ? (
@@ -448,6 +458,7 @@ function Player({ uri, onClose }: { uri: string; onClose: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  tabTransfer: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   fill: { flex: 1, backgroundColor: colors.bg },
   tabs: { flexDirection: 'row', backgroundColor: colors.card, borderRadius: 10, padding: 3 },
   tab: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },

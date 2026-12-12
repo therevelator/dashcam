@@ -1,3 +1,4 @@
+import { driveAvailable, uploadToDrive } from '../lib/drive'
 import { Ionicons } from '@expo/vector-icons'
 import { File, Paths } from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
@@ -251,6 +252,11 @@ export function JournalDetail({
           <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'json')}>
             <Text style={styles.btnText}>JSON</Text>
           </Pressable>
+          {driveAvailable() && (
+            <Pressable style={styles.btn} onPress={() => void exportJournalDrive(j, !!track)}>
+              <Text style={styles.btnText}>Urcă în Drive</Text>
+            </Pressable>
+          )}
         </View>
         {showScore && score && <ScoreBreakdown score={score} />}
 
@@ -725,18 +731,34 @@ ${pts}
 }
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
+function journalFile(j: Journal, kind: 'txt' | 'gpx' | 'json'): File {
+  const mph = getSettings().speedUnit === 'mph'
+  const stamp = new Date(j.start).toISOString().slice(0, 16).replace(/[:T]/g, '-')
+  const f = new File(Paths.cache, `jurnal_${stamp}.${kind}`)
+  const body =
+    kind === 'txt'
+      ? journalText(j, mph)
+      : kind === 'gpx'
+        ? journalGpx(j)
+        : JSON.stringify({ ...j, plates: journalPlates(j) }, null, 1)
+  f.write(body)
+  return f
+}
+
+/** text + GPX + JSON deodată, în aplicația Drive (alegi folderul acolo) */
+async function exportJournalDrive(j: Journal, withGpx: boolean) {
+  try {
+    const kinds: ('txt' | 'gpx' | 'json')[] = withGpx ? ['txt', 'gpx', 'json'] : ['txt', 'json']
+    const files = kinds.map((k) => journalFile(j, k).uri)
+    if (!(await uploadToDrive(files, '*/*'))) await exportJournal(j, 'txt')
+  } catch (e) {
+    notify(`Nu am putut urca jurnalul: ${(e as Error).message}`, 'error')
+  }
+}
+
 async function exportJournal(j: Journal, kind: 'txt' | 'gpx' | 'json') {
   try {
-    const mph = getSettings().speedUnit === 'mph'
-    const stamp = new Date(j.start).toISOString().slice(0, 16).replace(/[:T]/g, '-')
-    const f = new File(Paths.cache, `jurnal_${stamp}.${kind}`)
-    const body =
-      kind === 'txt'
-        ? journalText(j, mph)
-        : kind === 'gpx'
-          ? journalGpx(j)
-          : JSON.stringify({ ...j, plates: journalPlates(j) }, null, 1)
-    f.write(body)
+    const f = journalFile(j, kind)
     const mime = kind === 'txt' ? 'text/plain' : kind === 'gpx' ? 'application/gpx+xml' : 'application/json'
     await Sharing.shareAsync(f.uri, { mimeType: mime, dialogTitle: 'Trimite jurnalul' })
   } catch (e) {

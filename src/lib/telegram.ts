@@ -10,9 +10,10 @@ const MAX_VIDEO_BYTES = 49 * 1024 * 1024
 
 const api = (t: TelegramSettings, method: string) => `https://api.telegram.org/bot${t.token.trim()}/${method}`
 
-async function call(t: TelegramSettings, method: string, body: FormData | Record<string, unknown>) {
+export async function call(t: TelegramSettings, method: string, body: FormData | Record<string, unknown>, signal?: AbortSignal) {
   const isForm = body instanceof FormData
   const res = await fetch(api(t, method), {
+    signal,
     method: 'POST',
     headers: isForm ? undefined : { 'Content-Type': 'application/json' },
     body: isForm ? body : JSON.stringify(body),
@@ -96,6 +97,22 @@ export async function sendVideo(path: string, caption: string, t = getSettings()
  * de pe telefonul care trebuie să primească alertele, apoi apasă „Detectează”.
  */
 export async function detectChatId(token: string): Promise<{ id: string; name: string } | null> {
+  // ascultarea comenzilor (acces de la distanță) citește tot getUpdates: o oprim cât detectăm
+  const resume = pauseHook?.()
+  try {
+    return await detectChatIdInner(token)
+  } finally {
+    resume?.()
+  }
+}
+
+let pauseHook: (() => () => void) | null = null
+/** remote.ts se înregistrează aici (fără import circular) */
+export const setTelegramPauseHook = (h: () => () => void) => {
+  pauseHook = h
+}
+
+async function detectChatIdInner(token: string): Promise<{ id: string; name: string } | null> {
   const res = await fetch(`https://api.telegram.org/bot${token.trim()}/getUpdates`)
   const json = (await res.json()) as {
     ok: boolean
@@ -132,7 +149,7 @@ const TG_TARGET_BYTES = 44 * 1024 * 1024
  * originalul cu eroarea reală: pleacă atunci ca fișier (document), nu ca video, ca să nu mai apară
  * „unsupported format” în chat.
  */
-async function telegramCopy(
+export async function telegramCopy(
   path: string,
   sec?: number,
   eventAt?: number,

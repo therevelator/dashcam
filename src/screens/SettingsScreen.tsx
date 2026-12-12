@@ -28,6 +28,8 @@ import {
 import { activeMode, type Mode, newMode, updateMode, updateSettings, useSettings } from '../lib/settings'
 import { formatBytes, listLoopClips, sdVolume } from '../lib/storage'
 import { detectChatId, sendMessage } from '../lib/telegram'
+import { registerTestFlash, sendStatusNow } from '../lib/remote'
+import { LocalTransfer } from '../components/LocalTransfer'
 import { Paths } from 'expo-file-system'
 import { androidVersionLabel, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { deleteSignsModel, downloadSignsModel, MODEL_VERSION, signsModelSize, useSignsModelStatus } from '../lib/signs'
@@ -143,6 +145,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         <JournalSection />
         <BatterySection />
         <TelegramSection />
+        <RemoteSection />
 
         <Section title="Afișaj">
           <ChoiceRow
@@ -938,6 +941,74 @@ function TelegramSection() {
           }}
         />
       </View>
+    </Section>
+  )
+}
+
+function RemoteSection() {
+  const s = useSettings()
+  const r = s.remote
+  const set = (patch: Partial<typeof r>) => updateSettings((x) => ({ ...x, remote: { ...x.remote, ...patch } }))
+  const [transfer, setTransfer] = useState(false)
+  const tgOk = s.telegram.token.trim() && s.telegram.chatId.trim()
+  return (
+    <Section title="Acces de la distanță și transfer">
+      <ToggleRow
+        label="Comenzi prin botul de Telegram"
+        hint={
+          tgOk
+            ? 'Din Telegram: /stare, /locatie, /flash, /stop, /foto, /salveaza, /clip (sau butoanele de la /meniu). Le accept doar din chatul privat de mai sus; din grupuri, nimic. Merge cât DashCam e deschis (cum stă în Parcare).'
+            : 'Pune întâi token-ul și Chat ID-ul la Alerte Telegram.'
+        }
+        value={r.telegram}
+        onChange={(telegram) => set({ telegram })}
+      />
+      <ToggleRow
+        label="Permite locația, pozele și clipurile"
+        hint="Oprit: botul răspunde doar la stare și bliț. Cine are acces la contul tău de Telegram ar putea vedea unde e mașina."
+        value={r.allowSensitive}
+        onChange={(allowSensitive) => set({ allowSensitive })}
+      />
+      <ChoiceRow
+        label="Blițul de la distanță clipește"
+        value={r.flashSec}
+        options={[10, 30, 60, 120].map((v) => ({ value: v, label: `${v} s` }))}
+        onChange={(flashSec) => set({ flashSec })}
+      />
+      <ToggleRow
+        label="Și ecranul face stroboscop"
+        hint="Alb / roșu pe tot ecranul, la luminozitate maximă. Ajută unde lanterna nu pornește cât camera filmează (unele telefoane) sau noaptea, din interior."
+        value={r.screenStrobe}
+        onChange={(screenStrobe) => set({ screenStrobe })}
+      />
+      <View style={styles.modeActions}>
+        <TextButton
+          title="Testează blițul (5 s)"
+          onPress={() => {
+            const off = registerTestFlash()
+            if (!off) Alert.alert('Bliț', 'Deschide ecranul camerei; de acolo pornește blițul.')
+          }}
+        />
+        {tgOk ? (
+          <TextButton
+            title="Trimite starea pe Telegram"
+            onPress={() => sendStatusNow().then(
+              () => Alert.alert('Telegram', 'Starea a plecat'),
+              (e) => Alert.alert('Telegram', (e as Error).message),
+            )}
+          />
+        ) : null}
+      </View>
+      <ChoiceRow
+        label="Transferul local se oprește după"
+        value={r.transferIdleMin}
+        options={[5, 15, 30, 60].map((v) => ({ value: v, label: `${v} min` }))}
+        onChange={(transferIdleMin) => set({ transferIdleMin })}
+      />
+      <View style={styles.modeActions}>
+        <TextButton title="Transfer local (fără internet)…" onPress={() => setTransfer(true)} />
+      </View>
+      <LocalTransfer visible={transfer} onClose={() => setTransfer(false)} />
     </Section>
   )
 }

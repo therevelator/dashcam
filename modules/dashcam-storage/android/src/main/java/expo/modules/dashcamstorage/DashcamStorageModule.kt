@@ -57,7 +57,13 @@ class ZipEntryRecord : Record {
   @Field val name: String = ""
 }
 
+class ServerFolderRecord : Record {
+  @Field val label: String = ""
+  @Field val path: String = ""
+}
+
 class DashcamStorageModule : Module() {
+  private var server: LocalServer? = null
   private var audioCallback: AudioDeviceCallback? = null
   /** exporturile în curs (blur / zip), după id, ca să le putem anula */
   private val jobs = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>()
@@ -130,7 +136,7 @@ class DashcamStorageModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DashcamStorage")
 
-    Events("onAudioDevicesChanged", "onExportProgress")
+    Events("onAudioDevicesChanged", "onExportProgress", "onRemoteCommand", "onServerStopped")
 
     OnCreate {
       context?.let { installShortcuts(it) }
@@ -373,6 +379,134 @@ class DashcamStorageModule : Module() {
       val intent = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
       val plugged = intent?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, -1) ?: -1
       if (plugged < 0) null else plugged != 0
+    }
+
+    // ---- transfer local (server HTTP + hotspot) ----
+
+    Function("startLocalServer") { folders: List<ServerFolderRecord>, port: Int, idleMin: Int ->
+      server?.stop("restart")
+      val roots = folders.filter { it.path.isNotEmpty() }.map { it.label to File(it.path) }
+      val s = LocalServer(
+        roots,
+        idleMin.coerceIn(1, 240) * 60_000L,
+        onCommand = { cmd, arg -> sendEvent("onRemoteCommand", mapOf("cmd" to cmd, "arg" to arg, "source" to "lan")) },
+        onStopped = { reason ->
+          main.post { if (server?.isRunning != true) Hotspot.stop() }
+          sendEvent("onServerStopped", mapOf("reason" to reason))
+        },
+      )
+      s.start(port)
+      server = s
+      mapOf("port" to s.port, "token" to s.token, "addresses" to LocalServer.localAddresses())
+    }
+
+    Function("stopLocalServer") {
+      server?.stop("manual")
+      server = null
+      Hotspot.stop()
+    }
+
+    Function("localServerInfo") {
+      val s = server
+      if (s == null || !s.isRunning) return@Function null
+      mapOf(
+        "port" to s.port,
+        "token" to s.token,
+        "addresses" to LocalServer.localAddresses(),
+        "requests" to s.requestCount,
+        "hotspot" to Hotspot.active,
+      )
+    }
+
+    Function("setServerStatus") { json: String ->
+      server?.status = json
+    }
+
+    AsyncFunction("startHotspot") { promise: Promise ->
+      val ctx = context ?: return@AsyncFunction promise.reject("E_CTX", "fără context", null)
+      main.post {
+        Hotspot.start(ctx) { ssid, pass, error ->
+          if (error != null || ssid == null) promise.reject("E_HOTSPOT", error ?: "Hotspot-ul nu a pornit", null)
+          else promise.resolve(mapOf("ssid" to ssid, "password" to pass, "addresses" to LocalServer.localAddresses()))
+        }
+      }
+    }
+
+    Function("stopHotspot") { Hotspot.stop() }
+
+    Function("makeQr") { text: String, output: String ->
+      Hotspot.qrPng(text, File(output))
+    }
+
+    Function("wifiQrText") { ssid: String, pass: String? -> Hotspot.wifiQrText(ssid, pass) }
+
+    // ---- lanterna fără sesiunea camerei (când app-ul nu ține camera deschisă) ----
+    Function("setTorch") { on: Boolean ->
+      val ctx = context ?: return@Function false
+      try {
+        val cm = ctx.getSystemService(android.hardware.camera2.CameraManager::class.java) ?: return@Function false
+        val id = cm.cameraIdList.firstOrNull { id ->
+          val ch = cm.getCameraCharacteristics(id)
+          ch.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+            ch.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) == android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK
+        } ?: return@Function false
+        cm.setTorchMode(id, on)
+        true
+      } catch (_: Exception) {
+        false
+      }
+    }
+
+    // ---- urcare în Google Drive prin aplicația Drive (utilizatorul alege folderul și confirmă) ----
+    Function("shareToDrive") { paths: List<String>, mime: String ->
+      val ctx = context ?: return@Function "fără context"
+      val pkg = "com.google.android.apps.docs"
+      try {
+        ctx.packageManager.getPackageInfo(pkg, 0)
+      } catch (_: Exception) {
+        return@Function "Aplicația Google Drive nu e instalată"
+      }
+      val authority = "${ctx.packageName}.SharingFileProvider"
+      val uris = ArrayList<Uri>()
+      for (p in paths) {
+        var f = File(p)
+        if (!f.isFile) continue
+        val uri = try {
+          androidx.core.content.FileProvider.getUriForFile(ctx, authority, f)
+        } catch (_: IllegalArgumentException) {
+          // card SD: în afara căilor FileProvider-ului -> copie în cache
+          val c = File(File(ctx.cacheDir, "drive"), f.name)
+          c.parentFile?.mkdirs()
+          f.copyTo(c, overwrite = true)
+          f = c
+          androidx.core.content.FileProvider.getUriForFile(ctx, authority, c)
+        }
+        uris.add(uri)
+      }
+      if (uris.isEmpty()) return@Function "Niciun fișier de urcat"
+      val intent = if (uris.size == 1) {
+        Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+      } else {
+        Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+      }
+      intent.type = mime
+      intent.setPackage(pkg)
+      val clip = android.content.ClipData.newRawUri("", uris[0])
+      for (u in uris.drop(1)) clip.addItem(android.content.ClipData.Item(u))
+      intent.clipData = clip
+      intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+      try {
+        (appContext.currentActivity ?: ctx).startActivity(intent)
+        null
+      } catch (e: Exception) {
+        e.message ?: "Drive nu a pornit"
+      }
+    }
+
+    OnDestroy {
+      server?.stop("destroy")
+      server = null
+      Hotspot.stop()
     }
 
     Function("getBluetoothAudioDevices") {

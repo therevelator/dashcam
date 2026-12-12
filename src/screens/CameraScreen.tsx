@@ -48,7 +48,7 @@ import { useSignRecognizer } from '../hooks/useSignRecognizer'
 import { SignBadge, SignChips, SignDiagLayer, type SignStatus } from '../components/SignBadge'
 import { IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { updateSignsModelIfOld } from '../lib/signs'
-import { onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
+import { onQuickAction, setTorchNative, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
 import { pushSample } from '../lib/track'
 import {
   cameraCycle,
@@ -65,6 +65,8 @@ import { activeMode, getSettings, updateMode, updateSettings, useSettings } from
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { formatBytes, keepFile, sdVolume, whenProcessed } from '../lib/storage'
 import { alertAsync, mapsLink, telegramReady } from '../lib/telegram'
+import { listenLan, registerRemoteHandler, setTelegramRemote } from '../lib/remote'
+import { Strobe } from '../components/Strobe'
 
 interface Props {
   /** ecranul de cameră e vizibil (nu suntem în setări / clipuri) */
@@ -415,6 +417,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const gpsRef = useRef<{ latitude: number; longitude: number } | null>(null)
   const wantsAlert = useCallback((reason: string) => {
     const t = settings.telegram
+    // salvarea cerută de la distanță își trimite singură clipul (remote.ts): fără alertă dublă
+    if (/^Comandă/.test(reason)) return false
     return /^(Impact|Parcare)/.test(reason) ? t.onImpact : t.onManualSave
   }, [settings.telegram])
   // Ultima poziție bună: fix-ul live dispare după 5 s fără semnal (ex. parcat sub acoperiș), iar
@@ -902,6 +906,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     const t = setTimeout(() => setDimmed(true), bs.afterSec * 1000)
     return () => clearTimeout(t)
   }, [lastTouch, visible, keepOn, bs.enabled, bs.afterSec])
+  // stroboscopul de pe ecran (bliț de la distanță): ecranul la maxim, peste ecranul negru
+  const [strobe, setStrobe] = useState(false)
   let dimTarget = dimmed ? Math.min(bs.brightness, mode.brightness ?? 1) : mode.brightness
   // ecranul încălzește și el: moderat -> cel mult 30%, sever și peste -> 15%. La 5% (cât era)
   // imaginea părea neagră ziua, în mașină, iar atingerea nu ajuta. Acum o atingere dă ecranul
@@ -914,7 +920,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   }, [lastTouch])
   if (!touchedRecently && thermalOn && thermal.level >= 2) dimTarget = Math.min(dimTarget ?? 1, 0.15)
   else if (!touchedRecently && thermalOn && thermal.level >= 1) dimTarget = Math.min(dimTarget ?? 1, 0.3)
-  useScreenBrightness(!visible ? null : black ? 0.01 : dimTarget)
+  useScreenBrightness(!visible ? null : strobe ? 1 : black ? 0.01 : dimTarget)
 
 
   // ticker pentru durata segmentului
@@ -927,15 +933,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
 
   // ---- acțiuni ----
   const [flash, setFlash] = useState(false)
-  const takePhoto = useCallback(async () => {
+  const takePhoto = useCallback(async (): Promise<string | null> => {
     touch()
     if (detect) {
       notify('În parcare camera e folosită pentru detecție, pozele nu merg', 'info')
-      return
+      return null
     }
     if (signs.output) {
       notify('Cât timp merge recunoașterea semnelor, camera e ocupată și pozele nu merg', 'info')
-      return
+      return null
     }
     setFlash(true)
     setTimeout(() => setFlash(false), 120)
@@ -946,19 +952,22 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         if (!view || Platform.OS !== 'android') throw new Error('în modul față + spate pozele merg doar pe Android')
         const img = await view.takeSnapshot()
         const path = await img.saveToTemporaryFileAsync('jpg', 92)
-        await keepFile(path)
+        const kept = await keepFile(path)
         notify(`Poză salvată din preview (${img.width}×${img.height})`, 'save')
+        return kept.path
       } catch (e) {
         notify(`Eroare la poză: ${(e as Error).message}`, 'error')
+        return null
       }
-      return
     }
     try {
       const file = await photoOutput.capturePhotoToFile({ flashMode: 'off', enableShutterSound: false }, {})
-      await keepFile(file.filePath)
+      const kept = await keepFile(file.filePath)
       notify(`Poză salvată (${file.width}×${file.height})`, 'save')
+      return kept.path
     } catch (e) {
       notify(`Eroare la poză: ${(e as Error).message}`, 'error')
+      return null
     }
   }, [photoOutput, touch, detect, signs.output, isDual])
 
@@ -969,6 +978,78 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     },
     [saveAll],
   )
+
+  // ---- acces de la distanță: bliț, poză, salvare, stare (Telegram + transfer local) ----
+  const torchCtrls = engine.controllers
+  const torchRef = useRef(torchCtrls)
+  torchRef.current = torchCtrls
+  const strobeTimer = useRef<{ tick: ReturnType<typeof setInterval>; end: ReturnType<typeof setTimeout> } | null>(null)
+  const setTorchAll = useCallback((on: boolean) => {
+    // lanterna e pe camera din spate; dacă sesiunea nu o are (fața / nicio cameră), direct prin CameraManager
+    const ctrls = torchRef.current.filter((c) => c.device.hasTorch)
+    if (!ctrls.length) return setTorchNative(on)
+    for (const c of ctrls) c.setTorchMode(on ? 'on' : 'off').catch(() => setTorchNative(on))
+    return true
+  }, [])
+  const flashStop = useCallback(() => {
+    if (strobeTimer.current) {
+      clearInterval(strobeTimer.current.tick)
+      clearTimeout(strobeTimer.current.end)
+      strobeTimer.current = null
+    }
+    setTorchAll(false)
+    setStrobe(false)
+  }, [setTorchAll])
+  const flashRemote = useCallback(
+    (sec: number) => {
+      flashStop()
+      let on = false
+      const screen = getSettings().remote.screenStrobe
+      if (screen) setStrobe(true)
+      // ~3 clipiri pe secundă: se vede bine din afară, fără să fie o lumină continuă
+      const tick = setInterval(() => {
+        on = !on
+        const ok = setTorchAll(on)
+        if (!ok && !screen) setStrobe(true)
+      }, 160)
+      const end = setTimeout(flashStop, sec * 1000)
+      strobeTimer.current = { tick, end }
+      journalEvent('info', `Bliț de la distanță: ${sec} s`)
+    },
+    [flashStop, setTorchAll],
+  )
+  useEffect(() => () => flashStop(), [flashStop])
+  const remoteState = useRef({ recording: false, mode: '', parking: false })
+  remoteState.current = { recording: loop.isRecording || frontLoop.isRecording, mode: mode.name, parking }
+  useEffect(() => {
+    registerRemoteHandler({
+      status: () => {
+        const g = gpsRef.current ?? lastFix.current
+        const sp = speedRef.current
+        return {
+          ...remoteState.current,
+          lat: g?.latitude,
+          lon: g?.longitude,
+          speedKmh: sp != null && sp >= 0 ? sp * 3.6 : null,
+        }
+      },
+      flash: flashRemote,
+      flashStop,
+      photo: takePhoto,
+      save: (reason) => saveAll(reason),
+      postEventSec: () => getSettings().postEventSec,
+    })
+    return () => registerRemoteHandler(null)
+  }, [flashRemote, flashStop, takePhoto, saveAll])
+  useEffect(() => {
+    listenLan(true)
+    return () => listenLan(false)
+  }, [])
+  const remoteOn = settings.remote.telegram && telegramReady(settings.telegram)
+  useEffect(() => {
+    setTelegramRemote(remoteOn)
+  }, [remoteOn, settings.telegram.token, settings.telegram.chatId])
+  useEffect(() => () => setTelegramRemote(false), [])
 
   const onTapScreen = useCallback(() => {
     touch()
@@ -1224,6 +1305,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
           {isRecording && <View style={styles.blackDot} />}
         </Pressable>
       )}
+
+      {strobe && <Strobe onStop={flashStop} />}
     </View>
   )
 }

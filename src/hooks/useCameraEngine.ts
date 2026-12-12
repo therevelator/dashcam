@@ -270,5 +270,7 @@ export function useCameraEngine(o: Options) {
     ready: configured && running && o.isActive,
     /** configurația curentă e legată (folosit ca să știm dacă o eroare vine „din mers”) */
     configured,
+    /** controller-ele camerelor legate (lanterna pentru blițul de la distanță) */
+    controllers: running ? controllers : [],
   }
 }

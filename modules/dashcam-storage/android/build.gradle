@@ -36,4 +36,8 @@ dependencies {
   implementation "com.google.ai.edge.litert:litert:1.4.0"
   // delegatul GPU pentru detectorul de numere (aceeași versiune o aduce deja react-native-fast-tflite)
   implementation "com.google.ai.edge.litert:litert-gpu:1.4.0"
+  // transfer local: codurile QR (Wi‑Fi + adresa paginii) generate pe telefon, fără net
+  implementation "com.google.zxing:core:3.5.3"
+  // urcare în Drive: URI-uri content:// prin FileProvider-ul din expo-sharing
+  implementation "androidx.core:core:1.13.1"
 }

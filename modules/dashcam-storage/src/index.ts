@@ -47,6 +47,8 @@ type Events = {
   onAudioDevicesChanged: (e: { devices: string[] }) => void
   onQuickAction: (e: { action: string }) => void
   onExportProgress: (e: { jobId: string; progress: number }) => void
+  onRemoteCommand: (e: { cmd: string; arg: string; source: string }) => void
+  onServerStopped: (e: { reason: string }) => void
 }
 
 interface NativeModule {
@@ -69,6 +71,16 @@ interface NativeModule {
   scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
   zipFiles?(entries: { path: string; name: string }[], output: string, jobId: string): Promise<string>
   cancelExport?(jobId: string): void
+  startLocalServer?(folders: { label: string; path: string }[], port: number, idleMin: number): LocalServerInfo
+  stopLocalServer?(): void
+  localServerInfo?(): LocalServerInfo | null
+  setServerStatus?(json: string): void
+  startHotspot?(): Promise<{ ssid: string; password: string | null; addresses: string[] }>
+  stopHotspot?(): void
+  makeQr?(text: string, output: string): string
+  wifiQrText?(ssid: string, pass: string | null): string
+  setTorch?(on: boolean): boolean
+  shareToDrive?(paths: string[], mime: string): string | null
   addListener<K extends keyof Events>(name: K, listener: Events[K]): EventSubscription
 }
 
@@ -289,4 +301,102 @@ export function getThermal(): { batteryTempC: number | null; status: number | nu
   } catch {
     return { batteryTempC: null, status: null, headroom: null }
   }
+}
+
+
+// ---- transfer local fără internet (server HTTP pe telefon) + acces de la distanță ----
+
+export interface LocalServerInfo {
+  port: number
+  token: string
+  /** adresele IPv4 locale (Wi‑Fi / hotspot) */
+  addresses: string[]
+  requests?: number
+  hotspot?: boolean
+}
+
+export const localServerAvailable = () => !!native?.startLocalServer
+export const hotspotAvailable = () => !!native?.startHotspot
+
+export function startLocalServer(folders: { label: string; path: string }[], idleMin: number, port = 8080): LocalServerInfo {
+  if (!native?.startLocalServer) throw new Error('Transferul local merge doar pe Android')
+  return native.startLocalServer(folders, port, idleMin)
+}
+
+export function stopLocalServer() {
+  try {
+    native?.stopLocalServer?.()
+  } catch {}
+}
+
+export function localServerInfo(): LocalServerInfo | null {
+  try {
+    return native?.localServerInfo?.() ?? null
+  } catch {
+    return null
+  }
+}
+
+/** starea afișată în pagina din browser (JSON) */
+export function setServerStatus(status: object) {
+  try {
+    native?.setServerStatus?.(JSON.stringify(status))
+  } catch {}
+}
+
+export function startHotspot() {
+  if (!native?.startHotspot) return Promise.reject(new Error('Hotspot-ul local nu e disponibil'))
+  return native.startHotspot()
+}
+
+export function stopHotspot() {
+  try {
+    native?.stopHotspot?.()
+  } catch {}
+}
+
+/** cod QR ca PNG; întoarce calea sau null */
+export function makeQr(text: string, output: string): string | null {
+  try {
+    return native?.makeQr?.(text, output) ?? null
+  } catch {
+    return null
+  }
+}
+
+export function wifiQrText(ssid: string, pass: string | null): string {
+  if (native?.wifiQrText) return native.wifiQrText(ssid, pass)
+  const esc = (v: string) => v.replace(/([\\;,:"])/g, '\\$1')
+  return pass ? `WIFI:T:WPA;S:${esc(ssid)};P:${esc(pass)};;` : `WIFI:T:nopass;S:${esc(ssid)};;`
+}
+
+/** lanterna direct prin CameraManager (doar când camera nu e ținută de sesiunea aplicației) */
+export function setTorchNative(on: boolean): boolean {
+  try {
+    return native?.setTorch?.(on) ?? false
+  } catch {
+    return false
+  }
+}
+
+/** trimite fișierele în aplicația Google Drive; întoarce eroarea sau null */
+export function shareToDrive(paths: string[], mime: string): string | null | undefined {
+  if (!native?.shareToDrive) return undefined
+  try {
+    return native.shareToDrive(paths, mime)
+  } catch (e) {
+    return (e as Error).message
+  }
+}
+
+export function onRemoteCommand(cb: (cmd: string, arg: string, source: string) => void): () => void {
+  if (!native) return () => {}
+  const sub = native.addListener('onRemoteCommand', (e) => cb(e.cmd, e.arg, e.source))
+  return () => sub.remove()
+}
+
+export function onServerStopped(cb: (reason: string) => void): () => void {
+  if (!native) return () => {}
+  const sub = native.addListener('onServerStopped', (e) => cb(e.reason))
+  return () => sub.remove()
 }

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { notify } from '../lib/events'
 import { lastBlurStats } from '../../modules/dashcam-storage/src'
+import { driveAvailable, uploadToDrive } from '../lib/drive'
 import { blurCopy, buildEvidence, canBlur, type ExportJob, shareableVideo } from '../lib/export'
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { whenProcessed } from '../lib/storage'
@@ -27,9 +28,10 @@ interface Busy {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-async function share(uri: string, mimeType: string) {
+async function share(uri: string, mimeType: string, toDrive = false) {
   // pe iOS foaia de partajare nu se deschide cât timp modalul nostru încă se închide
   await wait(350)
+  if (toDrive && (await uploadToDrive([uri], mimeType))) return
   if (!(await Sharing.isAvailableAsync())) throw new Error('Partajarea nu e disponibilă pe telefon')
   await Sharing.shareAsync(uri, { mimeType, dialogTitle: 'Trimite' })
 }
@@ -53,6 +55,9 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
     return readTrack(target.uri) ? ('ok' as const) : ('none' as const)
   })()
   const addOverlay = overlayState === 'ok' && withOverlay
+  // „Direct în Drive”: fișierul pleacă în aplicația Google Drive (alegi folderul acolo), nu în foaia de partajare
+  const [toDrive, setToDrive] = useState(false)
+  const canDrive = driveAvailable()
 
   useEffect(() => () => job.current?.cancel(), [])
 
@@ -75,12 +80,12 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
       if (kind === 'plain') {
         let out = uri
         if (overlay) out = await overlayStep(uri)
-        else if (isVideo) {
+        else if (isVideo && !toDrive) {
           setBusy({ title: 'Pregătesc clipul', stage: 'Îl convertesc în H.264, ca să meargă în orice aplicație', progress: null })
           out = await shareableVideo(uri)
         }
         setBusy(null)
-        await share(out, isVideo ? 'video/mp4' : 'image/jpeg')
+        await share(out, isVideo ? 'video/mp4' : 'image/jpeg', toDrive)
         return
       }
       if (kind === 'blur') {
@@ -106,7 +111,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
             : 'N-am găsit numere lizibile; trimit copia oricum',
           'save',
         )
-        await share(finalUri, isVideo ? 'video/mp4' : 'image/jpeg')
+        await share(finalUri, isVideo ? 'video/mp4' : 'image/jpeg', toDrive)
         return
       }
       setBusy({ title: 'Pachet de probă', stage: 'Pregătesc datele', progress: 0 })
@@ -116,7 +121,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
       job.current = null
       setBusy(null)
       notify(r.withPair ? 'Pachet gata: spate + față, traseu, viteză și g' : 'Pachet gata (fără clipul pereche)', 'save')
-      await share(r.uri, 'application/zip')
+      await share(r.uri, 'application/zip', toDrive)
     } catch (e) {
       job.current = null
       setBusy(null)
@@ -141,7 +146,11 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
       key: 'plain',
       icon: 'share-social-outline',
       title: 'Lasă așa',
-      hint: addOverlay ? 'Trimit clipul, fără blur, cu overlay-ul ales mai sus.' : 'Trimit fișierul original.',
+      hint: addOverlay
+        ? 'Trimit clipul, fără blur, cu overlay-ul ales mai sus.'
+        : toDrive
+          ? 'Urc originalul, la calitatea întreagă.'
+          : 'Trimit fișierul original.',
     })
     if (target.isVideo) {
       options.push({
@@ -197,6 +206,16 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
                   </Text>
                 </View>
                 {overlayState === 'ok' && <Switch value={withOverlay} onValueChange={setWithOverlay} />}
+              </View>
+            )}
+            {canDrive && (
+              <View style={styles.overlayRow}>
+                <Ionicons name="logo-google" size={20} color={colors.text} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.optionTitle}>Direct în Google Drive</Text>
+                  <Text style={styles.optionHint}>Se deschide Drive: alegi contul și folderul, apoi Salvează. Nimic nu urcă singur.</Text>
+                </View>
+                <Switch value={toDrive} onValueChange={setToDrive} />
               </View>
             )}
             {options.map((o) => (
