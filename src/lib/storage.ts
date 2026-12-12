@@ -65,7 +65,7 @@ function allImpactDirs(): Directory[] {
 }
 
 /** Spațiul liber pe volumul unde scriem acum. */
-function currentFreeBytes(): number {
+export function currentFreeBytes(): number {
   if (getSettings().storageLocation === 'sd') {
     const sd = sdVolume()
     if (sd) return sd.freeBytes

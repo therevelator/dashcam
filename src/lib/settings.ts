@@ -83,7 +83,8 @@ export interface AppSettings {
   thermal: ThermalSettings
   journal: JournalSettings
   sensors: SensorSettings
-  dev: DevSettings
+  /** Developer mode (doar build-ul de test, DEV_TOOLS): panoul cu cifre peste cameră */
+  devOverlay: boolean
   /** ecranul rămâne aprins (fără ecran negru / economisire) în modurile de condus; parcarea nu e atinsă */
   keepScreenOn: boolean
   /** migrarea „ștampilă la salvare” -> „overlay la export” s-a făcut (o dată) */
@@ -177,12 +178,6 @@ export interface SensorSettings {
   horizon: 'auto' | 'always' | 'off'
 }
 
-/** Mod dezvoltator (ascuns: 7 atingeri pe versiune în Setări), doar pentru teste. */
-export interface DevSettings {
-  enabled: boolean
-  /** panoul cu cifre peste cameră */
-  overlay: boolean
-}
 
 /** Jurnalul de călătorie: tot ce știm despre un drum, în afară de video. */
 export interface JournalSettings {
@@ -380,7 +375,7 @@ export const defaultSettings = (): AppSettings => ({
     liveTelemetry: false,
     horizon: 'auto',
   },
-  dev: { enabled: false, overlay: true },
+  devOverlay: true,
   keepScreenOn: false,
   overlayMigrated: true,
   orientationMigrated: true,
@@ -416,7 +411,6 @@ function load(): AppSettings {
     merged.thermal = { ...d.thermal, ...(parsed.thermal ?? {}) }
     merged.journal = { ...d.journal, ...(parsed.journal ?? {}) }
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
-    merged.dev = { ...d.dev, ...(parsed.dev ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
     // landscape-ul fix implicit bloca rotirea pe telefoanele noi (Note 8, Moto G04): trecem pe automat, o dată
     if (!parsed.orientationMigrated) {

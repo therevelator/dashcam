@@ -332,6 +332,11 @@ class DashcamStorageModule : Module() {
       }
     }
 
+    /** Cadrele reale ale clipului (Developer mode): fps, goluri, cadre pierdute. */
+    AsyncFunction("frameStats") { input: String ->
+      frameStats(input)
+    }
+
     /** Miniatura JPEG ≤320 px pentru sendVideo pe Telegram. */
     Function("videoThumbnail") { input: String, output: String, atMs: Double ->
       videoThumbnail(input, output, atMs.toLong())

@@ -73,6 +73,7 @@ function SideToggles(p: HudProps) {
           <Text style={st.pillText}>{p.compass}</Text>
         </View>
       )}
+      {p.telemetry}
       {p.speedLimit > 0 && (
         <View style={[st.pill, p.speedOver ? st.over : st.limit]}>
           <Text style={st.pillText}>{p.speedLimit}</Text>

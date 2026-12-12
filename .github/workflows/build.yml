@@ -47,6 +47,36 @@ jobs:
           name: DashCam-android
           path: DashCam.apk
 
+  # Build de test: același cod cu Developer mode (EXPO_PUBLIC_DEV_TOOLS=1). Doar artefact al rulării,
+  # NU intră în release-ul public, deci cine descarcă aplicația nu are cum să ajungă la Developer mode.
+  android-test:
+    needs: typecheck
+    runs-on: ubuntu-latest
+    env:
+      EXPO_PUBLIC_DEV_TOOLS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - name: Build APK de test (Developer mode)
+        working-directory: android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+      - run: mv android/app/build/outputs/apk/release/app-release.apk DashCam-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DashCam-android-test
+          path: DashCam-test.apk
+          retention-days: 14
+
   ios:
     needs: typecheck
     runs-on: macos-latest

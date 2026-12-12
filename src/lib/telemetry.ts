@@ -125,3 +125,14 @@ export function onFrameStatus(l: L<FrameStatus>) {
     statusListeners.delete(l)
   }
 }
+
+// ---- cererea de nivelă din Setări (camera o arată când revii pe ea) ----
+let horizonWanted = false
+export const requestHorizon = () => {
+  horizonWanted = true
+}
+export function takeHorizonRequest() {
+  const w = horizonWanted
+  horizonWanted = false
+  return w
+}

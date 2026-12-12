@@ -37,3 +37,9 @@ const ANDROID_NAMES: Record<number, string> = {
 /** „Android 7.1” etc. */
 export const androidVersionLabel = (api: number | null = ANDROID_API) =>
   api === null ? 'iOS' : `Android ${ANDROID_NAMES[api] ?? `(API ${api})`}`
+
+/**
+ * Build de test (CI: DashCam-test.apk, EXPO_PUBLIC_DEV_TOOLS=1): are Developer mode în Setări.
+ * În APK-ul public variabila lipsește, deci Developer mode nu există deloc (nici ascuns).
+ */
+export const DEV_TOOLS = process.env.EXPO_PUBLIC_DEV_TOOLS === '1'

@@ -62,6 +62,7 @@ interface NativeModule {
   blurPlatesVideo?(input: string, output: string, jobId: string, modelPath: string | null): Promise<number>
   lastBlurStats?(): string
   probeVideo?(input: string): VideoProbe | null
+  frameStats?(input: string): Promise<FrameStats>
   videoThumbnail?(input: string, output: string, atMs: number): boolean
   isPlugged?(): boolean | null
   concurrentCameraInfo?(): { api: number; feature: boolean; sets: string[] } | null
@@ -111,6 +112,24 @@ export function videoThumbnail(input: string, output: string, atMs = 1000): bool
   } catch {
     return false
   }
+}
+
+export interface FrameStats {
+  frames: number
+  durationMs?: number
+  fps?: number
+  /** intervalul obișnuit dintre cadre */
+  frameMs?: number
+  maxGapMs?: number
+  /** goluri peste 1,5× intervalul obișnuit */
+  gaps?: number
+  lostFrames?: number
+}
+
+/** Cadrele reale ale unui clip (Developer mode; doar Android). */
+export function frameStats(input: string): Promise<FrameStats | null> {
+  if (!native?.frameStats) return Promise.resolve(null)
+  return native.frameStats(input).catch(() => null)
 }
 
 /** Codecul / HDR-ul real al clipului (doar Android; altundeva null = nu știm). */

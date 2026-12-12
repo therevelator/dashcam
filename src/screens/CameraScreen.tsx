@@ -34,7 +34,12 @@ import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine
 import { useGForce } from '../hooks/useGForce'
 import { usePipDrag } from '../hooks/usePipDrag'
 import { useGLog } from '../hooks/useGLog'
-import { vehicleFrame } from '../lib/telemetry'
+import { takeHorizonRequest, vehicleFrame } from '../lib/telemetry'
+import { HorizonLevel } from '../components/hud/HorizonLevel'
+import { DevPanel } from '../components/hud/DevPanel'
+import { useDevProbes } from '../hooks/useDevProbes'
+import { devSet } from '../lib/devMetrics'
+import { TelemetryWidget } from '../components/hud/TelemetryWidget'
 import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { useLocation } from '../hooks/useLocation'
 import { useLoopRecorder } from '../hooks/useLoopRecorder'
@@ -47,7 +52,7 @@ import { DETECTION_KIND, useParkingDetector } from '../hooks/useParkingDetector'
 import { useSpeedAlert } from '../hooks/useSpeedAlert'
 import { useSignRecognizer } from '../hooks/useSignRecognizer'
 import { SignBadge, SignChips, SignDiagLayer, type SignStatus } from '../components/SignBadge'
-import { IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
+import { DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { updateSignsModelIfOld } from '../lib/signs'
 import { onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
 import { pushSample } from '../lib/track'
@@ -304,6 +309,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
       text: `Semne active${src} · ${st.rate.toFixed(1)} analize/s · ${Math.round(st.ms)} ms · ${st.boxes} cutii${upd}`,
     }
   })()
+  // Developer mode: inferența semnelor
+  useEffect(() => {
+    const st = signs.stats
+    if (!DEV_TOOLS || !st) return
+    devSet('Semne: inferență', `${Math.round(st.ms)} ms · ${st.rate.toFixed(1)}/s · ${st.boxes} cutii · ${st.frame}`)
+    if (st.errors) devSet('Semne: erori', `${st.errors} · ${st.lastError.slice(0, 80)}`)
+  }, [signs.stats])
+  const devOn = DEV_TOOLS && settings.devOverlay && visible
+  useDevProbes(devOn)
   // în Jurnal: de ce nu merg semnele (pauză termică, eroare, fără cadre), o dată pe schimbare
   const signsWhy = signsStatus && signsStatus.tone !== 'ok' ? signsStatus.text : ''
   const lastSignsWhy = useRef('')
@@ -615,6 +629,26 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
   const gforce = useGForce(settings.showGForce && visible)
   // forța g intră în traseul clipului (pentru pachetul de probă)
   useGLog(loop.isRecording, settings.sensors.telemetry)
+  // nivela de orizont: cerută din Setări, mereu, sau „auto” = la intrarea pe cameră cât mașina stă (30 s), până e salvat nivelul
+  const [horizon, setHorizon] = useState(false)
+  const horizonMode = settings.sensors.horizon
+  useEffect(() => {
+    if (!visible) return
+    if (takeHorizonRequest() || horizonMode === 'always') {
+      setHorizon(true)
+      return
+    }
+    if (horizonMode !== 'auto' || parking) return
+    // „auto” apare doar până salvezi nivelul o dată (sau după ce telefonul a fost mutat în suport)
+    if (vehicleFrame.s.level || (speedRef.current ?? 0) > 1.5) return
+    setHorizon(true)
+    const id = setTimeout(() => setHorizon(false), 30_000)
+    return () => clearTimeout(id)
+  }, [visible, horizonMode, parking])
+  useEffect(() => {
+    // „auto”: dispare singură când pleacă mașina
+    if (horizon && horizonMode === 'auto' && (speed ?? 0) > 3) setHorizon(false)
+  }, [horizon, horizonMode, speed])
   // în parcare accelerometrul ascultă și cu înregistrarea oprită: un impact trezește camera
   useImpact(mode.impactSensitivity, loop.isRecording || (parking && ready), (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
@@ -1174,7 +1208,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
           if (orient.altitude != null && orient.hasBaro) parts.push(`${Math.round(orient.altitude)} m`)
           return parts.length ? parts.join(' · ') : null
         })()}
+        telemetry={settings.sensors.liveTelemetry && settings.sensors.telemetry && isRecording && !parking ? <TelemetryWidget /> : null}
       />
+      {devOn && <DevPanel top={insets.top + 70} left={insets.left + 70} />}
+      {horizon && <HorizonLevel onClose={() => setHorizon(false)} />}
 
       {signs.active && signsDiag && <SignDiagLayer diag={signs.diag} stats={signs.stats} insets={insets} portrait={portrait} />}
       <SignBadge

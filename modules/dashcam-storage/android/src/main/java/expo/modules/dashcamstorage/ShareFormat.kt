@@ -3,6 +3,7 @@ package expo.modules.dashcamstorage
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaCodecInfo
+import android.net.Uri
 import android.media.MediaExtractor
 import android.media.MediaMetadataRetriever
 import android.media.MediaFormat
@@ -301,4 +302,58 @@ fun encoderFitEffects(input: String, maxShortSide: Int = 4320): List<androidx.me
   if (fps > 31) out += androidx.media3.effect.FrameDropEffect.createDefaultFrameDropEffect(30f)
   if (ch != h || cw != w) out += androidx.media3.effect.Presentation.createForWidthAndHeight(cw, ch, androidx.media3.effect.Presentation.LAYOUT_SCALE_TO_FIT)
   return out
+}
+
+/**
+ * Cadrele reale ale unui clip (Developer mode): câte sunt, durata, fps-ul mediu și golurile dintre
+ * cadre. Se citesc doar timpii eșantioanelor din container (fără decodare), sortați (B-frames).
+ * Un gol peste 1,5× intervalul obișnuit = cadre pierdute de encoder / cameră.
+ */
+fun frameStats(path: String): Map<String, Any> {
+  val ex = MediaExtractor()
+  try {
+    ex.setDataSource(Uri.decode(path.removePrefix("file://")))
+    var track = -1
+    for (i in 0 until ex.trackCount) {
+      val m = ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: continue
+      if (m.startsWith("video/")) { track = i; break }
+    }
+    if (track < 0) return mapOf("frames" to 0)
+    ex.selectTrack(track)
+    val ts = ArrayList<Long>(8192)
+    while (true) {
+      val t = ex.sampleTime
+      if (t < 0) break
+      ts.add(t)
+      if (!ex.advance()) break
+    }
+    ts.sort()
+    if (ts.size < 2) return mapOf("frames" to ts.size)
+    val diffs = LongArray(ts.size - 1) { ts[it + 1] - ts[it] }
+    val sorted = diffs.copyOf().also { it.sort() }
+    val median = sorted[sorted.size / 2].coerceAtLeast(1)
+    var gaps = 0
+    var lost = 0L
+    var maxGap = 0L
+    for (d in diffs) {
+      if (d > maxGap) maxGap = d
+      if (d > median * 3 / 2) {
+        gaps++
+        lost += (d / median) - 1
+      }
+    }
+    val durUs = ts.last() - ts.first() + median
+    return mapOf(
+      "frames" to ts.size,
+      "durationMs" to durUs / 1000.0,
+      "fps" to ts.size * 1_000_000.0 / durUs,
+      "frameMs" to median / 1000.0,
+      "maxGapMs" to maxGap / 1000.0,
+      "gaps" to gaps,
+      "lostFrames" to lost,
+      "firstUs" to ts.first()
+    )
+  } finally {
+    try { ex.release() } catch (_: Exception) {}
+  }
 }

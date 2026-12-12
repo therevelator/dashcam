@@ -50,6 +50,8 @@ export interface HudProps {
   speedOver: boolean
   /** busolă / pantă / altitudine din senzori, ex. „NE 45° · ↗ 6% · 312 m”; null = ascuns */
   compass?: string | null
+  /** widgetul de forță g live (null = ascuns) */
+  telemetry?: ReactNode
 }
 
 export const gpsText = (g: GpsFix | null, sep = '\n') =>

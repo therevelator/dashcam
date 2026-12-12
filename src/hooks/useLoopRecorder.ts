@@ -3,6 +3,8 @@ import type { CameraVideoOutput, Recorder } from 'react-native-vision-camera'
 import { notify } from '../lib/events'
 import { enforceLoopLimit, keepFile, markActive, newLoopFilePath, unmarkActive } from '../lib/storage'
 import { writeTrack } from '../lib/track'
+import { devSegmentClosed } from '../lib/devMetrics'
+import { frameStats } from '../../modules/dashcam-storage/src'
 import { toPath, toUri } from '../lib/storage-paths'
 import { File } from 'expo-file-system'
 
@@ -212,6 +214,7 @@ export function useLoopRecorder(opts: Options) {
       const path = filePath || seg.path
       unmarkActive(seg.path)
       writeTrack(path, seg.startedAt, Date.now())
+      devSegmentClosed(path, seg.startedAt, frameStats)
       previousPath.current = path
       if (seg.locked) void exportClip(path, seg.id === eventSegId.current)
       if (retiring.current?.id === seg.id) {

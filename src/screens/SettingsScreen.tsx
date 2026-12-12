@@ -29,7 +29,9 @@ import { activeMode, type Mode, newMode, updateMode, updateSettings, useSettings
 import { formatBytes, listLoopClips, sdVolume } from '../lib/storage'
 import { detectChatId, sendMessage } from '../lib/telegram'
 import { Paths } from 'expo-file-system'
-import { androidVersionLabel, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
+import { androidVersionLabel, DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
+import { useDevErrors, useDevMetrics } from '../lib/devMetrics'
+import { type FrameStatus, frameStatus, onFrameStatus, requestHorizon, vehicleFrame } from '../lib/telemetry'
 import { deleteSignsModel, downloadSignsModel, MODEL_VERSION, signsModelSize, useSignsModelStatus } from '../lib/signs'
 
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
@@ -143,6 +145,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         <JournalSection />
         <BatterySection />
         <TelegramSection />
+        {DEV_TOOLS && <DevSection />}
 
         <Section title="Afișaj">
           <ChoiceRow
@@ -987,6 +990,8 @@ function SensorsSection() {
   const s = useSettings()
   const n = s.sensors
   const set = (patch: Partial<typeof n>) => updateSettings((x) => ({ ...x, sensors: { ...x.sensors, ...patch } }))
+  const [frame, setFrame] = useState(frameStatus)
+  useEffect(() => onFrameStatus(setFrame), [])
   const [has, setHas] = useState<Record<string, boolean> | null>(null)
   useEffect(() => {
     let alive = true
@@ -1080,6 +1085,83 @@ function SensorsSection() {
         hint={`Stabilizarea telefonului (giroscop + decupare): imaginea tremură mai puțin pe drum prost, dar cadrul se strânge puțin. Doar cu o cameră (nu Spate+Față, nu Parcare); dacă nu merge cu rezoluția aleasă, camera renunță singură la ea.${IS_OLD_ANDROID ? ' Pe telefonul ăsta (Android vechi) e oprită implicit: la 4K poate sacada.' : ''}`}
         value={n.stabilization}
         onChange={(stabilization) => set({ stabilization })}
+      />
+      <ToggleRow
+        label="Telemetrie pe axele mașinii"
+        hint={`Forța g despărțită în accelerare / frânare, stânga / dreapta și denivelări, de 5 ori pe secundă cât înregistrezi. Intră în clip (CSV din detaliile clipului) și în Călătorii (grafice, cercul g-g, raport PDF). Axa de mers se învață singură din GPS după câteva accelerări și frânări.${missing('accel') ? no : ''}`}
+        value={n.telemetry}
+        onChange={(telemetry) => set({ telemetry })}
+      />
+      {n.telemetry && (
+        <>
+          <ToggleRow
+            label="Forța g live pe ecran"
+            hint="Un cerc mic pe marginea din stânga: punctul arată unde trage mașina (sus accelerare, jos frânare, lateral în viraje)."
+            value={n.liveTelemetry}
+            onChange={(liveTelemetry) => set({ liveTelemetry })}
+          />
+          <Row label="Axa de mers" hint={frameHint(frame)} />
+        </>
+      )}
+      <ChoiceRow
+        label="Nivela de orizont"
+        hint="O linie peste imagine arată orizontul adevărat și cât privește camera în jos, ca să pui telefonul drept în suport. Automat: apare la pornire cu mașina oprită, până salvezi nivelul o dată (sau după ce muți telefonul)."
+        value={n.horizon}
+        options={[
+          { value: 'auto' as const, label: 'Automat' },
+          { value: 'always' as const, label: 'Mereu' },
+          { value: 'off' as const, label: 'Niciodată' },
+        ]}
+        onChange={(horizon) => set({ horizon })}
+      />
+      <TextButton
+        title="Calibrează orizontul acum"
+        onPress={() => {
+          requestHorizon()
+          Alert.alert(
+            'Calibrare orizont',
+            'Întoarce-te la cameră: apare nivela. Cu mașina oprită pe loc drept, potrivește telefonul în suport până linia e verde, apoi „Salvează nivelul”.',
+          )
+        }}
+      />
+      <TextButton
+        title="Reînvață axa de mers"
+        onPress={() =>
+          Alert.alert('Reînveți axa de mers?', 'Se uită nivelul salvat și direcția învățată; se reînvață singure în primele minute de condus.', [
+            { text: 'Nu', style: 'cancel' },
+            { text: 'Da', onPress: () => vehicleFrame.reset() },
+          ])
+        }
+      />
+    </Section>
+  )
+}
+
+function frameHint(f: FrameStatus) {
+  const lvl = f.leveled ? 'nivel salvat' : 'nivel nesalvat (se ia singur din primele secunde)'
+  if (f.learned) return `Învățată ✓ · ${lvl}`
+  return `Se învață: ${Math.round(f.progress * 100)}% (accelerează și frânează normal pe drum drept) · ${lvl}`
+}
+
+/** Developer mode: există doar în build-ul de test (DashCam-test.apk), nu în APK-ul public. */
+function DevSection() {
+  const s = useSettings()
+  const m = useDevMetrics()
+  const errs = useDevErrors()
+  return (
+    <Section title="Developer mode (build de test)">
+      <ToggleRow
+        label="Panou cu cifre peste cameră"
+        hint="FPS interfață, blocaje JS, memorie, termic, viteza de scriere, inferența semnelor, cadrele reale ale ultimului segment (fps, goluri, cadre pierdute) și pauza dintre clipuri."
+        value={s.devOverlay}
+        onChange={(devOverlay) => updateSettings((x) => ({ ...x, devOverlay }))}
+      />
+      {m.map(([k, v]) => (
+        <Row key={k} label={k} hint={`${v.value} · acum ${Math.round((Date.now() - v.at) / 1000)} s`} />
+      ))}
+      <Row
+        label={`Ultimele erori (${errs.length})`}
+        hint={errs.length ? errs.slice(0, 15).map((e) => `${new Date(e.t).toLocaleTimeString('ro-RO')} ${e.text}`).join('\n') : 'Nicio eroare.'}
       />
     </Section>
   )
