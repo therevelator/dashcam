@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TAG: plates-model-v1
+  TAG: plates-model-v2
 
 jobs:
   train:
@@ -51,15 +51,15 @@ jobs:
           path: prev
           run-id: ${{ steps.prev.outputs.run }}
           github-token: ${{ github.token }}
+      # datele: pentru antrenare sau, la doar export, pentru calibrarea INT8 și validare
       - name: Date
-        if: steps.prev.outputs.run == ''
         run: python tools/plates-model/prepare_plates.py data/plates
       - name: Antrenare + export
         if: steps.prev.outputs.run == ''
-        run: python tools/plates-model/train_plates.py data/plates/data.yaml out --hours "${{ github.event.inputs.hours || '4' }}"
+        run: python tools/plates-model/train_plates.py data/plates/data.yaml out --hours "${{ github.event.inputs.hours || '4' }}" --export-size 544,960 --int8
       - name: Doar export
         if: steps.prev.outputs.run != ''
-        run: python tools/plates-model/train_plates.py data/none.yaml out --from-pt prev/plate-detector.pt
+        run: python tools/plates-model/train_plates.py data/plates/data.yaml out --from-pt prev/plate-detector.pt --export-size 544,960 --int8
       - name: Păstrează ce s-a antrenat
         if: always()
         uses: actions/upload-artifact@v4
@@ -74,7 +74,8 @@ jobs:
         run: |
           cat > out/plates-model.json <<JSON
           {
-            "version": 1,
+            "version": 2,
+            "input": [544, 960],
             "built": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
             "commit": "${GITHUB_SHA}",
             "detector": "plate-detector.tflite",
@@ -90,10 +91,12 @@ jobs:
           body: |
             Detectorul local de numere de înmatriculare pentru „Blur numere” (descărcat automat de aplicație).
             YOLOv8n, o clasă, antrenat pe keremberke/license-plate-object-detection (CC BY 4.0).
+            v2: intrare dreptunghiulară 544×960 (cadrul 16:9 întreg într-o singură trecere) + variantă INT8.
           make_latest: false
           prerelease: true
           fail_on_unmatched_files: false
           files: |
             out/plate-detector.tflite
+            out/plate-detector-int8.tflite
             out/plates-model.json
             out/metrics.txt
