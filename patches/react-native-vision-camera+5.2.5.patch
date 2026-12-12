@@ -1,8 +1,28 @@
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
+@@ -54,9 +54,14 @@
+     hardwareBuffer?.use { hardwareBuffer ->
+       if (hardwareBuffer.isCpuReadable) {
+         // Fast Path: We have a CPU-readable HardwareBuffer.
+-        val arrayBuffer = ArrayBuffer.wrap(hardwareBuffer)
+-        return DisposableArrayBuffer(arrayBuffer) {
+-          // no release
++        // DashCam: aplicația are minSdk 24, iar Nitro compilat sub NDK 26 aruncă
++        // „ArrayBuffer(HardwareBuffer) requires NDK API 26” -> cădem pe planurile CPU de mai jos.
++        try {
++          val arrayBuffer = ArrayBuffer.wrap(hardwareBuffer)
++          return DisposableArrayBuffer(arrayBuffer) {
++            // no release
++          }
++        } catch (_: Throwable) {
+         }
+       }
+     }
 diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
-index 7960056..643b9c8 100644
 --- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
 +++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
-@@ -10,6 +10,7 @@ import com.margelo.nitro.camera.TargetStabilizationMode
+@@ -10,6 +10,7 @@
  import com.margelo.nitro.camera.extensions.converters.fromMirrorMode
  import com.margelo.nitro.camera.extensions.converters.toMirrorMode
  import com.margelo.nitro.camera.extensions.converters.toSize
@@ -10,7 +30,7 @@ index 7960056..643b9c8 100644
  import com.margelo.nitro.camera.public.NativeCameraOutput
  import com.margelo.nitro.camera.public.NativePreviewOutput
  
-@@ -18,11 +19,17 @@ class HybridPreviewOutput :
+@@ -18,11 +19,17 @@
    NativeCameraOutput,
    NativePreviewOutput {
    override val mediaType: MediaType = MediaType.VIDEO
@@ -32,7 +52,7 @@ index 7960056..643b9c8 100644
      }
    override val mirrorMode: MirrorMode
      get() {
-@@ -57,6 +64,8 @@ class HybridPreviewOutput :
+@@ -57,6 +64,8 @@
          .apply {
            // isMirrored={...}
            setMirrorMode(mirrorMode.toMirrorMode())
@@ -42,11 +62,51 @@ index 7960056..643b9c8 100644
            // stabilizationMode={...}
            when (config.previewStabilizationMode) {
 diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
-index 78cc48c..eca9f73 100644
 --- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
 +++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
-@@ -52,7 +52,10 @@ class HybridVideoRecorder(
+@@ -11,6 +11,7 @@
+ import com.margelo.nitro.core.Promise
+ import com.margelo.nitro.core.resolve
+ import java.io.File
++import android.os.SystemClock
+ 
+ class HybridVideoRecorder(
+   private val pendingRecording: PendingRecording,
+@@ -20,6 +21,26 @@
+   private var recording: Recording? = null
+   private var isCancelled = false
+ 
++  // [dashcam patch] măsurarea golului dintre segmente (Developer mode): momentul primului cadru
++  // în ceasul elapsedRealtime = min(acum - durata înregistrată) pe Status (vine la fiecare cadru),
++  // plus durata finală și numărul de cadre. Scrise la Finalize în cache/seg-timing/<fișier>.json.
++  private var timingAnchorNs = Long.MAX_VALUE
++  private var timingDurNs = 0L
++  private var timingFrames = 0L
++  private var timingStopAskedNs = 0L
++
++  private fun writeTiming(reason: String) {
++    try {
++      val dir = File(System.getProperty("java.io.tmpdir") ?: return, "seg-timing")
++      dir.mkdirs()
++      val json = "{\"anchorNs\":${if (timingAnchorNs == Long.MAX_VALUE) -1 else timingAnchorNs}," +
++        "\"durNs\":$timingDurNs,\"frames\":$timingFrames,\"stopAskedNs\":$timingStopAskedNs," +
++        "\"finalizedNs\":${SystemClock.elapsedRealtimeNanos()},\"reason\":\"$reason\"}"
++      File(dir, file.name + ".json").writeText(json)
++    } catch (_: Throwable) {
++    }
++  }
++
+   override val isRecording: Boolean
+     get() = recording != null
+   override var isPaused: Boolean = false
+@@ -50,9 +71,16 @@
+       this.isPaused = false
+       this.recordedDuration = 0.0
        this.recordedFileSize = 0.0
++      timingAnchorNs = Long.MAX_VALUE
++      timingDurNs = 0L
++      timingFrames = 0L
++      timingStopAskedNs = 0L
  
        // Start recording
 -      this.recording =
@@ -57,7 +117,25 @@ index 78cc48c..eca9f73 100644
          pendingRecording.start(executor) { event ->
            when (event) {
              is VideoRecordEvent.Start -> {
-@@ -104,6 +107,10 @@ class HybridVideoRecorder(
+@@ -66,6 +94,7 @@
+               // flips to false even when the finalize was auto-triggered (e.g. by
+               // reaching `maxDuration` / `maxFileSize`) instead of via `stopRecording()`.
+               this.recording = null
++              writeTiming(if (isCancelled) "cancelled" else "error${event.error}")
+               if (isCancelled) {
+                 // Recording was cancelled - delete the file and don't notify
+                 isCancelled = false
+@@ -101,9 +130,20 @@
+             is VideoRecordEvent.Status -> {
+               this.recordedDuration = event.recordingStats.recordedDurationNanos / 1_000_000_000.0
+               this.recordedFileSize = event.recordingStats.numBytesRecorded.toDouble()
++              val durNs = event.recordingStats.recordedDurationNanos
++              if (durNs > timingDurNs || timingFrames == 0L) {
++                timingFrames++
++                timingDurNs = durNs
++                val anchor = SystemClock.elapsedRealtimeNanos() - durNs
++                if (anchor < timingAnchorNs) timingAnchorNs = anchor
++              }
              }
            }
          }
@@ -68,25 +146,11 @@ index 78cc48c..eca9f73 100644
      }
  
      return promise
-diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
-index b69d28f..a8290dc 100644
---- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
-+++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
-@@ -54,9 +54,14 @@ fun ImageProxy.getPixelBuffer(): DisposableArrayBuffer {
-     hardwareBuffer?.use { hardwareBuffer ->
-       if (hardwareBuffer.isCpuReadable) {
-         // Fast Path: We have a CPU-readable HardwareBuffer.
--        val arrayBuffer = ArrayBuffer.wrap(hardwareBuffer)
--        return DisposableArrayBuffer(arrayBuffer) {
--          // no release
-+        // DashCam: aplicația are minSdk 24, iar Nitro compilat sub NDK 26 aruncă
-+        // „ArrayBuffer(HardwareBuffer) requires NDK API 26” -> cădem pe planurile CPU de mai jos.
-+        try {
-+          val arrayBuffer = ArrayBuffer.wrap(hardwareBuffer)
-+          return DisposableArrayBuffer(arrayBuffer) {
-+            // no release
-+          }
-+        } catch (_: Throwable) {
-         }
-       }
-     }
+@@ -112,6 +152,7 @@
+   override fun stopRecording(): Promise<Unit> {
+     return Promise.parallel(executor) {
+       val recording = recording ?: throw Error("Not currently recording!")
++      timingStopAskedNs = SystemClock.elapsedRealtimeNanos()
+       recording.stop()
+       this.isPaused = false
+       this.recording = null

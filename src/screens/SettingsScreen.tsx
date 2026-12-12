@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from 'expo-sensors'
 import { POTHOLE_THRESHOLDS } from '../hooks/useDrivingSensors'
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native'
 import { dualUnsupportedReason, getBluetoothAudioDevices } from '../../modules/dashcam-storage/src'
 import { DETECTION_KIND } from '../hooks/useParkingDetector'
 import { testBeep } from '../hooks/useSpeedAlert'
@@ -30,6 +30,7 @@ import { formatBytes, listLoopClips, sdVolume } from '../lib/storage'
 import { detectChatId, sendMessage } from '../lib/telegram'
 import { Paths } from 'expo-file-system'
 import { androidVersionLabel, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
+import { clearSegLog, segGaps, segLogText, useSegLog } from '../lib/segLog'
 import { deleteSignsModel, downloadSignsModel, MODEL_VERSION, signsModelSize, useSignsModelStatus } from '../lib/signs'
 
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
@@ -218,6 +219,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         </Section>
 
         <CameraInfo />
+        {s.dev.enabled && <DevSection />}
+        <DevUnlock />
       </ScrollView>
     </View>
   )
@@ -1081,6 +1084,82 @@ function SensorsSection() {
         value={n.stabilization}
         onChange={(stabilization) => set({ stabilization })}
       />
+    </Section>
+  )
+}
+
+/** 7 atingeri pe rândul de versiune pornesc / opresc Developer mode (ascuns, doar pentru teste). */
+function DevUnlock() {
+  const s = useSettings()
+  const [taps, setTaps] = useState(0)
+  const left = 7 - taps
+  return (
+    <Pressable
+      onPress={() => {
+        const n = taps + 1
+        if (n >= 7) {
+          updateSettings((x) => ({ ...x, dev: { ...x.dev, enabled: !x.dev.enabled } }))
+          setTaps(0)
+        } else setTaps(n)
+      }}
+      style={{ paddingVertical: 18, alignItems: 'center' }}
+    >
+      <Text style={{ color: colors.muted, fontSize: 12 }}>
+        {`DashCam · ${Platform.OS === 'android' ? androidVersionLabel() : 'iOS'}`}
+        {taps >= 3 && left > 0 ? ` · încă ${left} pentru Developer mode ${s.dev.enabled ? 'oprit' : 'pornit'}` : ''}
+      </Text>
+    </Pressable>
+  )
+}
+
+/** Developer mode: continuitatea segmentelor (gol / suprapunere între clipuri, cadre pierdute). */
+function DevSection() {
+  const s = useSettings()
+  const d = s.dev
+  const set = (patch: Partial<typeof d>) => updateSettings((x) => ({ ...x, dev: { ...x.dev, ...patch } }))
+  const log = useSegLog()
+  const gaps = useMemo(() => segGaps(log), [log])
+  const precise = gaps.filter((g) => g.precise)
+  const worst = gaps.reduce((m, g) => Math.max(m, g.gapMs), -Infinity)
+  const lost = gaps.reduce((a, g) => a + g.lostFrames, 0)
+  const summary = gaps.length
+    ? `${gaps.length} treceri${precise.length < gaps.length ? ` (${gaps.length - precise.length} doar ≈ din JS)` : ''}. ` +
+      `Cel mai mare gol: ${worst.toFixed(0)} ms. Cadre pierdute în total ≈ ${lost}.`
+    : 'Încă nicio trecere între segmente. Pornește înregistrarea și lasă 2–3 segmente să treacă (pune segmente de 15 s mai jos).'
+  return (
+    <Section title="Developer mode">
+      <ChoiceRow
+        label="Segmente de test"
+        value={d.segmentSec}
+        options={[0, 15, 30, 60].map((v) => ({ value: v, label: v ? `${v} s` : 'Ca modul' }))}
+        onChange={(segmentSec) => set({ segmentSec })}
+      />
+      {Platform.OS === 'android' && (
+        <ToggleRow
+          label="Trecere clasică între segmente"
+          hint="Pentru comparație: aștepți să se închidă clipul vechi, apoi pornești altul din JS (cum era înainte). Oprit = trecerea în coadă: oprim și pornim dintr-o mișcare, CameraX pornește clipul nou imediat ce l-a închis pe cel vechi."
+          value={d.classicHandoff}
+          onChange={(classicHandoff) => set({ classicHandoff })}
+        />
+      )}
+      <Row
+        label="Continuitate segmente"
+        hint={`${summary}\nGol = de la ultimul cadru al unui clip la primul cadru din următorul (normal ≈ un cadru, 33 ms la 30 fps). Negativ = suprapunere.`}
+      />
+      {gaps
+        .slice(-12)
+        .reverse()
+        .map((g) => (
+          <Row
+            key={g.to.path}
+            label={`${g.to.tag ? 'Față · ' : ''}${g.gapMs >= 0 ? 'gol' : 'suprapunere'} ${Math.abs(g.gapMs).toFixed(0)} ms${g.precise ? '' : ' ≈'} · ${g.lostFrames} cadre pierdute`}
+            hint={`${g.from.name} → ${g.to.name}\n${g.to.handoff === 'queue' ? 'coadă' : g.to.handoff === 'overlap' ? 'suprapunere' : 'clasic'}${g.from.finalizeMs != null ? ` · închidere fișier ${g.from.finalizeMs.toFixed(0)} ms` : ''}${g.from.frames ? ` · ${g.from.frames} cadre, ${(1000 / g.frameMs).toFixed(1)} fps` : ''}`}
+          />
+        ))}
+      <View style={styles.modeActions}>
+        <TextButton title="Trimite lista" onPress={() => void Share.share({ message: segLogText() })} />
+        <TextButton title="Golește" onPress={clearSegLog} />
+      </View>
     </Section>
   )
 }

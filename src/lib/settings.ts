@@ -85,6 +85,8 @@ export interface AppSettings {
   sensors: SensorSettings
   /** ecranul rămâne aprins (fără ecran negru / economisire) în modurile de condus; parcarea nu e atinsă */
   keepScreenOn: boolean
+  /** Developer mode: ascuns (7 atingeri pe versiunea din josul Setărilor), doar pentru teste */
+  dev: DevSettings
   /** migrarea „ștampilă la salvare” -> „overlay la export” s-a făcut (o dată) */
   overlayMigrated?: boolean
   /** o dată: orientarea implicită trece de la „landscape fix” la rotire după senzor */
@@ -151,6 +153,14 @@ export interface ThermalSettings {
 }
 
 /** Funcțiile din senzorii telefonului; fiecare se oprește singură dacă senzorul lipsește. */
+export interface DevSettings {
+  enabled: boolean
+  /** Android: trecerea clasică între segmente (aștepți închiderea, apoi pornești din JS), pentru comparație */
+  classicHandoff: boolean
+  /** segmente scurte pentru test (secunde); 0 = cât zice modul */
+  segmentSec: number
+}
+
 export interface SensorSettings {
   /** accelerări bruște și viraje strânse din accelerometru + giroscop (fără ei, din GPS) */
   motionEvents: boolean
@@ -364,6 +374,7 @@ export const defaultSettings = (): AppSettings => ({
     stabilization: !IS_OLD_ANDROID,
   },
   keepScreenOn: false,
+  dev: { enabled: false, classicHandoff: false, segmentSec: 0 },
   overlayMigrated: true,
   orientationMigrated: true,
 })
@@ -398,6 +409,7 @@ function load(): AppSettings {
     merged.thermal = { ...d.thermal, ...(parsed.thermal ?? {}) }
     merged.journal = { ...d.journal, ...(parsed.journal ?? {}) }
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
+    merged.dev = { ...d.dev, ...(parsed.dev ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
     // landscape-ul fix implicit bloca rotirea pe telefoanele noi (Note 8, Moto G04): trecem pe automat, o dată
     if (!parsed.orientationMigrated) {

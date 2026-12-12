@@ -488,15 +488,19 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     lastStuck.current = Date.now()
     setOutputGen((g) => g + 1)
   }, [])
+  // Developer mode: segmente scurte pentru test și trecerea clasică (comparație)
+  const segmentSec = settings.dev.enabled && settings.dev.segmentSec > 0 ? settings.dev.segmentSec : mode.segmentSec
+  const queueHandoff = Platform.OS === 'android' && !(settings.dev.enabled && settings.dev.classicHandoff)
   const loop = useLoopRecorder({
     videoOutput,
     fileTag: frontShot ? 'FATA' : undefined,
     configKey,
     ready,
-    segmentSec: mode.segmentSec,
+    segmentSec,
     postEventSec: settings.postEventSec,
     maxLoopBytes: loopBytes,
     overlapSec: OVERLAP_SEC,
+    queueHandoff,
     onClipKept: onClipKept(isDual ? 'Spate' : 'Clip'),
     onStuck,
   })
@@ -505,10 +509,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     videoOutput: frontVideoOutput,
     configKey,
     ready: isDual && ready,
-    segmentSec: mode.segmentSec,
+    segmentSec,
     postEventSec: settings.postEventSec,
     maxLoopBytes: loopBytes,
     overlapSec: OVERLAP_SEC,
+    queueHandoff,
     fileTag: 'FATA',
     label: 'FAȚĂ',
     silent: true,
