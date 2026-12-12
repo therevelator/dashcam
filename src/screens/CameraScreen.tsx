@@ -788,9 +788,17 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     return () => clearTimeout(t)
   }, [lastTouch, visible, bs.enabled, bs.afterSec])
   let dimTarget = dimmed ? Math.min(bs.brightness, mode.brightness ?? 1) : mode.brightness
-  // ecranul încălzește și el: moderat -> cel mult 30%, sever și peste -> la minim (nu negru)
-  if (thermalOn && thermal.level >= 2) dimTarget = Math.min(dimTarget ?? 1, 0.05)
-  else if (thermalOn && thermal.level >= 1) dimTarget = Math.min(dimTarget ?? 1, 0.3)
+  // ecranul încălzește și el: moderat -> cel mult 30%, sever și peste -> 15%. La 5% (cât era)
+  // imaginea părea neagră ziua, în mașină, iar atingerea nu ajuta. Acum o atingere dă ecranul
+  // normal pentru un minut, chiar și cu telefonul încins.
+  const [touchedRecently, setTouchedRecently] = useState(false)
+  useEffect(() => {
+    setTouchedRecently(true)
+    const t = setTimeout(() => setTouchedRecently(false), 60_000)
+    return () => clearTimeout(t)
+  }, [lastTouch])
+  if (!touchedRecently && thermalOn && thermal.level >= 2) dimTarget = Math.min(dimTarget ?? 1, 0.15)
+  else if (!touchedRecently && thermalOn && thermal.level >= 1) dimTarget = Math.min(dimTarget ?? 1, 0.3)
   useScreenBrightness(!visible ? null : black ? 0.01 : dimTarget)
 
 
