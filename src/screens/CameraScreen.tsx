@@ -40,7 +40,7 @@ import { DETECTION_KIND, useParkingDetector } from '../hooks/useParkingDetector'
 import { useSpeedAlert } from '../hooks/useSpeedAlert'
 import { useSignRecognizer } from '../hooks/useSignRecognizer'
 import { SignBadge, SignChips, SignDiagLayer, type SignStatus } from '../components/SignBadge'
-import { SIGNS_SUPPORTED } from '../lib/device'
+import { IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { updateSignsModelIfOld } from '../lib/signs'
 import { onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
 import { pushSample } from '../lib/track'
@@ -77,6 +77,14 @@ const OVERLAP_SEC = Platform.OS === 'ios' ? 1 : 0
 /** ~0,12 biți/pixel la 30 fps: 720p ≈ 3,3 Mbps, 1080p ≈ 7,5 Mbps, 1440p ≈ 13 Mbps, 4K plafonat la 20 Mbps. */
 function frontBitRate(t: { width: number; height: number }): number {
   return Math.round(Math.min(20_000_000, Math.max(2_000_000, t.width * t.height * 30 * 0.12)))
+}
+
+/**
+ * Android sub 10 (ex. Note 8, Android 9) peste 1080p: bitrate fix ~0,14 biți/pixel, max 35 Mbps
+ * (profilul camerei dădea ~48 Mbps la 4K, prea mult pentru encoderul / stocarea lor în buclă continuă).
+ */
+function oldAndroidBitRate(t: { width: number; height: number }): number {
+  return Math.round(Math.min(35_000_000, Math.max(8_000_000, t.width * t.height * 30 * 0.14)))
 }
 
 /** cât durează clipul cu camera din față la un eveniment, pe telefoanele fără multi-cam */
@@ -178,6 +186,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const currentResLabel =
     RESOLUTION_PRESETS.find((p) => p.size.width === videoTarget.width)?.label ?? `${videoTarget.width}p`
 
+  // Android sub 10 peste 1080p (Note 8): Camera2 garantează acolo doar preview + video (RECORD) +
+  // JPEG cel mult cât video-ul. Cu un al treilea output mai mare (poză 12 MP) sau YUV de analiză,
+  // CameraX trecea pe stream sharing: un singur flux 4K copiat prin OpenGL în preview și encoder,
+  // ce sacada pe GPU-urile vechi. Aici rămânem în combinația garantată.
+  const heavyOld = IS_OLD_ANDROID && !isDual && Math.min(videoTarget.width, videoTarget.height) > 1080
   const parking = mode.isParking
   const detect = parking && settings.parking.detection
   const audio = mode.recordAudio && mic.hasPermission
@@ -190,14 +203,17 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
         targetResolution: videoTarget,
         enableAudio: audio,
         // 4K+: capabilitățile encoderului, nu profilul de cameră (care la unele camere se oprește la 1440p)
-        enableHigherResolutionCodecs: settings.highResCodecs || videoTarget.width >= 2160,
+        // pe Android vechi rămânem pe profilul de cameră (CAMCORDER): rezoluția lui e mărimea „RECORD”
+        // garantată de cameră, deci nu forțăm combinații pe care HAL-ul le face doar cu sacadări
+        enableHigherResolutionCodecs: settings.highResCodecs || (videoTarget.width >= 2160 && !IS_OLD_ANDROID),
+        targetBitRate: heavyOld ? oldAndroidBitRate(videoTarget) : undefined,
         fileType: 'mp4',
         // iOS: pipeline AVAssetWriter, care acceptă două recordere deodată -> segmente suprapuse 1 s
         enablePersistentRecorder: OVERLAP_SEC > 0,
       }),
     // outputGen: recorder nou dacă cel vechi s-a blocat
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [videoTarget, audio, settings.highResCodecs, outputGen],
+    [videoTarget, audio, settings.highResCodecs, heavyOld, outputGen],
   )
   const frontVideoOutput = useMemo(
     () =>
@@ -220,7 +236,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const backPreviewRef = useMemo(() => callback((r: PreviewView) => (backPreviewView.current = r)), [])
   const frontPreview = useMemo(() => VisionCamera.createPreviewOutput(), [])
   const photoOutput = usePhotoOutput({
-    targetResolution: settings.photoMaxResolution ? CommonResolutions.HIGHEST_4_3 : CommonResolutions.UHD_4_3,
+    // Android vechi peste 1080p: poza nu trece de mărimea video-ului (JPEG ≤ RECORD, combinație garantată)
+    targetResolution: heavyOld
+      ? { width: 2160, height: 2880 }
+      : settings.photoMaxResolution
+        ? CommonResolutions.HIGHEST_4_3
+        : CommonResolutions.UHD_4_3,
     qualityPrioritization: settings.photoMaxResolution ? 'quality' : 'speed',
   })
 
@@ -240,7 +261,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
   const signs = useSignRecognizer(
     SIGNS_SUPPORTED && settings.signs.enabled && !parking && !signsPaused,
     signsDiag,
-    isDual ? 'preview' : 'frames',
+    // Android vechi peste 1080p: tot din preview, fără al treilea flux YUV (vezi heavyOld)
+    isDual || heavyOld ? 'preview' : 'frames',
     backPreviewView,
     signsSlow,
   )
@@ -283,7 +305,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
     }, 5000)
     return () => clearTimeout(t)
   }, [signsWhy])
-  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.output ? 1 : 0}|${frontTarget?.width ?? 0}|${outputGen}`
+  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${heavyOld ? 'old' : ''}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.output ? 1 : 0}|${frontTarget?.width ?? 0}|${outputGen}`
 
   // ---- parcare: detecția înlocuiește output-ul de poze (CameraX are buget de 3–4 output-uri) ----
   const parkingTrigger = useRef<(reason: string) => void>(() => {})
@@ -316,9 +338,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips }: Props) {
       device,
       outputs: backThird ? [backPreview, videoOutput, backThird] : [backPreview, videoOutput],
       mirrorMode: isDual ? 'off' : 'auto',
-      constraints: backThird
-        ? [{ resolutionBias: videoOutput }, { fps: 30 }, { resolutionBias: backThird }]
-        : [{ resolutionBias: videoOutput }, { fps: 30 }],
+      constraints: [
+        { resolutionBias: videoOutput },
+        { fps: 30 },
+        ...(backThird ? [{ resolutionBias: backThird }] : []),
+        // Android vechi: fără stabilizare electronică (decupare + procesare în plus pe fiecare cadru 4K);
+        // telefonul stă fix în suport oricum
+        ...(IS_OLD_ANDROID ? [{ videoStabilizationMode: 'off' as const }] : []),
+      ],
     }
     if (!isDual || !dualPair || !frontVideoOutput) return [main]
     return [
