@@ -7,13 +7,13 @@ import { toPath } from './storage-paths'
  * Antrenat în CI (.github/workflows/plates-model.yml) și publicat în release-uri `plates-model-vN`.
  * Se descarcă singur la primul blur; după asta totul merge pe telefon, fără internet.
  *
- * v2: intrare 960×544, cadrul 16:9 întreg dintr-o singură trecere (v1 era pătrat 640 + 4 bucăți
- * la fiecare al doilea cadru, adică ~3 rulări pe cadru). Dacă v2 nu se poate lua, merge v1;
+ * v2: aceeași rețea ca v1, cuantizată INT8 (~3,5 MB, de câteva ori mai rapidă pe procesor, aceleași
+ * numere găsite pe clipurile de test). Dacă v2 nu se poate lua, merge v1;
  * fără niciunul (fără internet), blur-ul cade pe varianta veche cu recunoaștere de text.
  */
 const base = (v: number) => `https://github.com/therevelator/dashcam/releases/download/plates-model-v${v}`
 const MODELS = [
-  { v: 2, url: `${base(2)}/plate-detector.tflite`, file: 'plate-detector-v2.tflite' },
+  { v: 2, url: `${base(2)}/plate-detector-int8.tflite`, file: 'plate-detector-v2-int8.tflite' },
   { v: 1, url: `${base(1)}/plate-detector.tflite`, file: 'plate-detector.tflite' },
 ]
 const dir = new Directory(Paths.document, 'plates-model')

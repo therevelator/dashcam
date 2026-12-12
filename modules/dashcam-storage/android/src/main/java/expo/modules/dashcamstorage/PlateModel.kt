@@ -68,13 +68,15 @@ class PlateModel(path: String) : Closeable {
   init {
     val file = File(path)
     if (!file.exists()) throw IllegalStateException("Modelul de numere lipsește ($path)")
-    // GPU-ul (OpenCL / OpenGL, fp32 ca să dea aceleași scoruri ca pe CPU) dacă telefonul e pe lista
-    // compatibilă și pornește; altfel CPU cu XNNPACK pe 4 fire, ca înainte
+    // Modelul INT8 (v2) merge cel mai repede pe CPU (XNNPACK, 4 fire): pe GPU s-ar decuantiza și ar
+    // concura cu re-encodarea, care folosește și ea GPU-ul. Modelul float (v1): GPU-ul (fp32, aceleași
+    // scoruri ca pe CPU) dacă telefonul e pe lista compatibilă și pornește; altfel CPU.
+    val quantized = file.name.contains("int8")
     var gpu: GpuDelegate? = null
     var interp: Interpreter? = null
     try {
       val compat = CompatibilityList()
-      if (compat.isDelegateSupportedOnThisDevice) {
+      if (!quantized && compat.isDelegateSupportedOnThisDevice) {
         val g = GpuDelegate(compat.bestOptionsForThisDevice.setPrecisionLossAllowed(false))
         gpu = g
         val it = Interpreter(file, Interpreter.Options().addDelegate(g))
@@ -96,7 +98,7 @@ class PlateModel(path: String) : Closeable {
     if (interp == null) interp = Interpreter(file, Interpreter.Options().setNumThreads(4))
     interpreter = interp
     gpuDelegate = gpu
-    backend = if (gpu != null) "GPU" else "CPU"
+    backend = if (gpu != null) "GPU" else if (quantized) "CPU INT8" else "CPU"
     val inShape = interpreter.getInputTensor(0).shape()
     val outShape = interpreter.getOutputTensor(0).shape()
     nchw = inShape.size == 4 && inShape[1] == 3
