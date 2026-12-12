@@ -142,6 +142,10 @@ export function ClipsScreen({
         <DriverScoreView onPlay={setPlaying} />
       ) : tab === 'loop' ? (
         <FlatList
+          initialNumToRender={12}
+          windowSize={7}
+          maxToRenderPerBatch={10}
+          removeClippedSubviews
           data={loop}
           keyExtractor={(c) => c.uri}
           contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}
@@ -335,6 +339,10 @@ function KeptList({
 
   return (
     <FlatList
+          initialNumToRender={12}
+          windowSize={7}
+          maxToRenderPerBatch={10}
+          removeClippedSubviews
       data={data}
       keyExtractor={(c) => c.uri}
       contentContainerStyle={{ padding: 16, paddingBottom: bottom + 24 }}

@@ -16,7 +16,7 @@ import {
   usePhotoOutput,
   VisionCamera,
 } from 'react-native-vision-camera'
-import { HudLayer, pipFrame } from '../components/hud'
+import { LiveHud, pipFrame } from '../components/hud'
 import { TripCard, WarningBanner } from '../components/TripCard'
 import { useAutoNight } from '../hooks/useAutoNight'
 import { useHardBrake } from '../hooks/useHardBrake'
@@ -31,7 +31,6 @@ import { endTrip, setTripSensorEvents, startTrip, tripActive, tripEvent, tripSam
 import { QuickPicker, SENSITIVITY_LABELS } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
 import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine'
-import { useGForce } from '../hooks/useGForce'
 import { usePipDrag } from '../hooks/usePipDrag'
 import { useGLog } from '../hooks/useGLog'
 import { takeHorizonRequest, vehicleFrame } from '../lib/telemetry'
@@ -108,11 +107,6 @@ const FRONT_SHOT_SEC = 10
 const PARKING_TELEGRAM_SEC = 30
 /** după o oprire automată, călătoria rămâne deschisă atât: dacă repornim în interval, continuă același drum */
 const TRIP_RESUME_MS = 5 * 60_000
-
-const fmtElapsed = (ms: number) => {
-  const s = Math.max(0, Math.floor(ms / 1000))
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
-}
 
 export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip }: Props) {
   useKeepAwake()
@@ -626,7 +620,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
       limitKmh: limitRef.current,
     })
   }, [gps])
-  const gforce = useGForce(settings.showGForce && visible)
   // forța g intră în traseul clipului (pentru pachetul de probă)
   useGLog(loop.isRecording, settings.sensors.telemetry)
   // nivela de orizont: cerută din Setări, mereu, sau „auto” = la intrarea pe cameră cât mașina stă (30 s), până e salvat nivelul
@@ -956,13 +949,24 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
   useScreenBrightness(!visible ? null : black ? 0.01 : dimTarget)
 
 
-  // ticker pentru durata segmentului
-  const [now, setNow] = useState(Date.now())
+  // ceasul segmentului și secundele de salvare se numără în LiveHud (nu re-randăm tot ecranul de 2 ori pe secundă);
+  // aici doar: salvarea în curs (chenarul roșu) și un tic pe minut pentru spațiul liber
+  const [saving, setSaving] = useState(false)
   useEffect(() => {
-    if (!loop.isRecording) return
-    const t = setInterval(() => setNow(Date.now()), 500)
+    const left = loop.savingUntil - Date.now()
+    if (left <= 0) {
+      setSaving(false)
+      return
+    }
+    setSaving(true)
+    const t = setTimeout(() => setSaving(false), left)
+    return () => clearTimeout(t)
+  }, [loop.savingUntil])
+  const [minuteTick, setMinuteTick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setMinuteTick((x) => x + 1), 60_000)
     return () => clearInterval(t)
-  }, [loop.isRecording])
+  }, [])
 
   // ---- acțiuni ----
   const [flash, setFlash] = useState(false)
@@ -1070,13 +1074,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
 
   const isRecording = loop.isRecording || frontLoop.isRecording
   // eticheta de stocare se recalculează rar (la fiecare minut / schimbare de setare)
-  const minuteTick = Math.floor(now / 60000)
   const storageLabel = useMemo(() => {
     const sd = settings.storageLocation === 'sd' ? sdVolume() : undefined
     return sd ? `SD · ${formatBytes(sd.freeBytes)}` : `Intern · ${formatBytes(Paths.availableDiskSpace)}`
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.storageLocation, minuteTick])
-  const saving = loop.savingUntil > now
   const speedText =
     speed == null ? '--' : String(Math.round(settings.speedUnit === 'kmh' ? speed * 3.6 : speed * 2.23694))
 
@@ -1127,13 +1129,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
 
       {saving && <View pointerEvents="none" style={styles.savingBorder} />}
 
-      <HudLayer
+      <LiveHud
         theme={settings.uiTheme}
+        segmentStartedAt={loop.segmentStartedAt}
+        savingUntil={loop.savingUntil}
+        gforceOn={settings.showGForce && visible}
         portrait={portrait}
         insets={insets}
         isRecording={isRecording}
-        elapsed={fmtElapsed(now - loop.segmentStartedAt)}
-        savingLeft={saving ? Math.ceil((loop.savingUntil - now) / 1000) : null}
         modeName={mode.name}
         camLabel={camLabel}
         resLabel={currentResLabel}
@@ -1144,7 +1147,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
         telegramOn={telegramReady(settings.telegram)}
         speed={settings.showSpeed ? speedText : null}
         speedUnit={settings.speedUnit === 'kmh' ? 'km/h' : 'mph'}
-        gforce={settings.showGForce ? gforce : undefined}
         gThreshold={IMPACT_THRESHOLDS[mode.impactSensitivity] ?? 0}
         sensitivityLabel={SENSITIVITY_LABELS[mode.impactSensitivity] ?? ''}
         onSensitivity={cycleSensitivity}

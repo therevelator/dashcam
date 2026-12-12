@@ -58,6 +58,7 @@ const KIND_ICON: Record<JournalKind, IconName> = {
   clip: 'film-outline',
   info: 'information-circle-outline',
 }
+const EVENTS_PAGE = 150
 const SEV_COLOR = [colors.muted, '#f9a825', colors.accent]
 
 // ---- lista de călătorii (tab „Călătorii”) ----
@@ -105,6 +106,10 @@ export function JournalList({ onPlay, openStart }: { onPlay: (uri: string) => vo
   return (
     <>
       <FlatList
+          initialNumToRender={12}
+          windowSize={7}
+          maxToRenderPerBatch={10}
+          removeClippedSubviews
         data={items}
         keyExtractor={(j) => j.id}
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}
@@ -287,6 +292,7 @@ export function JournalDetail({
   const plates = useMemo(() => (j ? journalPlates(j) : []), [j])
   const [map, setMap] = useState(false)
   const [showScore, setShowScore] = useState(false)
+  const [allEvents, setAllEvents] = useState(false)
   const mph = settings.speedUnit === 'mph'
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
 
@@ -466,10 +472,16 @@ export function JournalDetail({
         </View>
         {showScore && score && <ScoreBreakdown score={score} />}
 
-        <Text style={styles.section}>Cronologie</Text>
-        {j.events.map((e, i) => (
+        <Text style={styles.section}>Cronologie ({j.events.length})</Text>
+        {/* drumurile lungi au mii de evenimente (semne, opriri): primele 150, restul la cerere */}
+        {(allEvents ? j.events : j.events.slice(0, EVENTS_PAGE)).map((e, i) => (
           <EventRow key={i} e={e} hl={near(e)} clip={onPlay ? clipFor(j, e) : null} onPlay={onPlay} />
         ))}
+        {!allEvents && j.events.length > EVENTS_PAGE && (
+          <Pressable style={[styles.btn, { alignSelf: 'flex-start', marginTop: 6 }]} onPress={() => setAllEvents(true)}>
+            <Text style={styles.btnText}>Arată toate cele {j.events.length}</Text>
+          </Pressable>
+        )}
 
         {j.halts.length > 0 && (
           <>

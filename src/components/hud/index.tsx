@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
+import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useGForce } from '../../hooks/useGForce'
 import { ClusterHud } from './Cluster'
 import { GlassHud } from './Glass'
 import { HudTheme } from './Hud'
@@ -39,6 +41,48 @@ export function HudLayer({ theme, ...p }: HudProps & { theme: UiTheme }) {
       <Theme {...p} />
       <SideToggles {...p} />
     </>
+  )
+}
+
+const fmtElapsed = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+}
+
+/**
+ * HUD-ul cu părțile care se schimbă des ținute aici, nu în ecranul camerei: ceasul segmentului
+ * (2/s) și forța g (5/s). Așa se redesenează doar interfața de deasupra, nu tot ecranul cu
+ * camerele, hook-urile și senzorii lui.
+ */
+export function LiveHud({
+  segmentStartedAt,
+  savingUntil,
+  gforceOn,
+  ...p
+}: Omit<HudProps, 'elapsed' | 'savingLeft' | 'gforce'> & {
+  theme: UiTheme
+  segmentStartedAt: number
+  savingUntil: number
+  /** forța g pe ecran (setarea + ecranul vizibil) */
+  gforceOn: boolean
+}) {
+  const [now, setNow] = useState(Date.now)
+  const ticking = p.isRecording || savingUntil > Date.now()
+  useEffect(() => {
+    if (!ticking) return
+    setNow(Date.now())
+    const t = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(t)
+  }, [ticking, savingUntil])
+  const gforce = useGForce(gforceOn)
+  const saving = savingUntil > now
+  return (
+    <HudLayer
+      {...p}
+      elapsed={fmtElapsed(now - segmentStartedAt)}
+      savingLeft={saving ? Math.max(0, Math.ceil((savingUntil - now) / 1000)) : null}
+      gforce={gforceOn ? gforce : undefined}
+    />
   )
 }
 

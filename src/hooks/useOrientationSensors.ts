@@ -181,7 +181,18 @@ export function useOrientationSensors(
           if (run >= GRADE_DIST_M * 0.6) grade = Math.max(-30, Math.min(30, ((ba - ref.a) / run) * 100))
         }
       }
-      setState({ heading, headingSrc: src, altitude, grade, hasBaro: has.baro, hasMag: has.mag })
+      // doar când se schimbă ce se vede (grade întregi, metri, procente): altfel ecranul camerei se re-randează degeaba
+      const r = (v: number | null) => (v == null ? null : Math.round(v))
+      setState((p) =>
+        r(p.heading) === r(heading) &&
+        p.headingSrc === src &&
+        r(p.altitude) === r(altitude) &&
+        r(p.grade) === r(grade) &&
+        p.hasBaro === has.baro &&
+        p.hasMag === has.mag
+          ? p
+          : { heading, headingSrc: src, altitude, grade, hasBaro: has.baro, hasMag: has.mag },
+      )
     }, UI_MS)
     return () => {
       clearInterval(tick)
