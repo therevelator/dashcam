@@ -534,7 +534,9 @@ export function useSignRecognizer(
       tt.n += Math.round(rate * (STATS_MS / 1000))
       tt.boxes += boxes
       tt.hits += hits
-      const st = { rate, ms, frame, errors, lastError, boxes, hits, at: now }
+      // erorile scurte (comutarea camerei, re-legarea sesiunii) nu se arată: doar dacă țin peste 2,5 s
+      const brief = errors > 0 && rate === 0 && now - errSince.current < 2500
+      const st = { rate, ms, frame, errors: brief ? 0 : errors, lastError: brief ? '' : lastError, boxes, hits, at: now }
       statsRef.current = st
       setStats(st)
     },
@@ -568,7 +570,8 @@ export function useSignRecognizer(
       'worklet'
       const g = globalThis as unknown as { __signLast?: number }
       const t = Date.now()
-      if (!detBox || !clsBox || !layout || t - (g.__signLast ?? 0) < intervalMs) {
+      // la schimbarea camerei sesiunea se re-leagă și ultimele cadre ajung deja închise: le sărim
+      if (!frame.isValid || !detBox || !clsBox || !layout || t - (g.__signLast ?? 0) < intervalMs) {
         frame.dispose()
         return
       }
@@ -696,8 +699,9 @@ export function useSignRecognizer(
         since = now
         return
       }
-      // cadrele vin, dar nu se pot citi (eroare la fiecare): trecem după 3 s, nu după 10
-      const failing = errSince.current > 0 && now - errSince.current >= 3000
+      // cadrele vin, dar nu se pot citi (eroare la fiecare): trecem după 6 s, nu după 10
+      // (comutarea camerei dă erori ~1–2 s, apoi își revine singură)
+      const failing = errSince.current > 0 && now - errSince.current >= 6000
       if (!failing && now - Math.max(since, lastOkAt.current) < FALLBACK_MS) return
       setFallback(true)
       journalEvent(
