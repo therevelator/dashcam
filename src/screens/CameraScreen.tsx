@@ -498,6 +498,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
     ready,
     segmentSec: mode.segmentSec,
     postEventSec: settings.postEventSec,
+    preEventSec: settings.preEventSec,
     maxLoopBytes: loopBytes,
     overlapSec: OVERLAP_SEC,
     onClipKept: onClipKept(isDual ? 'Spate' : 'Clip'),
@@ -510,6 +511,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
     ready: isDual && ready,
     segmentSec: mode.segmentSec,
     postEventSec: settings.postEventSec,
+    preEventSec: settings.preEventSec,
     maxLoopBytes: loopBytes,
     overlapSec: OVERLAP_SEC,
     fileTag: 'FATA',
@@ -555,7 +557,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
   // clipul din față: îl blocăm imediat ce pornește, îl ținem FRONT_SHOT_SEC, apoi revenim pe spate
   useEffect(() => {
     if (!frontShot || !loop.isRecording || !ready) return
-    const lock = setTimeout(() => loop.saveEvent(frontShot, true), 800)
+    const lock = setTimeout(() => loop.saveEvent(frontShot, true, true), 800)
     const end = setTimeout(() => setFrontShot(null), FRONT_SHOT_SEC * 1000)
     return () => {
       clearTimeout(lock)

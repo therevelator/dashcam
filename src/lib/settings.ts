@@ -37,6 +37,11 @@ export interface AppSettings {
   loopGb1080: number
   /** câte secunde mai înregistrăm după un eveniment înainte să închidem clipul salvat */
   postEventSec: number
+  /**
+   * câte secunde de dinainte de eveniment intră în clipul salvat (lipite din segmentele buclei,
+   * fără re-encodare); 0 = ca înainte, segmentul anterior + cel curent întregi
+   */
+  preEventSec: number
   autoStartRecording: boolean
   tapToSave: boolean
   showSpeed: boolean
@@ -314,6 +319,7 @@ export const defaultSettings = (): AppSettings => ({
   loopGb4k: 16,
   loopGb1080: 8,
   postEventSec: 15,
+  preEventSec: 15,
   autoStartRecording: true,
   tapToSave: true,
   showSpeed: true,

@@ -53,6 +53,7 @@ interface NativeModule {
   getVolumes(): StorageVolume[]
   stampVideo(input: string, output: string, opts: StampOptions): Promise<string>
   trimVideo(input: string, output: string, opts: { startMs: number; endMs: number; maxShortSide: number; bitrate: number }): Promise<string>
+  joinClips?(parts: JoinPart[], output: string): Promise<JoinResult>
   getBluetoothAudioDevices(): string[]
   concurrentStreamLimit?(cameraId: string): { width: number; height: number } | null
   setWidgetRecording(recording: boolean): void
@@ -92,6 +93,30 @@ export function stampVideo(input: string, output: string, opts: StampOptions): P
 }
 
 export const trimAvailable = () => !!native?.trimVideo
+
+/** bucata [startMs, endMs] (din începutul fișierului) dintr-un segment al buclei */
+export interface JoinPart {
+  path: string
+  startMs: number
+  endMs: number
+}
+export interface JoinResult {
+  path: string
+  durationMs: number
+  /** unde a început de fapt prima bucată (cadrul-cheie de dinainte de startMs) */
+  firstStartMs: number
+}
+
+export const joinAvailable = () => !!native?.joinClips
+
+/**
+ * Lipește bucăți din segmente într-un singur clip, fără re-encodare. Segmente cu format
+ * diferit (altă cameră/rezoluție) -> eroare FORMAT_MISMATCH.
+ */
+export function joinClips(parts: JoinPart[], output: string): Promise<JoinResult> {
+  if (!native?.joinClips) return Promise.reject(new Error('Modulul nativ lipsește'))
+  return native.joinClips(parts, output)
+}
 
 export interface VideoProbe {
   mime: string | null

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CameraVideoOutput, Recorder } from 'react-native-vision-camera'
 import { notify } from '../lib/events'
-import { enforceLoopLimit, keepFile, markActive, newLoopFilePath, unmarkActive } from '../lib/storage'
+import { enforceLoopLimit, eventLoopFilePath, keepFile, markActive, newLoopFilePath, unmarkActive } from '../lib/storage'
 import { writeTrack } from '../lib/track'
+import { joinAvailable, joinClips, type JoinPart } from '../../modules/dashcam-storage/src'
 import { toPath, toUri } from '../lib/storage-paths'
 import { File } from 'expo-file-system'
 
@@ -13,6 +14,21 @@ interface Segment {
   locked: boolean
   /** momentul în care a pornit înregistrarea (pentru traseu și ștampilă) */
   startedAt: number
+}
+
+/** segment închis: unde e și ce interval de timp acoperă */
+interface DoneSegment {
+  id: number
+  path: string
+  start: number
+  end: number
+}
+
+/** fereastra unui incident: [start, end] în ms, de lipit din segmente după ce trece `end` */
+interface EventWindow {
+  start: number
+  end: number
+  reason: string
 }
 
 interface Options {
@@ -38,6 +54,8 @@ interface Options {
   ready: boolean
   segmentSec: number
   postEventSec: number
+  /** secunde dinainte de eveniment în clipul salvat; 0 = segmentele întregi, ca înainte */
+  preEventSec?: number
   maxLoopBytes: number
   /**
    * Recorderul nativ nu pornește (nu vine evenimentul Start / zice că încă înregistrează):
@@ -67,8 +85,11 @@ const isStuckError = (e: Error) => /START_TIMEOUT|already|in progress/i.test(e.m
 
 /**
  * Înregistrare în buclă: segmente de `segmentSec` secunde, fiecare într-un fișier separat.
- * La un eveniment (tap, buton, impact) salvăm segmentul anterior imediat, iar cel curent
- * îl închidem după `postEventSec` secunde și îl salvăm și pe el.
+ * La un eveniment (tap, buton, impact) clipul salvat = [t − preEventSec, t + postEventSec]:
+ * segmentul curent se închide la t + postEventSec, apoi bucățile din segmentele care acoperă
+ * fereastra (oricâte, inclusiv cel anterior) se lipesc nativ într-un singur clip, fără
+ * re-encodare. Până atunci segmentele sursă sunt protejate de ștergerea buclei.
+ * Cu preEventSec = 0 (sau fără modul nativ): segmentul anterior + cel curent, întregi.
  */
 export function useLoopRecorder(opts: Options) {
   const [isRecording, setIsRecording] = useState(false)
@@ -93,6 +114,15 @@ export function useLoopRecorder(opts: Options) {
   const counter = useRef(0)
   const failures = useRef(0)
   const starting = useRef(false)
+  /** ultimele segmente închise (și toate cele din fereastra unui incident în curs) */
+  const history = useRef<DoneSegment[]>([])
+  const pending = useRef<EventWindow | null>(null)
+
+  /** segmentele de care are nevoie incidentul în curs: nu le șterge bucla */
+  const pendingPaths = () => {
+    const w = pending.current
+    return w ? history.current.filter((h) => h.end >= w.start).map((h) => h.path) : []
+  }
 
   const exportClip = useCallback(async (rawPath: string, isEventClip = false) => {
     // callback-ul nativ dă uneori file://…, alteori calea simplă: normalizăm, altfel același clip
@@ -123,6 +153,75 @@ export function useLoopRecorder(opts: Options) {
     }
   }, [])
 
+  /** Lipește fereastra incidentului din segmente și o salvează ca un singur clip. */
+  const buildEvent = useCallback(
+    async (w: EventWindow) => {
+      const o = optsRef.current
+      // segmentele se pot suprapune (iOS): fiecare bucată începe unde s-a terminat cea dinainte
+      let cursor = w.start
+      const parts: (JoinPart & { at: number })[] = []
+      for (const h of [...history.current].sort((a, b) => a.start - b.start)) {
+        if (h.end <= cursor || h.start >= w.end) continue
+        const from = Math.max(cursor, h.start)
+        const to = Math.min(w.end, h.end)
+        if (to - from < 300) continue
+        parts.push({ path: h.path, startMs: from - h.start, endMs: to - h.start, at: h.start })
+        cursor = to
+      }
+      if (!parts.length) {
+        if (!o.silent) notify('Nu înregistra în momentul acela, nimic de salvat', 'error')
+        return
+      }
+      const firstAt = parts[0].at + parts[0].startMs
+      const out = eventLoopFilePath(firstAt, o.fileTag)
+      markActive(out)
+      // sursele nu mai sunt în fereastra în curs: le ținem departe de ștergere cât lipim
+      for (const pt of parts) markActive(pt.path)
+      try {
+        const r = await joinClips(
+          parts.map(({ path, startMs, endMs }) => ({ path, startMs, endMs })),
+          out,
+        )
+        const clipStart = parts[0].at + r.firstStartMs
+        writeTrack(out, clipStart, clipStart + r.durationMs)
+        lastReason.current = w.reason
+        await exportClip(out, true)
+      } catch (e) {
+        // altă cameră / rezoluție la mijloc sau lipirea a picat: păstrăm segmentele întregi
+        console.warn('Clipul de incident nu s-a putut lipi', e)
+        try {
+          new File(toUri(out)).delete()
+        } catch {}
+        lastReason.current = w.reason
+        for (const pt of parts) await exportClip(pt.path, pt === parts[parts.length - 1])
+      } finally {
+        unmarkActive(out)
+        for (const pt of parts) unmarkActive(pt.path)
+      }
+    },
+    [exportClip],
+  )
+
+  /** un segment s-a închis: îl ținem minte și, dacă fereastra incidentului s-a încheiat, lipim */
+  const remember = useCallback(
+    (seg: Segment, path: string) => {
+      if (history.current.some((h) => h.id === seg.id)) return
+      history.current.push({ id: seg.id, path: toPath(path), start: seg.startedAt, end: Date.now() })
+      const w = pending.current
+      history.current = history.current.filter(
+        (h, i, all) => (w && h.end >= w.start) || i >= all.length - 4,
+      )
+      if (!w) return
+      // fereastra e acoperită (segmentul cu sfârșitul ei s-a închis) sau nu mai înregistrăm deloc
+      const live = current.current && current.current.id !== seg.id
+      if (Date.now() >= w.end - 500 || (!want.current && !live)) {
+        pending.current = null
+        void buildEvent(w)
+      }
+    },
+    [buildEvent],
+  )
+
   const clearHandoff = () => {
     if (handoffTimer.current) clearTimeout(handoffTimer.current)
     handoffTimer.current = null
@@ -136,7 +235,7 @@ export function useLoopRecorder(opts: Options) {
     starting.current = true
     const old = handoff ? current.current : null
     try {
-      enforceLoopLimit(o.maxLoopBytes, previousPath.current ? [previousPath.current] : [])
+      enforceLoopLimit(o.maxLoopBytes, [...(previousPath.current ? [previousPath.current] : []), ...pendingPaths()])
       const path = newLoopFilePath('mp4', o.fileTag)
       const recorder = await o.videoOutput.createRecorder({
         filePath: path,
@@ -214,17 +313,19 @@ export function useLoopRecorder(opts: Options) {
       writeTrack(path, seg.startedAt, Date.now())
       previousPath.current = path
       if (seg.locked) void exportClip(path, seg.id === eventSegId.current)
+      const wasCurrent = current.current?.id === seg.id
+      if (wasCurrent) current.current = null
+      remember(seg, path)
       if (retiring.current?.id === seg.id) {
         retiring.current = null
         return
       }
-      if (current.current?.id === seg.id) {
-        current.current = null
+      if (wasCurrent) {
         if (want.current) void startSegment()
         else setIsRecording(false)
       }
     },
-    [exportClip, startSegment],
+    [exportClip, startSegment, remember],
   )
 
   const onError = useCallback(
@@ -232,19 +333,22 @@ export function useLoopRecorder(opts: Options) {
       console.warn('Eroare înregistrare', error)
       unmarkActive(seg.path)
       writeTrack(seg.path, seg.startedAt, Date.now())
+      const wasCurrent = current.current?.id === seg.id
+      if (wasCurrent) current.current = null
+      // fișierul poate fi utilizabil (ex. spațiu plin): îl încercăm la lipire; dacă nu, cade pe întreg
+      if (new File(toUri(seg.path)).exists) remember(seg, seg.path)
       if (retiring.current?.id === seg.id) {
         retiring.current = null
         return
       }
-      if (current.current?.id === seg.id) {
-        current.current = null
+      if (wasCurrent) {
         if (want.current) {
           failures.current++
           setTimeout(() => void startSegment(), 1000)
         } else setIsRecording(false)
       }
     },
-    [startSegment],
+    [startSegment, remember],
   )
 
   const start = useCallback(() => {
@@ -262,10 +366,55 @@ export function useLoopRecorder(opts: Options) {
     else setIsRecording(false)
   }, [])
 
-  /** Salvează evenimentul: clipul anterior acum, cel curent după postEventSec. */
+  /**
+   * Salvează evenimentul. Implicit: clipul [t − preEventSec, t + postEventSec], lipit din segmente.
+   * `whole` (sau preEventSec 0 / fără modul nativ): segmentul anterior acum, cel curent după postEventSec.
+   */
   const saveEvent = useCallback(
-    (reason: string, quiet = false) => {
-      const { postEventSec } = optsRef.current
+    (reason: string, quiet = false, whole = false) => {
+      const { postEventSec, preEventSec = 0 } = optsRef.current
+      if (!whole && preEventSec > 0 && joinAvailable()) {
+        const now = Date.now()
+        const seg = current.current
+        const w = pending.current
+        if (w) {
+          // încă un eveniment în fereastră: același clip, prelungit
+          w.end = Math.max(w.end, now + postEventSec * 1000)
+          if (/^(Impact|Parcare)/.test(reason) && !/^(Impact|Parcare)/.test(w.reason)) w.reason = reason
+        } else {
+          pending.current = { start: now - preEventSec * 1000, end: now + postEventSec * 1000, reason }
+        }
+        const win = pending.current!
+        if (!seg) {
+          // nu înregistrăm: lipim ce avem din urmă
+          pending.current = null
+          if (!history.current.some((h) => h.end > win.start)) {
+            if (!optsRef.current.silent) notify('Nu înregistrează, nimic de salvat', 'error')
+            return
+          }
+          win.end = Math.min(win.end, now)
+          void buildEvent(win)
+          return
+        }
+        eventSegId.current = seg.id
+        setSavingUntil(win.end)
+        if (cutTimer.current) clearTimeout(cutTimer.current)
+        cutTimer.current = setTimeout(() => {
+          cutTimer.current = null
+          const overlap = optsRef.current.overlapSec ?? 0
+          const cur = current.current
+          if (!cur) return
+          if (overlap > 0) {
+            void startSegment(true).then(() => {
+              setTimeout(() => cur.recorder.stopRecording().catch(() => {}), overlap * 1000)
+            })
+          } else cur.recorder.stopRecording().catch(() => {})
+        }, Math.max(0, win.end - now))
+        if (!optsRef.current.silent && !quiet) {
+          notify(`${reason}: salvez ${preEventSec}s înainte + ${postEventSec}s după`, 'save')
+        }
+        return
+      }
       lastReason.current = reason
       const seg = current.current
       // în fereastra de suprapunere, segmentul anterior încă scrie: îl marcăm și se salvează când se închide
@@ -297,7 +446,7 @@ export function useLoopRecorder(opts: Options) {
       }, postEventSec * 1000)
       if (!optsRef.current.silent && !quiet) notify(`${reason}: salvez clipul (+${postEventSec}s)`, 'save')
     },
-    [exportClip, startSegment],
+    [exportClip, startSegment, buildEvent],
   )
 
   // Schimbare de cameră / rezoluție / stare: închidem segmentul vechi și pornim altul.
@@ -315,6 +464,7 @@ export function useLoopRecorder(opts: Options) {
             writeTrack(seg.path, seg.startedAt, Date.now())
             previousPath.current = seg.path
             if (seg.locked) void exportClip(seg.path, seg.id === eventSegId.current)
+            remember(seg, seg.path)
           })
           .catch(() => {})
       }
@@ -324,7 +474,7 @@ export function useLoopRecorder(opts: Options) {
       const t = setTimeout(() => void startSegment(), 300)
       return () => clearTimeout(t)
     }
-  }, [opts.ready, opts.configKey, exportClip, startSegment])
+  }, [opts.ready, opts.configKey, exportClip, startSegment, remember])
 
   useEffect(
     () => () => {

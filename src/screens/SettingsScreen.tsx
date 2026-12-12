@@ -86,9 +86,20 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           />
           <ToggleRow
             label="Tap pe ecran salvează clipul"
-            hint="Salvează clipul anterior și pe cel curent, inclusiv câteva secunde de după"
+            hint="Salvează un clip cu secundele dinainte și de după atingere (vezi mai jos)"
             value={s.tapToSave}
             onChange={(v) => updateSettings((x) => ({ ...x, tapToSave: v }))}
+          />
+          <ChoiceRow
+            label="Cât păstrez înainte de eveniment"
+            hint={
+              s.preEventSec > 0
+                ? 'Un singur clip, lipit din segmentele buclei (și din cel anterior), fără pierdere de calitate'
+                : 'Segmentul anterior și cel curent, întregi'
+            }
+            value={s.preEventSec}
+            options={[0, 5, 10, 15, 30, 60].map((v) => ({ value: v, label: v ? `${v}s` : 'Tot' }))}
+            onChange={(v) => updateSettings((x) => ({ ...x, preEventSec: v }))}
           />
           <ChoiceRow
             label="Cât mai înregistrez după eveniment"

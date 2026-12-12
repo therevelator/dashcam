@@ -52,6 +52,12 @@ class StampOptions : Record {
  * - dispozitivele audio Bluetooth conectate (mașina), pentru pornire automată;
  * - widget-ul și scurtăturile de pe ecranul principal.
  */
+class JoinPartRecord : Record {
+  @Field val path: String = ""
+  @Field val startMs: Double = 0.0
+  @Field val endMs: Double = 0.0
+}
+
 class ZipEntryRecord : Record {
   @Field val path: String = ""
   @Field val name: String = ""
@@ -280,6 +286,18 @@ class DashcamStorageModule : Module() {
           jobs.remove(jobId)
         }
       }, "plate-scan").start()
+    }
+
+    /** Clip de incident lipit din bucăți de segmente, fără re-encodare (vezi ClipJoiner). */
+    AsyncFunction("joinClips") { parts: List<JoinPartRecord>, output: String, promise: Promise ->
+      Thread({
+        try {
+          val r = ClipJoiner.join(parts.map { ClipJoiner.Part(it.path, it.startMs.toLong(), it.endMs.toLong()) }, output)
+          promise.resolve(mapOf("path" to output, "durationMs" to r.durationMs.toDouble(), "firstStartMs" to r.firstStartMs.toDouble()))
+        } catch (e: Throwable) {
+          promise.reject("ERR_JOIN", e.message ?: e.toString(), e)
+        }
+      }, "dashcam-join").start()
     }
 
     AsyncFunction("zipFiles") { entries: List<ZipEntryRecord>, output: String, jobId: String, promise: Promise ->
