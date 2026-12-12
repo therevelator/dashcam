@@ -172,10 +172,12 @@ interface ChipsProps {
   limit: RecognizedSign | null
   over?: boolean
   size?: number
+  /** limita vine din hartă și e dedusă din tipul drumului: un „~” mic lângă semn */
+  estimated?: boolean
 }
 
 /** Varianta mică, lângă viteză: limita + ultimul semn, după ce au stat câteva secunde mari. */
-export function SignChips({ sign, limit, over, size = 44 }: ChipsProps) {
+export function SignChips({ sign, limit, over, size = 44, estimated }: ChipsProps) {
   const other = sign && !sign.limit ? sign : null
   const freshLimit = useFresh(limit)
   const freshOther = useFresh(other)
@@ -184,7 +186,16 @@ export function SignChips({ sign, limit, over, size = 44 }: ChipsProps) {
   if (!l && !o) return null
   return (
     <View pointerEvents="none" style={styles.chips}>
-      {l ? <PopIcon classId={l.classId} size={size} halo={over} pop={false} /> : null}
+      {l ? (
+        <View>
+          <PopIcon classId={l.classId} size={size} halo={over} pop={false} />
+          {estimated ? (
+            <View style={[styles.estimated, { top: -size * 0.08, right: -size * 0.08 }]}>
+              <Text style={styles.estimatedText}>~</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       {o ? <PopIcon classId={o.classId} size={size} pop={false} /> : null}
     </View>
   )
@@ -313,6 +324,16 @@ export function SignDiagLayer({ diag, stats, insets, portrait }: DiagProps) {
 
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  estimated: {
+    position: 'absolute',
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  estimatedText: { color: '#fff', fontSize: 13, fontWeight: '700', lineHeight: 15 },
   wrap: {
     position: 'absolute',
     alignSelf: 'center',

@@ -41,6 +41,7 @@ import { devSet } from '../lib/devMetrics'
 import { TelemetryWidget } from '../components/hud/TelemetryWidget'
 import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { useLocation } from '../hooks/useLocation'
+import { useMapSpeedLimit } from '../hooks/useMapSpeedLimit'
 import { useLoopRecorder } from '../hooks/useLoopRecorder'
 import { useScreenBrightness } from '../hooks/useScreenBrightness'
 import { useAutoRecord } from '../hooks/useAutoRecord'
@@ -49,12 +50,12 @@ import { journalClip, journalEnd, journalEvent, journalStart } from '../lib/jour
 import '../lib/score'
 import { DETECTION_KIND, useParkingDetector } from '../hooks/useParkingDetector'
 import { useSpeedAlert } from '../hooks/useSpeedAlert'
-import { useSignRecognizer } from '../hooks/useSignRecognizer'
+import { useSignRecognizer, type RecognizedSign } from '../hooks/useSignRecognizer'
 import { SignBadge, SignChips, SignDiagLayer, type SignStatus } from '../components/SignBadge'
 import { DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
-import { updateSignsModelIfOld } from '../lib/signs'
+import { limitClassOf, SIGNS, updateSignsModelIfOld } from '../lib/signs'
 import { onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
-import { pushSample } from '../lib/track'
+import { pushSample, pushSign } from '../lib/track'
 import {
   cameraCycle,
   DUAL_KEY,
@@ -619,6 +620,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
   )
   const orientRef = useRef(orient)
   orientRef.current = orient
+  // limita drumului din harta descărcată (OSM), după GPS: nu depinde de cameră / lumină
+  const mapLimit = useMapSpeedLimit(gps, settings.speedMap.enabled && !parking)
+  const mapKmh =
+    mapLimit && mapLimit.limit > 0 && (mapLimit.explicit || settings.speedMap.useEstimated) ? mapLimit.limit : 0
+  // harta are prioritate; semnele citite rămân doar unde harta nu știe limita
+  limitRef.current = mapKmh || (signs.active ? signs.limit?.limit ?? 0 : 0)
+  // în overlay-ul de la export limita din hartă intră ca semn de limită
+  const pushedMapLimit = useRef(0)
+  useEffect(() => {
+    if (!mapKmh || mapKmh === pushedMapLimit.current) return
+    pushedMapLimit.current = mapKmh
+    const lc = limitClassOf(mapKmh)
+    if (lc >= 0) pushSign(SIGNS[lc].label)
+  }, [mapKmh])
   useEffect(() => {
     if (!gps) return
     // altitudinea barometrică (legată de GPS) e mult mai liniștită; direcția pe loc vine din busolă
@@ -900,7 +915,17 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
   // ---- alertă de viteză (bip) ----
   // limita recunoscută de pe drum (semne) are prioritate față de valoarea fixă din Setări
   const signLimit = signs.active && settings.signs.limitAlert ? signs.limit?.limit ?? 0 : 0
-  const alertKmh = signLimit > 0 ? signLimit + (settings.signs.limitTolerance ?? 0) : settings.speedAlertKmh
+  const mapAlertKmh = settings.speedMap.alert ? mapKmh : 0
+  // harta întâi (merge și noaptea), apoi semnul citit, apoi valoarea fixă
+  const roadLimit = mapAlertKmh || (mapKmh ? 0 : signLimit)
+  // ce limită arătăm: din hartă (chiar dacă bipul după hartă e oprit), altfel semnul citit
+  const shownLimit = mapKmh || signLimit
+  const mapSign = useMemo<RecognizedSign | null>(() => {
+    const lc = mapKmh ? limitClassOf(mapKmh) : -1
+    // since 0: fără animația „mare” de la semnele noi, apare direct lângă viteză
+    return lc >= 0 ? { ...SIGNS[lc], classId: lc, at: Date.now(), since: 0 } : null
+  }, [mapKmh])
+  const alertKmh = roadLimit > 0 ? roadLimit + (settings.signs.limitTolerance ?? 0) : settings.speedAlertKmh
   const speedOver = useSpeedAlert(speed, alertKmh)
 
   // ---- widget + scurtături: dashcam://action/<toggle|save|parking> ----
@@ -1223,26 +1248,28 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
                   : 'pândă'
         }
         signs={
-          signs.active && settings.showSpeed ? (
+          (mapSign || signs.active) && settings.showSpeed ? (
             <SignChips
-              sign={signs.current}
-              limit={signs.limit}
-              over={speedOver && signLimit > 0}
+              sign={signs.active ? signs.current : null}
+              limit={mapSign ?? signs.limit}
+              estimated={!!mapSign && !mapLimit?.explicit}
+              over={speedOver && roadLimit > 0}
               size={portrait ? 44 : 40}
             />
           ) : null
         }
         speedLimit={
-          // limita recunoscută se vede deja ca semn lângă viteză; pastila rămâne pentru alerta fixă
-          signLimit > 0 && settings.showSpeed
+          // limita drumului se vede deja ca semn lângă viteză; pastila rămâne pentru alerta fixă
+          // (sau pentru o limită din hartă fără pictogramă)
+          (mapSign || (!mapKmh && signLimit > 0)) && settings.showSpeed
             ? 0
-            : (signLimit || settings.speedAlertKmh) > 0
-            ? Math.round(
-                settings.speedUnit === 'kmh'
-                  ? signLimit || settings.speedAlertKmh
-                  : (signLimit || settings.speedAlertKmh) / 1.609,
-              )
-            : 0
+            : (shownLimit || settings.speedAlertKmh) > 0
+              ? Math.round(
+                  settings.speedUnit === 'kmh'
+                    ? shownLimit || settings.speedAlertKmh
+                    : (shownLimit || settings.speedAlertKmh) / 1.609,
+                )
+              : 0
         }
         speedOver={speedOver}
         obd={settings.obd.enabled && settings.obd.showInHud && !parking ? obdLine : null}
@@ -1264,8 +1291,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
       {signs.active && signsDiag && <SignDiagLayer diag={signs.diag} stats={signs.stats} insets={insets} portrait={portrait} />}
       <SignBadge
         sign={signs.active ? signs.current : null}
-        limit={signs.active ? signs.limit : null}
-        over={speedOver && signLimit > 0}
+        limit={signs.active && !mapKmh ? signs.limit : null}
+        over={speedOver && roadLimit > 0}
         portrait={portrait}
         insets={insets}
         status={signsStatus}
