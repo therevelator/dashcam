@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- OBD-II: adaptorul ELM327 pe Bluetooth clasic. Android 12+ cere doar CONNECT (fără scanare:
+       adaptorul se împerechează o dată din Setările telefonului); sub 12 merg cele vechi. -->
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
   <application>
     <!-- widget pe ecranul principal: pornește/oprește înregistrarea și salvează clipul -->
     <receiver

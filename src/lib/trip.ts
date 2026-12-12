@@ -33,6 +33,22 @@ export interface TripSummary {
   /** urcare / coborâre totală, m */
   climb?: number
   descent?: number
+  /** OBD-II (doar ce a raportat mașina): combustibil consumat (L), turație și temperaturi maxime */
+  obd?: TripObd
+}
+
+export interface TripObd {
+  /** litri, din PID 5E sau din MAF (doar benzină); lipsește dacă mașina nu dă nimic din care să-l calculăm */
+  fuelL?: number
+  maxRpm?: number
+  maxCoolant?: number
+  /** tensiunea minimă / maximă a bateriei 12 V citită de adaptor */
+  minVolt?: number
+  maxVolt?: number
+  /** % baterie EV/hibrid (PID 5B) la plecare și la sosire */
+  hvStart?: number
+  hvEnd?: number
+  car?: string
 }
 
 /** prag accelerare bruscă: +3 m/s într-o secundă (~0,3 g) */
@@ -210,6 +226,24 @@ export function tripSample(
   cur.lastT = t
 }
 
+/** O probă OBD (managerul OBD o trimite după fiecare ciclu de citiri). */
+export function tripObd(o: { litersDelta?: number; rpm?: number; coolant?: number; volt?: number; hv?: number; car?: string }) {
+  if (!cur) return
+  const x = (cur.obd ??= {})
+  if (o.litersDelta != null && o.litersDelta > 0 && o.litersDelta < 0.05) x.fuelL = (x.fuelL ?? 0) + o.litersDelta
+  if (o.rpm != null) x.maxRpm = Math.max(x.maxRpm ?? 0, o.rpm)
+  if (o.coolant != null) x.maxCoolant = Math.max(x.maxCoolant ?? -40, o.coolant)
+  if (o.volt != null) {
+    x.minVolt = Math.min(x.minVolt ?? 99, o.volt)
+    x.maxVolt = Math.max(x.maxVolt ?? 0, o.volt)
+  }
+  if (o.hv != null) {
+    x.hvStart ??= o.hv
+    x.hvEnd = o.hv
+  }
+  if (o.car) x.car = o.car
+}
+
 export function tripEvent(kind: 'impact' | 'brake' | 'accel' | 'turn' | 'pothole') {
   if (!cur) return
   if (kind === 'impact') cur.impacts++
@@ -241,6 +275,7 @@ export function endTrip(): TripSummary | null {
     maxOverKmh: c.maxOverKmh,
     climb: c.climb,
     descent: c.descent,
+    obd: c.obd,
   }
   if (s.end - s.start < 60_000 || (s.distance < 300 && s.impacts + s.brakes === 0)) return null
   saveTrip(s)
@@ -292,6 +327,25 @@ export function tripTelegramText(t: TripSummary, mph: boolean, o: TripStatsSetti
   ].join('\n')
 }
 
+/** Rândurile cu date de la mașină (OBD), doar ce s-a citit efectiv. */
+export function tripObdLines(t: TripSummary): string[] {
+  const o = t.obd
+  if (!o) return []
+  const out: string[] = []
+  if (o.fuelL != null && o.fuelL > 0.05) {
+    const per100 = t.distance > 2000 ? ` · ${((o.fuelL / (t.distance / 1000)) * 100).toFixed(1).replace('.', ',')} l/100 km` : ''
+    out.push(`⛽ Consum: ${o.fuelL.toFixed(2).replace('.', ',')} L${per100}`)
+  }
+  const eng = [
+    o.maxRpm ? `turație max ${Math.round(o.maxRpm)} rpm` : '',
+    o.maxCoolant != null && o.maxCoolant > -40 ? `răcire max ${Math.round(o.maxCoolant)} °C` : '',
+  ].filter(Boolean)
+  if (eng.length) out.push(`🔧 ${eng.join(' · ')}`)
+  if (o.minVolt != null && o.maxVolt) out.push(`🔋 Baterie 12 V: ${o.minVolt.toFixed(1)}–${o.maxVolt.toFixed(1)} V`)
+  if (o.hvStart != null && o.hvEnd != null) out.push(`⚡ Baterie EV/hibrid: ${Math.round(o.hvStart)}% → ${Math.round(o.hvEnd)}%`)
+  return out
+}
+
 /** Rândurile suplimentare (după Setări → Statistici călătorie). */
 export function tripExtraLines(t: TripSummary, mph: boolean, o: TripStatsSettings): string[] {
   const out: string[] = []
@@ -310,5 +364,6 @@ export function tripExtraLines(t: TripSummary, mph: boolean, o: TripStatsSetting
   }
   if (o.elevation && t.climb != null) out.push(`Urcare: ${Math.round(t.climb)} m · Coborâre: ${Math.round(t.descent ?? 0)} m`)
   if (o.score) out.push(`Scor de condus: ${tripScore(t)}/100`)
+  out.push(...tripObdLines(t))
   return out
 }

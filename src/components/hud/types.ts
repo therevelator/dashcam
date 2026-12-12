@@ -52,6 +52,10 @@ export interface HudProps {
   compass?: string | null
   /** widgetul de forță g live (null = ascuns) */
   telemetry?: ReactNode
+  /** date OBD-II (turație, temperatură, tensiune, consum), doar ce raportează mașina; null = ascuns */
+  obd?: string | null
+  /** OBD: erori la motor / tensiune mică -> pastila e portocalie */
+  obdWarn?: boolean
 }
 
 export const gpsText = (g: GpsFix | null, sep = '\n') =>

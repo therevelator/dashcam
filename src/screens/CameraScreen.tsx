@@ -72,6 +72,9 @@ import { formatBytes, keepFile, sdVolume, whenProcessed } from '../lib/storage'
 import { telegramReady } from '../lib/telegram'
 import { alertAsync, setTelegramLive, startTelegramQueue } from '../lib/telegramQueue'
 import { useTelegramWatch } from '../hooks/useTelegramWatch'
+import { useEngineDetect } from '../hooks/useEngineDetect'
+import { matchesCar } from '../hooks/useAutoRecord'
+import { obdStart, obdStop, obdSummaryLine, setObdAlertHandler, useObd } from '../lib/obd/obd'
 
 interface Props {
   /** ecranul de cameră e vizibil (nu suntem în setări / clipuri) */
@@ -821,7 +824,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
   }, [parking])
 
   // ---- pornire/oprire automată: încărcător / Bluetooth mașină ----
-  useAutoRecord({
+  const autoRec = useAutoRecord({
     settings: settings.autoRecord,
     ready,
     parking,
@@ -838,6 +841,31 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
       stopAll()
     },
     speedKmh: speed != null && speed >= 0 ? speed * 3.6 : null,
+  })
+
+  // ---- OBD-II: sesiunea cu adaptorul (reconectare singură), alertele lui pe Telegram ----
+  const obd = useObd()
+  useEffect(() => {
+    if (settings.obd.enabled && settings.obd.address) obdStart()
+    else void obdStop()
+  }, [settings.obd.enabled, settings.obd.address])
+  useEffect(() => {
+    setObdAlertHandler((text) => {
+      void whereNow().then((g) => alertAsync(text, undefined, { event: 'obd', location: g }))
+    })
+    return () => setObdAlertHandler(null)
+  }, [whereNow])
+  const obdLine = settings.obd.enabled ? obdSummaryLine() : null
+  setTelegramLive({ obdLine })
+
+  // ---- motor pornit / oprit (fără încărcare: telefonul e mereu în priză) -> Parcare automată ----
+  useEngineDetect({
+    speedKmh: speed != null ? speed * 3.6 : null,
+    // doar mașina aleasă în Pornire automată (căștile BT nu înseamnă motor pornit)
+    carBt: settings.autoRecord.btDevice ? matchesCar(autoRec.btDevices, settings.autoRecord.btDevice) : null,
+    parking,
+    activeModeId: settings.activeModeId,
+    ready,
   })
 
   // ---- protecție termică: la nivel critic oprim curat (segmentul se închide), repornim după răcire ----
@@ -1218,6 +1246,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip 
             : 0
         }
         speedOver={speedOver}
+        obd={settings.obd.enabled && settings.obd.showInHud && !parking ? obdLine : null}
+        obdWarn={obd.dtcs.length > 0}
         compass={(() => {
           if (!settings.sensors.compass || parking) return null
           const parts: string[] = []

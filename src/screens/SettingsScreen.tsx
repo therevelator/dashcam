@@ -30,6 +30,7 @@ import { formatBytes, listLoopClips, sdVolume } from '../lib/storage'
 import { detectChatId, sendMessage } from '../lib/telegram'
 import { alertAsync, clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
 import { dailySummaryText } from '../hooks/useTelegramWatch'
+import { EngineSection, ObdSection } from '../components/ObdSettings'
 import { Paths } from 'expo-file-system'
 import { androidVersionLabel, DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { useDevErrors, useDevMetrics } from '../lib/devMetrics'
@@ -143,6 +144,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         <PlatesSection />
         <ParkingSection />
         <AutoRecordSection />
+        <EngineSection />
+        <ObdSection />
         <ThermalSection />
         <JournalSection />
         <BatterySection />
