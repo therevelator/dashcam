@@ -40,7 +40,7 @@ jobs:
       - name: Date OSM (Geofabrik)
         run: |
           mkdir -p data out
-          curl -fsSL --retry 3 -o data/ro.osm.pbf "$PBF_URL"
+          curl -fsSL --retry 6 --retry-delay 30 --retry-all-errors -o data/ro.osm.pbf "$PBF_URL"
           ls -la data
       - name: Construiește harta
         run: |
