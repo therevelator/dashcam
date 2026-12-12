@@ -99,6 +99,20 @@ export function useObd(): ObdState {
   )
 }
 
+/**
+ * Doar rândul scurt (HUD): ecranul camerei se re-randează numai când se schimbă textul,
+ * nu la fiecare valoare citită.
+ */
+export function useObdLine(enabled: boolean): string | null {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => (enabled ? obdSummaryLine() : null),
+  )
+}
+
 /** valoarea, doar dacă e proaspătă (implicit sub 10 s) */
 export function obdValue(key: ObdKey, maxAgeMs = 10_000): number | null {
   const v = state.values[key]
