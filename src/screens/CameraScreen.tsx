@@ -1,7 +1,7 @@
 import { useKeepAwake } from 'expo-keep-awake'
 import * as Haptics from 'expo-haptics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, AppState, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { Animated, AppState, type GestureResponderEvent, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { Paths } from 'expo-file-system'
 import * as Location from 'expo-location'
 import { callback } from 'react-native-nitro-modules'
@@ -121,6 +121,10 @@ const PARKING_TELEGRAM_SEC = 30
 /** după o oprire automată, călătoria rămâne deschisă atât: dacă repornim în interval, continuă același drum */
 const TRIP_RESUME_MS = 5 * 60_000
 
+/** treptele pastilei de zoom (cât permite camera) și plafonul la ciupire */
+const ZOOM_STEPS = [1, 1.5, 2, 3, 5, 10]
+const ZOOM_MAX = 10
+
 export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip, onOpenDrive }: Props) {
   useKeepAwake()
   const insets = useSafeAreaInsets()
@@ -134,11 +138,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const pip = { ...pipRest, left: winW - pipBase.right - pipBase.width }
   const mode = activeMode(settings)
   const mic = useMicrophonePermission()
-  // protecție termică pe treptele sistemului (useThermalGuard): moderat -> semne mai rar + ecran 30%;
-  // sever -> semne oprite + ecran la minim; critic -> max 1080p; urgență -> oprire, repornire după răcire
+  // protecție termică pe temperatura reală (useThermalGuard): cald (45 °C) -> max 1080p, semne la 1/s,
+  // ecran 30%; fierbinte -> semne oprite, ecran la minim; critic -> alertă; urgență -> oprire, repornire după răcire
   const thermal = useThermalGuard(settings.thermal)
   const thermalOn = settings.thermal.enabled && settings.thermal.lowerLoad
-  const thermalHot = thermalOn && thermal.level >= 3
+  // plafonul de 1080p se aplică abia după ce segmentul curent s-a închis (vezi „trecerea pe 1080p” mai jos)
+  const [thermalHot, setThermalHot] = useState(false)
 
   // ---- cameră + rezoluție ----
   const devices = useCameraDevices()
@@ -177,6 +182,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     if (mode.isParking && parkingDetect && IS_OLD_ANDROID && (!cap || cap.width * cap.height > hot.width * hot.height)) cap = hot
     return resolveVideoTarget(device, mode.videoResolution, cap)
   }, [device, mode.videoResolution, isDual, dualCap, thermalHot, mode.isParking, parkingDetect])
+  // rezoluția fără plafonul de căldură (ca să știm dacă trecerea pe 1080p schimbă ceva)
+  const coldTarget = useMemo(
+    () => (device ? resolveVideoTarget(device, mode.videoResolution, isDual ? dualCap ?? undefined : undefined) : videoTarget),
+    [device, mode.videoResolution, isDual, dualCap, videoTarget],
+  )
   // limita buclei după rezoluția aleasă în mod (nu după cea redusă temporar de căldură, ca să nu ștergem clipuri 4K)
   const loopBytes = useMemo(() => {
     const chosen = device ? resolveVideoTarget(device, mode.videoResolution) : null
@@ -280,7 +290,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   }, [])
   // semnele de circulație: tot pe al treilea output, doar în mers (în parcare are prioritate detecția)
   // În față + spate camera din spate are doar preview + video (vezi mai jos), deci semnele nu au cadre
-  // pauză doar la „fierbinte”: „cald” (42 °C la baterie) e normal pe bord, la soare, și oprea semnele des
+  // cald (45 °C): semne la 1/s; fierbinte (48 °C): semne oprite
   const signsPaused = settings.thermal.enabled && settings.thermal.pauseSigns && thermal.level >= 2
   // pe Android 9 și mai vechi, la peste 1080p, semnele merg la 1/s: encoderul 4K are nevoie de procesor
   const signsSlow = (settings.thermal.enabled && settings.thermal.pauseSigns && thermal.level >= 1) || heavyOld
@@ -354,7 +364,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   }, [signsWhy])
   // stabilizarea video a telefonului (giroscop + decupare); dacă nu merge cu restul, CameraX renunță singur la ea
   const stabilize = (() => {
-    if (!settings.sensors.stabilization || !device || detect || isDual) return false
+    if (!settings.sensors.stabilization || !device || detect || isDual || thermalHot) return false
     try {
       return device.supportsVideoStabilizationMode('standard')
     } catch {
@@ -385,7 +395,50 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const exposure = device?.supportsExposureBias
     ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure + lightEv))
     : 0
-  const zoom = device ? Math.max(device.minZoom, Math.min(device.maxZoom, option?.zoom ?? 1)) : 1
+  // ---- zoom: pastila de pe ecran (atingere = treapta următoare, apăsare lungă = 1x) + ciupire cu două degete ----
+  // factorul e relativ la camera aleasă (la ultra wide pornește de la zoom-ul ei minim) și se ține pe mod
+  const baseZoom = device ? Math.max(device.minZoom, Math.min(device.maxZoom, option?.zoom ?? 1)) : 1
+  const maxZoomFactor = device ? Math.max(1, Math.min(ZOOM_MAX, device.maxZoom / baseZoom)) : 1
+  const canZoom = maxZoomFactor > 1.05
+  const [pinchZoom, setPinchZoom] = useState<number | null>(null)
+  const zoomFactor = canZoom ? Math.max(1, Math.min(maxZoomFactor, pinchZoom ?? mode.zoom ?? 1)) : 1
+  const zoom = device ? Math.max(device.minZoom, Math.min(device.maxZoom, baseZoom * zoomFactor)) : 1
+  const setModeZoom = useCallback((f: number) => updateMode(mode.id, { zoom: Math.round(f * 10) / 10 }), [mode.id])
+  const cycleZoom = useCallback(() => {
+    const steps = ZOOM_STEPS.filter((z) => z <= maxZoomFactor + 0.01)
+    const next = steps.find((z) => z > zoomFactor + 0.05) ?? 1
+    setModeZoom(next)
+  }, [maxZoomFactor, zoomFactor, setModeZoom])
+  const pinch = useRef<{ d0: number; z0: number } | null>(null)
+  const pinchZoomRef = useRef<number | null>(null)
+  pinchZoomRef.current = pinchZoom
+  const touchDist = (e: GestureResponderEvent) => {
+    const [a, b] = e.nativeEvent.touches
+    return a && b ? Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY) : 0
+  }
+  const pinchHandlers = {
+    // al doilea deget pe imagine: preluăm atingerea de la „tap = salvează”
+    onStartShouldSetResponderCapture: (e: GestureResponderEvent) => canZoom && e.nativeEvent.touches.length >= 2,
+    onMoveShouldSetResponderCapture: (e: GestureResponderEvent) => canZoom && e.nativeEvent.touches.length >= 2,
+    onResponderTerminationRequest: () => false,
+    onResponderMove: (e: GestureResponderEvent) => {
+      const d = touchDist(e)
+      if (d <= 0) return
+      if (!pinch.current) pinch.current = { d0: d, z0: zoomFactor }
+      const f = Math.max(1, Math.min(maxZoomFactor, (pinch.current.z0 * d) / pinch.current.d0))
+      setPinchZoom(Math.round(f * 20) / 20)
+    },
+    onResponderRelease: () => {
+      if (pinchZoomRef.current != null) setModeZoom(pinchZoomRef.current)
+      pinch.current = null
+      setPinchZoom(null)
+    },
+    onResponderTerminate: () => {
+      if (pinchZoomRef.current != null) setModeZoom(pinchZoomRef.current)
+      pinch.current = null
+      setPinchZoom(null)
+    },
+  }
   const [llbBroken, setLlbBroken] = useState(false)
   useEffect(() => setLlbBroken(false), [device?.id])
 
@@ -658,7 +711,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     active: liveOn,
     video: parking || settings.live.videoWhileDriving,
     telegram: settings.live.telegramLocation,
-    slow: thermal.level >= 2,
+    // de la prima treaptă termică (cald, 45 °C) video-ul Live merge la 1 cadru/s
+    slow: thermal.level >= 1,
     frontView: isDual ? frontPreviewView : undefined,
     dual: isDual,
     previewView: backPreviewView,
@@ -864,6 +918,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     // o pauză scurtă (schimbare de cameră / rezoluție) nu închide călătoria; după o oprire automată
     // (motorul oprit la semafor, priza care pică) așteptăm câteva minute: dacă repornim, e același drum
     const t = setTimeout(() => {
+      // trecerea pe 1080p la cald oprește și repornește filmarea: același drum
+      if (hotSwitch.current) return
       const s = endTrip()
       journalEnd(s, stopReason.current ?? (parking ? 'intrare în parcare' : 'oprită manual'))
       stopReason.current = null
@@ -1080,14 +1136,63 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     ready,
   })
 
+  // ---- trecerea pe 1080p la cald (și înapoi după răcire) ----
+  // Nu lăsăm reconfigurarea să taie înregistrarea din mers: oprim filmarea, așteptăm să se închidă
+  // segmentul (fișierul finalizat), abia apoi schimbăm rezoluția și pornim din nou.
+  const wantHot = thermalOn && thermal.level >= 1
+  // plafonul schimbă ceva doar peste 1080p sau cu stabilizarea pornită; altfel nu oprim filmarea degeaba
+  const hotMatters = Math.min(coldTarget.width, coldTarget.height) > 1080 || (settings.sensors.stabilization && !detect && !isDual)
+  const hotSwitch = useRef<{ target: boolean; phase: 'stopping' | 'restart' } | null>(null)
+  useEffect(() => {
+    if (hotSwitch.current || wantHot === thermalHot) return
+    const rec = loop.isRecording || frontLoop.isRecording
+    // în parcare filmarea pornește doar la eveniment: schimbăm între clipuri, fără repornire
+    if (!rec || !hotMatters || parking) {
+      if (!rec || !hotMatters) setThermalHot(wantHot)
+      return
+    }
+    hotSwitch.current = { target: wantHot, phase: 'stopping' }
+    journalEvent('thermal', wantHot ? 'Cald: filmarea se oprește și repornește la 1080p' : 'Răcit: filmarea repornește la rezoluția modului')
+    stopAll()
+    // plasă: dacă recorderul nu confirmă oprirea, schimbăm oricum după 4 s
+    setTimeout(() => {
+      if (hotSwitch.current?.phase === 'stopping') {
+        hotSwitch.current.phase = 'restart'
+        setThermalHot(hotSwitch.current.target)
+      }
+    }, 4000)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantHot, thermalHot, hotMatters, parking, loop.isRecording])
+  useEffect(() => {
+    const sw = hotSwitch.current
+    if (!sw) return
+    if (sw.phase === 'stopping' && !loop.isRecording && !frontLoop.isRecording) {
+      sw.phase = 'restart'
+      setThermalHot(sw.target)
+      // plasă: camera nu mai raportează „gata” -> cerem oricum filmarea (pornește când e gata)
+      setTimeout(() => {
+        if (hotSwitch.current !== sw) return
+        hotSwitch.current = null
+        if (!thermalStopped.current) startAll()
+      }, 10_000)
+    } else if (sw.phase === 'restart' && thermalHot === sw.target && ready) {
+      hotSwitch.current = null
+      // între timp a ajuns la „urgență” și s-a oprit: repornirea o face răcirea
+      if (!thermalStopped.current) startAll()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loop.isRecording, frontLoop.isRecording, thermalHot, ready])
+
   // ---- protecție termică: la nivel critic oprim curat (segmentul se închide), repornim după răcire ----
   const thermalStopped = useRef(false)
   useEffect(() => {
     const t = settings.thermal
     if (thermal.level >= 4 && t.enabled && t.stopAtCritical && loop.isRecording) {
       thermalStopped.current = true
-      const temp = thermal.tempC != null ? ` (baterie ${thermal.tempC.toFixed(1)} °C)` : ''
-      const why = `Sistemul raportează supraîncălzire de urgență${temp}`
+      const why =
+        thermal.tempC != null
+          ? `Telefonul a ajuns la ${thermal.tempC.toFixed(1)} °C (supraîncălzire)`
+          : 'Sistemul raportează supraîncălzire de urgență'
       journalEvent('thermal', `${why}: înregistrarea oprită în siguranță`, 2)
       notify(`${why}: înregistrarea se oprește pentru răcire`, 'info')
       void whereNow().then((g) =>
@@ -1384,8 +1489,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         </Animated.View>
       )}
 
-      {/* tap oriunde pe imagine = salvează */}
-      <Pressable style={StyleSheet.absoluteFill} onPress={onTapScreen} />
+      {/* tap oriunde pe imagine = salvează; două degete = zoom */}
+      <View style={StyleSheet.absoluteFill} {...pinchHandlers}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onTapScreen} />
+      </View>
       {/* mânerul de tragere al chenarului din față: deasupra zonei de tap, același loc cu chenarul */}
       {isDual && (
         <Animated.View
@@ -1484,6 +1591,24 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         })()}
         telemetry={settings.sensors.liveTelemetry && settings.sensors.telemetry && isRecording && !parking ? <TelemetryWidget /> : null}
       />
+      {/* zoom: doar unde camera îl suportă; atingere = treapta următoare, apăsare lungă = 1x */}
+      {canZoom && visible && !black && (
+        <Pressable
+          onPress={() => (touch(), cycleZoom())}
+          onLongPress={() => (touch(), setModeZoom(1))}
+          hitSlop={10}
+          accessibilityLabel={`Zoom ${zoomFactor.toFixed(1)}x`}
+          style={[
+            styles.zoomChip,
+            portrait
+              ? { right: 16, bottom: insets.bottom + 128 }
+              : { right: insets.right + 104, top: '50%', marginTop: -20 },
+            zoomFactor > 1.01 && styles.zoomChipOn,
+          ]}
+        >
+          <Text style={styles.zoomText}>{zoomFactor < 10 ? zoomFactor.toFixed(1).replace(/\.0$/, '') : Math.round(zoomFactor)}x</Text>
+        </Pressable>
+      )}
       {devOn && <DevPanel top={insets.top + 70} left={insets.left + 70} />}
       {horizon && <HorizonLevel onClose={() => setHorizon(false)} />}
 
@@ -1551,6 +1676,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
 }
 
 const styles = StyleSheet.create({
+  zoomChip: {
+    position: 'absolute',
+    minWidth: 46,
+    height: 40,
+    paddingHorizontal: 10,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(12,14,18,0.6)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  zoomChipOn: { borderColor: '#ffcc00', borderWidth: 1.5 },
+  zoomText: { color: '#fff', fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
   fill: { flex: 1, backgroundColor: '#000' },
   center: { alignItems: 'center', justifyContent: 'center' },
   msg: { color: '#aaa', fontSize: 16 },

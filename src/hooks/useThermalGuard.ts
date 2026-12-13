@@ -6,30 +6,38 @@ import { journalEvent, journalTemp } from '../lib/journal'
 import type { ThermalSettings } from '../lib/settings'
 
 /**
- * Treptele protecției termice, luate DOAR din starea termică a sistemului (PowerManager pe
- * Android 10+, ProcessInfo.thermalState pe iOS). Temperatura bateriei se scrie doar în jurnal:
- * pe bord, la soare sau la încărcare, bateria are ușor 35–45 °C fără ca telefonul să fie în pericol,
- * iar siguranța încărcării o gestionează sistemul singur.
+ * Treptele protecției termice, după TEMPERATURA REALĂ a telefonului (bateria, singurul senzor pe care
+ * Android îl dă oricărei aplicații). Starea termică raportată de sistem nu mai decide treptele: Samsung
+ * raportează „moderat” / „sever” încă de la ~39 °C, când telefonul abia e călduț, iar aplicația reducea
+ * totul degeaba. Din starea sistemului contează doar „urgență” (pasul dinaintea opririi
+ * forțate a camerei), și numai peste pragul „fierbinte”. Pe iOS nu există temperatură, deci acolo rămâne starea sistemului.
  *
- * 0 normal · 1 moderat · 2 sever · 3 critic · 4 urgență
+ * 0 normal · 1 cald · 2 fierbinte · 3 critic · 4 urgență
  */
 export type ThermalLevel = 0 | 1 | 2 | 3 | 4
 
-export const THERMAL_LABELS = ['normal', 'moderat', 'sever', 'critic', 'urgență'] as const
+export const THERMAL_LABELS = ['normal', 'cald', 'fierbinte', 'critic', 'urgență'] as const
 
 /** ce face aplicația pe fiecare treaptă (pentru Setări și jurnal) */
 export const THERMAL_ACTIONS = [
   'totul pornit',
-  'semne mai rar, ecran 30%',
+  'max 1080p (segment nou), semne la 1/s, ecran 30%, Live 1 cadru/s',
   'semne oprite, ecran la minim',
-  'max 1080p (segment nou)',
+  'alertă pe Telegram, sarcina rămâne redusă',
   'înregistrarea se oprește, repornește după răcire',
 ] as const
 
+/** pragurile de temperatură (°C) pentru treptele 1–4, pornind de la prima treaptă din Setări */
+export function thermalSteps(warmC: number): [number, number, number, number] {
+  const w = Number.isFinite(warmC) && warmC >= 40 ? warmC : 45
+  return [w, w + 3, w + 7, w + 10]
+}
+
+/** cât trebuie să scadă sub prag ca să coboare treapta (să nu pâlpâie rezoluția) */
+const COOL_HYST_C = 2
+
 const POLL_MS = 15_000
-/** prognoza sistemului (Android 11+): ≥ 0,9 = în curând „sever”; reducem din timp */
-const HEADROOM_SOON = 0.9
-/** avertizarea din timp: dacă la ritmul de acum ajunge la „sever” în mai puțin de atât */
+/** avertizarea din timp: dacă la ritmul de acum ajunge la prima treaptă în mai puțin de atât */
 const WARN_ETA_S = 10 * 60
 const WARN_COOLDOWN_MS = 20 * 60_000
 const TREND_MS = 5 * 60_000
@@ -55,42 +63,39 @@ function slope(pts: { t: number; v: number }[]): number | null {
 }
 
 /**
- * Peste câte secunde ajunge telefonul la „sever”, la ritmul de încălzire din ultimele 5 minute.
- * Android 11+: din prognoza sistemului (headroom 1,0 = sever). Sub Android 10: din temperatura
- * bateriei, spre pragul de 45 °C. null = nu se încălzește / nu știm.
+ * Peste câte secunde ajunge bateria la `targetC`, la ritmul de încălzire din ultimele 5 minute.
+ * null = nu se încălzește / nu știm (iOS, fără temperatură).
  */
-export function etaToSevere(
-  hist: { t: number; headroom: number | null; batteryC: number | null; status: number | null }[],
-): number | null {
+export function etaToTemp(hist: { t: number; batteryC: number | null }[], targetC: number): number | null {
   const last = hist[hist.length - 1]
-  if (!last) return null
-  if (last.headroom != null) {
-    const k = slope(hist.filter((h) => h.headroom != null).map((h) => ({ t: h.t, v: h.headroom as number })))
-    if (k == null || k <= 0) return null
-    return Math.max(0, (1 - last.headroom) / k)
-  }
-  if (last.status == null && last.batteryC != null) {
-    const k = slope(hist.filter((h) => h.batteryC != null).map((h) => ({ t: h.t, v: h.batteryC as number })))
-    if (k == null || k <= 0) return null
-    return Math.max(0, (45 - last.batteryC) / k)
-  }
-  return null
+  if (!last || last.batteryC == null || last.batteryC >= targetC) return null
+  const k = slope(hist.filter((h) => h.batteryC != null).map((h) => ({ t: h.t, v: h.batteryC as number })))
+  if (k == null || k <= 0) return null
+  return Math.max(0, (targetC - last.batteryC) / k)
 }
 
-/** PowerManager: 0 none, 1 light, 2 moderate, 3 severe, 4 critical, 5 emergency, 6 shutdown */
-export function levelOf(status: number | null, headroom: number | null, batteryC: number | null = null): ThermalLevel {
+/**
+ * Treapta pentru o temperatură. status = PowerManager (0 none … 4 critical, 5 emergency, 6 shutdown)
+ * sau iOS (0 nominal, 1 fair, 3 serious, 5 critical).
+ */
+export function levelOf(status: number | null, batteryC: number | null, warmC = 45): ThermalLevel {
   let l: ThermalLevel = 0
-  if (status != null) l = status >= 5 ? 4 : status >= 4 ? 3 : status >= 3 ? 2 : status >= 2 ? 1 : 0
-  // Android sub 10 nu raportează starea termică: ne luăm după baterie, cu praguri largi și fără
-  // oprire (sistemul închide singur camera dacă e chiar periculos)
-  else if (batteryC != null) l = batteryC >= 48 ? 3 : batteryC >= 45 ? 2 : batteryC >= 42 ? 1 : 0
-  if (l === 0 && headroom != null && headroom >= HEADROOM_SOON) l = 1
+  if (batteryC != null) {
+    const [t1, t2, t3, t4] = thermalSteps(warmC)
+    l = batteryC >= t4 ? 4 : batteryC >= t3 ? 3 : batteryC >= t2 ? 2 : batteryC >= t1 ? 1 : 0
+    // sistemul contează doar la „urgență” (camera e pe cale să fie închisă forțat) și doar cu telefonul
+    // deja fierbinte: Samsung urcă stările mult prea devreme (așa s-a oprit odată la 34,8 °C)
+    if (status != null && status >= 5 && batteryC >= t2) l = 4
+  } else if (status != null) {
+    // fără temperatură (iOS): doar starea sistemului
+    l = status >= 5 ? 4 : status >= 4 ? 3 : status >= 3 ? 2 : status >= 2 ? 1 : 0
+  }
   return l
 }
 
 /**
  * Citește starea termică la 15 s. Nivelul urcă imediat, coboară o treaptă abia după două
- * citiri la rând mai jos (ca să nu pâlpâie rezoluția / semnele).
+ * citiri la rând cu cel puțin 2 °C sub prag (ca să nu pâlpâie rezoluția / semnele).
  * Ce face cu nivelul decide CameraScreen.
  */
 export function useThermalGuard(s: ThermalSettings) {
@@ -98,7 +103,7 @@ export function useThermalGuard(s: ThermalSettings) {
   const [tempC, setTempC] = useState<number | null>(null)
   const levelRef = useRef<ThermalLevel>(0)
   const coolReads = useRef(0)
-  const hist = useRef<{ t: number; headroom: number | null; batteryC: number | null; status: number | null }[]>([])
+  const hist = useRef<{ t: number; batteryC: number | null }[]>([])
   const warnedAt = useRef(0)
   const sRef = useRef(s)
   sRef.current = s
@@ -106,7 +111,7 @@ export function useThermalGuard(s: ThermalSettings) {
   useEffect(() => {
     let alive = true
     const read = async () => {
-      const { batteryTempC, status, headroom } = getThermal()
+      const { batteryTempC, status } = getThermal()
       let battery: number | null = null
       let charging = false
       try {
@@ -124,27 +129,31 @@ export function useThermalGuard(s: ThermalSettings) {
         }
         return
       }
-      // ---- avertizare din timp, înainte să intre protecția (semne oprite, ecran la minim) ----
+      // ---- avertizare din timp, înainte de prima treaptă (1080p, semne mai rar) ----
+      const warmC = sRef.current.warmC
+      const [t1] = thermalSteps(warmC)
       const t = Date.now()
-      hist.current.push({ t, headroom, batteryC: batteryTempC, status })
+      hist.current.push({ t, batteryC: batteryTempC })
       while (hist.current.length && t - hist.current[0].t > TREND_MS) hist.current.shift()
-      if (sRef.current.earlyWarning && levelRef.current < 2 && t - warnedAt.current > WARN_COOLDOWN_MS) {
-        const eta = etaToSevere(hist.current)
+      if (sRef.current.earlyWarning && levelRef.current < 1 && t - warnedAt.current > WARN_COOLDOWN_MS) {
+        const eta = etaToTemp(hist.current, t1)
         if (eta != null && eta <= WARN_ETA_S) {
           warnedAt.current = t
           const min = Math.max(1, Math.round(eta / 60))
-          const text = `Telefonul se încălzește: în acest ritm, în ~${min} min ajunge la „sever” (semne oprite, ecran la minim). Mută-l din soare sau îndreaptă ventilația spre el.`
+          const text = `Telefonul se încălzește (${batteryTempC?.toFixed(1)} °C): în acest ritm, în ~${min} min ajunge la ${t1} °C, unde trece pe 1080p și citește semnele mai rar. Mută-l din soare sau îndreaptă ventilația spre el.`
           journalEvent('thermal', text, 1)
           notify(text, 'info')
         }
       }
-      const now = levelOf(status, headroom, batteryTempC)
+      // urcă imediat; coboară o treaptă abia după două citiri la rând cu COOL_HYST_C sub prag
+      const up = levelOf(status, batteryTempC, warmC)
+      const down = levelOf(status, batteryTempC != null ? batteryTempC + COOL_HYST_C : null, warmC)
       const prev = levelRef.current
       let next = prev
-      if (now > prev) {
-        next = now
+      if (up > prev) {
+        next = up
         coolReads.current = 0
-      } else if (now < prev) {
+      } else if (down < prev) {
         coolReads.current++
         if (coolReads.current >= 2) {
           next = (prev - 1) as ThermalLevel
@@ -154,13 +163,13 @@ export function useThermalGuard(s: ThermalSettings) {
       if (next !== prev) {
         levelRef.current = next
         setLevel(next)
-        const t = batteryTempC != null ? `, baterie ${batteryTempC.toFixed(1)} °C` : ''
+        const tc = batteryTempC != null ? ` (${batteryTempC.toFixed(1)} °C)` : ''
         const text =
           next > prev
-            ? `Telefonul: ${THERMAL_LABELS[next]}${t} → ${THERMAL_ACTIONS[next]}`
-            : `Telefonul s-a răcit: ${THERMAL_LABELS[next]}${t}`
+            ? `Telefonul: ${THERMAL_LABELS[next]}${tc} → ${THERMAL_ACTIONS[next]}`
+            : `Telefonul s-a răcit: ${THERMAL_LABELS[next]}${tc}`
         journalEvent('thermal', text, next >= 3 ? 2 : next >= 1 ? 1 : 0)
-        if (next > prev && next >= 2) notify(text, 'info')
+        if (next > prev) notify(text, 'info')
       }
     }
     void read()

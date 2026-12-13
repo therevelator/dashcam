@@ -119,7 +119,7 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
             label="Telefon"
             value={th.batteryTempC != null ? String(Math.round(th.batteryTempC)) : '--'}
             unit="°"
-            color={th.batteryTempC != null && th.batteryTempC >= 42 ? colors.orange : colors.text}
+            color={th.batteryTempC != null && th.batteryTempC >= settings.thermal.warmC ? colors.orange : colors.text}
           />
         </View>
         {obd.status === 'ready' && (

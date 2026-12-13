@@ -6,6 +6,7 @@ import { dualUnsupportedReason, getBluetoothAudioDevices, live } from '../../mod
 import { liveKey, liveUrls, resetLiveKey } from '../hooks/useLive'
 import { DETECTION_KIND } from '../hooks/useParkingDetector'
 import { testBeep } from '../hooks/useSpeedAlert'
+import { thermalSteps } from '../hooks/useThermalGuard'
 import { selfTestSigns } from '../hooks/useSignRecognizer'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCameraDevices } from 'react-native-vision-camera'
@@ -546,43 +547,58 @@ function ThermalSection() {
   const s = useSettings()
   const t = s.thermal
   const set = (patch: Partial<typeof t>) => updateSettings((x) => ({ ...x, thermal: { ...x.thermal, ...patch } }))
+  const [t1, t2, t3, t4] = thermalSteps(t.warmC)
+  const android = Platform.OS === 'android'
   return (
     <Section title="Protecție termică">
       <ToggleRow
-        label="Monitorizează starea termică a telefonului"
-        hint={`Se folosesc nivelurile raportate de ${Platform.OS === 'android' ? 'Android' : 'iOS'} (moderat, sever, critic, urgență), nu după temperatura bateriei: pe bord sau la încărcare bateria ajunge frecvent la 35–45 °C, iar încărcarea este protejată de sistem. Temperatura bateriei apare doar în jurnal.`}
+        label="Protejează telefonul la căldură"
+        hint={
+          android
+            ? `Se ia după temperatura reală a telefonului, nu după stările raportate de sistem (pe Samsung acestea apar deja de la ~39 °C). Trepte: ${t1} °C cald, ${t2} °C fierbinte, ${t3} °C critic, ${t4} °C urgență. Coboară o treaptă după ce scade cu 2 °C sub prag.`
+            : 'Se ia după starea termică raportată de iOS (iOS nu oferă temperatura).'
+        }
         value={t.enabled}
         onChange={(enabled) => set({ enabled })}
       />
       {t.enabled && (
         <>
+          {android && (
+            <ChoiceRow
+              label="Prima treaptă (cald)"
+              value={t.warmC}
+              options={[43, 45, 47, 50].map((c) => ({ value: c, label: `${c} °C` }))}
+              onChange={(warmC) => set({ warmC })}
+            />
+          )}
           <ToggleRow
             label="Avertizare din timp"
-            hint="Analizează ritmul de încălzire al telefonului (prognoza sistemului pe Android 11+, bateria pe telefoanele vechi). Dacă în acest ritm nivelul „sever” e atins în mai puțin de 10 minute, primești o avertizare înainte să se activeze protecția."
+            hint={`Urmărește cât de repede se încălzește telefonul. Dacă în acest ritm ajunge la ${t1} °C în mai puțin de 10 minute, primești o avertizare.`}
             value={t.earlyWarning}
             onChange={(earlyWarning) => set({ earlyWarning })}
           />
           <ToggleRow
-            label="Semne: mai rar la moderat, oprite la sever"
+            label="Semne: la 1/s când e cald, oprite când e fierbinte"
             hint="Recunoașterea semnelor este cea mai solicitantă funcție după înregistrare."
             value={t.pauseSigns}
             onChange={(pauseSigns) => set({ pauseSigns })}
           />
           <ToggleRow
-            label="Reduc sarcina"
-            hint="Moderat: ecran 30%. Sever: ecran la minim. Critic: cel mult 1080p (schimbarea rezoluției face un segment nou, pauză de o secundă)."
+            label="Reduce sarcina"
+            hint={`Cald (${t1} °C): cel mult 1080p și fără stabilizare (filmarea se oprește, segmentul se închide și pornește din nou la 1080p; revine la rezoluția modului după răcire), ecran 30%, Live 1 cadru/s. Fierbinte (${t2} °C): ecran la minim.`}
             value={t.lowerLoad}
             onChange={(lowerLoad) => set({ lowerLoad })}
           />
           <ToggleRow
             label="Urgență: oprirea înregistrării"
-            hint="Doar când sistemul raportează „urgență” (pasul dinaintea opririi forțate a camerei). Oprire curată, segmentul se salvează, avertizare pe ecran și pe Telegram."
+            hint={`La ${t4} °C, sau peste ${t2} °C dacă sistemul raportează „urgență” (pasul dinaintea opririi forțate a camerei). Oprire curată, segmentul se salvează, avertizare pe ecran și pe Telegram.`}
             value={t.stopAtCritical}
             onChange={(stopAtCritical) => set({ stopAtCritical })}
           />
           {t.stopAtCritical && (
             <ToggleRow
               label="Repornește după răcire"
+              hint={`Când scade sub ${t3 - 2} °C.`}
               value={t.resumeWhenCool}
               onChange={(resumeWhenCool) => set({ resumeWhenCool })}
             />
@@ -1214,7 +1230,7 @@ function TelegramSection() {
 const TELEGRAM_EVENTS: [TelegramEvent, string, string?][] = [
   ['parking', 'Parcare: mișcare / persoană / lovitură', 'Cu clipul scurt (~30 s) și locul; sub comutatorul „Alertă la impact”.'],
   ['recStopped', 'Înregistrarea s-a oprit', 'Oprire automată (Bluetooth / alimentare), supraîncălzire, recorder blocat.'],
-  ['thermal', 'Telefonul se supraîncălzește', 'La nivelul „critic”, înainte de oprire.'],
+  ['thermal', 'Telefonul se supraîncălzește', 'La nivelul „critic” (implicit 52 °C), înainte de oprire.'],
   ['power', 'Alimentarea s-a întrerupt / a revenit', 'Telefonul este permanent în priză (modulul de parcare): primești o alertă dacă funcționează pe baterie mai mult de 1 minut.'],
   ['battery', 'Baterie descărcată', 'Sub 20% și sub 10%, doar când nu e în priză.'],
   ['storage', 'Spațiu puțin', 'Cel mult o dată la 6 ore.'],

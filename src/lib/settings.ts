@@ -22,6 +22,8 @@ export interface Mode {
   lowLightBoost: boolean
   /** 0 = oprit, 1 = mică, 2 = medie, 3 = mare */
   impactSensitivity: 0 | 1 | 2 | 3
+  /** zoom peste camera aleasă (1 = fără); se aplică doar camerei din spate / principale */
+  zoom?: number
   /** mod de parcare: camera stă la pândă și înregistrează doar la mișcare / persoană / impact */
   isParking: boolean
 }
@@ -93,6 +95,7 @@ export interface AppSettings {
   keepScreenOn: boolean
   /** migrarea „ștampilă la salvare” -> „overlay la export” s-a făcut (o dată) */
   overlayMigrated?: boolean
+  thermalMigrated?: boolean
   /** o dată: orientarea implicită trece de la „landscape fix” la rotire după senzor */
   orientationMigrated?: boolean
   /** tema Drive pusă o dată ca implicită (temele vechi rămân de ales) */
@@ -142,18 +145,19 @@ export interface TripStatsSettings {
 /** Protecție termică: telefonul în parbriz, la soare, se poate încinge. */
 export interface ThermalSettings {
   enabled: boolean
-  /** cald: pune pe pauză recunoașterea semnelor */
+  /** cald: semne la 1/s; fierbinte: semne oprite */
   pauseSigns: boolean
-  /** fierbinte: coboară rezoluția la max 1080p și luminozitatea ecranului */
+  /** cald: max 1080p (filmarea se oprește și repornește), ecran 30%, Live mai rar; fierbinte: ecran la minim */
   lowerLoad: boolean
-  /** critic: oprește înregistrarea în siguranță (segmentul se salvează) */
+  /** urgență: oprește înregistrarea în siguranță (segmentul se salvează) */
   stopAtCritical: boolean
   /** repornește singură înregistrarea după ce s-a răcit */
   resumeWhenCool: boolean
-  /** pragurile pe temperatura bateriei (°C) — cald / fierbinte / critic */
+  /**
+   * prima treaptă, pe temperatura reală a telefonului (°C); următoarele sunt la +3 (fierbinte),
+   * +7 (critic), +10 (urgență), vezi thermalSteps()
+   */
   warmC: number
-  hotC: number
-  criticalC: number
   /** avertizare din timp: estimează când ajunge la „sever” și spune înainte */
   earlyWarning: boolean
 }
@@ -492,9 +496,7 @@ export const defaultSettings = (): AppSettings => ({
     lowerLoad: true,
     stopAtCritical: true,
     resumeWhenCool: true,
-    warmC: 42,
-    hotC: 46,
-    criticalC: 50,
+    warmC: 45,
     earlyWarning: true,
   },
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
@@ -538,6 +540,7 @@ export const defaultSettings = (): AppSettings => ({
   },
   keepScreenOn: false,
   overlayMigrated: true,
+  thermalMigrated: true,
   orientationMigrated: true,
   driveMigrated: true,
 })
@@ -586,6 +589,13 @@ function load(): AppSettings {
     if (!parsed.driveMigrated) {
       merged.uiTheme = 'drive'
       merged.driveMigrated = true
+    }
+    // pragurile termice vechi (42 °C + stările Samsung de la ~39 °C) reduceau totul la cald: o dată, 45 °C
+    if (!parsed.thermalMigrated) {
+      merged.thermal = { ...merged.thermal, warmC: d.thermal.warmC }
+      delete (merged.thermal as unknown as Record<string, unknown>).hotC
+      delete (merged.thermal as unknown as Record<string, unknown>).criticalC
+      merged.thermalMigrated = true
     }
     if (!parsed.overlayMigrated) {
       merged.stampVideo = false

@@ -134,8 +134,8 @@ export function useTelegramWatch(o: {
     const prev = prevThermal.current
     prevThermal.current = o.thermalLevel
     if (o.thermalLevel === 3 && prev < 3) {
-      const t = o.thermalC != null ? `, baterie ${o.thermalC.toFixed(1)} °C` : ''
-      alertAsync(`🔥 Telefonul e ${THERMAL_LABELS[3]}${t}\nÎnregistrarea continuă, cu sarcină redusă. La nivelul „urgență” se oprește controlat și repornește după răcire.`, undefined, {
+      const t = o.thermalC != null ? ` (${o.thermalC.toFixed(1)} °C)` : ''
+      alertAsync(`🔥 Telefonul e ${THERMAL_LABELS[3]}${t}\nÎnregistrarea continuă la 1080p, fără semne. La nivelul „urgență” se oprește controlat și repornește după răcire.`, undefined, {
         event: 'thermal',
       })
     }
