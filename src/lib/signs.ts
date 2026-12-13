@@ -1,3 +1,4 @@
+import type { RoadType } from './trafficRules'
 import { Directory, File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
 import { MTSD_RO } from './signsRo'
@@ -32,6 +33,10 @@ export interface SignInfo {
   limit?: number
   /** semnul anulează limita curentă (sfârșit de limită / de restricții) */
   endsLimit?: boolean
+  /** panou de tip de drum: după el se aplică limita legală a țării pentru tipul ăsta */
+  road?: RoadType
+  /** eticheta Mapillary (clasele 74+) */
+  mtsd?: string
 }
 
 /**
@@ -93,8 +98,8 @@ export const SIGNS: SignInfo[] = [
   { label: 'Sens unic' },
   { label: 'Trecere pentru pietoni' },
   { label: 'Parcare' },
-  { label: 'Intrare în localitate', limit: 50 },
-  { label: 'Ieșire din localitate', endsLimit: true },
+  { label: 'Intrare în localitate', limit: 50, road: 'urban' },
+  { label: 'Ieșire din localitate', endsLimit: true, road: 'rural' },
   { label: 'Limită 10', limit: 10 },
   { label: 'Limită 110', limit: 110 },
   { label: 'Întoarcerea interzisă' },
@@ -104,8 +109,8 @@ export const SIGNS: SignInfo[] = [
   { label: 'Prioritate față de sensul opus' },
   { label: 'Prioritate pentru sensul opus' },
   { label: 'Drum fără ieșire' },
-  { label: 'Autostradă', limit: 130 },
-  { label: 'Sfârșit de autostradă', endsLimit: true },
+  { label: 'Autostradă', limit: 130, road: 'motorway' },
+  { label: 'Sfârșit de autostradă', endsLimit: true, road: 'rural' },
   { label: 'Interzis peste 3,5 t' },
   { label: 'Accesul interzis pietonilor' },
   { label: 'Accesul interzis bicicletelor' },
@@ -158,6 +163,31 @@ export function localModelVersion(): number {
  * SIGNS când se încarcă modelul. Nu au pictogramă desenată: aplicația le arată generic, după tip.
  */
 export const BUILTIN_CLASSES = 74
+/**
+ * Ce înseamnă pentru limită o clasă Mapillary:
+ * - limitele electronice (ex. „led-100”) sunt tot limite;
+ * - panourile „complementary--maximum-speed-limit-*” sunt viteze RECOMANDATE (galbene, din SUA),
+ *   iar 5/15/25/35/45/55/65/75 nu există în Europa: le arătăm, dar nu schimbă limita;
+ * - sfârșit de localitate / drum expres / zonă rezidențială schimbă tipul drumului.
+ */
+const NOT_EU_LIMITS = new Set([5, 15, 25, 35, 45, 55, 65, 75])
+function extraRules(mtsd: string, limit?: number): Partial<SignInfo> {
+  if (mtsd.startsWith('complementary--')) return {}
+  const led = mtsd.match(/speed-limit-led-(\d+)/)
+  const kmh = limit ?? (led ? Number(led[1]) : undefined)
+  const out: Partial<SignInfo> = kmh && !NOT_EU_LIMITS.has(kmh) ? { limit: kmh } : {}
+  if (mtsd === 'information--end-of-built-up-area') return { ...out, endsLimit: true, road: 'rural' }
+  if (mtsd === 'information--built-up-area') return { ...out, road: 'urban' }
+  if (mtsd === 'information--limited-access-road') return { ...out, road: 'expressway' }
+  if (mtsd === 'information--end-of-limited-access-road') return { ...out, endsLimit: true, road: 'rural' }
+  if (mtsd === 'information--motorway') return { ...out, road: 'motorway' }
+  if (mtsd === 'information--end-of-motorway') return { ...out, endsLimit: true, road: 'rural' }
+  if (mtsd === 'information--living-street') return { ...out, road: 'living' }
+  if (mtsd === 'information--end-of-living-street') return { ...out, endsLimit: true, road: 'urban' }
+  if (/^regulatory--end-of-(maximum-speed-limit|speed-limit-zone)/.test(mtsd)) return { ...out, endsLimit: true }
+  return out
+}
+
 function applyExtras() {
   SIGNS.length = BUILTIN_CLASSES
   try {
@@ -171,9 +201,7 @@ function applyExtras() {
       let label = (e.mtsd && MTSD_RO[e.mtsd]) || e.label
       if (used.has(label)) label = `${label} (${SIGNS.length})`
       used.add(label)
-      // limitele electronice (ex. „led-100”) sunt tot limite
-      const led = e.mtsd?.match(/speed-limit-led-(\d+)/)
-      SIGNS.push({ label, kind: e.kind, limit: e.limit ?? (led ? Number(led[1]) : undefined) })
+      SIGNS.push({ label, kind: e.kind, mtsd: e.mtsd, ...extraRules(e.mtsd ?? '', e.limit) })
     }
   } catch {}
 }

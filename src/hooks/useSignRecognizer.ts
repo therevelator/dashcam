@@ -19,11 +19,12 @@ import {
   useSignsModelStatus,
 } from '../lib/signs'
 import { pushSign } from '../lib/track'
+import { defaultLimit, type RoadType, signLimitReachM } from '../lib/trafficRules'
 
 /**
  * Recunoașterea semnelor de circulație din cadrele camerei din spate.
  *
- * La fiecare ~0,2 s (1 s când telefonul e „moderat”): cadrul RGB (1280×720) se micșorează în pătratul detectorului (letterbox,
+ * La fiecare ~0,33 s (1 s pe loc sau când telefonul e „moderat”): cadrul RGB (1280×720) se micșorează în pătratul detectorului (letterbox,
  * ca la antrenare), detectorul dă cutiile semnelor, iar fiecare cutie (cel mult 3) se decupează
  * la 32×32 și trece prin clasificator. Un semn e „confirmat” din prima dacă e foarte clar
  * (clasificator ≥ 85%), altfel când îl vedem de două ori în 3 s.
@@ -34,7 +35,7 @@ import { pushSign } from '../lib/track'
  */
 
 /** pauza minimă între două analize; în practică ritmul îl dă cât durează analiza (~150–400 ms) */
-const INTERVAL_MS = 200
+const INTERVAL_MS = 330
 /** Android sub 10: mai rar, procesoarele vechi se încing ușor */
 const OLD_INTERVAL_MS = 600
 /** telefonul e „moderat” (protecția termică): o analiză pe secundă */
@@ -46,6 +47,10 @@ const SLOW_INTERVAL_MS = 1000
  */
 const DET_THRESHOLD = 0.35
 const CLS_THRESHOLD = 0.75
+/** panourile de intrare / ieșire din localitate (clasele 52, 53) */
+const TOWN_IN = 52
+const TOWN_OUT = 53
+const TOWN_CLS = 0.5
 /**
  * Un semn clar (clasificator foarte sigur + cutie bună) se confirmă din prima. Testul offline pe
  * clipul din trafic (2026-12-11) a dat semnele reale la clasificator 0,99–1,0 și detector 0,5–0,85.
@@ -77,6 +82,16 @@ export interface RecognizedSign extends SignInfo {
   at: number
   /** când a apărut semnul (pentru afișarea mare din primele secunde) */
   since: number
+  /** limita nu e de pe un indicator, ci cea legală pentru tipul de drum (după panoul văzut) */
+  implied?: boolean
+}
+
+/** ce știe aplicația în afară de cameră, pentru regulile de circulație */
+export interface RoadContext {
+  /** codul țării (ISO), din GPS */
+  country: string
+  /** metri parcurși de la pornire (din GPS) */
+  odoM: number
 }
 
 interface Boxed<T> {
@@ -335,7 +350,9 @@ function analyzePixels(
     const probs = new Float32Array(cls.runSync([crop.buffer])[0])
     let id = 0
     for (let c = 1; c < probs.length; c++) if (probs[c] > probs[id]) id = c
-    const ok = id !== BACKGROUND_CLASS && probs[id] >= CLS_THRESHOLD
+    // panourile de localitate au fost antrenate doar pe desene (nume variate): scor mai mic, dar
+    // tot nevoie de 3 confirmări la rând (onSign), deci fără alarme false
+    const ok = id !== BACKGROUND_CLASS && probs[id] >= (id === TOWN_IN || id === TOWN_OUT ? TOWN_CLS : CLS_THRESHOLD)
     if (diag) diagFlat.push(b[1] / W, b[2] / H, b[3] / W, b[4] / H, b[0], id, probs[id], ok ? 1 : 0)
     if (!ok) continue
     const sc = probs[id] * b[0]
@@ -415,6 +432,8 @@ export function useSignRecognizer(
   previewRef?: RefObject<PreviewView | null>,
   /** protecția termică: telefonul e „moderat”, analizăm mai rar */
   slow = false,
+  /** țara și distanța parcursă: limita legală după tipul drumului și expirarea limitelor citite */
+  ctxRef?: RefObject<RoadContext>,
 ) {
   // telefoanele sub Android 10: o analiză la ~0,6 s (la „moderat”, o dată pe secundă)
   const intervalMs = slow ? SLOW_INTERVAL_MS : IS_OLD_ANDROID ? OLD_INTERVAL_MS : INTERVAL_MS
@@ -478,7 +497,14 @@ export function useSignRecognizer(
 
   // ---- rezultatul pe firul de UI: confirmare, ce afișăm, ce intră în ștampilă ----
   const [current, setCurrent] = useState<RecognizedSign | null>(null)
-  const [limit, setLimit] = useState<RecognizedSign | null>(null)
+  // limita de pe indicator (explicită) și tipul de drum dat de panouri (localitate, autostradă...)
+  const [signLimit, setLimit] = useState<RecognizedSign | null>(null)
+  const [road, setRoad] = useState<{ type: RoadType; sign: RecognizedSign } | null>(null)
+  /** odometrul la ultima vedere a limitei explicite */
+  const limitOdo = useRef(0)
+  const odo = () => ctxRef?.current?.odoM ?? 0
+  const roadRef = useRef<RoadType | null>(null)
+  roadRef.current = road?.type ?? null
   const pending = useRef<{ classId: number; at: number; hits: number } | null>(null)
   const lastPushed = useRef<{ classId: number; at: number } | null>(null)
 
@@ -492,19 +518,22 @@ export function useSignRecognizer(
     if (!info) return
     // interdicțiile (cerc roșu) se confundă ușor între ele și cu alte semne rotunde, iar
     // autostrada / localitatea schimbă limita de viteză: niciodată din prima
-    const strict = /interzis/i.test(info.label) || (!!info.limit && !isLimitSign(info))
+    const strict = /interzis/i.test(info.label) || !!info.road
     if (hits < (strict ? (sure ? 2 : 3) : sure ? 1 : 2)) return
     const sign: RecognizedSign = { ...info, classId, at: now, since: now }
     // același semn văzut din nou: păstrăm obiectul (fără animație nouă), doar reîmprospătăm ora
-    if (isLimitSign(info)) setLimit((l) => (l && l.classId === classId ? { ...l, at: now } : sign))
-    else {
-      if (info.endsLimit) setLimit(null)
-      // localitate / autostradă: aduc și limita implicită (50 / 130), afișată ca semn de limită
-      if (info.limit) {
-        const lc = limitClassOf(info.limit)
-        const li = SIGNS[lc]
-        if (li) setLimit((l) => (l && l.classId === lc ? { ...l, at: now } : { ...li, classId: lc, at: now, since: now }))
+    if (isLimitSign(info)) {
+      limitOdo.current = odo()
+      setLimit((l) => (l && l.classId === classId ? { ...l, at: now } : sign))
+    } else {
+      // panou de tip de drum (intrare / ieșire din localitate, autostradă...): limita de pe
+      // indicatorul de dinainte se încheie, se aplică limita legală a noului tip de drum
+      if (info.road) {
+        const type = info.road
+        setRoad((r) => (r && r.type === type ? { type, sign: { ...r.sign, at: now } } : { type, sign }))
+        setLimit(null)
       }
+      if (info.endsLimit) setLimit(null)
       setCurrent((c) => (c && c.classId === classId ? { ...c, at: now } : sign))
     }
     // în ștampilă: o intrare pe semn nou (nu la fiecare cadru în care îl vedem)
@@ -520,14 +549,18 @@ export function useSignRecognizer(
       const now = Date.now()
       setCurrent((c) => (c && now - c.at > SHOW_MS ? null : c))
       setLimit((l) => (l && now - l.at > LIMIT_MS ? null : l))
+      // limita de pe indicator ține până la prima intersecție; nu le vedem, așa că o încheiem după
+      // o distanță fără să o mai vedem (aproximativ: 1 km în localitate, 5 km în afara ei)
+      setLimit((l) => (l && odo() - limitOdo.current > signLimitReachM(roadRef.current) ? null : l))
     }, 1000)
     return () => clearInterval(t)
-  }, [current, limit])
+  }, [current, signLimit])
 
   useEffect(() => {
     if (enabled) return
     setCurrent(null)
     setLimit(null)
+    setRoad(null)
     setDiagData(null)
     pending.current = null
   }, [enabled])
@@ -748,7 +781,23 @@ export function useSignRecognizer(
     return () => clearInterval(t)
   }, [active, src])
 
-  return { output, current, limit, active, modelStatus, loadError, stats, diag: diagData, source: src }
+  // limita afișată: cea de pe indicator, altfel cea legală pentru tipul de drum (după țară)
+  const country = ctxRef?.current?.country
+  const limit = useMemo<RecognizedSign | null>(() => {
+    if (signLimit) return signLimit
+    if (!road) return null
+    const kmh = defaultLimit(country, road.type)
+    const lc = kmh ? limitClassOf(kmh) : -1
+    if (lc < 0) return null
+    return { ...SIGNS[lc], classId: lc, at: road.sign.at, since: road.sign.since, implied: true }
+  }, [signLimit, road, country])
+  /** harta arată alt tip de drum (ex. ai ieșit din localitate și panoul nu s-a văzut) */
+  const resetRoad = useCallback(() => {
+    setRoad(null)
+    setLimit(null)
+  }, [])
+
+  return { output, current, limit, road: road?.type ?? null, resetRoad, active, modelStatus, loadError, stats, diag: diagData, source: src }
 }
 
 /**

@@ -50,7 +50,9 @@ import { journalClip, journalEnd, journalEvent, journalStart } from '../lib/jour
 import '../lib/score'
 import { DETECTION_KIND, useParkingDetector } from '../hooks/useParkingDetector'
 import { useSpeedAlert } from '../hooks/useSpeedAlert'
-import { useSignRecognizer, type RecognizedSign } from '../hooks/useSignRecognizer'
+import { useSignRecognizer, type RecognizedSign, type RoadContext } from '../hooks/useSignRecognizer'
+import { useCountry } from '../hooks/useCountry'
+import { roadTypeOfMap, type RoadType } from '../lib/trafficRules'
 import { SignBadge, SignChips, SignDiagLayer, type SignStatus } from '../components/SignBadge'
 import { DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { limitClassOf, SIGNS, updateSignsModelIfOld } from '../lib/signs'
@@ -274,6 +276,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   // pe Android 9 și mai vechi, la peste 1080p, semnele merg la 1/s: encoderul 4K are nevoie de procesor
   const signsSlow = (settings.thermal.enabled && settings.thermal.pauseSigns && thermal.level >= 1) || heavyOld
   const signsDiag = !!settings.signs.debug
+  // țara (pentru limitele legale) și distanța parcursă (expirarea limitelor citite); se completează mai jos, după GPS
+  const roadCtx = useRef<RoadContext>({ country: 'RO', odoM: 0 })
+  // pe loc (sub 5 km/h): o analiză pe secundă în loc de 3, telefonul se încălzește mai puțin; la
+  // semafor semnele se recunosc în continuare, doar mai rar
+  const stoppedRef = useRef(false)
   // o cameră: al treilea output; Spate+Față: imaginea preview-ului din spate (fața nu se analizează)
   const signs = useSignRecognizer(
     SIGNS_SUPPORTED && settings.signs.enabled && !parking && !signsPaused,
@@ -281,7 +288,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     // Android vechi peste 1080p: tot din preview, fără al treilea flux YUV (vezi heavyOld)
     isDual || heavyOld ? 'preview' : 'frames',
     backPreviewView,
-    signsSlow,
+    signsSlow || stoppedRef.current,
+    roadCtx,
   )
   // limita recunoscută, pentru statisticile de călătorie (timp peste limită)
   const limitRef = useRef(0)
@@ -298,7 +306,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     if (m.state === 'downloading') return { tone: 'warn', text: 'Semne: se descarcă modelul…' }
     if (m.state === 'error') return { tone: 'error', text: `Semne: descărcarea a eșuat` }
     if (parking) return { tone: 'warn', text: 'Semne: pauză în parcare' }
-    if (signsPaused) return { tone: 'warn', text: 'Semne: pauză, telefonul e încins (sever)' }
+    if (signsPaused)
+      return {
+        tone: 'warn',
+        text: 'Semne oprite temporar: sistemul raportează supraîncălzire (nivel „sever”). Pornesc singure după răcire.',
+      }
     if (signs.loadError) return { tone: 'error', text: `Semne: modelul nu pornește (${signs.loadError.slice(0, 60)})` }
     if (!signs.active) return { tone: 'warn', text: 'Semne: se pornește modelul…' }
     const st = signs.stats
@@ -604,6 +616,21 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   if (gps) lastFix.current = gps
   const speedRef = useRef<number | null>(null)
   speedRef.current = speed
+  stoppedRef.current = speed != null && speed * 3.6 < 5
+  // ---- reguli de circulație: țara + odometru ----
+  const country = useCountry(gps)
+  const odoPrev = useRef<{ lat: number; lon: number } | null>(null)
+  useEffect(() => {
+    if (!gps) return
+    const p = odoPrev.current
+    odoPrev.current = { lat: gps.latitude, lon: gps.longitude }
+    if (!p) return
+    const k = Math.cos((gps.latitude * Math.PI) / 180)
+    const d = Math.hypot((gps.latitude - p.lat) * 111_320, (gps.longitude - p.lon) * 111_320 * k)
+    // salturi de GPS (tunel, fix nou) nu se adună
+    if (d < 300) roadCtx.current.odoM += d
+  }, [gps])
+  roadCtx.current.country = country
 
   // ---- Telegram: coada (trimite și ce a rămas de data trecută) + starea curentă pentru detalii ----
   useEffect(() => startTelegramQueue(), [])
@@ -626,6 +653,17 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const mapLimit = useMapSpeedLimit(gps, settings.speedMap.enabled && !parking)
   const mapKmh =
     mapLimit && mapLimit.limit > 0 && (mapLimit.explicit || settings.speedMap.useEstimated) ? mapLimit.limit : 0
+  // harta arată alt tip de drum (ex. ieșire din localitate, panou nevăzut): limita citită pe drumul
+  // de dinainte nu mai e valabilă
+  const mapRoad: RoadType | null = mapLimit ? roadTypeOfMap(mapLimit.cls, mapLimit.urban) : null
+  const prevMapRoad = useRef<RoadType | null>(null)
+  useEffect(() => {
+    const prev = prevMapRoad.current
+    if (mapRoad) prevMapRoad.current = mapRoad
+    if (!prev || !mapRoad || prev === mapRoad) return
+    if (signs.road !== mapRoad) signs.resetRoad()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapRoad])
   // harta are prioritate; semnele citite rămân doar unde harta nu știe limita
   limitRef.current = mapKmh || (signs.active ? signs.limit?.limit ?? 0 : 0)
   // în overlay-ul de la export limita din hartă intră ca semn de limită

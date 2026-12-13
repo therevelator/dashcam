@@ -17,33 +17,45 @@ async function beep() {
 }
 
 const REPEAT_MS = 8000
+/** cel mult atâtea bipuri pe o depășire; apoi liniște până revii sub limită sau se schimbă limita */
+const MAX_BEEPS = 5
 /** Histerezis: după un bip, viteza trebuie să scadă cu 3 km/h sub limită ca alerta să se rearmeze. */
 const HYSTERESIS_KMH = 3
 
 /**
- * Bip (nu voce) când viteza trece de `limitKmh`. Se repetă la 8 s cât timp rămâi peste limită.
- * Întoarce true cât timp ești peste limită (pentru afișaj).
+ * Bip (nu voce) când viteza trece de `limitKmh`. Se repetă la 8 s cât timp rămâi peste limită,
+ * de cel mult 5 ori pe depășire. Întoarce true cât timp ești peste limită (pentru afișaj).
  */
 export function useSpeedAlert(speedMps: number | null, limitKmh: number): boolean {
   const over = useRef(false)
   const lastBeep = useRef(0)
+  const beeps = useRef(0)
+  const lastLimit = useRef(limitKmh)
   const kmh = speedMps != null ? speedMps * 3.6 : null
   const isOver = limitKmh > 0 && kmh != null && kmh > limitKmh
 
   useEffect(() => {
+    // limită nouă: depășire nouă, bipurile se numără de la zero
+    if (limitKmh !== lastLimit.current) {
+      lastLimit.current = limitKmh
+      over.current = false
+      beeps.current = 0
+    }
     if (limitKmh <= 0 || kmh == null) {
       over.current = false
       return
     }
     if (kmh > limitKmh) {
       const now = Date.now()
-      if (!over.current || now - lastBeep.current > REPEAT_MS) {
+      if ((!over.current || now - lastBeep.current > REPEAT_MS) && beeps.current < MAX_BEEPS) {
         over.current = true
         lastBeep.current = now
+        beeps.current++
         void beep()
       }
     } else if (kmh < limitKmh - HYSTERESIS_KMH) {
       over.current = false
+      beeps.current = 0
     }
   }, [kmh, limitKmh])
 
