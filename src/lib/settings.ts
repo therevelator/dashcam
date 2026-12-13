@@ -225,6 +225,8 @@ export interface LiveSettings {
   fps: number
   /** poziție live pe Telegram (hartă care se mișcă în chat) + viteza, cât e pornit */
   telegramLocation: boolean
+  /** ultimul link trimis pe Telegram (se retrimite doar când se schimbă: IP, port, cheie) */
+  sentUrl?: string
 }
 
 /** Limita de viteză din harta descărcată (OpenStreetMap), după poziția GPS: fără cameră, merge și noaptea. */

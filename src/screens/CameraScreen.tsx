@@ -24,7 +24,7 @@ import { useDrivingSensors } from '../hooks/useDrivingSensors'
 import { useLightExposure } from '../hooks/useLightExposure'
 import { compassText, useOrientationSensors } from '../hooks/useOrientationSensors'
 import { useParkingMotion } from '../hooks/useParkingMotion'
-import { useLive } from '../hooks/useLive'
+import { useLive, useLiveLinkNotice } from '../hooks/useLive'
 import type { GpsFix } from '../hooks/useLocation'
 import { addPothole, potholeLevel, POTHOLE_LABELS } from '../lib/potholes'
 import { useStartupCheck } from '../hooks/useStartupCheck'
@@ -661,6 +661,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     recording: loop.isRecording,
     parking,
   })
+  useLiveLinkNotice(appActive)
   const liveUrlRef = useRef<string | null>(null)
   liveUrlRef.current = liveStatus.urls[0] ?? null
   // busolă (magnetometru) și altitudine / pantă (barometru), dacă telefonul le are

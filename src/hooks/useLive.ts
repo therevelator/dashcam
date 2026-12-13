@@ -3,6 +3,8 @@ import { Platform } from 'react-native'
 import type { PreviewView } from 'react-native-vision-camera'
 import { live } from '../../modules/dashcam-storage/src'
 import { liveLocationStop, liveLocationUpdate } from '../lib/liveLocation'
+import { telegramReady } from '../lib/telegram'
+import { alertAsync } from '../lib/telegramQueue'
 import { getSettings, updateSettings } from '../lib/settings'
 import type { GpsFix } from './useLocation'
 
@@ -157,4 +159,40 @@ export function useLive(o: Options): LiveStatus {
   }, [tgOn, o.gps, o.parking, o.modeName, o.recording])
 
   return status
+}
+
+/**
+ * Linkul Live pe Telegram: la pornirea aplicației și apoi ori de câte ori se schimbă (altă rețea /
+ * IP, alt port, cheie nouă). Fără token nu trimite nimic. Verifică la 1 min cât e deschisă aplicația.
+ */
+export function useLiveLinkNotice(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled || Platform.OS !== 'android' || !live.available()) return
+    const check = () => {
+      const st = getSettings()
+      if (!st.live.enabled || !telegramReady(st.telegram)) return
+      const key = liveKey()
+      const info = live.info()
+      // doar adrese din rețele locale (Wi-Fi / hotspot): IP-ul de date mobile (CGNAT) nu e accesibil
+      // din afară și se schimbă des, n-are rost să-l trimitem
+      const local = info?.addresses.filter((a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a)) ?? []
+      if (!key || !info || !local.length) return
+      const port = info.running ? info.port : st.live.port
+      const urls = liveUrls(port, key, local)
+      if (urls[0] === st.live.sentUrl) return
+      updateSettings((s) => ({ ...s, live: { ...s.live, sentUrl: urls[0] } }))
+      alertAsync(
+        `📺 Link Live DashCam\n${urls[0]}${urls.length > 1 ? `\nAlte adrese: ${urls.slice(1).join(' , ')}` : ''}\nVideo, hartă și viteză; merge din aceeași rețea Wi-Fi sau de pe hotspotul telefonului din mașină, cât e aplicația în Parcare${st.live.whileDriving ? ' sau la condus' : ''}. Nu da linkul mai departe.`,
+        undefined,
+        { plain: true, silent: true },
+      )
+    }
+    // câteva secunde după pornire: rețeaua și setările sunt gata
+    const first = setTimeout(check, 5000)
+    const id = setInterval(check, 60_000)
+    return () => {
+      clearTimeout(first)
+      clearInterval(id)
+    }
+  }, [enabled])
 }
