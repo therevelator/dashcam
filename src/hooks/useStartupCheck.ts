@@ -9,7 +9,7 @@ const LOW_SPACE_EXTRA = 1.5 * 1024 ** 3
 const LOW_BATTERY = 0.2
 
 /**
- * O singură verificare la pornire: spațiu liber pe volumul curent, baterie și Telegram configurat.
+ * O singură verificare la pornire: spațiu liber pe volumul curent, baterie și dacă există token Telegram.
  * Întoarce mesajele de afișat (gol = totul e ok). Nu ține nimic pornit după.
  */
 export function useStartupCheck(): [string[], () => void] {
@@ -36,15 +36,9 @@ export function useStartupCheck(): [string[], () => void] {
           out.push(`Baterie ${Math.round(level * 100)}% și nu e la încărcat. Pune telefonul în priză.`)
         }
       } catch {}
-      // fără token / Chat ID, alertele (impact, parcare) nu pleacă nicăieri și nimic nu spune asta
-      const t = s.telegram
-      const missing = [!t.token.trim() && 'token-ul botului', !t.chatId.trim() && 'Chat ID-ul'].filter(Boolean)
-      if (missing.length) {
-        out.push(
-          `Telegram nu e configurat: lipsește ${missing.join(' și ')}. Alertele de impact și parcare nu pleacă. Setări → Alerte Telegram: token de la @BotFather (/newbot), apoi trimite /start botului și apasă Detectează.`,
-        )
-      } else if (!t.enabled) {
-        out.push('Alertele Telegram sunt oprite. Pornește-le din Setări → Alerte Telegram.')
+      // doar dacă nu s-a pus niciun token: după ce e salvat, nu mai spunem nimic despre Telegram
+      if (!s.telegram.token.trim()) {
+        out.push('Telegram: niciun token setat, alertele nu pleacă. Setări → Alerte Telegram (token de la @BotFather, /newbot).')
       }
       if (!cancelled && out.length) setLines(out)
     })()

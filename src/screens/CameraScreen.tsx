@@ -926,12 +926,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       notify(`Parcare: supraveghere activă (${what})`)
       journalEvent('mode', `Parcare: supraveghere pornită (${what})`)
       const t = getSettings().telegram
-      if (!telegramReady(t)) {
-        // setările sunt pe fiecare telefon: pe telefonul din mașină trebuie puse token-ul și Chat ID-ul
-        const why = !t.enabled ? 'alertele Telegram sunt oprite' : 'lipsește token-ul sau Chat ID-ul'
-        notify(`Parcare: fără alerte pe Telegram (${why} pe acest telefon). Setări → Alerte Telegram`, 'error')
-        journalEvent('telegram', `Parcare fără alerte Telegram: ${why}`, 1)
-      } else if (t.onImpact && t.events.parking !== false) {
+      if (!t.token.trim()) {
+        // setările sunt pe fiecare telefon; după ce există un token nu mai avertizăm (cerința lui Ionut)
+        notify('Parcare: niciun token Telegram pe acest telefon, alertele nu pleacă. Setări → Alerte Telegram', 'error')
+        journalEvent('telegram', 'Parcare fără alerte Telegram: niciun token', 1)
+      } else if (telegramReady(t) && t.onImpact && t.events.parking !== false) {
         // confirmare fără sunet: dacă mesajul ăsta ajunge, ajung și alertele
         alertAsync(`🅿️ Supraveghere parcare pornită\nDetecție: ${what}. Ține aplicația deschisă, cu telefonul deblocat.`, undefined, {
           event: 'parking',
