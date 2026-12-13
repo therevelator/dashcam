@@ -42,6 +42,8 @@ import { TelemetryWidget } from '../components/hud/TelemetryWidget'
 import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { useLocation } from '../hooks/useLocation'
 import { useMapSpeedLimit } from '../hooks/useMapSpeedLimit'
+import { ensureSpeedMap } from '../lib/speedMap'
+import { ROAD_CLASS_RO } from '../lib/speedMapCore'
 import { useLoopRecorder } from '../hooks/useLoopRecorder'
 import { useScreenBrightness } from '../hooks/useScreenBrightness'
 import { useAutoRecord } from '../hooks/useAutoRecord'
@@ -651,6 +653,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   orientRef.current = orient
   // limita drumului din harta descărcată (OSM), după GPS: nu depinde de cameră / lumină
   const mapLimit = useMapSpeedLimit(gps, settings.speedMap.enabled && !parking)
+  // harta lipsește (funcția e pornită implicit, dar fișierul nu venea decât la apăsarea butonului)
+  useEffect(() => {
+    if (settings.speedMap.enabled) ensureSpeedMap()
+  }, [settings.speedMap.enabled])
   const mapKmh =
     mapLimit && mapLimit.limit > 0 && (mapLimit.explicit || settings.speedMap.useEstimated) ? mapLimit.limit : 0
   // harta arată alt tip de drum (ex. ieșire din localitate, panou nevăzut): limita citită pe drumul
@@ -664,8 +670,23 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     if (signs.road !== mapRoad) signs.resetRoad()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapRoad])
-  // harta are prioritate; semnele citite rămân doar unde harta nu știe limita
-  limitRef.current = mapKmh || (signs.active ? signs.limit?.limit ?? 0 : 0)
+  // prioritatea: limita pusă explicit în hartă > semnul citit de cameră > limita legală estimată din hartă
+  const signKmh = signs.active ? signs.limit?.limit ?? 0 : 0
+  const useMapLimit = mapKmh > 0 && (!!mapLimit?.explicit || !signKmh)
+  limitRef.current = useMapLimit ? mapKmh : signKmh
+  // în Jurnal: fiecare limită nouă din hartă, cu drumul și sursa (ca să se poată verifica după drum)
+  const loggedMap = useRef('')
+  useEffect(() => {
+    if (!mapLimit) return
+    const key = `${mapLimit.limit}|${mapLimit.explicit}|${mapLimit.cls}`
+    if (key === loggedMap.current) return
+    loggedMap.current = key
+    journalEvent(
+      'info',
+      `Hartă: ${ROAD_CLASS_RO[mapLimit.cls] ?? mapLimit.cls}${mapLimit.urban ? ' (localitate)' : ''}, ` +
+        (mapLimit.limit ? `limită ${mapLimit.limit} km/h ${mapLimit.explicit ? 'din hartă' : 'estimată'}` : 'limită necunoscută'),
+    )
+  }, [mapLimit])
   // în overlay-ul de la export limita din hartă intră ca semn de limită
   const pushedMapLimit = useRef(0)
   useEffect(() => {
@@ -993,17 +1014,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
 
   // ---- alertă de viteză (bip) ----
   // limita recunoscută de pe drum (semne) are prioritate față de valoarea fixă din Setări
-  const signLimit = signs.active && settings.signs.limitAlert ? signs.limit?.limit ?? 0 : 0
-  const mapAlertKmh = settings.speedMap.alert ? mapKmh : 0
-  // harta întâi (merge și noaptea), apoi semnul citit, apoi valoarea fixă
-  const roadLimit = mapAlertKmh || (mapKmh ? 0 : signLimit)
-  // ce limită arătăm: din hartă (chiar dacă bipul după hartă e oprit), altfel semnul citit
-  const shownLimit = mapKmh || signLimit
+  const signLimit = signs.active && settings.signs.limitAlert ? signKmh : 0
+  // limita drumului pentru bip (vezi prioritatea mai sus), apoi valoarea fixă din Setări
+  const roadLimit = useMapLimit ? (settings.speedMap.alert ? mapKmh : 0) : signLimit
+  // ce limită arătăm (chiar dacă bipul după ea e oprit)
+  const shownLimit = useMapLimit ? mapKmh : signKmh
   const mapSign = useMemo<RecognizedSign | null>(() => {
-    const lc = mapKmh ? limitClassOf(mapKmh) : -1
+    const lc = useMapLimit ? limitClassOf(mapKmh) : -1
     // since 0: fără animația „mare” de la semnele noi, apare direct lângă viteză
     return lc >= 0 ? { ...SIGNS[lc], classId: lc, at: Date.now(), since: 0 } : null
-  }, [mapKmh])
+  }, [mapKmh, useMapLimit])
   const alertKmh = roadLimit > 0 ? roadLimit + (settings.signs.limitTolerance ?? 0) : settings.speedAlertKmh
   const speedOver = useSpeedAlert(speed, alertKmh)
 
@@ -1331,7 +1351,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
           (mapSign || signs.active) && settings.showSpeed ? (
             <SignChips
               sign={signs.active ? signs.current : null}
-              limit={mapSign ?? signs.limit}
+              limit={mapSign ?? (useMapLimit ? null : signs.limit)}
               estimated={!!mapSign && !mapLimit?.explicit}
               over={speedOver && roadLimit > 0}
               size={portrait ? 44 : 40}
@@ -1341,7 +1361,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         speedLimit={
           // limita drumului se vede deja ca semn lângă viteză; pastila rămâne pentru alerta fixă
           // (sau pentru o limită din hartă fără pictogramă)
-          (mapSign || (!mapKmh && signLimit > 0)) && settings.showSpeed
+          (mapSign || (!useMapLimit && signKmh > 0 && signs.limit)) && settings.showSpeed
             ? 0
             : (shownLimit || settings.speedAlertKmh) > 0
               ? Math.round(
@@ -1371,7 +1391,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       {signs.active && signsDiag && <SignDiagLayer diag={signs.diag} stats={signs.stats} insets={insets} portrait={portrait} />}
       <SignBadge
         sign={signs.active ? signs.current : null}
-        limit={signs.active && !mapKmh ? signs.limit : null}
+        limit={signs.active && !useMapLimit ? signs.limit : null}
         over={speedOver && roadLimit > 0}
         portrait={portrait}
         insets={insets}

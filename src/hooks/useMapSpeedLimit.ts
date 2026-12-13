@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GpsFix } from './useLocation'
-import { lookupRoad, useSpeedMapStatus } from '../lib/speedMap'
+import { lookupRoad, setLastMatch, useSpeedMapStatus } from '../lib/speedMap'
 import type { RoadHit } from '../lib/speedMapCore'
 
 export interface MapLimit {
@@ -82,6 +82,7 @@ export function useMapSpeedLimit(fix: GpsFix | null, enabled: boolean): MapLimit
     lookupRoad(fix.latitude, fix.longitude, heading, maxDist, prefer)
       .then((hit: RoadHit | null) => {
         const t = Date.now()
+        setLastMatch({ at: t, lat: fix.latitude, lon: fix.longitude, accuracy: fix.accuracy, hit })
         const c = curRef.current
         if (!hit) {
           if (c && t - lastHit.current > HOLD_MS) apply(null)

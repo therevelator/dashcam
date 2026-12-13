@@ -35,7 +35,9 @@ import { Paths } from 'expo-file-system'
 import { androidVersionLabel, DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { useDevErrors, useDevMetrics } from '../lib/devMetrics'
 import { type FrameStatus, frameStatus, onFrameStatus, requestHorizon, vehicleFrame } from '../lib/telemetry'
-import { deleteSpeedMap, downloadSpeedMap, formatBuilt, useSpeedMapStatus } from '../lib/speedMap'
+import { deleteSpeedMap, downloadSpeedMap, formatBuilt, type LastMatch, lookupRoad, setLastMatch, useLastMatch, useSpeedMapStatus } from '../lib/speedMap'
+import { ROAD_CLASS_RO } from '../lib/speedMapCore'
+import * as Location from 'expo-location'
 import { deleteSignsModel, downloadSignsModel, MODEL_VERSION, signsModelSize, useSignsModelStatus } from '../lib/signs'
 
 type SettingsCat = 'all' | 'rec' | 'drive' | 'park' | 'alerts' | 'adv'
@@ -667,7 +669,7 @@ function SpeedMapSection() {
     <Section title="Limite de viteză din hartă">
       <ToggleRow
         label="Folosește limita din hartă"
-        hint="Limita drumului pe care mergi, după GPS, din OpenStreetMap: nu depinde de cameră, deci funcționează și noaptea, pe orice versiune de Android. Unde harta nu are limita pusă, se folosește cea legală (localitate 50, drum național 90, drum european / expres 100, autostradă 130), afișată cu „~”. Are prioritate față de semnele citite de cameră."
+        hint="Limita drumului pe care mergi, după GPS, din OpenStreetMap: nu depinde de cameră, deci funcționează și noaptea, pe orice versiune de Android. Unde harta nu are limita pusă, se folosește cea legală (localitate 50, drum național 90, drum european / expres 100, autostradă 130), afișată cu „~”. Ordinea: limita pusă în hartă, apoi semnul citit de cameră, apoi limita estimată."
         value={m.enabled}
         onChange={(enabled) => {
           set({ enabled })
@@ -687,6 +689,7 @@ function SpeedMapSection() {
         onChange={(useEstimated) => set({ useEstimated })}
       />
       <Row label="Harta" hint={statusText} />
+      {status.state === 'ready' && <SpeedMapCheck />}
       <View style={styles.modeActions}>
         {status.state === 'ready' ? (
           <>
@@ -710,6 +713,49 @@ function SpeedMapSection() {
         )}
       </View>
     </Section>
+  )
+}
+
+function matchText(m: LastMatch | null): string {
+  if (!m) return 'Încă nicio verificare.'
+  const age = Math.round((Date.now() - m.at) / 1000)
+  const when = age < 5 ? 'acum' : age < 120 ? `acum ${age} s` : `acum ${Math.round(age / 60)} min`
+  const acc = m.accuracy != null ? `, GPS ±${Math.round(m.accuracy)} m` : ''
+  if (!m.hit) return `Niciun drum din hartă la mai puțin de 45 m (${when}${acc}).`
+  const h = m.hit
+  const lim = h.limit ? `${h.limit} km/h ${h.explicit ? '(din hartă)' : '(estimată)'}` : 'limită necunoscută'
+  return `${ROAD_CLASS_RO[h.cls] ?? h.cls}${h.urban ? ', în localitate' : ''}: ${lim}, la ${Math.round(h.dist)} m (${when}${acc}).`
+}
+
+/** Ce limită găsește harta la poziția curentă: din camera pornită sau verificată aici, la cerere. */
+function SpeedMapCheck() {
+  const last = useLastMatch()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const check = async () => {
+    setBusy(true)
+    setErr('')
+    try {
+      const perm = await Location.getForegroundPermissionsAsync()
+      if (perm.status !== 'granted') throw new Error('Aplicația nu are acces la locație.')
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })
+      const { latitude, longitude, accuracy } = pos.coords
+      const maxDist = Math.max(20, Math.min(45, (accuracy ?? 15) * 1.5))
+      const hit = await lookupRoad(latitude, longitude, null, maxDist)
+      setLastMatch({ at: Date.now(), lat: latitude, lon: longitude, accuracy: accuracy ?? null, hit })
+    } catch (e) {
+      setErr((e as Error).message ?? String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <Row label="Limita la poziția curentă" hint={err ? `Verificarea nu a mers: ${err}` : matchText(last)} />
+      <View style={styles.modeActions}>
+        <TextButton title={busy ? 'Se verifică…' : 'Verifică aici'} onPress={() => !busy && void check()} />
+      </View>
+    </>
   )
 }
 

@@ -1,5 +1,6 @@
 import { Directory, File, FileMode, Paths, type FileHandle } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
+import { notify } from './events'
 import {
   type Cell,
   cellsAround,
@@ -136,6 +137,50 @@ export async function downloadSpeedMap(): Promise<boolean> {
     })
     return false
   }
+}
+
+let lastAuto = 0
+/**
+ * Harta e pornită dar lipsește de pe telefon: o descarcă singură (o dată la 10 minute dacă nu merge).
+ * Înainte se descărca doar din Setări, iar fără ea funcția nu făcea nimic, fără niciun semn.
+ */
+export function ensureSpeedMap() {
+  const s = getStatus()
+  if (s.state === 'ready' || s.state === 'downloading') return
+  if (Date.now() - lastAuto < 10 * 60_000) return
+  lastAuto = Date.now()
+  notify('Descarc harta limitelor de viteză (~19 MB)…')
+  void downloadSpeedMap().then((ok) => {
+    if (ok) notify('Harta limitelor de viteză e pe telefon')
+    else {
+      const st = getStatus()
+      notify(`Harta limitelor nu s-a descărcat: ${st.state === 'error' ? st.message : 'eroare'}`, 'error')
+    }
+  })
+}
+
+/** ultima potrivire (pentru verificarea din Setări și diagnostic) */
+export interface LastMatch {
+  at: number
+  lat: number
+  lon: number
+  accuracy: number | null
+  hit: RoadHit | null
+}
+let lastMatch: LastMatch | null = null
+const matchListeners = new Set<() => void>()
+export function setLastMatch(m: LastMatch) {
+  lastMatch = m
+  matchListeners.forEach((l) => l())
+}
+export function useLastMatch(): LastMatch | null {
+  return useSyncExternalStore(
+    (l) => {
+      matchListeners.add(l)
+      return () => matchListeners.delete(l)
+    },
+    () => lastMatch,
+  )
 }
 
 export function deleteSpeedMap() {
