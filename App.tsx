@@ -1,4 +1,5 @@
 import * as ScreenOrientation from 'expo-screen-orientation'
+import { NavigationBar } from 'expo-navigation-bar'
 import { StatusBar } from 'expo-status-bar'
 import * as Location from 'expo-location'
 import * as MediaLibrary from 'expo-media-library'
@@ -81,6 +82,8 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar hidden />
+      {/* bara de sistem: transparentă cu iconițe deschise (fără fâșia gri peste conținut), ascunsă pe cameră */}
+      <NavigationBar style="dark" hidden={screen === 'camera'} />
       <View style={styles.fill}>
         {!camera.hasPermission ? (
           <View style={styles.center}>

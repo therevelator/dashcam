@@ -93,7 +93,14 @@
           "initialOrientation": "LANDSCAPE"
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false,
+          "style": "dark"
+        }
+      ]
     ],
     "scheme": "dashcam"
   }

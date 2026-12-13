@@ -1156,11 +1156,12 @@ function CameraInfo() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
-  catBar: { flexGrow: 0, backgroundColor: colors.header },
-  cats: { gap: 6, paddingHorizontal: 14, paddingBottom: 10 },
-  cat: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.card },
+  // înălțime fixă: în ScrollView orizontal fără ea, chip-urile se tăiau pe verticală
+  catBar: { flexGrow: 0, flexShrink: 0, height: 52, backgroundColor: colors.header },
+  cats: { gap: 6, paddingHorizontal: 14, alignItems: 'center', height: 52, paddingBottom: 8 },
+  cat: { height: 34, paddingHorizontal: 14, borderRadius: 8, backgroundColor: colors.card, justifyContent: 'center' },
   catOn: { backgroundColor: colors.text },
-  catText: { color: colors.muted, fontSize: 13, fontWeight: '600' },
+  catText: { color: colors.muted, fontSize: 14, lineHeight: 18, fontWeight: '600', includeFontPadding: false },
   catTextOn: { color: colors.header, fontWeight: '700' },
   content: { paddingHorizontal: 16 },
   modeRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 6, gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },

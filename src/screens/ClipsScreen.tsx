@@ -466,15 +466,15 @@ function Player({ uri, onClose }: { uri: string; onClose: () => void }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
-  tabs: { flexDirection: 'row', backgroundColor: colors.card, borderRadius: 10, padding: 3 },
-  tab: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
+  tabs: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderRadius: 10, padding: 3 },
+  tab: { height: 32, paddingHorizontal: 12, borderRadius: 8, justifyContent: 'center' },
   tabOn: { backgroundColor: colors.text },
   tabTextOn: { color: colors.header, fontWeight: '700' },
   tabImpact: { backgroundColor: '#c62828' },
   itemImpact: { borderWidth: 1.5, borderColor: '#c62828' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   impactBadge: { color: '#fff', backgroundColor: '#c62828', fontSize: 10, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, overflow: 'hidden' },
-  tabText: { color: colors.text, fontWeight: '600' },
+  tabText: { color: colors.text, fontWeight: '600', lineHeight: 18, includeFontPadding: false },
   empty: { color: colors.muted, textAlign: 'center', marginTop: 40, paddingHorizontal: 40 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 18, backgroundColor: colors.card, borderRadius: 8, padding: 12, marginBottom: 8 },
   itemMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
