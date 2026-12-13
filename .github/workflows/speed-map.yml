@@ -20,6 +20,7 @@ concurrency:
 env:
   TAG: speed-map-ro-v1
   PBF_URL: https://download.geofabrik.de/europe/romania-latest.osm.pbf
+  PBF_MIRROR: https://download.openstreetmap.fr/extracts/europe/romania-latest.osm.pbf
 
 jobs:
   build:
@@ -40,7 +41,9 @@ jobs:
       - name: Date OSM (Geofabrik)
         run: |
           mkdir -p data out
-          curl -fsSL --retry 6 --retry-delay 30 --retry-all-errors -o data/ro.osm.pbf "$PBF_URL"
+          # Geofabrik refuză uneori conexiunile din Actions: cădem pe oglinda openstreetmap.fr
+          curl -fsSL --retry 4 --retry-delay 30 --retry-all-errors -o data/ro.osm.pbf "$PBF_URL" ||
+            curl -fsSL --retry 4 --retry-delay 30 --retry-all-errors -o data/ro.osm.pbf "$PBF_MIRROR"
           ls -la data
       - name: Construiește harta
         run: |
