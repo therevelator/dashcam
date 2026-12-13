@@ -674,13 +674,29 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     if (horizon && horizonMode === 'auto' && (speed ?? 0) > 3) setHorizon(false)
   }, [horizon, horizonMode, speed])
   // în parcare accelerometrul ascultă și cu înregistrarea oprită: un impact trezește camera
-  useImpact(mode.impactSensitivity, loop.isRecording || (parking && ready), (g) => {
+  // impactul se simte și cu înregistrarea oprită (în orice mod): alertă + pornim camera și blocăm clipul
+  useImpact(mode.impactSensitivity, loop.isRecording || ready, (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
     if (parking) parkingTrigger.current(`Parcare: impact ${g.toFixed(1)}g`)
     else {
+      const reason = `Impact ${g.toFixed(1)}g`
       tripEvent('impact')
-      journalEvent('impact', `Impact ${g.toFixed(1)}g`, 2)
-      saveAll(`Impact ${g.toFixed(1)}g`)
+      journalEvent('impact', loop.isRecording ? reason : `${reason} (înregistrarea era oprită)`, 2)
+      if (loop.isRecording || loop.wantsRecording.current) {
+        saveAll(reason)
+        return
+      }
+      // fără REC: pornim și salvăm imediat ce merge (alerta pleacă atunci, cu clipul); dacă nu
+      // pornește în câteva secunde, alerta pleacă oricum, doar cu textul și locul
+      notify(`${reason}: pornesc înregistrarea`, 'save')
+      pendingParkingEvent.current = `${reason} (REC era oprit)`
+      startAll()
+      setTimeout(() => {
+        if (pendingParkingEvent.current === `${reason} (REC era oprit)`) {
+          pendingParkingEvent.current = null
+          if (wantsAlert(reason)) sendAlert(`${reason} · înregistrarea era oprită și n-a pornit`)
+        }
+      }, 10_000)
     }
   })
   // frânare bruscă (doar la condus, cu înregistrarea pornită): clipul e tratat ca un impact
@@ -859,6 +875,29 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     },
     speedKmh: speed != null && speed >= 0 ? speed * 3.6 : null,
   })
+
+  // ---- înregistrarea s-a oprit la condus (de la buton, widget, ieșire din aplicație…) -> Telegram ----
+  // opririle automate (Bluetooth / alimentare / termic) au alerta lor; intrarea în Parcare nu contează.
+  // Așteptăm puțin: schimbarea de cameră / rezoluție oprește scurt și pornește la loc.
+  const wasRecording = useRef(false)
+  useEffect(() => {
+    const was = wasRecording.current
+    wasRecording.current = loop.isRecording
+    if (!was || loop.isRecording || parking || stopReason.current) return
+    const t = setTimeout(() => {
+      if (isRecRef.current || parkingRef.current || stopReason.current) return
+      journalEvent('stop', 'Înregistrarea s-a oprit (la condus)', 1)
+      void whereNow().then((g) =>
+        alertAsync(
+          `⏹ Înregistrarea s-a oprit\nMod ${modeNameRef.current}: camera nu mai filmează. Dacă n-ai oprit-o tu, deschide aplicația.`,
+          undefined,
+          { event: 'recStopped', location: g },
+        ),
+      )
+    }, 20_000)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loop.isRecording])
 
   // ---- OBD-II: sesiunea cu adaptorul (reconectare singură), alertele lui pe Telegram ----
   useEffect(() => {
