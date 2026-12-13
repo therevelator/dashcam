@@ -58,7 +58,7 @@ export interface AppSettings {
   /** orientarea ecranului (și a clipurilor): automat după telefon, portret sau landscape blocat */
   orientation: 'auto' | 'portrait' | 'landscape'
   /** tema interfeței de pe ecranul camerei */
-  uiTheme: 'glass' | 'cluster' | 'hud'
+  uiTheme: 'drive' | 'glass' | 'cluster' | 'hud'
   /** poziția chenarului cu camera din față (mod dual), mutat cu degetul: fracții 0..1 din spațiul liber */
   pipPos?: { portrait?: { x: number; y: number }; landscape?: { x: number; y: number } }
   /** ștampila (dată, oră, viteză, coordonate) arsă în clipurile salvate și de impact */
@@ -94,6 +94,8 @@ export interface AppSettings {
   overlayMigrated?: boolean
   /** o dată: orientarea implicită trece de la „landscape fix” la rotire după senzor */
   orientationMigrated?: boolean
+  /** tema Drive pusă o dată ca implicită (temele vechi rămân de ales) */
+  driveMigrated?: boolean
 }
 
 /** Ce intră în overlay-ul arș în video (la export / Telegram / ștampila la salvare). */
@@ -410,7 +412,7 @@ export const defaultSettings = (): AppSettings => ({
   storageLocation: 'internal',
   copyToGallery: true,
   orientation: 'auto',
-  uiTheme: 'glass',
+  uiTheme: 'drive',
   telegram: {
     enabled: false,
     token: '',
@@ -515,6 +517,7 @@ export const defaultSettings = (): AppSettings => ({
   keepScreenOn: false,
   overlayMigrated: true,
   orientationMigrated: true,
+  driveMigrated: true,
 })
 
 export const newMode = (from?: Mode): Mode => ({
@@ -556,6 +559,10 @@ function load(): AppSettings {
     if (!parsed.orientationMigrated) {
       if (merged.orientation === 'landscape') merged.orientation = 'auto'
       merged.orientationMigrated = true
+    }
+    if (!parsed.driveMigrated) {
+      merged.uiTheme = 'drive'
+      merged.driveMigrated = true
     }
     if (!parsed.overlayMigrated) {
       merged.stampVideo = false

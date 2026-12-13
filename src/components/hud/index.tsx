@@ -3,14 +3,16 @@ import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useGForce } from '../../hooks/useGForce'
 import { ClusterHud } from './Cluster'
+import { DriveHud } from './Drive'
 import { GlassHud } from './Glass'
 import { HudTheme } from './Hud'
 import type { HudProps } from './types'
 
-export type UiTheme = 'glass' | 'cluster' | 'hud'
+export type UiTheme = 'drive' | 'glass' | 'cluster' | 'hud'
 export type { HudProps } from './types'
 
 export const UI_THEMES: { value: UiTheme; label: string }[] = [
+  { value: 'drive', label: 'Drive' },
   { value: 'glass', label: 'Glass' },
   { value: 'cluster', label: 'Cluster' },
   { value: 'hud', label: 'HUD' },
@@ -35,6 +37,14 @@ export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; ri
 }
 
 export function HudLayer({ theme, ...p }: HudProps & { theme: UiTheme }) {
+  // Drive își pune singură parcarea, OBD-ul, busola și microfonul (fără coloana din stânga)
+  if (theme === 'drive')
+    return (
+      <>
+        <DriveHud {...p} />
+        {!!p.telemetry && <View pointerEvents="none" style={{ position: 'absolute', left: p.insets.left + 14, top: '40%' }}>{p.telemetry}</View>}
+      </>
+    )
   const Theme = theme === 'cluster' ? ClusterHud : theme === 'hud' ? HudTheme : GlassHud
   return (
     <>

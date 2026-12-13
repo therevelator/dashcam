@@ -125,7 +125,7 @@ export function ClipsScreen({
                 onPress={() => setTab(t)}
                 style={[styles.tab, tab === t && (t === 'impact' ? styles.tabImpact : styles.tabOn)]}
               >
-                <Text style={styles.tabText}>
+                <Text style={[styles.tabText, tab === t && t !== 'impact' && styles.tabTextOn]}>
                   {TAB_LABELS[t]}
                   {t === 'impact' && impact.length ? ` ${impact.length}` : ''}
                 </Text>
@@ -468,14 +468,15 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
   tabs: { flexDirection: 'row', backgroundColor: colors.card, borderRadius: 10, padding: 3 },
   tab: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
-  tabOn: { backgroundColor: colors.accent },
+  tabOn: { backgroundColor: colors.text },
+  tabTextOn: { color: colors.header, fontWeight: '700' },
   tabImpact: { backgroundColor: '#c62828' },
   itemImpact: { borderWidth: 1.5, borderColor: '#c62828' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   impactBadge: { color: '#fff', backgroundColor: '#c62828', fontSize: 10, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, overflow: 'hidden' },
   tabText: { color: colors.text, fontWeight: '600' },
   empty: { color: colors.muted, textAlign: 'center', marginTop: 40, paddingHorizontal: 40 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 18, backgroundColor: colors.card, borderRadius: 12, padding: 12, marginBottom: 8 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 18, backgroundColor: colors.card, borderRadius: 8, padding: 12, marginBottom: 8 },
   itemMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   itemTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
   itemHint: { color: colors.muted, fontSize: 12, marginTop: 2 },

@@ -2,15 +2,21 @@ import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps, ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 
+/** Tema „Drive”: gri-antracit, carduri puțin mai deschise, verde = bine, portocaliu = atenție, roșu = rău. */
 export const colors = {
-  bg: '#0b0d10',
-  card: '#161a20',
-  border: '#262c35',
+  bg: '#24272c',
+  /** bara de sus și cea de navigare */
+  header: '#202328',
+  card: '#2c2f35',
+  border: '#3a3e45',
   text: '#f2f4f7',
-  muted: '#8a94a3',
-  accent: '#ff3b30',
-  ok: '#34c759',
-  chip: '#222832',
+  muted: '#9aa0a8',
+  accent: '#ff5a4f',
+  ok: '#3ccf6e',
+  green: '#3ccf6e',
+  orange: '#f5a524',
+  red: '#ff5a4f',
+  chip: '#34383f',
 }
 
 type IconName = ComponentProps<typeof Ionicons>['name']
@@ -97,7 +103,7 @@ export function ToggleRow({
 }) {
   return (
     <Row label={label} hint={hint}>
-      <Switch value={value} onValueChange={onChange} trackColor={{ true: colors.accent }} />
+      <Switch value={value} onValueChange={onChange} trackColor={{ true: colors.green, false: colors.chip }} thumbColor="#f2f4f7" />
     </Row>
   )
 }
@@ -175,8 +181,8 @@ const styles = StyleSheet.create({
   round: { alignItems: 'center', justifyContent: 'center' },
   roundLabel: { color: '#fff', fontSize: 10, marginTop: 2, textShadowColor: '#000', textShadowRadius: 3 },
   section: { marginBottom: 20 },
-  sectionTitle: { color: colors.muted, fontSize: 13, fontWeight: '600', marginBottom: 6, marginLeft: 4, textTransform: 'uppercase' },
-  card: { backgroundColor: colors.card, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: 'hidden' },
+  sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '700', marginBottom: 10, marginLeft: 2 },
+  card: { backgroundColor: colors.card, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   rowLabel: { color: colors.text, fontSize: 15 },
   fieldRow: { flexDirection: 'column', alignItems: 'stretch' },
@@ -186,13 +192,60 @@ const styles = StyleSheet.create({
   chips: { gap: 8, paddingTop: 8 },
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.chip },
   chipVertical: { borderRadius: 10 },
-  chipActive: { backgroundColor: colors.accent },
+  chipActive: { backgroundColor: colors.green },
   chipText: { color: colors.text, fontSize: 13 },
-  chipTextActive: { color: '#fff', fontWeight: '600' },
+  chipTextActive: { color: '#10140f', fontWeight: '700' },
   chipDetail: { color: colors.muted, fontSize: 11, marginTop: 2 },
   backBtn: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginLeft: -6 },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, gap: 6 },
-  headerTitle: { color: colors.text, fontSize: 20, fontWeight: '700' },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, gap: 6, backgroundColor: colors.header },
+  headerTitle: { color: colors.text, fontSize: 18, fontWeight: '700' },
   textBtn: { paddingHorizontal: 12, paddingVertical: 8 },
   textBtnText: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  bigLabel: { color: colors.muted, fontSize: 11, marginBottom: 3 },
+  bigRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  bigInt: { fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.5 },
+  bigSmall: { fontWeight: '700', marginLeft: 1 },
+  dcard: { backgroundColor: colors.card, borderRadius: 8, padding: 14 },
 })
+
+/**
+ * Cifră mare în stilul Drive: partea întreagă mare, zecimalele și unitatea mici, sus
+ * (ex. 23⁴ km). `value` e deja formatat cu punct sau virgulă zecimală.
+ */
+export function BigNum({
+  label,
+  value,
+  unit,
+  color = colors.text,
+  size = 32,
+}: {
+  label?: string
+  value: string
+  unit?: string
+  color?: string
+  size?: number
+}) {
+  const m = /^([^.,]*)([.,]\d+)?(.*)$/.exec(value)
+  const int = m?.[1] ?? value
+  const dec = m?.[2] ? `.${m[2].slice(1)}` : ''
+  const small = Math.max(10, Math.round(size * 0.4))
+  return (
+    <View>
+      {label ? <Text style={styles.bigLabel}>{label}</Text> : null}
+      <View style={styles.bigRow}>
+        <Text style={[styles.bigInt, { color, fontSize: size, lineHeight: size * 1.1 }]}>{int}</Text>
+        {dec || unit ? (
+          <Text style={[styles.bigSmall, { color, fontSize: small, marginTop: size * 0.12 }]}>
+            {dec}
+            {unit ? ` ${unit}` : ''}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  )
+}
+
+/** Card Drive: fundal puțin mai deschis, colțuri mici. */
+export function Card({ children, style }: { children: ReactNode; style?: object }) {
+  return <View style={[styles.dcard, style]}>{children}</View>
+}

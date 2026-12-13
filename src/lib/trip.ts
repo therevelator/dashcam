@@ -253,6 +253,21 @@ export function tripEvent(kind: 'impact' | 'brake' | 'accel' | 'turn' | 'pothole
   else cur.potholes = (cur.potholes ?? 0) + 1
 }
 
+/** Călătoria în desfășurare (pentru ecran), sau null. */
+export function liveTrip(): (Pick<TripSummary, 'start' | 'distance' | 'movingMs' | 'maxSpeed' | 'brakes' | 'impacts'> & { avgSpeed: number }) | null {
+  const c = cur
+  if (!c) return null
+  return {
+    start: c.start,
+    distance: c.distance,
+    movingMs: c.movingMs,
+    maxSpeed: c.maxSpeed,
+    brakes: c.brakes,
+    impacts: c.impacts,
+    avgSpeed: c.movingMs > 0 ? c.distance / (c.movingMs / 1000) : 0,
+  }
+}
+
 /** Închide călătoria. Întoarce rezumatul doar dacă a fost un drum adevărat (nu un test de 20 s). */
 export function endTrip(): TripSummary | null {
   const c = cur

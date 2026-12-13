@@ -11,12 +11,13 @@ import { Toasts } from './src/components/Toasts'
 import { CameraScreen } from './src/screens/CameraScreen'
 import { ClipsScreen, type ClipsTab } from './src/screens/ClipsScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
+import { DriveScreen, type NavTarget } from './src/screens/DriveScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
 import { ensureDirs } from './src/lib/storage'
 // înregistrează ștampila video (re-encodarea după salvare)
 import './src/lib/stamp'
 
-type Screen = 'camera' | 'settings' | 'clips'
+type Screen = 'camera' | 'settings' | 'clips' | 'drive'
 
 export default function App() {
   const camera = useCameraPermission()
@@ -56,6 +57,16 @@ export default function App() {
     ScreenOrientation.lockAsync(lock).catch(() => {})
   }, [orientation])
 
+  const nav = (t: NavTarget) => {
+    if (t === 'trips') {
+      setClipsAt({ tab: 'journal' })
+      setScreen('clips')
+    } else if (t === 'clips') {
+      setClipsAt({})
+      setScreen('clips')
+    } else setScreen(t)
+  }
+
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (screen !== 'camera') {
@@ -90,6 +101,7 @@ export default function App() {
             <CameraScreen
               visible={screen === 'camera'}
               onOpenSettings={() => setScreen('settings')}
+              onOpenDrive={() => setScreen('drive')}
               onOpenClips={() => {
                 setClipsAt({})
                 setScreen('clips')
@@ -101,7 +113,9 @@ export default function App() {
             />
             {screen !== 'camera' && (
               <View style={StyleSheet.absoluteFill}>
-                {screen === 'settings' ? (
+                {screen === 'drive' ? (
+                  <DriveScreen onNav={nav} />
+                ) : screen === 'settings' ? (
                   <SettingsScreen onBack={() => setScreen('camera')} />
                 ) : (
                   <ClipsScreen onBack={() => setScreen('camera')} initialTab={clipsAt.tab} openTrip={clipsAt.trip} />

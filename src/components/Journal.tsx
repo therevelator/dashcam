@@ -67,9 +67,9 @@ const SEV_COLOR = [colors.muted, '#f9a825', colors.accent]
 // ---- lista de călătorii (tab „Călătorii”) ----
 
 /** O călătorie din listă: cu jurnal complet sau doar rezumatul din trips.json (jurnal oprit / drum vechi). */
-type TripItem = JournalIndexItem & { summaryOnly?: TripSummary }
+export type TripItem = JournalIndexItem & { summaryOnly?: TripSummary }
 
-function allTrips(): TripItem[] {
+export function allTrips(): TripItem[] {
   const js: TripItem[] = listJournalsFull()
   // rezumatele fără jurnal: journalStart pornește cu câteva ms înaintea rezumatului
   for (const t of listTrips()) {

@@ -157,7 +157,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         <Section title="Afișaj">
           <ChoiceRow
             label="Temă"
-            hint="Glass: pastile translucide · Cluster: bandă luminoasă jos · HUD: text direct pe imagine"
+            hint="Drive: viteza + limita jos în stânga, călătoria live, comenzile în bara din dreapta · Glass: pastile translucide · Cluster: bandă luminoasă jos · HUD: text direct pe imagine"
             value={s.uiTheme}
             options={UI_THEMES}
             onChange={(uiTheme) => updateSettings((x) => ({ ...x, uiTheme }))}
@@ -1131,7 +1131,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16 },
   modeRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 6, gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.muted },
-  radioOn: { borderColor: colors.accent, backgroundColor: colors.accent },
+  radioOn: { borderColor: colors.green, backgroundColor: colors.green },
   modeName: { color: colors.text, fontSize: 16, fontWeight: '600' },
   modeActions: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 6, paddingVertical: 4 },
   editor: { backgroundColor: '#11151a' },

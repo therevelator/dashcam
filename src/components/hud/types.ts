@@ -37,6 +37,8 @@ export interface HudProps {
   onPhoto: () => void
   onClips: () => void
   onSettings: () => void
+  /** ecranul Condus / Telemetrie (tema Drive) */
+  onDashboard?: () => void
   /** previzualizarea camerei din față (modul spate + față) */
   /** microfonul înregistrează (buton rapid pe ecran) */
   micOn: boolean
