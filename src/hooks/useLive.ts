@@ -27,6 +27,9 @@ export interface LiveStatus {
   /** linkurile complete (cu cheia), cel din Wi-Fi / hotspot primul */
   urls: string[]
   viewers: number
+  /** linkul de oriunde (tunel), cu cheia; null cât se conectează / dacă e oprit */
+  tunnelUrl: string | null
+  tunnelError: string | null
 }
 
 /** cheia linkului: generată o dată (SecureRandom nativ), apoi păstrată în setări */
@@ -56,7 +59,7 @@ const FRAME_WIDTH = 640
  * ca locație live pe Telegram (de oriunde, fără server).
  */
 export function useLive(o: Options): LiveStatus {
-  const [status, setStatus] = useState<LiveStatus>({ running: false, urls: [], viewers: 0 })
+  const [status, setStatus] = useState<LiveStatus>({ running: false, urls: [], viewers: 0, tunnelUrl: null, tunnelError: null })
   const ref = useRef(o)
   ref.current = o
   const supported = Platform.OS === 'android' && live.available()
@@ -66,7 +69,7 @@ export function useLive(o: Options): LiveStatus {
   // pornire / oprire server
   useEffect(() => {
     if (!supported || !o.active) {
-      setStatus({ running: false, urls: [], viewers: 0 })
+      setStatus({ running: false, urls: [], viewers: 0, tunnelUrl: null, tunnelError: null })
       return
     }
     const key = liveKey()
@@ -90,11 +93,13 @@ export function useLive(o: Options): LiveStatus {
         video: ref.current.video,
       })
       if (info) {
+        const tun = getSettings().live.tunnel ? live.tunnelInfo() : { url: null, error: null }
+        const tunnelUrl = tun.url ? `${tun.url}/?k=${key}` : null
         setStatus((s) => {
           const urls = liveUrls(info.port, key, info.addresses)
-          return s.running && s.viewers === info.viewers && s.urls.join() === urls.join()
+          return s.running && s.viewers === info.viewers && s.urls.join() === urls.join() && s.tunnelUrl === tunnelUrl && s.tunnelError === tun.error
             ? s
-            : { running: info.running, urls, viewers: info.viewers }
+            : { running: info.running, urls, viewers: info.viewers, tunnelUrl, tunnelError: tun.error }
         })
       }
     }
@@ -106,6 +111,21 @@ export function useLive(o: Options): LiveStatus {
     }
     // savedKey: „Cheie nouă” repornește serverul, linkurile vechi nu mai merg
   }, [supported, o.active, port, savedKey])
+
+  // tunelul de oriunde, cât e pornit serverul
+  const { tunnel } = getSettings().live
+  useEffect(() => {
+    if (!supported || !o.active || !tunnel) return
+    // portul real (dacă cel din setări era ocupat, serverul a luat altul)
+    const t = setTimeout(() => {
+      const p = live.info()?.port
+      if (p) live.tunnelStart(p)
+    }, 500)
+    return () => {
+      clearTimeout(t)
+      live.tunnelStop()
+    }
+  }, [supported, o.active, tunnel, port, savedKey])
 
   // cadre video, doar cât se uită cineva
   const watching = status.viewers > 0
@@ -163,7 +183,7 @@ export function useLive(o: Options): LiveStatus {
 
 /**
  * Linkul Live pe Telegram: la pornirea aplicației și apoi ori de câte ori se schimbă (altă rețea /
- * IP, alt port, cheie nouă). Fără token nu trimite nimic. Verifică la 1 min cât e deschisă aplicația.
+ * IP, tunel nou, alt port, cheie nouă). Fără token nu trimite nimic. Verifică la 30 s cât e deschisă aplicația.
  */
 export function useLiveLinkNotice(enabled: boolean) {
   useEffect(() => {
@@ -176,20 +196,26 @@ export function useLiveLinkNotice(enabled: boolean) {
       // doar adrese din rețele locale (Wi-Fi / hotspot): IP-ul de date mobile (CGNAT) nu e accesibil
       // din afară și se schimbă des, n-are rost să-l trimitem
       const local = info?.addresses.filter((a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a)) ?? []
-      if (!key || !info || !local.length) return
+      const tun = st.live.tunnel && info?.running ? live.tunnelInfo().url : null
+      if (!key || !info || (!local.length && !tun)) return
       const port = info.running ? info.port : st.live.port
       const urls = liveUrls(port, key, local)
-      if (urls[0] === st.live.sentUrl) return
-      updateSettings((s) => ({ ...s, live: { ...s.live, sentUrl: urls[0] } }))
-      alertAsync(
-        `📺 Link Live DashCam\n${urls[0]}${urls.length > 1 ? `\nAlte adrese: ${urls.slice(1).join(' , ')}` : ''}\nVideo, hartă și viteză; merge din aceeași rețea Wi-Fi sau de pe hotspotul telefonului din mașină, cât e aplicația în Parcare${st.live.whileDriving ? ' sau la condus' : ''}. Nu da linkul mai departe.`,
-        undefined,
-        { plain: true, silent: true },
-      )
+      const remote = tun ? `${tun}/?k=${key}` : null
+      const sig = [remote, urls[0]].filter(Boolean).join(' ')
+      if (sig === st.live.sentUrl) return
+      // tunelul s-a oprit (ieșire din parcare) și adresa locală e aceeași: nimic nou de trimis
+      if (!remote && urls[0] && st.live.sentUrl?.includes(urls[0])) return
+      updateSettings((s) => ({ ...s, live: { ...s.live, sentUrl: sig } }))
+      const when = `cât e aplicația în Parcare${st.live.whileDriving ? ' sau la condus' : ''}`
+      const lines = ['📺 Link Live DashCam']
+      if (remote) lines.push(`🌍 De oriunde: ${remote}`)
+      if (urls.length) lines.push(`🏠 Aceeași rețea Wi-Fi / hotspot: ${urls.join(' , ')}`)
+      lines.push(`Video, hartă și viteză, ${when}. Nu da linkul mai departe.`)
+      alertAsync(lines.join('\n'), undefined, { plain: true, silent: true })
     }
     // câteva secunde după pornire: rețeaua și setările sunt gata
     const first = setTimeout(check, 5000)
-    const id = setInterval(check, 60_000)
+    const id = setInterval(check, 30_000)
     return () => {
       clearTimeout(first)
       clearInterval(id)

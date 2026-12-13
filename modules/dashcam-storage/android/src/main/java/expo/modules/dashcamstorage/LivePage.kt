@@ -33,8 +33,16 @@ try{map=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png
 mk=L.circleMarker([0,0],{radius:9,color:'#fff',weight:2,fillColor:'#2f80ff',fillOpacity:1}).addTo(map);
 path=L.polyline([],{color:'#2f80ff',weight:4,opacity:.7}).addTo(map);}catch(e){document.getElementById('map').textContent='Harta nu s-a încărcat (fără internet pe acest telefon).'}
 const vid=document.getElementById('vid');let vidOn=null;
-function setVid(on){if(on===vidOn)return;vidOn=on;vid.style.display=on?'block':'none';document.getElementById('novid').style.display=on?'none':'block';vid.src=on?'/stream?t='+Date.now():'';}
-vid.onerror=()=>{vidOn=null;setTimeout(()=>tick(),3000)};
+// MJPEG direct; dacă în 8 s nu apare nicio imagine (un proxy / tunel ține fluxul în buffer),
+// trecem pe poze succesive din /snap.jpg
+let snapMode=false,snapTimer=null,checkTimer=null;
+function snapLoop(){snapTimer=null;if(!vidOn)return;vid.src='/snap.jpg?t='+Date.now();}
+vid.onload=()=>{if(snapMode&&vidOn)snapTimer=setTimeout(snapLoop,300)};
+function setVid(on){if(on===vidOn)return;vidOn=on;vid.style.display=on?'block':'none';document.getElementById('novid').style.display=on?'none':'block';
+ clearTimeout(checkTimer);if(!on){vid.src='';return}
+ if(snapMode){if(!snapTimer)snapLoop();return}
+ vid.src='/stream?t='+Date.now();checkTimer=setTimeout(()=>{if(vidOn&&!vid.naturalWidth){snapMode=true;vid.removeAttribute('src');snapLoop()}},8000);}
+vid.onerror=()=>{if(snapMode){if(vidOn)snapTimer=setTimeout(snapLoop,1500);return}vidOn=null;setTimeout(()=>tick(),3000)};
 async function tick(){try{const s=await (await fetch('/state',{cache:'no-store'})).json();
  setVid(!!s.video);
  document.getElementById('spd').textContent=s.speed==null?'– '+(s.unit||'km/h'):Math.round(s.speed)+' '+(s.unit||'km/h');

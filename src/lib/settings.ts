@@ -225,6 +225,8 @@ export interface LiveSettings {
   fps: number
   /** poziție live pe Telegram (hartă care se mișcă în chat) + viteza, cât e pornit */
   telegramLocation: boolean
+  /** tunel de oriunde (localhost.run) cât e pornit Live-ul: linkul https vine pe Telegram */
+  tunnel: boolean
   /** ultimul link trimis pe Telegram (se retrimite doar când se schimbă: IP, port, cheie) */
   sentUrl?: string
 }
@@ -496,7 +498,7 @@ export const defaultSettings = (): AppSettings => ({
     earlyWarning: true,
   },
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
-  live: { enabled: true, whileDriving: false, videoWhileDriving: false, port: 8080, key: '', fps: 3, telegramLocation: false },
+  live: { enabled: true, whileDriving: false, videoWhileDriving: false, port: 8080, key: '', fps: 3, telegramLocation: false, tunnel: true },
   sensors: {
     motionEvents: true,
     potholes: true,

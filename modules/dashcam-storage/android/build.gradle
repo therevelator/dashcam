@@ -36,4 +36,6 @@ dependencies {
   implementation "com.google.ai.edge.litert:litert:1.4.0"
   // delegatul GPU pentru detectorul de numere (aceeași versiune o aduce deja react-native-fast-tflite)
   implementation "com.google.ai.edge.litert:litert-gpu:1.4.0"
+  // Live de oriunde: tunel SSH invers către localhost.run (Java pur, fără binare native)
+  implementation "com.github.mwiede:jsch:2.28.9"
 }

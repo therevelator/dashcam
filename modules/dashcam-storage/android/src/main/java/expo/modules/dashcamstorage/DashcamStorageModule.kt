@@ -387,6 +387,9 @@ class DashcamStorageModule : Module() {
       LiveServer.pushFrame(bytes)
     }
     Function("liveState") { json: String -> LiveServer.setState(json) }
+    Function("tunnelStart") { port: Int -> LiveTunnel.start(port) }
+    Function("tunnelStop") { LiveTunnel.stop() }
+    Function("tunnelInfo") { mapOf("url" to LiveTunnel.url, "error" to LiveTunnel.error) }
     Function("liveInfo") {
       mapOf(
         "running" to LiveServer.running,

@@ -663,7 +663,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   })
   useLiveLinkNotice(appActive)
   const liveUrlRef = useRef<string | null>(null)
-  liveUrlRef.current = liveStatus.urls[0] ?? null
+  liveUrlRef.current = liveStatus.tunnelUrl ?? liveStatus.urls[0] ?? null
   // busolă (magnetometru) și altitudine / pantă (barometru), dacă telefonul le are
   const orient = useOrientationSensors(
     { compass: settings.sensors.compass && visible, barometer: settings.sensors.barometer },
@@ -952,7 +952,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         setTimeout(() => {
           const url = liveUrlRef.current
           alertAsync(
-            `🅿️ Supraveghere parcare pornită\nDetecție: ${what}. Ține aplicația deschisă, cu telefonul deblocat.${url ? `\n📺 Live (aceeași rețea Wi-Fi / hotspot): ${url}` : ''}`,
+            `🅿️ Supraveghere parcare pornită\nDetecție: ${what}. Ține aplicația deschisă, cu telefonul deblocat.${url ? `\n📺 Live: ${url}` : ''}`,
             undefined,
             { event: 'parking', silent: true },
           )

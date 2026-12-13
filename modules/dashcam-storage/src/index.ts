@@ -71,6 +71,9 @@ interface NativeModule {
   liveFrame?(jpeg: Uint8Array): void
   liveState?(json: string): void
   liveInfo?(): LiveInfo
+  tunnelStart?(port: number): void
+  tunnelStop?(): void
+  tunnelInfo?(): { url: string | null; error: string | null }
   concurrentCameraInfo?(): { api: number; feature: boolean; sets: string[] } | null
   getThermal?(): { batteryTempC: number | null; status: number | null; headroom?: number | null }
   scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
@@ -360,6 +363,26 @@ export const live = {
     try {
       native?.liveState?.(JSON.stringify(s))
     } catch {}
+  },
+  /** tunel „de oriunde” (localhost.run): adresa https apare după câteva secunde în tunnelInfo() */
+  tunnelStart(port: number) {
+    try {
+      native?.tunnelStart?.(port)
+    } catch (e) {
+      console.warn('Live: tunelul nu a pornit', e)
+    }
+  },
+  tunnelStop() {
+    try {
+      native?.tunnelStop?.()
+    } catch {}
+  },
+  tunnelInfo(): { url: string | null; error: string | null } {
+    try {
+      return native?.tunnelInfo?.() ?? { url: null, error: null }
+    } catch {
+      return { url: null, error: null }
+    }
   },
   info(): LiveInfo | null {
     try {

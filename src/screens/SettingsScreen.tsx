@@ -909,7 +909,8 @@ function LiveSection() {
   }, [])
   if (Platform.OS !== 'android' || !live.available()) return null
   const key = l.key || null
-  const urls = info?.running && key ? liveUrls(info.port, key, info.addresses) : []
+  const tun = info?.running && l.tunnel ? live.tunnelInfo() : null
+  const urls = info?.running && key ? [...(tun?.url ? [`${tun.url}/?k=${key}`] : []), ...liveUrls(info.port, key, info.addresses)] : []
   return (
     <Section title="Live (video, hartă, viteză)">
       <ToggleRow
@@ -929,6 +930,12 @@ function LiveSection() {
       )}
       <ChoiceRow label="Cadre pe secundă" value={l.fps} options={[1, 2, 3, 5].map((v) => ({ value: v, label: String(v) }))} onChange={(fps) => set({ fps })} />
       <ToggleRow
+        label="Live de oriunde (tunel)"
+        hint="Când telefonul din mașină e pe date mobile, nu poate fi accesat direct din internet. Cu tunelul (localhost.run, gratuit, fără cont) primești pe Telegram o adresă https care merge de oriunde. Adresa se poate schimba la reconectare; linkul nou vine singur. Consumă date doar cât se uită cineva (~0,5–1 GB/oră de video)."
+        value={l.tunnel}
+        onChange={(tunnel) => set({ tunnel })}
+      />
+      <ToggleRow
         label="Poziție live pe Telegram"
         hint="De oriunde, fără server: în chatul botului apare o hartă care se mișcă singură, plus un mesaj cu viteza, actualizate la 10 s cât e pornit Live-ul (parcare sau condus). Consumă puține date."
         value={l.telegramLocation}
@@ -939,7 +946,7 @@ function LiveSection() {
         hint={
           info?.running
             ? urls.length
-              ? urls.join('\n')
+              ? `${urls.join('\n')}${l.tunnel && !tun?.url ? `\nTunel: ${tun?.error ? `eroare (${tun.error}), reîncearcă singur` : 'se conectează…'}` : ''}`
               : 'Telefonul nu are nicio rețea (Wi-Fi / hotspot).'
             : 'Pornește singur în modul Parcare (sau la condus, dacă e bifat). Linkul vine și pe Telegram, la intrarea în parcare.'
         }

@@ -37,6 +37,8 @@ object LiveServer {
   @Volatile private var frameSeq = 0L
   @Volatile private var state: String = "{}"
   @Volatile private var lastRequestAt = 0L
+  /** ultima cerere de /snap.jpg (pagina cade pe poze succesive când un proxy ține MJPEG-ul în buffer) */
+  @Volatile private var lastSnapAt = 0L
 
   val port: Int get() = server?.localPort ?: 0
   val running: Boolean get() = server?.isClosed == false
@@ -87,7 +89,7 @@ object LiveServer {
   }
 
   /** câți se uită acum la video (JS-ul face cadre doar atunci) */
-  fun viewers(): Int = streaming.get()
+  fun viewers(): Int = streaming.get() + if (System.currentTimeMillis() - lastSnapAt < 4_000) 1 else 0
 
   /** ms de la ultima cerere (pagină / poziție / video); JS-ul îl arată ca „cineva e conectat” */
   fun idleMs(): Long = if (lastRequestAt == 0L) Long.MAX_VALUE else System.currentTimeMillis() - lastRequestAt
@@ -213,6 +215,7 @@ object LiveServer {
       "/", "/index.html" -> send(out, 200, "text/html; charset=utf-8", LivePage.HTML.toByteArray(), cookie)
       "/state" -> send(out, 200, "application/json; charset=utf-8", state.toByteArray(), cookie)
       "/snap.jpg" -> {
+        lastSnapAt = System.currentTimeMillis()
         val f = frame
         if (f == null) send(out, 503, "text/plain; charset=utf-8", "Fără imagine încă".toByteArray(), cookie)
         else send(out, 200, "image/jpeg", f, cookie)

@@ -21,3 +21,13 @@
 # LiteRT / TensorFlow Lite (detectorul de numere): clasele chemate din JNI nu au voie să fie redenumite
 -keep class org.tensorflow.lite.** { *; }
 -dontwarn org.tensorflow.lite.**
+
+# JSch (tunelul Live): încarcă cifrurile / algoritmii după nume de clasă (Class.forName)
+-keep class com.jcraft.jsch.** { *; }
+-dontwarn com.jcraft.jsch.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.newsclub.**
+-dontwarn com.sun.jna.**
+-dontwarn org.slf4j.**
+-dontwarn org.apache.logging.**
+-dontwarn org.ietf.jgss.**
