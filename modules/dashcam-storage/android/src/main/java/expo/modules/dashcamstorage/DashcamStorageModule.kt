@@ -405,6 +405,7 @@ class DashcamStorageModule : Module() {
         "idleMs" to LiveServer.idleMs().coerceAtMost(Int.MAX_VALUE.toLong()).toDouble(),
         "addresses" to LiveServer.addresses(),
         "wantedCam" to LiveServer.wantedCam(),
+        "flash" to LiveServer.flashMode(),
       )
     }
 

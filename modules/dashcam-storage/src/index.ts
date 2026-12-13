@@ -330,6 +330,8 @@ export interface LiveInfo {
   addresses: string[]
   /** camera cerută de pagina Live: 'back' | 'front' */
   wantedCam: 'back' | 'front'
+  /** blițul cerut de pagina Live: 'off' | 'blink' */
+  flash: 'off' | 'blink'
 }
 
 /** Serverul Live (doar Android); `null` dacă modulul nativ nu-l are. */

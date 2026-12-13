@@ -303,6 +303,13 @@ export function useCameraEngine(o: Options) {
     }
   })()
 
+  const setTorch = useCallback(
+    (on: boolean) => {
+      main?.setTorchMode(on ? 'on' : 'off').catch(() => {})
+    },
+    [main],
+  )
+
   return {
     setZoomNow,
     /** null cât camera nu rulează */
@@ -311,5 +318,7 @@ export function useCameraEngine(o: Options) {
     ready: configured && running && o.isActive,
     /** configurația curentă e legată (folosit ca să știm dacă o eroare vine „din mers”) */
     configured,
+    /** blițul (torța) camerei principale: pentru semnalizare / Live */
+    setTorch,
   }
 }

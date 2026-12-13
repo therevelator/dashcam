@@ -39,6 +39,8 @@ object LiveServer {
    * camera aleasă în `frame`: pe telefoanele cu o singură cameră schimbă fizic camera, pe cele
    * dual alege doar din care preview trimite (ambele filmează oricum). */
   @Volatile private var wantedCam: String = "back"
+  /** blițul cerut de pagină: "off" sau "blink" (clipește). Aplicația îl citește și comandă torța. */
+  @Volatile private var flashMode: String = "off"
   @Volatile private var state: String = "{}"
   @Volatile private var lastRequestAt = 0L
   /** ultima cerere de /snap.jpg (pagina cade pe poze succesive când un proxy ține MJPEG-ul în buffer) */
@@ -73,6 +75,7 @@ object LiveServer {
       server?.close()
     } catch (_: Exception) {}
     server = null
+    flashMode = "off"
     synchronized(frameLock) {
       frame = null
       frameSeq++
@@ -90,6 +93,9 @@ object LiveServer {
 
   /** camera cerută de pagină ("back" / "front") */
   fun wantedCam(): String = wantedCam
+
+  /** blițul cerut de pagină ("off" / "blink") */
+  fun flashMode(): String = flashMode
 
   fun setState(json: String) {
     state = json
@@ -225,6 +231,11 @@ object LiveServer {
         val to = r.query["to"]
         if (to == "front" || to == "back") wantedCam = to
         send(out, 200, "application/json; charset=utf-8", "{\"cam\":\"$wantedCam\"}".toByteArray(), cookie)
+      }
+      "/flash" -> {
+        val to = r.query["to"]
+        if (to == "blink" || to == "off") flashMode = to
+        send(out, 200, "application/json; charset=utf-8", "{\"flash\":\"$flashMode\"}".toByteArray(), cookie)
       }
       "/snap.jpg" -> {
         lastSnapAt = System.currentTimeMillis()

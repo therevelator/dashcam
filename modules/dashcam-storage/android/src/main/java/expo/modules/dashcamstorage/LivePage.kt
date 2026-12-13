@@ -28,7 +28,7 @@ object LivePage {
 </style></head><body>
 <header><span id="spd">– km/h</span><span id="mode" class="mut"></span><span id="age" class="mut"></span>
 <a id="gmaps" target="_blank" rel="noopener">Google Maps</a></header>
-<div id="tabs"><button id="tb" class="on">Spate (drum)</button><button id="tf">Față (interior)</button></div>
+<div id="tabs"><button id="tb" class="on">Spate (drum)</button><button id="tf">Față (interior)</button><button id="fl" style="margin-left:auto">💡 Bliț</button></div>
 <img id="vid" alt="">
 <div id="novid">Video doar cu aplicația deschisă (în Parcare, sau la condus cu video pornit).</div>
 <div id="map"></div>
@@ -55,8 +55,12 @@ function pick(c){if(cam===c)return;paint(c);
  if(vidOn){vidOn=null;setVid(true)}}
 document.getElementById('tb').onclick=()=>pick('back');
 document.getElementById('tf').onclick=()=>pick('front');
+let flashOn=false;
+document.getElementById('fl').onclick=()=>{flashOn=!flashOn;const b=document.getElementById('fl');b.className=flashOn?'on':'';b.textContent=flashOn?'💡 Bliț pornit':'💡 Bliț';fetch('/flash?to='+(flashOn?'blink':'off'),{cache:'no-store'}).catch(()=>{});};
 async function tick(){try{const s=await (await fetch('/state',{cache:'no-store'})).json();
- document.getElementById('tabs').style.display=s.hasFront?'flex':'none';
+ document.getElementById('tabs').style.display='flex';
+ document.getElementById('tb').style.display=s.hasFront?'':'none';
+ document.getElementById('tf').style.display=s.hasFront?'':'none';
  if(!s.hasFront&&cam==='front')paint('back');
  setVid(!!s.video);
  document.getElementById('spd').textContent=s.speed==null?'– '+(s.unit||'km/h'):Math.round(s.speed)+' '+(s.unit||'km/h');

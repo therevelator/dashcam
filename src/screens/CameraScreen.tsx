@@ -72,7 +72,7 @@ import {
   supportedPresets,
 } from '../lib/cameras'
 import { notify } from '../lib/events'
-import { concurrentStreamLimit, dualUnsupportedReason } from '../../modules/dashcam-storage/src'
+import { concurrentStreamLimit, dualUnsupportedReason, live } from '../../modules/dashcam-storage/src'
 import { activeMode, getSettings, updateMode, updateSettings, useSettings } from '../lib/settings'
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { formatBytes, keepFile, sdVolume, whenProcessed } from '../lib/storage'
@@ -688,6 +688,30 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     parking,
   })
   useLiveLinkNotice(liveOn)
+  // blițul comandat din pagina Live: clipește cât pagina cere „blink”, apoi se stinge
+  useEffect(() => {
+    if (!liveOn || !ready) return
+    let on = false
+    let stopped = false
+    const id = setInterval(() => {
+      const want = live.info()?.flash === 'blink'
+      if (!want) {
+        if (on) {
+          on = false
+          engine.setTorch(false)
+        }
+        return
+      }
+      on = !on
+      engine.setTorch(on)
+    }, 500)
+    return () => {
+      stopped = true
+      clearInterval(id)
+      if (on && !stopped) engine.setTorch(false)
+      engine.setTorch(false)
+    }
+  }, [liveOn, ready, engine])
   const liveUrlRef = useRef<string | null>(null)
   liveUrlRef.current = liveStatus.tunnelUrl ?? liveStatus.urls[0] ?? null
   // busolă (magnetometru) și altitudine / pantă (barometru), dacă telefonul le are
