@@ -7,21 +7,39 @@ import com.jcraft.jsch.Session
 import java.io.InputStream
 
 /**
- * Tunel pentru Live „de oriunde”: telefonul din mașină stă pe date mobile, în spatele NAT-ului
- * operatorului, deci serverul local nu se vede din internet. Deschidem un tunel SSH invers către
- * localhost.run (gratuit, fără cont, fără binare externe: JSch, Java pur) și primim o adresă
- * https://….lhr.life care duce la serverul Live de pe telefon. Adresa se poate schimba la reconectare;
- * JS-ul o citește din `url()` și o retrimite pe Telegram când se schimbă.
+ * Tunel pentru Live „de oriunde”: telefonul din mașină stă pe date mobile / hotspot, în spatele
+ * NAT-ului operatorului, deci serverul local nu se vede din internet. Deschidem un tunel SSH invers
+ * (JSch, Java pur, fără binare externe) către un serviciu gratuit și primim o adresă https publică
+ * care duce la serverul Live de pe telefon.
  *
- * Reconectare automată cu pauze crescătoare; totul pe un fir separat.
+ * Mai multe servicii, pe rând (unele pică / au limită de timp): localhost.run, serveo.net, pinggy
+ * (pe portul 443, bun pe rețele restrictive). Dacă unul nu răspunde, trecem la următorul. Adresa se
+ * poate schimba la reconectare; JS-ul o citește din `url` și o retrimite pe Telegram când se schimbă.
  */
 object LiveTunnel {
   private const val TAG = "DashcamTunnel"
-  /** serverul de tunel (variabile doar pentru testele de pe desktop) */
-  @Volatile var host = "localhost.run"
-  @Volatile var sshPort = 22
-  /** adresa tunelului (nu linkurile spre documentația localhost.run din mesajul de bun venit) */
-  private val URL_RE = Regex("""https://[a-z0-9]{6,}\.lhr\.life""")
+
+  /** un serviciu de tunel SSH invers */
+  private data class Provider(
+    val name: String,
+    val host: String,
+    val port: Int,
+    val user: String,
+    /** portul cerut pe server (80 = subdomeniu http; 0 = server alege) */
+    val remotePort: Int,
+    /** adresa publică din textul sesiunii */
+    val urlRe: Regex,
+  )
+
+  private val PROVIDERS = listOf(
+    Provider("localhost.run", "localhost.run", 22, "nokey", 80, Regex("""https://[a-z0-9]{6,}\.lhr\.life""")),
+    Provider("serveo.net", "serveo.net", 22, "dashcam", 80, Regex("""https://[a-z0-9-]+\.serveo\.net""")),
+    Provider("pinggy", "a.pinggy.io", 443, "auth", 0, Regex("""https://[a-z0-9-]+\.[a-z0-9.-]*pinggy\.(link|online|dev)""")),
+  )
+
+  /** suprascrise doar de testele de pe desktop (un singur provider, pe 127.0.0.1) */
+  @Volatile var testHost: String? = null
+  @Volatile var testPort = 0
 
   @Volatile private var thread: Thread? = null
   @Volatile private var session: Session? = null
@@ -57,21 +75,33 @@ object LiveTunnel {
   }
 
   private fun loop() {
-    var wait = 5_000L
+    var wait = 4_000L
+    var idx = 0
     while (want) {
+      val provider = if (testHost != null)
+        Provider("test", testHost!!, testPort, "nokey", 80, Regex("""https://[a-z0-9]{6,}\.lhr\.life"""))
+      else PROVIDERS[idx % PROVIDERS.size]
       val began = System.currentTimeMillis()
+      var ok = false
       try {
-        runOnce()
+        runOnce(provider)
+        ok = true
       } catch (_: InterruptedException) {
         break
       } catch (e: Exception) {
-        error = e.message ?: e.javaClass.simpleName
-        Log.w(TAG, "tunel: ${error}")
+        error = "${provider.name}: ${e.message ?: e.javaClass.simpleName}"
+        Log.w(TAG, "tunel $error")
       }
       url = null
       if (!want) break
-      // a mers o vreme: reluăm repede; altfel pauze crescătoare (fără net nu batem serverul)
-      wait = if (System.currentTimeMillis() - began > 120_000) 5_000L else (wait * 2).coerceAtMost(120_000L)
+      // a ținut peste 2 min = provider bun, rămânem pe el și reluăm repede; altfel trecem la următorul
+      val lasted = System.currentTimeMillis() - began
+      if (ok && lasted > 120_000) {
+        wait = 4_000L
+      } else {
+        idx++
+        wait = (wait + 3_000L).coerceAtMost(60_000L)
+      }
       try {
         Thread.sleep(wait)
       } catch (_: InterruptedException) {
@@ -80,24 +110,24 @@ object LiveTunnel {
     }
   }
 
-  private fun runOnce() {
+  private fun runOnce(p: Provider) {
     val jsch = JSch()
-    val s = jsch.getSession("nokey", host, sshPort)
+    val s = jsch.getSession(p.user, p.host, p.port)
     s.setConfig("StrictHostKeyChecking", "no")
-    // localhost.run primește utilizatorul „nokey” fără cheie / parolă: JSch încearcă întâi „none”
-    s.setServerAliveInterval(20_000)
+    // serviciile primesc utilizatorul fără cheie / parolă: JSch încearcă întâi „none”
+    s.setConfig("PreferredAuthentications", "none,publickey,keyboard-interactive,password")
+    s.setServerAliveInterval(25_000)
     s.setServerAliveCountMax(3)
-    s.timeout = 30_000
+    s.timeout = 45_000
     session = s
-    s.connect(20_000)
-    // portul 80 pe server -> serverul Live de pe telefon
-    // ca `ssh -R 80:localhost:PORT nokey@localhost.run`: OpenSSH trimite adresa de ascultare „localhost”
-    s.setPortForwardingR("localhost", 80, "127.0.0.1", localPort)
+    s.connect(45_000)
+    // ca `ssh -R [remotePort]:localhost:PORT`: bind gol (toate adresele), nu „localhost”
+    s.setPortForwardingR("", p.remotePort, "127.0.0.1", localPort)
     val ch = s.openChannel("shell") as ChannelShell
-    // cu terminal, ca la `ssh` interactiv: localhost.run scrie adresa tunelului în sesiune
-    ch.setPty(true)
+    // fără pty: unele servere nu răspund la pty-req (-> „channel request: timeout”); adresa vine oricum
+    ch.setPty(false)
     val input: InputStream = ch.inputStream
-    ch.connect(15_000)
+    ch.connect(45_000)
     error = null
     val buf = ByteArray(4096)
     val text = StringBuilder()
@@ -107,9 +137,9 @@ object LiveTunnel {
         if (n < 0) break
         text.append(String(buf, 0, n))
         // serverul anunță adresa (uneori o schimbă) în textul sesiunii
-        URL_RE.findAll(text).lastOrNull()?.let { url = it.value }
+        p.urlRe.findAll(text).lastOrNull()?.let { url = it.value }
         if (text.length > 16_000) text.delete(0, text.length - 4_000)
-      } else Thread.sleep(500)
+      } else Thread.sleep(400)
     }
     try {
       ch.disconnect()
@@ -117,6 +147,6 @@ object LiveTunnel {
     try {
       s.disconnect()
     } catch (_: Exception) {}
-    if (want) throw IllegalStateException("conexiunea tunelului s-a închis")
+    if (want) throw IllegalStateException("conexiunea s-a închis")
   }
 }
