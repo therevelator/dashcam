@@ -66,7 +66,7 @@ export function DriveHud(p: HudProps) {
         </View>
         <View pointerEvents="none" style={[s.row, s.status]}>
           {p.gps !== undefined && (
-            <Stat color={p.gps ? GREEN : '#777'} text={p.gps?.accuracy != null ? `GPS ±${Math.round(p.gps.accuracy)} m` : p.gps ? 'GPS' : 'GPS: caut…'} />
+            <Stat color={p.gps ? GREEN : '#777'} text={p.gps?.accuracy != null ? `GPS ±${Math.round(p.gps.accuracy)} m` : p.gps ? 'GPS' : 'GPS: se caută…'} />
           )}
           <Stat color={GREEN} text={p.storageLabel} />
           <Stat color={p.telegramOn ? '#2aa7ff' : '#777'} text="Telegram" />

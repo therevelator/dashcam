@@ -467,8 +467,8 @@ function watchVoltage() {
 }
 
 async function session(address: string, id: number) {
-  if (!obdNative) throw new Error('OBD merge doar pe Android')
-  set({ status: 'connecting', message: 'Mă conectez la adaptor…' })
+  if (!obdNative) throw new Error('OBD este disponibil doar pe Android')
+  set({ status: 'connecting', message: 'Conectare la adaptor…' })
   const name = await obdNative.connect(address)
   set({ device: name })
   await initAdapter()

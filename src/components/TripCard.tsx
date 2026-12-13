@@ -53,7 +53,7 @@ export function TripCard({
             <Text style={styles.openText}>Vezi călătoria completă</Text>
           </Pressable>
         )}
-        <Text style={styles.hint}>Atinge în afară ca să închizi</Text>
+        <Text style={styles.hint}>Atinge în afara cardului pentru a închide</Text>
       </View>
     </Pressable>
   )
@@ -77,7 +77,7 @@ export function WarningBanner({ lines, top, onClose }: { lines: string[]; top: n
           ⚠️ {l}
         </Text>
       ))}
-      <Text style={styles.bannerHint}>Atinge ca să ascunzi</Text>
+      <Text style={styles.bannerHint}>Atinge pentru a ascunde</Text>
     </Pressable>
   )
 }

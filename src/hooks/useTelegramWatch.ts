@@ -120,7 +120,7 @@ export function useTelegramWatch(o: {
       if (Date.now() - gpsLostAt.current > GPS_LOST_MS) {
         gpsAlerted.current = true
         journalEvent('info', 'GPS pierdut de peste 3 minute', 1)
-        alertAsync('📡 GPS pierdut\nDe peste 3 minute nu am poziție: clipurile n-au viteză și traseu până revine.', undefined, {
+        alertAsync('📡 GPS pierdut\nPoziția lipsește de peste 3 minute: clipurile nu au viteză și traseu până la revenirea semnalului.', undefined, {
           event: 'gpsLost',
         })
       }
@@ -135,7 +135,7 @@ export function useTelegramWatch(o: {
     prevThermal.current = o.thermalLevel
     if (o.thermalLevel === 3 && prev < 3) {
       const t = o.thermalC != null ? `, baterie ${o.thermalC.toFixed(1)} °C` : ''
-      alertAsync(`🔥 Telefonul e ${THERMAL_LABELS[3]}${t}\nÎncă înregistrez, cu sarcina redusă. Dacă urcă la „urgență”, opresc curat și repornesc după răcire.`, undefined, {
+      alertAsync(`🔥 Telefonul e ${THERMAL_LABELS[3]}${t}\nÎnregistrarea continuă, cu sarcină redusă. La nivelul „urgență” se oprește controlat și repornește după răcire.`, undefined, {
         event: 'thermal',
       })
     }

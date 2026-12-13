@@ -104,7 +104,7 @@ export function useLoopRecorder(opts: Options) {
     exported.current.add(path)
     if (!new File(toUri(path)).exists) {
       // segmentul n-a apucat să scrie nimic (ex. camera din față a pornit și s-a oprit imediat)
-      console.warn('Clipul nu există, nu am ce salva:', path)
+      console.warn('Clipul nu există, nu se poate salva:', path)
       if (previousPath.current && toPath(previousPath.current) === path) previousPath.current = null
       return
     }
@@ -121,7 +121,7 @@ export function useLoopRecorder(opts: Options) {
       optsRef.current.onClipKept?.(kept.path, lastReason.current, isEventClip)
     } catch (e) {
       exported.current.delete(path)
-      notify(`Nu am putut salva clipul: ${(e as Error).message}`, 'error')
+      notify(`Salvarea clipului a eșuat: ${(e as Error).message}`, 'error')
     }
   }, [])
 
@@ -278,7 +278,7 @@ export function useLoopRecorder(opts: Options) {
       if (prev) void exportClip(prev, !seg)
       if (!seg) {
         if (optsRef.current.silent) return
-        notify(prev ? `${reason}: am salvat ultimul clip` : 'Nu înregistrează, nimic de salvat', prev ? 'save' : 'error')
+        notify(prev ? `${reason}: ultimul clip a fost salvat` : 'Înregistrarea e oprită: nu există clip de salvat', prev ? 'save' : 'error')
         return
       }
       seg.locked = true
@@ -298,7 +298,7 @@ export function useLoopRecorder(opts: Options) {
           })
         } else cur.recorder.stopRecording().catch(() => {})
       }, postEventSec * 1000)
-      if (!optsRef.current.silent && !quiet) notify(`${reason}: salvez clipul (+${postEventSec}s)`, 'save')
+      if (!optsRef.current.silent && !quiet) notify(`${reason}: se salvează clipul (+${postEventSec}s)`, 'save')
     },
     [exportClip, startSegment],
   )

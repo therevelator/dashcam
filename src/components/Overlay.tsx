@@ -47,7 +47,7 @@ export function GpsBox({ fix }: { fix: GpsFix | null }) {
           {fix.accuracy != null && <Text style={styles.small}>±{Math.round(fix.accuracy)} m</Text>}
         </>
       ) : (
-        <Text style={styles.small}>GPS: caut semnal…</Text>
+        <Text style={styles.small}>GPS: se caută semnal…</Text>
       )}
     </View>
   )

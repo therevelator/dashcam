@@ -592,7 +592,7 @@ export function updateSettings(fn: (s: AppSettings) => AppSettings) {
   try {
     file.write(JSON.stringify(state))
   } catch (e) {
-    console.warn('Nu am putut salva setările', e)
+    console.warn('Setările nu au putut fi salvate', e)
   }
   listeners.forEach((l) => l())
 }

@@ -41,7 +41,7 @@ export const GForceSection = memo(function GForceSection({ j }: { j: Journal }) 
       </View>
       {!st.axes && (
         <Text style={styles.muted}>
-          Axa de mers a telefonului nu era încă învățată pe drumul ăsta, așa că frânările și virajele nu se pot despărți. Se învață singură
+          Axa de mers a telefonului nu era încă determinată pe acest drum, așa că frânările și virajele nu pot fi separate. Se determină automat
           după câteva accelerări și frânări (sau Setări → Senzori → Calibrează).
         </Text>
       )}

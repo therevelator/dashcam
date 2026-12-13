@@ -140,7 +140,7 @@ export function enforceLoopLimit(maxBytes: number, protect: string[] = []) {
       total -= c.size
       freed += c.size
     } catch (e) {
-      console.warn('Nu am putut șterge', c.name, e)
+      console.warn('Ștergerea a eșuat', c.name, e)
     }
   }
 }
@@ -207,7 +207,7 @@ async function copyToGallery(pathOrUri: string): Promise<Asset> {
     const created = await Album.create(ALBUM, [asset])
     albumPromise = Promise.resolve(created)
   } catch (e) {
-    console.warn('Nu am putut crea albumul', e)
+    console.warn('Albumul nu a putut fi creat', e)
   }
   return asset
 }
@@ -265,7 +265,7 @@ export async function keepFile(pathOrUri: string, opts: KeepOptions = {}): Promi
         }
         track = new File(toUri(trackPathFor(toPath(src.uri))))
       } catch (e) {
-        console.warn('Nu am putut redenumi', e)
+        console.warn('Redenumirea a eșuat', e)
       }
     }
     path = await moveInto(src, destDir)

@@ -64,7 +64,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
     // un singur modal: întâi intră progresul, apoi dispare meniul (două modale deodată pe iOS nu merg)
     const overlay = addOverlay && kind !== 'evidence'
     const overlayStep = async (src: string) => {
-      setBusy({ title: 'Overlay', stage: 'Ard datele în clip (viteză, poziție, semne…)', progress: null })
+      setBusy({ title: 'Overlay', stage: 'Se adaugă datele în clip (viteză, poziție, semne…)', progress: null })
       return overlayCopy(src, '_overlay', uri)
     }
     if (isVideo || kind !== 'plain') setBusy({ title: 'Pregătesc fișierul', stage: 'Un moment…', progress: null })
@@ -86,11 +86,11 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
       if (kind === 'blur') {
         setBusy({
           title: 'Blur pe numere',
-          stage: isVideo ? 'Caut numerele în cadre, apoi re-encodez clipul' : 'Caut numerele în poză',
+          stage: isVideo ? 'Se caută numerele în cadre, apoi clipul se re-encodează' : 'Se caută numerele în fotografie',
           progress: isVideo ? 0 : null,
         })
         const { job: j, result } = blurCopy(uri, (p) =>
-          setBusy((b) => (b ? { ...b, progress: p, stage: p < 0.5 ? 'Caut numerele în cadre' : 'Re-encodez clipul' } : b)),
+          setBusy((b) => (b ? { ...b, progress: p, stage: p < 0.5 ? 'Se caută numerele în cadre' : 'Clipul se re-encodează' } : b)),
         )
         job.current = j
         const r = await result
@@ -101,9 +101,9 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
         notify(
           r.plates
             ? isVideo
-              ? `Gata, numerele găsite sunt pixelate${took ? ` (${took})` : ''}`
-              : `Gata, am pixelat ${r.plates} ${r.plates === 1 ? 'număr' : 'numere'}`
-            : 'N-am găsit numere lizibile; trimit copia oricum',
+              ? `Finalizat: numerele găsite au fost pixelate${took ? ` (${took})` : ''}`
+              : `Finalizat: au fost pixelate ${r.plates} ${r.plates === 1 ? 'număr' : 'numere'}`
+            : 'Nu s-au găsit numere lizibile; copia se trimite fără modificări',
           'save',
         )
         await share(finalUri, isVideo ? 'video/mp4' : 'image/jpeg')
@@ -115,7 +115,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
       const r = await result
       job.current = null
       setBusy(null)
-      notify(r.withPair ? 'Pachet gata: spate + față, traseu, viteză și g' : 'Pachet gata (fără clipul pereche)', 'save')
+      notify(r.withPair ? 'Pachet pregătit: spate + față, traseu, viteză și forța g' : 'Pachet pregătit (fără clipul pereche)', 'save')
       await share(r.uri, 'application/zip')
     } catch (e) {
       job.current = null
@@ -133,7 +133,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
         icon: 'eye-off-outline',
         title: 'Blur numere',
         hint: target.isVideo
-          ? 'Pixelez numerele de înmatriculare și trimit copia. Durează cam cât clipul.'
+          ? 'Numerele de înmatriculare se pixelează într-o copie, care apoi se trimite. Durează aproximativ cât clipul.'
           : 'Pixelez numerele de înmatriculare și trimit copia.',
       })
     }
@@ -193,7 +193,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
                   <Text style={styles.optionHint}>
                     {overlayState === 'burned'
                       ? 'Clipul are deja overlay-ul arș (ștampila la salvare era pornită).'
-                      : 'Data, viteza, limita, poziția, altitudinea, panta, semnele… (ce ai bifat în Setări → Overlay). Pentru Blur și Lasă așa.'}
+                      : 'Data, viteza, limita, poziția, altitudinea, panta, semnele… (elementele bifate în Setări → Overlay). Pentru Blur și Lasă așa.'}
                   </Text>
                 </View>
                 {overlayState === 'ok' && <Switch value={withOverlay} onValueChange={setWithOverlay} />}

@@ -133,7 +133,7 @@ export function useThermalGuard(s: ThermalSettings) {
         if (eta != null && eta <= WARN_ETA_S) {
           warnedAt.current = t
           const min = Math.max(1, Math.round(eta / 60))
-          const text = `Telefonul se încălzește: la ritmul ăsta, în ~${min} min ajunge la „sever” (semne oprite, ecran la minim). Dă-i aer: mută-l din soare sau pornește ventilația spre el.`
+          const text = `Telefonul se încălzește: în acest ritm, în ~${min} min ajunge la „sever” (semne oprite, ecran la minim). Mută-l din soare sau îndreaptă ventilația spre el.`
           journalEvent('thermal', text, 1)
           notify(text, 'info')
         }

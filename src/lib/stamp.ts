@@ -105,7 +105,7 @@ export async function findPlates(uri: string, onProgress?: (p: number) => void, 
     const plates = found.map((p) => [Math.round(p.ms), p.text] as [number, string])
     if (!updateTrack(uri, { plates })) {
       throw new Error(
-        new File(toUri(uri)).exists ? 'n-am putut scrie numerele lângă clip' : 'clipul a fost șters între timp (bucla?)',
+        new File(toUri(uri)).exists ? 'numerele nu au putut fi salvate lângă clip' : 'clipul a fost șters între timp (bucla?)',
       )
     }
     return new Set(plates.map((p) => p[1])).size

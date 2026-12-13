@@ -222,7 +222,7 @@ export function alertAsync(text: string, videoPath?: string, opts: AlertClipOpti
       nextAt: createdAt,
     }
     enqueue(job)
-  })().catch((e) => console.warn('Telegram: alerta n-a intrat în coadă', e))
+  })().catch((e) => console.warn('Telegram: alerta nu a putut fi pusă în coadă', e))
 }
 
 function enqueue(job: Job) {
@@ -233,7 +233,7 @@ function enqueue(job: Job) {
     dropTemp(j)
     j.video = undefined
     j.converted = undefined
-    j.body = `${j.body}${j.body ? '\n' : ''}(clipul n-a mai fost trimis: prea multe în așteptare; e pe telefon)`
+    j.body = `${j.body}${j.body ? '\n' : ''}(clipul nu a fost trimis: prea multe mesaje în așteptare; rămâne pe telefon)`
   }
   while (jobs.length > MAX_JOBS) dropTemp(jobs.shift()!)
   save()
@@ -270,7 +270,7 @@ async function sendJob(j: Job) {
       if (!j.converted) {
         j.converted = await telegramCopy(j.video.path, j.video.trimToSec, j.video.eventAt)
         save()
-        if (j.converted.error) notify(`Telegram: n-am putut converti clipul (${j.converted.error}); îl trimit ca fișier`, 'error')
+        if (j.converted.error) notify(`Telegram: clipul nu a putut fi convertit (${j.converted.error}); se trimite ca fișier`, 'error')
       }
       const c = j.converted
       // legenda unui clip are maxim 1024 de caractere: textul lung pleacă separat, înainte

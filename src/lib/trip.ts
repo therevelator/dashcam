@@ -314,7 +314,7 @@ function saveTrip(s: TripSummary) {
     const all = [s, ...listTrips()].slice(0, MAX_TRIPS)
     file.write(JSON.stringify(all))
   } catch (e) {
-    console.warn('Nu am putut salva călătoria', e)
+    console.warn('Călătoria nu a putut fi salvată', e)
   }
 }
 

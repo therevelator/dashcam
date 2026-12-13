@@ -50,7 +50,7 @@ export const HorizonLevel = memo(function HorizonLevel({ onClose }: { onClose: (
   const color = rollOk && pitchOk ? '#34c759' : rollOk || pitchOk ? '#ffcc00' : '#ff3b30'
   const save = () => {
     const g = vehicleFrame.saveLevel()
-    notify(g ? 'Nivel salvat: telemetria pornește de la poziția asta' : 'Nu am date de la accelerometru', g ? 'info' : 'error')
+    notify(g ? 'Nivel salvat: telemetria folosește această poziție ca referință' : 'Lipsesc datele de la accelerometru', g ? 'info' : 'error')
     onClose()
   }
   return (
@@ -66,7 +66,7 @@ export const HorizonLevel = memo(function HorizonLevel({ onClose }: { onClose: (
         </Text>
         <Text style={st.small}>
           Camera privește {Math.abs(t.pitch) < 0.5 ? 'drept înainte' : `${Math.abs(t.pitch).toFixed(0)}° în ${t.pitch > 0 ? 'jos' : 'sus'}`}
-          {pitchOk ? '' : t.pitch > PITCH_MAX ? ' (prea mult drum)' : ' (prea mult cer)'}
+          {pitchOk ? '' : t.pitch > PITCH_MAX ? ' (prea înclinată spre drum)' : ' (prea înclinată spre cer)'}
         </Text>
         <View style={st.row}>
           <Pressable style={st.btn} onPress={save}>

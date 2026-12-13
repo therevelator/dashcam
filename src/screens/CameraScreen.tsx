@@ -187,7 +187,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     const next =
       (limit && limit.width < cur ? smaller.find((p) => p.size.width <= limit.width) : undefined) ?? smaller[0]
     if (!next) return false
-    notify(`Față + spate nu pornește la ${cur}p, încerc ${next.label}`, 'info')
+    notify(`Față + spate nu pornește la ${cur}p, se încearcă ${next.label}`, 'info')
     setDualCap(next.size)
     return true
   }, [dualPair, videoTarget.width])
@@ -295,7 +295,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     if (!SIGNS_SUPPORTED || !settings.signs.enabled) return null
     const m = signs.modelStatus
     if (m.state === 'missing') return { tone: 'warn', text: 'Semne: model lipsă (Setări → Semne)' }
-    if (m.state === 'downloading') return { tone: 'warn', text: 'Semne: descarc modelul…' }
+    if (m.state === 'downloading') return { tone: 'warn', text: 'Semne: se descarcă modelul…' }
     if (m.state === 'error') return { tone: 'error', text: `Semne: descărcarea a eșuat` }
     if (parking) return { tone: 'warn', text: 'Semne: pauză în parcare' }
     if (signsPaused) return { tone: 'warn', text: 'Semne: pauză, telefonul e încins (sever)' }
@@ -304,7 +304,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     const st = signs.stats
     if (!st || Date.now() - st.at > 3000) return { tone: 'warn', text: 'Semne: aștept imagine de la cameră' }
     if (st.errors > 0 && st.rate === 0) return { tone: 'error', text: `Semne: eroare: ${st.lastError.slice(0, 300)}` }
-    const upd = m.state === 'ready' && m.updating ? ' · descarc modelul nou' : ''
+    const upd = m.state === 'ready' && m.updating ? ' · se descarcă modelul nou' : ''
     const src = signs.source === 'preview' ? (isDual ? ' (spate, ecran)' : ' (ecran)') : ''
     return {
       tone: 'ok',
@@ -408,7 +408,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     // fără suport, deci pe acelea nu trimitem deloc proprietatea
     lowLightBoost: device?.supportsLowLightBoost && !llbBroken ? mode.lowLightBoost : undefined,
     onLowLightBoostError: () => {
-      if (!llbBroken) notify('Low light boost nu merge cu setările curente, l-am oprit', 'info')
+      if (!llbBroken) notify('Low light boost nu e compatibil cu setările curente și a fost dezactivat', 'info')
       setLlbBroken(true)
     },
     onError: (e, wasReady) => {
@@ -502,7 +502,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const onStuck = useCallback(() => {
     if (Date.now() - lastStuck.current < 5000) return
     lastStuck.current = Date.now()
-    alertAsync('⚠️ Recorderul s-a blocat\nL-am refăcut automat; dacă repetă, deschide aplicația.', undefined, { event: 'recStopped' })
+    alertAsync('⚠️ Recorderul s-a blocat\nA fost repornit automat; dacă problema se repetă, deschide aplicația.', undefined, { event: 'recStopped' })
     setOutputGen((g) => g + 1)
   }, [])
   const loop = useLoopRecorder({
@@ -839,7 +839,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       if (idle < 5000) relock('Parcare: activitate')
       else if (idle > settings.parking.recordSec * 1000 && Date.now() > loop.savingUntil) {
         stopAll()
-        notify('Parcare: liniște, am oprit înregistrarea')
+        notify('Parcare: nicio activitate, înregistrarea s-a oprit')
       }
     }, 5000)
     return () => clearInterval(t)
@@ -851,7 +851,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     prevParking.current = parking
     if (parking) {
       if (loop.isRecording) stopAll()
-      notify(`Parcare: stau la pândă (${settings.parking.detection ? DETECTION_KIND + ' + ' : ''}impact)`)
+      notify(`Parcare: supraveghere activă (${settings.parking.detection ? DETECTION_KIND + ' + ' : ''}impact)`)
     } else if (settings.autoStartRecording && ready && !loop.isRecording) startAll()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parking])
@@ -867,7 +867,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       startAll()
     },
     stop: (reason) => {
-      notify(`${reason}: opresc înregistrarea`)
+      notify(`${reason}: înregistrarea se oprește`)
       alertAsync(`⏹ Înregistrarea oprită automat\n${reason}`, undefined, { event: 'recStopped' })
       stopReason.current = reason
       autoStopped.current = true
@@ -932,9 +932,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       const temp = thermal.tempC != null ? ` (baterie ${thermal.tempC.toFixed(1)} °C)` : ''
       const why = `Sistemul raportează supraîncălzire de urgență${temp}`
       journalEvent('thermal', `${why}: înregistrarea oprită în siguranță`, 2)
-      notify(`${why}: opresc înregistrarea ca să se răcească`, 'info')
+      notify(`${why}: înregistrarea se oprește pentru răcire`, 'info')
       void whereNow().then((g) =>
-        alertAsync(`🌡️ Înregistrarea oprită: supraîncălzire\n${why}. Segmentul e salvat; repornesc singur după răcire.`, undefined, {
+        alertAsync(`🌡️ Înregistrarea oprită: supraîncălzire\n${why}. Segmentul a fost salvat; înregistrarea repornește automat după răcire.`, undefined, {
           event: 'recStopped',
           location: g,
         }),
@@ -945,8 +945,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     } else if (thermal.level <= 2 && thermalStopped.current) {
       thermalStopped.current = false
       if (t.resumeWhenCool && ready && !parking && !loop.isRecording) {
-        journalEvent('thermal', 'S-a răcit: repornesc înregistrarea')
-        notify('Telefonul s-a răcit, repornesc înregistrarea')
+        journalEvent('thermal', 'Telefonul s-a răcit: înregistrarea repornește')
+        notify('Telefonul s-a răcit, înregistrarea repornește')
         startAll()
       }
     }
@@ -1087,7 +1087,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       return
     }
     if (signs.output) {
-      notify('Cât timp merge recunoașterea semnelor, camera e ocupată și pozele nu merg', 'info')
+      notify('Cât timp recunoașterea semnelor e activă, camera e ocupată și nu se pot face fotografii', 'info')
       return
     }
     setFlash(true)
@@ -1154,13 +1154,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     touch()
     setPicker(null)
     if (cycle.length < 2) {
-      if (dualPair === null) notify(`Față + spate deodată nu merge aici. ${dualUnsupportedReason() ?? ''}`.trim(), 'info')
+      if (dualPair === null) notify(`Față + spate simultan nu este disponibil aici. ${dualUnsupportedReason() ?? ''}`.trim(), 'info')
       return
     }
     const next = cycle[(cycle.indexOf(currentCamKey) + 1) % cycle.length]
     // ultimul pas al ciclului: pe telefoanele fără față + spate simultan spunem de ce lipsește
     if (dualPair === null && cycle.indexOf(next) === 0) {
-      notify(`Față + spate deodată nu merge pe acest telefon. ${dualUnsupportedReason() ?? ''}`.trim(), 'info')
+      notify(`Față + spate simultan nu este suportat pe acest telefon. ${dualUnsupportedReason() ?? ''}`.trim(), 'info')
     }
     updateMode(mode.id, { cameraKey: next })
     const label = next === DUAL_KEY ? 'Spate + Față' : options.find((o) => o.key === next)?.label ?? next
@@ -1195,7 +1195,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   if (!device) {
     return (
       <View style={[styles.fill, styles.center]}>
-        <Text style={styles.msg}>Caut camerele…</Text>
+        <Text style={styles.msg}>Se detectează camerele…</Text>
       </View>
     )
   }
@@ -1266,7 +1266,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
           // „vreau să înregistrez” contează ca pornit: un al doilea tap oprește, nu se pierde
           if (isRecording || loop.wantsRecording.current) stopAll()
           else {
-            if (!ready) notify('Camera pornește, încep înregistrarea imediat ce e gata')
+            if (!ready) notify('Camera pornește; înregistrarea începe imediat ce este pregătită')
             startAll()
           }
         }}
@@ -1284,10 +1284,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
             : isRecording
               ? 'înregistrez'
               : !settings.parking.detection
-                ? 'pândă: impact'
+                ? 'supraveghere: impact'
                 : detector.presentFor > 0
                   ? `${DETECTION_KIND} ${detector.presentFor}s`
-                  : 'pândă'
+                  : 'supraveghere'
         }
         signs={
           (mapSign || signs.active) && settings.showSpeed ? (

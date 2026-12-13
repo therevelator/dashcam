@@ -80,7 +80,7 @@ export function useAutoNight(enabled: boolean, gpsRef: { current: { latitude: nu
       const from = dark ? DAY_MODE_ID : NIGHT_MODE_ID
       if (s.activeModeId !== from || !s.modes.some((m) => m.id === target)) return
       updateSettings((x) => ({ ...x, activeModeId: target }))
-      notify(dark ? 'S-a întunecat: trec pe modul Noapte' : 'S-a luminat: trec pe modul Zi')
+      notify(dark ? 'S-a întunecat: trecere pe modul Noapte' : 'S-a luminat: trecere pe modul Zi')
     }
 
     const startSun = () => {

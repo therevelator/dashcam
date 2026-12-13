@@ -61,7 +61,7 @@ export interface HudProps {
 }
 
 export const gpsText = (g: GpsFix | null, sep = '\n') =>
-  g ? `${g.latitude.toFixed(5)}° N${sep}${g.longitude.toFixed(5)}° E` : 'GPS: caut semnal…'
+  g ? `${g.latitude.toFixed(5)}° N${sep}${g.longitude.toFixed(5)}° E` : 'GPS: se caută semnal…'
 
 export const gRatio = (p: HudProps) => {
   const g = p.gforce?.g ?? 0

@@ -69,7 +69,7 @@ function openMap(): MapHeader | null {
 
 function initialStatus(): SpeedMapStatus {
   const h = openMap()
-  if (!h) return mapFile().exists ? { state: 'error', message: 'Fișierul hărții e stricat, descarc-o din nou.' } : { state: 'missing' }
+  if (!h) return mapFile().exists ? { state: 'error', message: 'Fișierul hărții e deteriorat. Descarcă harta din nou.' } : { state: 'missing' }
   return { state: 'ready', built: h.built, size: mapFile().size ?? 0, ways: h.ways }
 }
 

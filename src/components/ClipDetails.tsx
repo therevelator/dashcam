@@ -21,7 +21,7 @@ async function shareCsv(uri: string, track: ClipTrack) {
     f.write(clipCsv(track))
     await Sharing.shareAsync(f.uri, { mimeType: 'text/csv', dialogTitle: 'Telemetria clipului' })
   } catch (e) {
-    notify(`Nu am putut exporta telemetria: ${(e as Error).message}`, 'error')
+    notify(`Exportul telemetriei a eșuat: ${(e as Error).message}`, 'error')
   }
 }
 
@@ -35,7 +35,7 @@ function whyNoData(info: TrackInfo): string {
       return (
         `Lângă clip nu există fișierul cu date (${file}). Se întâmplă la clipurile înregistrate ` +
         'înainte de funcție, la cele oprite brusc (aplicația închisă sau omorâtă în timpul înregistrării) ' +
-        'sau când scrierea a eșuat. Numerele le poți căuta oricum, mai jos.'
+        'sau când scrierea a eșuat. Numerele pot fi căutate oricum, mai jos.'
       )
     case 'corrupt':
       return (
@@ -79,7 +79,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
     setScanError(null)
     try {
       const n = await findPlates(uri, (p) => setScanning(p))
-      notify(n ? `Am găsit ${n} ${n === 1 ? 'număr' : 'numere'}` : 'N-am găsit numere lizibile', 'save')
+      notify(n ? `Am găsit ${n} ${n === 1 ? 'număr' : 'numere'}` : 'Nu s-au găsit numere lizibile', 'save')
     } catch (e) {
       const msg = (e as Error).message || String(e)
       setScanError(msg)
@@ -90,7 +90,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
     }
   }
   const clearPlates = () =>
-    Alert.alert('Ștergi numerele salvate pentru clipul ăsta?', undefined, [
+    Alert.alert('Ștergi numerele salvate pentru acest clip?', undefined, [
       { text: 'Nu', style: 'cancel' },
       {
         text: 'Șterge',
@@ -188,7 +188,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
           </>
         ) : !ocr ? (
           <Text style={styles.muted}>
-            Recunoașterea textului lipsește din build-ul ăsta (modulul nativ nu are scanPlates), deci nu pot citi numere.
+            Recunoașterea textului lipsește din această versiune (modulul nativ nu include scanPlates), deci numerele nu pot fi citite.
           </Text>
         ) : (
           <>
@@ -200,18 +200,18 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
               </Text>
             ))}
             {!track?.plates && scanning == null && (
-              <Text style={[styles.muted, { marginTop: 6 }]}>Încă n-am căutat numere în clipul ăsta.</Text>
+              <Text style={[styles.muted, { marginTop: 6 }]}>Numerele nu au fost încă căutate în acest clip.</Text>
             )}
             {!!track?.plates && !plates.length && (
               <Text style={[styles.muted, { marginTop: 6 }]}>
-                Am căutat, dar n-am găsit numere lizibile (prea departe, mișcate sau noaptea fără lumină).
+                Nu s-au găsit numere lizibile (prea departe, neclare din cauza mișcării sau noaptea, fără lumină suficientă).
               </Text>
             )}
             {!!scanError && <Text style={[styles.muted, { color: colors.accent, marginTop: 6 }]}>Eroare: {scanError}</Text>}
             <View style={styles.actions}>
               <Pressable style={styles.btn} disabled={scanning != null} onPress={() => void scan()}>
                 <Text style={styles.btnText}>
-                  {scanning != null ? `Caut… ${Math.round(scanning * 100)}%` : track?.plates ? 'Caută din nou' : 'Caută numere în clip'}
+                  {scanning != null ? `Căutare… ${Math.round(scanning * 100)}%` : track?.plates ? 'Caută din nou' : 'Caută numere în clip'}
                 </Text>
               </Pressable>
               {!!track?.plates && (

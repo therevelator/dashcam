@@ -249,7 +249,7 @@ function SummaryOnlyDetail({ t, onClose }: { t: TripSummary; onClose: () => void
           <Stat label="Urcare / coborâre" value={`${Math.round(t.climb ?? 0)} / ${Math.round(t.descent ?? 0)} m`} />
         </View>
         <Text style={[styles.muted, { marginTop: 16 }]}>
-          Pentru drumul ăsta există doar rezumatul (jurnalul era oprit sau drumul e mai vechi), deci fără traseu și cronologie.
+          Pentru acest drum există doar rezumatul (jurnalul era oprit sau drumul e mai vechi), deci fără traseu și cronologie.
         </Text>
       </ScrollView>
     </View>
@@ -364,7 +364,7 @@ export function JournalDetail({
                 <RouteMap track={track} markers={markers} embedded />
               </View>
               <View style={styles.mapHint}>
-                <Text style={styles.chipText}>Atinge pentru hartă mare</Text>
+                <Text style={styles.chipText}>Atinge pentru harta completă</Text>
               </View>
             </Pressable>
             <MapLegend />
@@ -1147,7 +1147,7 @@ async function exportJournal(j: Journal, kind: 'txt' | 'gpx' | 'json' | 'csv' | 
     const mime = { txt: 'text/plain', gpx: 'application/gpx+xml', csv: 'text/csv', json: 'application/json' }[kind]
     await Sharing.shareAsync(f.uri, { mimeType: mime, dialogTitle: 'Trimite jurnalul' })
   } catch (e) {
-    notify(`Nu am putut exporta jurnalul: ${(e as Error).message}`, 'error')
+    notify(`Exportul jurnalului a eșuat: ${(e as Error).message}`, 'error')
   }
 }
 

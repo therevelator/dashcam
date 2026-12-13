@@ -185,7 +185,7 @@ export function writeTrack(clipPath: string, start: number, end: number) {
     }
     writeJson(clipPath, track)
   } catch (e) {
-    console.warn('Nu am putut scrie traseul', e)
+    console.warn('Traseul nu a putut fi salvat', e)
   }
 }
 
@@ -255,7 +255,7 @@ export function updateTrack(clipPathOrUri: string, patch: Partial<ClipTrack>): b
     writeJson(clipPathOrUri, { ...t, ...patch })
     return true
   } catch (e) {
-    console.warn('Nu am putut completa traseul', e)
+    console.warn('Traseul nu a putut fi completat', e)
     return false
   }
 }

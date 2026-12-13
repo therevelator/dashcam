@@ -71,8 +71,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         {IS_OLD_ANDROID && show('adv') && (
           <Section title={`Telefon cu ${androidVersionLabel()}`}>
             <Row
-              label="Totul merge, unele lucruri mai încet"
-              hint="Semnele de circulație se analizează mai rar (cam o dată pe secundă), blur-ul și overlay-ul la export durează mai mult, iar protecția termică se ia după temperatura bateriei (Android sub 10 nu raportează starea termică). Față + spate simultan cere Android 11, deci lipsește."
+              label="Toate funcțiile sunt disponibile, unele mai lente"
+              hint="Semnele de circulație se analizează mai rar (aproximativ o dată pe secundă), blur-ul și overlay-ul la export durează mai mult, iar protecția termică se ia după temperatura bateriei (Android sub 10 nu raportează starea termică). Modul Spate + Față necesită Android 11 și nu este disponibil."
             />
           </Section>
         )}
@@ -114,13 +114,13 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             onChange={(v) => updateSettings((x) => ({ ...x, autoStartRecording: v }))}
           />
           <ToggleRow
-            label="Tap pe ecran salvează clipul"
+            label="Atingerea ecranului salvează clipul"
             hint="Salvează clipul anterior și pe cel curent, inclusiv câteva secunde de după"
             value={s.tapToSave}
             onChange={(v) => updateSettings((x) => ({ ...x, tapToSave: v }))}
           />
           <ChoiceRow
-            label="Cât mai înregistrez după eveniment"
+            label="Durata înregistrării după eveniment"
             value={s.postEventSec}
             options={[5, 10, 15, 30, 60].map((v) => ({ value: v, label: `${v}s` }))}
             onChange={(v) => updateSettings((x) => ({ ...x, postEventSec: v }))}
@@ -140,14 +140,14 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           />
           <ChoiceRow
             label="Spațiu liber minim pe telefon / card"
-            hint="Când spațiul liber scade sub limită, se șterg cele mai vechi clipuri din buclă. Salvatele și Impact nu se ating."
+            hint="Când spațiul liber scade sub limită, se șterg cele mai vechi clipuri din buclă. Clipurile salvate și cele din Impact nu sunt afectate."
             value={s.minFreeGb}
             options={[1, 2, 5, 10, 20].map((v) => ({ value: v, label: `${v} GB` }))}
             onChange={(v) => updateSettings((x) => ({ ...x, minFreeGb: v }))}
           />
           <ToggleRow
-            label="Overlay arș și la salvare"
-            hint="De obicei clipurile rămân curate și alegi overlay-ul la export (Trimite → Cu overlay). Pornit: îl ard direct în clipul salvat, la câteva secunde după salvare (re-encodare, mai lent pe telefoane vechi)."
+            label="Overlay aplicat la salvare"
+            hint="De obicei clipurile rămân curate și alegi overlay-ul la export (Trimite → Cu overlay). Activat: overlay-ul se aplică direct în clipul salvat, la câteva secunde după salvare (re-encodare, mai lentă pe telefoanele vechi)."
             value={s.stampVideo}
             onChange={(v) => updateSettings((x) => ({ ...x, stampVideo: v }))}
           />
@@ -217,7 +217,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           />
           <ToggleRow
             label="Accelerometru (g) pe ecran"
-            hint="Forța g live, maximul din ultimele 5 secunde și pragul de impact. Tap pe el schimbă sensibilitatea."
+            hint="Forța g live, maximul din ultimele 5 secunde și pragul de impact. Atingerea lui schimbă sensibilitatea."
             value={s.showGForce}
             onChange={(v) => updateSettings((x) => ({ ...x, showGForce: v }))}
           />
@@ -310,7 +310,7 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
         label="Rezoluție video"
         hint={
           isDual
-            ? 'În modul Spate + Față, camera din spate merge maxim la 1080p'
+            ? 'În modul Spate + Față, camera din spate funcționează la maximum 1080p'
             : nativeMax
               ? `Maxima nativă a camerei: ${resolutionLabel(nativeMax)}. Opțiunile nesuportate nu se pot alege.`
               : undefined
@@ -364,7 +364,7 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
       <ToggleRow label="Înregistrează sunet" value={mode.recordAudio} onChange={(recordAudio) => set({ recordAudio })} />
       <ToggleRow
         label="Mod de parcare"
-        hint="Camera stă la pândă și înregistrează doar la detecție sau impact; nu se oprește la scoaterea încărcătorului."
+        hint="Camera rămâne în supraveghere și înregistrează doar la detecție sau impact; nu se oprește la deconectarea încărcătorului."
         value={mode.isParking}
         onChange={(isParking) => set({ isParking })}
       />
@@ -436,8 +436,8 @@ function DrivingSection() {
         label="Mod noapte automat"
         hint={
           Platform.OS === 'android'
-            ? 'Trece singur între modurile Zi și Noapte după senzorul de lumină (sau după soare, din GPS, dacă telefonul nu are senzor). Dacă alegi tu alt mod, rămâne până la următoarea schimbare de lumină.'
-            : 'Trece singur între modurile Zi și Noapte după apus / răsărit (din GPS și oră). Dacă alegi tu alt mod, rămâne până la următoarea schimbare.'
+            ? 'Comută automat între modurile Zi și Noapte după senzorul de lumină (sau după soare, din GPS, dacă telefonul nu are senzor). Un mod ales manual rămâne activ până la următoarea schimbare de lumină.'
+            : 'Comută automat între modurile Zi și Noapte după apus / răsărit (din GPS și oră). Un mod ales manual rămâne activ până la următoarea schimbare.'
         }
         value={s.autoNight}
         onChange={(autoNight) => updateSettings((x) => ({ ...x, autoNight }))}
@@ -456,7 +456,7 @@ function DrivingSection() {
       />
       <ToggleRow
         label="Timp peste limita de pe semne"
-        hint="Cât ai mers peste limita recunoscută și cu cât, maxim (cere recunoașterea semnelor)."
+        hint="Timpul petrecut peste limita recunoscută și depășirea maximă (necesită recunoașterea semnelor)."
         value={s.tripStats.overLimit}
         onChange={(overLimit) => updateSettings((x) => ({ ...x, tripStats: { ...x.tripStats, overLimit } }))}
       />
@@ -521,8 +521,8 @@ function OverlaySection() {
   return (
     <Section title="Overlay pe video">
       <Row
-        label="Cum merge"
-        hint="La Trimite alegi „Cu overlay” sau fără. Data și ora apar mereu; restul îl alegi aici. Clipul original nu se atinge, overlay-ul se arde într-o copie."
+        label="Cum funcționează"
+        hint="La trimitere poți alege „Cu overlay” sau fără. Data și ora apar întotdeauna; celelalte elemente se aleg aici. Clipul original rămâne neschimbat, overlay-ul se aplică pe o copie."
       />
       {row('speed', 'Viteza')}
       {row('speedLimit', 'Limita de pe semn', 'Semn rotund lângă ștampilă; fundalul devine roșu când ești peste limită.')}
@@ -545,8 +545,8 @@ function ThermalSection() {
   return (
     <Section title="Protecție termică">
       <ToggleRow
-        label="Urmăresc starea termică a telefonului"
-        hint={`Mă iau după treptele raportate de ${Platform.OS === 'android' ? 'Android' : 'iOS'} (moderat, sever, critic, urgență), nu după temperatura bateriei: pe bord sau la încărcare bateria are ușor 35–45 °C, iar încărcarea o protejează sistemul singur. Temperatura bateriei apare doar în jurnal.`}
+        label="Monitorizează starea termică a telefonului"
+        hint={`Se folosesc nivelurile raportate de ${Platform.OS === 'android' ? 'Android' : 'iOS'} (moderat, sever, critic, urgență), nu după temperatura bateriei: pe bord sau la încărcare bateria ajunge frecvent la 35–45 °C, iar încărcarea este protejată de sistem. Temperatura bateriei apare doar în jurnal.`}
         value={t.enabled}
         onChange={(enabled) => set({ enabled })}
       />
@@ -554,13 +554,13 @@ function ThermalSection() {
         <>
           <ToggleRow
             label="Avertizare din timp"
-            hint="Urmăresc cât de repede se încălzește telefonul (prognoza sistemului pe Android 11+, bateria pe telefoanele vechi). Dacă la ritmul ăsta ajunge la „sever” în mai puțin de 10 minute, te anunț înainte să intre protecția."
+            hint="Analizează ritmul de încălzire al telefonului (prognoza sistemului pe Android 11+, bateria pe telefoanele vechi). Dacă în acest ritm nivelul „sever” e atins în mai puțin de 10 minute, primești o avertizare înainte să se activeze protecția."
             value={t.earlyWarning}
             onChange={(earlyWarning) => set({ earlyWarning })}
           />
           <ToggleRow
             label="Semne: mai rar la moderat, oprite la sever"
-            hint="Recunoașterea semnelor e cea mai grea treabă din aplicație după înregistrare."
+            hint="Recunoașterea semnelor este cea mai solicitantă funcție după înregistrare."
             value={t.pauseSigns}
             onChange={(pauseSigns) => set({ pauseSigns })}
           />
@@ -571,8 +571,8 @@ function ThermalSection() {
             onChange={(lowerLoad) => set({ lowerLoad })}
           />
           <ToggleRow
-            label="Urgență: opresc înregistrarea"
-            hint="Doar când sistemul zice „urgență” (pasul dinaintea opririi forțate a camerei). Oprire curată, segmentul se salvează, avertizare pe ecran și pe Telegram."
+            label="Urgență: oprirea înregistrării"
+            hint="Doar când sistemul raportează „urgență” (pasul dinaintea opririi forțate a camerei). Oprire curată, segmentul se salvează, avertizare pe ecran și pe Telegram."
             value={t.stopAtCritical}
             onChange={(stopAtCritical) => set({ stopAtCritical })}
           />
@@ -597,7 +597,7 @@ function JournalSection() {
     <Section title="Jurnal de călătorie">
       <ToggleRow
         label="Scrie jurnalul fiecărui drum"
-        hint="Tot ce știm despre drum, în afară de video: evenimente cu ora la secundă și locul, opriri cu link Google Maps, semne, statistici, clipuri. Îl vezi în Clipuri → Jurnal; din el se calculează și Scorul șoferului."
+        hint="Toate datele drumului, în afară de video: evenimente cu ora la secundă și locul, opriri cu link Google Maps, semne, statistici, clipuri. Se găsește în Clipuri → Călătorii; pe baza lui se calculează și scorul de condus."
         value={j.enabled}
         onChange={(enabled) => set({ enabled })}
       />
@@ -633,14 +633,14 @@ function PlatesSection() {
     <Section title="Numere de înmatriculare">
       <ToggleRow
         label="Salvează numerele găsite"
-        hint="Caut numerele în clip (OCR local) și le salvez cu momentul apariției, lângă clip. Rămân doar pe telefon; le vezi în Clipuri → ⓘ și în pachetul de probă. Sunt date personale: folosește-le doar pentru incidente."
+        hint="Numerele din clip sunt citite local (OCR) și salvate lângă clip, cu momentul apariției. Rămân doar pe telefon și se văd în Clipuri → ⓘ și în pachetul de probă. Sunt date personale: folosește-le doar pentru incidente."
         value={p.save}
         onChange={(save) => set({ save, autoOnSave: save ? p.autoOnSave : false })}
       />
       {p.save && (
         <ToggleRow
           label="Caută automat la fiecare clip salvat"
-          hint="Altfel apeși „Caută numere” în detaliile clipului. Automat durează cam cât clipul și consumă baterie."
+          hint="Altfel, folosește „Caută numere” din detaliile clipului. Căutarea automată durează aproximativ cât clipul și consumă baterie."
           value={p.autoOnSave}
           onChange={(autoOnSave) => set({ autoOnSave })}
         />
@@ -662,12 +662,12 @@ function SpeedMapSection() {
         ? 'Descarc harta…'
         : status.state === 'error'
           ? `Descărcarea a eșuat: ${status.message}`
-          : 'Harta României se descarcă o singură dată (câteva zeci de MB, mai bine pe Wi-Fi).'
+          : 'Harta României se descarcă o singură dată (câteva zeci de MB, recomandat pe Wi-Fi).'
   return (
     <Section title="Limite de viteză din hartă">
       <ToggleRow
-        label="Ia limita din hartă"
-        hint="Limita drumului pe care mergi, după GPS, din OpenStreetMap: nu depinde de cameră, deci merge și noaptea, pe orice Android. Unde harta nu are limita pusă, se folosește cea legală (localitate 50, drum național 90, drum european / expres 100, autostradă 130), afișată cu „~”. Are prioritate față de semnele citite de cameră."
+        label="Folosește limita din hartă"
+        hint="Limita drumului pe care mergi, după GPS, din OpenStreetMap: nu depinde de cameră, deci funcționează și noaptea, pe orice versiune de Android. Unde harta nu are limita pusă, se folosește cea legală (localitate 50, drum național 90, drum european / expres 100, autostradă 130), afișată cu „~”. Are prioritate față de semnele citite de cameră."
         value={m.enabled}
         onChange={(enabled) => {
           set({ enabled })
@@ -723,7 +723,7 @@ function SignsSection() {
     return (
       <Section title="Semne de circulație">
         <Row
-          label="Indisponibil pe telefonul ăsta"
+          label="Indisponibil pe acest telefon"
           hint={`Recunoașterea semnelor rulează o rețea neuronală pe fiecare cadru și cere Android 10 sau mai nou. Telefonul are ${androidVersionLabel()}.`}
         />
       </Section>
@@ -731,8 +731,8 @@ function SignsSection() {
   }
   const statusText =
     status.state === 'ready'
-      ? `Modelul v${status.version} e pe telefon (${formatBytes(signsModelSize())}), merge fără internet.${
-          status.updating ? ' Descarc versiunea nouă în fundal…' : status.version < MODEL_VERSION ? ` Versiunea ${MODEL_VERSION} (mai multe semne) se ia singură când e publicată.` : ''
+      ? `Modelul v${status.version} e pe telefon (${formatBytes(signsModelSize())}), funcționează fără internet.${
+          status.updating ? ' Versiunea nouă se descarcă în fundal…' : status.version < MODEL_VERSION ? ` Versiunea ${MODEL_VERSION} (mai multe semne) se ia singură când e publicată.` : ''
         }`
       : status.state === 'downloading'
         ? 'Descarc modelul…'
@@ -743,7 +743,7 @@ function SignsSection() {
     <Section title="Semne de circulație">
       <ToggleRow
         label="Recunoaște semnele"
-        hint="Model local, pe telefon: limitele de viteză, stop, cedează, interzis etc. (semne europene). Apar mari, ca pictograme, sus pe ecran și rămân până apare altul; Merge în mers, doar pe camera din spate (și în Spate+Față, din imaginea preview-ului), nu în parcare. Cu o singură cameră, cât e pornit nu se pot face poze."
+        hint="Model local, pe telefon: limitele de viteză, stop, cedează, interzis etc. (semne europene). Apar ca pictograme mari pe ecran și rămân afișate până la următorul semn. Funcționează în mers, doar pe camera din spate (și în Spate+Față, din imaginea preview-ului), nu în parcare. Cu o singură cameră, cât timp e activă nu se pot face fotografii."
         value={s.signs.enabled}
         onChange={(enabled) => {
           set({ enabled })
@@ -769,7 +769,7 @@ function SignsSection() {
         onChange={(limitTolerance) => set({ limitTolerance })}
       />
       <Row label="Model" hint={statusText} />
-      {test && <Row label={test.ok ? 'Autotest: OK' : 'Autotest: NU merge'} hint={test.text} />}
+      {test && <Row label={test.ok ? 'Autotest: OK' : 'Autotest: nefuncțional'} hint={test.text} />}
       <View style={styles.modeActions}>
         {status.state === 'ready' ? (
           <>
@@ -815,7 +815,7 @@ function ParkingSection() {
         onChange={(detection) => set({ detection })}
       />
       <ChoiceRow
-        label="Cât trebuie să stea cineva în cadru"
+        label="Durata minimă de prezență în cadru"
         value={p.presenceSec}
         options={[3, 5, 10, 15].map((v) => ({ value: v, label: `${v}s` }))}
         onChange={(presenceSec) => set({ presenceSec })}
@@ -832,7 +832,7 @@ function ParkingSection() {
       />
       <ToggleRow
         label="Mișcarea telefonului pornește înregistrarea"
-        hint="Accelerometrul simte când mașina se înclină (cineva se sprijină, se deschide o ușă, o ridică cineva) sau se zgâlțâie. Sensibilitatea de mai sus contează și aici. Merge și fără detecția din imagine, deci și pe telefoanele vechi."
+        hint="Accelerometrul simte când mașina se înclină (cineva se sprijină, se deschide o ușă, o ridică cineva) sau se zgâlțâie. Sensibilitatea de mai sus contează și aici. Funcționează și fără detecția din imagine, inclusiv pe telefoanele vechi."
         value={p.motion}
         onChange={(motion) => set({ motion })}
       />
@@ -862,7 +862,7 @@ function AutoRecordSection() {
   return (
     <Section title="Pornire automată">
       <ToggleRow
-        label="Pornește când pun telefonul la încărcat"
+        label="Pornește la conectarea încărcătorului"
         value={a.onCharger}
         onChange={(onCharger) => set({ onCharger })}
       />
@@ -899,7 +899,7 @@ function AutoRecordSection() {
       {a.stopOnDisconnect && (
         <ChoiceRow
           label="Așteaptă înainte de oprire"
-          hint="Dacă alimentarea revine în timpul ăsta (cablu mișcat, pornirea motorului), înregistrarea continuă fără nicio pauză, iar întreruperea apare în Jurnal."
+          hint="Dacă alimentarea revine în acest interval (cablu mișcat, pornirea motorului), înregistrarea continuă fără nicio pauză, iar întreruperea apare în Jurnal."
           value={a.graceSec}
           options={[5, 10, 20, 30].map((v) => ({ value: v, label: `${v} s` }))}
           onChange={(graceSec) => set({ graceSec })}
@@ -951,7 +951,7 @@ function StorageSection() {
         hint={
           sd
             ? `Card SD: ${formatBytes(sd.freeBytes)} liber din ${formatBytes(sd.totalBytes)}. Intern: ${formatBytes(Paths.availableDiskSpace)} liber.`
-            : `Nu văd niciun card SD. Intern: ${formatBytes(Paths.availableDiskSpace)} liber.`
+            : `Nu a fost detectat niciun card SD. Intern: ${formatBytes(Paths.availableDiskSpace)} liber.`
         }
         value={s.storageLocation}
         options={[
@@ -962,7 +962,7 @@ function StorageSection() {
       />
       <ToggleRow
         label="Copiază clipurile salvate și în galerie"
-        hint="Clipurile salvate stau oricum în aplicație (Clipuri → Salvate). Copia în galerie se face doar dacă ai dat acces la prima pornire."
+        hint="Clipurile salvate stau oricum în aplicație (Clipuri → Salvate). Copia în galerie se face doar dacă accesul a fost permis la prima pornire."
         value={s.copyToGallery}
         onChange={(copyToGallery) => updateSettings((x) => ({ ...x, copyToGallery }))}
       />
@@ -1026,7 +1026,7 @@ function TelegramSection() {
       </FieldRow>
       <ToggleRow label="Trimite și clipul" hint="Maxim 50 MB pe clip (limita Telegram); peste, trimite doar mesajul. În parcare trimite o copie de ~30 s la 720p în jurul evenimentului (clipul întreg rămâne pe telefon)." value={t.sendVideo} onChange={(sendVideo) => set({ sendVideo })} />
       <ToggleRow label="Alertă la impact" value={t.onImpact} onChange={(onImpact) => set({ onImpact })} />
-      <ToggleRow label="Alertă și la salvare manuală" hint="Tap pe ecran sau butonul Salvează" value={t.onManualSave} onChange={(onManualSave) => set({ onManualSave })} />
+      <ToggleRow label="Alertă și la salvare manuală" hint="Atingerea ecranului sau butonul Salvează" value={t.onManualSave} onChange={(onManualSave) => set({ onManualSave })} />
       {TELEGRAM_EVENTS.map(([key, label, hint]) => (
         <ToggleRow
           key={key}
@@ -1091,7 +1091,7 @@ const TELEGRAM_EVENTS: [TelegramEvent, string, string?][] = [
   ['battery', 'Baterie descărcată', 'Sub 20% și sub 10%, doar când nu e în priză.'],
   ['storage', 'Spațiu puțin', 'Cel mult o dată la 6 ore.'],
   ['gpsLost', 'GPS pierdut / revenit', 'Doar la condus, după 3 minute fără poziție.'],
-  ['engine', 'Motor pornit / oprit, Parcare automată', 'Când trec singur pe Parcare sau înapoi pe condus.'],
+  ['engine', 'Motor pornit / oprit, Parcare automată', 'La trecerea automată pe Parcare sau înapoi pe condus.'],
   ['obd', 'OBD: erori motor, tensiune baterie mică', 'Coduri de eroare noi (Check Engine) și bateria mașinii sub prag în parcare.'],
   ['trip', 'Rezumat la final de drum'],
   ['daily', 'Rezumatul zilei', 'Drumuri, km, evenimente, clipuri păstrate, spațiu liber.'],
@@ -1273,7 +1273,7 @@ function SensorsSection() {
       />
       <ToggleRow
         label="Stabilizare video"
-        hint={`Stabilizarea telefonului (giroscop + decupare): imaginea tremură mai puțin pe drum prost, dar cadrul se strânge puțin. Doar cu o cameră (nu Spate+Față, nu Parcare); dacă nu merge cu rezoluția aleasă, camera renunță singură la ea.${IS_OLD_ANDROID ? ' Pe telefonul ăsta (Android vechi) e oprită implicit: la 4K poate sacada.' : ''}`}
+        hint={`Stabilizarea telefonului (giroscop + decupare): imaginea tremură mai puțin pe drum prost, dar cadrul se strânge puțin. Doar cu o cameră (nu Spate+Față, nu Parcare); dacă nu e compatibilă cu rezoluția aleasă, se dezactivează automat.${IS_OLD_ANDROID ? ' Pe acest telefon (Android vechi) e dezactivată implicit: la 4K imaginea poate sacada.' : ''}`}
         value={n.stabilization}
         onChange={(stabilization) => set({ stabilization })}
       />
@@ -1329,7 +1329,7 @@ function SensorsSection() {
 }
 
 function frameHint(f: FrameStatus) {
-  const lvl = f.leveled ? 'nivel salvat' : 'nivel nesalvat (se ia singur din primele secunde)'
+  const lvl = f.leveled ? 'nivel salvat' : 'nivel nesalvat (se determină automat în primele secunde)'
   if (f.learned) return `Învățată ✓ · ${lvl}`
   return `Se învață: ${Math.round(f.progress * 100)}% (accelerează și frânează normal pe drum drept) · ${lvl}`
 }

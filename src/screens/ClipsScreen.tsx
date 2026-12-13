@@ -283,7 +283,7 @@ function KeptList({
       try {
         deleteKeptClip(item.uri)
       } catch (e) {
-        notify(`Nu am putut șterge: ${(e as Error).message}`, 'error')
+        notify(`Ștergerea a eșuat: ${(e as Error).message}`, 'error')
       }
       void refresh()
     }
@@ -349,8 +349,8 @@ function KeptList({
       ListEmptyComponent={
         <Text style={styles.empty}>
           {impact
-            ? 'Niciun clip de impact. Clipurile de la impact și din parcare ajung aici, blocate: nu le șterge nimic automat.'
-            : 'Nimic salvat încă. Atinge ecranul în timpul înregistrării ca să salvezi un clip.'}
+            ? 'Niciun clip de impact. Aici apar clipurile de la impact și din parcare. Sunt protejate și nu se șterg automat.'
+            : 'Niciun clip salvat. Atinge ecranul în timpul înregistrării pentru a salva un clip.'}
         </Text>
       }
       ListHeaderComponent={

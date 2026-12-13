@@ -51,7 +51,7 @@ function save(list: Pothole[]) {
   try {
     file().write(JSON.stringify(list))
   } catch (e) {
-    console.warn('Nu am putut salva gropile', e)
+    console.warn('Gropile nu au putut fi salvate', e)
   }
   listeners.forEach((l) => l())
 }

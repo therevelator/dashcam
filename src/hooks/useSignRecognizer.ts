@@ -721,8 +721,8 @@ export function useSignRecognizer(
       journalEvent(
         'sign',
         failing
-          ? `Semne: cadrele camerei nu se pot citi (${statsRef.current?.lastError ?? '?'}), trec pe imaginea preview-ului`
-          : 'Semne: camera nu dă cadre pentru analiză, trec pe imaginea preview-ului',
+          ? `Semne: cadrele camerei nu se pot citi (${statsRef.current?.lastError ?? '?'}), se folosește imaginea de previzualizare`
+          : 'Semne: camera nu furnizează cadre pentru analiză, se folosește imaginea de previzualizare',
         1,
       )
       notify('Semne: analizez imaginea de pe ecran (camera nu dă cadre separate)', 'info')

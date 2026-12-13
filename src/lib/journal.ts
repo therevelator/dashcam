@@ -387,7 +387,7 @@ function writeJournal(j: Journal) {
     idx.sort((a, b) => b.start - a.start)
     indexFile().write(JSON.stringify(idx))
   } catch (e) {
-    console.warn('Nu am putut salva jurnalul', e)
+    console.warn('Jurnalul nu a putut fi salvat', e)
   }
 }
 
@@ -486,7 +486,7 @@ export function deleteJournal(id: string) {
     if (f.exists) f.delete()
     indexFile().write(JSON.stringify(listJournals().filter((x) => x.id !== id)))
   } catch (e) {
-    console.warn('Nu am putut șterge jurnalul', e)
+    console.warn('Jurnalul nu a putut fi șters', e)
   }
 }
 
@@ -495,7 +495,7 @@ export function deleteAllJournals() {
     const d = dir()
     if (d.exists) d.delete()
   } catch (e) {
-    console.warn('Nu am putut șterge jurnalele', e)
+    console.warn('Jurnalele nu au putut fi șterse', e)
   }
 }
 

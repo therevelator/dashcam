@@ -11,11 +11,11 @@ export interface ScoreComponent {
   label: string
   /** ponderea în scorul total, % */
   weight: number
-  /** 0–100, sau null = nu s-a putut măsura pe drumul ăsta */
+  /** 0–100, sau null = nu s-a putut măsura pe acest drum */
   score: number | null
   /** cum se calculează (regula, fixă) */
   rule: string
-  /** de ce a scăzut pe drumul ăsta */
+  /** de ce a scăzut pe acest drum */
   why: string[]
   /** momentele din jurnal care au scăzut scorul (timp absolut) */
   moments: number[]
@@ -63,7 +63,7 @@ export const SCORE_RULES: { key: string; label: string; weight: number; rule: st
     label: 'Viraje strânse',
     weight: 10,
     rule:
-      '−10 puncte pentru fiecare viraj cu accelerație laterală peste ~0,4 g la 100 km: giroscop (cât de repede se rotește mașina) × viteza GPS, sau doar GPS dacă telefonul n-are giroscop.',
+      '−10 puncte pentru fiecare viraj cu accelerație laterală peste ~0,4 g la 100 km: giroscop (cât de repede se rotește mașina) × viteza GPS, sau doar GPS dacă telefonul nu are giroscop.',
   },
   {
     key: 'impacts',
@@ -107,7 +107,7 @@ export function scoreJournal(j: Journal): DriverScore {
     if (pct > 0) why.push(`${pct.toFixed(1)}% din timpul de mers peste limită (−${Math.min(60, Math.round(pct * 2))})`)
     if (over > 0) why.push(`depășire maximă +${Math.round(s.maxOverKmh ?? 0)} km/h (−${Math.min(40, Math.round(over * 2))})`)
     add('speed', clamp(100 - Math.min(60, pct * 2) - Math.min(40, over * 2)), why, times(j, 'overLimit'))
-  } else add('speed', null, ['nicio limită de viteză recunoscută pe drumul ăsta'])
+  } else add('speed', null, ['nicio limită de viteză recunoscută pe acest drum'])
 
   const rate = (key: string, n: number, k: number, what: string, kind: JournalKind) => {
     const r = per100(n)

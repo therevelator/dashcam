@@ -166,9 +166,9 @@ export function useEngineDetect(o: {
         ourSwitch.current = true
         manualPark.current = false
         updateSettings((x) => ({ ...x, activeModeId: parkingMode.id, engine: { ...x.engine, driveModeId: x.activeModeId } }))
-        journalEvent('engine', `Motor oprit (${why}): trec pe Parcare`)
-        notify(`Motor oprit (${why}): trec pe Parcare`)
-        tg(`🅿️ Parcat: trec pe modul Parcare\nMotor oprit: ${why}.`)
+        journalEvent('engine', `Motor oprit (${why}): trecere pe Parcare`)
+        notify(`Motor oprit (${why}): trecere pe Parcare`)
+        tg(`🅿️ Parcat: trecere pe modul Parcare\nMotor oprit: ${why}.`)
       } else if (r.parking && state === 'running') {
         // după Parcare aleasă de mână, doar mersul efectiv ne scoate din ea (altfel ai sta în mașină cu
         // motorul pornit și n-ai putea alege Parcare)
@@ -186,9 +186,9 @@ export function useEngineDetect(o: {
         manualPark.current = false
         stillSince.current = now
         updateSettings((x) => ({ ...x, activeModeId: back.id }))
-        journalEvent('engine', `Motor pornit (${why}): trec pe ${back.name}`)
-        notify(`Motor pornit (${why}): trec pe ${back.name}`)
-        tg(`🚗 Plecare: trec pe modul ${back.name}\nMotor pornit: ${why}.`)
+        journalEvent('engine', `Motor pornit (${why}): trecere pe ${back.name}`)
+        notify(`Motor pornit (${why}): trecere pe ${back.name}`)
+        tg(`🚗 Plecare: trecere pe modul ${back.name}\nMotor pornit: ${why}.`)
       }
     }
     const id = setInterval(tick, 5000)
