@@ -70,7 +70,7 @@ export function useParkingMotion(enabled: boolean, sensitivity: number, onMotion
         if (now - last > COOLDOWN_MS) {
           let what: string | null = null
           if (cos < tiltCos) what = `mașina s-a înclinat ${((Math.acos(Math.min(1, cos)) * 180) / Math.PI).toFixed(1)}°`
-          else if (hits.length >= SHAKE_COUNT) what = 'mașina s-a zgâlțâit'
+          else if (hits.length >= SHAKE_COUNT) what = 'mașina a fost zdruncinată'
           if (what) {
             last = now
             hits.length = 0

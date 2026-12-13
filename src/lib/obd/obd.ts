@@ -216,7 +216,7 @@ let consecutiveTimeouts = 0
 
 /** Resetul adaptorului și setările de bază. Clonele răspund „?” la ce nu știu: ignorăm. */
 async function initAdapter(): Promise<void> {
-  set({ status: 'init', message: 'Inițializez adaptorul…' })
+  set({ status: 'init', message: 'Inițializare adaptor…' })
   let z = await send('ATZ', 5000)
   if (z.kind === 'timeout') {
     // unele clone nu răspund la ATZ după o deconectare urâtă: încă o dată, apoi reset „cald”
@@ -508,7 +508,7 @@ async function session(address: string, id: number) {
     }
     if (consecutiveTimeouts >= 4) {
       // clona s-a blocat: reset și o luăm de la capăt, fără să rupem Bluetooth-ul
-      journalEvent('obd', 'Adaptorul nu mai răspunde: îl resetez', 1)
+      journalEvent('obd', 'Adaptorul nu mai răspunde: se resetează', 1)
       await initAdapter()
       ecuOk = await connectEcu()
       set(ecuOk ? { status: 'ready', message: '' } : { status: 'ecuOff', message: 'Mașina nu răspunde după reset' })

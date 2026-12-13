@@ -213,7 +213,7 @@ object PhotoBlur {
           m.detectFrame(frame, tiles = true, threshold = 0.25f).map { RectF(it.x1, it.y1, it.x2, it.y2) }
         }
       } catch (e: Throwable) {
-        android.util.Log.e("DashcamPlateBlur", "detectorul de numere a crăpat pe poză", e)
+        android.util.Log.e("DashcamPlateBlur", "detectorul de numere a eșuat pe imagine", e)
         null
       }
     } else null
@@ -221,8 +221,8 @@ object PhotoBlur {
       PlateDetector.detect(bmp)
     } catch (e: Throwable) {
       PlateDetector.resetClient()
-      android.util.Log.e("DashcamPlateBlur", "OCR a crăpat pe poză", e)
-      throw IllegalStateException("Recunoașterea textului nu a mers: ${describe(e)}", e)
+      android.util.Log.e("DashcamPlateBlur", "OCR a eșuat pe imagine", e)
+      throw IllegalStateException("Recunoașterea textului a eșuat: ${describe(e)}", e)
     }
     val canvas = Canvas(bmp)
     for (n in boxes) {
@@ -325,6 +325,10 @@ class VideoPlateBlur(
   private var backend = "OCR"
 
   companion object {
+    /** copia cu numerele acoperite: cel mult 1080p, ~16 Mbit/s (calitate bună pentru 1080p30) */
+    const val BLUR_MAX_SHORT_SIDE = 1080
+    const val BLUR_MAX_BITRATE = 16_000_000
+
     /** durata ultimului blur pe clip, pentru mesajul de la final (citit din JS) */
     @Volatile var lastStats: String = ""
   }
@@ -468,11 +472,12 @@ class VideoPlateBlur(
     }
     try {
       val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(File(input))))
-        .setEffects(Effects(emptyList(), listOf<androidx.media3.common.Effect>(PlateBlurEffect(plates)) + encoderFitEffects(input)))
+        // copia cu blur iese la 1080p (de 4 ori mai puțini pixeli de scris decât 4K); fără blur rămâne originală
+        .setEffects(Effects(emptyList(), listOf<androidx.media3.common.Effect>(PlateBlurEffect(plates)) + encoderFitEffects(input, BLUR_MAX_SHORT_SIDE)))
         .build()
       val holder = ProgressHolder()
       var finished = false
-      val br = if (bitrate > 0) minOf(bitrate * 7 / 5, 60_000_000) else 0
+      val br = if (bitrate > 0) minOf(bitrate * 7 / 5, BLUR_MAX_BITRATE) else BLUR_MAX_BITRATE
       ShareExport(context, input, output, br, noMuxerTimeout = true, buildItem = { item }, onTransformer = { transformer = it }) { error ->
         finished = true
         onEnd(error)
@@ -526,7 +531,7 @@ class VideoPlateBlur(
           } catch (e: Throwable) {
             ocrErrors++
             lastOcrError = e
-            if (ocrErrors <= 3) android.util.Log.e("DashcamPlateBlur", "OCR a crăpat la t=${t}us", e)
+            if (ocrErrors <= 3) android.util.Log.e("DashcamPlateBlur", "OCR a eșuat la t=${t}us", e)
             PlateDetector.resetClient()
             emptyList()
           }
@@ -548,7 +553,7 @@ class VideoPlateBlur(
       // dacă OCR-ul n-a mers pe niciun cadru, nu dăm un clip „curățat” care de fapt nu e
       if (analyzed == 0 && ocrErrors > 0) {
         throw IllegalStateException(
-          "Recunoașterea textului nu a mers: ${describe(lastOcrError)}",
+          "Recunoașterea textului a eșuat: ${describe(lastOcrError)}",
           lastOcrError
         )
       }

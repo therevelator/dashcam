@@ -40,10 +40,10 @@ function whyNoData(info: TrackInfo): string {
     case 'corrupt':
       return (
         `Fișierul cu date (${file}, ${info.size ?? 0} B) e stricat: ${info.detail ?? 'nu se poate citi'}. ` +
-        'Probabil aplicația s-a oprit în timp ce îl scria. Dacă cauți numerele, îl refac (fără GPS).'
+        'Probabil aplicația s-a oprit în timp ce îl scria. La căutarea numerelor, fișierul va fi refăcut (fără GPS).'
       )
     case 'error':
-      return `Nu pot citi fișierul cu date (${file}): ${info.detail ?? 'eroare necunoscută'}.`
+      return `Fișierul cu date nu poate fi citit (${file}): ${info.detail ?? 'eroare necunoscută'}.`
     default:
       return 'Clipul nu are date GPS / senzori salvate; aici apar doar numerele găsite în el.'
   }

@@ -39,7 +39,7 @@ object PlateScanner {
             errors++
             lastError = e
             PlateDetector.resetClient()
-            if (errors > 20) throw IllegalStateException("Recunoașterea textului nu merge: ${describe(e)}", e)
+            if (errors > 20) throw IllegalStateException("Recunoașterea textului a eșuat: ${describe(e)}", e)
             emptyList()
           } finally {
             raw.recycle()
@@ -56,8 +56,8 @@ object PlateScanner {
         t += step
       }
       // altfel un clip scurt cu OCR-ul stricat ar ieși „fără numere”, nu cu eroarea reală
-      if (frames == 0) throw IllegalStateException("Nu pot extrage cadre din clip ($noFrame încercări; codec nesuportat de MediaMetadataRetriever?)")
-      if (errors == frames) throw IllegalStateException("Recunoașterea textului nu merge: ${describe(lastError)}", lastError)
+      if (frames == 0) throw IllegalStateException("Cadrele nu pot fi extrase din clip ($noFrame încercări; codec nesuportat de MediaMetadataRetriever?)")
+      if (errors == frames) throw IllegalStateException("Recunoașterea textului a eșuat: ${describe(lastError)}", lastError)
     } finally {
       try { mmr.release() } catch (_: Exception) {}
     }

@@ -97,7 +97,7 @@ export function useAutoRecord(opts: {
     if (was == null || was === charging) return
     if (!charging) {
       lostAt.current = Date.now()
-      journalEvent('power', 'Alimentarea a picat', 1)
+      journalEvent('power', 'Alimentarea s-a întrerupt', 1)
     } else if (lostAt.current) {
       const ms = Date.now() - lostAt.current
       lostAt.current = 0
@@ -122,7 +122,7 @@ export function useAutoRecord(opts: {
       if (stopTimer.current) clearTimeout(stopTimer.current)
       const o0 = ref.current
       if (o0.isRecording && !o0.parking)
-        notify(`${settings.onBluetooth ? 'Mașina s-a deconectat' : 'Alimentarea a picat'}: mai înregistrez ${graceMs / 1000} s`)
+        notify(`${settings.onBluetooth ? 'Mașina s-a deconectat' : 'Alimentarea s-a întrerupt'}: înregistrarea continuă încă ${graceMs / 1000} s`)
       const check = () => {
         stopTimer.current = null
         const o = ref.current

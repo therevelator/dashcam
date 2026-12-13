@@ -99,7 +99,7 @@ class VideoFrames(private val path: String, private val longSide: Int = 1280) {
             val image = c.getOutputImage(outIdx)
             if (image == null) {
               c.releaseOutputBuffer(outIdx, false)
-              throw IllegalStateException("Decodorul nu dă imaginile cadrelor")
+              throw IllegalStateException("Decodorul nu furnizează imaginile cadrelor")
             }
             try {
               val m = mapper ?: YuvMapper(image, rotation, longSide).also { mapper = it }

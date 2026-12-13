@@ -725,7 +725,7 @@ export function useSignRecognizer(
           : 'Semne: camera nu furnizează cadre pentru analiză, se folosește imaginea de previzualizare',
         1,
       )
-      notify('Semne: analizez imaginea de pe ecran (camera nu dă cadre separate)', 'info')
+      notify('Semne: se analizează imaginea de pe ecran (camera nu furnizează cadre separate)', 'info')
     }, 2000)
     return () => clearInterval(t)
   }, [active, src])
@@ -741,7 +741,7 @@ export function useSignRecognizer(
       const x = totals.current
       journalEvent(
         'sign',
-        `Semne (${src === 'frames' ? 'cadre' : 'preview'}): ${x.n} analize, ${x.boxes} cutii găsite, ${x.hits} semne recunoscute în 10 min`,
+        `Semne (${src === 'frames' ? 'cadre' : 'preview'}): ${x.n} analize, ${x.boxes} detecții, ${x.hits} semne recunoscute în 10 min`,
       )
       totals.current = { n: 0, boxes: 0, hits: 0 }
     }, 10 * 60_000)
@@ -799,13 +799,13 @@ export async function selfTestSigns(): Promise<{ ok: boolean; text: string }> {
     if (r.best < 0)
       return {
         ok: false,
-        text: `Modelul NU a găsit semnul de pe imaginea de test (${r.nb} cutii). ${shapes}, ${raw.width}×${raw.height} ${fmt}, ${ms} ms.`,
+        text: `Modelul NU a găsit semnul de pe imaginea de test (${r.nb} detecții). ${shapes}, ${raw.width}×${raw.height} ${fmt}, ${ms} ms.`,
       }
     return {
       ok: true,
-      text: `Modelul merge: ${found.join(', ')}. O analiză durează ${ms} ms (încărcare ${t1 - t0} ms).`,
+      text: `Modelul funcționează: ${found.join(', ')}. O analiză durează ${ms} ms (încărcare ${t1 - t0} ms).`,
     }
   } catch (e) {
-    return { ok: false, text: `Autotestul a picat: ${(e as Error).message ?? e}` }
+    return { ok: false, text: `Autotestul a eșuat: ${(e as Error).message ?? e}` }
   }
 }

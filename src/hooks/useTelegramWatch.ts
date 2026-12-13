@@ -165,7 +165,7 @@ export function useTelegramWatch(o: {
         if (!powerAlerted && now - unpoweredSince > POWER_LOST_MS) {
           powerAlerted = true
           alertAsync(
-            `🔌 Alimentarea a picat\nTelefonul merge pe baterie (${pct})${ref.current.parking ? ' în parcare: modulul de alimentare s-a oprit sau cablul a ieșit' : ''}.`,
+            `🔌 Alimentarea s-a întrerupt\nTelefonul funcționează pe baterie (${pct})${ref.current.parking ? ' în parcare: modulul de alimentare s-a oprit sau cablul a ieșit' : ''}.`,
             undefined,
             { event: 'power' },
           )

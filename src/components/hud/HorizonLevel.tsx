@@ -73,7 +73,7 @@ export const HorizonLevel = memo(function HorizonLevel({ onClose }: { onClose: (
             <Text style={st.btnText}>Salvează nivelul</Text>
           </Pressable>
           <Pressable style={[st.btn, st.btnGhost]} onPress={onClose}>
-            <Text style={st.btnText}>Gata</Text>
+            <Text style={st.btnText}>Închide</Text>
           </Pressable>
         </View>
       </View>

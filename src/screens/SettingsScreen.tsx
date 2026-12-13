@@ -88,7 +88,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 <View style={[styles.radio, s.activeModeId === m.id && styles.radioOn]} />
                 <Text style={styles.modeName}>{m.name}</Text>
                 <View style={{ flex: 1 }} />
-                <TextButton title={editing === m.id ? 'Gata' : 'Editează'} onPress={() => setEditing(editing === m.id ? null : m.id)} />
+                <TextButton title={editing === m.id ? 'Închide' : 'Editează'} onPress={() => setEditing(editing === m.id ? null : m.id)} />
               </Pressable>
               {editing === m.id && <ModeEditor mode={m} canDelete={s.modes.length > 1} onDone={() => setEditing(null)} />}
             </View>
@@ -303,7 +303,7 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
       {dualPair === null && (
         <Text style={styles.note}>
           Telefonul nu suportă camera din față și cea din spate în același timp, așa că opțiunea Spate + Față lipsește.{' '}
-          {dualUnsupportedReason() ?? 'Cere Android 11+ și hardware compatibil.'} Modurile care o aveau aleasă merg cu camera din spate.
+          {dualUnsupportedReason() ?? 'Cere Android 11+ și hardware compatibil.'} Modurile care o aveau selectată folosesc camera din spate.
         </Text>
       )}
       <ChoiceRow
@@ -659,7 +659,7 @@ function SpeedMapSection() {
     status.state === 'ready'
       ? `Harta e pe telefon (${formatBytes(status.size)}, ${status.ways.toLocaleString('ro-RO')} drumuri, date OSM din ${formatBuilt(status.built)}). Merge fără internet.`
       : status.state === 'downloading'
-        ? 'Descarc harta…'
+        ? 'Se descarcă harta…'
         : status.state === 'error'
           ? `Descărcarea a eșuat: ${status.message}`
           : 'Harta României se descarcă o singură dată (câteva zeci de MB, recomandat pe Wi-Fi).'
@@ -691,7 +691,7 @@ function SpeedMapSection() {
         {status.state === 'ready' ? (
           <>
             <TextButton
-              title={updating ? 'Actualizez…' : 'Actualizează harta'}
+              title={updating ? 'Se actualizează…' : 'Actualizează harta'}
               onPress={() => {
                 if (updating) return
                 setUpdating(true)
@@ -735,7 +735,7 @@ function SignsSection() {
           status.updating ? ' Versiunea nouă se descarcă în fundal…' : status.version < MODEL_VERSION ? ` Versiunea ${MODEL_VERSION} (mai multe semne) se ia singură când e publicată.` : ''
         }`
       : status.state === 'downloading'
-        ? 'Descarc modelul…'
+        ? 'Se descarcă modelul…'
         : status.state === 'error'
           ? `Descărcarea a eșuat: ${status.message}`
           : 'Modelul (~15 MB) se descarcă o singură dată când pornești funcția.'
@@ -751,14 +751,14 @@ function SignsSection() {
         }}
       />
       <ToggleRow
-        label="Limita de pe semn vs viteza mea"
+        label="Limita de pe semn comparată cu viteza"
         hint="Bipul de viteză folosește limita recunoscută (nu doar valoarea fixă de la Alertă de viteză), iar semnul de pe ecran se colorează când o depășești."
         value={s.signs.limitAlert}
         onChange={(limitAlert) => set({ limitAlert })}
       />
       <ToggleRow
         label="Mod diagnostic"
-        hint="Desenează peste imagine cutiile găsite de model, cu scorurile (verde = semn recunoscut, galben = sub prag), plus starea (rulează / de ce nu), ritmul și erorile."
+        hint="Afișează peste imagine zonele detectate de model, cu scorurile (verde = semn recunoscut, galben = sub prag), plus starea (rulează / de ce nu), ritmul și erorile."
         value={!!s.signs.debug}
         onChange={(debug) => set({ debug })}
       />
@@ -774,7 +774,7 @@ function SignsSection() {
         {status.state === 'ready' ? (
           <>
             <TextButton
-              title={testing ? 'Testez…' : 'Testează modelul'}
+              title={testing ? 'Se testează…' : 'Testează modelul'}
               onPress={() => {
                 if (testing) return
                 setTesting(true)
@@ -809,7 +809,7 @@ function ParkingSection() {
         hint={
           Platform.OS === 'ios'
             ? 'Pornește înregistrarea (ambele camere, dacă se poate) când o persoană stă în fața camerei.'
-            : 'Pornește înregistrarea (ambele camere, dacă se poate) la mișcare continuă în fața camerei. Android nu are detecție de persoană în cameră, așa că ne uităm la mișcare.'
+            : 'Pornește înregistrarea (ambele camere, dacă se poate) la mișcare continuă în fața camerei. Pe Android camera nu oferă detecție de persoane, de aceea se folosește detecția de mișcare.'
         }
         value={p.detection}
         onChange={(detection) => set({ detection })}
@@ -837,7 +837,7 @@ function ParkingSection() {
         onChange={(motion) => set({ motion })}
       />
       <ChoiceRow
-        label="Înregistrez după ultima detecție"
+        label="Înregistrare după ultima detecție"
         value={p.recordSec}
         options={[30, 60, 120, 300].map((v) => ({ value: v, label: v < 60 ? `${v}s` : `${v / 60} min` }))}
         onChange={(recordSec) => set({ recordSec })}
@@ -892,7 +892,7 @@ function AutoRecordSection() {
       )}
       <ToggleRow
         label="Oprește la deconectare"
-        hint="Oprire grațioasă: după ce scoți încărcătorul / pleacă Bluetooth-ul mai înregistrez câteva secunde, apoi închid curat segmentul. Nu oprește niciodată în modul Parcare."
+        hint="Oprire grațioasă: după ce scoți încărcătorul / se deconectează Bluetooth-ul, înregistrarea continuă câteva secunde, apoi segmentul se închide corect. Nu oprește niciodată în modul Parcare."
         value={a.stopOnDisconnect}
         onChange={(stopOnDisconnect) => set({ stopOnDisconnect })}
       />
@@ -1005,7 +1005,7 @@ function TelegramSection() {
             style={[styles.input, styles.inputFull]}
           />
           <TextButton
-            title={busy ? 'Caut…' : 'Detectează'}
+            title={busy ? 'Se caută…' : 'Detectează'}
             onPress={async () => {
               if (!t.token.trim()) return say('Pune întâi token-ul botului', 'error')
               setBusy(true)
@@ -1087,7 +1087,7 @@ const TELEGRAM_EVENTS: [TelegramEvent, string, string?][] = [
   ['parking', 'Parcare: mișcare / persoană / lovitură', 'Cu clipul scurt (~30 s) și locul; sub comutatorul „Alertă la impact”.'],
   ['recStopped', 'Înregistrarea s-a oprit', 'Oprire automată (Bluetooth / alimentare), supraîncălzire, recorder blocat.'],
   ['thermal', 'Telefonul se supraîncălzește', 'La nivelul „critic”, înainte de oprire.'],
-  ['power', 'Alimentarea a picat / a revenit', 'Telefonul e permanent în priză (modulul de parcare): dacă trece pe baterie peste 1 minut, afli.'],
+  ['power', 'Alimentarea s-a întrerupt / a revenit', 'Telefonul este permanent în priză (modulul de parcare): primești o alertă dacă funcționează pe baterie mai mult de 1 minut.'],
   ['battery', 'Baterie descărcată', 'Sub 20% și sub 10%, doar când nu e în priză.'],
   ['storage', 'Spațiu puțin', 'Cel mult o dată la 6 ore.'],
   ['gpsLost', 'GPS pierdut / revenit', 'Doar la condus, după 3 minute fără poziție.'],
@@ -1095,7 +1095,7 @@ const TELEGRAM_EVENTS: [TelegramEvent, string, string?][] = [
   ['obd', 'OBD: erori motor, tensiune baterie mică', 'Coduri de eroare noi (Check Engine) și bateria mașinii sub prag în parcare.'],
   ['trip', 'Rezumat la final de drum'],
   ['daily', 'Rezumatul zilei', 'Drumuri, km, evenimente, clipuri păstrate, spațiu liber.'],
-  ['appStart', 'Aplicația a pornit', 'Bun de știut după o repornire a telefonului sau un crash.'],
+  ['appStart', 'Aplicația a pornit', 'Util după o repornire a telefonului sau o închidere neașteptată.'],
 ]
 
 function TelegramQueueRow() {
@@ -1116,7 +1116,7 @@ function TelegramQueueRow() {
         hint={[
           q.lastError ? `Ultima eroare: ${q.lastError}` : null,
           q.nextAt ? `Următoarea încercare: ${new Date(Math.max(q.nextAt, Date.now())).toLocaleTimeString('ro-RO')}` : null,
-          'Pleacă singure când revine internetul; după 36 h fără net se renunță (evenimentele rămân în Jurnal).',
+          'Pleacă singure când revine internetul; după 36 h fără internet se renunță (evenimentele rămân în Jurnal).',
         ]
           .filter(Boolean)
           .join('\n')}

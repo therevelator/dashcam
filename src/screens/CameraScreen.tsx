@@ -300,7 +300,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     if (parking) return { tone: 'warn', text: 'Semne: pauză în parcare' }
     if (signsPaused) return { tone: 'warn', text: 'Semne: pauză, telefonul e încins (sever)' }
     if (signs.loadError) return { tone: 'error', text: `Semne: modelul nu pornește (${signs.loadError.slice(0, 60)})` }
-    if (!signs.active) return { tone: 'warn', text: 'Semne: pornesc modelul…' }
+    if (!signs.active) return { tone: 'warn', text: 'Semne: se pornește modelul…' }
     const st = signs.stats
     if (!st || Date.now() - st.at > 3000) return { tone: 'warn', text: 'Semne: aștept imagine de la cameră' }
     if (st.errors > 0 && st.rate === 0) return { tone: 'error', text: `Semne: eroare: ${st.lastError.slice(0, 300)}` }
@@ -308,14 +308,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     const src = signs.source === 'preview' ? (isDual ? ' (spate, ecran)' : ' (ecran)') : ''
     return {
       tone: 'ok',
-      text: `Semne active${src} · ${st.rate.toFixed(1)} analize/s · ${Math.round(st.ms)} ms · ${st.boxes} cutii${upd}`,
+      text: `Semne active${src} · ${st.rate.toFixed(1)} analize/s · ${Math.round(st.ms)} ms · ${st.boxes} detecții${upd}`,
     }
   })()
   // Developer mode: inferența semnelor
   useEffect(() => {
     const st = signs.stats
     if (!DEV_TOOLS || !st) return
-    devSet('Semne: inferență', `${Math.round(st.ms)} ms · ${st.rate.toFixed(1)}/s · ${st.boxes} cutii · ${st.frame}`)
+    devSet('Semne: inferență', `${Math.round(st.ms)} ms · ${st.rate.toFixed(1)}/s · ${st.boxes} detecții · ${st.frame}`)
     if (st.errors) devSet('Semne: erori', `${st.errors} · ${st.lastError.slice(0, 80)}`)
   }, [signs.stats])
   const devOn = DEV_TOOLS && settings.devOverlay && visible
@@ -416,7 +416,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       if (isDual && !wasReady) {
         // modul dual n-a pornit deloc: trecem pe camera din spate în loc să rămânem cu ecran negru
         setDualFailed(true)
-        notify('Telefonul nu poate folosi camera din față și din spate deodată. Merg doar cu camera din spate.', 'error')
+        notify('Telefonul nu poate folosi camera din față și din spate simultan. Se folosește doar camera din spate.', 'error')
       } else notify(`Cameră: ${e.message.split('\n')[0]}`, 'error')
     },
   })
@@ -425,7 +425,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   useEffect(() => {
     if (mode.cameraKey === DUAL_KEY && detectedPair === null && !dualWarned.current) {
       dualWarned.current = true
-      notify(`Telefonul nu suportă față + spate în același timp. ${dualUnsupportedReason() ?? ''} Merg doar cu camera din spate.`, 'info')
+      notify(`Telefonul nu suportă față + spate în același timp. ${dualUnsupportedReason() ?? ''} Se folosește doar camera din spate.`, 'info')
     }
   }, [mode.cameraKey, detectedPair])
   const ready = engine.ready
@@ -810,7 +810,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     }
     pendingParkingEvent.current = reason
     incidentAt.current = Date.now()
-    notify(`${reason}: pornesc înregistrarea`, 'save')
+    notify(`${reason}: înregistrarea pornește`, 'save')
     startAll()
   }
   parkingActivity.current = () => {
@@ -863,7 +863,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     parking,
     isRecording: loop.isRecording,
     start: () => {
-      notify('Pornesc înregistrarea automat')
+      notify('Înregistrarea pornește automat')
       startAll()
     },
     stop: (reason) => {
@@ -1083,7 +1083,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const takePhoto = useCallback(async () => {
     touch()
     if (detect) {
-      notify('În parcare camera e folosită pentru detecție, pozele nu merg', 'info')
+      notify('În Parcare camera este folosită pentru detecție; fotografiile nu sunt disponibile', 'info')
       return
     }
     if (signs.output) {
@@ -1096,7 +1096,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       // în față + spate nu avem output de poze pe camera din spate: salvăm imaginea preview-ului
       try {
         const view = backPreviewView.current
-        if (!view || Platform.OS !== 'android') throw new Error('în modul față + spate pozele merg doar pe Android')
+        if (!view || Platform.OS !== 'android') throw new Error('în modul Spate + Față fotografiile sunt disponibile doar pe Android')
         const img = await view.takeSnapshot()
         const path = await img.saveToTemporaryFileAsync('jpg', 92)
         await keepFile(path)
@@ -1282,7 +1282,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
           !parking
             ? null
             : isRecording
-              ? 'înregistrez'
+              ? 'înregistrare'
               : !settings.parking.detection
                 ? 'supraveghere: impact'
                 : detector.presentFor > 0

@@ -93,7 +93,7 @@ class DashcamObdModule : Module() {
         Thread.sleep(300)
       }
     }
-    throw IOException("Nu mă pot conecta la adaptor: ${errors.joinToString(" / ")}")
+    throw IOException("Conectarea la adaptor a eșuat: ${errors.joinToString(" / ")}")
   }
 
   private fun drain(inp: InputStream) {

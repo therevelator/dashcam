@@ -111,7 +111,7 @@ export function ObdSection() {
               st.message,
               st.device && `Adaptor: ${st.device}${st.elm ? ` (${st.elm})` : ''}`,
               st.protocol && `Protocol: ${st.protocol}`,
-              st.supported.length ? `Mașina declară ${st.supported.length} PID-uri, citesc ${st.polling.length}` : '',
+              st.supported.length ? `Mașina declară ${st.supported.length} PID-uri, se citesc ${st.polling.length}` : '',
               volt != null ? `Baterie 12 V (la adaptor): ${fmt(volt, 1)} V` : '',
             ]
               .filter(Boolean)
@@ -178,7 +178,7 @@ export function ObdSection() {
           />
           <View style={styles.actions}>
             <TextButton
-              title={busy ? 'Citesc…' : 'Citește erorile'}
+              title={busy ? 'Se citesc…' : 'Citește erorile'}
               onPress={async () => {
                 if (st.status !== 'ready') return Alert.alert('OBD', 'Mașina trebuie să răspundă (contact pus, adaptor conectat).')
                 setBusy(true)
@@ -315,8 +315,8 @@ export function EngineSection() {
             ].join('\n')}
           />
           <View style={styles.actions}>
-            <TextButton title={measuring === 'on' ? 'Măsor 15 s…' : 'Măsoară: motor pornit'} onPress={() => !measuring && void calibrate('on')} />
-            <TextButton title={measuring === 'off' ? 'Măsor 15 s…' : 'Măsoară: motor oprit'} onPress={() => !measuring && void calibrate('off')} />
+            <TextButton title={measuring === 'on' ? 'Se măsoară 15 s…' : 'Măsoară: motor pornit'} onPress={() => !measuring && void calibrate('on')} />
+            <TextButton title={measuring === 'off' ? 'Se măsoară 15 s…' : 'Măsoară: motor oprit'} onPress={() => !measuring && void calibrate('off')} />
           </View>
         </>
       )}

@@ -100,7 +100,7 @@ export function ClipsScreen({
           style: 'destructive',
           onPress: () => {
             const r = clearLoopClips()
-            notify(`Am șters ${r.deleted} clipuri (${formatBytes(r.bytes)})`, 'save')
+            notify(`Au fost șterse ${r.deleted} clipuri (${formatBytes(r.bytes)})`, 'save')
             void refresh()
           },
         },
@@ -320,7 +320,7 @@ function KeptList({
           style: 'destructive',
           onPress: () => {
             const r = clearSavedClips()
-            notify(`Am șters ${r.deleted} fișiere (${formatBytes(r.bytes)})`, 'save')
+            notify(`Au fost șterse ${r.deleted} fișiere (${formatBytes(r.bytes)})`, 'save')
             void refresh()
           },
         },
@@ -386,7 +386,7 @@ function KeptList({
                 <Text style={styles.itemTitle}>{fmtDate(item.modified)}</Text>
               </View>
               <Text style={styles.itemHint}>
-                {isProcessing(item.uri) ? 'procesez… · ' : ''}
+                {isProcessing(item.uri) ? 'în procesare… · ' : ''}
                 {metaLine(item.name, item.size, item.modified, item.isVideo)}
               </Text>
             </View>
@@ -431,7 +431,7 @@ function RouteButton({ uri, onOpen }: { uri: string; onOpen: (uri: string) => vo
   )
 }
 
-/** Deschide meniul de export: Blur numere / Lasă așa / Pachet probă. */
+/** Deschide meniul de export: Blur numere / Fără blur / Pachet probă. */
 function ShareButton({ onPress }: { onPress: () => void }) {
   return (
     <Pressable hitSlop={8} onPress={onPress}>
@@ -495,7 +495,7 @@ function PhotoViewer({ uri, onClose }: { uri: string; onClose: () => void }) {
   return (
     <Pressable style={viewer.fill} onPress={onClose}>
       {failed ? (
-        <Text style={viewer.msg}>Nu pot deschide poza</Text>
+        <Text style={viewer.msg}>Imaginea nu poate fi deschisă</Text>
       ) : (
         <Image source={{ uri }} style={viewer.fill} resizeMode="contain" onError={() => setFailed(true)} />
       )}

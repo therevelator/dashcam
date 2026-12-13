@@ -156,7 +156,7 @@ export async function sendVideo(path: string, caption: string, t = getSettings()
       // fără net: lăsăm coada să reîncerce; altfel Telegram a refuzat clipul ca video (format / codec)
       if (e instanceof TelegramError && (e.retryable || e.fatal)) throw e
       console.warn('sendVideo a eșuat, trimit ca document', e)
-      notify(`Telegram a refuzat clipul ca video (${(e as Error).message}); îl trimit ca fișier`, 'error')
+      notify(`Telegram a refuzat clipul ca video (${(e as Error).message}); se trimite ca fișier`, 'error')
       await call(t, 'sendDocument', form('document'))
     }
   } finally {

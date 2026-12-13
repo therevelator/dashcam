@@ -319,7 +319,7 @@ export function buildEvidence(
     const frontUri = frontIsMain ? uri : pairUri
     const ext = (u: string) => (/\.mov$/i.test(u) ? 'mov' : 'mp4')
 
-    onProgress(0, 'Calculez amprentele clipurilor')
+    onProgress(0, 'Se calculează amprentele clipurilor')
     const describe = async (u: string, name: string) => {
       const f = new File(u)
       return { name, sha: await f.digest('SHA-256'), size: f.size ?? 0 }
@@ -327,7 +327,7 @@ export function buildEvidence(
     const entries: { path: string; name: string }[] = []
     const main = backUri ? await describe(backUri, `spate.${ext(backUri)}`) : null
     if (cancelled) throw new Error('Anulat')
-    onProgress(0.05, 'Calculez amprentele clipurilor')
+    onProgress(0.05, 'Se calculează amprentele clipurilor')
     const front = frontUri ? await describe(frontUri, `fata.${ext(frontUri)}`) : null
     if (cancelled) throw new Error('Anulat')
     if (backUri && main) entries.push({ path: toPath(backUri), name: main.name })

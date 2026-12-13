@@ -166,7 +166,7 @@ class DashcamStorageModule : Module() {
     AsyncFunction("stampVideo") { input: String, output: String, opts: StampOptions, promise: Promise ->
       val ctx = context
       if (ctx == null) {
-        promise.reject("ERR_NO_CONTEXT", "Aplicația nu e pornită", null)
+        promise.reject("ERR_NO_CONTEXT", "Aplicația nu este pornită", null)
         return@AsyncFunction
       }
       val data = StampData(
@@ -200,7 +200,7 @@ class DashcamStorageModule : Module() {
     AsyncFunction("trimVideo") { input: String, output: String, opts: TrimOptions, promise: Promise ->
       val ctx = context
       if (ctx == null) {
-        promise.reject("ERR_NO_CONTEXT", "Aplicația nu e pornită", null)
+        promise.reject("ERR_NO_CONTEXT", "Aplicația nu este pornită", null)
         return@AsyncFunction
       }
       main.post {
@@ -244,7 +244,7 @@ class DashcamStorageModule : Module() {
     AsyncFunction("blurPlatesVideo") { input: String, output: String, jobId: String, modelPath: String?, promise: Promise ->
       val ctx = context
       if (ctx == null) {
-        promise.reject("ERR_NO_CONTEXT", "Aplicația nu e pornită", null)
+        promise.reject("ERR_NO_CONTEXT", "Aplicația nu este pornită", null)
         return@AsyncFunction
       }
       val job = VideoPlateBlur(ctx, input, output, modelPath, { p -> progress(jobId, p) }) { count, error ->

@@ -37,7 +37,7 @@ async function share(uri: string, mimeType: string) {
 const isCancel = (e: unknown) => /anulat|cancel/i.test(String((e as Error)?.message ?? e))
 
 /**
- * Meniul de la butonul de partajare: „Blur numere” / „Lasă așa” / „Pachet probă (ZIP)”.
+ * Meniul de la butonul de partajare: „Blur numere” / „Fără blur” / „Pachet probă (ZIP)”.
  * Blur-ul și arhiva rulează nativ, cu bară de progres și buton de anulare.
  * Blur pe clipuri doar pe Android 10+ (pe versiunile vechi opțiunea nu apare); pozele merg peste tot.
  */
@@ -67,7 +67,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
       setBusy({ title: 'Overlay', stage: 'Se adaugă datele în clip (viteză, poziție, semne…)', progress: null })
       return overlayCopy(src, '_overlay', uri)
     }
-    if (isVideo || kind !== 'plain') setBusy({ title: 'Pregătesc fișierul', stage: 'Un moment…', progress: null })
+    if (isVideo || kind !== 'plain') setBusy({ title: 'Se pregătește fișierul', stage: 'Un moment…', progress: null })
     onClose()
     try {
       // dacă ștampila încă se aplică, așteptăm clipul final
@@ -76,7 +76,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
         let out = uri
         if (overlay) out = await overlayStep(uri)
         else if (isVideo) {
-          setBusy({ title: 'Pregătesc clipul', stage: 'Îl convertesc în H.264, ca să meargă în orice aplicație', progress: null })
+          setBusy({ title: 'Se pregătește clipul', stage: 'Conversie în H.264, compatibil cu orice aplicație', progress: null })
           out = await shareableVideo(uri)
         }
         setBusy(null)
@@ -109,7 +109,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
         await share(finalUri, isVideo ? 'video/mp4' : 'image/jpeg')
         return
       }
-      setBusy({ title: 'Pachet de probă', stage: 'Pregătesc datele', progress: 0 })
+      setBusy({ title: 'Pachet de probă', stage: 'Se pregătesc datele', progress: 0 })
       const { job: j, result } = buildEvidence(uri, (p, stage) => setBusy((b) => (b ? { ...b, progress: p, stage } : b)))
       job.current = j
       const r = await result
@@ -133,22 +133,22 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
         icon: 'eye-off-outline',
         title: 'Blur numere',
         hint: target.isVideo
-          ? 'Numerele de înmatriculare se pixelează într-o copie, care apoi se trimite. Durează aproximativ cât clipul.'
-          : 'Pixelez numerele de înmatriculare și trimit copia.',
+          ? 'Numerele de înmatriculare se pixelează într-o copie la 1080p, care apoi se trimite. Durează aproximativ cât clipul.'
+          : 'Numerele de înmatriculare se pixelează într-o copie, care apoi se trimite.',
       })
     }
     options.push({
       key: 'plain',
       icon: 'share-social-outline',
-      title: 'Lasă așa',
-      hint: addOverlay ? 'Trimit clipul, fără blur, cu overlay-ul ales mai sus.' : 'Trimit fișierul original.',
+      title: 'Fără blur',
+      hint: addOverlay ? 'Clipul se trimite la rezoluția originală, cu overlay-ul ales mai sus.' : 'Se trimite fișierul original, la rezoluția originală.',
     })
     if (target.isVideo) {
       options.push({
         key: 'evidence',
         icon: 'document-attach-outline',
         title: 'Pachet probă (ZIP)',
-        hint: 'Clipul din spate + față, traseul GPS, viteza și forța g, cu raport. Bun pentru asigurare.',
+        hint: 'Clipul din spate + față, traseul GPS, viteza și forța g, cu raport. Util pentru asigurator sau poliție.',
       })
     }
   }
@@ -193,7 +193,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
                   <Text style={styles.optionHint}>
                     {overlayState === 'burned'
                       ? 'Clipul are deja overlay-ul arș (ștampila la salvare era pornită).'
-                      : 'Data, viteza, limita, poziția, altitudinea, panta, semnele… (elementele bifate în Setări → Overlay). Pentru Blur și Lasă așa.'}
+                      : 'Data, viteza, limita, poziția, altitudinea, panta, semnele… (elementele bifate în Setări → Overlay). Se aplică la ambele variante de export.'}
                   </Text>
                 </View>
                 {overlayState === 'ok' && <Switch value={withOverlay} onValueChange={setWithOverlay} />}

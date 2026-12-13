@@ -69,7 +69,7 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
       ? `Conectat${obd.car?.name ? ` · ${obd.car.name}` : ''}`
       : obd.status === 'off'
         ? obdOn
-          ? 'pornesc…'
+          ? 'pornire…'
           : 'oprit (Setări → OBD-II)'
         : obd.message || obd.status
   const gNow = tele ? (tele.learned ? Math.hypot(tele.lon, tele.lat) : tele.horiz) : null

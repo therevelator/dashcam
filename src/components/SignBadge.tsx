@@ -311,7 +311,7 @@ export function SignDiagLayer({ diag, stats, insets, portrait }: DiagProps) {
             : 'nu vin cadre de la cameră'}
         </Text>
         {stats?.frame ? <Text style={styles.dtext}>cadru {stats.frame}</Text> : null}
-        <Text style={styles.dtext}>cutii acum: {fresh ? fresh.boxes.length : 0}</Text>
+        <Text style={styles.dtext}>detecții acum: {fresh ? fresh.boxes.length : 0}</Text>
         {stats?.lastError ? (
           <Text style={[styles.dtext, { color: '#ff7b7b' }]} numberOfLines={3}>
             eroare ({stats.errors}/s): {stats.lastError}

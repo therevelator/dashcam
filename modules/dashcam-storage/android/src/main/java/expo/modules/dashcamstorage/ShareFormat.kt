@@ -192,17 +192,17 @@ class ShareExport(
   /** null dacă ieșirea e bună, altfel ce e în neregulă cu ea. */
   private fun verify(): String? {
     val f = File(output)
-    if (!f.exists() || f.length() < 1024) return "ieșirea e goală"
+    if (!f.exists() || f.length() < 1024) return "ieșirea este goală"
     return try {
       val p = probeVideo(output)
       when {
         p.mime == null -> "ieșirea nu are pistă video"
-        p.mime != MimeTypes.VIDEO_H264 -> "ieșirea a ieșit ${p.mime}, nu H.264"
+        p.mime != MimeTypes.VIDEO_H264 -> "ieșirea este ${p.mime}, nu H.264"
         p.hdr -> "ieșirea a rămas HDR"
         else -> null
       }
     } catch (e: Exception) {
-      "nu pot citi ieșirea: ${exportError(e)}"
+      "ieșirea nu poate fi citită: ${exportError(e)}"
     }
   }
 }
