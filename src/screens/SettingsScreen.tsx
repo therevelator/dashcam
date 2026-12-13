@@ -221,6 +221,12 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             onChange={(v) => updateSettings((x) => ({ ...x, showGps: v }))}
           />
           <ToggleRow
+            label="Butoane de zoom pe ecran"
+            hint="Treptele 0,6x / 1x / 2x… în dreapta, doar pe camerele care au zoom. Zoom-ul cu două degete merge oricum și nu oprește înregistrarea."
+            value={s.zoomButtons}
+            onChange={(v) => updateSettings((x) => ({ ...x, zoomButtons: v }))}
+          />
+          <ToggleRow
             label="Accelerometru (g) pe ecran"
             hint="Forța g live, maximul din ultimele 5 secunde și pragul de impact. Atingerea lui schimbă sensibilitatea."
             value={s.showGForce}

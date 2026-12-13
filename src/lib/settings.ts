@@ -22,8 +22,6 @@ export interface Mode {
   lowLightBoost: boolean
   /** 0 = oprit, 1 = mică, 2 = medie, 3 = mare */
   impactSensitivity: 0 | 1 | 2 | 3
-  /** zoom peste camera aleasă (1 = fără); se aplică doar camerei din spate / principale */
-  zoom?: number
   /** mod de parcare: camera stă la pândă și înregistrează doar la mișcare / persoană / impact */
   isParking: boolean
 }
@@ -46,6 +44,10 @@ export interface AppSettings {
   showGForce: boolean
   /** overlay cu coordonatele GPS */
   showGps: boolean
+  /** butoanele de zoom (0,6x / 1x / 2x…) pe ecranul camerei; ciupirea merge oricum */
+  zoomButtons: boolean
+  /** zoom-ul ales pe fiecare cameră (cheia camerei / „dual”), valoarea brută a camerei */
+  zoom: Record<string, number>
   speedUnit: 'kmh' | 'mph'
   photoMaxResolution: boolean
   /** Android: permite codecuri care urcă peste profilele camcorder (8K etc.) */
@@ -429,6 +431,8 @@ export const defaultSettings = (): AppSettings => ({
   tapToSave: true,
   showSpeed: true,
   showGForce: true,
+  zoomButtons: true,
+  zoom: {},
   showGps: true,
   speedUnit: 'kmh',
   photoMaxResolution: true,
@@ -580,6 +584,7 @@ function load(): AppSettings {
     merged.journal = { ...d.journal, ...(parsed.journal ?? {}) }
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
     merged.live = { ...d.live, ...(parsed.live ?? {}) }
+    merged.zoom = { ...(parsed.zoom ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
     // landscape-ul fix implicit bloca rotirea pe telefoanele noi (Note 8, Moto G04): trecem pe automat, o dată
     if (!parsed.orientationMigrated) {

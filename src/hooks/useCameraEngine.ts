@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import {
   type CameraController,
@@ -265,7 +265,48 @@ export function useCameraEngine(o: Options) {
     })
   }, [main, running, o.lowLightBoost])
 
+  // ---- zoom live (ciupire): direct pe controller, fără să treacă prin starea ecranului ----
+  // Un singur setZoom în zbor; cât așteaptă, păstrăm doar ultima valoare cerută.
+  const zoomBusy = useRef(false)
+  const zoomNext = useRef<number | null>(null)
+  const setZoomNow = useCallback((z: number) => {
+    const c = controllers[0]
+    if (!c || !runningRef.current) return
+    zoomNext.current = z
+    if (zoomBusy.current) return
+    const pump = () => {
+      const v = zoomNext.current
+      zoomNext.current = null
+      if (v == null) {
+        zoomBusy.current = false
+        return
+      }
+      zoomBusy.current = true
+      c.setZoom(v).catch(() => {}).finally(pump)
+    }
+    pump()
+  }, [controllers])
+
+  // intervalul real de zoom al sesiunii (poate fi mai mic decât al device-ului, după output-uri)
+  // și factorul de afișare: pe iPhone camera virtuală are zoom 1 = 0,5x pe ecran
+  const zoomInfo = (() => {
+    const c = controllers[0]
+    if (!c || !running) return null
+    try {
+      const min = c.minZoom
+      const max = c.maxZoom
+      const scale = c.zoom > 0 && c.displayableZoomFactor > 0 ? c.displayableZoomFactor / c.zoom : 1
+      if (!(min > 0) || !(max > 0)) return null
+      return { min, max, scale: Number.isFinite(scale) && scale > 0 ? scale : 1 }
+    } catch {
+      return null
+    }
+  })()
+
   return {
+    setZoomNow,
+    /** null cât camera nu rulează */
+    zoomInfo,
     /** sesiunea e legată exact pe configurația cerută, aplicația e în față și camera merge */
     ready: configured && running && o.isActive,
     /** configurația curentă e legată (folosit ca să știm dacă o eroare vine „din mers”) */

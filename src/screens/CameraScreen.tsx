@@ -1,7 +1,7 @@
 import { useKeepAwake } from 'expo-keep-awake'
 import * as Haptics from 'expo-haptics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, AppState, type GestureResponderEvent, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { Animated, AppState, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { Paths } from 'expo-file-system'
 import * as Location from 'expo-location'
 import { callback } from 'react-native-nitro-modules'
@@ -18,6 +18,7 @@ import {
 } from 'react-native-vision-camera'
 import { LiveHud, pipFrame } from '../components/hud'
 import { TripCard, WarningBanner } from '../components/TripCard'
+import { hasZoom, ZoomButtons, ZoomTapLayer, type ZoomRange } from '../components/ZoomControl'
 import { useAutoNight } from '../hooks/useAutoNight'
 import { useHardBrake } from '../hooks/useHardBrake'
 import { useDrivingSensors } from '../hooks/useDrivingSensors'
@@ -120,10 +121,6 @@ const FRONT_SHOT_SEC = 10
 const PARKING_TELEGRAM_SEC = 30
 /** după o oprire automată, călătoria rămâne deschisă atât: dacă repornim în interval, continuă același drum */
 const TRIP_RESUME_MS = 5 * 60_000
-
-/** treptele pastilei de zoom (cât permite camera) și plafonul la ciupire */
-const ZOOM_STEPS = [1, 1.5, 2, 3, 5, 10]
-const ZOOM_MAX = 10
 
 export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip, onOpenDrive }: Props) {
   useKeepAwake()
@@ -395,50 +392,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const exposure = device?.supportsExposureBias
     ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure + lightEv))
     : 0
-  // ---- zoom: pastila de pe ecran (atingere = treapta următoare, apăsare lungă = 1x) + ciupire cu două degete ----
-  // factorul e relativ la camera aleasă (la ultra wide pornește de la zoom-ul ei minim) și se ține pe mod
-  const baseZoom = device ? Math.max(device.minZoom, Math.min(device.maxZoom, option?.zoom ?? 1)) : 1
-  const maxZoomFactor = device ? Math.max(1, Math.min(ZOOM_MAX, device.maxZoom / baseZoom)) : 1
-  const canZoom = maxZoomFactor > 1.05
-  const [pinchZoom, setPinchZoom] = useState<number | null>(null)
-  const zoomFactor = canZoom ? Math.max(1, Math.min(maxZoomFactor, pinchZoom ?? mode.zoom ?? 1)) : 1
-  const zoom = device ? Math.max(device.minZoom, Math.min(device.maxZoom, baseZoom * zoomFactor)) : 1
-  const setModeZoom = useCallback((f: number) => updateMode(mode.id, { zoom: Math.round(f * 10) / 10 }), [mode.id])
-  const cycleZoom = useCallback(() => {
-    const steps = ZOOM_STEPS.filter((z) => z <= maxZoomFactor + 0.01)
-    const next = steps.find((z) => z > zoomFactor + 0.05) ?? 1
-    setModeZoom(next)
-  }, [maxZoomFactor, zoomFactor, setModeZoom])
-  const pinch = useRef<{ d0: number; z0: number } | null>(null)
-  const pinchZoomRef = useRef<number | null>(null)
-  pinchZoomRef.current = pinchZoom
-  const touchDist = (e: GestureResponderEvent) => {
-    const [a, b] = e.nativeEvent.touches
-    return a && b ? Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY) : 0
-  }
-  const pinchHandlers = {
-    // al doilea deget pe imagine: preluăm atingerea de la „tap = salvează”
-    onStartShouldSetResponderCapture: (e: GestureResponderEvent) => canZoom && e.nativeEvent.touches.length >= 2,
-    onMoveShouldSetResponderCapture: (e: GestureResponderEvent) => canZoom && e.nativeEvent.touches.length >= 2,
-    onResponderTerminationRequest: () => false,
-    onResponderMove: (e: GestureResponderEvent) => {
-      const d = touchDist(e)
-      if (d <= 0) return
-      if (!pinch.current) pinch.current = { d0: d, z0: zoomFactor }
-      const f = Math.max(1, Math.min(maxZoomFactor, (pinch.current.z0 * d) / pinch.current.d0))
-      setPinchZoom(Math.round(f * 20) / 20)
-    },
-    onResponderRelease: () => {
-      if (pinchZoomRef.current != null) setModeZoom(pinchZoomRef.current)
-      pinch.current = null
-      setPinchZoom(null)
-    },
-    onResponderTerminate: () => {
-      if (pinchZoomRef.current != null) setModeZoom(pinchZoomRef.current)
-      pinch.current = null
-      setPinchZoom(null)
-    },
-  }
+  // zoom-ul ales pe camera curentă (ciupire / butoane), ținut separat pe fiecare cameră; implicit cel al
+  // opțiunii (ex. ultra wide = zoom sub 1x pe camera logică)
+  const zoomKey = isDual ? DUAL_KEY : option?.key ?? ''
+  const zoomWanted = settings.zoom[zoomKey] ?? option?.zoom ?? 1
+  const zoom = device ? Math.max(device.minZoom, Math.min(device.maxZoom, zoomWanted)) : 1
   const [llbBroken, setLlbBroken] = useState(false)
   useEffect(() => setLlbBroken(false), [device?.id])
 
@@ -1450,6 +1408,21 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     return sd ? `SD · ${formatBytes(sd.freeBytes)}` : `Intern · ${formatBytes(Paths.availableDiskSpace)}`
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.storageLocation, minuteTick])
+  // intervalul real al sesiunii (după output-uri), plafonat la 10x afișat (peste e doar zgomot digital)
+  const zi = engine.zoomInfo
+  const zoomRange = useMemo<ZoomRange | null>(
+    () => (zi ? { min: zi.min, max: Math.max(zi.min, Math.min(zi.max, 10 / zi.scale)), scale: zi.scale } : null),
+    [zi?.min, zi?.max, zi?.scale],
+  )
+  const commitZoom = useCallback(
+    (z: number) => {
+      if (!zoomKey) return
+      engine.setZoomNow(z)
+      updateSettings((x) => ({ ...x, zoom: { ...x.zoom, [zoomKey]: Math.round(z * 100) / 100 } }))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [zoomKey, engine.setZoomNow],
+  )
   const speedText =
     speed == null ? '--' : String(Math.round(settings.speedUnit === 'kmh' ? speed * 3.6 : speed * 2.23694))
 
@@ -1489,10 +1462,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         </Animated.View>
       )}
 
-      {/* tap oriunde pe imagine = salvează; două degete = zoom */}
-      <View style={StyleSheet.absoluteFill} {...pinchHandlers}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onTapScreen} />
-      </View>
+      {/* tap oriunde pe imagine = salvează; două degete = zoom (fără salvare, fără oprirea înregistrării) */}
+      <ZoomTapLayer
+        range={zoomRange}
+        value={zoom}
+        onTap={onTapScreen}
+        onStart={touch}
+        onLive={engine.setZoomNow}
+        onCommit={commitZoom}
+      />
       {/* mânerul de tragere al chenarului din față: deasupra zonei de tap, același loc cu chenarul */}
       {isDual && (
         <Animated.View
@@ -1591,23 +1569,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         })()}
         telemetry={settings.sensors.liveTelemetry && settings.sensors.telemetry && isRecording && !parking ? <TelemetryWidget /> : null}
       />
-      {/* zoom: doar unde camera îl suportă; atingere = treapta următoare, apăsare lungă = 1x */}
-      {canZoom && visible && !black && (
-        <Pressable
-          onPress={() => (touch(), cycleZoom())}
-          onLongPress={() => (touch(), setModeZoom(1))}
-          hitSlop={10}
-          accessibilityLabel={`Zoom ${zoomFactor.toFixed(1)}x`}
-          style={[
-            styles.zoomChip,
+      {settings.zoomButtons && hasZoom(zoomRange) && !parking && visible && !black && (
+        <ZoomButtons
+          range={zoomRange}
+          value={zoom}
+          onPick={(z) => {
+            touch()
+            commitZoom(z)
+          }}
+          style={
             portrait
-              ? { right: 16, bottom: insets.bottom + 128 }
-              : { right: insets.right + 104, top: '50%', marginTop: -20 },
-            zoomFactor > 1.01 && styles.zoomChipOn,
-          ]}
-        >
-          <Text style={styles.zoomText}>{zoomFactor < 10 ? zoomFactor.toFixed(1).replace(/\.0$/, '') : Math.round(zoomFactor)}x</Text>
-        </Pressable>
+              ? { right: insets.right + 10, top: '40%' }
+              : { right: insets.right + ZOOM_RIGHT_LANDSCAPE[settings.uiTheme], top: '30%' }
+          }
+        />
       )}
       {devOn && <DevPanel top={insets.top + 70} left={insets.left + 70} />}
       {horizon && <HorizonLevel onClose={() => setHorizon(false)} />}
@@ -1675,21 +1650,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   )
 }
 
+/** landscape: coloana de zoom stă lângă bara de butoane din dreapta a fiecărei teme */
+const ZOOM_RIGHT_LANDSCAPE: Record<string, number> = { drive: 102, glass: 124, hud: 110, cluster: 14 }
+
 const styles = StyleSheet.create({
-  zoomChip: {
-    position: 'absolute',
-    minWidth: 46,
-    height: 40,
-    paddingHorizontal: 10,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(12,14,18,0.6)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.2)',
-  },
-  zoomChipOn: { borderColor: '#ffcc00', borderWidth: 1.5 },
-  zoomText: { color: '#fff', fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
   fill: { flex: 1, backgroundColor: '#000' },
   center: { alignItems: 'center', justifyContent: 'center' },
   msg: { color: '#aaa', fontSize: 16 },
