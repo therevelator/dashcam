@@ -40,7 +40,7 @@ mk=L.circleMarker([0,0],{radius:9,color:'#fff',weight:2,fillColor:'#2f80ff',fill
 path=L.polyline([],{color:'#2f80ff',weight:4,opacity:.7}).addTo(map);}catch(e){document.getElementById('map').textContent='Harta nu s-a încărcat (fără internet pe acest telefon).'}
 const vid=document.getElementById('vid');let vidOn=null,cam='back';
 let snapMode=false,snapTimer=null,checkTimer=null;
-const qs=()=>'cam='+cam+'&t='+Date.now();
+const qs=()=>'t='+Date.now();
 function snapLoop(){snapTimer=null;if(!vidOn)return;vid.src='/snap.jpg?'+qs();}
 vid.onload=()=>{if(snapMode&&vidOn)snapTimer=setTimeout(snapLoop,300)};
 function setVid(on){vidOn=on;vid.style.display=on?'block':'none';document.getElementById('novid').style.display=on?'none':'block';
@@ -48,13 +48,16 @@ function setVid(on){vidOn=on;vid.style.display=on?'block':'none';document.getEle
  if(snapMode){snapLoop();return}
  vid.src='/stream?'+qs();checkTimer=setTimeout(()=>{if(vidOn&&!vid.naturalWidth){snapMode=true;vid.removeAttribute('src');snapLoop()}},8000);}
 vid.onerror=()=>{if(snapMode){if(vidOn)snapTimer=setTimeout(snapLoop,1500);return}vidOn=null;setTimeout(()=>tick(),3000)};
-function pick(c){if(cam===c)return;cam=c;document.getElementById('tb').className=c==='back'?'on':'';document.getElementById('tf').className=c==='front'?'on':'';
+function paint(c){cam=c;document.getElementById('tb').className=c==='back'?'on':'';document.getElementById('tf').className=c==='front'?'on':'';}
+function pick(c){if(cam===c)return;paint(c);
+ // telefonul trece pe camera cerută (o singură cameră: reconfigurează, câteva secunde); pe dual e instant
+ fetch('/cam?to='+c,{cache:'no-store'}).catch(()=>{});
  if(vidOn){vidOn=null;setVid(true)}}
 document.getElementById('tb').onclick=()=>pick('back');
 document.getElementById('tf').onclick=()=>pick('front');
 async function tick(){try{const s=await (await fetch('/state',{cache:'no-store'})).json();
- document.getElementById('tabs').style.display=s.dual?'flex':'none';
- if(!s.dual&&cam==='front')pick('back');
+ document.getElementById('tabs').style.display=s.hasFront?'flex':'none';
+ if(!s.hasFront&&cam==='front')paint('back');
  setVid(!!s.video);
  document.getElementById('spd').textContent=s.speed==null?'– '+(s.unit||'km/h'):Math.round(s.speed)+' '+(s.unit||'km/h');
  document.getElementById('mode').textContent=[s.mode,s.rec?'⏺ REC':'',s.parking?'🅿️ parcare':''].filter(Boolean).join(' · ');

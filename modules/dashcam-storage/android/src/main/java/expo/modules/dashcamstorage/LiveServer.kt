@@ -35,10 +35,10 @@ object LiveServer {
   private val frameLock = Object()
   @Volatile private var frame: ByteArray? = null
   @Volatile private var frameSeq = 0L
-  @Volatile private var frontFrame: ByteArray? = null
-  @Volatile private var frontSeq = 0L
-  /** ultima cerere de cadru frontal: ecranul face poza din față doar cât se uită cineva la ea */
-  @Volatile private var frontWatchAt = 0L
+  /** ce cameră cere pagina: "back" (drum) sau "front" (interior). Aplicația o citește și împinge
+   * camera aleasă în `frame`: pe telefoanele cu o singură cameră schimbă fizic camera, pe cele
+   * dual alege doar din care preview trimite (ambele filmează oricum). */
+  @Volatile private var wantedCam: String = "back"
   @Volatile private var state: String = "{}"
   @Volatile private var lastRequestAt = 0L
   /** ultima cerere de /snap.jpg (pagina cade pe poze succesive când un proxy ține MJPEG-ul în buffer) */
@@ -75,9 +75,7 @@ object LiveServer {
     server = null
     synchronized(frameLock) {
       frame = null
-      frontFrame = null
       frameSeq++
-      frontSeq++
       frameLock.notifyAll()
     }
   }
@@ -90,16 +88,8 @@ object LiveServer {
     }
   }
 
-  fun pushFrontFrame(bytes: ByteArray) {
-    synchronized(frameLock) {
-      frontFrame = bytes
-      frontSeq++
-      frameLock.notifyAll()
-    }
-  }
-
-  /** se uită cineva la camera din față acum? (cadru cerut în ultimele 4 s) */
-  fun frontWatched(): Boolean = System.currentTimeMillis() - frontWatchAt < 4_000
+  /** camera cerută de pagină ("back" / "front") */
+  fun wantedCam(): String = wantedCam
 
   fun setState(json: String) {
     state = json
@@ -231,15 +221,18 @@ object LiveServer {
     when (r.path) {
       "/", "/index.html" -> send(out, 200, "text/html; charset=utf-8", LivePage.HTML.toByteArray(), cookie)
       "/state" -> send(out, 200, "application/json; charset=utf-8", state.toByteArray(), cookie)
+      "/cam" -> {
+        val to = r.query["to"]
+        if (to == "front" || to == "back") wantedCam = to
+        send(out, 200, "application/json; charset=utf-8", "{\"cam\":\"$wantedCam\"}".toByteArray(), cookie)
+      }
       "/snap.jpg" -> {
         lastSnapAt = System.currentTimeMillis()
-        val front = r.query["cam"] == "front"
-        if (front) frontWatchAt = lastSnapAt
-        val f = if (front) frontFrame else frame
+        val f = frame
         if (f == null) send(out, 503, "text/plain; charset=utf-8", "Fără imagine încă".toByteArray(), cookie)
         else send(out, 200, "image/jpeg", f, cookie)
       }
-      "/stream" -> stream(c, out, cookie, r.query["cam"] == "front")
+      "/stream" -> stream(c, out, cookie)
       else -> send(out, 404, "text/plain; charset=utf-8", "404".toByteArray(), cookie)
     }
   }
@@ -258,7 +251,7 @@ object LiveServer {
     out.flush()
   }
 
-  private fun stream(c: Socket, out: OutputStream, extra: String, front: Boolean = false) {
+  private fun stream(c: Socket, out: OutputStream, extra: String) {
     c.soTimeout = 0
     c.tcpNoDelay = true
     out.write(
@@ -272,18 +265,16 @@ object LiveServer {
       while (running) {
         var f: ByteArray?
         synchronized(frameLock) {
-          val seq = if (front) frontSeq else frameSeq
-          if (seq == seen) {
+          if (frameSeq == seen) {
             try {
               frameLock.wait(10_000)
             } catch (_: InterruptedException) {
               return
             }
           }
-          seen = if (front) frontSeq else frameSeq
-          f = if (front) frontFrame else frame
+          seen = frameSeq
+          f = frame
         }
-        if (front) frontWatchAt = System.currentTimeMillis()
         val bytes = f ?: continue
         lastRequestAt = System.currentTimeMillis()
         out.write("--$BOUNDARY\r\nContent-Type: image/jpeg\r\nContent-Length: ${bytes.size}\r\n\r\n".toByteArray())

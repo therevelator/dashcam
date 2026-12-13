@@ -69,8 +69,6 @@ interface NativeModule {
   liveStop?(): void
   liveNewKey?(): string
   liveFrame?(jpeg: Uint8Array): void
-  liveFrontFrame?(jpeg: Uint8Array): void
-  liveFrontWatched?(): boolean
   liveState?(json: string): void
   liveInfo?(): LiveInfo
   tunnelStart?(port: number): void
@@ -330,6 +328,8 @@ export interface LiveInfo {
   idleMs: number
   /** IPv4 ale telefonului, cele din Wi-Fi / hotspot primele */
   addresses: string[]
+  /** camera cerută de pagina Live: 'back' | 'front' */
+  wantedCam: 'back' | 'front'
 }
 
 /** Serverul Live (doar Android); `null` dacă modulul nativ nu-l are. */
@@ -360,19 +360,6 @@ export const live = {
     try {
       native?.liveFrame?.(jpeg)
     } catch {}
-  },
-  frontFrame(jpeg: Uint8Array) {
-    try {
-      native?.liveFrontFrame?.(jpeg)
-    } catch {}
-  },
-  /** se uită cineva la camera din față acum? */
-  frontWatched(): boolean {
-    try {
-      return native?.liveFrontWatched?.() ?? false
-    } catch {
-      return false
-    }
   },
   state(s: object) {
     try {

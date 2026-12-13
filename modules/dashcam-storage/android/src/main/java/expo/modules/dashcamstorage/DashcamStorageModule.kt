@@ -386,12 +386,6 @@ class DashcamStorageModule : Module() {
       jpeg.read(bytes, 0, bytes.size)
       LiveServer.pushFrame(bytes)
     }
-    Function("liveFrontFrame") { jpeg: expo.modules.kotlin.typedarray.Uint8Array ->
-      val bytes = ByteArray(jpeg.byteLength)
-      jpeg.read(bytes, 0, bytes.size)
-      LiveServer.pushFrontFrame(bytes)
-    }
-    Function("liveFrontWatched") { LiveServer.frontWatched() }
     Function("liveState") { json: String -> LiveServer.setState(json) }
     Function("tunnelStart") { port: Int -> LiveTunnel.start(port) }
     Function("tunnelStop") { LiveTunnel.stop() }
@@ -403,6 +397,7 @@ class DashcamStorageModule : Module() {
         "viewers" to LiveServer.viewers(),
         "idleMs" to LiveServer.idleMs().coerceAtMost(Int.MAX_VALUE.toLong()).toDouble(),
         "addresses" to LiveServer.addresses(),
+        "wantedCam" to LiveServer.wantedCam(),
       )
     }
 

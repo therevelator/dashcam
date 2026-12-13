@@ -153,13 +153,17 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const isDual = mode.cameraKey === DUAL_KEY && !!dualPair
   const frontOption = useMemo(() => options.find((o) => o.device.position === 'front'), [options])
   const [frontShot, setFrontShot] = useState<string | null>(null)
+  // comanda de cameră de pe pagina Live (telefon cu o singură cameră): trece pe față / spate
+  const [liveCam, setLiveCam] = useState<'back' | 'front' | null>(null)
   // fără multi-cam rămânem doar pe spate (Ionut, 2026-12-11: clipul scurt cu fața după impact n-are rost)
   const frontFallback = false
   const option = isDual
     ? undefined
     : frontShot && frontOption
       ? frontOption
-      : resolveCameraOption(options, mode.cameraKey)
+      : liveCam === 'front' && frontOption
+        ? frontOption
+        : resolveCameraOption(options, mode.cameraKey)
   const device = isDual ? dualPair!.back : option?.device
 
   // Față + spate: pornim cu rezoluția aleasă (și 4K, dacă o au camerele). Telefonul garantează în
@@ -673,6 +677,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     slow: thermal.level >= 1,
     frontView: isDual ? frontPreviewView : undefined,
     dual: isDual,
+    hasFront: isDual || !!frontOption,
+    onWantCam: (cam) => setLiveCam((c) => (c === cam ? c : cam)),
     previewView: backPreviewView,
     gps,
     modeName: mode.name,

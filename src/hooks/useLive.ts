@@ -21,6 +21,10 @@ interface Options {
   /** preview-ul camerei din față (interior), în Spate+Față; pentru tab-ul „Față” din pagină */
   frontView?: RefObject<PreviewView | null>
   dual?: boolean
+  /** telefonul are și cameră frontală (deci pagina poate oferi comutarea față/spate) */
+  hasFront?: boolean
+  /** pagina a cerut altă cameră: pe telefon cu o singură cameră o schimbăm fizic */
+  onWantCam?: (cam: 'back' | 'front') => void
   previewView: RefObject<PreviewView | null>
   gps: GpsFix | null
   modeName: string
@@ -98,7 +102,13 @@ export function useLive(o: Options): LiveStatus {
         parking: ref.current.parking,
         video: ref.current.video,
         dual: ref.current.dual ?? false,
+        // pagina arată butoanele Spate/Față dacă telefonul are cameră frontală (dual = instant,
+        // o singură cameră = schimbă fizic camera)
+        hasFront: ref.current.hasFront ?? false,
       })
+      // comanda de cameră de pe pagină: pe telefon cu o singură cameră, schimbă camera activă
+      const want = info?.wantedCam
+      if (want && !ref.current.dual) ref.current.onWantCam?.(want)
       if (info) {
         const tun = getSettings().live.tunnel ? live.tunnelInfo() : { url: null, error: null }
         const tunnelUrl = tun.url ? `${tun.url}/?k=${key}` : null
@@ -152,10 +162,12 @@ export function useLive(o: Options): LiveStatus {
       while (!stop) {
         const t0 = Date.now()
         try {
-          await grab(ref.current.previewView.current, live.frame)
-          // camera din față doar cât cineva e pe tab-ul „Față” (ecranul nu face poze degeaba)
+          // dual: trimitem camera cerută de pagină (ambele filmează); o singură cameră: cea activă
+          // (comutată fizic de onWantCam). Fără preview pentru față, cădem pe spate.
+          const want = live.info()?.wantedCam ?? 'back'
           const fv = ref.current.frontView?.current
-          if (fv && live.frontWatched()) await grab(fv, live.frontFrame)
+          const src = ref.current.dual && want === 'front' && fv ? fv : ref.current.previewView.current
+          await grab(src, live.frame)
         } catch (e) {
           // preview oprit / în reconfigurare: încercăm la următorul pas
           console.warn('Live: cadru', (e as Error)?.message)
