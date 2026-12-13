@@ -937,7 +937,7 @@ function LiveSection() {
       />
       <ToggleRow
         label="Poziție live pe Telegram"
-        hint="De oriunde, fără server: în chatul botului apare o hartă care se mișcă singură, plus un mesaj cu viteza, actualizate la 10 s cât e pornit Live-ul (parcare sau condus). Consumă puține date."
+        hint="De oriunde, fără server: în chatul botului apare o hartă care se mișcă singură, actualizată la 2 s, cu viteza și ora pe butonul de sub ea (deschide Google Maps la poziția exactă), cât e pornit Live-ul (parcare sau condus). Mai des nu se poate: Telegram limitează un chat la ~1 mesaj/s. Pagina Live se actualizează la 1 s. Consumă puține date."
         value={l.telegramLocation}
         onChange={(telegramLocation) => set({ telegramLocation })}
       />
