@@ -118,7 +118,8 @@ function oldAndroidBitRate(t: { width: number; height: number }): number {
 const FRONT_SHOT_SEC = 10
 
 /** în parcare, clipul trimis pe Telegram e o copie scurtă (720p) în jurul evenimentului */
-const PARKING_TELEGRAM_SEC = 30
+// clipul trimis pe Telegram: scurt și ușor (15 s, 720p), la orice incident; pentru „live” merge linkul
+const INCIDENT_TELEGRAM_SEC = 15
 /** după o oprire automată, călătoria rămâne deschisă atât: dacă repornim în interval, continuă același drum */
 const TRIP_RESUME_MS = 5 * 60_000
 
@@ -468,6 +469,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
 
   // ---- alerte Telegram ----
   const gpsRef = useRef<{ latitude: number; longitude: number } | null>(null)
+  // linkul Live curent (completat mai jos, după useLive): intră în alertele de incident
+  const liveLinkRef = useRef<string | null>(null)
+  const liveLine = () => {
+    const u = liveLinkRef.current
+    return u ? `\n📺 Live acum: ${u}` : ''
+  }
   const wantsAlert = useCallback((reason: string) => {
     const t = settings.telegram
     if (reason.startsWith('Parcare')) return t.onImpact && t.events.parking !== false
@@ -489,7 +496,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const sendAlert = useCallback(
     (reason: string) => {
       void whereNow().then((g) =>
-        alertAsync(`🚨 ${reason}`, undefined, { location: g, silent: false }),
+        alertAsync(`🚨 ${reason}${liveLine()}`, undefined, { location: g, silent: false }),
       )
     },
     [whereNow],
@@ -505,10 +512,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       if (!isEventClip || !wantsAlert(reason)) return
       // pe Telegram pleacă doar clipul din spate; alerta lui are deja textul și locația
       if (label === 'Habitaclu') return
-      // doar în parcare tăiem la ~30 s (720p): la condus rămâne clipul întreg, ca până acum
-      const opts = parkingRef.current || reason.startsWith('Parcare')
-        ? { trimToSec: PARKING_TELEGRAM_SEC, eventAt: lastEventAt.current || undefined }
-        : {}
+      // mereu un clip SCURT (15 s, 720p): e ușor și pleacă repede; pentru „live” e linkul din text
+      const opts = { trimToSec: INCIDENT_TELEGRAM_SEC, eventAt: lastEventAt.current || undefined }
       const g = gpsRef.current ?? lastFix.current
       void whenProcessed(path).then(async () => {
         // clipurile rămân curate; pe Telegram pleacă o copie cu overlay, dacă e bifat
@@ -521,7 +526,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
             console.warn('Overlay Telegram', e)
           }
         }
-        await alertAsync(`🎥 ${reason} · ${label}`, file, { ...opts, location: g, silent: false })
+        await alertAsync(`🎥 ${reason} · ${label} (clip 15 s)${liveLine()}`, file, { ...opts, location: g, silent: false })
       })
     },
     [wantsAlert],
@@ -714,6 +719,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   }, [liveOn, ready, engine])
   const liveUrlRef = useRef<string | null>(null)
   liveUrlRef.current = liveStatus.tunnelUrl ?? liveStatus.urls[0] ?? null
+  liveLinkRef.current = liveStatus.tunnelUrl ?? liveStatus.urls[0] ?? null
   // busolă (magnetometru) și altitudine / pantă (barometru), dacă telefonul le are
   const orient = useOrientationSensors(
     { compass: settings.sensors.compass && visible, barometer: settings.sensors.barometer },

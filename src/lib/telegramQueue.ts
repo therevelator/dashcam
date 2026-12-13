@@ -67,8 +67,11 @@ interface Job {
 }
 
 const QUEUE_FILE = new File(Paths.document, 'telegram-queue.json')
-const MAX_JOBS = 80
-const MAX_VIDEO_JOBS = 12
+const MAX_JOBS = 120
+// Clipurile din coadă țin doar calea (conversia pentru Telegram se face la trimitere, una pe rând),
+// deci nu ocupă spațiu cât așteaptă. Limita e mare: doar ca să nu trimitem zeci de clipuri vechi
+// deodată când revine internetul după ore întregi.
+const MAX_VIDEO_JOBS = 60
 /** după atât, o alertă neplecată nu mai are rost (rămâne în Jurnal) */
 const MAX_AGE_MS = 36 * 3600_000
 /** spațiere între mesaje (Telegram: ~1 mesaj/s pe chat) */
@@ -227,13 +230,22 @@ export function alertAsync(text: string, videoPath?: string, opts: AlertClipOpti
 
 function enqueue(job: Job) {
   jobs.push(job)
-  // coada nu crește la nesfârșit: întâi renunțăm la clipurile vechi (textul lor rămâne), apoi la cele mai vechi alerte
+  // Clipul e DEJA salvat pe telefon (în Buclă / Impact) înainte să ajungă aici — coada asta e doar
+  // pentru Telegram și nu atinge niciodată salvarea locală. Dacă s-au strâns prea multe clipuri de
+  // trimis (ore fără semnal), renunțăm doar la COPIA de Telegram a celor mai vechi, întâi la cele
+  // neimportante; clipul rămâne pe telefon.
   const vids = jobs.filter((j) => j.video && !j.done.includes('main'))
-  for (const j of vids.slice(0, Math.max(0, vids.length - MAX_VIDEO_JOBS))) {
-    dropTemp(j)
-    j.video = undefined
-    j.converted = undefined
-    j.body = `${j.body}${j.body ? '\n' : ''}(clipul nu a fost trimis: prea multe mesaje în așteptare; rămâne pe telefon)`
+  if (vids.length > MAX_VIDEO_JOBS) {
+    const drop = vids
+      .map((j, i) => ({ j, i, imp: IMPORTANT.has(j.event) }))
+      .sort((a, b) => Number(a.imp) - Number(b.imp) || a.i - b.i) // întâi neimportante, apoi cele mai vechi
+      .slice(0, vids.length - MAX_VIDEO_JOBS)
+    for (const { j } of drop) {
+      dropTemp(j)
+      j.video = undefined
+      j.converted = undefined
+      j.body = `${j.body}${j.body ? '\n' : ''}(copia de pe Telegram omisă: prea multe clipuri de trimis deodată — clipul e salvat pe telefon, în Impact/Buclă)`
+    }
   }
   while (jobs.length > MAX_JOBS) dropTemp(jobs.shift()!)
   save()
@@ -244,7 +256,7 @@ function html(j: Job, addr: string | null) {
   const lines = [`<b>${esc(j.title)}</b>`]
   if (j.body) lines.push(esc(j.body))
   const late = Date.now() - j.createdAt > LATE_MS
-  lines.push(`🕒 ${late ? dayHms(j.createdAt) : hms(j.createdAt)}${late ? ' · ⏳ trimis întârziat (fără internet)' : ''}`)
+  lines.push(`🕒 ${late ? dayHms(j.createdAt) : hms(j.createdAt)}${late ? ' · ⏳ trimis cu întârziere' : ''}`)
   if (addr) lines.push(`📍 ${esc(addr)}`)
   else if (j.location) lines.push(`📍 ${j.location.latitude.toFixed(5)}, ${j.location.longitude.toFixed(5)}`)
   lines.push(...j.details)
