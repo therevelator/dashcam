@@ -498,7 +498,7 @@ export const defaultSettings = (): AppSettings => ({
     earlyWarning: true,
   },
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
-  live: { enabled: true, whileDriving: false, videoWhileDriving: false, port: 8080, key: '', fps: 3, telegramLocation: false, tunnel: true },
+  live: { enabled: true, whileDriving: false, videoWhileDriving: false, port: 8080, key: '', fps: 3, telegramLocation: true, tunnel: true },
   sensors: {
     motionEvents: true,
     potholes: true,

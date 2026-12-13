@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import * as Location from 'expo-location'
 import { Platform } from 'react-native'
 import type { PreviewView } from 'react-native-vision-camera'
 import { live } from '../../modules/dashcam-storage/src'
@@ -211,7 +212,14 @@ export function useLiveLinkNotice(enabled: boolean) {
       if (remote) lines.push(`🌍 De oriunde: ${remote}`)
       if (urls.length) lines.push(`🏠 Aceeași rețea Wi-Fi / hotspot: ${urls.join(' , ')}`)
       lines.push(`Video, hartă și viteză, ${when}. Nu da linkul mai departe.`)
-      alertAsync(lines.join('\n'), undefined, { plain: true, silent: true })
+      // locația exactă a mașinii în același mesaj (adresă / coordonate + butoane Google Maps, Waze)
+      void Location.getLastKnownPositionAsync()
+        .catch(() => null)
+        .then((p) => {
+          const g = p ? { latitude: p.coords.latitude, longitude: p.coords.longitude } : null
+          if (g) lines.splice(lines.length - 1, 0, `📍 ${g.latitude.toFixed(6)}, ${g.longitude.toFixed(6)} · https://maps.google.com/?q=${g.latitude.toFixed(6)},${g.longitude.toFixed(6)}`)
+          alertAsync(lines.join('\n'), undefined, { plain: true, silent: true, location: g })
+        })
     }
     // câteva secunde după pornire: rețeaua și setările sunt gata
     const first = setTimeout(check, 5000)

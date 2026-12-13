@@ -7,8 +7,12 @@ import { getSettings } from './settings'
  * locația live, de aceea mesajul separat. live_period 0x7FFFFFFF = fără termen (Bot API 7.6+).
  */
 const FOREVER = 0x7fffffff
-/** cel mai des editează poziția / textul (Telegram limitează editările) */
-const EVERY_MS = 10_000
+/**
+ * cât de des edităm poziția: 2 s = 30 de cereri pe minut, sub limita Telegram de ~1 mesaj/s pe un
+ * chat privat. Viteza merge pe butonul de sub hartă, în aceeași cerere (un singur apel pe pas).
+ * La 429 (prea des) așteptăm cât cere Telegram (retry_after).
+ */
+const EVERY_MS = 2_000
 
 export interface LivePoint {
   latitude: number
@@ -23,6 +27,7 @@ let locMsg: number | null = null
 let textMsg: number | null = null
 let lastSent = 0
 let lastText = ''
+let lastTextAt = 0
 let busy = false
 let starting: Promise<void> | null = null
 
@@ -31,8 +36,19 @@ const hms = () => new Date().toLocaleTimeString('ro-RO', { hour: '2-digit', minu
 function speedText(p: LivePoint) {
   const mph = getSettings().speedUnit === 'mph'
   const v = p.speedKmh == null ? '–' : String(Math.round(mph ? p.speedKmh / 1.609 : p.speedKmh))
-  return `🚗 <b>${v} ${mph ? 'mph' : 'km/h'}</b> · ${p.label}\n🕒 actualizat ${hms()}`
+  return `🚗 <b>${v} ${mph ? 'mph' : 'km/h'}</b> · ${p.label}\n📍 <a href="${mapsUrl(p)}">${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}</a>\n🕒 actualizat ${hms()} (viteza la zi e pe butonul de sub hartă)`
 }
+
+const mapsUrl = (p: LivePoint) => `https://maps.google.com/?q=${p.latitude.toFixed(6)},${p.longitude.toFixed(6)}`
+
+/** butonul de sub harta live: viteza + ora, deschide Google Maps la poziția exactă */
+function speedButton(p: LivePoint) {
+  const mph = getSettings().speedUnit === 'mph'
+  const v = p.speedKmh == null ? '–' : String(Math.round(mph ? p.speedKmh / 1.609 : p.speedKmh))
+  return { inline_keyboard: [[{ text: `🚗 ${v} ${mph ? 'mph' : 'km/h'} · ${hms()} · Hartă`, url: mapsUrl(p) }]] }
+}
+
+let pauseUntil = 0
 
 async function begin(p: LivePoint) {
   const t = getSettings().telegram
@@ -45,10 +61,11 @@ async function begin(p: LivePoint) {
     ...(p.heading != null && (p.speedKmh ?? 0) > 3 ? { heading: Math.max(1, Math.min(360, Math.round(p.heading) || 360)) } : {}),
     ...(p.accuracy != null ? { horizontal_accuracy: Math.min(1500, Math.max(0, p.accuracy)) } : {}),
     disable_notification: true,
+    reply_markup: speedButton(p),
   })) as { message_id: number }
   locMsg = loc.message_id
   lastText = speedText(p)
-  const txt = (await call(t, 'sendMessage', { chat_id: chat, text: lastText, parse_mode: 'HTML', disable_notification: true })) as {
+  const txt = (await call(t, 'sendMessage', { chat_id: chat, text: lastText, parse_mode: 'HTML', disable_notification: true, disable_web_page_preview: true })) as {
     message_id: number
   }
   textMsg = txt.message_id
@@ -62,6 +79,7 @@ const gone = (e: unknown) => e instanceof TelegramError && e.code === 400 && /no
 export async function liveLocationUpdate(p: LivePoint) {
   const t = getSettings().telegram
   if (!telegramReady(t) || busy) return
+  if (Date.now() < pauseUntil) return
   if (locMsg != null && Date.now() - lastSent < EVERY_MS) return
   busy = true
   try {
@@ -79,6 +97,7 @@ export async function liveLocationUpdate(p: LivePoint) {
         longitude: p.longitude,
         ...(p.heading != null && (p.speedKmh ?? 0) > 3 ? { heading: Math.max(1, Math.min(360, Math.round(p.heading) || 360)) } : {}),
         ...(p.accuracy != null ? { horizontal_accuracy: Math.min(1500, Math.max(0, p.accuracy)) } : {}),
+        reply_markup: speedButton(p),
       })
     } catch (e) {
       if (gone(e)) {
@@ -90,10 +109,11 @@ export async function liveLocationUpdate(p: LivePoint) {
       if (!notModified(e)) throw e
     }
     const text = speedText(p)
-    if (textMsg != null && text !== lastText) {
+    if (textMsg != null && text !== lastText && Date.now() - lastTextAt > 30_000) {
       try {
-        await call(t, 'editMessageText', { chat_id: chat, message_id: textMsg, text, parse_mode: 'HTML' })
+        await call(t, 'editMessageText', { chat_id: chat, message_id: textMsg, text, parse_mode: 'HTML', disable_web_page_preview: true })
         lastText = text
+        lastTextAt = Date.now()
       } catch (e) {
         if (gone(e)) textMsg = null
         else if (!notModified(e)) throw e
@@ -104,6 +124,7 @@ export async function liveLocationUpdate(p: LivePoint) {
     // fără internet: încercăm la următorul fix; nu umplem coada de alerte cu poziții vechi
     console.warn('Telegram live location', (e as Error)?.message)
     lastSent = Date.now()
+    if (e instanceof TelegramError && e.code === 429) pauseUntil = Date.now() + Math.max(5_000, e.retryAfterMs)
   } finally {
     busy = false
   }

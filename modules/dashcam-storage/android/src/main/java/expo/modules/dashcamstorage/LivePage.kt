@@ -3,7 +3,7 @@ package expo.modules.dashcamstorage
 /**
  * Pagina servită de LiveServer: video (MJPEG din /stream), hartă (Leaflet + OpenStreetMap, cere
  * internet pe telefonul care se uită; fără el rămân coordonatele și linkul de hartă) și viteza,
- * citite din /state la 2 s.
+ * citite din /state la 1 s.
  */
 object LivePage {
   val HTML = """<!doctype html>
@@ -53,6 +53,6 @@ async function tick(){try{const s=await (await fetch('/state',{cache:'no-store'}
   if(map){mk.setLatLng(ll);const p=path.getLatLngs();const l=p[p.length-1];if(!l||l.lat!==s.lat||l.lng!==s.lon){path.addLatLng(ll);if(p.length>2000)p.shift();}
   if(first){map.setView(ll,16);first=false}else if(!map.getBounds().pad(-0.2).contains(ll))map.panTo(ll);}}
 }catch(e){document.getElementById('age').textContent='telefonul din mașină nu răspunde'}}
-tick();setInterval(tick,2000);
+tick();setInterval(tick,1000);
 </script></body></html>"""
 }
