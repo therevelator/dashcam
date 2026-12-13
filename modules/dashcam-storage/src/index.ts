@@ -69,6 +69,8 @@ interface NativeModule {
   liveStop?(): void
   liveNewKey?(): string
   liveFrame?(jpeg: Uint8Array): void
+  liveFrontFrame?(jpeg: Uint8Array): void
+  liveFrontWatched?(): boolean
   liveState?(json: string): void
   liveInfo?(): LiveInfo
   tunnelStart?(port: number): void
@@ -358,6 +360,19 @@ export const live = {
     try {
       native?.liveFrame?.(jpeg)
     } catch {}
+  },
+  frontFrame(jpeg: Uint8Array) {
+    try {
+      native?.liveFrontFrame?.(jpeg)
+    } catch {}
+  },
+  /** se uită cineva la camera din față acum? */
+  frontWatched(): boolean {
+    try {
+      return native?.liveFrontWatched?.() ?? false
+    } catch {
+      return false
+    }
   },
   state(s: object) {
     try {

@@ -35,6 +35,10 @@ object LiveServer {
   private val frameLock = Object()
   @Volatile private var frame: ByteArray? = null
   @Volatile private var frameSeq = 0L
+  @Volatile private var frontFrame: ByteArray? = null
+  @Volatile private var frontSeq = 0L
+  /** ultima cerere de cadru frontal: ecranul face poza din față doar cât se uită cineva la ea */
+  @Volatile private var frontWatchAt = 0L
   @Volatile private var state: String = "{}"
   @Volatile private var lastRequestAt = 0L
   /** ultima cerere de /snap.jpg (pagina cade pe poze succesive când un proxy ține MJPEG-ul în buffer) */
@@ -71,7 +75,9 @@ object LiveServer {
     server = null
     synchronized(frameLock) {
       frame = null
+      frontFrame = null
       frameSeq++
+      frontSeq++
       frameLock.notifyAll()
     }
   }
@@ -83,6 +89,17 @@ object LiveServer {
       frameLock.notifyAll()
     }
   }
+
+  fun pushFrontFrame(bytes: ByteArray) {
+    synchronized(frameLock) {
+      frontFrame = bytes
+      frontSeq++
+      frameLock.notifyAll()
+    }
+  }
+
+  /** se uită cineva la camera din față acum? (cadru cerut în ultimele 4 s) */
+  fun frontWatched(): Boolean = System.currentTimeMillis() - frontWatchAt < 4_000
 
   fun setState(json: String) {
     state = json
@@ -216,11 +233,13 @@ object LiveServer {
       "/state" -> send(out, 200, "application/json; charset=utf-8", state.toByteArray(), cookie)
       "/snap.jpg" -> {
         lastSnapAt = System.currentTimeMillis()
-        val f = frame
+        val front = r.query["cam"] == "front"
+        if (front) frontWatchAt = lastSnapAt
+        val f = if (front) frontFrame else frame
         if (f == null) send(out, 503, "text/plain; charset=utf-8", "Fără imagine încă".toByteArray(), cookie)
         else send(out, 200, "image/jpeg", f, cookie)
       }
-      "/stream" -> stream(c, out, cookie)
+      "/stream" -> stream(c, out, cookie, r.query["cam"] == "front")
       else -> send(out, 404, "text/plain; charset=utf-8", "404".toByteArray(), cookie)
     }
   }
@@ -239,7 +258,7 @@ object LiveServer {
     out.flush()
   }
 
-  private fun stream(c: Socket, out: OutputStream, extra: String) {
+  private fun stream(c: Socket, out: OutputStream, extra: String, front: Boolean = false) {
     c.soTimeout = 0
     c.tcpNoDelay = true
     out.write(
@@ -253,16 +272,18 @@ object LiveServer {
       while (running) {
         var f: ByteArray?
         synchronized(frameLock) {
-          if (frameSeq == seen) {
+          val seq = if (front) frontSeq else frameSeq
+          if (seq == seen) {
             try {
               frameLock.wait(10_000)
             } catch (_: InterruptedException) {
               return
             }
           }
-          seen = frameSeq
-          f = frame
+          seen = if (front) frontSeq else frameSeq
+          f = if (front) frontFrame else frame
         }
+        if (front) frontWatchAt = System.currentTimeMillis()
         val bytes = f ?: continue
         lastRequestAt = System.currentTimeMillis()
         out.write("--$BOUNDARY\r\nContent-Type: image/jpeg\r\nContent-Length: ${bytes.size}\r\n\r\n".toByteArray())

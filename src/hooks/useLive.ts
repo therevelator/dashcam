@@ -18,6 +18,9 @@ interface Options {
   telegram: boolean
   /** telefon încins: video la 1 cadru/s, ca să nu împingă spre oprirea termică (4K) */
   slow?: boolean
+  /** preview-ul camerei din față (interior), în Spate+Față; pentru tab-ul „Față” din pagină */
+  frontView?: RefObject<PreviewView | null>
+  dual?: boolean
   previewView: RefObject<PreviewView | null>
   gps: GpsFix | null
   modeName: string
@@ -94,6 +97,7 @@ export function useLive(o: Options): LiveStatus {
         rec: ref.current.recording,
         parking: ref.current.parking,
         video: ref.current.video,
+        dual: ref.current.dual ?? false,
       })
       if (info) {
         const tun = getSettings().live.tunnel ? live.tunnelInfo() : { url: null, error: null }
@@ -136,18 +140,22 @@ export function useLive(o: Options): LiveStatus {
     if (!supported || !o.active || !o.video || !watching) return
     let stop = false
     const fps = o.slow ? 1 : Math.max(1, Math.min(5, getSettings().live.fps || 3))
+    const grab = async (view: PreviewView | null, push: (b: Uint8Array) => void) => {
+      if (!view) return
+      const img = await view.takeSnapshot()
+      const w = img.width
+      const small = w > FRAME_WIDTH ? await img.resizeAsync(FRAME_WIDTH, Math.round((img.height * FRAME_WIDTH) / w)) : img
+      const enc = await small.toEncodedImageDataAsync('jpg', 60)
+      if (!stop) push(new Uint8Array(enc.buffer))
+    }
     ;(async () => {
       while (!stop) {
         const t0 = Date.now()
         try {
-          const view = ref.current.previewView.current
-          if (view) {
-            const img = await view.takeSnapshot()
-            const w = img.width
-            const small = w > FRAME_WIDTH ? await img.resizeAsync(FRAME_WIDTH, Math.round((img.height * FRAME_WIDTH) / w)) : img
-            const enc = await small.toEncodedImageDataAsync('jpg', 60)
-            if (!stop) live.frame(new Uint8Array(enc.buffer))
-          }
+          await grab(ref.current.previewView.current, live.frame)
+          // camera din față doar cât cineva e pe tab-ul „Față” (ecranul nu face poze degeaba)
+          const fv = ref.current.frontView?.current
+          if (fv && live.frontWatched()) await grab(fv, live.frontFrame)
         } catch (e) {
           // preview oprit / în reconfigurare: încercăm la următorul pas
           console.warn('Live: cadru', (e as Error)?.message)

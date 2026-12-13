@@ -1,9 +1,11 @@
 package expo.modules.dashcamstorage
 
 /**
- * Pagina servită de LiveServer: video (MJPEG din /stream), hartă (Leaflet + OpenStreetMap, cere
- * internet pe telefonul care se uită; fără el rămân coordonatele și linkul de hartă) și viteza,
- * citite din /state la 1 s.
+ * Pagina servită de LiveServer: video (MJPEG din /stream, cu tab Spate / Față când e dual),
+ * hartă (Leaflet + OpenStreetMap, cere internet pe telefonul care se uită; fără el rămân
+ * coordonatele și linkul de hartă) și viteza, citite din /state la 1 s.
+ *
+ * Discret: telefonul din mașină nu arată nimic când cineva se uită.
  */
 object LivePage {
   val HTML = """<!doctype html>
@@ -16,6 +18,9 @@ object LivePage {
  header{display:flex;gap:12px;align-items:baseline;padding:10px 14px;flex-wrap:wrap}
  #spd{font-size:34px;font-weight:700}
  .mut{color:#8b929b;font-size:13px}
+ #tabs{display:none;gap:8px;padding:0 14px 8px}
+ #tabs button{background:#1b2027;color:#cfd3d8;border:1px solid #2a2f37;border-radius:18px;padding:6px 16px;font-size:14px}
+ #tabs button.on{background:#2f80ff;color:#fff;border-color:#2f80ff}
  #vid{display:block;width:100%;max-height:60vh;object-fit:contain;background:#000}
  #map{height:42vh}
  #novid{padding:24px;text-align:center;color:#8b929b;display:none}
@@ -23,8 +28,9 @@ object LivePage {
 </style></head><body>
 <header><span id="spd">– km/h</span><span id="mode" class="mut"></span><span id="age" class="mut"></span>
 <a id="gmaps" target="_blank" rel="noopener">Google Maps</a></header>
+<div id="tabs"><button id="tb" class="on">Spate (drum)</button><button id="tf">Față (interior)</button></div>
 <img id="vid" alt="">
-<div id="novid">Video doar cu aplicația în modul Parcare (sau cu „Live și la condus” pornit).</div>
+<div id="novid">Video doar cu aplicația deschisă (în Parcare, sau la condus cu video pornit).</div>
 <div id="map"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -32,18 +38,23 @@ let map=null,mk=null,path=null,first=true;
 try{map=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
 mk=L.circleMarker([0,0],{radius:9,color:'#fff',weight:2,fillColor:'#2f80ff',fillOpacity:1}).addTo(map);
 path=L.polyline([],{color:'#2f80ff',weight:4,opacity:.7}).addTo(map);}catch(e){document.getElementById('map').textContent='Harta nu s-a încărcat (fără internet pe acest telefon).'}
-const vid=document.getElementById('vid');let vidOn=null;
-// MJPEG direct; dacă în 8 s nu apare nicio imagine (un proxy / tunel ține fluxul în buffer),
-// trecem pe poze succesive din /snap.jpg
+const vid=document.getElementById('vid');let vidOn=null,cam='back';
 let snapMode=false,snapTimer=null,checkTimer=null;
-function snapLoop(){snapTimer=null;if(!vidOn)return;vid.src='/snap.jpg?t='+Date.now();}
+const qs=()=>'cam='+cam+'&t='+Date.now();
+function snapLoop(){snapTimer=null;if(!vidOn)return;vid.src='/snap.jpg?'+qs();}
 vid.onload=()=>{if(snapMode&&vidOn)snapTimer=setTimeout(snapLoop,300)};
-function setVid(on){if(on===vidOn)return;vidOn=on;vid.style.display=on?'block':'none';document.getElementById('novid').style.display=on?'none':'block';
- clearTimeout(checkTimer);if(!on){vid.src='';return}
- if(snapMode){if(!snapTimer)snapLoop();return}
- vid.src='/stream?t='+Date.now();checkTimer=setTimeout(()=>{if(vidOn&&!vid.naturalWidth){snapMode=true;vid.removeAttribute('src');snapLoop()}},8000);}
+function setVid(on){vidOn=on;vid.style.display=on?'block':'none';document.getElementById('novid').style.display=on?'none':'block';
+ clearTimeout(checkTimer);clearTimeout(snapTimer);snapTimer=null;if(!on){vid.src='';return}
+ if(snapMode){snapLoop();return}
+ vid.src='/stream?'+qs();checkTimer=setTimeout(()=>{if(vidOn&&!vid.naturalWidth){snapMode=true;vid.removeAttribute('src');snapLoop()}},8000);}
 vid.onerror=()=>{if(snapMode){if(vidOn)snapTimer=setTimeout(snapLoop,1500);return}vidOn=null;setTimeout(()=>tick(),3000)};
+function pick(c){if(cam===c)return;cam=c;document.getElementById('tb').className=c==='back'?'on':'';document.getElementById('tf').className=c==='front'?'on':'';
+ if(vidOn){vidOn=null;setVid(true)}}
+document.getElementById('tb').onclick=()=>pick('back');
+document.getElementById('tf').onclick=()=>pick('front');
 async function tick(){try{const s=await (await fetch('/state',{cache:'no-store'})).json();
+ document.getElementById('tabs').style.display=s.dual?'flex':'none';
+ if(!s.dual&&cam==='front')pick('back');
  setVid(!!s.video);
  document.getElementById('spd').textContent=s.speed==null?'– '+(s.unit||'km/h'):Math.round(s.speed)+' '+(s.unit||'km/h');
  document.getElementById('mode').textContent=[s.mode,s.rec?'⏺ REC':'',s.parking?'🅿️ parcare':''].filter(Boolean).join(' · ');

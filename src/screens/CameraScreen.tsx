@@ -259,6 +259,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const backPreview = useMemo(() => VisionCamera.createPreviewOutput(), [])
   const backPreviewView = useRef<PreviewView | null>(null)
   const backPreviewRef = useMemo(() => callback((r: PreviewView) => (backPreviewView.current = r)), [])
+  const frontPreviewView = useRef<PreviewView | null>(null)
+  const frontPreviewRef = useMemo(() => callback((r: PreviewView) => (frontPreviewView.current = r)), [])
   const frontPreview = useMemo(() => VisionCamera.createPreviewOutput(), [])
   const photoOutput = usePhotoOutput({
     // Android vechi peste 1080p: poza nu trece de mărimea video-ului (JPEG ≤ RECORD, combinație garantată)
@@ -657,6 +659,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     video: parking || settings.live.videoWhileDriving,
     telegram: settings.live.telegramLocation,
     slow: thermal.level >= 2,
+    frontView: isDual ? frontPreviewView : undefined,
+    dual: isDual,
     previewView: backPreviewView,
     gps,
     modeName: mode.name,
@@ -1375,6 +1379,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
             previewOutput={frontPreview}
             resizeMode="cover"
             implementationMode="compatible"
+            hybridRef={frontPreviewRef}
           />
         </Animated.View>
       )}
