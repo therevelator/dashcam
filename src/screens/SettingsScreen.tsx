@@ -38,17 +38,37 @@ import { type FrameStatus, frameStatus, onFrameStatus, requestHorizon, vehicleFr
 import { deleteSpeedMap, downloadSpeedMap, formatBuilt, useSpeedMapStatus } from '../lib/speedMap'
 import { deleteSignsModel, downloadSignsModel, MODEL_VERSION, signsModelSize, useSignsModelStatus } from '../lib/signs'
 
+type SettingsCat = 'all' | 'rec' | 'drive' | 'park' | 'alerts' | 'adv'
+const SETTINGS_CATS: [SettingsCat, string][] = [
+  ['all', 'Toate'],
+  ['rec', 'Înregistrare'],
+  ['drive', 'Condus'],
+  ['park', 'Parcare'],
+  ['alerts', 'Alerte'],
+  ['adv', 'Avansat'],
+]
+
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets()
   const s = useSettings()
   const [editing, setEditing] = useState<string | null>(null)
+  // categoriile doar filtrează: „Toate” arată tot, ca înainte
+  const [cat, setCat] = useState<SettingsCat>('all')
+  const show = (c: Exclude<SettingsCat, 'all'>) => cat === 'all' || cat === c
   const loopUsed = useMemo(() => listLoopClips().reduce((a, c) => a + c.size, 0), [])
 
   return (
     <View style={[styles.fill, { paddingLeft: insets.left, paddingRight: insets.right }]}>
       <Header title="Setări" onBack={onBack} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catBar} contentContainerStyle={styles.cats}>
+        {SETTINGS_CATS.map(([k, label]) => (
+          <Pressable key={k} onPress={() => setCat(k)} style={[styles.cat, cat === k && styles.catOn]}>
+            <Text style={[styles.catText, cat === k && styles.catTextOn]}>{label}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}>
-        {IS_OLD_ANDROID && (
+        {IS_OLD_ANDROID && show('adv') && (
           <Section title={`Telefon cu ${androidVersionLabel()}`}>
             <Row
               label="Totul merge, unele lucruri mai încet"
@@ -57,6 +77,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           </Section>
         )}
 
+        {show('rec') && (
         <Section title="Moduri">
           {s.modes.map((m) => (
             <View key={m.id}>
@@ -83,7 +104,9 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             />
           </View>
         </Section>
+        )}
 
+        {show('rec') && (
         <Section title="Înregistrare">
           <ToggleRow
             label="Pornește înregistrarea la deschidere"
@@ -135,25 +158,27 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             onChange={(v) => updateSettings((x) => ({ ...x, highResCodecs: v }))}
           />
         </Section>
+        )}
 
-        <StorageSection />
-        <DrivingSection />
-        <SensorsSection />
-        <AlertsSection />
-        <SpeedMapSection />
-        <SignsSection />
-        <OverlaySection />
-        <PlatesSection />
-        <ParkingSection />
-        <AutoRecordSection />
-        <EngineSection />
-        <ObdSection />
-        <ThermalSection />
-        <JournalSection />
-        <BatterySection />
-        <TelegramSection />
-        {DEV_TOOLS && <DevSection />}
+        {show('rec') && <StorageSection />}
+        {show('drive') && <DrivingSection />}
+        {show('drive') && <SensorsSection />}
+        {show('alerts') && <AlertsSection />}
+        {show('drive') && <SpeedMapSection />}
+        {show('drive') && <SignsSection />}
+        {show('rec') && <OverlaySection />}
+        {show('rec') && <PlatesSection />}
+        {show('park') && <ParkingSection />}
+        {show('park') && <AutoRecordSection />}
+        {show('park') && <EngineSection />}
+        {show('drive') && <ObdSection />}
+        {show('adv') && <ThermalSection />}
+        {show('drive') && <JournalSection />}
+        {show('park') && <BatterySection />}
+        {show('alerts') && <TelegramSection />}
+        {DEV_TOOLS && show('adv') && <DevSection />}
 
+        {show('adv') && (
         <Section title="Afișaj">
           <ChoiceRow
             label="Temă"
@@ -217,7 +242,9 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             onChange={(v) => updateSettings((x) => ({ ...x, speedUnit: v }))}
           />
         </Section>
+        )}
 
+        {show('rec') && (
         <Section title="Poze">
           <ToggleRow
             label="Poze la rezoluția maximă a senzorului"
@@ -226,8 +253,9 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             onChange={(v) => updateSettings((x) => ({ ...x, photoMaxResolution: v }))}
           />
         </Section>
+        )}
 
-        <CameraInfo />
+        {show('adv') && <CameraInfo />}
       </ScrollView>
     </View>
   )
@@ -1128,6 +1156,12 @@ function CameraInfo() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
+  catBar: { flexGrow: 0, backgroundColor: colors.header },
+  cats: { gap: 6, paddingHorizontal: 14, paddingBottom: 10 },
+  cat: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.card },
+  catOn: { backgroundColor: colors.text },
+  catText: { color: colors.muted, fontSize: 13, fontWeight: '600' },
+  catTextOn: { color: colors.header, fontWeight: '700' },
   content: { paddingHorizontal: 16 },
   modeRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 6, gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.muted },
