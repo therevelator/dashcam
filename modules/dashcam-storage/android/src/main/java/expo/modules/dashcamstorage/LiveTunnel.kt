@@ -91,9 +91,11 @@ object LiveTunnel {
     session = s
     s.connect(20_000)
     // portul 80 pe server -> serverul Live de pe telefon
-    s.setPortForwardingR("", 80, "127.0.0.1", localPort)
+    // ca `ssh -R 80:localhost:PORT nokey@localhost.run`: OpenSSH trimite adresa de ascultare „localhost”
+    s.setPortForwardingR("localhost", 80, "127.0.0.1", localPort)
     val ch = s.openChannel("shell") as ChannelShell
-    ch.setPty(false)
+    // cu terminal, ca la `ssh` interactiv: localhost.run scrie adresa tunelului în sesiune
+    ch.setPty(true)
     val input: InputStream = ch.inputStream
     ch.connect(15_000)
     error = null

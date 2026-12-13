@@ -914,20 +914,17 @@ function LiveSection() {
   return (
     <Section title="Live (video, hartă, viteză)">
       <ToggleRow
-        label="Live în parcare"
-        hint="Cât e modul Parcare, telefonul servește o pagină cu imaginea camerei din spate, harta și viteza. O deschizi din browser pe alt telefon sau laptop din aceeași rețea Wi-Fi ori conectat la hotspotul telefonului din mașină. Video se trimite doar cât se uită cineva (~3 cadre/s, 640 px). Linkul are o cheie secretă; nu-l da mai departe."
+        label="Live (hartă, viteză, video)"
+        hint="Cât e aplicația deschisă, telefonul servește o pagină cu harta, viteza și (în Parcare) imaginea camerei din spate. Linkul public (tunelul de mai jos) merge de pe orice telefon; cel local doar din aceeași rețea Wi-Fi / hotspot. Video se trimite doar cât se uită cineva (~3 cadre/s, 640 px). Linkul are o cheie secretă; nu-l da mai departe."
         value={l.enabled}
         onChange={(enabled) => set({ enabled })}
       />
-      <ToggleRow label="Live și la condus (poziție + viteză)" value={l.whileDriving} onChange={(whileDriving) => set({ whileDriving })} />
-      {l.whileDriving && (
-        <ToggleRow
-          label="Video și la condus"
-          hint="Încarcă procesorul cât se uită cineva (captură din preview la fiecare cadru)."
-          value={l.videoWhileDriving}
-          onChange={(videoWhileDriving) => set({ videoWhileDriving })}
-        />
-      )}
+      <ToggleRow
+        label="Video și în modurile de condus (Zi, Noapte)"
+        hint="Harta și viteza merg mereu cât e aplicația deschisă. Video-ul se face doar cât se uită cineva; cu telefonul încins coboară singur la 1 cadru/s."
+        value={l.videoWhileDriving}
+        onChange={(videoWhileDriving) => set({ videoWhileDriving })}
+      />
       <ChoiceRow label="Cadre pe secundă" value={l.fps} options={[1, 2, 3, 5].map((v) => ({ value: v, label: String(v) }))} onChange={(fps) => set({ fps })} />
       <ToggleRow
         label="Live de oriunde (tunel)"
@@ -948,7 +945,7 @@ function LiveSection() {
             ? urls.length
               ? `${urls.join('\n')}${l.tunnel && !tun?.url ? `\nTunel: ${tun?.error ? `eroare (${tun.error}), reîncearcă singur` : 'se conectează…'}` : ''}`
               : 'Telefonul nu are nicio rețea (Wi-Fi / hotspot).'
-            : 'Pornește singur în modul Parcare (sau la condus, dacă e bifat). Linkul vine și pe Telegram, la intrarea în parcare.'
+            : 'Pornește singur cât e aplicația deschisă. Linkul vine pe Telegram.'
         }
       />
       <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>

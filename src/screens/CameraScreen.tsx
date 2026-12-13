@@ -650,11 +650,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   })
   useTelegramWatch({ gps, recording: loop.isRecording, parking, thermalLevel: thermal.level, thermalC: thermal.tempC, modeName: mode.name })
   // ---- Live: pagină cu video + hartă + viteză servită de telefon; poziția și pe Telegram ----
-  const liveOn = settings.live.enabled && appActive && (parking || settings.live.whileDriving)
+  // serverul (și tunelul) merg cât e aplicația deschisă: harta și viteza mereu, video în parcare
+  const liveOn = settings.live.enabled && appActive
   const liveStatus = useLive({
     active: liveOn,
     video: parking || settings.live.videoWhileDriving,
     telegram: settings.live.telegramLocation,
+    slow: thermal.level >= 2,
     previewView: backPreviewView,
     gps,
     modeName: mode.name,
