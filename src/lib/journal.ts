@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system'
 import * as Location from 'expo-location'
 import { getSettings } from './settings'
+import { platesOf } from './plates'
 import { gMax, gPeaks, lastSample, readTrack, samplesBetween, signsIn } from './track'
 import { type TeleTuple, teleBetween } from './telemetry'
 import type { TripSummary } from './trip'
@@ -512,7 +513,7 @@ export function journalPlates(j: Journal): { t: number; plate: string; clip: str
   const out: { t: number; plate: string; clip: string }[] = []
   for (const c of j.clips) {
     const tr = readTrack(c.path)
-    for (const [dt, plate] of tr?.plates ?? []) out.push({ t: tr!.start + dt, plate, clip: c.path })
+    for (const [dt, plate] of platesOf(tr)) out.push({ t: tr!.start + dt, plate, clip: c.path })
   }
   return out.sort((a, b) => a.t - b.t)
 }

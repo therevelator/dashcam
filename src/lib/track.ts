@@ -37,6 +37,8 @@ export interface ClipTrack {
   signs?: [number, string][]
   /** numerele de înmatriculare găsite în clip: [ms de la start, număr] (doar local, opțional) */
   plates?: [number, string][]
+  /** citirile brute ale OCR-ului (înainte de validare/grupare); `plates` = varianta curată */
+  platesRaw?: [number, string][]
   /** overlay-ul e deja arș în clipul ăsta (ștampila la salvare) */
   stamped?: boolean
   /**

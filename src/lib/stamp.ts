@@ -11,6 +11,7 @@ import { overlayOptions } from './overlay'
 import { getSettings } from './settings'
 import { registerStamper } from './storage'
 import { toPath, toUri } from './storage-paths'
+import { cleanPlates } from './plates'
 import { readTrack, updateTrack } from './track'
 
 /**
@@ -102,8 +103,10 @@ export async function findPlates(uri: string, onProgress?: (p: number) => void, 
   const off = onProgress ? onExportProgress(jobId, onProgress) : () => {}
   try {
     const found = await scanPlates(toPath(uri), jobId)
-    const plates = found.map((p) => [Math.round(p.ms), p.text] as [number, string])
-    if (!updateTrack(uri, { plates })) {
+    const platesRaw = found.map((p) => [Math.round(p.ms), p.text] as [number, string])
+    // doar numere românești valide, o citire pe mașină (vezi plates.ts); brutele rămân alături
+    const plates = cleanPlates(platesRaw)
+    if (!updateTrack(uri, { plates, platesRaw })) {
       throw new Error(
         new File(toUri(uri)).exists ? 'n-am putut scrie numerele lângă clip' : 'clipul a fost șters între timp (bucla?)',
       )

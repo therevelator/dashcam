@@ -8,6 +8,7 @@ import { scanPlatesAvailable } from '../../modules/dashcam-storage/src'
 import { clipStats } from '../lib/clipinfo'
 import { notify } from '../lib/events'
 import { updateSettings, useSettings } from '../lib/settings'
+import { platesOf } from '../lib/plates'
 import { findPlates } from '../lib/stamp'
 import { type ClipTrack, trackInfo, updateTrack, type TrackInfo } from '../lib/track'
 import { clipCsv } from '../lib/tripReport'
@@ -69,7 +70,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
   const track = info.track
   // fișierul „gol” (creat doar pentru numere) nu are statistici de arătat
   const st = useMemo(() => (track && !track.bare ? clipStats(track) : null), [track])
-  const plates = useMemo(() => (track?.plates ?? []).map(([ms, text]) => ({ ms, text })), [track])
+  const plates = useMemo(() => platesOf(track).map(([ms, text]) => ({ ms, text })), [track])
   const ocr = scanPlatesAvailable()
   const mph = settings.speedUnit === 'mph'
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
@@ -96,7 +97,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
         text: 'Șterge',
         style: 'destructive',
         onPress: () => {
-          updateTrack(uri, { plates: undefined })
+          updateTrack(uri, { plates: undefined, platesRaw: undefined })
           setRev((r) => r + 1)
         },
       },

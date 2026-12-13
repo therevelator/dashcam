@@ -17,6 +17,7 @@ import {
 import { getSettings } from './settings'
 import { clipDurationSec, listImpactClips, listLoopClips, listSavedClips, toPath, toUri } from './storage'
 import { gradesOf } from './overlay'
+import { platesOf } from './plates'
 import { SIGNS } from './signs'
 import { readTrack, type ClipTrack } from './track'
 
@@ -349,8 +350,9 @@ export function buildEvidence(
       if (track.g?.length) text('forta_g.csv', gCsv(track))
       if (track.signs?.length)
         text('semne.csv', ['timp_utc;secunda_in_clip;semn', ...track.signs.map(([ms, l]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${l}`)].join('\n') + '\n')
-      if (track.plates?.length)
-        text('numere.csv', ['timp_utc;secunda_in_clip;numar', ...track.plates.map(([ms, p]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${p}`)].join('\n') + '\n')
+      const plates = platesOf(track)
+      if (plates.length)
+        text('numere.csv', ['timp_utc;secunda_in_clip;numar', ...plates.map(([ms, p]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${p}`)].join('\n') + '\n')
       text('traseu.json', JSON.stringify(track))
     }
 
