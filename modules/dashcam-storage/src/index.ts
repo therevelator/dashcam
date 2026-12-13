@@ -65,6 +65,12 @@ interface NativeModule {
   frameStats?(input: string): Promise<FrameStats>
   videoThumbnail?(input: string, output: string, atMs: number): boolean
   isPlugged?(): boolean | null
+  liveStart?(port: number, key: string): number
+  liveStop?(): void
+  liveNewKey?(): string
+  liveFrame?(jpeg: Uint8Array): void
+  liveState?(json: string): void
+  liveInfo?(): LiveInfo
   concurrentCameraInfo?(): { api: number; feature: boolean; sets: string[] } | null
   getThermal?(): { batteryTempC: number | null; status: number | null; headroom?: number | null }
   scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
@@ -308,4 +314,58 @@ export function getThermal(): { batteryTempC: number | null; status: number | nu
   } catch {
     return { batteryTempC: null, status: null, headroom: null }
   }
+}
+
+export interface LiveInfo {
+  running: boolean
+  port: number
+  /** câți se uită acum la video */
+  viewers: number
+  /** ms de la ultima cerere a cuiva (pagină / poziție / video) */
+  idleMs: number
+  /** IPv4 ale telefonului, cele din Wi-Fi / hotspot primele */
+  addresses: string[]
+}
+
+/** Serverul Live (doar Android); `null` dacă modulul nativ nu-l are. */
+export const live = {
+  available: () => typeof native?.liveStart === 'function',
+  start(port: number, key: string): number | null {
+    try {
+      return native?.liveStart?.(port, key) ?? null
+    } catch (e) {
+      console.warn('Live: serverul nu a pornit', e)
+      return null
+    }
+  },
+  /** cheie nouă, aleatoare (SecureRandom, 144 biți) */
+  newKey(): string | null {
+    try {
+      return native?.liveNewKey?.() ?? null
+    } catch {
+      return null
+    }
+  },
+  stop() {
+    try {
+      native?.liveStop?.()
+    } catch {}
+  },
+  frame(jpeg: Uint8Array) {
+    try {
+      native?.liveFrame?.(jpeg)
+    } catch {}
+  },
+  state(s: object) {
+    try {
+      native?.liveState?.(JSON.stringify(s))
+    } catch {}
+  },
+  info(): LiveInfo | null {
+    try {
+      return native?.liveInfo?.() ?? null
+    } catch {
+      return null
+    }
+  },
 }

@@ -1,0 +1,160 @@
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Platform } from 'react-native'
+import type { PreviewView } from 'react-native-vision-camera'
+import { live } from '../../modules/dashcam-storage/src'
+import { liveLocationStop, liveLocationUpdate } from '../lib/liveLocation'
+import { getSettings, updateSettings } from '../lib/settings'
+import type { GpsFix } from './useLocation'
+
+interface Options {
+  /** serverul pornit (parcare, sau condus cu „Live și la condus”) */
+  active: boolean
+  /** se trimit și cadre video (doar cât se uită cineva) */
+  video: boolean
+  /** poziția live și pe Telegram */
+  telegram: boolean
+  previewView: RefObject<PreviewView | null>
+  gps: GpsFix | null
+  modeName: string
+  recording: boolean
+  parking: boolean
+}
+
+export interface LiveStatus {
+  running: boolean
+  /** linkurile complete (cu cheia), cel din Wi-Fi / hotspot primul */
+  urls: string[]
+  viewers: number
+}
+
+/** cheia linkului: generată o dată (SecureRandom nativ), apoi păstrată în setări */
+export function liveKey(): string | null {
+  const cur = getSettings().live.key
+  if (cur) return cur
+  const k = live.newKey()
+  if (!k) return null
+  updateSettings((s) => ({ ...s, live: { ...s.live, key: k } }))
+  return k
+}
+
+/** cheie nouă: linkurile vechi nu mai merg */
+export function resetLiveKey() {
+  const k = live.newKey()
+  if (k) updateSettings((s) => ({ ...s, live: { ...s.live, key: k } }))
+}
+
+export const liveUrls = (port: number, key: string, addresses: string[]) => addresses.map((a) => `http://${a}:${port}/?k=${key}`)
+
+/** lățimea cadrelor live (preview-ul redus): ~25–40 kB pe cadru la calitate 60 */
+const FRAME_WIDTH = 640
+
+/**
+ * Serverul Live (Android): pagină cu video MJPEG din preview-ul camerei din spate, hartă și viteză.
+ * Cadrele se fac doar cât se uită cineva; poziția se actualizează la 1 s. Opțional, poziția merge și
+ * ca locație live pe Telegram (de oriunde, fără server).
+ */
+export function useLive(o: Options): LiveStatus {
+  const [status, setStatus] = useState<LiveStatus>({ running: false, urls: [], viewers: 0 })
+  const ref = useRef(o)
+  ref.current = o
+  const supported = Platform.OS === 'android' && live.available()
+  // citite la fiecare randare (ecranul camerei se redesenează la orice schimbare de setări)
+  const { port, key: savedKey } = getSettings().live
+
+  // pornire / oprire server
+  useEffect(() => {
+    if (!supported || !o.active) {
+      setStatus({ running: false, urls: [], viewers: 0 })
+      return
+    }
+    const key = liveKey()
+    if (!key) return
+    const real = live.start(port, key)
+    if (real == null) return
+    const tick = () => {
+      const info = live.info()
+      const g = ref.current.gps
+      const mph = getSettings().speedUnit === 'mph'
+      live.state({
+        lat: g?.latitude ?? null,
+        lon: g?.longitude ?? null,
+        speed: g?.speed != null ? (g.speed * 3.6) / (mph ? 1.609 : 1) : null,
+        unit: mph ? 'mph' : 'km/h',
+        heading: g?.heading ?? null,
+        fixAt: g ? Date.now() : null,
+        mode: ref.current.modeName,
+        rec: ref.current.recording,
+        parking: ref.current.parking,
+        video: ref.current.video,
+      })
+      if (info) {
+        setStatus((s) => {
+          const urls = liveUrls(info.port, key, info.addresses)
+          return s.running && s.viewers === info.viewers && s.urls.join() === urls.join()
+            ? s
+            : { running: info.running, urls, viewers: info.viewers }
+        })
+      }
+    }
+    tick()
+    const id = setInterval(tick, 1000)
+    return () => {
+      clearInterval(id)
+      live.stop()
+    }
+    // savedKey: „Cheie nouă” repornește serverul, linkurile vechi nu mai merg
+  }, [supported, o.active, port, savedKey])
+
+  // cadre video, doar cât se uită cineva
+  const watching = status.viewers > 0
+  useEffect(() => {
+    if (!supported || !o.active || !o.video || !watching) return
+    let stop = false
+    const fps = Math.max(1, Math.min(5, getSettings().live.fps || 3))
+    ;(async () => {
+      while (!stop) {
+        const t0 = Date.now()
+        try {
+          const view = ref.current.previewView.current
+          if (view) {
+            const img = await view.takeSnapshot()
+            const w = img.width
+            const small = w > FRAME_WIDTH ? await img.resizeAsync(FRAME_WIDTH, Math.round((img.height * FRAME_WIDTH) / w)) : img
+            const enc = await small.toEncodedImageDataAsync('jpg', 60)
+            if (!stop) live.frame(new Uint8Array(enc.buffer))
+          }
+        } catch (e) {
+          // preview oprit / în reconfigurare: încercăm la următorul pas
+          console.warn('Live: cadru', (e as Error)?.message)
+        }
+        await new Promise((r) => setTimeout(r, Math.max(50, 1000 / fps - (Date.now() - t0))))
+      }
+    })()
+    return () => {
+      stop = true
+    }
+  }, [supported, o.active, o.video, watching])
+
+  // poziția live pe Telegram
+  const tgOn = o.active && o.telegram
+  useEffect(() => {
+    if (!tgOn) return
+    return () => {
+      void liveLocationStop()
+    }
+  }, [tgOn])
+  useEffect(() => {
+    if (!tgOn || !o.gps) return
+    const g = o.gps
+    void liveLocationUpdate({
+      latitude: g.latitude,
+      longitude: g.longitude,
+      speedKmh: g.speed != null ? g.speed * 3.6 : null,
+      heading: g.heading,
+      accuracy: g.accuracy,
+      label: [o.parking ? '🅿️ parcare' : o.modeName, o.recording ? '⏺ REC' : ''].filter(Boolean).join(' · '),
+    })
+  }, [tgOn, o.gps, o.parking, o.modeName, o.recording])
+
+  return status
+}

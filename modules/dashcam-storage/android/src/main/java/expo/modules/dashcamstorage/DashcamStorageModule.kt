@@ -373,6 +373,30 @@ class DashcamStorageModule : Module() {
       mapOf("api" to Build.VERSION.SDK_INT, "feature" to feature, "sets" to sets)
     }
 
+    // ---- Live: server HTTP local (video MJPEG + poziție / viteză) ----
+    Function("liveStart") { port: Int, key: String -> LiveServer.start(port, key) }
+    Function("liveStop") { LiveServer.stop() }
+    Function("liveNewKey") {
+      val b = ByteArray(18)
+      java.security.SecureRandom().nextBytes(b)
+      android.util.Base64.encodeToString(b, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
+    }
+    Function("liveFrame") { jpeg: expo.modules.kotlin.typedarray.Uint8Array ->
+      val bytes = ByteArray(jpeg.byteLength)
+      jpeg.read(bytes, 0, bytes.size)
+      LiveServer.pushFrame(bytes)
+    }
+    Function("liveState") { json: String -> LiveServer.setState(json) }
+    Function("liveInfo") {
+      mapOf(
+        "running" to LiveServer.running,
+        "port" to LiveServer.port,
+        "viewers" to LiveServer.viewers(),
+        "idleMs" to LiveServer.idleMs().coerceAtMost(Int.MAX_VALUE.toLong()).toDouble(),
+        "addresses" to LiveServer.addresses(),
+      )
+    }
+
     Function("isPlugged") {
       val ctx = context ?: return@Function null
       val intent = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))

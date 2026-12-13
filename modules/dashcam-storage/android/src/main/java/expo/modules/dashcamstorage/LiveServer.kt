@@ -1,0 +1,275 @@
+package expo.modules.dashcamstorage
+
+import android.util.Log
+import java.io.BufferedInputStream
+import java.io.OutputStream
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketTimeoutException
+import java.net.URLDecoder
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Server HTTP minimal pentru „Live”: imaginea camerei ca MJPEG + poziția / viteza ca JSON, într-o
+ * pagină cu hartă. JS-ul împinge cadrele (JPEG deja codat din preview) și starea; serverul doar le
+ * servește. Accesul cere cheia din link (?k=…), care rămâne apoi într-un cookie HttpOnly.
+ *
+ * Fără biblioteci: java.net.ServerSocket, un fir pe conexiune (maxim MAX_CLIENTS deodată).
+ */
+object LiveServer {
+  private const val TAG = "DashcamLive"
+  private const val MAX_CLIENTS = 6
+  private const val BOUNDARY = "dashcamframe"
+
+  @Volatile private var server: ServerSocket? = null
+  @Volatile private var token: String = ""
+  private val pool = Executors.newCachedThreadPool()
+  private val clients = AtomicInteger(0)
+  private val streaming = AtomicInteger(0)
+
+  private val frameLock = Object()
+  @Volatile private var frame: ByteArray? = null
+  @Volatile private var frameSeq = 0L
+  @Volatile private var state: String = "{}"
+  @Volatile private var lastRequestAt = 0L
+
+  val port: Int get() = server?.localPort ?: 0
+  val running: Boolean get() = server?.isClosed == false
+
+  /** pornește (sau repornește cu alt port / altă cheie); întoarce portul real */
+  @Synchronized
+  fun start(wantPort: Int, key: String): Int {
+    if (running && server?.localPort == wantPort && token == key) return wantPort
+    stop()
+    token = key
+    val s = ServerSocket()
+    s.reuseAddress = true
+    try {
+      s.bind(InetSocketAddress(wantPort))
+    } catch (e: Exception) {
+      // portul e ocupat: luăm unul liber, JS-ul afișează linkul cu portul real
+      Log.w(TAG, "portul $wantPort e ocupat, aleg altul", e)
+      s.bind(InetSocketAddress(0))
+    }
+    server = s
+    Thread({ acceptLoop(s) }, "dashcam-live-accept").apply { isDaemon = true }.start()
+    return s.localPort
+  }
+
+  @Synchronized
+  fun stop() {
+    try {
+      server?.close()
+    } catch (_: Exception) {}
+    server = null
+    synchronized(frameLock) {
+      frame = null
+      frameSeq++
+      frameLock.notifyAll()
+    }
+  }
+
+  fun pushFrame(bytes: ByteArray) {
+    synchronized(frameLock) {
+      frame = bytes
+      frameSeq++
+      frameLock.notifyAll()
+    }
+  }
+
+  fun setState(json: String) {
+    state = json
+  }
+
+  /** câți se uită acum la video (JS-ul face cadre doar atunci) */
+  fun viewers(): Int = streaming.get()
+
+  /** ms de la ultima cerere (pagină / poziție / video); JS-ul îl arată ca „cineva e conectat” */
+  fun idleMs(): Long = if (lastRequestAt == 0L) Long.MAX_VALUE else System.currentTimeMillis() - lastRequestAt
+
+  /** adresele IPv4 ale telefonului (Wi-Fi, hotspot, date mobile), cele locale primele */
+  fun addresses(): List<String> {
+    val out = mutableListOf<Pair<Int, String>>()
+    try {
+      for (ni in NetworkInterface.getNetworkInterfaces()) {
+        if (!ni.isUp || ni.isLoopback) continue
+        for (a in ni.inetAddresses) {
+          if (a !is Inet4Address || a.isLoopbackAddress) continue
+          val name = ni.name ?: ""
+          val rank = when {
+            name.startsWith("wlan") || name.startsWith("ap") || name.startsWith("swlan") -> 0
+            a.isSiteLocalAddress -> 1
+            else -> 2
+          }
+          out += rank to (a.hostAddress ?: continue)
+        }
+      }
+    } catch (e: Exception) {
+      Log.w(TAG, "adrese", e)
+    }
+    return out.sortedBy { it.first }.map { it.second }.distinct()
+  }
+
+  private fun acceptLoop(s: ServerSocket) {
+    while (!s.isClosed) {
+      val c = try {
+        s.accept()
+      } catch (_: Exception) {
+        break
+      }
+      if (clients.incrementAndGet() > MAX_CLIENTS) {
+        clients.decrementAndGet()
+        try {
+          c.close()
+        } catch (_: Exception) {}
+        continue
+      }
+      try {
+        pool.execute {
+          try {
+            handle(c)
+          } catch (e: Exception) {
+            Log.d(TAG, "conexiune închisă: ${e.message}")
+          } finally {
+            clients.decrementAndGet()
+            try {
+              c.close()
+            } catch (_: Exception) {}
+          }
+        }
+      } catch (e: Exception) {
+        clients.decrementAndGet()
+        try {
+          c.close()
+        } catch (_: Exception) {}
+      }
+    }
+  }
+
+  private class Req(val method: String, val path: String, val query: Map<String, String>, val headers: Map<String, String>)
+
+  private fun readReq(c: Socket): Req? {
+    c.soTimeout = 10_000
+    val input = BufferedInputStream(c.getInputStream())
+    val lines = mutableListOf<String>()
+    val sb = StringBuilder()
+    var total = 0
+    while (true) {
+      val b = input.read()
+      if (b < 0) return null
+      total++
+      if (total > 16 * 1024) return null
+      if (b == '\n'.code) {
+        val line = sb.toString().trimEnd('\r')
+        sb.setLength(0)
+        if (line.isEmpty()) break
+        lines += line
+      } else sb.append(b.toChar())
+    }
+    val first = lines.firstOrNull()?.split(' ') ?: return null
+    if (first.size < 2) return null
+    val target = first[1]
+    val qi = target.indexOf('?')
+    val path = if (qi >= 0) target.substring(0, qi) else target
+    val query = mutableMapOf<String, String>()
+    if (qi >= 0) {
+      for (kv in target.substring(qi + 1).split('&')) {
+        val i = kv.indexOf('=')
+        if (i > 0) query[kv.substring(0, i)] = URLDecoder.decode(kv.substring(i + 1), "UTF-8")
+      }
+    }
+    val headers = mutableMapOf<String, String>()
+    for (l in lines.drop(1)) {
+      val i = l.indexOf(':')
+      if (i > 0) headers[l.substring(0, i).trim().lowercase()] = l.substring(i + 1).trim()
+    }
+    return Req(first[0], path, query, headers)
+  }
+
+  private fun cookieKey(r: Req): String? =
+    r.headers["cookie"]?.split(';')?.map { it.trim() }?.firstOrNull { it.startsWith("dclive=") }?.substringAfter('=')
+
+  private fun same(a: String?, b: String): Boolean =
+    a != null && b.isNotEmpty() && MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
+
+  private fun handle(c: Socket) {
+    val r = readReq(c) ?: return
+    val out = c.getOutputStream()
+    val key = token
+    val viaQuery = same(r.query["k"], key)
+    if (!viaQuery && !same(cookieKey(r), key)) {
+      Thread.sleep(400) // fără ghicit cheia în buclă
+      send(out, 403, "text/plain; charset=utf-8", "Acces refuzat: deschide linkul complet primit pe Telegram / din aplicație.".toByteArray())
+      return
+    }
+    lastRequestAt = System.currentTimeMillis()
+    val cookie = if (viaQuery) "Set-Cookie: dclive=$key; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400\r\n" else ""
+    when (r.path) {
+      "/", "/index.html" -> send(out, 200, "text/html; charset=utf-8", LivePage.HTML.toByteArray(), cookie)
+      "/state" -> send(out, 200, "application/json; charset=utf-8", state.toByteArray(), cookie)
+      "/snap.jpg" -> {
+        val f = frame
+        if (f == null) send(out, 503, "text/plain; charset=utf-8", "Fără imagine încă".toByteArray(), cookie)
+        else send(out, 200, "image/jpeg", f, cookie)
+      }
+      "/stream" -> stream(c, out, cookie)
+      else -> send(out, 404, "text/plain; charset=utf-8", "404".toByteArray(), cookie)
+    }
+  }
+
+  private fun send(out: OutputStream, code: Int, type: String, body: ByteArray, extra: String = "") {
+    val status = when (code) {
+      200 -> "OK"
+      403 -> "Forbidden"
+      404 -> "Not Found"
+      else -> "Service Unavailable"
+    }
+    val head = "HTTP/1.1 $code $status\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\n" +
+      "Cache-Control: no-store\r\nConnection: close\r\n$extra\r\n"
+    out.write(head.toByteArray())
+    out.write(body)
+    out.flush()
+  }
+
+  private fun stream(c: Socket, out: OutputStream, extra: String) {
+    c.soTimeout = 0
+    c.tcpNoDelay = true
+    out.write(
+      ("HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=$BOUNDARY\r\n" +
+        "Cache-Control: no-store\r\nConnection: close\r\n$extra\r\n").toByteArray(),
+    )
+    out.flush()
+    streaming.incrementAndGet()
+    try {
+      var seen = -1L
+      while (running) {
+        var f: ByteArray?
+        synchronized(frameLock) {
+          if (frameSeq == seen) {
+            try {
+              frameLock.wait(10_000)
+            } catch (_: InterruptedException) {
+              return
+            }
+          }
+          seen = frameSeq
+          f = frame
+        }
+        val bytes = f ?: continue
+        lastRequestAt = System.currentTimeMillis()
+        out.write("--$BOUNDARY\r\nContent-Type: image/jpeg\r\nContent-Length: ${bytes.size}\r\n\r\n".toByteArray())
+        out.write(bytes)
+        out.write("\r\n".toByteArray())
+        out.flush()
+      }
+    } catch (_: SocketTimeoutException) {
+    } finally {
+      streaming.decrementAndGet()
+    }
+  }
+}

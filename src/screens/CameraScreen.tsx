@@ -24,6 +24,7 @@ import { useDrivingSensors } from '../hooks/useDrivingSensors'
 import { useLightExposure } from '../hooks/useLightExposure'
 import { compassText, useOrientationSensors } from '../hooks/useOrientationSensors'
 import { useParkingMotion } from '../hooks/useParkingMotion'
+import { useLive } from '../hooks/useLive'
 import type { GpsFix } from '../hooks/useLocation'
 import { addPothole, potholeLevel, POTHOLE_LABELS } from '../lib/potholes'
 import { useStartupCheck } from '../hooks/useStartupCheck'
@@ -648,6 +649,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     parking,
   })
   useTelegramWatch({ gps, recording: loop.isRecording, parking, thermalLevel: thermal.level, thermalC: thermal.tempC, modeName: mode.name })
+  // ---- Live: pagină cu video + hartă + viteză servită de telefon; poziția și pe Telegram ----
+  const liveOn = settings.live.enabled && appActive && (parking || settings.live.whileDriving)
+  const liveStatus = useLive({
+    active: liveOn,
+    video: parking || settings.live.videoWhileDriving,
+    telegram: settings.live.telegramLocation,
+    previewView: backPreviewView,
+    gps,
+    modeName: mode.name,
+    recording: loop.isRecording,
+    parking,
+  })
+  const liveUrlRef = useRef<string | null>(null)
+  liveUrlRef.current = liveStatus.urls[0] ?? null
   // busolă (magnetometru) și altitudine / pantă (barometru), dacă telefonul le are
   const orient = useOrientationSensors(
     { compass: settings.sensors.compass && visible, barometer: settings.sensors.barometer },
@@ -932,10 +947,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         journalEvent('telegram', 'Parcare fără alerte Telegram: niciun token', 1)
       } else if (telegramReady(t) && t.onImpact && t.events.parking !== false) {
         // confirmare fără sunet: dacă mesajul ăsta ajunge, ajung și alertele
-        alertAsync(`🅿️ Supraveghere parcare pornită\nDetecție: ${what}. Ține aplicația deschisă, cu telefonul deblocat.`, undefined, {
-          event: 'parking',
-          silent: true,
-        })
+        // după 3 s serverul Live are adresa: linkul intră în mesaj
+        setTimeout(() => {
+          const url = liveUrlRef.current
+          alertAsync(
+            `🅿️ Supraveghere parcare pornită\nDetecție: ${what}. Ține aplicația deschisă, cu telefonul deblocat.${url ? `\n📺 Live (aceeași rețea Wi-Fi / hotspot): ${url}` : ''}`,
+            undefined,
+            { event: 'parking', silent: true },
+          )
+        }, 3000)
       }
     } else if (settings.autoStartRecording && ready && !loop.isRecording) startAll()
     // eslint-disable-next-line react-hooks/exhaustive-deps

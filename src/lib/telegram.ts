@@ -31,7 +31,7 @@ export class TelegramError extends Error {
 
 const CALL_TIMEOUT_MS = 120_000
 
-async function call(t: TelegramSettings, method: string, body: FormData | Record<string, unknown>) {
+export async function call(t: TelegramSettings, method: string, body: FormData | Record<string, unknown>) {
   const isForm = body instanceof FormData
   const ctrl = new AbortController()
   // un upload agățat (semnal slab) nu ține coada blocată la nesfârșit

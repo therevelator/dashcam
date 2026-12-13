@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from 'expo-sensors'
 import { POTHOLE_THRESHOLDS } from '../hooks/useDrivingSensors'
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { dualUnsupportedReason, getBluetoothAudioDevices } from '../../modules/dashcam-storage/src'
+import { Alert, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native'
+import { dualUnsupportedReason, getBluetoothAudioDevices, live } from '../../modules/dashcam-storage/src'
+import { liveKey, liveUrls, resetLiveKey } from '../hooks/useLive'
 import { DETECTION_KIND } from '../hooks/useParkingDetector'
 import { testBeep } from '../hooks/useSpeedAlert'
 import { selfTestSigns } from '../hooks/useSignRecognizer'
@@ -171,6 +172,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         {show('rec') && <OverlaySection />}
         {show('rec') && <PlatesSection />}
         {show('park') && <ParkingSection />}
+        {show('park') && <LiveSection />}
         {show('park') && <AutoRecordSection />}
         {show('park') && <EngineSection />}
         {show('drive') && <ObdSection />}
@@ -892,6 +894,77 @@ function ParkingSection() {
         label="Cum se folosește"
         hint="Alege modul Parcare și lasă telefonul în mașină pe suport, alimentat de la o baterie externă (powerbank). Aplicația trebuie să rămână deschisă pe ecran, cu telefonul deblocat: dacă apeși butonul de pornire sau deschizi altă aplicație, Android oprește camera și senzorii (pe Telegram vine mesajul „Supraveghere întreruptă”). Ecranul se întunecă singur, fără să se blocheze. Un impact sau mașina mișcată (accelerometru) trezesc și ele camera. La fiecare incident pleacă imediat o alertă pe Telegram, apoi clipul; clipurile ajung în Clipuri → Impact, blocate. Pentru alerte, token-ul și Chat ID-ul trebuie puse pe telefonul din mașină (Setări → Alerte Telegram); aplicația Telegram nu trebuie instalată pe el, doar internet."
       />
+    </Section>
+  )
+}
+
+function LiveSection() {
+  const s = useSettings()
+  const l = s.live
+  const set = (patch: Partial<typeof l>) => updateSettings((x) => ({ ...x, live: { ...x.live, ...patch } }))
+  const [info, setInfo] = useState(() => live.info())
+  useEffect(() => {
+    const id = setInterval(() => setInfo(live.info()), 2000)
+    return () => clearInterval(id)
+  }, [])
+  if (Platform.OS !== 'android' || !live.available()) return null
+  const key = l.key || null
+  const urls = info?.running && key ? liveUrls(info.port, key, info.addresses) : []
+  return (
+    <Section title="Live (video, hartă, viteză)">
+      <ToggleRow
+        label="Live în parcare"
+        hint="Cât e modul Parcare, telefonul servește o pagină cu imaginea camerei din spate, harta și viteza. O deschizi din browser pe alt telefon sau laptop din aceeași rețea Wi-Fi ori conectat la hotspotul telefonului din mașină. Video se trimite doar cât se uită cineva (~3 cadre/s, 640 px). Linkul are o cheie secretă; nu-l da mai departe."
+        value={l.enabled}
+        onChange={(enabled) => set({ enabled })}
+      />
+      <ToggleRow label="Live și la condus (poziție + viteză)" value={l.whileDriving} onChange={(whileDriving) => set({ whileDriving })} />
+      {l.whileDriving && (
+        <ToggleRow
+          label="Video și la condus"
+          hint="Încarcă procesorul cât se uită cineva (captură din preview la fiecare cadru)."
+          value={l.videoWhileDriving}
+          onChange={(videoWhileDriving) => set({ videoWhileDriving })}
+        />
+      )}
+      <ChoiceRow label="Cadre pe secundă" value={l.fps} options={[1, 2, 3, 5].map((v) => ({ value: v, label: String(v) }))} onChange={(fps) => set({ fps })} />
+      <ToggleRow
+        label="Poziție live pe Telegram"
+        hint="De oriunde, fără server: în chatul botului apare o hartă care se mișcă singură, plus un mesaj cu viteza, actualizate la 10 s cât e pornit Live-ul (parcare sau condus). Consumă puține date."
+        value={l.telegramLocation}
+        onChange={(telegramLocation) => set({ telegramLocation })}
+      />
+      <Row
+        label={info?.running ? `Pornit${info.viewers ? ` · ${info.viewers} ${info.viewers === 1 ? 'conectat' : 'conectați'}` : ''}` : 'Oprit acum'}
+        hint={
+          info?.running
+            ? urls.length
+              ? urls.join('\n')
+              : 'Telefonul nu are nicio rețea (Wi-Fi / hotspot).'
+            : 'Pornește singur în modul Parcare (sau la condus, dacă e bifat). Linkul vine și pe Telegram, la intrarea în parcare.'
+        }
+      />
+      <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
+        <TextButton
+          title="Trimite linkul"
+          onPress={() => {
+            const k = liveKey()
+            const list = urls.length ? urls : k && info ? liveUrls(info.port || l.port, k, info.addresses) : []
+            if (!list.length) Alert.alert('Live', 'Nicio adresă acum: conectează telefonul la Wi-Fi sau pornește hotspotul.')
+            else void Share.share({ message: list[0] })
+          }}
+        />
+        <TextButton
+          title="Cheie nouă"
+          danger
+          onPress={() =>
+            Alert.alert('Cheie nouă', 'Linkurile trimise până acum nu vor mai merge.', [
+              { text: 'Anulează', style: 'cancel' },
+              { text: 'Schimbă', style: 'destructive', onPress: resetLiveKey },
+            ])
+          }
+        />
+      </View>
     </Section>
   )
 }

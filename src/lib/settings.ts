@@ -84,6 +84,7 @@ export interface AppSettings {
   thermal: ThermalSettings
   journal: JournalSettings
   sensors: SensorSettings
+  live: LiveSettings
   /** Developer mode (doar build-ul de test, DEV_TOOLS): panoul cu cifre peste cameră */
   devOverlay: boolean
   engine: EngineSettings
@@ -208,6 +209,22 @@ export interface SignsSettings {
   limitTolerance: number
   /** modul diagnostic: cutiile și scorurile modelului peste imagine */
   debug?: boolean
+}
+
+/** Live: pagină cu video + hartă + viteză, servită chiar de telefon; poziția și pe Telegram. */
+export interface LiveSettings {
+  /** serverul pornește în modul Parcare */
+  enabled: boolean
+  /** și la condus (doar poziție + viteză; video doar dacă e bifat `videoWhileDriving`) */
+  whileDriving: boolean
+  videoWhileDriving: boolean
+  port: number
+  /** cheia din link; goală = se generează la prima pornire */
+  key: string
+  /** cadre pe secundă trimise cât se uită cineva (1–5) */
+  fps: number
+  /** poziție live pe Telegram (hartă care se mișcă în chat) + viteza, cât e pornit */
+  telegramLocation: boolean
 }
 
 /** Limita de viteză din harta descărcată (OpenStreetMap), după poziția GPS: fără cameră, merge și noaptea. */
@@ -477,6 +494,7 @@ export const defaultSettings = (): AppSettings => ({
     earlyWarning: true,
   },
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
+  live: { enabled: true, whileDriving: false, videoWhileDriving: false, port: 8080, key: '', fps: 3, telegramLocation: false },
   sensors: {
     motionEvents: true,
     potholes: true,
@@ -554,6 +572,7 @@ function load(): AppSettings {
     merged.thermal = { ...d.thermal, ...(parsed.thermal ?? {}) }
     merged.journal = { ...d.journal, ...(parsed.journal ?? {}) }
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
+    merged.live = { ...d.live, ...(parsed.live ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
     // landscape-ul fix implicit bloca rotirea pe telefoanele noi (Note 8, Moto G04): trecem pe automat, o dată
     if (!parsed.orientationMigrated) {
