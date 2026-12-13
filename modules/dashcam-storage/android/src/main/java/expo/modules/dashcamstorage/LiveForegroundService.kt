@@ -25,7 +25,13 @@ class LiveForegroundService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    startForeground(NOTIF_ID, buildNotification())
+    val n = buildNotification()
+    // Android 10+ cere tipul la startForeground (altfel cade pe Android 14+ cu targetSdk nou)
+    if (Build.VERSION.SDK_INT >= 29) {
+      startForeground(NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    } else {
+      startForeground(NOTIF_ID, n)
+    }
     if (wakeLock == null) {
       val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
       wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "DashCam:Live").apply {
