@@ -890,7 +890,7 @@ function ParkingSection() {
       />
       <Row
         label="Cum se folosește"
-        hint="Alege modul Parcare și lasă telefonul în mașină pe suport, alimentat de la o baterie externă (powerbank). Aplicația trebuie să rămână deschisă pe ecran: camera nu poate filma din fundal. Ecranul se stinge singur. Un impact (accelerometru) trezește și el camera. Clipurile ajung în Clipuri → Impact, blocate, și pe Telegram dacă e activat."
+        hint="Alege modul Parcare și lasă telefonul în mașină pe suport, alimentat de la o baterie externă (powerbank). Aplicația trebuie să rămână deschisă pe ecran, cu telefonul deblocat: dacă apeși butonul de pornire sau deschizi altă aplicație, Android oprește camera și senzorii (pe Telegram vine mesajul „Supraveghere întreruptă”). Ecranul se întunecă singur, fără să se blocheze. Un impact sau mașina mișcată (accelerometru) trezesc și ele camera. La fiecare incident pleacă imediat o alertă pe Telegram, apoi clipul; clipurile ajung în Clipuri → Impact, blocate. Pentru alerte, token-ul și Chat ID-ul trebuie puse pe telefonul din mașină (Setări → Alerte Telegram); aplicația Telegram nu trebuie instalată pe el, doar internet."
       />
     </Section>
   )
@@ -1025,7 +1025,12 @@ function TelegramSection() {
   const say = (msg: string, _kind?: string) => Alert.alert('Telegram', msg)
   return (
     <Section title="Alerte Telegram">
-      <ToggleRow label="Trimite alerte pe Telegram" value={t.enabled} onChange={(enabled) => set({ enabled })} />
+      <ToggleRow
+        label="Trimite alerte pe Telegram"
+        hint="Mesajele pleacă direct prin internet (Telegram Bot API): pe telefonul din mașină nu trebuie instalată aplicația Telegram, doar date mobile sau Wi-Fi. Telegram trebuie doar pe telefonul care primește alertele. Fără internet, alertele așteaptă în coadă și pleacă singure când revine semnalul."
+        value={t.enabled}
+        onChange={(enabled) => set({ enabled })}
+      />
       <FieldRow label="Token bot" hint="De la @BotFather (/newbot). Stă doar pe telefon.">
         <TextInput
           value={t.token}

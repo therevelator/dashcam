@@ -337,7 +337,10 @@ export function kick() {
             notify(`Telegram: ${err.message}${err.fatal ? ' (verifică token-ul și Chat ID în Setări)' : ''}`, 'error')
             journalEvent('telegram', `Alertă Telegram abandonată: ${err.message}`, 1)
           } else {
-            j.nextAt = Date.now() + Math.max(err.retryAfterMs, backoff(j.tries))
+            // fără net (cod null) încercăm des, cel mult la 1 min: o cerere eșuată costă aproape nimic,
+            // iar alerta din parcare trebuie să plece cât mai repede după ce revine semnalul
+            const wait = err.code == null ? Math.min(60_000, backoff(j.tries)) : backoff(j.tries)
+            j.nextAt = Date.now() + Math.max(err.retryAfterMs, wait)
             if (Date.now() - offlineToastAt > 10 * 60_000) {
               offlineToastAt = Date.now()
               notify(`Telegram: ${err.message}. Alertele așteaptă și pleacă singure (${jobs.length} în coadă)`, 'info')

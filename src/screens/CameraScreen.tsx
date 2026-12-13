@@ -164,14 +164,18 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   // nu pornește peste ea, coborâm pe rând: limita garantată, apoi presetările mai mici.
   const [dualCap, setDualCap] = useState<Size | null>(null)
   useEffect(() => setDualCap(null), [isDual, mode.videoResolution, dualPair?.back.id])
+  const parkingDetect = settings.parking.detection
   const videoTarget = useMemo(() => {
     if (!device) return CommonResolutions.UHD_16_9
     let cap = isDual ? dualCap ?? undefined : undefined
     // telefonul e fierbinte: coborâm la cel mult 1080p până se răcește
     const hot = RESOLUTION_PRESETS[1].size
     if (thermalHot && (!cap || cap.width * cap.height > hot.width * hot.height)) cap = hot
+    // parcare cu detecție pe Android 9 și mai vechi: preview + video + YUV de analiză peste 1080p nu e
+    // o combinație garantată (sesiunea poate să nu pornească deloc), deci cel mult 1080p acolo
+    if (mode.isParking && parkingDetect && IS_OLD_ANDROID && (!cap || cap.width * cap.height > hot.width * hot.height)) cap = hot
     return resolveVideoTarget(device, mode.videoResolution, cap)
-  }, [device, mode.videoResolution, isDual, dualCap, thermalHot])
+  }, [device, mode.videoResolution, isDual, dualCap, thermalHot, mode.isParking, parkingDetect])
   // limita buclei după rezoluția aleasă în mod (nu după cea redusă temporar de căldură, ca să nu ștergem clipuri 4K)
   const loopBytes = useMemo(() => {
     const chosen = device ? resolveVideoTarget(device, mode.videoResolution) : null
@@ -734,7 +738,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   }, [horizon, horizonMode, speed])
   // în parcare accelerometrul ascultă și cu înregistrarea oprită: un impact trezește camera
   // impactul se simte și cu înregistrarea oprită (în orice mod): alertă + pornim camera și blocăm clipul
-  useImpact(mode.impactSensitivity, loop.isRecording || ready, (g) => {
+  // în parcare accelerometrul merge și fără cameră (sesiunea poate să nu pornească): impactul tot alertează
+  useImpact(mode.impactSensitivity, loop.isRecording || ready || (parking && appActive), (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
     if (parking) parkingTrigger.current(`Parcare: impact ${g.toFixed(1)}g`)
     else {
@@ -860,15 +865,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   parkingTrigger.current = (reason: string) => {
     lastActivity.current = Date.now()
     if (!parking) return
+    // un incident nou (nu continuarea celui de acum < 2 min): în Jurnal și alertă text IMEDIAT, cu
+    // locul. Înainte, cu înregistrarea oprită, alerta pleca doar odată cu clipul (după ce se închidea
+    // segmentul și se converteau 30 s), iar dacă înregistrarea nu pornea, nu pleca nimic.
+    const fresh = Date.now() - incidentAt.current > 120_000
+    incidentAt.current = Date.now()
+    if (fresh) {
+      journalEvent('impact', reason, 2)
+      if (wantsAlert(reason)) sendAlert(reason)
+    }
     if (isRecRef.current) {
       relock(reason)
-      // alertă nouă doar dacă incidentul anterior s-a terminat de mult
-      if (Date.now() - incidentAt.current > 120_000 && wantsAlert(reason)) sendAlert(reason)
-      incidentAt.current = Date.now()
       return
     }
     pendingParkingEvent.current = reason
-    incidentAt.current = Date.now()
     notify(`${reason}: înregistrarea pornește`, 'save')
     startAll()
   }
@@ -878,7 +888,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   // mașina mișcată (înclinare / zgâlțâială) trezește camera, ca detecția din imagine
   // (atingerea ecranului mișcă și ea telefonul în suport: 5 s după o atingere nu contează)
   const touchedAt = useRef(0)
-  useParkingMotion(parking && ready && settings.parking.motion, settings.parking.sensitivity, (what) => {
+  useParkingMotion(parking && appActive && settings.parking.motion, settings.parking.sensitivity, (what) => {
     if (Date.now() - touchedAt.current < 5000) return
     parkingTrigger.current(`Parcare: ${what}`)
   })
@@ -910,10 +920,72 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     prevParking.current = parking
     if (parking) {
       if (loop.isRecording) stopAll()
-      notify(`Parcare: supraveghere activă (${settings.parking.detection ? DETECTION_KIND + ' + ' : ''}impact)`)
+      const what = [settings.parking.detection && DETECTION_KIND, settings.parking.motion && 'înclinare/zdruncinare', 'impact']
+        .filter(Boolean)
+        .join(' + ')
+      notify(`Parcare: supraveghere activă (${what})`)
+      journalEvent('mode', `Parcare: supraveghere pornită (${what})`)
+      const t = getSettings().telegram
+      if (!telegramReady(t)) {
+        // setările sunt pe fiecare telefon: pe telefonul din mașină trebuie puse token-ul și Chat ID-ul
+        const why = !t.enabled ? 'alertele Telegram sunt oprite' : 'lipsește token-ul sau Chat ID-ul'
+        notify(`Parcare: fără alerte pe Telegram (${why} pe acest telefon). Setări → Alerte Telegram`, 'error')
+        journalEvent('telegram', `Parcare fără alerte Telegram: ${why}`, 1)
+      } else if (t.onImpact && t.events.parking !== false) {
+        // confirmare fără sunet: dacă mesajul ăsta ajunge, ajung și alertele
+        alertAsync(`🅿️ Supraveghere parcare pornită\nDetecție: ${what}. Ține aplicația deschisă, cu telefonul deblocat.`, undefined, {
+          event: 'parking',
+          silent: true,
+        })
+      }
     } else if (settings.autoStartRecording && ready && !loop.isRecording) startAll()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parking])
+  // Parcare și aplicația iese din prim-plan (ecran blocat cu butonul, altă aplicație peste ea):
+  // Android oprește camera și accelerometrul, deci supravegherea se oprește. Anunțăm asta pe
+  // Telegram cât încă avem câteva secunde, ca să nu pară că „nu face nimic”, și la revenire.
+  const parkPausedAt = useRef(0)
+  useEffect(() => {
+    if (!parking) {
+      parkPausedAt.current = 0
+      return
+    }
+    if (!appActive) {
+      parkPausedAt.current = Date.now()
+      journalEvent('mode', 'Parcare: supraveghere întreruptă (aplicația nu mai e pe ecran)', 1)
+      alertAsync(
+        '⚠️ Supraveghere parcare întreruptă\nAplicația nu mai e pe ecran (telefon blocat sau altă aplicație deschisă); camera și senzorii sunt opriți până o redeschizi.',
+        undefined,
+        { event: 'parking' },
+      )
+    } else if (parkPausedAt.current) {
+      const off = Math.round((Date.now() - parkPausedAt.current) / 60_000)
+      parkPausedAt.current = 0
+      journalEvent('mode', 'Parcare: supraveghere reluată')
+      alertAsync(`🅿️ Supraveghere parcare reluată\nA fost întreruptă ${off < 1 ? 'sub un minut' : `${off} min`}.`, undefined, {
+        event: 'parking',
+        silent: true,
+      })
+    }
+  }, [parking, appActive])
+  // camera nu pornește în parcare (ex. combinație de fluxuri refuzată): spunem o dată, senzorii merg în continuare
+  const camWarned = useRef(false)
+  useEffect(() => {
+    if (!parking || !appActive || ready || loop.isRecording) {
+      if (ready) camWarned.current = false
+      return
+    }
+    const t = setTimeout(() => {
+      if (camWarned.current) return
+      camWarned.current = true
+      journalEvent('mode', 'Parcare: camera nu a pornit în 30 s; supraveghere doar cu accelerometrul', 1)
+      notify('Parcare: camera nu a pornit; supravegherea merge doar cu accelerometrul', 'error')
+      alertAsync('⚠️ Parcare: camera nu a pornit\nSupravegherea merge doar cu accelerometrul (impact, înclinare); fără clip.', undefined, {
+        event: 'parking',
+      })
+    }, 30_000)
+    return () => clearTimeout(t)
+  }, [parking, appActive, ready, loop.isRecording])
 
   // ---- pornire/oprire automată: încărcător / Bluetooth mașină ----
   const autoRec = useAutoRecord({
