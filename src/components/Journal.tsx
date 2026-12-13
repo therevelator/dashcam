@@ -27,7 +27,7 @@ import { formatDuration, listTrips, tripScore, type TripSummary } from '../lib/t
 import { journalCsv, journalHtml } from '../lib/tripReport'
 import { GForceSection } from './GForce'
 import { type MapMarker, RouteMap } from './RouteMap'
-import { colors } from './ui'
+import { BigNum, colors } from './ui'
 
 type IconName = ComponentProps<typeof Ionicons>['name']
 
@@ -62,6 +62,10 @@ const KIND_ICON: Record<JournalKind, IconName> = {
   obd: 'hardware-chip-outline',
 }
 const EVENTS_PAGE = 150
+function durBig(ms: number): { value: string; unit: string } {
+  const m = Math.round(ms / 60000)
+  return m < 60 ? { value: String(m), unit: 'min' } : { value: String(Math.floor(m / 60)), unit: `h ${m % 60} min` }
+}
 const SEV_COLOR = [colors.muted, '#f9a825', colors.accent]
 
 // ---- lista de călătorii (tab „Călătorii”) ----
@@ -332,7 +336,7 @@ export function JournalDetail({
 
   return (
     <View style={[styles.fill, { paddingTop: insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
-      <Head title="Jurnal de călătorie" onClose={onClose} />
+      <Head title="Detalii călătorie" onClose={onClose} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }}>
         <Text style={styles.h1}>{dateLong(j.start)}</Text>
         <Text style={styles.sub}>
@@ -345,6 +349,14 @@ export function JournalDetail({
           </Text>
         )}
 
+        {s && (
+          <View style={styles.bigRow}>
+            <BigNum label="Durată" {...durBig(s.end - s.start)} />
+            <BigNum label="Distanță" value={(mph ? s.distance / 1609.34 : s.distance / 1000).toFixed(1)} unit={mph ? 'mi' : 'km'} />
+            <BigNum label="Max" value={String(Math.round(s.maxSpeed * (mph ? 2.23694 : 3.6)))} unit={mph ? 'mph' : 'km/h'} color={colors.orange} />
+            {score && <BigNum label="Scor" value={String(score.total)} color={scoreColor(score.total)} />}
+          </View>
+        )}
         {track && (
           <>
             <Pressable style={styles.mapBox} onPress={() => setMap(true)}>
@@ -683,11 +695,11 @@ function MapLegend() {
 }
 
 const BANDS = [
-  { max: 30, label: 'sub 30', labelMph: 'sub 19', color: '#34c759' },
-  { max: 50, label: '30–50', labelMph: '19–31', color: '#8bd450' },
-  { max: 90, label: '50–90', labelMph: '31–56', color: '#ffd60a' },
-  { max: 130, label: '90–130', labelMph: '56–81', color: '#ff9500' },
-  { max: Infinity, label: 'peste 130', labelMph: 'peste 81', color: '#ff3b30' },
+  { max: 30, label: 'sub 30', labelMph: 'sub 19', color: '#3ccf6e' },
+  { max: 50, label: '30–50', labelMph: '19–31', color: '#9bd84a' },
+  { max: 90, label: '50–90', labelMph: '31–56', color: '#e8c21b' },
+  { max: 130, label: '90–130', labelMph: '56–81', color: '#f5a524' },
+  { max: Infinity, label: 'peste 130', labelMph: 'peste 81', color: '#ff5a4f' },
 ]
 const speedColor = (kmh: number) => {
   const k = Math.max(0, Math.min(1, kmh / 130))
@@ -782,8 +794,8 @@ function Head({ title, onClose }: { title: string; onClose: () => void }) {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statValue}>{value}</Text>
     </View>
   )
 }
@@ -1141,7 +1153,7 @@ async function exportJournal(j: Journal, kind: 'txt' | 'gpx' | 'json' | 'csv' | 
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: colors.header },
   title: { color: colors.text, fontSize: 18, fontWeight: '700' },
   h1: { color: colors.text, fontSize: 18, fontWeight: '800', textTransform: 'capitalize' },
   sub: { color: colors.muted, fontSize: 13, marginTop: 2 },
@@ -1151,20 +1163,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     backgroundColor: colors.card,
-    borderRadius: 14,
+    borderRadius: 8,
     padding: 14,
     marginBottom: 10,
   },
   cardTitle: { color: colors.text, fontSize: 15, fontWeight: '700', textTransform: 'capitalize' },
   cardHint: { color: colors.muted, fontSize: 12, marginTop: 3 },
   cardRoute: { color: colors.text, fontSize: 13, marginTop: 3 },
-  totals: { flexDirection: 'row', gap: 10, backgroundColor: colors.card, borderRadius: 14, padding: 14, marginBottom: 14 },
-  mapBox: { height: 240, borderRadius: 14, overflow: 'hidden', marginTop: 14, backgroundColor: colors.card },
+  totals: { flexDirection: 'row', gap: 10, backgroundColor: colors.card, borderRadius: 8, padding: 14, marginBottom: 14 },
+  mapBox: { height: 250, borderRadius: 4, overflow: 'hidden', marginTop: 14, backgroundColor: colors.card },
   mapHint: { position: 'absolute', right: 8, bottom: 8, backgroundColor: 'rgba(0,0,0,0.7)', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
-  prof: { flexDirection: 'row', alignItems: 'flex-end', height: 90, gap: 1, backgroundColor: colors.card, borderRadius: 12, padding: 6 },
+  prof: { flexDirection: 'row', alignItems: 'flex-end', height: 90, gap: 1, backgroundColor: colors.card, borderRadius: 8, padding: 6 },
   band: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 3 },
   bandLabel: { color: colors.text, fontSize: 13, width: 92, fontVariant: ['tabular-nums'] },
   bandBar: { flex: 1, height: 10, borderRadius: 5, backgroundColor: colors.chip, overflow: 'hidden' },
@@ -1174,9 +1186,10 @@ const styles = StyleSheet.create({
   pillText: { color: '#fff', fontWeight: '800', fontSize: 15 },
   pillTextBig: { fontSize: 30 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 14 },
-  stat: { width: 150 },
-  statValue: { color: colors.text, fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  statLabel: { color: colors.muted, fontSize: 12 },
+  bigRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 22, marginTop: 14 },
+  stat: { width: 150, backgroundColor: colors.card, borderRadius: 8, padding: 10 },
+  statValue: { color: colors.text, fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  statLabel: { color: colors.muted, fontSize: 11, marginBottom: 3 },
   section: { color: colors.text, fontSize: 15, fontWeight: '700', marginTop: 22, marginBottom: 6 },
   row: { color: colors.text, fontSize: 14, paddingVertical: 3 },
   time: { fontVariant: ['tabular-nums'], color: colors.muted, fontWeight: '700' },

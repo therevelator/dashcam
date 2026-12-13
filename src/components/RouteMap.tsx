@@ -73,16 +73,16 @@ export function RouteMap({
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<style>html,body,#m{height:100%;margin:0;background:#111}</style></head><body><div id="m"></div><script>
+<style>html,body,#m{height:100%;margin:0;background:#1c1f23}.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.4)}.leaflet-container{background:#1c1f23}.leaflet-control-attribution{background:rgba(32,35,40,.7)!important;color:#9aa0a8}.leaflet-control-attribution a{color:#9aa0a8}</style></head><body><div id="m"></div><script>
 var d=${data};
 var mk=${mk};
 var map=L.map('m',${opts});
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
-function col(v){var k=Math.max(0,Math.min(1,(v*3.6)/130));var r=Math.round(60+195*k),g=Math.round(200-150*k);return 'rgb('+r+','+g+',70)'}
-for(var i=1;i<d.length;i++){L.polyline([[d[i-1][0],d[i-1][1]],[d[i][0],d[i][1]]],{color:col(d[i][2]),weight:6,opacity:.9}).addTo(map)}
+function col(v){var k=v*3.6;return k<0?'#9aa0a8':k<30?'#3ccf6e':k<50?'#9bd84a':k<90?'#e8c21b':k<130?'#f5a524':'#ff5a4f'}
+for(var i=1;i<d.length;i++){L.polyline([[d[i-1][0],d[i-1][1]],[d[i][0],d[i][1]]],{color:col(d[i][2]),weight:5,opacity:1,lineCap:'round'}).addTo(map)}
 var all=d.map(function(p){return [p[0],p[1]]});
-L.circleMarker(all[0],{radius:8,color:'#fff',fillColor:'#2e7d32',fillOpacity:1}).addTo(map).bindTooltip('Start');
-L.circleMarker(all[all.length-1],{radius:8,color:'#fff',fillColor:'#c62828',fillOpacity:1}).addTo(map).bindTooltip('Sfârșit');
+L.circleMarker(all[0],{radius:8,color:'#fff',weight:3,fillColor:'#3ccf6e',fillOpacity:1}).addTo(map).bindTooltip('Start');
+L.circleMarker(all[all.length-1],{radius:8,color:'#fff',weight:3,fillColor:'#202328',fillOpacity:1}).addTo(map).bindTooltip('Sfârșit');
 mk.forEach(function(m){L.circleMarker([m[0],m[1]],{radius:m[4]?9:6,color:'#fff',weight:2,fillColor:m[2],fillOpacity:1}).addTo(map).bindPopup(m[3])});
 map.fitBounds(L.latLngBounds(all),{padding:[${embedded ? 18 : 40},${embedded ? 18 : 40}],maxZoom:17});
 </script></body></html>`
