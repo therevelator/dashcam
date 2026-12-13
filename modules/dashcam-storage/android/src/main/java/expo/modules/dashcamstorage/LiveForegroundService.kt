@@ -1,0 +1,84 @@
+package expo.modules.dashcamstorage
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+
+/**
+ * Serviciu de prim-plan care ține procesul (deci serverul Live și tunelul SSH) viu când aplicația
+ * nu mai e pe ecran — altfel Android oprește procesul și linkul „moare”. Harta, viteza și linkul
+ * rămân active. (Imaginea camerei are nevoie de preview, deci de ecran aprins; aici ținem doar
+ * rețeaua și poziția.)
+ *
+ * Notificarea e obligatorie pentru un serviciu de prim-plan și arată că DashCam transmite.
+ */
+class LiveForegroundService : Service() {
+  private var wakeLock: PowerManager.WakeLock? = null
+
+  override fun onBind(intent: Intent?): IBinder? = null
+
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    startForeground(NOTIF_ID, buildNotification())
+    if (wakeLock == null) {
+      val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+      wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "DashCam:Live").apply {
+        setReferenceCounted(false)
+        acquire(6 * 3600_000L)
+      }
+    }
+    // dacă sistemul îl oprește, îl repornim (cât timp Live e activ)
+    return START_STICKY
+  }
+
+  override fun onDestroy() {
+    try {
+      wakeLock?.let { if (it.isHeld) it.release() }
+    } catch (_: Exception) {}
+    wakeLock = null
+    super.onDestroy()
+  }
+
+  private fun buildNotification(): Notification {
+    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= 26) {
+      val ch = NotificationChannel(CHANNEL, "DashCam Live", NotificationManager.IMPORTANCE_LOW)
+      ch.setShowBadge(false)
+      nm.createNotificationChannel(ch)
+    }
+    // apasă pe notificare -> deschide aplicația
+    val launch = packageManager.getLaunchIntentForPackage(packageName)
+    val pi = if (launch != null)
+      PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    else null
+    val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
+    b.setContentTitle("DashCam – Live activ")
+      .setContentText("Poziția și linkul rămân active cât aplicația e deschisă în fundal.")
+      .setSmallIcon(applicationInfo.icon)
+      .setOngoing(true)
+    if (pi != null) b.setContentIntent(pi)
+    return b.build()
+  }
+
+  companion object {
+    private const val CHANNEL = "dashcam-live"
+    private const val NOTIF_ID = 4201
+
+    fun start(ctx: Context) {
+      val i = Intent(ctx, LiveForegroundService::class.java)
+      if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+    }
+
+    fun stop(ctx: Context) {
+      try {
+        ctx.stopService(Intent(ctx, LiveForegroundService::class.java))
+      } catch (_: Exception) {}
+    }
+  }
+}

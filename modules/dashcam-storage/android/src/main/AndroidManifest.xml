@@ -4,7 +4,16 @@
   <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+  <!-- Live: serviciu de prim-plan ca serverul și tunelul să rămână active când aplicația e în fundal -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
   <application>
+    <service
+      android:name="expo.modules.dashcamstorage.LiveForegroundService"
+      android:exported="false"
+      android:foregroundServiceType="dataSync" />
     <!-- widget pe ecranul principal: pornește/oprește înregistrarea și salvează clipul -->
     <receiver
       android:name="expo.modules.dashcamstorage.DashcamWidgetProvider"

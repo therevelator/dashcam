@@ -374,8 +374,15 @@ class DashcamStorageModule : Module() {
     }
 
     // ---- Live: server HTTP local (video MJPEG + poziție / viteză) ----
-    Function("liveStart") { port: Int, key: String -> LiveServer.start(port, key) }
-    Function("liveStop") { LiveServer.stop() }
+    Function("liveStart") { port: Int, key: String ->
+      val p = LiveServer.start(port, key)
+      context?.let { LiveForegroundService.start(it) }
+      p
+    }
+    Function("liveStop") {
+      LiveServer.stop()
+      context?.let { LiveForegroundService.stop(it) }
+    }
     Function("liveNewKey") {
       val b = ByteArray(18)
       java.security.SecureRandom().nextBytes(b)

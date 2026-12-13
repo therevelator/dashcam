@@ -667,11 +667,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   })
   useTelegramWatch({ gps, recording: loop.isRecording, parking, thermalLevel: thermal.level, thermalC: thermal.tempC, modeName: mode.name })
   // ---- Live: pagină cu video + hartă + viteză servită de telefon; poziția și pe Telegram ----
-  // serverul (și tunelul) merg cât e aplicația deschisă: harta și viteza mereu, video în parcare
-  const liveOn = settings.live.enabled && appActive
+  // serverul și tunelul rămân active cât e pornit Live-ul, chiar dacă aplicația trece în fundal
+  // (serviciu de prim-plan): linkul nu moare când ieși din aplicație. Video doar cu ecranul pe app.
+  const liveOn = settings.live.enabled
   const liveStatus = useLive({
     active: liveOn,
     video: parking || settings.live.videoWhileDriving,
+    foreground: appActive,
     telegram: settings.live.telegramLocation,
     // de la prima treaptă termică (cald, 45 °C) video-ul Live merge la 1 cadru/s
     slow: thermal.level >= 1,
@@ -685,7 +687,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     recording: loop.isRecording,
     parking,
   })
-  useLiveLinkNotice(appActive)
+  useLiveLinkNotice(liveOn)
   const liveUrlRef = useRef<string | null>(null)
   liveUrlRef.current = liveStatus.tunnelUrl ?? liveStatus.urls[0] ?? null
   // busolă (magnetometru) și altitudine / pantă (barometru), dacă telefonul le are

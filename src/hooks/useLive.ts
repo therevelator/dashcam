@@ -14,6 +14,8 @@ interface Options {
   active: boolean
   /** se trimit și cadre video (doar cât se uită cineva) */
   video: boolean
+  /** aplicația e pe ecran: doar atunci se pot face cadre video (preview-ul are nevoie de ecran) */
+  foreground: boolean
   /** poziția live și pe Telegram */
   telegram: boolean
   /** telefon încins: video la 1 cadru/s, ca să nu împingă spre oprirea termică (4K) */
@@ -100,7 +102,7 @@ export function useLive(o: Options): LiveStatus {
         mode: ref.current.modeName,
         rec: ref.current.recording,
         parking: ref.current.parking,
-        video: ref.current.video,
+        video: ref.current.video && ref.current.foreground,
         dual: ref.current.dual ?? false,
         // pagina arată butoanele Spate/Față dacă telefonul are cameră frontală (dual = instant,
         // o singură cameră = schimbă fizic camera)
@@ -147,7 +149,8 @@ export function useLive(o: Options): LiveStatus {
   // cadre video, doar cât se uită cineva
   const watching = status.viewers > 0
   useEffect(() => {
-    if (!supported || !o.active || !o.video || !watching) return
+    // video doar cu aplicația pe ecran: în fundal preview-ul nu mai produce cadre
+    if (!supported || !o.active || !o.video || !watching || !o.foreground) return
     let stop = false
     const fps = o.slow ? 1 : Math.max(1, Math.min(5, getSettings().live.fps || 3))
     const grab = async (view: PreviewView | null, push: (b: Uint8Array) => void) => {
@@ -178,7 +181,7 @@ export function useLive(o: Options): LiveStatus {
     return () => {
       stop = true
     }
-  }, [supported, o.active, o.video, watching, o.slow])
+  }, [supported, o.active, o.video, watching, o.slow, o.foreground])
 
   // poziția live pe Telegram
   const tgOn = o.active && o.telegram
