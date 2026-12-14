@@ -36,7 +36,7 @@ const hms = () => new Date().toLocaleTimeString('ro-RO', { hour: '2-digit', minu
 function speedText(p: LivePoint) {
   const mph = getSettings().speedUnit === 'mph'
   const v = p.speedKmh == null ? '–' : String(Math.round(mph ? p.speedKmh / 1.609 : p.speedKmh))
-  return `🚗 <b>${v} ${mph ? 'mph' : 'km/h'}</b> · ${p.label}\n📍 <a href="${mapsUrl(p)}">${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}</a>\n🕒 actualizat ${hms()} (viteza la zi e pe butonul de sub hartă)`
+  return `🚗 <b>${v} ${mph ? 'mph' : 'km/h'}</b> · ${p.label}\n📍 <a href="${mapsUrl(p)}">${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}</a>\n🕒 actualizat ${hms()}`
 }
 
 const mapsUrl = (p: LivePoint) => `https://maps.google.com/?q=${p.latitude.toFixed(6)},${p.longitude.toFixed(6)}`

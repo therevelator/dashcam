@@ -19,8 +19,11 @@ object LivePage {
  #spd{font-size:34px;font-weight:700}
  .mut{color:#8b929b;font-size:13px}
  #tabs{display:none;gap:8px;padding:0 14px 8px}
- #tabs button{background:#1b2027;color:#cfd3d8;border:1px solid #2a2f37;border-radius:18px;padding:6px 16px;font-size:14px}
- #tabs button.on{background:#2f80ff;color:#fff;border-color:#2f80ff}
+ #tabs button,#q button{background:#1b2027;color:#cfd3d8;border:1px solid #2a2f37;border-radius:18px;padding:6px 16px;font-size:14px}
+ #tabs button.on,#q button.on{background:#2f80ff;color:#fff;border-color:#2f80ff}
+ #q{display:flex;gap:8px;align-items:center;padding:0 14px 8px}
+ #q span{color:#8b929b;font-size:13px;margin-right:2px}
+ #q button{padding:5px 14px;font-size:13px}
  #vid{display:block;width:100%;max-height:60vh;object-fit:contain;background:#000}
  #map{height:42vh}
  #novid{padding:24px;text-align:center;color:#8b929b;display:none}
@@ -29,6 +32,7 @@ object LivePage {
 <header><span id="spd">– km/h</span><span id="mode" class="mut"></span><span id="age" class="mut"></span>
 <a id="gmaps" target="_blank" rel="noopener">Google Maps</a></header>
 <div id="tabs"><button id="tb" class="on">Spate (drum)</button><button id="tf">Față (interior)</button><button id="fl" style="margin-left:auto">💡 Bliț</button></div>
+<div id="q"><span>Calitate:</span><button id="qsd">SD</button><button id="qhd" class="on">HD</button><button id="qfhd">Full</button></div>
 <img id="vid" alt="">
 <div id="novid">Video doar cu aplicația deschisă (în Parcare, sau la condus cu video pornit).</div>
 <div id="map"></div>
@@ -57,6 +61,15 @@ document.getElementById('tb').onclick=()=>pick('back');
 document.getElementById('tf').onclick=()=>pick('front');
 let flashOn=false;
 document.getElementById('fl').onclick=()=>{flashOn=!flashOn;const b=document.getElementById('fl');b.className=flashOn?'on':'';b.textContent=flashOn?'💡 Bliț pornit':'💡 Bliț';fetch('/flash?to='+(flashOn?'blink':'off'),{cache:'no-store'}).catch(()=>{});};
+const QB={sd:'qsd',hd:'qhd',fhd:'qfhd'};
+function paintQ(q){for(const k in QB)document.getElementById(QB[k]).className=k===q?'on':''}
+function setQ(q){paintQ(q);fetch('/quality?to='+q,{cache:'no-store'}).catch(()=>{});
+ // repornim fluxul ca să ia noua calitate din primul cadru
+ if(vidOn){vidOn=null;setVid(true)}}
+document.getElementById('qsd').onclick=()=>setQ('sd');
+document.getElementById('qhd').onclick=()=>setQ('hd');
+document.getElementById('qfhd').onclick=()=>setQ('fhd');
+fetch('/quality',{cache:'no-store'}).then(r=>r.json()).then(d=>paintQ(d.quality)).catch(()=>{});
 async function tick(){try{const s=await (await fetch('/state',{cache:'no-store'})).json();
  document.getElementById('tabs').style.display='flex';
  document.getElementById('tb').style.display=s.hasFront?'':'none';

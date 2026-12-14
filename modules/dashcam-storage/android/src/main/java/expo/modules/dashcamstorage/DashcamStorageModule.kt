@@ -406,6 +406,7 @@ class DashcamStorageModule : Module() {
         "addresses" to LiveServer.addresses(),
         "wantedCam" to LiveServer.wantedCam(),
         "flash" to LiveServer.flashMode(),
+        "quality" to LiveServer.quality(),
       )
     }
 

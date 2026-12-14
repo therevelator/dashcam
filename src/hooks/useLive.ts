@@ -62,8 +62,16 @@ export function resetLiveKey() {
 
 export const liveUrls = (port: number, key: string, addresses: string[]) => addresses.map((a) => `http://${a}:${port}/?k=${key}`)
 
-/** lățimea cadrelor live (preview-ul redus): ~25–40 kB pe cadru la calitate 60 */
-const FRAME_WIDTH = 640
+/**
+ * Calitatea cadrelor live, aleasă din pagină (/quality). Lățimea e a imaginii trimise (preview-ul
+ * redus), calitatea = compresia JPEG. HD e implicit; SD pentru bandă mică, Full pentru imagine clară
+ * (mai multă bandă și căldură). La telefon încins (slow) rămânem oricum la 1 cadru/s.
+ */
+const QUALITY: Record<string, { width: number; jpeg: number }> = {
+  sd: { width: 640, jpeg: 58 },
+  hd: { width: 960, jpeg: 72 },
+  fhd: { width: 1280, jpeg: 80 },
+}
 
 /**
  * Serverul Live (Android): pagină cu video MJPEG din preview-ul camerei din spate, hartă și viteză.
@@ -155,10 +163,11 @@ export function useLive(o: Options): LiveStatus {
     const fps = o.slow ? 1 : Math.max(1, Math.min(5, getSettings().live.fps || 3))
     const grab = async (view: PreviewView | null, push: (b: Uint8Array) => void) => {
       if (!view) return
+      const q = QUALITY[live.info()?.quality ?? 'hd'] ?? QUALITY.hd
       const img = await view.takeSnapshot()
       const w = img.width
-      const small = w > FRAME_WIDTH ? await img.resizeAsync(FRAME_WIDTH, Math.round((img.height * FRAME_WIDTH) / w)) : img
-      const enc = await small.toEncodedImageDataAsync('jpg', 60)
+      const small = w > q.width ? await img.resizeAsync(q.width, Math.round((img.height * q.width) / w)) : img
+      const enc = await small.toEncodedImageDataAsync('jpg', q.jpeg)
       if (!stop) push(new Uint8Array(enc.buffer))
     }
     ;(async () => {

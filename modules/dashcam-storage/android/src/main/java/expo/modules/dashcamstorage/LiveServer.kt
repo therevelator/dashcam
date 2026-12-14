@@ -41,6 +41,9 @@ object LiveServer {
   @Volatile private var wantedCam: String = "back"
   /** blițul cerut de pagină: "off" sau "blink" (clipește). Aplicația îl citește și comandă torța. */
   @Volatile private var flashMode: String = "off"
+  /** calitatea video cerută de pagină: "sd" (640), "hd" (960, implicit) sau "fhd" (1280). Aplicația o
+   * citește și face cadrele mai mari / mai puțin comprimate (mai multă bandă, mai cald). */
+  @Volatile private var wantedQuality: String = "hd"
   @Volatile private var state: String = "{}"
   @Volatile private var lastRequestAt = 0L
   /** ultima cerere de /snap.jpg (pagina cade pe poze succesive când un proxy ține MJPEG-ul în buffer) */
@@ -96,6 +99,9 @@ object LiveServer {
 
   /** blițul cerut de pagină ("off" / "blink") */
   fun flashMode(): String = flashMode
+
+  /** calitatea video cerută de pagină ("sd" / "hd" / "fhd") */
+  fun quality(): String = wantedQuality
 
   fun setState(json: String) {
     state = json
@@ -236,6 +242,11 @@ object LiveServer {
         val to = r.query["to"]
         if (to == "blink" || to == "off") flashMode = to
         send(out, 200, "application/json; charset=utf-8", "{\"flash\":\"$flashMode\"}".toByteArray(), cookie)
+      }
+      "/quality" -> {
+        val to = r.query["to"]
+        if (to == "sd" || to == "hd" || to == "fhd") wantedQuality = to
+        send(out, 200, "application/json; charset=utf-8", "{\"quality\":\"$wantedQuality\"}".toByteArray(), cookie)
       }
       "/snap.jpg" -> {
         lastSnapAt = System.currentTimeMillis()

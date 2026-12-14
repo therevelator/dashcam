@@ -332,6 +332,8 @@ export interface LiveInfo {
   wantedCam: 'back' | 'front'
   /** blițul cerut de pagina Live: 'off' | 'blink' */
   flash: 'off' | 'blink'
+  /** calitatea video cerută de pagina Live: 'sd' (640) | 'hd' (960) | 'fhd' (1280) */
+  quality: 'sd' | 'hd' | 'fhd'
 }
 
 /** Serverul Live (doar Android); `null` dacă modulul nativ nu-l are. */
