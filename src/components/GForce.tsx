@@ -77,7 +77,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 }
 
 /** Bare cu semn față de o linie de zero la mijloc. */
-function Signed({ values, pos, neg }: { values: number[]; pos: string; neg: string }) {
+export function Signed({ values, pos, neg }: { values: number[]; pos: string; neg: string }) {
   const m = Math.max(0.3, ...values.map(Math.abs))
   return (
     <View style={styles.signed}>

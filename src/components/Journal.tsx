@@ -25,8 +25,10 @@ import { toUri } from '../lib/storage-paths'
 import type { ClipTrack } from '../lib/track'
 import { formatDuration, listTrips, tripAvg, tripScore, type TripSummary } from '../lib/trip'
 import { journalCsv, journalHtml } from '../lib/tripReport'
+import { findJams, type Jam } from '../lib/routeStats'
+import { AccelChart } from './AccelChart'
 import { GForceSection } from './GForce'
-import { type MapMarker, RouteMap } from './RouteMap'
+import { type MapMarker, type MapSegment, RouteMap } from './RouteMap'
 import { BigNum, colors } from './ui'
 
 type IconName = ComponentProps<typeof Ionicons>['name']
@@ -295,6 +297,8 @@ export function JournalDetail({
   }, [id])
   const markers = useMemo(() => (j ? journalMarkers(j, settings.speedUnit === 'mph') : []), [j, settings.speedUnit])
   const prof = useMemo(() => (j ? routeProfile(j) : null), [j])
+  const jams = useMemo(() => (j?.route ? findJams(j.route) : []), [j])
+  const jamSegs = useMemo(() => jamSegments(jams, j?.start ?? 0, settings.speedUnit === 'mph'), [jams, j, settings.speedUnit])
   const score = useMemo(() => (j ? scoreJournal(j) : null), [j])
   const plates = useMemo(() => (j ? journalPlates(j) : []), [j])
   const [map, setMap] = useState(false)
@@ -361,7 +365,7 @@ export function JournalDetail({
           <>
             <Pressable style={styles.mapBox} onPress={() => setMap(true)}>
               <View pointerEvents="none" style={{ flex: 1 }}>
-                <RouteMap track={track} markers={markers} embedded />
+                <RouteMap track={track} markers={markers} segments={jamSegs} embedded />
               </View>
               <View style={styles.mapHint}>
                 <Text style={styles.chipText}>Atinge pentru harta completă</Text>
@@ -400,6 +404,9 @@ export function JournalDetail({
           )}
           <Stat label="Forță g maximă" value={`${j.gMax.toFixed(2)} g`} />
           <Stat label="Opriri" value={`${j.halts.length}`} />
+          {jams.length > 0 && (
+            <Stat label="În aglomerat" value={`${formatDuration(jams.reduce((a, x) => a + x.to - x.from, 0))} · ${jams.length}×`} />
+          )}
           <Stat label="Semne văzute" value={`${j.signs.length}`} />
           {tMax != null && <Stat label="Temperatură" value={`${tMin!.toFixed(0)}–${tMax.toFixed(0)} °C`} />}
           {batt.length > 0 && <Stat label="Baterie" value={`${batt[0][3]}% → ${batt[batt.length - 1][3]}%`} />}
@@ -452,6 +459,32 @@ export function JournalDetail({
             })}
           </>
         )}
+
+        {jams.length > 0 && (
+          <>
+            <Text style={styles.section}>Porțiuni aglomerate ({jams.length})</Text>
+            <Text style={[styles.muted, { marginBottom: 4 }]}>
+              Mers sub {JAM_KMH_LABEL(mph)} în medie, cel puțin 2 minute. Pe hartă: dungile roșii.
+            </Text>
+            {jams.map((x, i) => (
+              <View key={i} style={styles.evRow}>
+                <Ionicons name="car-outline" size={16} color={JAM_COLOR} style={{ marginTop: 2 }} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.evText}>
+                    <Text style={styles.time}>
+                      {clock(j.start + x.from)} – {clock(j.start + x.to)}
+                    </Text>
+                    {'  '}
+                    {jamText(x, mph)}
+                  </Text>
+                  <MapsLink lat={x.lat} lon={x.lon} />
+                </View>
+              </View>
+            ))}
+          </>
+        )}
+
+        {j.route && j.route.length > 2 && <AccelChart route={j.route} start={j.start} />}
 
         {j.tele && j.tele.length > 1 && <GForceSection j={j} />}
 
@@ -592,7 +625,7 @@ export function JournalDetail({
         </Pressable>
       </ScrollView>
       <Modal visible={map} animationType="slide" onRequestClose={() => setMap(false)}>
-        {map && track && <RouteMap track={track} markers={markers} onClose={() => setMap(false)} />}
+        {map && track && <RouteMap track={track} markers={markers} segments={jamSegs} onClose={() => setMap(false)} />}
       </Modal>
     </View>
   )
@@ -672,6 +705,26 @@ function journalMarkers(j: Journal, mph: boolean): MapMarker[] {
   return out
 }
 
+const JAM_COLOR = '#ff3b30'
+const JAM_KMH_LABEL = (mph: boolean) => (mph ? '9 mph' : '15 km/h')
+
+/** „7 min · 0,9 km · medie 6 km/h · 5 min pe loc” */
+function jamText(x: Jam, mph: boolean) {
+  const km = mph ? `${(x.distance / 1609.34).toFixed(1)} mi` : `${(x.distance / 1000).toFixed(1)} km`
+  const v = `${Math.round(x.avg * (mph ? 2.23694 : 3.6))} ${mph ? 'mph' : 'km/h'}`
+  const still = x.stoppedMs >= 60_000 ? ` · ${formatDuration(x.stoppedMs)} pe loc` : ''
+  return `${journalDuration(x.to - x.from)} · ${km.replace('.', ',')} · medie ${v}${still}`
+}
+
+function jamSegments(jams: Jam[], start: number, mph: boolean): MapSegment[] {
+  return jams.map((x) => ({
+    from: x.from,
+    to: x.to,
+    color: JAM_COLOR,
+    label: `Aglomerat ${clock(start + x.from).slice(0, 5)}–${clock(start + x.to).slice(0, 5)}<br>${jamText(x, mph)}`,
+  }))
+}
+
 function MapLegend() {
   const items: [string, string][] = [
     ['#ff3b30', 'impact'],
@@ -680,6 +733,7 @@ function MapLegend() {
     ['#bf5af2', 'viraj'],
     ['#ff2d92', 'peste limită'],
     ['#8e8e93', 'oprire'],
+    [JAM_COLOR, 'aglomerat'],
     ['#0a84ff', 'clip'],
     ['#ffffff', 'viteza max'],
   ]
@@ -1076,6 +1130,13 @@ export function journalText(j: Journal, mph: boolean): string {
     out.push('OPRIRI')
     for (const h of j.halts)
       out.push(`${clock(h.start)} – ${clock(h.end)}  ${journalDuration(h.end - h.start)}  ${gmaps(h.lat, h.lon)}`)
+  }
+  const jams = j.route ? findJams(j.route) : []
+  if (jams.length) {
+    out.push('')
+    out.push('PORȚIUNI AGLOMERATE')
+    for (const x of jams)
+      out.push(`${clock(j.start + x.from)} – ${clock(j.start + x.to)}  ${jamText(x, mph)}  ${gmaps(x.lat, x.lon)}`)
   }
   if (j.signs.length) {
     out.push('')

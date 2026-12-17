@@ -35,6 +35,14 @@ export interface MapMarker {
   big?: boolean
 }
 
+/** o porțiune evidențiată pe traseu (ex. aglomerație): ms de la startul traseului */
+export interface MapSegment {
+  from: number
+  to: number
+  color: string
+  label: string
+}
+
 /**
  * Traseul clipului pe hartă (OpenStreetMap + Leaflet într-un WebView). Hărțile se încarcă de
  * pe internet; traseul în sine vine din fișierul .json salvat lângă clip.
@@ -44,12 +52,14 @@ export function RouteMap({
   track: given,
   onClose,
   markers,
+  segments,
   embedded,
 }: {
   uri?: string
   track?: ClipTrack
   onClose?: () => void
   markers?: MapMarker[]
+  segments?: MapSegment[]
   /** hartă mică în pagină: fără gesturi (le-ar fura derularea), fără bara de sus */
   embedded?: boolean
 }) {
@@ -65,6 +75,14 @@ export function RouteMap({
     const step = Math.max(1, Math.ceil(track.samples.length / 4000))
     const pts = track.samples.filter((_, i) => i % step === 0 || i === track.samples.length - 1)
     const data = JSON.stringify(pts.map((s) => [s[1], s[2], s[3]]))
+    // porțiunile evidențiate: din probele complete (nu rărite), ca să urmeze exact drumul
+    const seg = JSON.stringify(
+      (segments ?? []).map((g) => {
+        const xs = track.samples.filter((p) => p[0] >= g.from && p[0] <= g.to)
+        const k = Math.max(1, Math.ceil(xs.length / 600))
+        return [xs.filter((_, i) => i % k === 0 || i === xs.length - 1).map((p) => [p[1], p[2]]), g.color, g.label]
+      }),
+    ).replace(/</g, '\\u003c')
     const mk = JSON.stringify((markers ?? []).map((m) => [m.lat, m.lon, m.color, m.label, m.big ? 1 : 0])).replace(/</g, '\\u003c')
     const opts = embedded
       ? "{zoomControl:false,attributionControl:true,dragging:false,touchZoom:false,doubleClickZoom:false,scrollWheelZoom:false,boxZoom:false,keyboard:false,tap:false}"
@@ -76,17 +94,19 @@ export function RouteMap({
 <style>html,body,#m{height:100%;margin:0;background:#1c1f23}.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.4)}.leaflet-container{background:#1c1f23}.leaflet-control-attribution{background:rgba(32,35,40,.7)!important;color:#9aa0a8}.leaflet-control-attribution a{color:#9aa0a8}</style></head><body><div id="m"></div><script>
 var d=${data};
 var mk=${mk};
+var seg=${seg};
 var map=L.map('m',${opts});
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
 function col(v){var k=v*3.6;return k<0?'#9aa0a8':k<30?'#3ccf6e':k<50?'#9bd84a':k<90?'#e8c21b':k<130?'#f5a524':'#ff5a4f'}
 for(var i=1;i<d.length;i++){L.polyline([[d[i-1][0],d[i-1][1]],[d[i][0],d[i][1]]],{color:col(d[i][2]),weight:5,opacity:1,lineCap:'round'}).addTo(map)}
+seg.forEach(function(s){if(s[0].length<2)return;L.polyline(s[0],{color:s[1],weight:14,opacity:.45,lineCap:'round'}).addTo(map).bindPopup(s[2]);L.polyline(s[0],{color:s[1],weight:3,opacity:1,dashArray:'6,6'}).addTo(map).bindPopup(s[2])});
 var all=d.map(function(p){return [p[0],p[1]]});
 L.circleMarker(all[0],{radius:8,color:'#fff',weight:3,fillColor:'#3ccf6e',fillOpacity:1}).addTo(map).bindTooltip('Start');
 L.circleMarker(all[all.length-1],{radius:8,color:'#fff',weight:3,fillColor:'#202328',fillOpacity:1}).addTo(map).bindTooltip('Sfârșit');
 mk.forEach(function(m){L.circleMarker([m[0],m[1]],{radius:m[4]?9:6,color:'#fff',weight:2,fillColor:m[2],fillOpacity:1}).addTo(map).bindPopup(m[3])});
 map.fitBounds(L.latLngBounds(all),{padding:[${embedded ? 18 : 40},${embedded ? 18 : 40}],maxZoom:17});
 </script></body></html>`
-  }, [track, info, markers, embedded])
+  }, [track, info, markers, segments, embedded])
 
   const start = track ? new Date(track.start).toLocaleString('ro-RO') : ''
   const km = info ? (mph ? info.meters / 1609.34 : info.meters / 1000) : 0
