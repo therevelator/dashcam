@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSettings } from '../lib/settings'
-import { formatDuration, tripExtraLines, type TripSummary } from '../lib/trip'
+import { formatDuration, tripAvg, tripExtraLines, type TripSummary } from '../lib/trip'
 
 /** Cardul de la final de traseu: distanță, viteze, durată, evenimente. Se închide cu o atingere. */
 export function TripCard({
@@ -30,7 +30,7 @@ export function TripCard({
         <View style={styles.grid}>
           <Stat label="Distanță" value={dist} />
           <Stat label="Durată" value={formatDuration(trip.end - trip.start)} />
-          <Stat label="Viteză medie" value={spd(trip.avgSpeed)} />
+          <Stat label="Viteză medie" value={spd(tripAvg(trip))} />
           <Stat label="Viteză maximă" value={spd(trip.maxSpeed)} />
         </View>
         <Text style={[styles.events, events > 0 && styles.eventsWarn]}>

@@ -23,7 +23,7 @@ import { NOT_MEASURED, SCORE_RULES, scoreColor, scoreJournal, scoreWord, type Dr
 import { getSettings, useSettings } from '../lib/settings'
 import { toUri } from '../lib/storage-paths'
 import type { ClipTrack } from '../lib/track'
-import { formatDuration, listTrips, tripScore, type TripSummary } from '../lib/trip'
+import { formatDuration, listTrips, tripAvg, tripScore, type TripSummary } from '../lib/trip'
 import { journalCsv, journalHtml } from '../lib/tripReport'
 import { GForceSection } from './GForce'
 import { type MapMarker, RouteMap } from './RouteMap'
@@ -211,7 +211,7 @@ function JournalRow({ item, mph, onPress }: { item: TripItem; mph: boolean; onPr
           {km.toFixed(1)} {mph ? 'mi' : 'km'}
         </Text>
         <Text style={styles.cardHint}>
-          medie {spd(item.avgSpeed)} · max {spd(item.maxSpeed)} {mph ? 'mph' : 'km/h'}
+          medie {spd(tripAvg(item))} · max {spd(item.maxSpeed)} {mph ? 'mph' : 'km/h'}
           {item.impacts ? ` · ⚠️ ${item.impacts} impact${item.impacts === 1 ? '' : 'uri'}` : ''}
           {item.brakes ? ` · ✋ ${item.brakes} frân${item.brakes === 1 ? 'are' : 'ări'}` : ''}
           {item.clips ? ` · 🎬 ${item.clips}` : ''}
@@ -241,7 +241,7 @@ function SummaryOnlyDetail({ t, onClose }: { t: TripSummary; onClose: () => void
           <Stat label="Distanță" value={mph ? `${(t.distance / 1609.34).toFixed(1)} mi` : `${(t.distance / 1000).toFixed(1)} km`} />
           <Stat label="Durată" value={formatDuration(t.end - t.start)} />
           <Stat label="În mișcare" value={formatDuration(t.movingMs)} />
-          <Stat label="Viteză medie" value={spd(t.avgSpeed)} />
+          <Stat label="Viteză medie" value={spd(tripAvg(t))} />
           <Stat label="Viteză maximă" value={spd(t.maxSpeed)} />
           <Stat label="Scor" value={`${tripScore(t)}/100`} />
           <Stat label="Impacturi / frânări" value={`${t.impacts} / ${t.brakes}`} />
@@ -386,7 +386,8 @@ export function JournalDetail({
               <Stat label="Distanță" value={mph ? `${(s.distance / 1609.34).toFixed(1)} mi` : `${(s.distance / 1000).toFixed(1)} km`} />
               <Stat label="Durată" value={formatDuration(s.end - s.start)} />
               <Stat label="În mișcare" value={formatDuration(s.movingMs)} />
-              <Stat label="Viteză medie" value={spd(s.avgSpeed)} />
+              <Stat label="Viteză medie" value={spd(tripAvg(s))} />
+              {s.movingMs > 0 && <Stat label="Medie în mișcare" value={spd(s.movingAvgSpeed ?? s.distance / (s.movingMs / 1000))} />}
               <Stat label="Viteză maximă" value={spd(s.maxSpeed)} />
               <Stat label="Impacturi / frânări" value={`${s.impacts} / ${s.brakes}`} />
               <Stat label="Accelerări / viraje" value={`${s.accels ?? 0} / ${s.turns ?? 0}`} />
@@ -1056,7 +1057,7 @@ export function journalText(j: Journal, mph: boolean): string {
   if (s) {
     out.push(`Distanță: ${mph ? `${(s.distance / 1609.34).toFixed(1)} mi` : `${(s.distance / 1000).toFixed(1)} km`}`)
     out.push(`Durată: ${formatDuration(s.end - s.start)} (în mișcare ${formatDuration(s.movingMs)})`)
-    out.push(`Viteză medie: ${spd(s.avgSpeed)} · maximă: ${spd(s.maxSpeed)}`)
+    out.push(`Viteză medie: ${spd(tripAvg(s))} (în mișcare ${spd(s.movingAvgSpeed ?? (s.movingMs > 0 ? s.distance / (s.movingMs / 1000) : 0))}) · maximă: ${spd(s.maxSpeed)}`)
     out.push(`Impacturi: ${s.impacts} · Frânări bruște: ${s.brakes} · Accelerări bruște: ${s.accels ?? 0} · Viraje strânse: ${s.turns ?? 0}`)
     if (s.overLimitMs) out.push(`Peste limită: ${journalDuration(s.overLimitMs)}, maxim +${Math.round(s.maxOverKmh ?? 0)} km/h`)
     out.push(`Urcare: ${Math.round(s.climb ?? 0)} m · Coborâre: ${Math.round(s.descent ?? 0)} m`)

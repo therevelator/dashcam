@@ -12,8 +12,10 @@ export interface TripSummary {
   end: number
   /** metri */
   distance: number
-  /** m/s, media pe timpul în mișcare */
+  /** m/s, distanța împărțită la toată durata (cu opririle și aglomerația incluse) */
   avgSpeed: number
+  /** m/s, media doar pe timpul în mișcare (peste ~3 km/h); lipsește la călătoriile vechi */
+  movingAvgSpeed?: number
   /** m/s */
   maxSpeed: number
   /** ms în mișcare (peste ~3 km/h) */
@@ -69,6 +71,16 @@ export function tripScore(t: TripSummary): number {
     Math.min(30, minOver * 2) -
     Math.min(15, (t.maxOverKmh ?? 0) / 2)
   return Math.max(0, Math.min(100, Math.round(s)))
+}
+
+/**
+ * Viteza medie a unei călătorii: distanța / toată durata, ca la orice calculator de drum.
+ * (Înainte era distanța / timpul în mișcare: 1,6 km în 14 min de aglomerație ieșea „37 km/h”.)
+ * Merge și pe călătoriile salvate deja, fiindcă refacem media din distanță, start și sfârșit.
+ */
+export function tripAvg(t: { distance: number; start: number; end: number }): number {
+  const sec = (t.end - t.start) / 1000
+  return sec > 1 ? t.distance / sec : 0
 }
 
 const MOVING_MS = 3 / 3.6
@@ -257,6 +269,7 @@ export function tripEvent(kind: 'impact' | 'brake' | 'accel' | 'turn' | 'pothole
 export function liveTrip(): (Pick<TripSummary, 'start' | 'distance' | 'movingMs' | 'maxSpeed' | 'brakes' | 'impacts'> & { avgSpeed: number }) | null {
   const c = cur
   if (!c) return null
+  const now = Date.now()
   return {
     start: c.start,
     distance: c.distance,
@@ -264,7 +277,7 @@ export function liveTrip(): (Pick<TripSummary, 'start' | 'distance' | 'movingMs'
     maxSpeed: c.maxSpeed,
     brakes: c.brakes,
     impacts: c.impacts,
-    avgSpeed: c.movingMs > 0 ? c.distance / (c.movingMs / 1000) : 0,
+    avgSpeed: tripAvg({ distance: c.distance, start: c.start, end: now }),
   }
 }
 
@@ -273,12 +286,14 @@ export function endTrip(): TripSummary | null {
   const c = cur
   cur = null
   if (!c) return null
+  const end = Date.now()
   const s: TripSummary = {
     start: c.start,
-    end: Date.now(),
+    end,
     distance: c.distance,
     movingMs: c.movingMs,
-    avgSpeed: c.movingMs > 0 ? c.distance / (c.movingMs / 1000) : 0,
+    avgSpeed: tripAvg({ distance: c.distance, start: c.start, end }),
+    movingAvgSpeed: c.movingMs > 0 ? c.distance / (c.movingMs / 1000) : 0,
     maxSpeed: c.maxSpeed,
     impacts: c.impacts,
     brakes: c.brakes,
@@ -336,7 +351,7 @@ export function tripTelegramText(t: TripSummary, mph: boolean, o: TripStatsSetti
   return [
     `🏁 DashCam: călătorie încheiată (${hm(t.start)} – ${hm(t.end)})`,
     `Distanță: ${dist} · Durată: ${formatDuration(t.end - t.start)}`,
-    `Viteză medie: ${spd(t.avgSpeed)} · maximă: ${spd(t.maxSpeed)}`,
+    `Viteză medie: ${spd(tripAvg(t))} · maximă: ${spd(t.maxSpeed)}`,
     events.length ? `⚠️ ${events.join(' · ')}` : 'Fără impacturi sau frânări bruște',
     ...tripExtraLines(t, mph, o),
   ].join('\n')

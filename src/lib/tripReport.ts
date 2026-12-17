@@ -2,7 +2,7 @@ import { gStats } from './gstats'
 import type { Journal } from './journal'
 import type { ClipTrack } from './track'
 import { scoreJournal, scoreWord } from './score'
-import { formatDuration } from './trip'
+import { formatDuration, tripAvg } from './trip'
 
 /** Exporturile unei călătorii: CSV pe secundă (GPS + telemetrie + evenimente) și raportul PDF (HTML). */
 
@@ -162,7 +162,8 @@ export function journalHtml(j: Journal, mph: boolean): string {
     stats.push(stat('Distanță', dist(s.distance)))
     stats.push(stat('Durată', formatDuration(s.end - s.start)))
     stats.push(stat('În mișcare', formatDuration(s.movingMs)))
-    stats.push(stat('Viteză medie', spd(s.avgSpeed)))
+    stats.push(stat('Viteză medie', spd(tripAvg(s))))
+    if (s.movingAvgSpeed) stats.push(stat('Medie în mișcare', spd(s.movingAvgSpeed)))
     stats.push(stat('Viteză maximă', spd(s.maxSpeed)))
     stats.push(stat('Impacturi / frânări', `${s.impacts} / ${s.brakes}`))
     stats.push(stat('Accelerări / viraje', `${s.accels ?? 0} / ${s.turns ?? 0}`))

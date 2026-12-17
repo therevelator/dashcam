@@ -10,6 +10,8 @@ export interface ClipStats {
   /** m/s */
   maxSpeed: number
   avgSpeed: number
+  /** secunde în mișcare (peste ~3 km/h) */
+  movingSec: number
   altMin: number | null
   altMax: number | null
   /** urcare / coborâre totală, m */
@@ -105,7 +107,9 @@ export function clipStats(t: ClipTrack): ClipStats {
     durationSec: Math.round((t.end - t.start) / 1000),
     distance,
     maxSpeed,
-    avgSpeed: moving > 0 ? distance / moving : 0,
+    // ca la călătorii: distanța / toată durata clipului (opririle intră în medie)
+    avgSpeed: t.end > t.start ? distance / ((t.end - t.start) / 1000) : 0,
+    movingSec: Math.round(moving),
     altMin: valid.length ? Math.min(...valid) : null,
     altMax: valid.length ? Math.max(...valid) : null,
     climb,
