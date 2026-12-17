@@ -53,6 +53,7 @@ import { journalClip, journalEnd, journalEvent, journalStart } from '../lib/jour
 import '../lib/score'
 import { DETECTION_KIND, useParkingDetector } from '../hooks/useParkingDetector'
 import { useSpeedAlert } from '../hooks/useSpeedAlert'
+import { speedColor } from '../lib/speedColor'
 import { useSignRecognizer, type RecognizedSign, type RoadContext } from '../hooks/useSignRecognizer'
 import { useCountry } from '../hooks/useCountry'
 import { roadTypeOfMap, type RoadType } from '../lib/trafficRules'
@@ -99,6 +100,9 @@ interface Props {
  * singur recorder activ: segmentul nou pornește imediat după cel vechi (gol de sub o secundă).
  */
 const OVERLAP_SEC = Platform.OS === 'ios' ? 1 : 0
+
+/** peste viteza asta (GPS) un „incident de parcare” e de fapt mersul: fără alertă */
+const PARK_MOVING_KMH = 8
 
 /** ~0,12 biți/pixel la 30 fps: 720p ≈ 3,3 Mbps, 1080p ≈ 7,5 Mbps, 1440p ≈ 13 Mbps, 4K plafonat la 20 Mbps. */
 function frontBitRate(t: { width: number; height: number }): number {
@@ -458,6 +462,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         notify('Telefonul nu poate folosi camera din față și din spate simultan. Se folosește doar camera din spate.', 'error')
       } else notify(`Cameră: ${e.message.split('\n')[0]}`, 'error')
     },
+    onReset: (why) => journalEvent('stop', `Camera se reia de la zero: ${why}`, 1),
   })
   // modul cere față + spate, dar telefonul nu suportă: spunem o dată, nu doar trecem tăcut pe spate
   const dualWarned = useRef(false)
@@ -477,10 +482,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     const u = liveLinkRef.current
     return u ? `\n📺 Live acum: ${u}` : ''
   }
+  const parkingRef = useRef(parking)
+  parkingRef.current = parking
   const wantsAlert = useCallback((reason: string) => {
     const t = settings.telegram
     if (reason.startsWith('Parcare')) return t.onImpact && t.events.parking !== false
-    return reason.startsWith('Impact') ? t.onImpact : t.onManualSave
+    if (!reason.startsWith('Impact')) return t.onManualSave
+    // în mers, gropile / frânele bruște nu mai pleacă pe Telegram (alerte „din senin”); accidentul da
+    if (!parkingRef.current && !t.impactWhileDriving && !/posibil accident/.test(reason)) return false
+    return t.onImpact
   }, [settings.telegram])
   // Ultima poziție bună: fix-ul live dispare după 5 s fără semnal (ex. parcat sub acoperiș), iar
   // alertele de parcare plecau atunci fără locație.
@@ -505,8 +515,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   )
   // momentul ultimului eveniment și dacă eram în parcare atunci (pentru clipul scurt de Telegram)
   const lastEventAt = useRef(0)
-  const parkingRef = useRef(parking)
-  parkingRef.current = parking
   const onClipKept = useCallback(
     (label: string) => (path: string, reason: string, isEventClip: boolean) => {
       journalClip(path, label, reason, isEventClip)
@@ -542,11 +550,25 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   }, [])
   // un recorder blocat (ambele bucle pot raporta deodată): refacem output-urile o singură dată
   const lastStuck = useRef(0)
-  const onStuck = useCallback(() => {
+  const stuckTelegramAt = useRef(0)
+  const engineRef = useRef(engine)
+  engineRef.current = engine
+  const onStuck = useCallback((why: string, round: number) => {
     if (Date.now() - lastStuck.current < 5000) return
     lastStuck.current = Date.now()
-    alertAsync('⚠️ Recorderul s-a blocat\nA fost repornit automat; dacă problema se repetă, deschide aplicația.', undefined, { event: 'recStopped' })
+    journalEvent('stop', `Recorder blocat (${why}): refacere ${round === 1 ? 'output video' : 'sesiune cameră'}, încercarea ${round}`, 1)
+    // pe Telegram o dată la 15 min, nu la fiecare reîncercare
+    if (Date.now() - stuckTelegramAt.current > 15 * 60_000) {
+      stuckTelegramAt.current = Date.now()
+      alertAsync(`⚠️ Recorderul s-a blocat\n${why}. Se reface automat camera.`, undefined, { event: 'recStopped' })
+    }
+    // prima dată ajunge un output video nou; de la a doua, camera se reia de la zero (sesiune nouă)
+    if (round >= 2) engineRef.current.reset(why)
     setOutputGen((g) => g + 1)
+  }, [])
+  const onGaveUp = useCallback((why: string) => {
+    journalEvent('stop', `Înregistrarea s-a oprit: camera nu își revine (${why})`, 2)
+    alertAsync(`⏹ Înregistrarea s-a oprit\nCamera nu își revine după mai multe refaceri: ${why}. Deschide aplicația și apasă REC.`, undefined, { event: 'recStopped' })
   }, [])
   const loop = useLoopRecorder({
     videoOutput,
@@ -559,6 +581,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     overlapSec: OVERLAP_SEC,
     onClipKept: onClipKept(isDual ? 'Spate' : 'Clip'),
     onStuck,
+    onGaveUp,
   })
   // camera din față în modul dual: buclă separată, în paralel, salvată odată cu spatele
   const frontLoop = useLoopRecorder({
@@ -947,6 +970,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
 
   // ---- parcare: detecție / impact -> pornim ambele camere, blocăm clipul, alertă; oprim după recordSec ----
   const pendingParkingEvent = useRef<string | null>(null)
+  const movingParkLogged = useRef(0)
   const lastActivity = useRef(0)
   const incidentAt = useRef(0)
   const isRecRef = useRef(false)
@@ -954,6 +978,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   parkingTrigger.current = (reason: string) => {
     lastActivity.current = Date.now()
     if (!parking) return
+    // mașina merge (GPS ≥ 8 km/h): nu e incident de parcare, ci plecarea / Parcarea rămasă pornită
+    // din greșeală. Fără alertă; detecția motorului scoate singură din Parcare în câteva secunde.
+    const kmhNow = (speedRef.current ?? 0) * 3.6
+    if (kmhNow >= PARK_MOVING_KMH) {
+      if (Date.now() - movingParkLogged.current > 60_000) {
+        movingParkLogged.current = Date.now()
+        journalEvent('mode', `Parcare: „${reason.replace('Parcare: ', '')}” ignorat, mașina merge (${Math.round(kmhNow)} km/h)`, 1)
+      }
+      return
+    }
     // un incident nou (nu continuarea celui de acum < 2 min): în Jurnal și alertă text IMEDIAT, cu
     // locul. Înainte, cu înregistrarea oprită, alerta pleca doar odată cu clipul (după ce se închidea
     // segmentul și se converteau 30 s), iar dacă înregistrarea nu pornea, nu pleca nimic.
@@ -1246,6 +1280,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   }, [mapKmh, useMapLimit])
   const alertKmh = roadLimit > 0 ? roadLimit + (settings.signs.limitTolerance ?? 0) : settings.speedAlertKmh
   const speedOver = useSpeedAlert(speed, alertKmh)
+  // culoarea vitezei: față de limita reală (fără toleranță), albă până la ea, roșie la +50 km/h
+  const colorLimit = roadLimit > 0 ? roadLimit : shownLimit > 0 ? shownLimit : settings.speedAlertKmh
+  // rotunjit ca pe afișaj: „50” la limita 50 rămâne alb
+  const speedKmh = speed != null ? Math.round(speed * 3.6) : null
+  const speedTint = speedKmh != null && colorLimit > 0 && speedKmh > colorLimit ? speedColor(speedKmh, colorLimit) : undefined
 
   // ---- widget + scurtături: dashcam://action/<toggle|save|parking> ----
   useEffect(() => setWidgetRecording(loop.isRecording), [loop.isRecording])
@@ -1615,6 +1654,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
               : 0
         }
         speedOver={speedOver}
+        speedColor={speedTint}
         obd={settings.obd.enabled && settings.obd.showInHud && !parking ? obdLine : null}
         obdWarn={getObd().dtcs.length > 0}
         compass={(() => {

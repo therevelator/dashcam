@@ -45,7 +45,9 @@ interface Options {
    * Recorderul nativ nu pornește (nu vine evenimentul Start / zice că încă înregistrează):
    * ecranul trebuie să refacă output-ul video. După reconfigurare reluăm singuri.
    */
-  onStuck?: () => void
+  onStuck?: (why: string, round: number) => void
+  /** nici refacerile n-au ajutat: înregistrarea s-a oprit */
+  onGaveUp?: (why: string) => void
 }
 
 /** CameraX trimite Start după primul cadru; dacă nu vine în atât, recorderul e blocat */
@@ -65,6 +67,19 @@ const withTimeout = <T,>(p: Promise<T>, ms: number) =>
       },
     )
   })
+/**
+ * Un segment care se închide singur în sub atât (fără stop de la noi) = camera nu mai dă cadre:
+ * CameraX pornește înregistrarea și o termină imediat (sursă inactivă). Înainte, bucla repornea pe loc,
+ * la nesfârșit: ceasul sărea 00:00 → 00:01, nu se filma nimic și ieșea doar din repornirea telefonului.
+ */
+const SHORT_SEGMENT_MS = 3000
+/** atâtea segmente scurte la rând = recorder blocat */
+const SHORT_RUNS_STUCK = 3
+/** un segment mai lung de atât înseamnă că lucrurile merg: contoarele de eșec se golesc */
+const HEALTHY_SEGMENT_MS = 10_000
+/** după atâtea refaceri fără niciun segment bun, ne oprim (≈ 2 min de încercări) */
+const MAX_STUCK_ROUNDS = 6
+
 const isStuckError = (e: Error) => /START_TIMEOUT|already|in progress/i.test(e.message)
 
 /**
@@ -95,6 +110,12 @@ export function useLoopRecorder(opts: Options) {
   const counter = useRef(0)
   const failures = useRef(0)
   const starting = useRef(false)
+  /** segmente închise singure foarte repede, la rând */
+  const shortRuns = useRef(0)
+  /** câte ori am cerut refacerea output-ului pentru segmente scurte (pentru pauza dintre încercări) */
+  const stuckRounds = useRef(0)
+  /** segmentul oprit de noi (stop / tăiere după eveniment / schimbare de cameră): nu e „scurt” */
+  const stoppedByUs = useRef(new Set<number>())
 
   const exportClip = useCallback(async (rawPath: string, isEventClip = false) => {
     // callback-ul nativ dă uneori file://…, alteori calea simplă: normalizăm, altfel același clip
@@ -173,7 +194,6 @@ export function useLoopRecorder(opts: Options) {
       }
       if (old) retiring.current = old
       current.current = seg
-      failures.current = 0
       setSegmentStartedAt(Date.now())
       setIsRecording(true)
       const overlap = o.overlapSec ?? 0
@@ -193,7 +213,7 @@ export function useLoopRecorder(opts: Options) {
       if (isStuckError(e as Error) && o.onStuck) {
         // recorder nou + reconfigurare; efectul de mai jos repornește când camera e iar gata
         console.warn('Recorder blocat, refac output-ul video', e)
-        o.onStuck()
+        o.onStuck(`nu pornește: ${(e as Error).message.split('\n')[0]}`, ++stuckRounds.current)
         if (failures.current < 5) return
       }
       if (failures.current >= 5) {
@@ -217,18 +237,58 @@ export function useLoopRecorder(opts: Options) {
       devSegmentClosed(path, seg.startedAt, frameStats)
       previousPath.current = path
       if (seg.locked) void exportClip(path, seg.id === eventSegId.current)
+      const ranMs = Date.now() - seg.startedAt
+      const ours = stoppedByUs.current.delete(seg.id)
+      if (ranMs >= HEALTHY_SEGMENT_MS) {
+        failures.current = 0
+        shortRuns.current = 0
+        stuckRounds.current = 0
+      }
       if (retiring.current?.id === seg.id) {
         retiring.current = null
         return
       }
       if (current.current?.id === seg.id) {
         current.current = null
-        if (want.current) void startSegment()
-        else setIsRecording(false)
+        if (!want.current) {
+          setIsRecording(false)
+          return
+        }
+        if (!ours && ranMs < SHORT_SEGMENT_MS) shortRuns.current++
+        else if (ranMs >= SHORT_SEGMENT_MS) shortRuns.current = 0
+        if (shortRuns.current >= SHORT_RUNS_STUCK) {
+          shortRuns.current = 0
+          recoverStuck('segmente de sub 3 s la rând (camera nu dă cadre)')
+          return
+        }
+        void startSegment()
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [exportClip, startSegment],
   )
+
+  /**
+   * Recorder blocat: refacem output-ul (ecranul decide cât de adânc: output nou / sesiune nouă) și
+   * reluăm după o pauză care crește (2, 4, 8 … 60 s), ca să nu ardem camera într-o buclă.
+   */
+  const recoverStuck = (why: string) => {
+    const round = ++stuckRounds.current
+    console.warn('Recorder blocat:', why)
+    if (round > MAX_STUCK_ROUNDS) {
+      // nici sesiunea nouă n-a ajutat: ne oprim cinstit în loc să pară că filmează
+      want.current = false
+      setIsRecording(false)
+      notify(`Înregistrarea s-a oprit: ${why}. Apasă REC pentru a reîncerca.`, 'error')
+      optsRef.current.onGaveUp?.(why)
+      return
+    }
+    optsRef.current.onStuck?.(why, round)
+    const delay = Math.min(60_000, 2000 * 2 ** (round - 1))
+    setTimeout(() => {
+      if (want.current && !current.current) void startSegment()
+    }, delay)
+  }
 
   const onError = useCallback(
     (seg: Segment, error: Error) => {
@@ -242,17 +302,26 @@ export function useLoopRecorder(opts: Options) {
       if (current.current?.id === seg.id) {
         current.current = null
         if (want.current) {
+          // o eroare după un segment lung nu se adună cu erorile vechi
+          if (Date.now() - seg.startedAt >= HEALTHY_SEGMENT_MS) failures.current = 0
           failures.current++
-          setTimeout(() => void startSegment(), 1000)
+          // erori la rând (nu se mai golesc la fiecare pornire reușită): după 3, refacem camera
+          if (failures.current >= 3) {
+            failures.current = 0
+            recoverStuck(`erori de înregistrare la rând: ${error.message.split('\n')[0]}`)
+          } else setTimeout(() => void startSegment(), 1000 * failures.current)
         } else setIsRecording(false)
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [startSegment],
   )
 
   const start = useCallback(() => {
     want.current = true
     failures.current = 0
+    shortRuns.current = 0
+    stuckRounds.current = 0
     void startSegment()
   }, [startSegment])
 
@@ -261,8 +330,18 @@ export function useLoopRecorder(opts: Options) {
     clearHandoff()
     retiring.current?.recorder.stopRecording().catch(() => {})
     const seg = current.current
-    if (seg) seg.recorder.stopRecording().catch(() => {})
-    else setIsRecording(false)
+    if (seg) {
+      stoppedByUs.current.add(seg.id)
+      seg.recorder.stopRecording().catch(() => {})
+      // dacă Finalize nu mai vine (recorder blocat), nu lăsăm butonul în „REC” la nesfârșit
+      setTimeout(() => {
+        if (!want.current && current.current?.id === seg.id) {
+          current.current = null
+          unmarkActive(seg.path)
+          setIsRecording(false)
+        }
+      }, 6000)
+    } else setIsRecording(false)
   }, [])
 
   /** Salvează evenimentul: clipul anterior acum, cel curent după postEventSec. */
@@ -291,6 +370,7 @@ export function useLoopRecorder(opts: Options) {
         const overlap = optsRef.current.overlapSec ?? 0
         const cur = current.current
         if (!cur) return
+        stoppedByUs.current.add(cur.id)
         if (overlap > 0) {
           // tăiem fără gol: pornim segmentul nou, iar pe cel cu evenimentul îl oprim după suprapunere
           void startSegment(true).then(() => {
