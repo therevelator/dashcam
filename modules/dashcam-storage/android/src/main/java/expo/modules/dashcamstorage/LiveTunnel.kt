@@ -12,9 +12,11 @@ import java.io.InputStream
  * (JSch, Java pur, fără binare externe) către un serviciu gratuit și primim o adresă https publică
  * care duce la serverul Live de pe telefon.
  *
- * Mai multe servicii, pe rând (unele pică / au limită de timp): localhost.run, serveo.net, pinggy
- * (pe portul 443, bun pe rețele restrictive). Dacă unul nu răspunde, trecem la următorul. Adresa se
- * poate schimba la reconectare; JS-ul o citește din `url` și o retrimite pe Telegram când se schimbă.
+ * Mai multe servicii, pe rând (unele pică / au limită de timp). Pe date mobile și pe hotspot
+ * operatorul blochează des portul 22 ieșitor, de aceea punem întâi serviciile pe portul 443
+ * (serveo, pinggy), care trec prin aproape orice rețea; localhost.run (port 22) rămâne pentru Wi-Fi.
+ * Dacă unul nu răspunde, trecem la următorul. Adresa se poate schimba la reconectare; JS-ul o
+ * citește din `url` și o retrimite pe Telegram când se schimbă.
  */
 object LiveTunnel {
   private const val TAG = "DashcamTunnel"
@@ -32,9 +34,12 @@ object LiveTunnel {
   )
 
   private val PROVIDERS = listOf(
+    // 443 întâi (trece de blocarea portului 22 pe date mobile / hotspot):
+    Provider("serveo.net:443", "serveo.net", 443, "nokey", 80, Regex("""https://[a-z0-9-]+\.serveo\.net""")),
+    Provider("pinggy:443", "free.pinggy.io", 443, "nokey", 0, Regex("""https://[a-z0-9-]+\.[a-z0-9.-]*pinggy\.(link|online|dev)""")),
+    // port 22 (merge pe Wi-Fi obișnuit, des blocat pe date mobile):
     Provider("localhost.run", "localhost.run", 22, "nokey", 80, Regex("""https://[a-z0-9]{6,}\.lhr\.life""")),
-    Provider("serveo.net", "serveo.net", 22, "dashcam", 80, Regex("""https://[a-z0-9-]+\.serveo\.net""")),
-    Provider("pinggy", "a.pinggy.io", 443, "auth", 0, Regex("""https://[a-z0-9-]+\.[a-z0-9.-]*pinggy\.(link|online|dev)""")),
+    Provider("serveo.net:22", "serveo.net", 22, "nokey", 80, Regex("""https://[a-z0-9-]+\.serveo\.net""")),
   )
 
   /** suprascrise doar de testele de pe desktop (un singur provider, pe 127.0.0.1) */
