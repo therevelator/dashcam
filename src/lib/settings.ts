@@ -102,6 +102,8 @@ export interface AppSettings {
   orientationMigrated?: boolean
   /** tema Drive pusă o dată ca implicită (temele vechi rămân de ales) */
   driveMigrated?: boolean
+  /** o dată: modul Noapte preia setările de înregistrare ale modului Zi și expunerea nouă (+1 EV) */
+  nightSynced?: boolean
 }
 
 /** Ce intră în overlay-ul arș în video (la export / Telegram / ștampila la salvare). */
@@ -373,6 +375,22 @@ export interface ObdCarProfile {
   lastSeen?: number
 }
 
+/** compensarea de expunere a modului Noapte: +1 EV dă o imagine clar mai luminoasă, fără să ardă farurile */
+export const NIGHT_EXPOSURE = 1
+
+/**
+ * Zi și Noapte sunt același mod de condus, diferă doar imaginea (expunere, low light boost) și
+ * ecranul (luminozitate, ecran negru). Restul (sunet, rezoluție, cameră, segment, impact) e comun:
+ * schimbat la unul se schimbă și la celălalt, ca trecerea automată pe Noapte să nu-ți strice setările.
+ */
+export const DAY_NIGHT_SHARED = ['cameraKey', 'videoResolution', 'segmentSec', 'recordAudio', 'impactSensitivity'] as const
+export const isDayNight = (id: string) => id === 'zi' || id === 'noapte'
+export function sharedOf(m: Partial<Mode>): Partial<Mode> {
+  const out: Partial<Mode> = {}
+  for (const k of DAY_NIGHT_SHARED) if (m[k] !== undefined) (out as Record<string, unknown>)[k] = m[k]
+  return out
+}
+
 const uid = () => Math.random().toString(36).slice(2, 10)
 
 export const defaultModes = (): Mode[] => [
@@ -399,7 +417,7 @@ export const defaultModes = (): Mode[] => [
     videoResolution: 'max',
     segmentSec: 180,
     recordAudio: true,
-    exposure: 0.7,
+    exposure: NIGHT_EXPOSURE,
     lowLightBoost: true,
     impactSensitivity: 2,
     isParking: false,
@@ -547,6 +565,7 @@ export const defaultSettings = (): AppSettings => ({
   thermalMigrated: true,
   orientationMigrated: true,
   driveMigrated: true,
+  nightSynced: true,
 })
 
 export const newMode = (from?: Mode): Mode => ({
@@ -612,6 +631,17 @@ function load(): AppSettings {
       ...m,
       isParking: m.isParking ?? m.id === 'parcare',
     }))
+    // o dată: Noapte preia de la Zi sunetul, rezoluția, camera etc. și primește expunerea nouă
+    // (doar dacă era încă cea veche implicită, +0,7 EV; o valoare aleasă de mână rămâne)
+    if (!parsed.nightSynced) {
+      const day = merged.modes.find((m) => m.id === 'zi')
+      merged.modes = merged.modes.map((m) =>
+        m.id === 'noapte'
+          ? { ...m, ...(day && !day.isParking ? sharedOf(day) : {}), exposure: m.exposure === 0.7 ? NIGHT_EXPOSURE : m.exposure }
+          : m,
+      )
+      merged.nightSynced = true
+    }
     return merged
   } catch {
     return defaultSettings()
@@ -636,9 +666,13 @@ export function updateSettings(fn: (s: AppSettings) => AppSettings) {
 }
 
 export function updateMode(id: string, patch: Partial<Mode>) {
+  // la Zi / Noapte setările comune merg pe amândouă (vezi DAY_NIGHT_SHARED)
+  const shared = isDayNight(id) ? sharedOf(patch) : {}
   updateSettings((s) => ({
     ...s,
-    modes: s.modes.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+    modes: s.modes.map((m) =>
+      m.id === id ? { ...m, ...patch } : isDayNight(m.id) && !m.isParking ? { ...m, ...shared } : m,
+    ),
   }))
 }
 

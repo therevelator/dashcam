@@ -2,7 +2,7 @@ import { LightSensor } from 'expo-sensors'
 import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import { notify } from '../lib/events'
-import { getSettings, updateSettings } from '../lib/settings'
+import { getSettings, sharedOf, updateSettings } from '../lib/settings'
 
 export const DAY_MODE_ID = 'zi'
 export const NIGHT_MODE_ID = 'noapte'
@@ -79,7 +79,12 @@ export function useAutoNight(enabled: boolean, gpsRef: { current: { latitude: nu
       const target = dark ? NIGHT_MODE_ID : DAY_MODE_ID
       const from = dark ? DAY_MODE_ID : NIGHT_MODE_ID
       if (s.activeModeId !== from || !s.modes.some((m) => m.id === target)) return
-      updateSettings((x) => ({ ...x, activeModeId: target }))
+      // modul în care erai dă sunetul, rezoluția, camera…: Noapte schimbă doar imaginea și ecranul
+      updateSettings((x) => {
+        const cur = x.modes.find((m) => m.id === from)
+        const shared = cur ? sharedOf(cur) : {}
+        return { ...x, activeModeId: target, modes: x.modes.map((m) => (m.id === target ? { ...m, ...shared } : m)) }
+      })
       notify(dark ? 'S-a întunecat: trecere pe modul Noapte' : 'S-a luminat: trecere pe modul Zi')
     }
 

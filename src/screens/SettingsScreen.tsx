@@ -27,7 +27,7 @@ import {
   resolveCameraOption,
   supportedPresets,
 } from '../lib/cameras'
-import { activeMode, type Mode, newMode, type TelegramEvent, updateMode, updateSettings, useSettings } from '../lib/settings'
+import { activeMode, isDayNight, type Mode, newMode, type TelegramEvent, updateMode, updateSettings, useSettings } from '../lib/settings'
 import { formatBytes, listLoopClips, sdVolume } from '../lib/storage'
 import { detectChatId, sendMessage } from '../lib/telegram'
 import { alertAsync, clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
@@ -293,6 +293,11 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
           placeholderTextColor={colors.muted}
         />
       </Row>
+      {isDayNight(mode.id) && (
+        <Text style={styles.note}>
+          Zi și Noapte au aceleași setări de înregistrare (cameră, rezoluție, sunet, segment, impact): schimbate aici, se schimbă la amândouă. Diferă doar expunerea, low light boost și ecranul.
+        </Text>
+      )}
       <ChoiceRow
         label="Cameră"
         value={isDual ? DUAL_KEY : selected?.key ?? ''}
