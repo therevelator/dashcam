@@ -50,6 +50,8 @@ export interface HudProps {
   /** limita de viteză setată (km/h sau mph, cum e afișajul); 0 = fără */
   speedLimit: number
   speedOver: boolean
+  /** culoarea vitezei: undefined = sub limită (culoarea temei); galben → roșu (+50 km/h) peste limită */
+  speedColor?: string
   /** busolă / pantă / altitudine din senzori, ex. „NE 45° · ↗ 6% · 312 m”; null = ascuns */
   compass?: string | null
   /** widgetul de forță g live (null = ascuns) */

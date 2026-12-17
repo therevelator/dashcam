@@ -85,8 +85,8 @@ export function DriveHud(p: HudProps) {
             portrait ? { left: 14, bottom: i.bottom + 128 } : { left: i.left + 14, bottom: i.bottom + 14 },
           ]}
         >
-          <View style={[s.speedBox, p.speedOver && s.speedOver]}>
-            <Text style={[s.speed, portrait && { fontSize: 46, lineHeight: 50 }]}>{p.speed}</Text>
+          <View style={[s.speedBox, p.speedColor ? [s.speedOver, { borderColor: p.speedColor }] : p.speedOver && s.speedOver]}>
+            <Text style={[s.speed, portrait && { fontSize: 46, lineHeight: 50 }, p.speedColor ? { color: p.speedColor } : null]}>{p.speed}</Text>
             <Text style={s.unit}>{p.speedUnit.toUpperCase()}</Text>
           </View>
           {p.speedLimit > 0 && (

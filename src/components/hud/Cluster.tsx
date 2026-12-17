@@ -56,7 +56,7 @@ export function ClusterHud(p: HudProps) {
           <View style={s.between}>
             {p.speed != null ? (
               <View style={s.baseline}>
-                <Text style={[s.big, { fontSize: 38 }]}>{p.speed}</Text>
+                <Text style={[s.big, { fontSize: 38 }, p.speedColor ? { color: p.speedColor } : null]}>{p.speed}</Text>
                 <Text style={s.mini}>{p.speedUnit}</Text>
                 {p.signs}
               </View>
@@ -75,7 +75,7 @@ export function ClusterHud(p: HudProps) {
           {p.speed != null && (
             <>
               <View style={s.baseline}>
-                <Text style={s.big}>{p.speed}</Text>
+                <Text style={[s.big, p.speedColor ? { color: p.speedColor } : null]}>{p.speed}</Text>
                 <Text style={s.mini}>{p.speedUnit}</Text>
                 {p.signs}
               </View>

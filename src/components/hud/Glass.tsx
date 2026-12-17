@@ -59,7 +59,7 @@ export function GlassHud(p: HudProps) {
           {/* semnele stau în stânga vitezei, ca să nu intre peste PiP-ul din dreapta */}
           {p.signs}
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={[s.speed, portrait && { fontSize: 52 }]}>{p.speed}</Text>
+            <Text style={[s.speed, portrait && { fontSize: 52 }, p.speedColor ? { color: p.speedColor } : null]}>{p.speed}</Text>
             <Text style={s.unit}>{p.speedUnit}</Text>
           </View>
         </View>
