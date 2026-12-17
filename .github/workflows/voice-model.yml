@@ -1,0 +1,84 @@
+name: Model comenzi vocale
+
+# Pregătește modelul pentru „hey dashcam” / „capture photo” / „capture video” (sherpa-onnx KWS,
+# zipformer GigaSpeech 3,3 M, INT8) și îl publică în release-ul `voice-model-v1`.
+# Aplicația îl descarcă singură la prima pornire a comenzilor vocale.
+on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'tools/voice-model/**'
+      - '.github/workflows/voice-model.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: voice-model
+  cancel-in-progress: false
+
+env:
+  TAG: voice-model-v1
+  MODEL: sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dependențe
+        run: |
+          python -m pip install --upgrade pip
+          pip install sherpa-onnx sentencepiece numpy
+          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng
+      - name: Modelul oficial
+        run: |
+          curl -fsSL -o model.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/${MODEL}.tar.bz2"
+          tar xjf model.tar.bz2
+          ls -la "${MODEL}"
+      - name: Fișierele pentru aplicație
+        run: python tools/voice-model/prepare.py "${MODEL}" out
+      - name: Test orientativ (voce sintetică)
+        continue-on-error: true
+        run: |
+          mkdir -p wav
+          espeak-ng -s 140 -w wav/wake-photo.wav "hey dashcam. capture photo"
+          espeak-ng -s 140 -w wav/wake-video.wav "hey dashcam. capture video"
+          espeak-ng -s 140 -w wav/only-photo.wav "capture photo"
+          espeak-ng -s 140 -w wav/talk.wav "we are driving to the camping site, take the second exit and capture the moment"
+          python tools/voice-model/test_kws.py out wav/*.wav | tee out/test.txt
+      - name: Descriere
+        run: |
+          cat > out/voice-model.json <<JSON
+          {
+            "version": 1,
+            "source": "${MODEL} (k2-fsa/sherpa-onnx, Apache-2.0)",
+            "built": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "commit": "${GITHUB_SHA}"
+          }
+          JSON
+          ls -la out
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: Model comenzi vocale
+          body: |
+            Recunoaștere de cuvinte-cheie offline (sherpa-onnx KWS, zipformer GigaSpeech 3,3 M, INT8).
+            Fraze: „hey dashcam”, „capture photo”, „capture video” (keywords.txt).
+            Aplicația descarcă fișierele de aici o singură dată.
+          files: |
+            out/encoder.onnx
+            out/decoder.onnx
+            out/joiner.onnx
+            out/tokens.txt
+            out/keywords.txt
+            out/voice-model.json
+            out/test.txt
+          make_latest: false
+          prerelease: true
+          fail_on_unmatched_files: false
