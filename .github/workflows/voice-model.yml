@@ -33,7 +33,7 @@ jobs:
       - name: Dependențe
         run: |
           python -m pip install --upgrade pip
-          pip install sherpa-onnx sentencepiece numpy
+          pip install sherpa-onnx sentencepiece numpy click pypinyin
           sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng
       - name: Modelul oficial
         run: |
