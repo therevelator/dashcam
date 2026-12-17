@@ -64,7 +64,8 @@ export function DriveHud(p: HudProps) {
             </View>
           )}
         </View>
-        <View pointerEvents="none" style={[s.row, s.status]}>
+        {/* linia de stare pe fundal închis propriu: pe cer luminos textul alb nu se mai pierde */}
+        <View pointerEvents="none" style={[s.row, s.status, s.glass]}>
           {p.gps !== undefined && (
             <Stat color={p.gps ? GREEN : '#777'} text={p.gps?.accuracy != null ? `GPS ±${Math.round(p.gps.accuracy)} m` : p.gps ? 'GPS' : 'GPS: se caută…'} />
           )}
@@ -228,29 +229,29 @@ function Btn({ icon, onPress, color = '#fff' }: { icon: Icon; onPress: () => voi
   )
 }
 
-const shadow = { textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 6 }
+const shadow = { textShadowColor: 'rgba(0,0,0,0.9)', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } }
 const s = StyleSheet.create({
   top: { position: 'absolute' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  glass: { backgroundColor: 'rgba(32,35,40,0.72)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
+  glass: { backgroundColor: 'rgba(32,35,40,0.82)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16 },
   recChip: { backgroundColor: 'rgba(255,90,79,0.95)' },
   chipText: { color: '#fff', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  chev: { color: 'rgba(255,255,255,0.55)', fontSize: 11 },
+  chev: { color: 'rgba(255,255,255,0.75)', fontSize: 11 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  status: { marginTop: 7, flexWrap: 'wrap', gap: 12 },
-  sdot: { width: 7, height: 7, borderRadius: 4, marginRight: -3 },
-  statusText: { color: 'rgba(255,255,255,0.88)', fontSize: 11, fontWeight: '600', ...shadow },
+  status: { marginTop: 7, flexWrap: 'wrap', gap: 12, alignSelf: 'flex-start', borderRadius: 14, paddingHorizontal: 11, paddingVertical: 5, backgroundColor: 'rgba(20,22,26,0.82)' },
+  sdot: { width: 8, height: 8, borderRadius: 4, marginRight: -3 },
+  statusText: { color: '#fff', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'], ...shadow },
   speedWrap: { position: 'absolute', flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
-  speedBox: { backgroundColor: 'rgba(32,35,40,0.72)', borderRadius: 18, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
+  speedBox: { backgroundColor: 'rgba(32,35,40,0.82)', borderRadius: 18, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
   speedOver: { borderColor: RED, borderWidth: 2 },
   speed: { color: '#fff', fontSize: 58, lineHeight: 62, fontWeight: '800', letterSpacing: -2, fontVariant: ['tabular-nums'] },
-  unit: { color: 'rgba(255,255,255,0.65)', fontSize: 10, fontWeight: '700', letterSpacing: 1, marginTop: -2 },
+  unit: { color: 'rgba(255,255,255,0.8)', fontSize: 11, fontWeight: '700', letterSpacing: 1, marginTop: -2 },
   limit: { width: 62, height: 62, borderRadius: 31, backgroundColor: '#fff', borderWidth: 8, borderColor: '#e3241b', alignItems: 'center', justifyContent: 'center' },
   limitText: { color: '#111', fontSize: 22, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  strip: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 16, backgroundColor: 'rgba(32,35,40,0.72)', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
+  strip: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 16, backgroundColor: 'rgba(32,35,40,0.82)', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
   v: { color: '#fff', fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  k: { color: 'rgba(255,255,255,0.6)', fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
+  k: { color: 'rgba(255,255,255,0.78)', fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
   gg: { width: GG_SIZE, height: GG_SIZE, borderRadius: GG_SIZE / 2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', overflow: 'hidden' },
   ggAxis: { position: 'absolute', backgroundColor: 'rgba(255,255,255,0.2)' },
   ggDot: { position: 'absolute', width: 8, height: 8, borderRadius: 4 },

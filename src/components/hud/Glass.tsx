@@ -110,7 +110,7 @@ export function GlassHud(p: HudProps) {
 
 function Status(p: HudProps) {
   return (
-    <View style={s.row}>
+    <View style={[s.row, s.glass, s.statusBox]}>
       <View style={s.row}>
         <View style={[s.sdot, { backgroundColor: '#34c759' }]} />
         <Text style={s.status}>{p.storageLabel}</Text>
@@ -140,22 +140,23 @@ function Btn({ icon, onPress }: { icon: Icon; onPress: () => void }) {
   )
 }
 
-const shadow = { textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 8 }
+const shadow = { textShadowColor: 'rgba(0,0,0,0.9)', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } }
 const s = StyleSheet.create({
   top: { position: 'absolute' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  glass: { backgroundColor: 'rgba(12,14,18,0.58)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
+  glass: { backgroundColor: 'rgba(12,14,18,0.78)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 34, paddingHorizontal: 14, borderRadius: 17 },
   recPill: { backgroundColor: 'rgba(255,59,48,0.92)' },
   pillText: { color: '#fff', fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
   chev: { color: 'rgba(255,255,255,0.55)', fontSize: 11 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   sdot: { width: 6, height: 6, borderRadius: 3, marginRight: 5 },
-  status: { color: 'rgba(255,255,255,0.85)', fontSize: 11, fontWeight: '600' },
+  status: { color: '#fff', fontSize: 13, fontWeight: '700', ...shadow },
+  statusBox: { alignSelf: 'flex-start', borderRadius: 14, paddingHorizontal: 11, paddingVertical: 5 },
   speedBox: { position: 'absolute', alignItems: 'flex-end' },
   speed: { color: '#fff', fontSize: 64, fontWeight: '700', letterSpacing: -2, fontVariant: ['tabular-nums'], ...shadow },
   unit: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '600', marginTop: -4 },
-  tele: { position: 'absolute', flexDirection: 'row', gap: 16, alignItems: 'center', backgroundColor: 'rgba(12,14,18,0.58)', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, justifyContent: 'space-between' },
+  tele: { position: 'absolute', flexDirection: 'row', gap: 16, alignItems: 'center', backgroundColor: 'rgba(12,14,18,0.78)', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, justifyContent: 'space-between' },
   k: { color: 'rgba(255,255,255,0.6)', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' },
   v: { color: '#fff', fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
   small: { color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: '500' },
