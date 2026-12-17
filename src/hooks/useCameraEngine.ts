@@ -37,6 +37,12 @@ interface Options {
   onError: (e: Error, wasReady: boolean) => void
   /** sesiunea se reface de la zero (pentru Jurnal) */
   onReset?: (why: string) => void
+  /**
+   * Nu crea încă sesiunea (ex. iOS, mod față + spate cerut, dar încă nu știm dacă telefonul îl
+   * suportă): altfel pornim o sesiune simplă, o aruncăm imediat pentru cea multi-cam, iar
+   * comenzile încă în zbor ajungeau pe obiectul eliberat.
+   */
+  hold?: boolean
 }
 
 /** CameraX: comenzi trimise cât camera încă se deschide; se aplică oricum la (re)pornire */
@@ -57,6 +63,8 @@ const MAX_RESETS = 6
 const RESET_WINDOW_MS = 10 * 60_000
 
 class OpTimeout extends Error {}
+/** comanda nu mai are rost: sesiunea a fost înlocuită între timp */
+class Stale extends Error {}
 const timed = <T,>(p: Promise<T>, what: string, ms = OP_TIMEOUT_MS) =>
   new Promise<T>((resolve, reject) => {
     const t = setTimeout(() => reject(new OpTimeout(`Camera nu răspunde (${what})`)), ms)
@@ -97,6 +105,24 @@ export function useCameraEngine(o: Options) {
   const latest = useRef(o)
   latest.current = o
 
+  // Sesiunea vie. Pe iOS, la intrarea / ieșirea din față + spate, sesiunea veche e eliberată
+  // (dispose) și înlocuită. Un getter Nitro (ex. isRunning) citit după un await pe sesiunea
+  // eliberată = pointer nul în C++ -> SIGSEGV pe firul JS, fără nicio excepție de prins în JS
+  // (crash-urile de pe iPhone de la schimbarea camerelor). Orice acces trece prin alive().
+  const liveSession = useRef<CameraSession | null>(null)
+  const alive = (s: CameraSession | undefined): s is CameraSession => !!s && liveSession.current === s
+  const isRunningNow = (s: CameraSession) => {
+    if (!alive(s)) return false
+    try {
+      return s.isRunning
+    } catch {
+      return false
+    }
+  }
+  const ensureAlive = (s: CameraSession) => {
+    if (!alive(s)) throw new Stale('sesiune înlocuită')
+  }
+
   // starea reală a camerei, citită din coadă (state-ul React vine cu întârziere)
   const runningRef = useRef(false)
   const stoppedWaiters = useRef<(() => void)[]>([])
@@ -121,7 +147,12 @@ export function useCameraEngine(o: Options) {
   // ---- coadă serială: niciodată două configure/start/stop în paralel ----
   const queue = useRef<Promise<void>>(Promise.resolve())
   const enqueue = (op: () => Promise<void>) => {
-    queue.current = queue.current.then(op, op).catch((e) => {
+    const run = () =>
+      op().catch((e) => {
+        if (e instanceof Stale) return
+        throw e
+      })
+    queue.current = queue.current.then(run, run).catch((e) => {
       if (e instanceof OpTimeout) hardReset(e.message)
     })
   }
@@ -147,6 +178,7 @@ export function useCameraEngine(o: Options) {
 
   // ---- sesiunea ----
   useEffect(() => {
+    if (o.hold) return
     let cancelled = false
     let s: CameraSession | undefined
     const subs: { remove: () => void }[] = []
@@ -157,11 +189,12 @@ export function useCameraEngine(o: Options) {
           return
         }
         s = created
+        liveSession.current = created
         subs.push(
-          created.addOnStartedListener(() => markRunning(true)),
-          created.addOnStoppedListener(() => markRunning(false)),
+          created.addOnStartedListener(() => liveSession.current === created && markRunning(true)),
+          created.addOnStoppedListener(() => liveSession.current === created && markRunning(false)),
           created.addOnErrorListener((e) => {
-            if (isBenign(e)) return
+            if (liveSession.current !== created || isBenign(e)) return
             latest.current.onError(e, true)
             // eroare din mers (camera deconectată / ocupată / HAL): nu așteptăm să se repare singură
             setTimeout(() => hardReset(e.message.split('\n')[0]), 1500)
@@ -172,18 +205,33 @@ export function useCameraEngine(o: Options) {
       .catch((e) => latest.current.onError(e as Error, false))
     return () => {
       cancelled = true
-      subs.forEach((x) => x.remove())
+      const old = s
+      if (old && liveSession.current === old) liveSession.current = null
+      subs.forEach((x) => {
+        try {
+          x.remove()
+        } catch {}
+      })
       setSession(undefined)
       markRunning(false)
       setConfiguredKey('')
       setControllers([])
-      if (s) {
+      if (old) {
         // imediat, nu înlănțuit: unbindAll() trebuie să ajungă înaintea sesiunii următoare
-        s.configure([]).catch(() => {})
-        s.dispose()
+        try {
+          old.configure([]).catch(() => {})
+        } catch {}
+        // dispose abia după ce comanda în zbor din coadă s-a întors (sau a expirat): obiectul
+        // nativ nu trebuie eliberat sub o comandă care încă îl folosește
+        const inFlight = queue.current
+        void Promise.race([inFlight, new Promise((r) => setTimeout(r, OP_TIMEOUT_MS + 1000))]).finally(() => {
+          try {
+            old.dispose()
+          } catch {}
+        })
       }
     }
-  }, [sessionKind, sessionGen])
+  }, [sessionKind, sessionGen, o.hold])
 
   // ---- orientarea: doar pe output-uri (video: pentru segmentele următoare; preview: imediat) ----
   const orientation = useOrientation('interface')
@@ -222,7 +270,7 @@ export function useCameraEngine(o: Options) {
     const key = desiredKey
     enqueue(async () => {
       // între timp s-a cerut altă configurație: o lăsăm pe aceea
-      if (desiredKeyRef.current !== key) return
+      if (desiredKeyRef.current !== key || !alive(session)) return
       const cur = latest.current
       applyOrientation()
       try {
@@ -230,12 +278,13 @@ export function useCameraEngine(o: Options) {
         // și bind imediat, iar cu camera încă deschisă (mai ales în multi-cam) preview-urile
         // rămâneau negre. Exact ca la revenirea din fundal (care mergea): oprim, așteptăm să se
         // închidă camerele, legăm, pornim.
-        if (runningRef.current || session.isRunning) {
+        if (runningRef.current || isRunningNow(session)) {
           await timed(session.stop(), 'stop')
           await waitStopped(2000)
           // CameraX mai eliberează camera câteva zeci de ms după CLOSED
           await new Promise((r) => setTimeout(r, 150))
           if (desiredKeyRef.current !== key) return
+          ensureAlive(session)
         }
         const ctrls = await timed(session.configure(
           cur.connections.map((c, i) => ({
@@ -247,12 +296,13 @@ export function useCameraEngine(o: Options) {
           })),
         ), 'configure')
         if (desiredKeyRef.current !== key) return
+        ensureAlive(session)
         setControllers(ctrls)
         setConfiguredKey(key)
         if (latest.current.isActive) await timed(session.start(), 'start')
       } catch (e) {
-        if (e instanceof OpTimeout) throw e
-        if (desiredKeyRef.current !== key) return
+        if (e instanceof OpTimeout || e instanceof Stale) throw e
+        if (desiredKeyRef.current !== key || !alive(session)) return
         tries.current++
         if (tries.current < MAX_CONFIGURE_TRIES) {
           // camera poate fi încă ținută de sesiunea / aplicația de dinainte
@@ -273,11 +323,13 @@ export function useCameraEngine(o: Options) {
     if (!session || !configured) return
     enqueue(async () => {
       const active = latest.current.isActive
+      if (!alive(session)) return
       try {
-        if (active && !session.isRunning) await timed(session.start(), 'start')
-        if (!active && session.isRunning) await timed(session.stop(), 'stop')
+        if (active && !isRunningNow(session)) await timed(session.start(), 'start')
+        else if (!active && isRunningNow(session)) await timed(session.stop(), 'stop')
       } catch (e) {
         if (e instanceof OpTimeout) throw e
+        if (!alive(session)) return
         if (!isBenign(e as Error)) latest.current.onError(e as Error, true)
       }
     })
@@ -311,20 +363,34 @@ export function useCameraEngine(o: Options) {
 
   // ---- zoom / expunere / low light boost pe camera principală ----
   // se trimit din nou și când pornește camera: CameraX le refuză cât timp încă se deschide
-  const main = controllers[0]
+  // controller-ele sunt ale sesiunii vii; după înlocuirea ei nu le mai atingem (aceeași problemă ca la isRunning)
+  const main = session && alive(session) ? controllers[0] : undefined
+  const ctrlOk = () => !!session && alive(session)
+  /** comandă pe controller: excepțiile sincrone (ex. valoare refuzată de AVFoundation) nu ajung la ecran */
+  const safe = (f: () => Promise<unknown>, onErr?: (e: Error) => void) => {
+    if (!ctrlOk()) return
+    try {
+      f().catch((e: Error) => onErr?.(e))
+    } catch (e) {
+      onErr?.(e as Error)
+    }
+  }
   useEffect(() => {
     if (!main || !running) return
-    main.setZoom(o.zoom).catch(() => {})
+    safe(() => main.setZoom(o.zoom))
   }, [main, running, o.zoom])
   useEffect(() => {
     if (!main || !running) return
-    main.setExposureBias(o.exposure).catch(() => {})
+    safe(() => main.setExposureBias(o.exposure))
   }, [main, running, o.exposure])
   useEffect(() => {
     if (!main || !running || o.lowLightBoost == null) return
-    main.configure({ enableLowLightBoost: o.lowLightBoost }).catch((e: Error) => {
-      if (!isBenign(e)) latest.current.onLowLightBoostError?.(e)
-    })
+    safe(
+      () => main.configure({ enableLowLightBoost: o.lowLightBoost }),
+      (e) => {
+        if (!isBenign(e)) latest.current.onLowLightBoostError?.(e)
+      },
+    )
   }, [main, running, o.lowLightBoost])
 
   // ---- zoom live (ciupire): direct pe controller, fără să treacă prin starea ecranului ----
@@ -333,26 +399,31 @@ export function useCameraEngine(o: Options) {
   const zoomNext = useRef<number | null>(null)
   const setZoomNow = useCallback((z: number) => {
     const c = controllers[0]
-    if (!c || !runningRef.current) return
+    if (!c || !runningRef.current || !ctrlOk()) return
     zoomNext.current = z
     if (zoomBusy.current) return
     const pump = () => {
       const v = zoomNext.current
       zoomNext.current = null
-      if (v == null) {
+      if (v == null || !ctrlOk()) {
         zoomBusy.current = false
         return
       }
       zoomBusy.current = true
-      c.setZoom(v).catch(() => {}).finally(pump)
+      try {
+        c.setZoom(v).catch(() => {}).finally(pump)
+      } catch {
+        zoomBusy.current = false
+      }
     }
     pump()
-  }, [controllers])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [controllers, session])
 
   // intervalul real de zoom al sesiunii (poate fi mai mic decât al device-ului, după output-uri)
   // și factorul de afișare: pe iPhone camera virtuală are zoom 1 = 0,5x pe ecran
   const zoomInfo = (() => {
-    const c = controllers[0]
+    const c = main
     if (!c || !running) return null
     try {
       const min = c.minZoom
@@ -367,8 +438,14 @@ export function useCameraEngine(o: Options) {
 
   const setTorch = useCallback(
     (on: boolean) => {
-      main?.setTorchMode(on ? 'on' : 'off').catch(() => {})
+      if (!main) return
+      // camera din față n-are torță: pe iOS setarea ar arunca excepție nativă
+      try {
+        if (!main.device?.hasTorch) return
+      } catch {}
+      safe(() => main.setTorchMode(on ? 'on' : 'off'))
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [main],
   )
 

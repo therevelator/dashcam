@@ -72,6 +72,7 @@ import {
   supportedPresets,
 } from '../lib/cameras'
 import { notify } from '../lib/events'
+import { armCameraBoot, clearCameraBoot, takeRecoveredCamera } from '../lib/cameraBoot'
 import { concurrentStreamLimit, dualUnsupportedReason, live } from '../../modules/dashcam-storage/src'
 import { activeMode, getSettings, updateMode, updateSettings, useSettings, videoBitRate } from '../lib/settings'
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
@@ -463,7 +464,33 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       } else notify(`Cameră: ${e.message.split('\n')[0]}`, 'error')
     },
     onReset: (why) => journalEvent('stop', `Camera se reia de la zero: ${why}`, 1),
+    // iPhone: față + spate cerut, dar încă nu știm dacă merge -> nu pornim întâi o sesiune simplă
+    // pe care s-o aruncăm imediat (comenzile în zbor ajungeau pe sesiunea eliberată = crash)
+    hold: Platform.OS === 'ios' && mode.cameraKey === DUAL_KEY && detectedPair === undefined,
   })
+  // ---- pază la pornire: camera aleasă a crăpat aplicația data trecută -> camera implicită ----
+  useEffect(() => {
+    const bad = takeRecoveredCamera()
+    if (!bad) return
+    const what = bad === DUAL_KEY ? 'Spate + Față' : options.find((x) => x.key === bad)?.label ?? 'camera aleasă'
+    notify(`Aplicația s-a oprit data trecută pe ${what}. S-a revenit la camera principală din spate.`, 'error')
+    journalEvent('stop', `Cameră: revenire la implicit după oprire neașteptată (${bad})`, 1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    if (!appActive) {
+      // trecerea în fundal nu e un crash
+      clearCameraBoot()
+      return
+    }
+    armCameraBoot(mode.id, mode.cameraKey)
+  }, [mode.id, mode.cameraKey, appActive])
+  useEffect(() => {
+    if (!engine.ready) return
+    // camera a mers câteva secunde: setarea e bună
+    const t = setTimeout(clearCameraBoot, 5000)
+    return () => clearTimeout(t)
+  }, [engine.ready, mode.cameraKey])
   // modul cere față + spate, dar telefonul nu suportă: spunem o dată, nu doar trecem tăcut pe spate
   const dualWarned = useRef(false)
   useEffect(() => {
