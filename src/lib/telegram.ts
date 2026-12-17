@@ -1,5 +1,6 @@
 import { File, Paths } from 'expo-file-system'
-import { probeVideo, trimAvailable, trimVideo, videoThumbnail } from '../../modules/dashcam-storage/src'
+import { FileSystemUploadType, uploadAsync } from 'expo-file-system/legacy'
+import { probeVideo, trimAvailable, trimVideo } from '../../modules/dashcam-storage/src'
 import { notify } from './events'
 import { getSettings, type TelegramEvent, type TelegramSettings } from './settings'
 import { toPath, toUri } from './storage'
@@ -64,6 +65,48 @@ export async function call(t: TelegramSettings, method: string, body: FormData |
   return json.result
 }
 
+/**
+ * Trimite un fișier (clip / document) la Telegram. Folosim `uploadAsync` din expo-file-system, care
+ * citește fișierul direct de pe disc și construiește cererea multipart nativ. `fetch` + FormData cu
+ * `{ uri, name, type }` dădea „Unsupported FormDataPart implementation” pe Expo SDK 58 (fetch-ul nou
+ * nu știe forma asta de parte) — de-aceea trecem pe upload nativ. Câmpurile text merg ca `parameters`.
+ */
+async function uploadFile(
+  t: TelegramSettings,
+  method: string,
+  fileUri: string,
+  fieldName: string,
+  mimeType: string,
+  params: Record<string, string>,
+) {
+  let res: { status: number; body: string }
+  try {
+    res = await uploadAsync(api(t, method), fileUri, {
+      httpMethod: 'POST',
+      uploadType: FileSystemUploadType.MULTIPART,
+      fieldName,
+      mimeType,
+      parameters: params,
+    })
+  } catch (e) {
+    // chiar fără internet / upload întrerupt: lăsăm coada să reîncerce
+    throw new TelegramError(`trimiterea fișierului a eșuat (${(e as Error)?.message ?? e})`, null, true)
+  }
+  const json = (() => {
+    try {
+      return JSON.parse(res.body) as { ok: boolean; description?: string; error_code?: number; parameters?: { retry_after?: number }; result?: unknown }
+    } catch {
+      return null
+    }
+  })()
+  if (!json?.ok) {
+    const code = json?.error_code ?? res.status
+    const retryAfter = (json?.parameters?.retry_after ?? 0) * 1000
+    throw new TelegramError(json?.description ?? `HTTP ${res.status}`, code, code === 429 || code >= 500, retryAfter)
+  }
+  return json.result
+}
+
 export const telegramReady = (t = getSettings().telegram) => t.enabled && !!t.token.trim() && !!t.chatId.trim()
 
 export function mapsLink(lat: number, lon: number) {
@@ -116,55 +159,37 @@ export async function sendVideo(path: string, caption: string, t = getSettings()
     return
   }
   // Bot API sendVideo: MP4, ≤50 MB; dimensiunile și durata explicite (altfel unele clienturi
-  // ghicesc greșit), plus miniatură JPEG ≤320 px / <200 kB trimisă prin attach://
+  // ghicesc greșit). Miniatura o lăsăm pe seama Telegram (uploadAsync trimite un singur fișier).
   const probe = probeVideo(toPath(path))
   const track = readTrack(toPath(path))
-  const thumb = new File(Paths.cache, `tg_thumb_${Date.now()}.jpg`)
-  const hasThumb = !asDocument && videoThumbnail(toPath(path), toPath(thumb.uri), 1000)
-  const form = (field: 'video' | 'document') => {
-    const f = new FormData()
-    f.append('chat_id', t.chatId.trim())
-    f.append('caption', caption.slice(0, 1024))
-    if (extra?.html) f.append('parse_mode', 'HTML')
-    if (extra?.silent) f.append('disable_notification', 'true')
+  const params = (field: 'video' | 'document'): Record<string, string> => {
+    const p: Record<string, string> = { chat_id: t.chatId.trim(), caption: caption.slice(0, 1024) }
+    if (extra?.html) p.parse_mode = 'HTML'
+    if (extra?.silent) p.disable_notification = 'true'
     const m = markup(extra)
-    if (m) f.append('reply_markup', JSON.stringify(m))
+    if (m) p.reply_markup = JSON.stringify(m)
     if (field === 'video') {
-      f.append('supports_streaming', 'true')
+      p.supports_streaming = 'true'
       if (probe?.width && probe.height) {
-        f.append('width', String(probe.width))
-        f.append('height', String(probe.height))
+        p.width = String(probe.width)
+        p.height = String(probe.height)
       }
-      if (track) f.append('duration', String(Math.max(1, Math.round((track.end - track.start) / 1000))))
-      if (hasThumb) {
-        f.append('thumbnail', 'attach://thumb')
-        f.append('thumb', { uri: thumb.uri, name: 'thumb.jpg', type: 'image/jpeg' } as unknown as Blob)
-      }
+      if (track) p.duration = String(Math.max(1, Math.round((track.end - track.start) / 1000)))
     }
-    // React Native trimite fișierul din { uri, name, type }
-    f.append(field, { uri: file.uri, name: file.name, type: 'video/mp4' } as unknown as Blob)
-    return f
+    return p
+  }
+  if (asDocument) {
+    await uploadFile(t, 'sendDocument', file.uri, 'document', 'video/mp4', params('document'))
+    return
   }
   try {
-    if (asDocument) {
-      await call(t, 'sendDocument', form('document'))
-      return
-    }
-    try {
-      await call(t, 'sendVideo', form('video'))
-    } catch (e) {
-      // fără net: lăsăm coada să reîncerce; altfel Telegram a refuzat clipul ca video (format / codec)
-      if (e instanceof TelegramError && (e.retryable || e.fatal)) throw e
-      console.warn('sendVideo a eșuat, trimit ca document', e)
-      notify(`Telegram a refuzat clipul ca video (${(e as Error).message}); se trimite ca fișier`, 'error')
-      await call(t, 'sendDocument', form('document'))
-    }
-  } finally {
-    if (hasThumb) {
-      try {
-        thumb.delete()
-      } catch {}
-    }
+    await uploadFile(t, 'sendVideo', file.uri, 'video', 'video/mp4', params('video'))
+  } catch (e) {
+    // fără net: lăsăm coada să reîncerce; altfel Telegram a refuzat clipul ca video (format / codec)
+    if (e instanceof TelegramError && (e.retryable || e.fatal)) throw e
+    console.warn('sendVideo a eșuat, trimit ca document', e)
+    notify(`Telegram a refuzat clipul ca video (${(e as Error).message}); se trimite ca fișier`, 'error')
+    await uploadFile(t, 'sendDocument', file.uri, 'document', 'video/mp4', params('document'))
   }
 }
 
