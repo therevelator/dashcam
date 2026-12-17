@@ -128,6 +128,8 @@ export interface AppSettings {
   galleryMigrated?: boolean
   /** tema Drive pusă o dată ca implicită (temele vechi rămân de ales) */
   driveMigrated?: boolean
+  /** ecranul „Stare sistem” a fost arătat o dată (la prima pornire / prima pornire după actualizare) */
+  systemStatusSeen?: boolean
   /** o dată: modul Noapte preia setările de înregistrare ale modului Zi și expunerea nouă (+1 EV) */
   nightSynced?: boolean
 }

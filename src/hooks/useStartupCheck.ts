@@ -3,6 +3,7 @@ import { Paths } from 'expo-file-system'
 import { useEffect, useState } from 'react'
 import { formatBytes, sdVolume } from '../lib/storage'
 import { getSettings } from '../lib/settings'
+import { checkSystem } from '../lib/systemStatus'
 
 /** sub atât spațiu liber (peste minimul setat) avertizăm: abia încap câteva minute la rezoluție mare */
 const LOW_SPACE_EXTRA = 1.5 * 1024 ** 3
@@ -39,6 +40,13 @@ export function useStartupCheck(): [string[], () => void] {
       // doar dacă nu s-a pus niciun token: după ce e salvat, nu mai spunem nimic despre Telegram
       if (!s.telegram.token.trim()) {
         out.push('Telegram: niciun token setat, alertele nu pleacă. Setări → Alerte Telegram (token de la @BotFather, /newbot).')
+      }
+      // restul verificărilor din Stare sistem (spațiul e deja mai sus); nu la prima pornire, când ecranul se deschide oricum
+      if (s.systemStatusSeen) {
+        try {
+          const bad = (await checkSystem()).filter((c) => c.level === 'bad' && c.id !== 'space' && c.id !== 'camera')
+          if (bad.length) out.push(`Stare sistem: ${bad.map((c) => c.title.toLowerCase()).join(', ')}. Setări → Stare sistem → Rezolvă.`)
+        } catch {}
       }
       if (!cancelled && out.length) setLines(out)
     })()

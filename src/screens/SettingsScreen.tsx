@@ -52,6 +52,7 @@ import { type FrameStatus, frameStatus, onFrameStatus, requestHorizon, vehicleFr
 import { deleteSpeedMap, downloadSpeedMap, formatBuilt, type LastMatch, lookupRoad, setLastMatch, useLastMatch, useSpeedMapStatus } from '../lib/speedMap'
 import { ROAD_CLASS_RO } from '../lib/speedMapCore'
 import * as Location from 'expo-location'
+import { checkSystem, countBad } from '../lib/systemStatus'
 import { deleteSignsModel, downloadSignsModel, MODEL_VERSION, signsModelSize, useSignsModelStatus } from '../lib/signs'
 
 const mbps = (k: VideoBitrate, width: number, height: number) =>
@@ -67,7 +68,7 @@ const SETTINGS_CATS: [SettingsCat, string][] = [
   ['adv', 'Avansat'],
 ]
 
-export function SettingsScreen({ onBack }: { onBack: () => void }) {
+export function SettingsScreen({ onBack, onOpenStatus }: { onBack: () => void; onOpenStatus: () => void }) {
   const insets = useSafeAreaInsets()
   const s = useSettings()
   const [editing, setEditing] = useState<string | null>(null)
@@ -75,6 +76,17 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const [cat, setCat] = useState<SettingsCat>('all')
   const show = (c: Exclude<SettingsCat, 'all'>) => cat === 'all' || cat === c
   const loopUsed = useMemo(() => listLoopClips().reduce((a, c) => a + c.size, 0), [])
+  // câte verificări din Stare sistem sunt roșii / portocalii (null = încă se verifică)
+  const [sysIssues, setSysIssues] = useState<{ bad: number; warn: number } | null>(null)
+  useEffect(() => {
+    let live = true
+    checkSystem()
+      .then((l) => live && setSysIssues({ bad: countBad(l), warn: l.filter((c) => c.level === 'warn').length }))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
 
   return (
     <View style={[styles.fill, { paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -87,6 +99,29 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         ))}
       </ScrollView>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}>
+        {show('adv') && (
+          <Section title="Stare sistem">
+            <Pressable onPress={onOpenStatus}>
+              <Row
+                label={
+                  !sysIssues
+                    ? 'Permisiuni, baterie, GPS, spațiu'
+                    : sysIssues.bad
+                      ? `${sysIssues.bad} ${sysIssues.bad === 1 ? 'problemă' : 'probleme'} de rezolvat`
+                      : sysIssues.warn
+                        ? `Totul funcționează, ${sysIssues.warn} ${sysIssues.warn === 1 ? 'recomandare' : 'recomandări'}`
+                        : 'Totul este în regulă'
+                }
+                hint="Optimizarea bateriei, permisiuni, GPS, economisire energie, spațiu liber, card SD"
+              >
+                <Text style={{ color: sysIssues?.bad ? colors.red : sysIssues?.warn ? colors.orange : colors.green, fontSize: 15, fontWeight: '700' }}>
+                  Deschide ›
+                </Text>
+              </Row>
+            </Pressable>
+          </Section>
+        )}
+
         {IS_OLD_ANDROID && show('adv') && (
           <Section title={`Telefon cu ${androidVersionLabel()}`}>
             <Row

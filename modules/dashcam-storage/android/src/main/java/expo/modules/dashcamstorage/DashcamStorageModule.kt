@@ -393,6 +393,16 @@ class DashcamStorageModule : Module() {
       )
     }
 
+    Function("systemStatus") {
+      val ctx = context ?: return@Function null
+      SystemStatus.read(ctx)
+    }
+
+    Function("openSystemSetting") { kind: String ->
+      val ctx = context ?: return@Function false
+      SystemStatus.open(ctx, appContext.currentActivity, kind)
+    }
+
     Function("isPlugged") {
       val ctx = context ?: return@Function null
       val intent = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))

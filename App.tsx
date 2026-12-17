@@ -12,13 +12,14 @@ import { Toasts } from './src/components/Toasts'
 import { CameraScreen } from './src/screens/CameraScreen'
 import { ClipsScreen, type ClipsTab } from './src/screens/ClipsScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
+import { SystemStatusScreen } from './src/screens/SystemStatusScreen'
 import { DriveScreen, type NavTarget } from './src/screens/DriveScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
 import { ensureDirs } from './src/lib/storage'
 // înregistrează ștampila video (re-encodarea după salvare)
 import './src/lib/stamp'
 
-type Screen = 'camera' | 'settings' | 'clips' | 'drive'
+type Screen = 'camera' | 'settings' | 'clips' | 'drive' | 'status'
 
 export default function App() {
   const camera = useCameraPermission()
@@ -27,6 +28,8 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('camera')
   /** cu ce tab se deschide Clipuri (și ce călătorie, din rezumatul de la final de drum) */
   const [clipsAt, setClipsAt] = useState<{ tab?: ClipsTab; trip?: number }>({})
+  /** Stare sistem deschisă automat (prima pornire): „Continuă” duce la cameră, nu înapoi în Setări */
+  const [statusFirstRun, setStatusFirstRun] = useState(false)
 
   useEffect(() => {
     ensureDirs()
@@ -40,6 +43,12 @@ export default function App() {
         if (Platform.OS !== 'ios') await MediaLibrary.requestPermissionsAsync().catch(() => null)
         await Location.requestForegroundPermissionsAsync().catch(() => null)
         updateSettings((s) => ({ ...s, permissionsAsked: true }))
+      }
+      // după dialogurile de permisiuni: o dată, Stare sistem (optimizarea bateriei, GPS, spațiu etc.)
+      if (!getSettings().systemStatusSeen) {
+        updateSettings((s) => ({ ...s, systemStatusSeen: true }))
+        setStatusFirstRun(true)
+        setScreen('status')
       }
       setAsked(true)
     })()
@@ -71,14 +80,19 @@ export default function App() {
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (screen === 'status' && !statusFirstRun) {
+        setScreen('settings')
+        return true
+      }
       if (screen !== 'camera') {
+        setStatusFirstRun(false)
         setScreen('camera')
         return true
       }
       return false
     })
     return () => sub.remove()
-  }, [screen])
+  }, [screen, statusFirstRun])
 
   return (
     <SafeAreaProvider>
@@ -115,18 +129,30 @@ export default function App() {
                 setScreen('clips')
               }}
             />
-            {screen !== 'camera' && (
+            {screen !== 'camera' && screen !== 'status' && (
               <View style={StyleSheet.absoluteFill}>
                 {screen === 'drive' ? (
                   <DriveScreen onNav={nav} />
                 ) : screen === 'settings' ? (
-                  <SettingsScreen onBack={() => setScreen('camera')} />
+                  <SettingsScreen onBack={() => setScreen('camera')} onOpenStatus={() => setScreen('status')} />
                 ) : (
                   <ClipsScreen onBack={() => setScreen('camera')} initialTab={clipsAt.tab} openTrip={clipsAt.trip} />
                 )}
               </View>
             )}
           </>
+        )}
+        {/* peste orice, și peste ecranul „DashCam are nevoie de cameră”: de aici se poate da accesul */}
+        {screen === 'status' && (
+          <View style={StyleSheet.absoluteFill}>
+            <SystemStatusScreen
+              firstRun={statusFirstRun}
+              onBack={() => {
+                setScreen(statusFirstRun ? 'camera' : 'settings')
+                setStatusFirstRun(false)
+              }}
+            />
+          </View>
         )}
         <Toasts />
       </View>

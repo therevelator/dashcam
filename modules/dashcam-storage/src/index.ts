@@ -69,6 +69,8 @@ interface NativeModule {
   frameStats?(input: string): Promise<FrameStats>
   videoThumbnail?(input: string, output: string, atMs: number): boolean
   isPlugged?(): boolean | null
+  systemStatus?(): NativeSystemStatus | null
+  openSystemSetting?(kind: SystemSettingKind): boolean
   liveStart?(port: number, key: string): number
   liveStop?(): void
   liveNewKey?(): string
@@ -306,6 +308,41 @@ export function isPlugged(): boolean | null {
     return native?.isPlugged?.() ?? null
   } catch {
     return null
+  }
+}
+
+export interface NativeSystemStatus {
+  sdk: number
+  manufacturer: string
+  /** exclusă din optimizarea bateriei (Doze) */
+  ignoringBatteryOptimizations: boolean | null
+  /** economisirea energiei e pornită */
+  powerSaveMode: boolean | null
+  /** „Restricționat” în Utilizare baterie: fără voie în fundal */
+  backgroundRestricted: boolean | null
+  /** afișare peste alte aplicații */
+  canDrawOverlays: boolean | null
+  /** GPS-ul (furnizorul gps) e pornit */
+  gpsEnabled: boolean | null
+}
+
+export type SystemSettingKind = 'battery' | 'overlay' | 'powerSave' | 'location' | 'notifications' | 'storage' | 'app'
+
+/** Setările Android care pot opri aplicația în fundal (doar Android; altundeva null). */
+export function systemStatus(): NativeSystemStatus | null {
+  try {
+    return native?.systemStatus?.() ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Deschide pagina de sistem potrivită (Android); false = nu s-a putut, se cade pe setările aplicației. */
+export function openSystemSetting(kind: SystemSettingKind): boolean {
+  try {
+    return native?.openSystemSetting?.(kind) ?? false
+  } catch {
+    return false
   }
 }
 
