@@ -576,7 +576,13 @@ function AlertsSection() {
   // setarea e mereu în km/h; în mph afișăm și alegem în mph
   const current = mph ? Math.round(s.speedAlertKmh / 1.609) : s.speedAlertKmh
   return (
-    <Section title="Alertă de viteză">
+    <Section title="Alerte la condus">
+      <ToggleRow
+        label="Alerte oprite"
+        hint="Același comutator ca butonul Alerte de pe ecranul principal: fără bip de viteză, fără alerta de oboseală și fără mesaje Telegram (nici din Parcare) până le repornești. Rezumatele de călătorie și ale zilei pleacă în continuare."
+        value={s.alertsMuted}
+        onChange={(alertsMuted) => updateSettings((x) => ({ ...x, alertsMuted }))}
+      />
       <ChoiceRow
         label="Bip peste viteza"
         hint="Un bip scurt când treci de limită, repetat la câteva secunde cât timp rămâi peste. Fără voce."
@@ -587,6 +593,26 @@ function AlertsSection() {
       <View style={styles.modeActions}>
         <TextButton title="Ascultă bipul" onPress={testBeep} />
       </View>
+      <ToggleRow
+        label="Alertă de oboseală"
+        hint="Un mesaj pe ecran și un singur bip după perioada aleasă de condus fără pauză. Nu se repetă; după o pauză (butonul Parcare) numărătoarea o ia de la zero."
+        value={s.fatigue.enabled}
+        onChange={(enabled) => updateSettings((x) => ({ ...x, fatigue: { ...x.fatigue, enabled } }))}
+      />
+      {s.fatigue.enabled && (
+        <ChoiceRow
+          label="După"
+          value={s.fatigue.afterMin}
+          options={[90, 120, 150, 180].map((v) => ({ value: v, label: v % 60 ? `${Math.floor(v / 60)} h ${v % 60} min` : `${v / 60} h` }))}
+          onChange={(afterMin) => updateSettings((x) => ({ ...x, fatigue: { ...x.fatigue, afterMin } }))}
+        />
+      )}
+      <ToggleRow
+        label="Semn de condus mai agitat"
+        hint="Un semn mic pe ecran, fără sunet, când în ultima jumătate de oră apar mult mai multe frânări, accelerări sau viraje bruște decât la începutul drumului. Apare doar după o oră de condus."
+        value={s.fatigue.agitation}
+        onChange={(agitation) => updateSettings((x) => ({ ...x, fatigue: { ...x.fatigue, agitation } }))}
+      />
     </Section>
   )
 }
@@ -943,6 +969,13 @@ function ParkingSection() {
   const set = (patch: Partial<typeof p>) => updateSettings((x) => ({ ...x, parking: { ...x.parking, ...patch } }))
   return (
     <Section title="Parcare">
+      <ChoiceRow
+        label="Butonul Parcare: drumul continuă dacă reiei în"
+        hint="Butonul Parcare de pe ecranul principal pornește supravegherea (restaurant, benzinărie). Dacă apeși Reia condusul în acest interval, călătoria continuă și oprirea apare doar ca pauză. După interval, următorul drum e o călătorie nouă."
+        value={p.resumeMin}
+        options={[10, 20, 30, 45, 60].map((v) => ({ value: v, label: `${v} min` }))}
+        onChange={(resumeMin) => set({ resumeMin })}
+      />
       <ToggleRow
         label={`Detecție ${DETECTION_KIND}`}
         hint={
@@ -1306,15 +1339,10 @@ function TelegramSection() {
         </View>
       </FieldRow>
       <ToggleRow label="Trimite și clipul" hint="Maxim 50 MB pe clip (limita Telegram); peste, trimite doar mesajul. În parcare trimite o copie de ~30 s la 720p în jurul evenimentului (clipul întreg rămâne pe telefon)." value={t.sendVideo} onChange={(sendVideo) => set({ sendVideo })} />
-      <ToggleRow label="Alertă la impact" hint="În parcare: orice impact sau mișcare. În mers: doar accidentul probabil (șoc mare urmat de oprire)." value={t.onImpact} onChange={(onImpact) => set({ onImpact })} />
-      {t.onImpact && (
-        <ToggleRow
-          label="Și impacturile din mers"
-          hint="Gropi, denivelări și frâne bruște în timpul mersului. Clipul se salvează oricum pe telefon și apare în Jurnal; comutatorul decide doar dacă pleacă și pe Telegram."
-          value={t.impactWhileDriving}
-          onChange={(impactWhileDriving) => set({ impactWhileDriving })}
-        />
-      )}
+      <Text style={styles.note}>
+        Alertele pleacă doar în modul Parcare. La condus nu pleacă nimic pe Telegram (evenimentele rămân în Jurnal), în afară de rezumatul călătoriei și al zilei.
+      </Text>
+      <ToggleRow label="Alertă la impact și mișcare în parcare" value={t.onImpact} onChange={(onImpact) => set({ onImpact })} />
       <ToggleRow label="Alertă și la salvare manuală" hint="Atingerea ecranului sau butonul Salvează" value={t.onManualSave} onChange={(onManualSave) => set({ onManualSave })} />
       {TELEGRAM_EVENTS.map(([key, label, hint]) => (
         <ToggleRow
@@ -1363,7 +1391,7 @@ function TelegramSection() {
         <TextButton
           title="Rezumatul zilei acum"
           onPress={() => {
-            void alertAsync(dailySummaryText(), undefined, { plain: true })
+            void alertAsync(dailySummaryText(), undefined, { plain: true, force: true })
             say('Pus în coadă: pleacă în câteva secunde', 'save')
           }}
         />

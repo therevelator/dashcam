@@ -190,12 +190,25 @@ async function address(g: { latitude: number; longitude: number }): Promise<stri
   return parts.length ? parts.join(', ') : null
 }
 
+/** rezumatele nu sunt alerte: pleacă și după un drum (fără Parcare) și cu alertele oprite */
+const REPORTS: ReadonlySet<string> = new Set(['trip', 'daily'])
+
+/**
+ * La condus nu pleacă nicio alertă pe Telegram (doar în Parcare); butonul „Alerte oprite”
+ * de pe ecranul principal le oprește și în Parcare. Evenimentele rămân în Jurnal.
+ */
+export function telegramAllowed(event: TelegramEvent | 'alert', force = false) {
+  if (force || REPORTS.has(event)) return true
+  if (getSettings().alertsMuted) return false
+  return live.parking
+}
+
 const IMPORTANT: ReadonlySet<string> = new Set(['alert', 'parking', 'power', 'battery', 'recStopped', 'thermal', 'obd'])
 
 /** Vrea utilizatorul evenimentul ăsta pe Telegram? (alertele de impact / salvare au filtrul lor) */
 export function telegramWants(event: TelegramEvent) {
   const t = getSettings().telegram
-  return telegramReady(t) && t.events[event] !== false
+  return telegramReady(t) && t.events[event] !== false && telegramAllowed(event)
 }
 
 /**
@@ -206,9 +219,10 @@ export function alertAsync(text: string, videoPath?: string, opts: AlertClipOpti
   const t = getSettings().telegram
   if (!telegramReady(t)) return Promise.resolve()
   if (opts.event && t.events[opts.event] === false) return Promise.resolve()
+  const event = opts.event ?? 'alert'
+  if (!telegramAllowed(event, opts.force)) return Promise.resolve()
   const createdAt = Date.now()
   const [title, ...rest] = text.split('\n')
-  const event = opts.event ?? 'alert'
   return (async () => {
     const details = opts.plain || !t.richDetails ? [] : await snapshotDetails().catch(() => [])
     const job: Job = {

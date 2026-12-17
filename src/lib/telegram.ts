@@ -226,6 +226,8 @@ export interface AlertClipOptions {
   location?: { latitude: number; longitude: number } | null
   /** linkul Live (https): buton „Vezi live” sub mesaj; video-ul pornește doar cât e deschisă pagina */
   liveUrl?: string | null
+  /** trece și la condus / cu alertele oprite (butoanele de test din Setări) */
+  force?: boolean
 }
 
 /** cât din bucata tăiată e înainte de eveniment */

@@ -26,7 +26,7 @@ const HYSTERESIS_KMH = 3
  * Bip (nu voce) când viteza trece de `limitKmh`. Se repetă la 8 s cât timp rămâi peste limită,
  * de cel mult 5 ori pe depășire. Întoarce true cât timp ești peste limită (pentru afișaj).
  */
-export function useSpeedAlert(speedMps: number | null, limitKmh: number): boolean {
+export function useSpeedAlert(speedMps: number | null, limitKmh: number, muted = false): boolean {
   const over = useRef(false)
   const lastBeep = useRef(0)
   const beeps = useRef(0)
@@ -51,15 +51,18 @@ export function useSpeedAlert(speedMps: number | null, limitKmh: number): boolea
         over.current = true
         lastBeep.current = now
         beeps.current++
-        void beep()
+        // „Alerte oprite”: depășirea se vede pe ecran, dar fără bip
+        if (!muted) void beep()
       }
     } else if (kmh < limitKmh - HYSTERESIS_KMH) {
       over.current = false
       beeps.current = 0
     }
-  }, [kmh, limitKmh])
+  }, [kmh, limitKmh, muted])
 
   return isOver
 }
 
 export const testBeep = () => void beep()
+/** un singur bip (alerta de oboseală) */
+export const softBeep = () => void beep()

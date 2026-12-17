@@ -28,7 +28,22 @@ import { useLive, useLiveLinkNotice } from '../hooks/useLive'
 import type { GpsFix } from '../hooks/useLocation'
 import { addPothole, potholeLevel, POTHOLE_LABELS } from '../lib/potholes'
 import { useStartupCheck } from '../hooks/useStartupCheck'
-import { endTrip, setTripSensorEvents, startTrip, tripActive, tripEvent, tripSample, tripTelegramText, type TripSummary } from '../lib/trip'
+import {
+  endTrip,
+  pauseTrip,
+  resumeTrip,
+  setTripSensorEvents,
+  startTrip,
+  tripActive,
+  tripAgitated,
+  tripDrivingFor,
+  tripEvent,
+  tripPausedAt,
+  tripSample,
+  tripTelegramText,
+  type TripSummary,
+} from '../lib/trip'
+import { QuickActions } from '../components/QuickActions'
 import { QuickPicker, SENSITIVITY_LABELS } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
 import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine'
@@ -53,7 +68,7 @@ import { journalClip, journalEnd, journalEvent, journalStart } from '../lib/jour
 import '../lib/score'
 import { DETECTION_KIND, useParkingDetector } from '../hooks/useParkingDetector'
 import { ParkingAlertPolicy, type ParkSignal } from '../lib/parkingAlerts'
-import { useSpeedAlert } from '../hooks/useSpeedAlert'
+import { softBeep, useSpeedAlert } from '../hooks/useSpeedAlert'
 import { speedColor } from '../lib/speedColor'
 import { useSignRecognizer, type RecognizedSign, type RoadContext } from '../hooks/useSignRecognizer'
 import { useCountry } from '../hooks/useCountry'
@@ -1002,6 +1017,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const tripSummaryOn = useRef(settings.tripSummary)
   tripSummaryOn.current = settings.tripSummary
   useEffect(() => {
+    const resumeMs = getSettings().parking.resumeMin * 60_000
+    // ieșire din Parcare (butonul „Reia condusul” sau alt mod) în timpul pauzei: același drum
+    const pAt = tripPausedAt()
+    if (pAt != null && !parking && Date.now() - pAt <= resumeMs) {
+      resumeTrip()
+      journalEvent('halt', `Pauză încheiată după ${Math.max(1, Math.round((Date.now() - pAt) / 60_000))} min; călătoria continuă`)
+      // până repornește filmarea pe modul de condus, călătoria rămâne deschisă
+      if (!loop.isRecording) autoStopped.current = true
+    }
     if (loop.isRecording && !parking) {
       autoStopped.current = false
       if (!tripActive()) journalStart(modeNameRef.current)
@@ -1009,20 +1033,97 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       return
     }
     if (!tripActive()) return
+    // pauza cu butonul Parcare: drumul se închide (la momentul opririi) doar dacă nu reiei la timp
+    const paused = tripPausedAt()
+    const delay = parking
+      ? paused != null
+        ? Math.max(0, paused + resumeMs - Date.now())
+        : 0
+      : autoStopped.current
+        ? TRIP_RESUME_MS
+        : 4000
     // o pauză scurtă (schimbare de cameră / rezoluție) nu închide călătoria; după o oprire automată
     // (motorul oprit la semafor, priza care pică) așteptăm câteva minute: dacă repornim, e același drum
     const t = setTimeout(() => {
       // trecerea pe 1080p la cald oprește și repornește filmarea: același drum
       if (hotSwitch.current) return
       const s = endTrip()
-      journalEnd(s, stopReason.current ?? (parking ? 'intrare în parcare' : 'oprită manual'))
+      journalEnd(
+        s,
+        stopReason.current ??
+          (paused != null ? `pauză mai lungă de ${Math.round(resumeMs / 60_000)} min` : parking ? 'intrare în parcare' : 'oprită manual'),
+      )
       stopReason.current = null
       if (s && tripSummaryOn.current) setTrip(s)
       // rezumatul pleacă și pe Telegram, sub comutatorul general de alerte
       if (s && telegramReady()) alertAsync(tripTelegramText(s, settings.speedUnit === 'mph'), undefined, { event: 'trip', plain: true })
-    }, parking ? 0 : autoStopped.current ? TRIP_RESUME_MS : 4000)
+    }, delay)
     return () => clearTimeout(t)
-  }, [loop.isRecording, parking])
+  }, [loop.isRecording, parking, settings.parking.resumeMin])
+
+  // ---- butonul Parcare / Reia condusul + Alerte (ecranul principal) ----
+  /** modul de condus din care am intrat în Parcare (la „Reia condusul” revenim pe el) */
+  const lastDriveMode = useRef(mode.id)
+  if (!parking) lastDriveMode.current = mode.id
+  const goParking = useCallback(() => {
+    const s = getSettings()
+    const pm = s.modes.find((m) => m.isParking)
+    if (!pm) {
+      notify('Nu există niciun mod Parcare. Setări → Moduri', 'error')
+      return
+    }
+    if (tripActive()) {
+      pauseTrip()
+      journalEvent('halt', `Pauză (Parcare): călătoria continuă dacă reiei condusul în ${s.parking.resumeMin} min`)
+    }
+    updateSettings((x) => ({ ...x, activeModeId: pm.id }))
+  }, [])
+  const resumeDriving = useCallback(() => {
+    const s = getSettings()
+    const back = s.modes.find((m) => m.id === lastDriveMode.current && !m.isParking) ?? s.modes.find((m) => !m.isParking)
+    if (back) updateSettings((x) => ({ ...x, activeModeId: back.id }))
+  }, [])
+  // minutele rămase din pauză, pe buton (se reîmprospătează la 15 s)
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    if (!parking) return
+    const id = setInterval(() => setTick((n) => n + 1), 15_000)
+    return () => clearInterval(id)
+  }, [parking])
+  const pausedAtNow = parking ? tripPausedAt() : null
+  const resumeLeftMin =
+    pausedAtNow != null ? Math.ceil((pausedAtNow + settings.parking.resumeMin * 60_000 - Date.now()) / 60_000) : null
+  const toggleAlerts = useCallback(() => {
+    const next = !getSettings().alertsMuted
+    updateSettings((x) => ({ ...x, alertsMuted: next }))
+    notify(next ? 'Alerte oprite: fără bipuri, oboseală și Telegram până le repornești' : 'Alerte pornite')
+    journalEvent('info', next ? 'Alerte oprite din ecranul principal' : 'Alerte repornite')
+  }, [])
+
+  // ---- oboseală (o singură dată după N ore fără pauză) + semn discret de condus agitat ----
+  const fatigueDone = useRef(false)
+  const [agitated, setAgitated] = useState(false)
+  useEffect(() => {
+    const check = () => {
+      const s = getSettings()
+      const f = s.fatigue
+      const driving = tripDrivingFor()
+      // călătorie nouă sau pauză luată: alerta se poate repeta după alte N ore
+      if (driving < f.afterMin * 60_000) fatigueDone.current = false
+      else if (!fatigueDone.current && f.enabled && !s.alertsMuted && !parkingRef.current) {
+        fatigueDone.current = true
+        const h = Math.floor(driving / 3_600_000)
+        const m = Math.round((driving % 3_600_000) / 60_000)
+        const dur = h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`
+        notify(`${dur} de condus fără pauză. O pauză scurtă ajută.`)
+        journalEvent('info', `Alertă oboseală: ${dur} de condus fără pauză`, 1)
+        softBeep()
+      }
+      setAgitated(f.agitation && !s.alertsMuted && !parkingRef.current && tripAgitated())
+    }
+    const id = setInterval(check, 30_000)
+    return () => clearInterval(id)
+  }, [])
 
   // ---- avertizare la pornire (spațiu / baterie) + mod noapte automat ----
   const [warnings, hideWarnings] = useStartupCheck()
@@ -1371,7 +1472,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     return lc >= 0 ? { ...SIGNS[lc], classId: lc, at: Date.now(), since: 0 } : null
   }, [mapKmh, useMapLimit])
   const alertKmh = roadLimit > 0 ? roadLimit + (settings.signs.limitTolerance ?? 0) : settings.speedAlertKmh
-  const speedOver = useSpeedAlert(speed, alertKmh)
+  const speedOver = useSpeedAlert(speed, alertKmh, settings.alertsMuted)
   // culoarea vitezei: față de limita reală (fără toleranță), albă până la ea, roșie la +50 km/h
   const colorLimit = roadLimit > 0 ? roadLimit : shownLimit > 0 ? shownLimit : settings.speedAlertKmh
   // rotunjit ca pe afișaj: „50” la limita 50 rămâne alb
@@ -1397,8 +1498,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         startAll()
       }
     } else if (action === 'parking') {
-      const pm = settings.modes.find((m) => m.isParking)
-      if (pm) updateSettings((x) => ({ ...x, activeModeId: pm.id }))
+      if (!parking) goParking()
     }
   }
   const pendingAction = useRef<string | null>(null)
@@ -1773,6 +1873,18 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
               ? { right: insets.right + 10, top: '40%' }
               : { right: insets.right + ZOOM_RIGHT_LANDSCAPE[settings.uiTheme], top: '30%' }
           }
+        />
+      )}
+      {visible && !black && (
+        <QuickActions
+          parking={parking}
+          resumeLeftMin={resumeLeftMin != null && resumeLeftMin > 0 ? resumeLeftMin : null}
+          muted={settings.alertsMuted}
+          agitated={agitated}
+          onPark={() => (touch(), goParking())}
+          onResume={() => (touch(), resumeDriving())}
+          onToggleAlerts={() => (touch(), toggleAlerts())}
+          style={portrait ? { left: insets.left + 12, top: '38%' } : { left: insets.left + 14, top: '34%' }}
         />
       )}
       {devOn && <DevPanel top={insets.top + 70} left={insets.left + 70} />}

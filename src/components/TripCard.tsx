@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSettings } from '../lib/settings'
-import { formatDuration, tripAvg, tripExtraLines, type TripSummary } from '../lib/trip'
+import { formatDuration, tripAvg, tripExtraLines, tripPausesText, type TripSummary } from '../lib/trip'
 
 /** Cardul de la final de traseu: distanță, viteze, durată, evenimente. Se închide cu o atingere. */
 export function TripCard({
@@ -18,7 +18,7 @@ export function TripCard({
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
   const dist = mph ? `${(trip.distance / 1609.34).toFixed(1)} mi` : `${(trip.distance / 1000).toFixed(1)} km`
   const events = trip.impacts + trip.brakes
-  const extra = tripExtraLines(trip, mph, useSettings().tripStats)
+  const extra = [...(trip.pauses?.length ? [tripPausesText(trip)] : []), ...tripExtraLines(trip, mph, useSettings().tripStats)]
   return (
     <Pressable style={[StyleSheet.absoluteFill, styles.backdrop]} onPress={onClose}>
       <View style={styles.card}>

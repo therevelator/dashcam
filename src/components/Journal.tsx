@@ -23,7 +23,7 @@ import { NOT_MEASURED, SCORE_RULES, scoreColor, scoreJournal, scoreWord, type Dr
 import { getSettings, useSettings } from '../lib/settings'
 import { toUri } from '../lib/storage-paths'
 import type { ClipTrack } from '../lib/track'
-import { formatDuration, listTrips, tripAvg, tripScore, type TripSummary } from '../lib/trip'
+import { formatDuration, listTrips, tripAvg, tripPausesText, tripScore, type TripSummary } from '../lib/trip'
 import { journalCsv, journalHtml } from '../lib/tripReport'
 import { findJams, type Jam } from '../lib/routeStats'
 import { AccelChart } from './AccelChart'
@@ -250,6 +250,7 @@ function SummaryOnlyDetail({ t, onClose }: { t: TripSummary; onClose: () => void
           <Stat label="Accelerări / viraje" value={`${t.accels ?? 0} / ${t.turns ?? 0}`} />
           <Stat label="Urcare / coborâre" value={`${Math.round(t.climb ?? 0)} / ${Math.round(t.descent ?? 0)} m`} />
         </View>
+        {!!t.pauses?.length && <Text style={[styles.muted, { marginTop: 12 }]}>{tripPausesText(t)}</Text>}
         <Text style={[styles.muted, { marginTop: 16 }]}>
           Pentru acest drum există doar rezumatul (jurnalul era oprit sau drumul e mai vechi), deci fără traseu și cronologie.
         </Text>
@@ -400,6 +401,9 @@ export function JournalDetail({
                 value={s.overLimitMs ? `${journalDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)}` : '—'}
               />
               <Stat label="Urcare / coborâre" value={`${Math.round(s.climb ?? 0)} / ${Math.round(s.descent ?? 0)} m`} />
+              {!!s.pauses?.length && (
+                <Stat label="Pauze (Parcare)" value={`${s.pauses.length}× · ${formatDuration(s.pauses.reduce((a, p) => a + p.end - p.start, 0))}`} />
+              )}
             </>
           )}
           <Stat label="Forță g maximă" value={`${j.gMax.toFixed(2)} g`} />
@@ -1115,6 +1119,7 @@ export function journalText(j: Journal, mph: boolean): string {
     out.push(`Impacturi: ${s.impacts} · Frânări bruște: ${s.brakes} · Accelerări bruște: ${s.accels ?? 0} · Viraje strânse: ${s.turns ?? 0}`)
     if (s.overLimitMs) out.push(`Peste limită: ${journalDuration(s.overLimitMs)}, maxim +${Math.round(s.maxOverKmh ?? 0)} km/h`)
     out.push(`Urcare: ${Math.round(s.climb ?? 0)} m · Coborâre: ${Math.round(s.descent ?? 0)} m`)
+    if (s.pauses?.length) out.push(tripPausesText(s))
     out.push(`Scor (rezumat): ${tripScore(s)}/100`)
   }
   const sc = scoreJournal(j)

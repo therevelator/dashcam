@@ -37,6 +37,15 @@ export interface TripSummary {
   descent?: number
   /** OBD-II (doar ce a raportat mașina): combustibil consumat (L), turație și temperaturi maxime */
   obd?: TripObd
+  /** opririle cu butonul Parcare reluate la timp (restaurant, benzinărie): nu intră în viteza medie */
+  pauses?: TripPause[]
+}
+
+export interface TripPause {
+  start: number
+  end: number
+  lat?: number
+  lon?: number
 }
 
 export interface TripObd {
@@ -78,8 +87,9 @@ export function tripScore(t: TripSummary): number {
  * (Înainte era distanța / timpul în mișcare: 1,6 km în 14 min de aglomerație ieșea „37 km/h”.)
  * Merge și pe călătoriile salvate deja, fiindcă refacem media din distanță, start și sfârșit.
  */
-export function tripAvg(t: { distance: number; start: number; end: number }): number {
-  const sec = (t.end - t.start) / 1000
+export function tripAvg(t: { distance: number; start: number; end: number; pauses?: TripPause[] }): number {
+  const paused = (t.pauses ?? []).reduce((a, p) => a + Math.max(0, p.end - p.start), 0)
+  const sec = (t.end - t.start - paused) / 1000
   return sec > 1 ? t.distance / sec : 0
 }
 
@@ -109,6 +119,13 @@ let cur:
       /** episodul curent peste limită: de când și dacă l-am trecut deja în jurnal */
       overSince: number
       overLogged: boolean
+      /** momentele evenimentelor bruște (frânări, accelerări, viraje), pentru „condus mai agitat” */
+      harsh: number[]
+      /** pauza în curs (butonul Parcare) */
+      pausedAt?: number
+      pausePos?: { lat: number; lon: number }
+      /** de când conducem fără pauză (start sau finalul ultimei pauze) */
+      drivingSince: number
     })
   | null = null
 
@@ -149,7 +166,65 @@ export function startTrip() {
     lastTurnAt: 0,
     overSince: 0,
     overLogged: false,
+    harsh: [],
+    drivingSince: now,
   }
+}
+
+const harshMark = (t = Date.now()) => {
+  if (!cur) return
+  cur.harsh.push(t)
+  if (cur.harsh.length > 400) cur.harsh.shift()
+}
+
+/** Butonul Parcare: călătoria rămâne deschisă, dar nu mai adună nimic până la reluare. */
+export function pauseTrip() {
+  if (!cur || cur.pausedAt) return
+  cur.pausedAt = Date.now()
+  cur.pausePos = cur.lastLat != null && cur.lastLon != null ? { lat: cur.lastLat, lon: cur.lastLon } : undefined
+}
+
+/** Reluare la timp: oprirea rămâne în traseu ca pauză, iar condusul continuu se numără de la zero. */
+export function resumeTrip() {
+  if (!cur || !cur.pausedAt) return
+  const now = Date.now()
+  const p: TripPause = { start: cur.pausedAt, end: now }
+  if (cur.pausePos) {
+    p.lat = +cur.pausePos.lat.toFixed(6)
+    p.lon = +cur.pausePos.lon.toFixed(6)
+  }
+  ;(cur.pauses ??= []).push(p)
+  cur.pausedAt = undefined
+  cur.pausePos = undefined
+  cur.drivingSince = now
+  // proba următoare nu se leagă de ultima dinainte de pauză (fără salt de distanță / viteză)
+  cur.lastLat = cur.lastLon = cur.lastT = cur.lastSpd = cur.lastHdg = undefined
+  cur.altWin = []
+  cur.altRef = undefined
+}
+
+/** momentul în care a început pauza în curs, sau null */
+export function tripPausedAt(): number | null {
+  return cur?.pausedAt ?? null
+}
+
+/** ms de condus fără pauză (0 dacă nu e călătorie sau e în pauză) */
+export function tripDrivingFor(now = Date.now()): number {
+  return cur && !cur.pausedAt ? now - cur.drivingSince : 0
+}
+
+/**
+ * Condus mai agitat decât la începutul drumului: evenimentele bruște din ultimele 30 min față de
+ * primele 30 min. Doar după cel puțin o oră de drum, cu minimum 4 evenimente recente și de 2× mai multe.
+ */
+export function tripAgitated(now = Date.now()): boolean {
+  const c = cur
+  if (!c || c.pausedAt) return false
+  const W = 30 * 60_000
+  if (now - c.start < 2 * W) return false
+  const early = c.harsh.filter((t) => t < c.start + W).length
+  const recent = c.harsh.filter((t) => t >= now - W).length
+  return recent >= 4 && recent >= 2 * Math.max(1, early)
 }
 
 /** o probă GPS; `speed` în m/s (null/negativ = necunoscută) */
@@ -160,7 +235,7 @@ export function tripSample(
   accuracy?: number | null,
   extra: { altitude?: number | null; heading?: number | null; limitKmh?: number } = {},
 ) {
-  if (!cur) return
+  if (!cur || cur.pausedAt) return
   const t = Date.now()
   // poziție prea imprecisă: o sărim, altfel distanța „crește” cu omul pe loc
   if (accuracy != null && accuracy > 50) return
@@ -181,6 +256,7 @@ export function tripSample(
       if (!sensorAccels && cur.lastSpd != null && speed != null && speed > 2 && (speed - cur.lastSpd) / dt >= ACCEL_MS2) {
         if (t - cur.lastAccelAt > EVENT_COOLDOWN_MS) {
           cur.accels = (cur.accels ?? 0) + 1
+          harshMark(t)
           journalEvent('accel', `Accelerare bruscă: ${Math.round(cur.lastSpd * 3.6)} → ${Math.round(speed * 3.6)} km/h`, 1)
         }
         cur.lastAccelAt = t
@@ -193,6 +269,7 @@ export function tripSample(
         if ((speed * ((dh * Math.PI) / 180)) / dt >= TURN_MS2) {
           if (t - cur.lastTurnAt > EVENT_COOLDOWN_MS) {
             cur.turns = (cur.turns ?? 0) + 1
+            harshMark(t)
             journalEvent('turn', `Viraj strâns la ${Math.round(speed * 3.6)} km/h`, 1)
           }
           cur.lastTurnAt = t
@@ -257,7 +334,8 @@ export function tripObd(o: { litersDelta?: number; rpm?: number; coolant?: numbe
 }
 
 export function tripEvent(kind: 'impact' | 'brake' | 'accel' | 'turn' | 'pothole') {
-  if (!cur) return
+  if (!cur || cur.pausedAt) return
+  if (kind === 'brake' || kind === 'accel' || kind === 'turn') harshMark()
   if (kind === 'impact') cur.impacts++
   else if (kind === 'brake') cur.brakes++
   else if (kind === 'accel') cur.accels = (cur.accels ?? 0) + 1
@@ -277,22 +355,23 @@ export function liveTrip(): (Pick<TripSummary, 'start' | 'distance' | 'movingMs'
     maxSpeed: c.maxSpeed,
     brakes: c.brakes,
     impacts: c.impacts,
-    avgSpeed: tripAvg({ distance: c.distance, start: c.start, end: now }),
+    avgSpeed: tripAvg({ distance: c.distance, start: c.start, end: now, pauses: c.pauses }),
   }
 }
 
 /** Închide călătoria. Întoarce rezumatul doar dacă a fost un drum adevărat (nu un test de 20 s). */
-export function endTrip(): TripSummary | null {
+export function endTrip(endAt?: number): TripSummary | null {
   const c = cur
   cur = null
   if (!c) return null
-  const end = Date.now()
+  // o pauză nereluată la timp închide drumul în momentul opririi, nu acum
+  const end = endAt ?? c.pausedAt ?? Date.now()
   const s: TripSummary = {
     start: c.start,
     end,
     distance: c.distance,
     movingMs: c.movingMs,
-    avgSpeed: tripAvg({ distance: c.distance, start: c.start, end }),
+    avgSpeed: tripAvg({ distance: c.distance, start: c.start, end, pauses: c.pauses }),
     movingAvgSpeed: c.movingMs > 0 ? c.distance / (c.movingMs / 1000) : 0,
     maxSpeed: c.maxSpeed,
     impacts: c.impacts,
@@ -306,6 +385,7 @@ export function endTrip(): TripSummary | null {
     climb: c.climb,
     descent: c.descent,
     obd: c.obd,
+    pauses: c.pauses?.length ? c.pauses : undefined,
   }
   if (s.end - s.start < 60_000 || (s.distance < 300 && s.impacts + s.brakes === 0)) return null
   saveTrip(s)
@@ -351,10 +431,20 @@ export function tripTelegramText(t: TripSummary, mph: boolean, o: TripStatsSetti
   return [
     `🏁 DashCam: călătorie încheiată (${hm(t.start)} – ${hm(t.end)})`,
     `Distanță: ${dist} · Durată: ${formatDuration(t.end - t.start)}`,
+    ...(t.pauses?.length ? [tripPausesText(t)] : []),
     `Viteză medie: ${spd(tripAvg(t))} · maximă: ${spd(t.maxSpeed)}`,
     events.length ? `⚠️ ${events.join(' · ')}` : 'Fără impacturi sau frânări bruște',
     ...tripExtraLines(t, mph, o),
   ].join('\n')
+}
+
+/** „☕ 1 pauză · 25 min (12:40–13:05)”: opririle din Parcare reluate la timp */
+export function tripPausesText(t: Pick<TripSummary, 'pauses'>): string {
+  const ps = t.pauses ?? []
+  const hm = (ms: number) => new Date(ms).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })
+  const total = ps.reduce((a, p) => a + p.end - p.start, 0)
+  const when = ps.length <= 3 ? ` (${ps.map((p) => `${hm(p.start)}–${hm(p.end)}`).join(', ')})` : ''
+  return `☕ ${ps.length} ${ps.length === 1 ? 'pauză' : 'pauze'} · ${formatDuration(total)}${when}`
 }
 
 /** Rândurile cu date de la mașină (OBD), doar ce s-a citit efectiv. */

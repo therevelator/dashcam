@@ -119,6 +119,9 @@ export interface AppSettings {
   obd: ObdSettings
   /** ecranul rămâne aprins (fără ecran negru / economisire) în modurile de condus; parcarea nu e atinsă */
   keepScreenOn: boolean
+  /** butonul „Alerte oprite” de pe ecranul principal: fără bipuri, oboseală și Telegram până la reactivare */
+  alertsMuted: boolean
+  fatigue: FatigueSettings
   /** migrarea „ștampilă la salvare” -> „overlay la export” s-a făcut (o dată) */
   overlayMigrated?: boolean
   thermalMigrated?: boolean
@@ -132,6 +135,15 @@ export interface AppSettings {
   systemStatusSeen?: boolean
   /** o dată: modul Noapte preia setările de înregistrare ale modului Zi și expunerea nouă (+1 EV) */
   nightSynced?: boolean
+}
+
+/** Alerta de oboseală și semnul de condus agitat (fără insistență: o dată, apoi liniște). */
+export interface FatigueSettings {
+  enabled: boolean
+  /** după atâtea minute de condus fără pauză vine alerta (o singură dată) */
+  afterMin: number
+  /** semn discret pe ecran când drumul devine mai agitat decât la început (fără sunet) */
+  agitation: boolean
 }
 
 /** Ce intră în overlay-ul arș în video (la export / Telegram / ștampila la salvare). */
@@ -319,6 +331,8 @@ export interface ParkingSettings {
   quietHours: { enabled: boolean; from: number; to: number }
   /** în Parcare linkul Live (video la cerere) intră în alerte, chiar dacă Live e oprit în rest */
   liveLink: boolean
+  /** butonul Parcare: dacă reiei condusul în atâtea minute, călătoria continuă (oprirea e o pauză) */
+  resumeMin: number
   /** migrarea la alertele „inteligente” (presenceSec 5 -> 8) s-a făcut */
   alertsV2?: boolean
 }
@@ -551,8 +565,11 @@ export const defaultSettings = (): AppSettings => ({
     alertFar: false,
     quietHours: { enabled: false, from: 23, to: 6 },
     liveLink: true,
+    resumeMin: 20,
     alertsV2: true,
   },
+  alertsMuted: false,
+  fatigue: { enabled: true, afterMin: 120, agitation: true },
   signs: { enabled: false, inStamp: true, limitAlert: true, limitTolerance: 5 },
   speedMap: { enabled: true, alert: true, useEstimated: true },
   overlay: {
@@ -658,6 +675,7 @@ function load(): AppSettings {
       if (merged.parking.presenceSec < 8) merged.parking.presenceSec = 8
       merged.parking.alertsV2 = true
     }
+    merged.fatigue = { ...d.fatigue, ...(parsed.fatigue ?? {}) }
     merged.signs = { ...d.signs, ...(parsed.signs ?? {}) }
     merged.speedMap = { ...d.speedMap, ...(parsed.speedMap ?? {}) }
     merged.overlay = { ...d.overlay, ...(parsed.overlay ?? {}) }
