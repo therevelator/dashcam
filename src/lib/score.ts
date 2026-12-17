@@ -1,3 +1,4 @@
+import { harshCounts } from './harshEvents'
 import { type Journal, type JournalKind, setJournalScorer } from './journal'
 
 /**
@@ -49,21 +50,22 @@ export const SCORE_RULES: { key: string; label: string; weight: number; rule: st
     key: 'brakes',
     label: 'Frânări bruște',
     weight: 20,
-    rule: '−15 puncte pentru fiecare frânare bruscă la 100 km (distanța minimă luată în calcul e 5 km).',
+    rule:
+      '−15 puncte pentru fiecare frânare bruscă la 100 km (distanța minimă luată în calcul e 5 km). Frânare bruscă = ~0,3 g ținut, din forța g pe axele mașinii (sau din viteza GPS dacă axele nu sunt învățate), ori o frânare care a blocat clipul.',
   },
   {
     key: 'accels',
     label: 'Accelerări bruște',
     weight: 10,
     rule:
-      '−10 puncte pentru fiecare accelerare bruscă la 100 km: ~0,3 g ținut din accelerometru și confirmat de GPS (+9 km/h), sau, fără senzor, +3 m/s într-o secundă din GPS.',
+      '−10 puncte pentru fiecare accelerare bruscă la 100 km: ~0,3 g ținut din accelerometru și confirmat de GPS (+9 km/h), sau, fără senzor, +3 m/s într-o secundă din GPS; se numără și secundele peste 0,3 g înainte din forța g înregistrată.',
   },
   {
     key: 'turns',
     label: 'Viraje strânse',
     weight: 10,
     rule:
-      '−10 puncte pentru fiecare viraj cu accelerație laterală peste ~0,4 g la 100 km: giroscop (cât de repede se rotește mașina) × viteza GPS, sau doar GPS dacă telefonul nu are giroscop.',
+      '−10 puncte pentru fiecare viraj cu accelerație laterală peste ~0,4 g la 100 km: giroscop (cât de repede se rotește mașina) × viteza GPS, sau doar GPS dacă telefonul nu are giroscop; se numără și secundele peste 0,4 g lateral din forța g înregistrată.',
   },
   {
     key: 'impacts',
@@ -109,13 +111,21 @@ export function scoreJournal(j: Journal): DriverScore {
     add('speed', clamp(100 - Math.min(60, pct * 2) - Math.min(40, over * 2)), why, times(j, 'overLimit'))
   } else add('speed', null, ['nicio limită de viteză recunoscută pe acest drum'])
 
-  const rate = (key: string, n: number, k: number, what: string, kind: JournalKind) => {
+  // frânări / accelerări / viraje: contorul detectoarelor live SAU ce arată telemetria (forța g pe
+  // axe, altfel viteza GPS), care e mai mare. Detectoarele live au praguri mari (frâna blochează clipul)
+  // sau pot fi oprite din Setări, deci singure lăsau scorul 100 pe un drum plin de frânări.
+  const hc = harshCounts(j.tele, j.route)
+  const src = hc.source === 'tele' ? 'forța g' : 'viteza GPS'
+  const rate = (key: string, live: number, measured: number, measuredAt: number[], k: number, what: string, kind: JournalKind, thr: string) => {
+    const n = Math.max(live, measured)
     const r = per100(n)
-    add(key, clamp(100 - r * k), n ? [`${n} ${what} (${r.toFixed(1)} la 100 km, −${Math.round(r * k)})`] : [], times(j, kind))
+    const why = n ? [`${n} ${what}${measured > live ? ` peste ${thr} (din ${src})` : ''} (${r.toFixed(1)} la 100 km, −${Math.round(r * k)})`] : []
+    const moments = measured > live ? measuredAt.map((t) => j.start + t) : times(j, kind)
+    add(key, clamp(100 - r * k), why, moments)
   }
-  rate('brakes', s?.brakes ?? times(j, 'brake').length, 15, 'frânări bruște', 'brake')
-  rate('accels', s?.accels ?? times(j, 'accel').length, 10, 'accelerări bruște', 'accel')
-  rate('turns', s?.turns ?? times(j, 'turn').length, 10, 'viraje strânse', 'turn')
+  rate('brakes', s?.brakes ?? times(j, 'brake').length, hc.brakes, hc.brakeAt, 15, 'frânări bruște', 'brake', '0,3 g')
+  rate('accels', s?.accels ?? times(j, 'accel').length, hc.accels, hc.accelAt, 10, 'accelerări bruște', 'accel', '0,3 g')
+  rate('turns', s?.turns ?? times(j, 'turn').length, hc.turns, hc.turnAt, 10, 'viraje strânse', 'turn', '0,4 g lateral')
   const imp = s?.impacts ?? times(j, 'impact').length
   add('impacts', clamp(100 - imp * 50), imp ? [`${imp} ${imp === 1 ? 'impact' : 'impacturi'} (−${imp * 50})`] : [], times(j, 'impact'))
 

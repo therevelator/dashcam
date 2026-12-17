@@ -1,3 +1,4 @@
+import { harshCounts } from './harshEvents'
 import { gStats } from './gstats'
 import type { Journal } from './journal'
 import type { ClipTrack } from './track'
@@ -165,8 +166,9 @@ export function journalHtml(j: Journal, mph: boolean): string {
     stats.push(stat('Viteză medie', spd(tripAvg(s))))
     if (s.movingAvgSpeed) stats.push(stat('Medie în mișcare', spd(s.movingAvgSpeed)))
     stats.push(stat('Viteză maximă', spd(s.maxSpeed)))
-    stats.push(stat('Impacturi / frânări', `${s.impacts} / ${s.brakes}`))
-    stats.push(stat('Accelerări / viraje', `${s.accels ?? 0} / ${s.turns ?? 0}`))
+    const hc = harshCounts(j.tele, j.route)
+    stats.push(stat('Impacturi / frânări', `${s.impacts} / ${Math.max(s.brakes, hc.brakes)}`))
+    stats.push(stat('Accelerări / viraje', `${Math.max(s.accels ?? 0, hc.accels)} / ${Math.max(s.turns ?? 0, hc.turns)}`))
     if (s.overLimitMs) stats.push(stat('Peste limită', `${formatDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)}`))
     stats.push(stat('Urcare / coborâre', `${Math.round(s.climb ?? 0)} / ${Math.round(s.descent ?? 0)} m`))
   }
