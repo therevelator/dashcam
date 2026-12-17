@@ -89,11 +89,18 @@ export function useEngineDetect(o: {
   // ---- mișcarea ----
   const fastSince = useRef(0)
   const stillSince = useRef(Date.now())
-  const sp = o.speedKmh
+  const lastKnownKmh = useRef<number | null>(null)
+  // viteză negativă = GPS fără viteză validă: tot „nu știm”
+  const sp = o.speedKmh != null && o.speedKmh >= 0 ? o.speedKmh : null
   if (sp != null && sp >= DRIVE_KMH) {
     if (!fastSince.current) fastSince.current = Date.now()
   } else fastSince.current = 0
-  if (sp != null && sp >= STILL_KMH) stillSince.current = Date.now()
+  if (sp != null) lastKnownKmh.current = sp
+  // Fără GPS (tunel, parcare subterană, semnal pierdut) nu știm că stăm pe loc. Înainte, lipsa
+  // vitezei număra ca „pe loc”: după 10 min fără semnal în mers aplicația trecea singură pe Parcare,
+  // iar zdruncinăturile drumului trimiteau apoi alerte de parcare pe Telegram. Acum, dacă semnalul
+  // s-a pierdut în mers, ceasul de „pe loc” stă pe zero până revine o poziție.
+  if (sp != null ? sp >= STILL_KMH : (lastKnownKmh.current ?? 0) >= STILL_KMH) stillSince.current = Date.now()
 
   // ---- Bluetooth: front de cădere / urcare ----
   const btPrev = useRef<boolean | null>(null)
@@ -131,6 +138,9 @@ export function useEngineDetect(o: {
       const s = getSettings()
       const e = s.engine
       const now = Date.now()
+      // GPS pierdut în mers: și între randări (fără poziții nouă ecranul poate să nu se mai redeseneze)
+      const spNow = r.speedKmh != null && r.speedKmh >= 0 ? r.speedKmh : null
+      if (spNow == null && (lastKnownKmh.current ?? 0) >= STILL_KMH) stillSince.current = now
       // semnalele de „pornit”
       const obd = e.useObd ? obdEngineRunning() : null
       const moving = fastSince.current > 0 && now - fastSince.current >= DRIVE_HOLD_MS

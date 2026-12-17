@@ -317,6 +317,11 @@ export interface TelegramSettings {
   sendVideo: boolean
   /** alertă la impact (detecția din accelerometru) */
   onImpact: boolean
+  /**
+   * impactul / frâna bruscă din MERS pe Telegram (implicit nu: gropile și frânele dădeau alerte „din
+   * senin”); accidentul probabil (g mare + oprire) pleacă oricum, sub „Alertă la impact”
+   */
+  impactWhileDriving: boolean
   /** alertă și la salvare manuală (tap / buton) */
   onManualSave: boolean
   /** ce alte evenimente pleacă pe Telegram (impactul și salvarea manuală au comutatoarele de mai sus) */
@@ -490,6 +495,7 @@ export const defaultSettings = (): AppSettings => ({
     chatId: '',
     sendVideo: true,
     onImpact: true,
+    impactWhileDriving: false,
     onManualSave: false,
     events: {
       parking: true,

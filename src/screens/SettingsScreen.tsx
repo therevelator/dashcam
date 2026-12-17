@@ -1222,7 +1222,15 @@ function TelegramSection() {
         </View>
       </FieldRow>
       <ToggleRow label="Trimite și clipul" hint="Maxim 50 MB pe clip (limita Telegram); peste, trimite doar mesajul. În parcare trimite o copie de ~30 s la 720p în jurul evenimentului (clipul întreg rămâne pe telefon)." value={t.sendVideo} onChange={(sendVideo) => set({ sendVideo })} />
-      <ToggleRow label="Alertă la impact" value={t.onImpact} onChange={(onImpact) => set({ onImpact })} />
+      <ToggleRow label="Alertă la impact" hint="În parcare: orice impact sau mișcare. În mers: doar accidentul probabil (șoc mare urmat de oprire)." value={t.onImpact} onChange={(onImpact) => set({ onImpact })} />
+      {t.onImpact && (
+        <ToggleRow
+          label="Și impacturile din mers"
+          hint="Gropi, denivelări și frâne bruște în timpul mersului. Clipul se salvează oricum pe telefon și apare în Jurnal; comutatorul decide doar dacă pleacă și pe Telegram."
+          value={t.impactWhileDriving}
+          onChange={(impactWhileDriving) => set({ impactWhileDriving })}
+        />
+      )}
       <ToggleRow label="Alertă și la salvare manuală" hint="Atingerea ecranului sau butonul Salvează" value={t.onManualSave} onChange={(onManualSave) => set({ onManualSave })} />
       {TELEGRAM_EVENTS.map(([key, label, hint]) => (
         <ToggleRow
