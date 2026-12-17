@@ -14,6 +14,8 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
+import android.os.storage.StorageManager
+import android.os.storage.StorageVolume
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -138,29 +140,7 @@ class DashcamStorageModule : Module() {
 
     Function("getVolumes") {
       val context = appContext.reactContext ?: return@Function emptyList<Map<String, Any>>()
-      context.getExternalFilesDirs(null).filterNotNull().mapIndexedNotNull { index, dir ->
-        try {
-          val loop = File(dir, "loop")
-          if (!loop.exists()) loop.mkdirs()
-          val saved = File(dir, "saved")
-          if (!saved.exists()) saved.mkdirs()
-          val impact = File(dir, "impact")
-          if (!impact.exists()) impact.mkdirs()
-          val stat = StatFs(dir.path)
-          mapOf(
-            "path" to loop.absolutePath,
-            "savedPath" to saved.absolutePath,
-            "impactPath" to impact.absolutePath,
-            "removable" to Environment.isExternalStorageRemovable(dir),
-            "primary" to (index == 0),
-            "freeBytes" to stat.availableBytes.toDouble(),
-            "totalBytes" to stat.totalBytes.toDouble(),
-            "writable" to loop.canWrite()
-          )
-        } catch (e: Exception) {
-          null
-        }
-      }
+      listVolumes(context)
     }
 
     AsyncFunction("stampVideo") { input: String, output: String, opts: StampOptions, promise: Promise ->
@@ -452,4 +432,100 @@ class DashcamStorageModule : Module() {
       null as String?
     }
   }
+
+  /**
+   * Volumele pe care aplicația își poate ține clipurile: memoria internă (primară) + card SD / stick USB.
+   * Înainte se lua doar getExternalFilesDirs + Environment.isExternalStorageRemovable, iar orice excepție
+   * (sau null pentru card) scotea volumul din listă fără urmă: „Nu a fost detectat niciun card SD”.
+   * Acum: cardurile din StorageManager se adaugă și când getExternalFilesDirs nu le dă, orice volum
+   * non-primar e tratat drept card, scrierea se testează cu un fișier real, iar eroarea ajunge în UI.
+   */
+  private fun listVolumes(context: Context): List<Map<String, Any>> {
+    val sm = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager
+    val dirs = try { context.getExternalFilesDirs(null).toList() } catch (e: Exception) { emptyList<File?>() }
+    data class Cand(val base: File, val primary: Boolean, val vol: StorageVolume?)
+    val cands = mutableListOf<Cand>()
+    dirs.forEachIndexed { i, d ->
+      if (d == null) return@forEachIndexed
+      val vol = if (Build.VERSION.SDK_INT >= 24) try { sm?.getStorageVolume(d) } catch (e: Exception) { null } else null
+      cands.add(Cand(d, i == 0 && (vol?.isPrimary ?: true), vol))
+    }
+    // carduri montate pe care getExternalFilesDirs nu le-a dat (null / folder necreat încă)
+    val unmounted = mutableListOf<Map<String, Any>>()
+    if (Build.VERSION.SDK_INT >= 24 && sm != null) {
+      try {
+        for (v in sm.storageVolumes) {
+          if (v.isPrimary) continue
+          val root = volumeRoot(v)
+          val desc = try { v.getDescription(context) } catch (e: Exception) { "" } ?: ""
+          if (v.state != Environment.MEDIA_MOUNTED) {
+            unmounted.add(mapOf(
+              "path" to "", "savedPath" to "", "removable" to true, "primary" to false,
+              "freeBytes" to 0.0, "totalBytes" to 0.0, "writable" to false, "label" to desc,
+              "error" to "Cardul nu e montat (stare: ${v.state})"
+            ))
+            continue
+          }
+          if (root == null) continue
+          if (cands.any { it.base.absolutePath.startsWith(root.absolutePath) }) continue
+          cands.add(Cand(File(root, "Android/data/${context.packageName}/files"), false, v))
+        }
+      } catch (e: Exception) {
+        // lista de volume e doar o plasă în plus
+      }
+    }
+    val out = cands.map { c -> describeVolume(context, c.base, c.primary, c.vol) }
+    return out + unmounted.filter { u -> out.none { !(it["primary"] as Boolean) } }
+  }
+
+  private fun volumeRoot(v: StorageVolume): File? =
+    if (Build.VERSION.SDK_INT >= 30) v.directory
+    else try { (StorageVolume::class.java.getMethod("getPath").invoke(v) as? String)?.let { File(it) } } catch (e: Exception) { null }
+
+  private fun describeVolume(context: Context, base: File, primary: Boolean, vol: StorageVolume?): Map<String, Any> {
+    val loop = File(base, "loop")
+    val saved = File(base, "saved")
+    val impact = File(base, "impact")
+    var error = ""
+    var writable = false
+    try {
+      for (d in listOf(loop, saved, impact)) if (!d.exists() && !d.mkdirs()) error = "Nu se poate crea folderul ${d.path}"
+      if (error.isEmpty()) {
+        // canWrite() minte pe unele carduri (FUSE / sdcardfs): scriem de-adevăratelea
+        val probe = File(loop, ".probe")
+        probe.writeBytes(byteArrayOf(1))
+        writable = probe.length() == 1L
+        probe.delete()
+        if (!writable) error = "Scrierea pe volum nu a mers"
+      }
+    } catch (e: Exception) {
+      error = e.message ?: e.javaClass.simpleName
+    }
+    var free = 0.0
+    var total = 0.0
+    try {
+      val statDir = if (base.exists()) base else (vol?.let { volumeRoot(it) } ?: base)
+      val stat = StatFs(statDir.path)
+      free = stat.availableBytes.toDouble()
+      total = stat.totalBytes.toDouble()
+    } catch (e: Exception) {
+      if (error.isEmpty()) error = e.message ?: "StatFs"
+    }
+    val envRemovable = try { Environment.isExternalStorageRemovable(base) } catch (e: Exception) { false }
+    val removable = !primary || envRemovable || (vol?.isRemovable ?: false)
+    val label = try { vol?.getDescription(context) } catch (e: Exception) { null } ?: ""
+    return mapOf(
+      "path" to loop.absolutePath,
+      "savedPath" to saved.absolutePath,
+      "impactPath" to impact.absolutePath,
+      "removable" to removable,
+      "primary" to primary,
+      "freeBytes" to free,
+      "totalBytes" to total,
+      "writable" to writable,
+      "label" to label,
+      "error" to error
+    )
+  }
+
 }

@@ -2,7 +2,6 @@ import { useKeepAwake } from 'expo-keep-awake'
 import * as Haptics from 'expo-haptics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, AppState, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
-import { Paths } from 'expo-file-system'
 import * as Location from 'expo-location'
 import { callback } from 'react-native-nitro-modules'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -73,9 +72,9 @@ import {
 } from '../lib/cameras'
 import { notify } from '../lib/events'
 import { concurrentStreamLimit, dualUnsupportedReason, live } from '../../modules/dashcam-storage/src'
-import { activeMode, getSettings, updateMode, updateSettings, useSettings } from '../lib/settings'
+import { activeMode, getSettings, updateMode, updateSettings, useSettings, videoBitRate } from '../lib/settings'
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
-import { formatBytes, keepFile, sdVolume, whenProcessed } from '../lib/storage'
+import { formatBytes, keepFile, storageStatus, whenProcessed } from '../lib/storage'
 import { telegramReady } from '../lib/telegram'
 import { alertAsync, setTelegramLive, startTelegramQueue } from '../lib/telegramQueue'
 import { useTelegramWatch } from '../hooks/useTelegramWatch'
@@ -243,14 +242,17 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         // pe Android vechi rămânem pe profilul de cameră (CAMCORDER): rezoluția lui e mărimea „RECORD”
         // garantată de cameră, deci nu forțăm combinații pe care HAL-ul le face doar cu sacadări
         enableHigherResolutionCodecs: settings.highResCodecs || (videoTarget.width >= 2160 && !IS_OLD_ANDROID),
-        targetBitRate: heavyOld ? oldAndroidBitRate(videoTarget) : undefined,
+        // bitrate ales în Setări; pe Android vechi peste 1080p rămâne plafonul de 35 Mbps (altfel sacadează)
+        targetBitRate: heavyOld
+          ? Math.min(oldAndroidBitRate(videoTarget), videoBitRate(settings.videoBitrate, videoTarget) ?? Infinity)
+          : videoBitRate(settings.videoBitrate, videoTarget),
         fileType: 'mp4',
         // iOS: pipeline AVAssetWriter, care acceptă două recordere deodată -> segmente suprapuse 1 s
         enablePersistentRecorder: OVERLAP_SEC > 0,
       }),
     // outputGen: recorder nou dacă cel vechi s-a blocat
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [videoTarget, audio, settings.highResCodecs, heavyOld, outputGen],
+    [videoTarget, audio, settings.highResCodecs, settings.videoBitrate, heavyOld, outputGen],
   )
   const frontVideoOutput = useMemo(
     () =>
@@ -259,14 +261,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
             targetResolution: frontTarget,
             enableHigherResolutionCodecs: frontTarget.width >= 2160,
             // camera față filmează habitaclul: profilul implicit dădea ~20 Mbps (30 MB la 12 s)
-            targetBitRate: frontBitRate(frontTarget),
+            targetBitRate: videoBitRate(settings.videoBitrate, frontTarget) ?? frontBitRate(frontTarget),
             enableAudio: false,
             fileType: 'mp4',
             enablePersistentRecorder: OVERLAP_SEC > 0,
           })
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isDual, frontTarget?.width, frontTarget?.height, outputGen],
+    [isDual, frontTarget?.width, frontTarget?.height, settings.videoBitrate, outputGen],
   )
   const backPreview = useMemo(() => VisionCamera.createPreviewOutput(), [])
   const backPreviewView = useRef<PreviewView | null>(null)
@@ -1448,8 +1450,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const isRecording = loop.isRecording || frontLoop.isRecording
   // eticheta de stocare se recalculează rar (la fiecare minut / schimbare de setare)
   const storageLabel = useMemo(() => {
-    const sd = settings.storageLocation === 'sd' ? sdVolume() : undefined
-    return sd ? `SD · ${formatBytes(sd.freeBytes)}` : `Intern · ${formatBytes(Paths.availableDiskSpace)}`
+    const st = storageStatus()
+    return `${st.label} · ${formatBytes(st.freeBytes)}`
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.storageLocation, minuteTick])
   // intervalul real al sesiunii (după output-uri), plafonat la 10x afișat (peste e doar zgomot digital)

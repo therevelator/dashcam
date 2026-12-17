@@ -15,7 +15,25 @@ export type StorageLocation = 'internal' | 'sd'
 
 /** Cardul SD (sau alt volum detașabil) pe care putem scrie, dacă există. */
 export function sdVolume(): StorageVolume | undefined {
-  return getVolumes().find((v) => v.removable && v.writable)
+  // orice volum în afară de memoria principală e card SD / stick USB (unele telefoane nu-l marchează „removable”)
+  return getVolumes().find((v) => !v.primary && v.writable && !!v.path)
+}
+
+/** Un card văzut de sistem, dar pe care nu se poate scrie: motivul, pentru Setări. */
+export function sdProblem(): string | undefined {
+  const bad = getVolumes().find((v) => !v.primary && !v.writable)
+  return bad ? `${bad.label ? `${bad.label}: ` : ''}${bad.error || 'nu se poate scrie pe card'}` : undefined
+}
+
+/** Ce se afișează pe ecranul camerei: volumul pe care se scrie acum, cu spațiul lui liber. */
+export function storageStatus(): { label: string; freeBytes: number; fallback: boolean } {
+  if (getSettings().storageLocation === 'sd') {
+    const sd = sdVolume()
+    if (sd) return { label: 'SD', freeBytes: sd.freeBytes, fallback: false }
+    // ales cardul, dar lipsește: se scrie pe intern și o spunem clar
+    return { label: 'Intern (fără SD)', freeBytes: Paths.availableDiskSpace, fallback: true }
+  }
+  return { label: 'Intern', freeBytes: Paths.availableDiskSpace, fallback: false }
 }
 
 /** Folderul în care se scriu clipurile noi, după setare; fără card, cădem pe intern. */

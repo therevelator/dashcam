@@ -27,8 +27,20 @@ import {
   resolveCameraOption,
   supportedPresets,
 } from '../lib/cameras'
-import { activeMode, isDayNight, type Mode, newMode, type TelegramEvent, updateMode, updateSettings, useSettings } from '../lib/settings'
-import { formatBytes, listLoopClips, sdVolume } from '../lib/storage'
+import {
+  activeMode,
+  isDayNight,
+  BITRATE_LEVELS,
+  type Mode,
+  newMode,
+  type TelegramEvent,
+  updateMode,
+  updateSettings,
+  useSettings,
+  type VideoBitrate,
+  videoBitRate,
+} from '../lib/settings'
+import { formatBytes, listLoopClips, sdProblem, sdVolume } from '../lib/storage'
 import { detectChatId, sendMessage } from '../lib/telegram'
 import { alertAsync, clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
 import { dailySummaryText } from '../hooks/useTelegramWatch'
@@ -41,6 +53,9 @@ import { deleteSpeedMap, downloadSpeedMap, formatBuilt, type LastMatch, lookupRo
 import { ROAD_CLASS_RO } from '../lib/speedMapCore'
 import * as Location from 'expo-location'
 import { deleteSignsModel, downloadSignsModel, MODEL_VERSION, signsModelSize, useSignsModelStatus } from '../lib/signs'
+
+const mbps = (k: VideoBitrate, width: number, height: number) =>
+  Math.round((videoBitRate(k, { width, height }) ?? 0) / 1_000_000)
 
 type SettingsCat = 'all' | 'rec' | 'drive' | 'park' | 'alerts' | 'adv'
 const SETTINGS_CATS: [SettingsCat, string][] = [
@@ -154,6 +169,20 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             hint="De obicei clipurile rămân curate și alegi overlay-ul la export (Trimite → Cu overlay). Activat: overlay-ul se aplică direct în clipul salvat, la câteva secunde după salvare (re-encodare, mai lentă pe telefoanele vechi)."
             value={s.stampVideo}
             onChange={(v) => updateSettings((x) => ({ ...x, stampVideo: v }))}
+          />
+          <ChoiceRow
+            label="Calitate video (bitrate)"
+            hint="Mai mare = imagine mai curată (numere, detalii în mișcare), dar clipuri mai mari și bucla ține mai puține minute. Auto = cât alege telefonul. Se aplică la următorul clip (înregistrarea repornește). Pe Android 9 și mai vechi, peste 1080p, plafonul rămâne 35 Mbps."
+            value={s.videoBitrate}
+            options={[
+              { value: 'auto' as const, label: 'Auto', detail: 'telefonul' },
+              ...(Object.keys(BITRATE_LEVELS) as Exclude<VideoBitrate, 'auto'>[]).map((k) => ({
+                value: k,
+                label: BITRATE_LEVELS[k].label,
+                detail: `4K ${mbps(k, 3840, 2160)} · 1080p ${mbps(k, 1920, 1080)} Mbps`,
+              })),
+            ]}
+            onChange={(videoBitrate) => updateSettings((x) => ({ ...x, videoBitrate }))}
           />
           <ToggleRow
             label="Codecuri de rezoluție mare (Android)"
@@ -1093,23 +1122,36 @@ function BatterySection() {
 
 function StorageSection() {
   const s = useSettings()
-  const sd = useMemo(() => sdVolume(), [])
+  const [scan, setScan] = useState(0)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sd = useMemo(() => sdVolume(), [scan])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const problem = useMemo(() => (sd ? undefined : sdProblem()), [sd, scan])
+  const internal = `Intern: ${formatBytes(Paths.availableDiskSpace)} liber.`
+  const hint = sd
+    ? `${sd.label || 'Card SD'}: ${formatBytes(sd.freeBytes)} liber din ${formatBytes(sd.totalBytes)}. ${internal}`
+    : problem
+      ? `Cardul SD a fost găsit, dar nu se poate folosi (${problem}). ${internal}`
+      : Platform.OS === 'android'
+        ? `Nu a fost detectat niciun card SD. ${internal}`
+        : internal
   return (
     <Section title="Stocare">
       <ChoiceRow
         label="Unde se scriu clipurile"
         hint={
-          sd
-            ? `Card SD: ${formatBytes(sd.freeBytes)} liber din ${formatBytes(sd.totalBytes)}. Intern: ${formatBytes(Paths.availableDiskSpace)} liber.`
-            : `Nu a fost detectat niciun card SD. Intern: ${formatBytes(Paths.availableDiskSpace)} liber.`
+          s.storageLocation === 'sd' && !sd
+            ? `${hint} Cardul ales lipsește: clipurile se scriu în memoria internă până apare.`
+            : hint
         }
         value={s.storageLocation}
         options={[
           { value: 'internal' as const, label: 'Memorie internă' },
-          ...(sd ? [{ value: 'sd' as const, label: 'Card SD' }] : []),
+          ...(sd || s.storageLocation === 'sd' ? [{ value: 'sd' as const, label: 'Card SD' }] : []),
         ]}
         onChange={(storageLocation) => updateSettings((x) => ({ ...x, storageLocation }))}
       />
+      {Platform.OS === 'android' && !sd ? <TextButton title="Caută din nou cardul" onPress={() => setScan((n) => n + 1)} /> : null}
       <ToggleRow
         label="Copiază clipurile salvate și în galerie"
         hint="Clipurile salvate stau oricum în aplicație (Clipuri → Salvate). Copia în galerie se face doar dacă accesul a fost permis la prima pornire."

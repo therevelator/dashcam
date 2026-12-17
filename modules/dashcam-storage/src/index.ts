@@ -13,6 +13,10 @@ export interface StorageVolume {
   freeBytes: number
   totalBytes: number
   writable: boolean
+  /** numele dat de sistem (ex. „Card SD SanDisk”), poate lipsi */
+  label?: string
+  /** de ce nu se poate scrie pe volum (gol = merge) */
+  error?: string
 }
 
 export interface StampOptions {
