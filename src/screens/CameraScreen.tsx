@@ -1016,7 +1016,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
           )
         }, 3000)
       }
-    } else if (settings.autoStartRecording && ready && !loop.isRecording) startAll()
+    } else if (!loop.isRecording && (settings.autoStartRecording || (speedRef.current ?? 0) * 3.6 >= 10)) {
+      // ieșire din Parcare: cu pornirea automată sau cu mașina deja în mers, filmăm imediat
+      // (dacă sesiunea se reconfigurează pe noul mod, bucla pornește singură când e gata).
+      // Dacă un incident din parcare filma deja, bucla continuă singură pe noul mod (fără oprire).
+      startAll()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parking])
   // Parcare și aplicația iese din prim-plan (ecran blocat cu butonul, altă aplicație peste ea):
@@ -1130,6 +1135,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     parking,
     activeModeId: settings.activeModeId,
     ready,
+    gpsRef,
   })
 
   // ---- trecerea pe 1080p la cald (și înapoi după răcire) ----

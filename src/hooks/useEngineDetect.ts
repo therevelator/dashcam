@@ -4,6 +4,7 @@ import { notify } from '../lib/events'
 import { journalEvent } from '../lib/journal'
 import { obdEngineRunning } from '../lib/obd/obd'
 import { getSettings, updateSettings } from '../lib/settings'
+import { DAY_MODE_ID, NIGHT_MODE_ID, sunNow } from './useAutoNight'
 import { alertAsync } from '../lib/telegramQueue'
 
 /** peste viteza asta, ținută câteva secunde, mașina sigur merge */
@@ -58,6 +59,8 @@ export function useEngineDetect(o: {
   parking: boolean
   activeModeId: string
   ready: boolean
+  /** poziția, pentru alegerea Zi / Noapte la plecarea din Parcare */
+  gpsRef?: { current: { latitude: number; longitude: number } | null }
 }): EngineInfo {
   const ref = useRef(o)
   ref.current = o
@@ -158,7 +161,10 @@ export function useEngineDetect(o: {
         sharedListeners.forEach((l) => l())
       }
 
-      if (!e.autoParking || !r.ready) return
+      if (!r.ready) return
+      // mersul efectiv scoate din Parcare mereu (și fără „Parcare automată”): altfel, plecat de pe loc
+      // cu modul Parcare uitat pornit, bucla de condus nu filmează
+      if (!e.autoParking && !(r.parking && moving)) return
       const parkingMode = s.modes.find((m) => m.isParking)
       if (!parkingMode) return
       const tg = (text: string) => alertAsync(text, undefined, { event: 'engine' })
@@ -180,15 +186,21 @@ export function useEngineDetect(o: {
           (bt === true && btJoinedAt.current > 0 && now - btJoinedAt.current < 60_000) ||
           vib === true
         if (!fresh) return
-        const back = s.modes.find((m) => m.id === e.driveModeId && !m.isParking) ?? s.modes.find((m) => !m.isParking)
+        let back = s.modes.find((m) => m.id === e.driveModeId && !m.isParking) ?? s.modes.find((m) => !m.isParking)
         if (!back) return
+        // Zi sau Noapte după lumina de acum (nu după cum era când ai parcat)
+        if (s.autoNight && (back.id === DAY_MODE_ID || back.id === NIGHT_MODE_ID)) {
+          const want = sunNow(r.gpsRef?.current ?? null) < 0 ? NIGHT_MODE_ID : DAY_MODE_ID
+          back = s.modes.find((m) => m.id === want && !m.isParking) ?? back
+        }
+        const target = back
         ourSwitch.current = true
         manualPark.current = false
         stillSince.current = now
-        updateSettings((x) => ({ ...x, activeModeId: back.id }))
-        journalEvent('engine', `Motor pornit (${why}): trecere pe ${back.name}`)
-        notify(`Motor pornit (${why}): trecere pe ${back.name}`)
-        tg(`🚗 Plecare: trecere pe modul ${back.name}\nMotor pornit: ${why}.`)
+        updateSettings((x) => ({ ...x, activeModeId: target.id }))
+        journalEvent('engine', `Motor pornit (${why}): trecere pe ${target.name}`)
+        notify(`Motor pornit (${why}): trecere pe ${target.name}`)
+        tg(`🚗 Plecare: trecere pe modul ${target.name}\nMotor pornit: ${why}.`)
       }
     }
     const id = setInterval(tick, 5000)
