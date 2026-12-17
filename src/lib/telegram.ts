@@ -224,6 +224,8 @@ export interface AlertClipOptions {
   eventAt?: number
   /** locația evenimentului: pleacă și ca pin după mesaj */
   location?: { latitude: number; longitude: number } | null
+  /** linkul Live (https): buton „Vezi live” sub mesaj; video-ul pornește doar cât e deschisă pagina */
+  liveUrl?: string | null
 }
 
 /** cât din bucata tăiată e înainte de eveniment */

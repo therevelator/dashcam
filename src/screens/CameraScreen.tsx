@@ -52,6 +52,7 @@ import { useThermalGuard } from '../hooks/useThermalGuard'
 import { journalClip, journalEnd, journalEvent, journalStart } from '../lib/journal'
 import '../lib/score'
 import { DETECTION_KIND, useParkingDetector } from '../hooks/useParkingDetector'
+import { ParkingAlertPolicy, type ParkSignal } from '../lib/parkingAlerts'
 import { useSpeedAlert } from '../hooks/useSpeedAlert'
 import { speedColor } from '../lib/speedColor'
 import { useSignRecognizer, type RecognizedSign, type RoadContext } from '../hooks/useSignRecognizer'
@@ -383,13 +384,19 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${heavyOld ? 'old' : ''}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.output ? 1 : 0}|${frontTarget?.width ?? 0}|${stabilize ? 1 : 0}|${outputGen}`
 
   // ---- parcare: detecția înlocuiește output-ul de poze (CameraX are buget de 3–4 output-uri) ----
-  const parkingTrigger = useRef<(reason: string) => void>(() => {})
+  const parkingTrigger = useRef<(reason: string, kind: ParkSignal) => void>(() => {})
   const parkingActivity = useRef<() => void>(() => {})
   const detector = useParkingDetector({
     enabled: parking && settings.parking.detection,
     sensitivity: settings.parking.sensitivity,
     presenceSec: settings.parking.presenceSec,
-    onPresence: () => parkingTrigger.current(`Parcare: ${DETECTION_KIND}`),
+    onPresence: (kind, sec) =>
+      parkingTrigger.current(
+        kind === 'near'
+          ? `Parcare: ${DETECTION_KIND === 'persoană' ? 'persoană' : 'mișcare'} lângă mașină (${sec} s)`
+          : `Parcare: ${DETECTION_KIND} la distanță`,
+        kind,
+      ),
     onActivity: () => parkingActivity.current(),
   })
   const thirdOutput = detect ? detector.output : signs.output ?? photoOutput
@@ -507,7 +514,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const liveLinkRef = useRef<string | null>(null)
   const liveLine = () => {
     const u = liveLinkRef.current
-    return u ? `\n📺 Live acum: ${u}` : ''
+    return u ? `\n📺 Live (video doar cât e deschis linkul): ${u}` : ''
   }
   const parkingRef = useRef(parking)
   parkingRef.current = parking
@@ -533,13 +540,22 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     }
   }, [])
   const sendAlert = useCallback(
-    (reason: string) => {
+    (reason: string, o: { silent?: boolean; note?: string } = {}) => {
       void whereNow().then((g) =>
-        alertAsync(`🚨 ${reason}${liveLine()}`, undefined, { location: g, silent: false }),
+        alertAsync(`🚨 ${reason}${o.note ? `\n${o.note}` : ''}${liveLine()}`, undefined, {
+          location: g,
+          silent: o.silent ?? false,
+          liveUrl: liveLinkRef.current,
+        }),
       )
     },
     [whereNow],
   )
+  // Parcare: ce merită alertă (persoană aproape, înclinare, lovitură) și ce doar se înregistrează
+  const parkPolicy = useRef(new ParkingAlertPolicy())
+  /** ultima alertă de parcare trimisă și pentru care a plecat deja un clip (un clip pe alertă) */
+  const parkAlertAt = useRef(0)
+  const parkClipFor = useRef(0)
   // momentul ultimului eveniment și dacă eram în parcare atunci (pentru clipul scurt de Telegram)
   const lastEventAt = useRef(0)
   const onClipKept = useCallback(
@@ -549,6 +565,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       if (!isEventClip || !wantsAlert(reason)) return
       // pe Telegram pleacă doar clipul din spate; alerta lui are deja textul și locația
       if (label === 'Habitaclu') return
+      // Parcare: un singur clip pe alertă; incidentele fără alertă (trecători, zdruncinături) rămân
+      // doar pe telefon
+      if (reason.startsWith('Parcare')) {
+        if (!parkAlertAt.current || parkClipFor.current === parkAlertAt.current) return
+        if (Date.now() - parkAlertAt.current > 10 * 60_000) return
+        parkClipFor.current = parkAlertAt.current
+      }
       // mereu un clip SCURT (15 s, 720p): e ușor și pleacă repede; pentru „live” e linkul din text
       const opts = { trimToSec: INCIDENT_TELEGRAM_SEC, eventAt: lastEventAt.current || undefined }
       const g = gpsRef.current ?? lastFix.current
@@ -563,7 +586,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
             console.warn('Overlay Telegram', e)
           }
         }
-        await alertAsync(`🎥 ${reason} · ${label} (clip 15 s)${liveLine()}`, file, { ...opts, location: g, silent: false })
+        await alertAsync(`🎥 ${reason} · ${label} (clip 15 s)${liveLine()}`, file, {
+          ...opts,
+          location: g,
+          silent: false,
+          liveUrl: liveLinkRef.current,
+        })
       })
     },
     [wantsAlert],
@@ -647,8 +675,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       if (!/^Impact/.test(reason)) journalEvent('save', `Clip salvat: ${reason}`)
       loop.saveEvent(reason)
       frontLoop.saveEvent(reason)
-      // mesajul pleacă imediat, clipul după ce se închide segmentul
-      if (wantsAlert(reason)) sendAlert(reason)
+      // mesajul pleacă imediat, clipul după ce se închide segmentul (Parcare: alerta o decide parkingTrigger)
+      if (!reason.startsWith('Parcare') && wantsAlert(reason)) sendAlert(reason)
       // fără multi-cam: după ce se închide clipul din spate, trecem scurt pe camera din față
       if (frontFallbackRef.current && /^(Impact|Parcare)/.test(reason) && !frontShotTimer.current) {
         frontShotTimer.current = setTimeout(() => {
@@ -726,7 +754,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   // ---- Live: pagină cu video + hartă + viteză servită de telefon; poziția și pe Telegram ----
   // serverul și tunelul rămân active cât e pornit Live-ul, chiar dacă aplicația trece în fundal
   // (serviciu de prim-plan): linkul nu moare când ieși din aplicație. Video doar cu ecranul pe app.
-  const liveOn = settings.live.enabled
+  // în Parcare linkul (video la cerere) merge și cu Live oprit, ca să intre în alerte
+  const liveOn = settings.live.enabled || (parking && settings.parking.liveLink)
   const liveStatus = useLive({
     active: liveOn,
     video: parking || settings.live.videoWhileDriving,
@@ -869,7 +898,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   // în parcare accelerometrul merge și fără cameră (sesiunea poate să nu pornească): impactul tot alertează
   useImpact(mode.impactSensitivity, loop.isRecording || ready || (parking && appActive), (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
-    if (parking) parkingTrigger.current(`Parcare: impact ${g.toFixed(1)}g`)
+    if (parking) parkingTrigger.current(`Parcare: impact ${g.toFixed(1)}g`, 'impact')
     else {
       const reason = `Impact ${g.toFixed(1)}g`
       tripEvent('impact')
@@ -1006,7 +1035,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const incidentAt = useRef(0)
   const isRecRef = useRef(false)
   isRecRef.current = loop.isRecording
-  parkingTrigger.current = (reason: string) => {
+  parkingTrigger.current = (reason: string, kind: ParkSignal) => {
     lastActivity.current = Date.now()
     if (!parking) return
     // mașina merge (GPS ≥ 8 km/h): nu e incident de parcare, ci plecarea / Parcarea rămasă pornită
@@ -1022,11 +1051,23 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     // un incident nou (nu continuarea celui de acum < 2 min): în Jurnal și alertă text IMEDIAT, cu
     // locul. Înainte, cu înregistrarea oprită, alerta pleca doar odată cu clipul (după ce se închidea
     // segmentul și se converteau 30 s), iar dacă înregistrarea nu pornea, nu pleca nimic.
+    // Filtrul de alerte (src/lib/parkingAlerts.ts): trecătorii și zdruncinăturile doar se înregistrează;
+    // persoana stă lângă mașină / înclinarea dau alertă, apoi pauză; loviturile trec mereu.
     const fresh = Date.now() - incidentAt.current > 120_000
     incidentAt.current = Date.now()
-    if (fresh) {
-      journalEvent('impact', reason, 2)
-      if (wantsAlert(reason)) sendAlert(reason)
+    const p = settings.parking
+    const d = parkPolicy.current.decide(kind, Date.now(), {
+      cooldownMin: p.alertCooldownMin,
+      alertFar: p.alertFar,
+      quietHours: p.quietHours,
+    })
+    const what = d.escalated ? `${reason} (+ alt semnal în ultimul minut)` : reason
+    if (d.alert && wantsAlert(reason)) {
+      journalEvent('impact', what, 2)
+      parkAlertAt.current = Date.now()
+      sendAlert(what, { silent: d.silent, note: d.note })
+    } else if (fresh || d.level >= 2) {
+      journalEvent('impact', `${what} · fără alertă: ${d.why ?? 'alertele de parcare sunt oprite'}`, d.level >= 2 ? 2 : 1)
     }
     if (isRecRef.current) {
       relock(reason)
@@ -1042,10 +1083,30 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   // mașina mișcată (înclinare / zgâlțâială) trezește camera, ca detecția din imagine
   // (atingerea ecranului mișcă și ea telefonul în suport: 5 s după o atingere nu contează)
   const touchedAt = useRef(0)
-  useParkingMotion(parking && appActive && settings.parking.motion, settings.parking.sensitivity, (what) => {
+  useParkingMotion(parking && appActive && settings.parking.motion, settings.parking.sensitivity, (kind, what) => {
     if (Date.now() - touchedAt.current < 5000) return
-    parkingTrigger.current(`Parcare: ${what}`)
+    parkingTrigger.current(`Parcare: ${what}`, kind)
   })
+  // rezumatul celor ținute în pauza dintre alerte (fără sunet), o dată după ce trece pauza
+  useEffect(() => {
+    if (!parking) {
+      parkPolicy.current.reset()
+      return
+    }
+    const id = setInterval(() => {
+      const p = getSettings().parking
+      const text = parkPolicy.current.summary(Date.now(), { cooldownMin: p.alertCooldownMin, alertFar: p.alertFar, quietHours: p.quietHours })
+      if (!text) return
+      journalEvent('impact', `Parcare: ${text}`, 1)
+      alertAsync(`🅿️ Parcare: rezumat\n${text}${liveLine()}`, undefined, {
+        event: 'parking',
+        silent: true,
+        liveUrl: liveLinkRef.current,
+      })
+    }, 30_000)
+    return () => clearInterval(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parking])
   // după ce a pornit înregistrarea, blocăm segmentul și trimitem alerta
   useEffect(() => {
     if (!loop.isRecording || !pendingParkingEvent.current) return
@@ -1090,9 +1151,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         setTimeout(() => {
           const url = liveUrlRef.current
           alertAsync(
-            `🅿️ Supraveghere parcare pornită\nDetecție: ${what}. Ține aplicația deschisă, cu telefonul deblocat.${url ? `\n📺 Live: ${url}` : ''}`,
+            `🅿️ Supraveghere parcare pornită\nDetecție: ${what}. Alertă doar când cineva stă lângă mașină, o înclină sau o lovește; trecătorii se înregistrează doar pe telefon. Ține aplicația deschisă, cu telefonul deblocat.${url ? `\n📺 Live (video doar cât e deschis linkul): ${url}` : ''}`,
             undefined,
-            { event: 'parking', silent: true },
+            { event: 'parking', silent: true, liveUrl: url },
           )
         }, 3000)
       }

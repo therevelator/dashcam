@@ -56,6 +56,8 @@ interface Job {
   /** pin de locație separat după mesaj (alertele de impact / parcare) */
   pin: boolean
   silent: boolean
+  /** buton „Vezi live” (doar linkuri https: Telegram respinge adrese locale în butoane) */
+  liveUrl?: string
   video?: { path: string; trimToSec?: number; eventAt?: number }
   /** copia convertită pentru Telegram, păstrată între încercări */
   converted?: { path: string; temp: boolean; error?: string }
@@ -219,6 +221,7 @@ export function alertAsync(text: string, videoPath?: string, opts: AlertClipOpti
       location: opts.location ?? null,
       pin: !!opts.location && (event === 'alert' || event === 'parking'),
       silent: opts.silent ?? (t.silentInfo && !IMPORTANT.has(event)),
+      liveUrl: opts.liveUrl && /^https:\/\//.test(opts.liveUrl) ? opts.liveUrl : undefined,
       video: videoPath && t.sendVideo ? { path: videoPath, trimToSec: opts.trimToSec, eventAt: opts.eventAt } : undefined,
       done: [],
       tries: 0,
@@ -269,12 +272,15 @@ async function sendJob(j: Job) {
   const extra: SendExtra = {
     html: true,
     silent: j.silent,
-    buttons: j.location
-      ? [
-          { text: '🗺️ Google Maps', url: mapsLink(j.location.latitude, j.location.longitude) },
-          { text: '🚙 Waze', url: wazeLink(j.location.latitude, j.location.longitude) },
-        ]
-      : undefined,
+    buttons: [
+      ...(j.liveUrl ? [{ text: '📺 Vezi live', url: j.liveUrl }] : []),
+      ...(j.location
+        ? [
+            { text: '🗺️ Maps', url: mapsLink(j.location.latitude, j.location.longitude) },
+            { text: '🚙 Waze', url: wazeLink(j.location.latitude, j.location.longitude) },
+          ]
+        : []),
+    ],
   }
   if (!j.done.includes('main')) {
     const text = html(j, addr)

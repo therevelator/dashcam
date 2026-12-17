@@ -301,7 +301,7 @@ export interface AutoRecordSettings {
 export interface ParkingSettings {
   /** detecție de persoană (iOS) / mișcare (Android) în fața camerei */
   detection: boolean
-  /** câte secunde trebuie să stea cineva în cadru ca să pornească înregistrarea */
+  /** câte secunde trebuie să stea cineva APROAPE de mașină până la alertă (mișcarea la distanță doar înregistrează) */
   presenceSec: number
   /** cât mai înregistrăm după ultima detecție */
   recordSec: number
@@ -309,6 +309,16 @@ export interface ParkingSettings {
   sensitivity: 1 | 2 | 3
   /** mișcarea telefonului (accelerometru: înclinare / zdruncinare) pornește înregistrarea */
   motion: boolean
+  /** pauza dintre două alerte (persoană aproape / înclinare), în minute; loviturile trec mereu */
+  alertCooldownMin: number
+  /** și mișcarea la distanță trimite alertă (ca înainte); implicit doar înregistrare locală */
+  alertFar: boolean
+  /** în intervalul ăsta alertele fără lovitură vin fără sunet */
+  quietHours: { enabled: boolean; from: number; to: number }
+  /** în Parcare linkul Live (video la cerere) intră în alerte, chiar dacă Live e oprit în rest */
+  liveLink: boolean
+  /** migrarea la alertele „inteligente” (presenceSec 5 -> 8) s-a făcut */
+  alertsV2?: boolean
 }
 
 export interface TelegramSettings {
@@ -529,7 +539,18 @@ export const defaultSettings = (): AppSettings => ({
   autoNight: true,
   batterySaver: { enabled: true, afterSec: 30, brightness: 0.3 },
   autoRecord: { onCharger: false, onBluetooth: false, btDevice: '', stopOnDisconnect: true, graceSec: 10 },
-  parking: { detection: true, presenceSec: 5, recordSec: 60, sensitivity: 2, motion: true },
+  parking: {
+    detection: true,
+    presenceSec: 8,
+    recordSec: 60,
+    sensitivity: 2,
+    motion: true,
+    alertCooldownMin: 10,
+    alertFar: false,
+    quietHours: { enabled: false, from: 23, to: 6 },
+    liveLink: true,
+    alertsV2: true,
+  },
   signs: { enabled: false, inStamp: true, limitAlert: true, limitTolerance: 5 },
   speedMap: { enabled: true, alert: true, useEstimated: true },
   overlay: {
@@ -629,6 +650,12 @@ function load(): AppSettings {
     merged.batterySaver = { ...d.batterySaver, ...(parsed.batterySaver ?? {}) }
     merged.autoRecord = { ...d.autoRecord, ...(parsed.autoRecord ?? {}) }
     merged.parking = { ...d.parking, ...(parsed.parking ?? {}) }
+    merged.parking.quietHours = { ...d.parking.quietHours, ...(parsed.parking?.quietHours ?? {}) }
+    // alertele noi: „prezența” înseamnă acum cineva LÂNGĂ mașină; 3–5 s prindea și trecătorii (o dată)
+    if (!parsed.parking?.alertsV2) {
+      if (merged.parking.presenceSec < 8) merged.parking.presenceSec = 8
+      merged.parking.alertsV2 = true
+    }
     merged.signs = { ...d.signs, ...(parsed.signs ?? {}) }
     merged.speedMap = { ...d.speedMap, ...(parsed.speedMap ?? {}) }
     merged.overlay = { ...d.overlay, ...(parsed.overlay ?? {}) }

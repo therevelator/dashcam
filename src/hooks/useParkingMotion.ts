@@ -4,6 +4,8 @@ import { useEffect, useRef } from 'react'
 /** sensibilitate mică / medie / mare: cât se înclină telefonul (grade) sau cât de tare se zgâlțâie (g) */
 const TILT_DEG = [0, 3, 2, 1.2]
 const SHAKE_G = [0, 0.12, 0.08, 0.05]
+/** șoc = un singur vârf mare (cineva lovește mașina, o ușă trântită în ea); vântul nu ajunge aici */
+const SHOCK_G = [0, 0.6, 0.4, 0.25]
 /** zgâlțâială = atâtea citiri peste prag în ultimele 2 s (~0,3 s în total), nu un singur vârf */
 const SHAKE_COUNT = 6
 const SHAKE_WINDOW_MS = 2000
@@ -17,7 +19,13 @@ const COOLDOWN_MS = 5000
  * detecție o luăm de la capăt, ca să nu pornim din nou la aceeași înclinare.
  * Doar accelerometrul, ~20 de citiri pe secundă: merge cu camera la pândă și pe Android 7.
  */
-export function useParkingMotion(enabled: boolean, sensitivity: number, onMotion: (what: string) => void) {
+export type ParkMotionKind = 'tilt' | 'shake' | 'shock'
+
+export function useParkingMotion(
+  enabled: boolean,
+  sensitivity: number,
+  onMotion: (kind: ParkMotionKind, what: string) => void,
+) {
   const cb = useRef(onMotion)
   cb.current = onMotion
 
@@ -29,6 +37,7 @@ export function useParkingMotion(enabled: boolean, sensitivity: number, onMotion
       if (!(await Accelerometer.isAvailableAsync().catch(() => false)) || cancelled) return
       const tiltCos = Math.cos(((TILT_DEG[sensitivity] ?? 2) * Math.PI) / 180)
       const shakeG = SHAKE_G[sensitivity] ?? 0.08
+      const shockG = SHOCK_G[sensitivity] ?? 0.4
       const startedAt = Date.now()
       // gravitația rapidă (netezită ~0,5 s) și cea de repaus (~2 min)
       let fx = 0
@@ -69,15 +78,21 @@ export function useParkingMotion(enabled: boolean, sensitivity: number, onMotion
         }
         if (now - last > COOLDOWN_MS) {
           let what: string | null = null
-          if (cos < tiltCos) what = `mașina s-a înclinat ${((Math.acos(Math.min(1, cos)) * 180) / Math.PI).toFixed(1)}°`
-          else if (hits.length >= SHAKE_COUNT) what = 'mașina a fost zdruncinată'
+          let kind: ParkMotionKind = 'shake'
+          if (dyn >= shockG) {
+            kind = 'shock'
+            what = `șoc ${dyn.toFixed(2)}g`
+          } else if (cos < tiltCos) {
+            kind = 'tilt'
+            what = `mașina s-a înclinat ${((Math.acos(Math.min(1, cos)) * 180) / Math.PI).toFixed(1)}°`
+          } else if (hits.length >= SHAKE_COUNT) what = 'mașina a fost zdruncinată'
           if (what) {
             last = now
             hits.length = 0
             bx = fx
             by = fy
             bz = fz
-            cb.current(what)
+            cb.current(kind, what)
             return
           }
         }

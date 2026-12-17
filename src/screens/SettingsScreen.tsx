@@ -919,9 +919,9 @@ function ParkingSection() {
         onChange={(detection) => set({ detection })}
       />
       <ChoiceRow
-        label="Durata minimă de prezență în cadru"
+        label="Alertă când cineva stă lângă mașină de cel puțin"
         value={p.presenceSec}
-        options={[3, 5, 10, 15].map((v) => ({ value: v, label: `${v}s` }))}
+        options={[5, 8, 15, 30].map((v) => ({ value: v, label: `${v}s` }))}
         onChange={(presenceSec) => set({ presenceSec })}
       />
       <ChoiceRow
@@ -936,9 +936,50 @@ function ParkingSection() {
       />
       <ToggleRow
         label="Mișcarea telefonului pornește înregistrarea"
-        hint="Accelerometrul simte când mașina se înclină (cineva se sprijină, se deschide o ușă, o ridică cineva) sau se zgâlțâie. Sensibilitatea de mai sus contează și aici. Funcționează și fără detecția din imagine, inclusiv pe telefoanele vechi."
+        hint="Accelerometrul simte când mașina se înclină (cineva se sprijină, se deschide o ușă, o ridică cineva), se zgâlțâie sau primește un șoc. Înclinarea și șocul dau alertă; o zdruncinare scurtă (vânt, ușa mașinii de alături) doar înregistrează. Sensibilitatea de mai sus contează și aici. Funcționează și fără detecția din imagine, inclusiv pe telefoanele vechi."
         value={p.motion}
         onChange={(motion) => set({ motion })}
+      />
+      <ToggleRow
+        label="Alertă și la mișcare la distanță"
+        hint="Oprit: trecătorii și mașinile de pe stradă pornesc doar înregistrarea pe telefon, fără mesaj. Alerta vine când cineva stă lângă mașină, o înclină sau o lovește, ori când mișcarea din cadru vine împreună cu o zdruncinare a mașinii."
+        value={p.alertFar}
+        onChange={(alertFar) => set({ alertFar })}
+      />
+      <ChoiceRow
+        label="Pauză între alerte"
+        hint="După o alertă, ce mai apare în pauză se strânge într-un singur mesaj fără sunet, la final. Loviturile (impact, șoc) trimit alertă imediat, chiar și în pauză."
+        value={p.alertCooldownMin}
+        options={[2, 5, 10, 20, 30].map((v) => ({ value: v, label: `${v} min` }))}
+        onChange={(alertCooldownMin) => set({ alertCooldownMin })}
+      />
+      <ToggleRow
+        label="Ore liniștite"
+        hint={`Între ${p.quietHours.from}:00 și ${p.quietHours.to}:00 alertele vin fără sunet; loviturile vin în continuare cu sunet.`}
+        value={p.quietHours.enabled}
+        onChange={(enabled) => set({ quietHours: { ...p.quietHours, enabled } })}
+      />
+      {p.quietHours.enabled && (
+        <>
+          <ChoiceRow
+            label="De la"
+            value={p.quietHours.from}
+            options={[21, 22, 23, 0].map((v) => ({ value: v, label: `${v}:00` }))}
+            onChange={(from) => set({ quietHours: { ...p.quietHours, from } })}
+          />
+          <ChoiceRow
+            label="Până la"
+            value={p.quietHours.to}
+            options={[5, 6, 7, 8].map((v) => ({ value: v, label: `${v}:00` }))}
+            onChange={(to) => set({ quietHours: { ...p.quietHours, to } })}
+          />
+        </>
+      )}
+      <ToggleRow
+        label="Link Live în alerte"
+        hint="Fiecare alertă din Parcare are butonul „Vezi live”. Video-ul pornește doar cât e deschisă pagina, deci nu consumă date sau baterie în rest. Merge și dacă Live e oprit pentru condus."
+        value={p.liveLink}
+        onChange={(liveLink) => set({ liveLink })}
       />
       <ChoiceRow
         label="Înregistrare după ultima detecție"
@@ -948,7 +989,7 @@ function ParkingSection() {
       />
       <Row
         label="Cum se folosește"
-        hint="Alege modul Parcare și lasă telefonul în mașină pe suport, alimentat de la o baterie externă (powerbank). Aplicația trebuie să rămână deschisă pe ecran, cu telefonul deblocat: dacă apeși butonul de pornire sau deschizi altă aplicație, Android oprește camera și senzorii (pe Telegram vine mesajul „Supraveghere întreruptă”). Ecranul se întunecă singur, fără să se blocheze. Un impact sau mașina mișcată (accelerometru) trezesc și ele camera. La fiecare incident pleacă imediat o alertă pe Telegram, apoi clipul; clipurile ajung în Clipuri → Impact, blocate. Pentru alerte, token-ul și Chat ID-ul trebuie puse pe telefonul din mașină (Setări → Alerte Telegram); aplicația Telegram nu trebuie instalată pe el, doar internet."
+        hint="Alege modul Parcare și lasă telefonul în mașină pe suport, alimentat de la o baterie externă (powerbank). Aplicația trebuie să rămână deschisă pe ecran, cu telefonul deblocat: dacă apeși butonul de pornire sau deschizi altă aplicație, Android oprește camera și senzorii (pe Telegram vine mesajul „Supraveghere întreruptă”). Ecranul se întunecă singur, fără să se blocheze. Un impact sau mașina mișcată (accelerometru) trezesc și ele camera. Orice incident se înregistrează; pe Telegram pleacă imediat o alertă doar pentru cele care contează (persoană lângă mașină, înclinare, lovitură), apoi un clip scurt; clipurile ajung în Clipuri → Impact, blocate. Pentru alerte, token-ul și Chat ID-ul trebuie puse pe telefonul din mașină (Setări → Alerte Telegram); aplicația Telegram nu trebuie instalată pe el, doar internet."
       />
     </Section>
   )
