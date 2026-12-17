@@ -31,6 +31,8 @@ object LiveServer {
   private val pool = Executors.newCachedThreadPool()
   private val clients = AtomicInteger(0)
   private val streaming = AtomicInteger(0)
+  /** cadre chiar trimise pe rețea (cumulativ): pagina compară rata reală cu fps-ul cerut (Auto) */
+  private val framesSent = AtomicInteger(0)
 
   private val frameLock = Object()
   @Volatile private var frame: ByteArray? = null
@@ -41,9 +43,13 @@ object LiveServer {
   @Volatile private var wantedCam: String = "back"
   /** blițul cerut de pagină: "off" sau "blink" (clipește). Aplicația îl citește și comandă torța. */
   @Volatile private var flashMode: String = "off"
-  /** calitatea video cerută de pagină: "sd" (640), "hd" (960, implicit) sau "fhd" (1280). Aplicația o
-   * citește și face cadrele mai mari / mai puțin comprimate (mai multă bandă, mai cald). */
-  @Volatile private var wantedQuality: String = "hd"
+  /** rezoluția video cerută de pagină: "360", "480", "720" (implicit) sau "1080" (lățimea țintă a
+   * cadrului). Aplicația o citește și face cadrele mai mari / mai puțin comprimate. */
+  @Volatile private var wantedQuality: String = "720"
+  /** cadre/s cerute de pagină: 1..60, sau 0 = Auto (aplicația dă cât poate telefonul). */
+  @Volatile private var wantedFps: Int = 0
+  /** zoom-ul cerut de pagină (factor, 1..max). 0 = nimic cerut încă. Aplicația îl aplică pe cameră. */
+  @Volatile private var wantedZoom: Double = 0.0
   @Volatile private var state: String = "{}"
   @Volatile private var lastRequestAt = 0L
   /** ultima cerere de /snap.jpg (pagina cade pe poze succesive când un proxy ține MJPEG-ul în buffer) */
@@ -100,8 +106,17 @@ object LiveServer {
   /** blițul cerut de pagină ("off" / "blink") */
   fun flashMode(): String = flashMode
 
-  /** calitatea video cerută de pagină ("sd" / "hd" / "fhd") */
+  /** rezoluția video cerută de pagină ("360" / "480" / "720" / "1080") */
   fun quality(): String = wantedQuality
+
+  /** cadre/s cerute de pagină (1..60, 0 = Auto) */
+  fun fps(): Int = wantedFps
+
+  /** zoom-ul cerut de pagină (factor; 0 = nimic cerut) */
+  fun zoom(): Double = wantedZoom
+
+  /** cadre trimise pe rețea până acum (cumulativ); pagina calculează rata reală */
+  fun framesSent(): Int = framesSent.get()
 
   fun setState(json: String) {
     state = json
@@ -245,8 +260,18 @@ object LiveServer {
       }
       "/quality" -> {
         val to = r.query["to"]
-        if (to == "sd" || to == "hd" || to == "fhd") wantedQuality = to
+        if (to == "360" || to == "480" || to == "720" || to == "1080") wantedQuality = to
         send(out, 200, "application/json; charset=utf-8", "{\"quality\":\"$wantedQuality\"}".toByteArray(), cookie)
+      }
+      "/fps" -> {
+        val to = r.query["to"]
+        if (to == "auto") wantedFps = 0
+        else to?.toIntOrNull()?.let { if (it in 1..60) wantedFps = it }
+        send(out, 200, "application/json; charset=utf-8", "{\"fps\":$wantedFps}".toByteArray(), cookie)
+      }
+      "/zoom" -> {
+        r.query["to"]?.toDoubleOrNull()?.let { if (it in 0.5..30.0) wantedZoom = it }
+        send(out, 200, "application/json; charset=utf-8", "{\"zoom\":$wantedZoom}".toByteArray(), cookie)
       }
       "/snap.jpg" -> {
         lastSnapAt = System.currentTimeMillis()
@@ -302,7 +327,8 @@ object LiveServer {
         out.write("--$BOUNDARY\r\nContent-Type: image/jpeg\r\nContent-Length: ${bytes.size}\r\n\r\n".toByteArray())
         out.write(bytes)
         out.write("\r\n".toByteArray())
-        out.flush()
+        out.flush() // dacă clientul e lent, flush blochează -> rată reală mai mică (o vede pagina)
+        framesSent.incrementAndGet()
       }
     } catch (_: SocketTimeoutException) {
     } finally {

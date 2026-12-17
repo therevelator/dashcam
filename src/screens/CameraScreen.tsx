@@ -743,6 +743,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     modeName: mode.name,
     recording: loop.isRecording,
     parking,
+    // zoom din pagina Live: aplicat pe cameră fără reconfigurare (REC continuă)
+    zoomRange: engine.zoomInfo,
+    setZoom: engine.setZoomNow,
+    speedUnit: settings.speedUnit,
   })
   useLiveLinkNotice(liveOn)
   // blițul comandat din pagina Live: clipește cât pagina cere „blink”, apoi se stinge

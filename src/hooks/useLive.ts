@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import * as Location from 'expo-location'
+import { Accelerometer } from 'expo-sensors'
 import { Platform } from 'react-native'
 import type { PreviewView } from 'react-native-vision-camera'
 import { live } from '../../modules/dashcam-storage/src'
@@ -7,6 +8,9 @@ import { liveLocationStop, liveLocationUpdate } from '../lib/liveLocation'
 import { telegramReady } from '../lib/telegram'
 import { alertAsync } from '../lib/telegramQueue'
 import { getSettings, updateSettings } from '../lib/settings'
+import { getLive } from '../lib/telemetry'
+import { liveTrip } from '../lib/trip'
+import { tilt, type Vec } from '../lib/vehicleFrame'
 import type { GpsFix } from './useLocation'
 
 interface Options {
@@ -32,6 +36,11 @@ interface Options {
   modeName: string
   recording: boolean
   parking: boolean
+  /** intervalul de zoom al camerei (null cât nu rulează); pagina arată treptele până la max */
+  zoomRange?: { min: number; max: number } | null
+  /** aplică zoom-ul cerut din pagină pe cameră (fără reconfigurare, REC continuă) */
+  setZoom?: (z: number) => void
+  speedUnit?: 'kmh' | 'mph'
 }
 
 export interface LiveStatus {
@@ -63,15 +72,18 @@ export function resetLiveKey() {
 export const liveUrls = (port: number, key: string, addresses: string[]) => addresses.map((a) => `http://${a}:${port}/?k=${key}`)
 
 /**
- * Calitatea cadrelor live, aleasă din pagină (/quality). Lățimea e a imaginii trimise (preview-ul
- * redus), calitatea = compresia JPEG. HD e implicit; SD pentru bandă mică, Full pentru imagine clară
- * (mai multă bandă și căldură). La telefon încins (slow) rămânem oricum la 1 cadru/s.
+ * Rezoluția cadrelor live, aleasă din pagină (/quality): lățimea țintă a imaginii trimise (preview-ul
+ * redus) + compresia JPEG. 720 e implicit; 360 pentru bandă mică, 1080 pentru imagine clară (mai
+ * multă bandă și căldură). La telefon încins (slow) rămânem oricum la 1 cadru/s.
  */
 const QUALITY: Record<string, { width: number; jpeg: number }> = {
-  sd: { width: 640, jpeg: 58 },
-  hd: { width: 960, jpeg: 72 },
-  fhd: { width: 1280, jpeg: 80 },
+  '360': { width: 640, jpeg: 60 },
+  '480': { width: 854, jpeg: 66 },
+  '720': { width: 1280, jpeg: 72 },
+  '1080': { width: 1920, jpeg: 78 },
 }
+/** cadre/s pe care le poate scoate realist telefonul când pagina cere „Auto” */
+const AUTO_FPS_CAP = 20
 
 /**
  * Serverul Live (Android): pagină cu video MJPEG din preview-ul camerei din spate, hartă și viteză.
@@ -85,6 +97,28 @@ export function useLive(o: Options): LiveStatus {
   const supported = Platform.OS === 'android' && live.available()
   // citite la fiecare randare (ecranul camerei se redesenează la orice schimbare de setări)
   const { port, key: savedKey } = getSettings().live
+  // înclinarea (orizont) din accelerometru și ultimul zoom cerut din pagină
+  const tiltRef = useRef<{ roll: number; pitch: number } | null>(null)
+  const lastZoom = useRef(0)
+
+  // orizont: citim accelerometrul cât e serverul pornit (ieftin, o singură abonare)
+  useEffect(() => {
+    if (!supported || !o.active) return
+    const sign = Platform.OS === 'ios' ? -1 : 1
+    let s: Vec | null = null
+    Accelerometer.setUpdateInterval(100)
+    const sub = Accelerometer.addListener(({ x, y, z }) => {
+      const a: Vec = [x * sign, y * sign, z * sign]
+      if (!s) s = a
+      // netezit (vibrațiile motorului)
+      s = [s[0] + (a[0] - s[0]) * 0.15, s[1] + (a[1] - s[1]) * 0.15, s[2] + (a[2] - s[2]) * 0.15]
+      tiltRef.current = tilt(s)
+    })
+    return () => {
+      sub.remove()
+      tiltRef.current = null
+    }
+  }, [supported, o.active])
 
   // pornire / oprire server
   useEffect(() => {
@@ -100,6 +134,10 @@ export function useLive(o: Options): LiveStatus {
       const info = live.info()
       const g = ref.current.gps
       const mph = getSettings().speedUnit === 'mph'
+      const tele = getLive()
+      const trip = liveTrip()
+      const r2 = (x: number) => Math.round(x * 100) / 100
+      const zr = ref.current.zoomRange
       live.state({
         lat: g?.latitude ?? null,
         lon: g?.longitude ?? null,
@@ -115,10 +153,25 @@ export function useLive(o: Options): LiveStatus {
         // pagina arată butoanele Spate/Față dacă telefonul are cameră frontală (dual = instant,
         // o singură cameră = schimbă fizic camera)
         hasFront: ref.current.hasFront ?? false,
+        // telemetrie: forța g (pe axe, dacă axa e învățată) + înclinarea (orizont)
+        g: tele ? { lon: r2(tele.lon), lat: r2(tele.lat), horiz: r2(tele.horiz), learned: tele.learned } : null,
+        tilt: tiltRef.current,
+        // călătoria curentă (km + viteză medie), pentru cardul de jos ca în app
+        trip: trip ? { km: r2(trip.distance / 1000), avg: Math.round(trip.avgSpeed * 3.6), min: Math.floor((Date.now() - trip.start) / 60000) } : null,
+        // zoom: treapta maximă a camerei (pagina arată butoanele până acolo)
+        zoomMax: zr ? Math.round(zr.max * 10) / 10 : 1,
+        // câte cadre au plecat efectiv pe rețea (pagina calculează rata reală pentru „Auto”)
+        sent: info?.framesSent ?? 0,
       })
       // comanda de cameră de pe pagină: pe telefon cu o singură cameră, schimbă camera activă
       const want = info?.wantedCam
       if (want && !ref.current.dual) ref.current.onWantCam?.(want)
+      // zoom cerut din pagină: aplicat pe cameră (fără reconfigurare), o singură dată pe schimbare
+      const z = info?.zoom ?? 0
+      if (z > 0 && zr && ref.current.setZoom && z !== lastZoom.current) {
+        lastZoom.current = z
+        ref.current.setZoom(Math.max(zr.min, Math.min(zr.max, z)))
+      }
       if (info) {
         const tun = getSettings().live.tunnel ? live.tunnelInfo() : { url: null, error: null }
         const tunnelUrl = tun.url ? `${tun.url}/?k=${key}` : null
@@ -160,10 +213,9 @@ export function useLive(o: Options): LiveStatus {
     // video doar cu aplicația pe ecran: în fundal preview-ul nu mai produce cadre
     if (!supported || !o.active || !o.video || !watching || !o.foreground) return
     let stop = false
-    const fps = o.slow ? 1 : Math.max(1, Math.min(5, getSettings().live.fps || 3))
     const grab = async (view: PreviewView | null, push: (b: Uint8Array) => void) => {
       if (!view) return
-      const q = QUALITY[live.info()?.quality ?? 'hd'] ?? QUALITY.hd
+      const q = QUALITY[live.info()?.quality ?? '720'] ?? QUALITY['720']
       const img = await view.takeSnapshot()
       const w = img.width
       const small = w > q.width ? await img.resizeAsync(q.width, Math.round((img.height * q.width) / w)) : img
@@ -184,7 +236,12 @@ export function useLive(o: Options): LiveStatus {
           // preview oprit / în reconfigurare: încercăm la următorul pas
           console.warn('Live: cadru', (e as Error)?.message)
         }
-        await new Promise((r) => setTimeout(r, Math.max(50, 1000 / fps - (Date.now() - t0))))
+        // fps cerut din pagină (0 = Auto -> cât poate telefonul); încins = 1/s. Pașii mici sunt
+        // oricum limitați de timpul de snapshot+encodare, iar pagina coboară singură pe Auto dacă
+        // rețeaua nu ține (vezi LivePage). req schimbat din pagină se aplică imediat (citit în buclă).
+        const req = live.info()?.fps ?? 0
+        const fps = ref.current.slow ? 1 : req > 0 ? req : AUTO_FPS_CAP
+        await new Promise((r) => setTimeout(r, Math.max(10, 1000 / fps - (Date.now() - t0))))
       }
     })()
     return () => {

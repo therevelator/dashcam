@@ -336,8 +336,14 @@ export interface LiveInfo {
   wantedCam: 'back' | 'front'
   /** blițul cerut de pagina Live: 'off' | 'blink' */
   flash: 'off' | 'blink'
-  /** calitatea video cerută de pagina Live: 'sd' (640) | 'hd' (960) | 'fhd' (1280) */
-  quality: 'sd' | 'hd' | 'fhd'
+  /** rezoluția video cerută de pagina Live (lățimea țintă): '360' | '480' | '720' | '1080' */
+  quality: '360' | '480' | '720' | '1080'
+  /** cadre/s cerute de pagina Live (1..60), sau 0 = Auto (cât poate telefonul) */
+  fps: number
+  /** zoom-ul cerut de pagina Live (factor); 0 = nimic cerut încă */
+  zoom: number
+  /** cadre trimise pe rețea până acum (cumulativ); pagina calculează rata reală pentru „Auto” */
+  framesSent: number
 }
 
 /** Serverul Live (doar Android); `null` dacă modulul nativ nu-l are. */

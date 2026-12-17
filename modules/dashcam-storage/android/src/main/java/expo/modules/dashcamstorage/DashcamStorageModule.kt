@@ -387,6 +387,9 @@ class DashcamStorageModule : Module() {
         "wantedCam" to LiveServer.wantedCam(),
         "flash" to LiveServer.flashMode(),
         "quality" to LiveServer.quality(),
+        "fps" to LiveServer.fps(),
+        "zoom" to LiveServer.zoom(),
+        "framesSent" to LiveServer.framesSent(),
       )
     }
 
