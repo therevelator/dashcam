@@ -31,3 +31,7 @@
 -dontwarn org.slf4j.**
 -dontwarn org.apache.logging.**
 -dontwarn org.ietf.jgss.**
+
+# sherpa-onnx (comenzi vocale): codul nativ citește câmpurile config-urilor după nume (JNI)
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-dontwarn com.k2fsa.sherpa.onnx.**

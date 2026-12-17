@@ -116,6 +116,12 @@ export function newLoopFilePath(ext: string, tag?: string) {
   return toPath(new File(currentLoopDir(), `LOOP_${stamp()}${tag ? `_${tag}` : ''}.${ext}`).uri)
 }
 
+/** Clipul de incident lipit din segmente: ora din nume = începutul lui (LOOP_…_EV[_FATA].mp4). */
+export function eventLoopFilePath(startAt: number, tag?: string) {
+  ensureDirs()
+  return toPath(new File(currentLoopDir(), `LOOP_${stamp(new Date(startAt))}_EV${tag ? `_${tag}` : ''}.mp4`).uri)
+}
+
 export interface LoopClip {
   uri: string
   name: string

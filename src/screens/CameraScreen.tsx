@@ -20,6 +20,7 @@ import { TripCard, WarningBanner } from '../components/TripCard'
 import { hasZoom, ZoomButtons, ZoomTapLayer, type ZoomRange } from '../components/ZoomControl'
 import { useAutoNight } from '../hooks/useAutoNight'
 import { useHardBrake } from '../hooks/useHardBrake'
+import { useVoiceCommands } from '../hooks/useVoiceCommands'
 import { useDrivingSensors } from '../hooks/useDrivingSensors'
 import { useLightExposure } from '../hooks/useLightExposure'
 import { compassText, useOrientationSensors } from '../hooks/useOrientationSensors'
@@ -120,6 +121,9 @@ function oldAndroidBitRate(t: { width: number; height: number }): number {
 
 /** cât durează clipul cu camera din față la un eveniment, pe telefoanele fără multi-cam */
 const FRONT_SHOT_SEC = 10
+/** comanda vocală „capture video”: clipul = 15 s înainte + 15 s după */
+const VOICE_CLIP_PRE_SEC = 15
+const VOICE_CLIP_POST_SEC = 15
 
 /** în parcare, clipul trimis pe Telegram e o copie scurtă (720p) în jurul evenimentului */
 // clipul trimis pe Telegram: scurt și ușor (15 s, 720p), la orice incident; pentru „live” merge linkul
@@ -1424,19 +1428,21 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
 
   // ---- acțiuni ----
   const [flash, setFlash] = useState(false)
-  const takePhoto = useCallback(async () => {
+  /** `fromPreview`: când camera e ocupată (semne / detecție), poza vine din imaginea preview-ului */
+  const takePhoto = useCallback(async (fromPreview = false) => {
     touch()
-    if (detect) {
+    const busy = detect || !!signs.output
+    if (detect && !fromPreview) {
       notify('În Parcare camera este folosită pentru detecție; fotografiile nu sunt disponibile', 'info')
       return
     }
-    if (signs.output) {
+    if (signs.output && !fromPreview) {
       notify('Cât timp recunoașterea semnelor e activă, camera e ocupată și nu se pot face fotografii', 'info')
       return
     }
     setFlash(true)
     setTimeout(() => setFlash(false), 120)
-    if (isDual) {
+    if (isDual || busy) {
       // în față + spate nu avem output de poze pe camera din spate: salvăm imaginea preview-ului
       try {
         const view = backPreviewView.current
@@ -1458,6 +1464,23 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       notify(`Eroare la poză: ${(e as Error).message}`, 'error')
     }
   }, [photoOutput, touch, detect, signs.output, isDual])
+
+  const takePhotoButton = useCallback(() => void takePhoto(), [takePhoto])
+
+  // ---- comenzi vocale: „hey dashcam” + „capture photo” / „capture video” ----
+  const saveVoiceClip = useCallback(() => {
+    touch()
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
+    lastEventAt.current = Date.now()
+    const span = { pre: VOICE_CLIP_PRE_SEC, post: VOICE_CLIP_POST_SEC }
+    loop.saveEvent('Comandă vocală', false, span)
+    frontLoop.saveEvent('Comandă vocală', true, span)
+  }, [loop, frontLoop, touch])
+  useVoiceCommands(
+    settings.voiceCommands && appActive && !parking,
+    () => void takePhoto(true),
+    saveVoiceClip,
+  )
 
   const save = useCallback(
     (reason: string) => {
@@ -1638,7 +1661,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
           }
         }}
         onSave={() => (touch(), save('Buton'))}
-        onPhoto={takePhoto}
+        onPhoto={takePhotoButton}
         onClips={() => (touch(), onOpenClips())}
         onSettings={() => (touch(), onOpenSettings())}
         onDashboard={onOpenDrive ? () => (touch(), onOpenDrive()) : undefined}

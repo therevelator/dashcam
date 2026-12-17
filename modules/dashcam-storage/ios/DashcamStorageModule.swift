@@ -10,6 +10,12 @@ struct TrimOptions: Record {
   @Field var bitrate: Int = 3_500_000
 }
 
+struct JoinPartRecord: Record {
+  @Field var path: String = ""
+  @Field var startMs: Double = 0
+  @Field var endMs: Double = 0
+}
+
 struct ZipEntryRecord: Record {
   @Field var path: String = ""
   @Field var name: String = ""
@@ -229,6 +235,53 @@ public class DashcamStorageModule: Module {
 
     AsyncFunction("stampVideo") { (input: String, output: String, opts: StampOptions, promise: Promise) in
       StampRenderer.stamp(input: input, output: output, opts: opts, promise: promise)
+    }
+
+    // clip de incident lipit din bucăți de segmente, fără re-encodare (passthrough)
+    AsyncFunction("joinClips") { (parts: [JoinPartRecord], output: String, promise: Promise) in
+      let comp = AVMutableComposition()
+      guard let vTrack = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+        promise.reject("ERR_JOIN", "Nu pot crea compoziția")
+        return
+      }
+      var aTrack: AVMutableCompositionTrack? = nil
+      var cursor = CMTime.zero
+      do {
+        for (i, p) in parts.enumerated() {
+          let asset = AVURLAsset(url: URL(fileURLWithPath: p.path))
+          guard let v = asset.tracks(withMediaType: .video).first else { continue }
+          if i == 0 { vTrack.preferredTransform = v.preferredTransform }
+          let start = CMTime(value: CMTimeValue(max(0, p.startMs)), timescale: 1000)
+          var end = p.endMs > p.startMs ? CMTime(value: CMTimeValue(p.endMs), timescale: 1000) : asset.duration
+          if CMTimeCompare(end, asset.duration) > 0 { end = asset.duration }
+          if CMTimeCompare(end, start) <= 0 { continue }
+          let range = CMTimeRange(start: start, end: end)
+          try vTrack.insertTimeRange(range, of: v, at: cursor)
+          if let a = asset.tracks(withMediaType: .audio).first {
+            if aTrack == nil { aTrack = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) }
+            try? aTrack?.insertTimeRange(range, of: a, at: cursor)
+          }
+          cursor = CMTimeAdd(cursor, range.duration)
+        }
+      } catch {
+        promise.reject("ERR_JOIN", error.localizedDescription)
+        return
+      }
+      let outURL = URL(fileURLWithPath: output)
+      try? FileManager.default.removeItem(at: outURL)
+      guard let export = AVAssetExportSession(asset: comp, presetName: AVAssetExportPresetPassthrough) else {
+        promise.reject("ERR_JOIN", "Nu pot crea exportul")
+        return
+      }
+      export.outputURL = outURL
+      export.outputFileType = output.lowercased().hasSuffix(".mov") ? .mov : .mp4
+      export.exportAsynchronously {
+        if export.status == .completed {
+          promise.resolve(["path": output, "durationMs": CMTimeGetSeconds(cursor) * 1000, "firstStartMs": max(0, parts.first?.startMs ?? 0)])
+        } else {
+          promise.reject("ERR_JOIN", export.error?.localizedDescription ?? "Lipirea a eșuat")
+        }
+      }
     }
 
     // bucată din clip, micșorată (pentru Telegram); bitrate-ul îl alege presetul de 720p

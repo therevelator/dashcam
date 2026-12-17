@@ -54,6 +54,12 @@ class StampOptions : Record {
  * - dispozitivele audio Bluetooth conectate (mașina), pentru pornire automată;
  * - widget-ul și scurtăturile de pe ecranul principal.
  */
+class JoinPartRecord : Record {
+  @Field val path: String = ""
+  @Field val startMs: Double = 0.0
+  @Field val endMs: Double = 0.0
+}
+
 class ZipEntryRecord : Record {
   @Field val path: String = ""
   @Field val name: String = ""
@@ -129,13 +135,39 @@ class DashcamStorageModule : Module() {
     }
   }
 
+  private val voiceExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+
   override fun definition() = ModuleDefinition {
     Name("DashcamStorage")
 
-    Events("onAudioDevicesChanged", "onExportProgress")
+    Events("onAudioDevicesChanged", "onExportProgress", "onVoice")
 
     OnCreate {
       context?.let { installShortcuts(it) }
+    }
+
+    OnDestroy {
+      VoiceCommands.stop()
+    }
+
+    /** Comenzi vocale („hey dashcam” + „capture photo/video”), vezi VoiceCommands. */
+    AsyncFunction("startVoice") { modelDir: String, windowMs: Double, promise: Promise ->
+      voiceExec.execute {
+        try {
+          VoiceCommands.start(modelDir, windowMs.toLong()) { type, detail ->
+            sendEvent("onVoice", mapOf("type" to type, "detail" to detail))
+          }
+          promise.resolve(true)
+        } catch (e: Throwable) {
+          promise.reject("ERR_VOICE", e.message ?: e.toString(), e)
+        }
+      }
+    }
+
+    // pornire/oprire pe același fir, în ordine: un stop rapid după start nu le încurcă
+    Function("stopVoice") {
+      voiceExec.execute { VoiceCommands.stop() }
+      true
     }
 
     Function("getVolumes") {
@@ -260,6 +292,18 @@ class DashcamStorageModule : Module() {
           jobs.remove(jobId)
         }
       }, "plate-scan").start()
+    }
+
+    /** Clip de incident lipit din bucăți de segmente, fără re-encodare (vezi ClipJoiner). */
+    AsyncFunction("joinClips") { parts: List<JoinPartRecord>, output: String, promise: Promise ->
+      Thread({
+        try {
+          val r = ClipJoiner.join(parts.map { ClipJoiner.Part(it.path, it.startMs.toLong(), it.endMs.toLong()) }, output)
+          promise.resolve(mapOf("path" to output, "durationMs" to r.durationMs.toDouble(), "firstStartMs" to r.firstStartMs.toDouble()))
+        } catch (e: Throwable) {
+          promise.reject("ERR_JOIN", e.message ?: e.toString(), e)
+        }
+      }, "dashcam-join").start()
     }
 
     AsyncFunction("zipFiles") { entries: List<ZipEntryRecord>, output: String, jobId: String, promise: Promise ->
