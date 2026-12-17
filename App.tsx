@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar'
 import * as Location from 'expo-location'
 import * as MediaLibrary from 'expo-media-library'
 import { useEffect, useState } from 'react'
-import { BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
+import { BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera'
 import { colors } from './src/components/ui'
@@ -36,7 +36,8 @@ export default function App() {
       if (!getSettings().permissionsAsked) {
         await camera.requestPermission().catch(() => false)
         await mic.requestPermission().catch(() => false)
-        await MediaLibrary.requestPermissionsAsync().catch(() => null)
+        // iOS: galeria e opțiune (Setări), accesul la Poze se cere abia când o pornești
+        if (Platform.OS !== 'ios') await MediaLibrary.requestPermissionsAsync().catch(() => null)
         await Location.requestForegroundPermissionsAsync().catch(() => null)
         updateSettings((s) => ({ ...s, permissionsAsked: true }))
       }

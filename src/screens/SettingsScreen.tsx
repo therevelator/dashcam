@@ -40,7 +40,7 @@ import {
   type VideoBitrate,
   videoBitRate,
 } from '../lib/settings'
-import { formatBytes, listLoopClips, sdProblem, sdVolume } from '../lib/storage'
+import { formatBytes, listLoopClips, requestGalleryPermission, sdProblem, sdVolume } from '../lib/storage'
 import { detectChatId, sendMessage } from '../lib/telegram'
 import { alertAsync, clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
 import { dailySummaryText } from '../hooks/useTelegramWatch'
@@ -1154,9 +1154,17 @@ function StorageSection() {
       {Platform.OS === 'android' && !sd ? <TextButton title="Caută din nou cardul" onPress={() => setScan((n) => n + 1)} /> : null}
       <ToggleRow
         label="Copiază clipurile salvate și în galerie"
-        hint="Clipurile salvate stau oricum în aplicație (Clipuri → Salvate). Copia în galerie se face doar dacă accesul a fost permis la prima pornire."
+        hint={
+          Platform.OS === 'ios'
+            ? 'Clipurile stau oricum în aplicație (Clipuri → Salvate) și în aplicația Fișiere → Pe iPhone → DashCam. Pornește-o doar dacă vrei și o copie în Poze.'
+            : 'Clipurile salvate stau oricum în aplicație (Clipuri → Salvate). Copia în galerie se face doar dacă accesul a fost permis la prima pornire.'
+        }
         value={s.copyToGallery}
-        onChange={(copyToGallery) => updateSettings((x) => ({ ...x, copyToGallery }))}
+        onChange={(copyToGallery) => {
+          updateSettings((x) => ({ ...x, copyToGallery }))
+          // pe iOS accesul la Poze nu se mai cere la prima pornire: îl cerem când pornești copia
+          if (copyToGallery) void requestGalleryPermission()
+        }}
       />
     </Section>
   )

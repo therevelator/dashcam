@@ -1,5 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system'
-import { Album, Asset, getPermissionsAsync } from 'expo-media-library'
+import { Album, Asset, getPermissionsAsync, requestPermissionsAsync } from 'expo-media-library'
 import { Platform } from 'react-native'
 
 import { getVolumes, type StorageVolume } from '../../modules/dashcam-storage/src'
@@ -116,6 +116,34 @@ export function newLoopFilePath(ext: string, tag?: string) {
   return toPath(new File(currentLoopDir(), `LOOP_${stamp()}${tag ? `_${tag}` : ''}.${ext}`).uri)
 }
 
+/**
+ * Clipul s-a scris în altă parte decât i-am cerut (pe iOS recorderul cu segmente suprapuse scria
+ * în tmp/, unde nu-l vede lista): îl aducem la calea din buclă, cu numele LOOP_… cerut.
+ * Întoarce calea finală (cea veche, dacă mutarea nu merge).
+ */
+export function adoptRecording(actual: string, intended: string): string {
+  const a = toPath(actual)
+  const want = toPath(intended)
+  if (!a || a === want) return want
+  const src = new File(toUri(a))
+  try {
+    if (!src.exists) return want
+    const dest = new File(toUri(want))
+    try {
+      src.move(dest)
+    } catch {
+      src.copy(dest)
+      try {
+        src.delete()
+      } catch {}
+    }
+    return want
+  } catch (e) {
+    console.warn('Nu pot muta clipul în buclă', a, e)
+    return a
+  }
+}
+
 export interface LoopClip {
   uri: string
   name: string
@@ -206,9 +234,18 @@ async function getAlbum(): Promise<Album | null> {
 
 /** Galeria telefonului e doar o copie opțională: fără permisiune o sărim în tăcere. */
 async function hasGalleryPermission() {
-  if (Platform.OS !== 'android') return true
   try {
-    return (await getPermissionsAsync(true)).granted
+    // iOS: albumul DashCam cere acces complet la Poze, nu doar „adăugare”
+    return (await getPermissionsAsync(Platform.OS === 'android')).granted
+  } catch {
+    return false
+  }
+}
+
+/** Cere accesul la galerie (când pornești copia din Setări). */
+export async function requestGalleryPermission(): Promise<boolean> {
+  try {
+    return (await requestPermissionsAsync(Platform.OS === 'android')).granted
   } catch {
     return false
   }

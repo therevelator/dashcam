@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CameraVideoOutput, Recorder } from 'react-native-vision-camera'
 import { notify } from '../lib/events'
-import { enforceLoopLimit, keepFile, markActive, newLoopFilePath, unmarkActive } from '../lib/storage'
+import { adoptRecording, enforceLoopLimit, keepFile, markActive, newLoopFilePath, unmarkActive } from '../lib/storage'
 import { writeTrack } from '../lib/track'
 import { devSegmentClosed } from '../lib/devMetrics'
 import { frameStats } from '../../modules/dashcam-storage/src'
@@ -11,7 +11,10 @@ import { File } from 'expo-file-system'
 interface Segment {
   id: number
   recorder: Recorder
+  /** calea din buclă (LOOP_…), unde trebuie să ajungă clipul */
   path: string
+  /** unde scrie recorderul de fapt (pe iOS putea fi tmp/) */
+  recPath: string
   locked: boolean
   /** momentul în care a pornit înregistrarea (pentru traseu și ștampilă) */
   startedAt: number
@@ -168,11 +171,13 @@ export function useLoopRecorder(opts: Options) {
       const seg: Segment = {
         id: ++counter.current,
         recorder,
-        path: recorder.filePath || path,
+        path,
+        recPath: recorder.filePath || path,
         locked: Date.now() < lockUntil.current,
         startedAt: Date.now(),
       }
       markActive(seg.path)
+      markActive(seg.recPath)
       try {
         await withTimeout(
           recorder.startRecording(
@@ -183,6 +188,7 @@ export function useLoopRecorder(opts: Options) {
         )
       } catch (e) {
         unmarkActive(seg.path)
+        unmarkActive(seg.recPath)
         recorder.cancelRecording().catch(() => {})
         throw e
       }
@@ -231,8 +237,9 @@ export function useLoopRecorder(opts: Options) {
 
   const onFinished = useCallback(
     (seg: Segment, filePath: string) => {
-      const path = filePath || seg.path
       unmarkActive(seg.path)
+      unmarkActive(seg.recPath)
+      const path = adoptRecording(filePath || seg.recPath, seg.path)
       writeTrack(path, seg.startedAt, Date.now())
       devSegmentClosed(path, seg.startedAt, frameStats)
       previousPath.current = path
@@ -294,7 +301,8 @@ export function useLoopRecorder(opts: Options) {
     (seg: Segment, error: Error) => {
       console.warn('Eroare înregistrare', error)
       unmarkActive(seg.path)
-      writeTrack(seg.path, seg.startedAt, Date.now())
+      unmarkActive(seg.recPath)
+      writeTrack(adoptRecording(seg.recPath, seg.path), seg.startedAt, Date.now())
       if (retiring.current?.id === seg.id) {
         retiring.current = null
         return
@@ -338,6 +346,7 @@ export function useLoopRecorder(opts: Options) {
         if (!want.current && current.current?.id === seg.id) {
           current.current = null
           unmarkActive(seg.path)
+          unmarkActive(seg.recPath)
           setIsRecording(false)
         }
       }, 6000)
@@ -395,6 +404,7 @@ export function useLoopRecorder(opts: Options) {
           .stopRecording()
           .then(() => {
             unmarkActive(seg.path)
+            unmarkActive(seg.recPath)
             writeTrack(seg.path, seg.startedAt, Date.now())
             previousPath.current = seg.path
             if (seg.locked) void exportClip(seg.path, seg.id === eventSegId.current)

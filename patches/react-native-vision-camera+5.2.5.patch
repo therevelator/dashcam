@@ -1,3 +1,25 @@
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
+index b69d28f..a8290dc 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
+@@ -54,9 +54,14 @@ fun ImageProxy.getPixelBuffer(): DisposableArrayBuffer {
+     hardwareBuffer?.use { hardwareBuffer ->
+       if (hardwareBuffer.isCpuReadable) {
+         // Fast Path: We have a CPU-readable HardwareBuffer.
+-        val arrayBuffer = ArrayBuffer.wrap(hardwareBuffer)
+-        return DisposableArrayBuffer(arrayBuffer) {
+-          // no release
++        // DashCam: aplicația are minSdk 24, iar Nitro compilat sub NDK 26 aruncă
++        // „ArrayBuffer(HardwareBuffer) requires NDK API 26” -> cădem pe planurile CPU de mai jos.
++        try {
++          val arrayBuffer = ArrayBuffer.wrap(hardwareBuffer)
++          return DisposableArrayBuffer(arrayBuffer) {
++            // no release
++          }
++        } catch (_: Throwable) {
+         }
+       }
+     }
 diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
 index 7960056..643b9c8 100644
 --- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
@@ -68,25 +90,28 @@ index 78cc48c..eca9f73 100644
      }
  
      return promise
-diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
-index b69d28f..a8290dc 100644
---- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
-+++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/extensions/ImageProxy+getPixelBuffer.kt
-@@ -54,9 +54,14 @@ fun ImageProxy.getPixelBuffer(): DisposableArrayBuffer {
-     hardwareBuffer?.use { hardwareBuffer ->
-       if (hardwareBuffer.isCpuReadable) {
-         // Fast Path: We have a CPU-readable HardwareBuffer.
--        val arrayBuffer = ArrayBuffer.wrap(hardwareBuffer)
--        return DisposableArrayBuffer(arrayBuffer) {
--          // no release
-+        // DashCam: aplicația are minSdk 24, iar Nitro compilat sub NDK 26 aruncă
-+        // „ArrayBuffer(HardwareBuffer) requires NDK API 26” -> cădem pe planurile CPU de mai jos.
-+        try {
-+          val arrayBuffer = ArrayBuffer.wrap(hardwareBuffer)
-+          return DisposableArrayBuffer(arrayBuffer) {
-+            // no release
-+          }
-+        } catch (_: Throwable) {
-         }
-       }
-     }
+diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift
+index 14eca90..801c135 100644
+--- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift	
++++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift	
+@@ -46,7 +46,19 @@ final class HybridFrameRecorder: HybridRecorderSpec {
+   ) throws {
+     self.orientation = orientation
+     self.masterClock = masterClock
+-    self.fileURL = try URL.createTempURL(fileType: fileType.toUTType())
++    // DashCam: respectăm filePath (ca HybridVideoRecorder), altfel clipurile ajung în tmp/ și nu le vede aplicația
++    if let customFilePath = settings.filePath {
++      let url = URL(fileURLWithPath: customFilePath)
++      try FileManager.default.createDirectory(
++        at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
++      // AVAssetWriter refuză un fișier care există deja
++      if FileManager.default.fileExists(atPath: url.path) {
++        try? FileManager.default.removeItem(at: url)
++      }
++      self.fileURL = url
++    } else {
++      self.fileURL = try URL.createTempURL(fileType: fileType.toUTType())
++    }
+     self.assetWriter = try AVAssetWriter(outputURL: fileURL, fileType: fileType.toAVFileType())
+     self.assetWriter.shouldOptimizeForNetworkUse = false
+     self.queue = DispatchQueue(

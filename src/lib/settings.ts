@@ -1,5 +1,6 @@
 import { File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
+import { Platform } from 'react-native'
 import { IS_OLD_ANDROID } from './device'
 
 export type VideoBitrate = 'auto' | 'low' | 'medium' | 'high' | 'max'
@@ -123,6 +124,8 @@ export interface AppSettings {
   thermalMigrated?: boolean
   /** o dată: orientarea implicită trece de la „landscape fix” la rotire după senzor */
   orientationMigrated?: boolean
+  /** iOS: copia în galerie devine opțiune (oprită), o singură dată la upgrade */
+  galleryMigrated?: boolean
   /** tema Drive pusă o dată ca implicită (temele vechi rămân de ales) */
   driveMigrated?: boolean
   /** o dată: modul Noapte preia setările de înregistrare ale modului Zi și expunerea nouă (+1 EV) */
@@ -486,7 +489,8 @@ export const defaultSettings = (): AppSettings => ({
   videoBitrate: 'auto',
   permissionsAsked: false,
   storageLocation: 'internal',
-  copyToGallery: true,
+  // pe iOS clipurile stau în aplicație (și în Fișiere → DashCam); galeria e doar la cerere
+  copyToGallery: Platform.OS !== 'ios',
   orientation: 'auto',
   uiTheme: 'drive',
   telegram: {
@@ -594,6 +598,7 @@ export const defaultSettings = (): AppSettings => ({
   overlayMigrated: true,
   thermalMigrated: true,
   orientationMigrated: true,
+  galleryMigrated: true,
   driveMigrated: true,
   nightSynced: true,
 })
@@ -639,6 +644,11 @@ function load(): AppSettings {
     if (!parsed.orientationMigrated) {
       if (merged.orientation === 'landscape') merged.orientation = 'auto'
       merged.orientationMigrated = true
+    }
+    // iOS: până acum fiecare clip salvat se copia și în Poze; de acum e opțiune, pornită doar manual
+    if (!parsed.galleryMigrated) {
+      if (Platform.OS === 'ios') merged.copyToGallery = false
+      merged.galleryMigrated = true
     }
     if (!parsed.driveMigrated) {
       merged.uiTheme = 'drive'
