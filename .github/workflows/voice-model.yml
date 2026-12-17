@@ -51,6 +51,13 @@ jobs:
           espeak-ng -s 140 -w wav/only-photo.wav "capture photo"
           espeak-ng -s 140 -w wav/talk.wav "we are driving to the camping site, take the second exit and capture the moment"
           python tools/voice-model/test_kws.py out wav/*.wav | tee out/test.txt
+      - name: Alegerea pragului (voci piper, cu și fără zgomot)
+        continue-on-error: true
+        run: |
+          for v in vits-piper-en_US-amy-low vits-piper-en_US-libritts_r-medium vits-piper-en_GB-alan-low; do
+            curl -fsSL "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$v.tar.bz2" | tar xj || echo "lipsește $v"
+          done
+          python tools/voice-model/sweep.py out $(ls -d vits-piper-* 2>/dev/null) | tee out/sweep.txt
       - name: Descriere
         run: |
           cat > out/voice-model.json <<JSON
@@ -79,6 +86,7 @@ jobs:
             out/keywords.txt
             out/voice-model.json
             out/test.txt
+            out/sweep.txt
           make_latest: false
           prerelease: true
           fail_on_unmatched_files: false
