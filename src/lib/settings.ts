@@ -39,6 +39,12 @@ export interface AppSettings {
   postEventSec: number
   autoStartRecording: boolean
   tapToSave: boolean
+  /**
+   * Comenzi vocale offline: „hey dashcam”, apoi „capture photo” (poză) sau „capture video”
+   * (clip de 30 s: 15 s înainte + 15 s după). Doar Android; implicit oprit pe Android sub 10,
+   * unde microfonul nu poate fi folosit în paralel cu sunetul înregistrării.
+   */
+  voiceCommands: boolean
   showSpeed: boolean
   /** overlay cu forța g din accelerometru */
   showGForce: boolean
@@ -429,6 +435,7 @@ export const defaultSettings = (): AppSettings => ({
   postEventSec: 15,
   autoStartRecording: true,
   tapToSave: true,
+  voiceCommands: !IS_OLD_ANDROID,
   showSpeed: true,
   showGForce: true,
   zoomButtons: true,

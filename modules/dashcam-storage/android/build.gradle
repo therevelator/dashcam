@@ -8,6 +8,31 @@ version = '0.2.0'
 
 def media3Version = "1.11.1"
 
+// Comenzi vocale („hey dashcam”): sherpa-onnx (recunoaștere de cuvinte-cheie, offline). Nu e pe
+// Maven Central: luăm AAR-ul oficial din release-ul GitHub la primul build, păstrăm doar
+// classes.jar și bibliotecile native pentru arhitecturile din build (fără libc++_shared, o aduce RN).
+def sherpaVersion = "2.0.3"
+def sherpaDir = layout.buildDirectory.dir("sherpa-onnx-${sherpaVersion}").get().asFile
+def sherpaJar = new File(sherpaDir, "classes.jar")
+if (!sherpaJar.exists()) {
+  sherpaDir.mkdirs()
+  def aar = new File(sherpaDir, "sherpa-onnx.aar")
+  def url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${sherpaVersion}/sherpa-onnx-${sherpaVersion}.aar"
+  logger.lifecycle("sherpa-onnx: descarc ${url}")
+  new URL(url).openStream().withCloseable { input -> aar.withOutputStream { out -> out << input } }
+  def abis = (findProperty('reactNativeArchitectures') ?: 'arm64-v8a,armeabi-v7a,x86,x86_64').toString().split(',')*.trim()
+  copy {
+    from(zipTree(aar)) {
+      include 'classes.jar'
+      abis.each { include "jni/${it}/*.so" }
+      exclude '**/libc++_shared.so'
+    }
+    into sherpaDir
+  }
+  aar.delete()
+  if (!sherpaJar.exists()) throw new GradleException("sherpa-onnx: AAR-ul nu are classes.jar")
+}
+
 android {
   namespace "expo.modules.dashcamstorage"
   defaultConfig {
@@ -15,6 +40,11 @@ android {
     versionName "0.2.0"
     // regulile intră și în aplicație (R8 e pornit în release în șablonul Expo)
     consumerProguardFiles "consumer-rules.pro"
+  }
+  sourceSets {
+    main {
+      jniLibs.srcDirs += new File(sherpaDir, "jni")
+    }
   }
   lint {
     // API-urile Media3 marcate @UnstableApi sunt folosite intenționat (Transformer + overlay)
@@ -38,4 +68,11 @@ dependencies {
   implementation "com.google.ai.edge.litert:litert-gpu:1.4.0"
   // Live de oriunde: tunel SSH invers către localhost.run (Java pur, fără binare native)
   implementation "com.github.mwiede:jsch:2.28.9"
+  // comenzi vocale (vezi sus): API-ul Kotlin al sherpa-onnx
+  implementation files(sherpaJar)
+}
+
+// classes.jar din AAR poate fi compilat cu un Kotlin puțin mai nou decât al proiectului
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+  compilerOptions.freeCompilerArgs.add("-Xskip-metadata-version-check")
 }

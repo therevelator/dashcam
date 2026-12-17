@@ -47,12 +47,22 @@ type Events = {
   onAudioDevicesChanged: (e: { devices: string[] }) => void
   onQuickAction: (e: { action: string }) => void
   onExportProgress: (e: { jobId: string; progress: number }) => void
+  onVoice: (e: VoiceEvent) => void
+}
+
+/** comenzi vocale: ready = ascultă, wake = „hey dashcam”, photo/video = comanda, error = s-a oprit */
+export interface VoiceEvent {
+  type: 'ready' | 'wake' | 'photo' | 'video' | 'error'
+  detail: string
 }
 
 interface NativeModule {
   getVolumes(): StorageVolume[]
   stampVideo(input: string, output: string, opts: StampOptions): Promise<string>
   trimVideo(input: string, output: string, opts: { startMs: number; endMs: number; maxShortSide: number; bitrate: number }): Promise<string>
+  joinClips?(parts: JoinPart[], output: string): Promise<JoinResult>
+  startVoice?(modelDir: string, windowMs: number): Promise<boolean>
+  stopVoice?(): boolean
   getBluetoothAudioDevices(): string[]
   concurrentStreamLimit?(cameraId: string): { width: number; height: number } | null
   setWidgetRecording(recording: boolean): void
@@ -102,6 +112,30 @@ export function stampVideo(input: string, output: string, opts: StampOptions): P
 }
 
 export const trimAvailable = () => !!native?.trimVideo
+
+/** bucata [startMs, endMs] (din începutul fișierului) dintr-un segment al buclei */
+export interface JoinPart {
+  path: string
+  startMs: number
+  endMs: number
+}
+export interface JoinResult {
+  path: string
+  durationMs: number
+  /** unde a început de fapt prima bucată (cadrul-cheie de dinainte de startMs) */
+  firstStartMs: number
+}
+
+export const joinAvailable = () => !!native?.joinClips
+
+/**
+ * Lipește bucăți din segmente într-un singur clip, fără re-encodare. Segmente cu format
+ * diferit (altă cameră/rezoluție) -> eroare FORMAT_MISMATCH.
+ */
+export function joinClips(parts: JoinPart[], output: string): Promise<JoinResult> {
+  if (!native?.joinClips) return Promise.reject(new Error('Modulul nativ lipsește'))
+  return native.joinClips(parts, output)
+}
 
 export interface VideoProbe {
   mime: string | null
@@ -397,4 +431,25 @@ export const live = {
       return null
     }
   },
+}
+
+/** Comenzi vocale offline (doar Android): există modulul nativ? */
+export const voiceAvailable = () => !!native?.startVoice
+
+/** Pornește ascultarea „hey dashcam” cu modelul din `modelDir`; evenimentele vin prin onVoice. */
+export function startVoice(modelDir: string, windowMs: number): Promise<boolean> {
+  if (!native?.startVoice) return Promise.reject(new Error('Comenzile vocale sunt disponibile doar pe Android'))
+  return native.startVoice(modelDir, windowMs)
+}
+
+export function stopVoice() {
+  try {
+    native?.stopVoice?.()
+  } catch {}
+}
+
+export function onVoice(cb: (e: VoiceEvent) => void): () => void {
+  if (!native) return () => {}
+  const sub = native.addListener('onVoice', cb)
+  return () => sub.remove()
 }

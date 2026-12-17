@@ -6,6 +6,7 @@ import { dualUnsupportedReason, getBluetoothAudioDevices, live } from '../../mod
 import { liveKey, liveUrls, resetLiveKey } from '../hooks/useLive'
 import { DETECTION_KIND } from '../hooks/useParkingDetector'
 import { testBeep } from '../hooks/useSpeedAlert'
+import { useVoiceStatus, voiceHint } from '../hooks/useVoiceCommands'
 import { thermalSteps } from '../hooks/useThermalGuard'
 import { selfTestSigns } from '../hooks/useSignRecognizer'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -55,6 +56,7 @@ const SETTINGS_CATS: [SettingsCat, string][] = [
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets()
   const s = useSettings()
+  const voice = useVoiceStatus()
   const [editing, setEditing] = useState<string | null>(null)
   // categoriile doar filtrează: „Toate” arată tot, ca înainte
   const [cat, setCat] = useState<SettingsCat>('all')
@@ -123,6 +125,14 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             value={s.tapToSave}
             onChange={(v) => updateSettings((x) => ({ ...x, tapToSave: v }))}
           />
+          {Platform.OS === 'android' && (
+            <ToggleRow
+              label="Comenzi vocale"
+              hint={voiceHint(voice)}
+              value={s.voiceCommands}
+              onChange={(v) => updateSettings((x) => ({ ...x, voiceCommands: v }))}
+            />
+          )}
           <ChoiceRow
             label="Durata înregistrării după eveniment"
             value={s.postEventSec}
