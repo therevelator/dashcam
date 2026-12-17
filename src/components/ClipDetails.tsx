@@ -11,6 +11,10 @@ import { updateSettings, useSettings } from '../lib/settings'
 import { findPlates } from '../lib/stamp'
 import { type ClipTrack, trackInfo, updateTrack, type TrackInfo } from '../lib/track'
 import { clipCsv } from '../lib/tripReport'
+import type { Journal } from '../lib/journal'
+import { AccelChart } from './AccelChart'
+import { GForceSection } from './GForce'
+import { RouteMap } from './RouteMap'
 import { colors } from './ui'
 
 const fmtClock = (ms: number) =>
@@ -123,6 +127,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
               <Stat label="Distanță" value={mph ? `${(st.distance / 1609.34).toFixed(2)} mi` : `${(st.distance / 1000).toFixed(2)} km`} />
               <Stat label="Viteză maximă" value={spd(st.maxSpeed)} />
               <Stat label="Viteză medie" value={spd(st.avgSpeed)} />
+              <Stat label="În mișcare" value={`${fmtIn(st.movingSec * 1000)} din ${fmtIn(st.durationSec * 1000)}`} />
               {st.gMax != null && <Stat label="Forță g maximă" value={`${st.gMax.toFixed(2)} g`} />}
               {st.altMin != null && st.altMax != null && (
                 <Stat label="Altitudine" value={`${Math.round(st.altMin)}–${Math.round(st.altMax)} m`} />
@@ -136,6 +141,17 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
                 value={st.overLimitSec > 0 ? `${st.overLimitSec} s (max +${Math.round(st.maxOverKmh)})` : '—'}
               />
             </View>
+            {track.samples.length >= 2 && (
+              <View style={styles.mapBox}>
+                <RouteMap track={track} embedded />
+              </View>
+            )}
+            {track.samples.length >= 2 && <SpeedBars track={track} mph={mph} />}
+            {track.samples.length > 2 && <AccelChart route={track.samples} start={track.start} cols={60} />}
+            {!!track.tele && track.tele.length > 1 && (
+              <GForceSection j={{ start: track.start, tele: track.tele } as unknown as Journal} />
+            )}
+            {!!track.g && track.g.length > 0 && <GPeaks track={track} />}
             <View style={styles.actions}>
               <Pressable style={styles.btn} onPress={() => void shareCsv(uri, track)}>
                 <Text style={styles.btnText}>Telemetrie CSV</Text>
@@ -233,6 +249,69 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
   )
 }
 
+/** Viteza pe parcursul clipului, pe ~60 de coloane (maximul din fiecare). */
+function SpeedBars({ track, mph }: { track: ClipTrack; mph: boolean }) {
+  const k = mph ? 2.23694 : 3.6
+  const cols = useMemo(() => {
+    const n = 60
+    const span = Math.max(1, track.end - track.start)
+    const out = new Array<number>(n).fill(0)
+    for (const s of track.samples) {
+      if (s[3] < 0 || s[3] > 70) continue
+      const c = Math.min(n - 1, Math.max(0, Math.floor((s[0] / span) * n)))
+      out[c] = Math.max(out[c], s[3] * k)
+    }
+    return out
+  }, [track, k])
+  const max = Math.max(1, ...cols)
+  return (
+    <>
+      <Text style={styles.section}>Viteza în clip</Text>
+      <Text style={styles.muted}>
+        max {Math.round(max)} {mph ? 'mph' : 'km/h'}
+      </Text>
+      <View style={styles.bars}>
+        {cols.map((v, i) => (
+          <View
+            key={i}
+            style={{ flex: 1, height: `${Math.max(2, (100 * v) / max)}%`, borderRadius: 1, backgroundColor: v * (mph ? 1.609 : 1) > 90 ? '#f5a524' : v * (mph ? 1.609 : 1) > 50 ? '#e8c21b' : '#3ccf6e' }}
+          />
+        ))}
+      </View>
+      <View style={styles.axis}>
+        <Text style={styles.muted}>0:00</Text>
+        <Text style={styles.muted}>{fmtIn(track.end - track.start)}</Text>
+      </View>
+    </>
+  )
+}
+
+/** Cele mai mari șocuri din clip (forța g totală), cu momentul din clip și ora. */
+function GPeaks({ track }: { track: ClipTrack }) {
+  const top = useMemo(() => {
+    const xs = [...(track.g ?? [])].sort((a, b) => b[1] - a[1])
+    const out: [number, number][] = []
+    for (const x of xs) {
+      if (x[1] < 0.2 || out.length >= 5) break
+      // un șoc = un moment: ignorăm vârfurile la mai puțin de 2 s de unul deja ales
+      if (out.some((o) => Math.abs(o[0] - x[0]) < 2000)) continue
+      out.push(x)
+    }
+    return out.sort((a, b) => a[0] - b[0])
+  }, [track])
+  if (!top.length) return null
+  return (
+    <>
+      <Text style={styles.section}>Cele mai mari șocuri</Text>
+      {top.map(([ms, g], i) => (
+        <Text key={i} style={styles.row}>
+          {fmtIn(ms)}  ·  {fmtClock(track.start + ms)}  ·  <Text style={{ fontWeight: '800' }}>{g.toFixed(2).replace('.', ',')} g</Text>
+        </Text>
+      ))}
+    </>
+  )
+}
+
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.stat}>
@@ -259,4 +338,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 10, marginTop: 10 },
   btn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.chip },
   btnText: { color: colors.text, fontWeight: '700' },
+  mapBox: { height: 190, borderRadius: 12, overflow: 'hidden', marginTop: 14 },
+  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 1, height: 70, marginTop: 4 },
+  axis: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 2 },
 })
