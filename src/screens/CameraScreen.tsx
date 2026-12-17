@@ -7,6 +7,7 @@ import { callback } from 'react-native-nitro-modules'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   CommonResolutions,
+  CommonDynamicRanges,
   NativePreviewView,
   type PreviewView,
   type Size,
@@ -22,6 +23,9 @@ import { useAutoNight } from '../hooks/useAutoNight'
 import { useHardBrake } from '../hooks/useHardBrake'
 import { useDrivingSensors } from '../hooks/useDrivingSensors'
 import { useLightExposure } from '../hooks/useLightExposure'
+import { useSkyGuard } from '../hooks/useSkyGuard'
+import { ExposurePill } from '../components/ExposureControl'
+import { ROAD_ZONE } from '../lib/exposure'
 import { compassText, useOrientationSensors } from '../hooks/useOrientationSensors'
 import { useParkingMotion } from '../hooks/useParkingMotion'
 import { useLive, useLiveLinkNotice } from '../hooks/useLive'
@@ -396,7 +400,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       return false
     }
   })()
-  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${heavyOld ? 'old' : ''}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.output ? 1 : 0}|${frontTarget?.width ?? 0}|${stabilize ? 1 : 0}|${outputGen}`
+  const expo = settings.exposureCtl
+  // HDR video: doar o cameră, la condus, pe camerele care îl au
+  const hdrVideo =
+    expo.hdrVideo && !isDual && !parking && !!device?.supportedVideoDynamicRanges?.some((r) => r.bitDepth === 'hdr-10-bit')
+  const configKey = `${isDual ? 'dual' : 'single'}|${device?.id}|${videoTarget.width}x${videoTarget.height}|${heavyOld ? 'old' : ''}|${audio}|${settings.highResCodecs}|${settings.photoMaxResolution}|${detect}|${signs.output ? 1 : 0}|${frontTarget?.width ?? 0}|${stabilize ? 1 : 0}|${outputGen}|${hdrVideo ? 'hdr' : ''}`
 
   // ---- parcare: detecția înlocuiește output-ul de poze (CameraX are buget de 3–4 output-uri) ----
   const parkingTrigger = useRef<(reason: string, kind: ParkSignal) => void>(() => {})
@@ -421,11 +429,23 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   // cerul jos), în timp ce camera din față, cu 2 output-uri, era corectă. Pozele se fac atunci din
   // imaginea preview-ului. În parcare detecția rămâne (ecranul e stins oricum).
   const backThird = isDual && !detect ? null : thirdOutput
-  // senzorul de lumină: ±0,3 EV peste expunerea modului (soare puternic / amurg), nu în parcare
-  const lightEv = useLightExposure(settings.sensors.lightExposure && !parking)
+  // ---- expunerea (vezi lib/exposure) ----
+  // Auto: expunerea modului + protecția cerului (din preview), sau senzorul de lumină dacă protecția
+  // n-are încă măsurători. Compensare de mână: expunerea modului + valoarea aleasă, fără corecții automate.
+  const autoExpo = expo.comp == null
+  const nightMode = mode.id === 'noapte'
+  const lightEv = useLightExposure(settings.sensors.lightExposure && !parking && autoExpo)
+  const sky = useSkyGuard(
+    autoExpo && expo.skyGuard && !parking && !nightMode && !!device?.supportsExposureBias,
+    backPreviewView,
+    signsSlow || stoppedRef.current,
+  )
+  const autoEv = sky.active ? sky.ev : lightEv
   const exposure = device?.supportsExposureBias
-    ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure + lightEv))
+    ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure + (autoExpo ? autoEv : expo.comp ?? 0)))
     : 0
+  // măsurarea pe drum: la condus (nu în parcare, unde camera supraveghează tot cadrul)
+  const meterZone = expo.roadMetering && !parking ? ROAD_ZONE : null
   // zoom-ul ales pe camera curentă (ciupire / butoane), ținut separat pe fiecare cameră; implicit cel al
   // opțiunii (ex. ultra wide = zoom sub 1x pe camera logică)
   const zoomKey = isDual ? DUAL_KEY : option?.key ?? ''
@@ -445,6 +465,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         { resolutionBias: videoOutput },
         { fps: 30 },
         ...(backThird ? [{ resolutionBias: backThird }] : []),
+        // HDR 10-bit (HLG), doar dacă e cerut și camera îl are; altfel nimic (SDR implicit)
+        ...(hdrVideo ? [{ videoDynamicRange: CommonDynamicRanges.ANY_HDR }] : []),
         // stabilizarea din Setări → Senzori; pe Android vechi oprită explicit (procesare în plus pe fiecare cadru 4K)
         ...(stabilize
           ? [{ videoStabilizationMode: 'standard' as const }]
@@ -463,13 +485,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         constraints: [{ resolutionBias: frontVideoOutput }, { fps: 30 }],
       },
     ]
-  }, [device, isDual, dualPair, backPreview, frontPreview, videoOutput, frontVideoOutput, backThird, stabilize])
+  }, [device, isDual, dualPair, backPreview, frontPreview, videoOutput, frontVideoOutput, backThird, stabilize, hdrVideo])
   const engine = useCameraEngine({
     connections,
     configKey,
     isActive: appActive && !!device,
     zoom,
     exposure,
+    meterZone,
     // CameraX aruncă „Low-light boost is not supported” și la enable(false) pe camerele
     // fără suport, deci pe acelea nu trimitem deloc proprietatea
     lowLightBoost: device?.supportsLowLightBoost && !llbBroken ? mode.lowLightBoost : undefined,
@@ -1885,6 +1908,18 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
           onResume={() => (touch(), resumeDriving())}
           onToggleAlerts={() => (touch(), toggleAlerts())}
           style={portrait ? { left: insets.left + 12, top: '38%' } : { left: insets.left + 14, top: '34%' }}
+        />
+      )}
+      {!parking && visible && !black && !!device?.supportsExposureBias && (
+        <ExposurePill
+          value={settings.exposureCtl.comp}
+          onTouch={touch}
+          onChange={(comp) => updateSettings((x) => ({ ...x, exposureCtl: { ...x.exposureCtl, comp } }))}
+          style={
+            portrait
+              ? { right: insets.right + 10, top: '30%' }
+              : { right: insets.right + ZOOM_RIGHT_LANDSCAPE[settings.uiTheme], top: '18%' }
+          }
         />
       )}
       {devOn && <DevPanel top={insets.top + 70} left={insets.left + 70} />}

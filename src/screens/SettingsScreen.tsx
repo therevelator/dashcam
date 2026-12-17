@@ -11,6 +11,7 @@ import { selfTestSigns } from '../hooks/useSignRecognizer'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCameraDevices } from 'react-native-vision-camera'
 import { ChoiceRow, colors, FieldRow, Header, Row, Section, TextButton, ToggleRow } from '../components/ui'
+import { EvSlider } from '../components/ExposureControl'
 import { UI_THEMES } from '../components/hud'
 import { SENSITIVITY_LABELS } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
@@ -228,6 +229,7 @@ export function SettingsScreen({ onBack, onOpenStatus }: { onBack: () => void; o
         </Section>
         )}
 
+        {show('rec') && <ExposureSection />}
         {show('rec') && <StorageSection />}
         {show('drive') && <DrivingSection />}
         {show('drive') && <SensorsSection />}
@@ -1670,6 +1672,42 @@ function DevSection() {
       <Row
         label={`Ultimele erori (${errs.length})`}
         hint={errs.length ? errs.slice(0, 15).map((e) => `${new Date(e.t).toLocaleTimeString('ro-RO')} ${e.text}`).join('\n') : 'Nicio eroare.'}
+      />
+    </Section>
+  )
+}
+
+function ExposureSection() {
+  const e = useSettings().exposureCtl
+  const set = (p: Partial<typeof e>) => updateSettings((x) => ({ ...x, exposureCtl: { ...x.exposureCtl, ...p } }))
+  return (
+    <Section title="Expunere (cer luminos)">
+      <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
+        <Text style={{ color: colors.text, fontSize: 16 }}>Compensare</Text>
+        <Text style={{ color: colors.muted, fontSize: 13, marginTop: 2 }}>
+          Auto = camera + corecțiile aplicației (protecția cerului, senzorul de lumină). Mută rigla ca să fixezi tu
+          compensarea (se adună la cea a modului, ex. Noapte +1); corecțiile automate se opresc. Și din pastila ☀ de pe
+          ecranul camerei; apăsare lungă pe ea = Auto.
+        </Text>
+        <EvSlider value={e.comp} onChange={(comp) => set({ comp })} />
+      </View>
+      <ToggleRow
+        label="Măsurare pe drum"
+        hint="Camera calculează expunerea pe jumătatea de jos a imaginii (drum, mașini), nu pe tot cadrul, unde cerul luminos întuneca drumul. Doar la condus; în parcare se măsoară tot cadrul."
+        value={e.roadMetering}
+        onChange={(roadMetering) => set({ roadMetering })}
+      />
+      <ToggleRow
+        label="Protecție cer ars"
+        hint="În Auto, ziua: la 2 s aplicația verifică imaginea; dacă peste 30% din cer e alb de tot, coboară expunerea cu câte 1/3 EV (cel mult −1 EV), dar nu sub o luminozitate minimă a drumului. Revine singură când cerul e în regulă sau drumul se întunecă (tunel)."
+        value={e.skyGuard}
+        onChange={(skyGuard) => set({ skyGuard })}
+      />
+      <ToggleRow
+        label="Video HDR (experimental)"
+        hint="10-bit HLG, doar pe camerele care îl au, cu o singură cameră, la condus. Păstrează mai mult din cer și din umbre, dar clipurile pot arăta spălate în unele playere și conversia pentru Telegram / export durează mai mult. Schimbarea repornește înregistrarea."
+        value={e.hdrVideo}
+        onChange={(hdrVideo) => set({ hdrVideo })}
       />
     </Section>
   )

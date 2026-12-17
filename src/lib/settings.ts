@@ -24,6 +24,18 @@ export function videoBitRate(level: VideoBitrate, t: { width: number; height: nu
   return Math.round(Math.min(100_000_000, Math.max(l.minMbps * 1_000_000, t.width * t.height * 30 * l.bpp)))
 }
 
+/** Expunerea la condus (cer luminos, drum întunecat) */
+export interface ExposureSettings {
+  /** compensarea aleasă de mână, în EV (−2…+2), peste cea a modului; null = Auto */
+  comp: number | null
+  /** camera măsoară lumina pe drum (jumătatea de jos), nu pe tot cadrul */
+  roadMetering: boolean
+  /** în Auto: coboară expunerea când cerul iese ars, fără să întunece drumul (din imaginea preview-ului) */
+  skyGuard: boolean
+  /** video HDR 10-bit (HLG), doar unde telefonul îl are; experimental */
+  hdrVideo: boolean
+}
+
 /** Un mod de condus: preset rapid pentru ecran, cameră și înregistrare. */
 export interface Mode {
   id: string
@@ -112,6 +124,7 @@ export interface AppSettings {
   thermal: ThermalSettings
   journal: JournalSettings
   sensors: SensorSettings
+  exposureCtl: ExposureSettings
   live: LiveSettings
   /** Developer mode (doar build-ul de test, DEV_TOOLS): panoul cu cifre peste cameră */
   devOverlay: boolean
@@ -597,6 +610,7 @@ export const defaultSettings = (): AppSettings => ({
   },
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
   live: { enabled: true, whileDriving: false, videoWhileDriving: true, port: 8080, key: '', fps: 3, telegramLocation: true, tunnel: true },
+  exposureCtl: { comp: null, roadMetering: true, skyGuard: true, hdrVideo: false },
   sensors: {
     motionEvents: true,
     potholes: true,
@@ -684,6 +698,7 @@ function load(): AppSettings {
     merged.thermal = { ...d.thermal, ...(parsed.thermal ?? {}) }
     merged.journal = { ...d.journal, ...(parsed.journal ?? {}) }
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
+    merged.exposureCtl = { ...d.exposureCtl, ...(parsed.exposureCtl ?? {}) }
     merged.live = { ...d.live, ...(parsed.live ?? {}) }
     merged.zoom = { ...(parsed.zoom ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)

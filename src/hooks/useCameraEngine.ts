@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
+import { type MeterZone, sensorRotation, toSensorPoint } from '../lib/exposure'
 import {
   type CameraController,
   type CameraDevice,
@@ -33,6 +34,11 @@ interface Options {
   zoom: number
   exposure: number
   lowLightBoost?: boolean
+  /**
+   * Zona după care camera principală își calculează expunerea, în imaginea dreaptă (cum o vezi pe
+   * ecran). null = toată imaginea (comportamentul implicit al camerei).
+   */
+  meterZone?: MeterZone | null
   onLowLightBoostError?: (e: Error) => void
   onError: (e: Error, wasReady: boolean) => void
   /** sesiunea se reface de la zero (pentru Jurnal) */
@@ -383,6 +389,34 @@ export function useCameraEngine(o: Options) {
     if (!main || !running) return
     safe(() => main.setExposureBias(o.exposure))
   }, [main, running, o.exposure])
+  // ---- zona de măsurare a expunerii (AE) ----
+  // Doar AE: focalizarea și balansul de alb rămân automate pe tot cadrul. Pe Android rămâne activă
+  // până la anulare (fără auto-reset), pe iOS punctul rămâne setat pe cameră. Se retrimite la fiecare
+  // sesiune nouă (controller nou) și la rotire (coordonatele sunt ale senzorului).
+  const meterKey = o.meterZone ? `${o.meterZone.x},${o.meterZone.y},${o.meterZone.size}` : ''
+  const metered = useRef(false)
+  useEffect(() => {
+    if (!main || !running) return
+    const z = latest.current.meterZone
+    const dev = main.device
+    if (!z) {
+      if (metered.current) safe(() => main.resetFocus())
+      metered.current = false
+      return
+    }
+    if (!dev.supportsExposureMetering || dev.position !== 'back') return
+    const p = toSensorPoint(z.x, z.y, sensorRotation(Platform.OS, orientation ?? 'up'))
+    metered.current = true
+    safe(() =>
+      main.focusTo(VisionCamera.createNormalizedMeteringPoint(p.x, p.y, z.size), {
+        modes: ['AE'],
+        responsiveness: 'steady',
+        adaptiveness: 'continuous',
+        autoResetAfter: null,
+      }),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [main, running, meterKey, orientation])
   useEffect(() => {
     if (!main || !running || o.lowLightBoost == null) return
     safe(
