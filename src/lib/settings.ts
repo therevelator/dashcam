@@ -95,6 +95,7 @@ export interface AppSettings {
   /** clipurile salvate se copiază și în galeria telefonului, dacă avem permisiune */
   copyToGallery: boolean
   telegram: TelegramSettings
+  drive: DriveSettings
   /** orientarea ecranului (și a clipurilor): automat după telefon, portret sau landscape blocat */
   orientation: 'auto' | 'portrait' | 'landscape'
   /** tema interfeței de pe ecranul camerei */
@@ -270,6 +271,25 @@ export interface SignsSettings {
   limitTolerance: number
   /** modul diagnostic: cutiile și scorurile modelului peste imagine */
   debug?: boolean
+}
+
+/** Backup automat pe Google Drive (doar clipurile blocate și cele de eveniment, doar pe Wi-Fi). */
+export interface DriveSettings {
+  /** urcă singur clipurile noi când telefonul e pe Wi-Fi și aplicația e deschisă */
+  autoBackup: boolean
+  /** client OAuth Google („TV și dispozitive cu input limitat”); gol = cel din build (EXPO_PUBLIC_GDRIVE_*) */
+  clientId: string
+  clientSecret: string
+  /** tokenul de reîmprospătare primit la conectare; gol = neconectat */
+  refreshToken: string
+  /** contul conectat (afișat în Setări) */
+  account: string
+  /** spațiul maxim ocupat de folderul DashCam pe Drive, GB; peste el se șterg cele mai vechi copii (0 = fără limită) */
+  maxGb: number
+  /** după urcarea verificată, clipul se șterge de pe telefon */
+  deleteLocal: boolean
+  /** linkurile (codurile QR din raport) se deschid de oricine le are, fără cont Google */
+  publicLinks: boolean
 }
 
 /** Live: pagină cu video + hartă + viteză, servită chiar de telefon; poziția și pe Telegram. */
@@ -609,6 +629,7 @@ export const defaultSettings = (): AppSettings => ({
     earlyWarning: true,
   },
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
+  drive: { autoBackup: true, clientId: '', clientSecret: '', refreshToken: '', account: '', maxGb: 10, deleteLocal: false, publicLinks: false },
   live: { enabled: true, whileDriving: false, videoWhileDriving: true, port: 8080, key: '', fps: 3, telegramLocation: true, tunnel: true },
   exposureCtl: { comp: null, roadMetering: true, skyGuard: true, hdrVideo: false },
   sensors: {
@@ -700,6 +721,7 @@ function load(): AppSettings {
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
     merged.exposureCtl = { ...d.exposureCtl, ...(parsed.exposureCtl ?? {}) }
     merged.live = { ...d.live, ...(parsed.live ?? {}) }
+    merged.drive = { ...d.drive, ...(parsed.drive ?? {}) }
     merged.zoom = { ...(parsed.zoom ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
     // landscape-ul fix implicit bloca rotirea pe telefoanele noi (Note 8, Moto G04): trecem pe automat, o dată

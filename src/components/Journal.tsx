@@ -27,6 +27,7 @@ import { formatDuration, listTrips, tripAvg, tripPausesText, tripScore, type Tri
 import { journalCsv, journalHtml } from '../lib/tripReport'
 import { findJams, type Jam } from '../lib/routeStats'
 import { AccelChart } from './AccelChart'
+import { DayReportBar } from './DayReport'
 import { GForceSection } from './GForce'
 import { type MapMarker, type MapSegment, RouteMap } from './RouteMap'
 import { BigNum, colors } from './ui'
@@ -111,6 +112,7 @@ export function JournalList({ onPlay, openStart }: { onPlay: (uri: string) => vo
   const settings = useSettings()
   const mph = settings.speedUnit === 'mph'
   const openItem = open ? items.find((x) => x.id === open.id) : undefined
+  const dayStarts = useMemo(() => items.map((x) => x.start), [items])
 
   return (
     <>
@@ -122,7 +124,14 @@ export function JournalList({ onPlay, openStart }: { onPlay: (uri: string) => vo
         data={items}
         keyExtractor={(j) => j.id}
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}
-        ListHeaderComponent={items.length ? <Totals items={items} mph={mph} /> : undefined}
+        ListHeaderComponent={
+          items.length ? (
+            <>
+              <Totals items={items} mph={mph} />
+              <DayReportBar starts={dayStarts} />
+            </>
+          ) : undefined
+        }
         ListEmptyComponent={
           <Text style={styles.empty}>
             {settings.journal.enabled

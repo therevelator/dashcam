@@ -11,6 +11,7 @@ import {
   esc,
   mapsLink,
   sendLocation,
+  sendDocument,
   sendMessage,
   sendVideo,
   type SendExtra,
@@ -44,6 +45,8 @@ export function setTelegramLive(l: Partial<TelegramLive>) {
 }
 
 interface Job {
+  /** fișier atașat ca document (raportul PDF al zilei) */
+  document?: { path: string; mime: string }
   id: string
   createdAt: number
   event: TelegramEvent | 'alert'
@@ -237,6 +240,7 @@ export function alertAsync(text: string, videoPath?: string, opts: AlertClipOpti
       silent: opts.silent ?? (t.silentInfo && !IMPORTANT.has(event)),
       liveUrl: opts.liveUrl && /^https:\/\//.test(opts.liveUrl) ? opts.liveUrl : undefined,
       video: videoPath && t.sendVideo ? { path: videoPath, trimToSec: opts.trimToSec, eventAt: opts.eventAt } : undefined,
+      document: opts.document,
       done: [],
       tries: 0,
       nextAt: createdAt,
@@ -298,7 +302,12 @@ async function sendJob(j: Job) {
   }
   if (!j.done.includes('main')) {
     const text = html(j, addr)
-    if (j.video) {
+    if (j.document) {
+      if (text.length > 1000) {
+        await sendMessage(text, t, extra)
+        await sendDocument(j.document.path, j.document.mime, `<b>${esc(j.title)}</b>`, t, { ...extra, buttons: undefined, silent: true })
+      } else await sendDocument(j.document.path, j.document.mime, text, t, extra)
+    } else if (j.video) {
       if (!j.converted) {
         j.converted = await telegramCopy(j.video.path, j.video.trimToSec, j.video.eventAt)
         save()

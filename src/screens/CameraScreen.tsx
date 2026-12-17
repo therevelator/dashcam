@@ -100,6 +100,7 @@ import { formatBytes, keepFile, storageStatus, whenProcessed } from '../lib/stor
 import { telegramReady } from '../lib/telegram'
 import { alertAsync, setTelegramLive, startTelegramQueue } from '../lib/telegramQueue'
 import { useTelegramWatch } from '../hooks/useTelegramWatch'
+import { useDriveBackup } from '../hooks/useDriveBackup'
 import { useEngineDetect } from '../hooks/useEngineDetect'
 import { matchesCar } from '../hooks/useAutoRecord'
 import { getObd, obdStart, obdStop, setObdAlertHandler, useObdLine } from '../lib/obd/obd'
@@ -789,6 +790,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     parking,
   })
   useTelegramWatch({ gps, recording: loop.isRecording, parking, thermalLevel: thermal.level, thermalC: thermal.tempC, modeName: mode.name })
+  useDriveBackup({ recording: loop.isRecording, parking })
   // ---- Live: pagină cu video + hartă + viteză servită de telefon; poziția și pe Telegram ----
   // serverul și tunelul rămân active cât e pornit Live-ul, chiar dacă aplicația trece în fundal
   // (serviciu de prim-plan): linkul nu moare când ieși din aplicație. Video doar cu ecranul pe app.

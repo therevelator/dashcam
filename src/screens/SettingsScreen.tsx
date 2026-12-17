@@ -44,8 +44,9 @@ import {
 import { formatBytes, listLoopClips, requestGalleryPermission, sdProblem, sdVolume } from '../lib/storage'
 import { detectChatId, sendMessage } from '../lib/telegram'
 import { alertAsync, clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
-import { dailySummaryText } from '../hooks/useTelegramWatch'
+import { queueDailySummary } from '../hooks/useTelegramWatch'
 import { EngineSection, ObdSection } from '../components/ObdSettings'
+import { DriveSection } from '../components/DriveSettings'
 import { Paths } from 'expo-file-system'
 import { androidVersionLabel, DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { useDevErrors, useDevMetrics } from '../lib/devMetrics'
@@ -231,6 +232,7 @@ export function SettingsScreen({ onBack, onOpenStatus }: { onBack: () => void; o
 
         {show('rec') && <ExposureSection />}
         {show('rec') && <StorageSection />}
+        {show('rec') && <DriveSection />}
         {show('drive') && <DrivingSection />}
         {show('drive') && <SensorsSection />}
         {show('alerts') && <AlertsSection />}
@@ -1393,8 +1395,8 @@ function TelegramSection() {
         <TextButton
           title="Rezumatul zilei acum"
           onPress={() => {
-            void alertAsync(dailySummaryText(), undefined, { plain: true, force: true })
-            say('Pus în coadă: pleacă în câteva secunde', 'save')
+            say('Se face raportul PDF; pleacă în câteva secunde', 'save')
+            void queueDailySummary(new Date(), undefined, true)
           }}
         />
       </View>
@@ -1413,7 +1415,7 @@ const TELEGRAM_EVENTS: [TelegramEvent, string, string?][] = [
   ['engine', 'Motor pornit / oprit, Parcare automată', 'La trecerea automată pe Parcare sau înapoi pe condus.'],
   ['obd', 'OBD: erori motor, tensiune baterie mică', 'Coduri de eroare noi (Check Engine) și bateria mașinii sub prag în parcare.'],
   ['trip', 'Rezumat la final de drum'],
-  ['daily', 'Rezumatul zilei', 'Drumuri, km, evenimente, clipuri păstrate, spațiu liber.'],
+  ['daily', 'Rezumatul zilei (cu raport PDF)', 'Drumuri, km, scor, evenimente, gropi, aglomerat și clipurile păstrate (miniatură, ora, ID, cod QR spre Google Drive). Dacă ești la volan la ora aleasă, pleacă după oprire.'],
   ['appStart', 'Aplicația a pornit', 'Util după o repornire a telefonului sau o închidere neașteptată.'],
 ]
 

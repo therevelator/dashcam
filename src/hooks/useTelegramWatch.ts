@@ -1,5 +1,5 @@
 import * as Battery from 'expo-battery'
-import { File, Paths } from 'expo-file-system'
+import { Directory, File, Paths } from 'expo-file-system'
 import { useEffect, useRef } from 'react'
 import { isPlugged } from '../../modules/dashcam-storage/src'
 import type { GpsFix } from './useLocation'
@@ -9,6 +9,8 @@ import { getSettings } from '../lib/settings'
 import { formatBytes, listImpactClips, listSavedClips, sdVolume } from '../lib/storage'
 import { alertAsync, telegramQueueStatus, telegramWants } from '../lib/telegramQueue'
 import { formatDuration, listTrips } from '../lib/trip'
+import { buildDayReport } from '../lib/dailyReport'
+import { toPath, toUri } from '../lib/storage-paths'
 
 /** GPS-ul pierdut atâta timp cât înregistrăm la condus = alertă (tunel scurt / parcare subterană = nu) */
 const GPS_LOST_MS = 3 * 60_000
@@ -67,6 +69,37 @@ export function dailySummaryText(now = new Date()): string {
   lines.push(`Clipuri păstrate azi: ${saved} salvate · ${impact} impact`, `Spațiu liber: ${formatBytes(free)}${sd ? ' (card)' : ''}`)
   if (q.pending > 1) lines.push(`Alerte Telegram încă în coadă: ${q.pending - 1}`)
   return lines.join('\n')
+}
+
+/**
+ * Rezumatul zilei pe Telegram: textul scurt + raportul PDF atașat (hartă, evenimente, gropi,
+ * aglomerat, clipuri cu cod QR spre Drive). Dacă PDF-ul nu iese, pleacă doar textul.
+ */
+export async function queueDailySummary(d = new Date(), event?: 'daily', force = false) {
+  let document: { path: string; mime: string } | undefined
+  try {
+    const rep = await buildDayReport(d)
+    // copie în Documente: coada poate trimite și după ore fără internet, iar cache-ul se poate goli
+    const dir = new Directory(Paths.document, 'reports')
+    dir.create({ intermediates: true, idempotent: true })
+    const dest = new File(dir, rep.name)
+    if (dest.exists) dest.delete()
+    new File(toUri(rep.path)).copy(dest)
+    const old = dir
+      .list()
+      .filter((f): f is File => f instanceof File && /\.pdf$/i.test(f.name))
+      .sort((a, b) => (b.modificationTime ?? 0) - (a.modificationTime ?? 0))
+      .slice(14)
+    for (const f of old) {
+      try {
+        f.delete()
+      } catch {}
+    }
+    document = { path: toPath(dest.uri), mime: 'application/pdf' }
+  } catch (e) {
+    console.warn('Raportul PDF al zilei nu a ieșit', e)
+  }
+  return alertAsync(dailySummaryText(d), undefined, { event, plain: true, document, force })
 }
 
 /**
@@ -210,11 +243,13 @@ export function useTelegramWatch(o: {
       // rezumatul zilei, o dată pe zi după ora aleasă
       const s = getSettings()
       const d = new Date()
-      if (telegramWants('daily') && d.getHours() >= s.telegram.dailyHour) {
+      // în mers nu: rezumatul așteaptă până la oprire / parcare
+      const r = ref.current
+      if (telegramWants('daily') && d.getHours() >= s.telegram.dailyHour && !(r.recording && !r.parking)) {
         const st = readState()
         if (st.lastDaily !== dayKey(d)) {
           writeState({ ...st, lastDaily: dayKey(d) })
-          alertAsync(dailySummaryText(d), undefined, { event: 'daily', plain: true })
+          void queueDailySummary(d, 'daily')
         }
       }
     }
