@@ -60,7 +60,7 @@ import { SignBadge, SignChips, SignDiagLayer, type SignStatus } from '../compone
 import { DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { limitClassOf, SIGNS, updateSignsModelIfOld } from '../lib/signs'
 import { onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
-import { pushSample, pushSign } from '../lib/track'
+import { lastSample, pushSample, pushSign } from '../lib/track'
 import {
   cameraCycle,
   DUAL_KEY,
@@ -865,10 +865,23 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         tripEvent('turn')
         journalEvent('turn', `Viraj strâns la ${Math.round(kmh)} km/h (${(lat / 9.81).toFixed(2)} g lateral)`, 1)
       },
-      onPothole: (g) => {
-        const f = gpsRef.current ?? lastFix.current
+      onPothole: (g, kmh) => {
+        // locul exact: ultima probă GPS dusă înainte pe direcția de mers cu cât am mers de la ea
+        // (GPS-ul vine o dată pe secundă: la 50 km/h asta înseamnă până la 14 m în urmă)
+        const s = lastSample()
+        const age = s ? (Date.now() - s.t) / 1000 : Infinity
+        let pos: { latitude: number; longitude: number } | null = null
+        if (s && age < 3 && s.spd >= 0 && s.hdg >= 0) {
+          const d = s.spd * age
+          const h = (s.hdg * Math.PI) / 180
+          pos = {
+            latitude: s.lat + (d * Math.cos(h)) / 111_320,
+            longitude: s.lon + (d * Math.sin(h)) / (111_320 * Math.cos((s.lat * Math.PI) / 180)),
+          }
+        }
+        const f = pos ?? gpsRef.current ?? lastFix.current
         if (!f) return
-        const p = addPothole(f.latitude, f.longitude, g)
+        const p = addPothole(f.latitude, f.longitude, g, kmh)
         const lvl = potholeLevel(g)
         tripEvent('pothole')
         // în jurnal intră toate, dar doar cele mari apar ca eveniment de atenție (pe hartă)

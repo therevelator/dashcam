@@ -14,6 +14,10 @@ export interface Pothole {
   n: number
   first: number
   last: number
+  /** viteza la șocul cel mai mare, km/h (lipsește la gropile vechi) */
+  kmh?: number
+  /** viteza la fiecare trecere, ultimele 10 (km/h, g, timp) */
+  hits?: [number, number, number][]
 }
 
 const MERGE_M = 15
@@ -57,7 +61,7 @@ function save(list: Pothole[]) {
 }
 
 /** O groapă nouă sau încă o trecere prin una cunoscută. Întoarce groapa (cu n actualizat). */
-export function addPothole(lat: number, lon: number, g: number): Pothole {
+export function addPothole(lat: number, lon: number, g: number, kmh?: number): Pothole {
   const list = listPotholes().slice()
   const t = Date.now()
   // căutăm de la coadă: cele recente sunt cel mai probabil pe drumul de acum
@@ -67,13 +71,29 @@ export function addPothole(lat: number, lon: number, g: number): Pothole {
     if (hav(p.lat, p.lon, lat, lon) > MERGE_M) continue
     // aceeași trecere (șocurile de la roțile din față și din spate): nu numărăm de două ori
     const sameRun = t - p.last < 20_000
-    const q: Pothole = { ...p, g: Math.max(p.g, g), n: sameRun ? p.n : p.n + 1, last: t }
+    const hits = [...(p.hits ?? []), [Math.round(kmh ?? -1), +g.toFixed(2), t] as [number, number, number]].slice(-10)
+    const q: Pothole = {
+      ...p,
+      g: Math.max(p.g, g),
+      kmh: g > p.g && kmh != null ? Math.round(kmh) : p.kmh,
+      n: sameRun ? p.n : p.n + 1,
+      last: t,
+      hits,
+    }
     list.splice(i, 1)
     list.push(q)
     save(list)
     return q
   }
-  const q: Pothole = { lat: +lat.toFixed(6), lon: +lon.toFixed(6), g: +g.toFixed(2), n: 1, first: t, last: t }
+  const q: Pothole = {
+    lat: +lat.toFixed(6),
+    lon: +lon.toFixed(6),
+    g: +g.toFixed(2),
+    n: 1,
+    first: t,
+    last: t,
+    ...(kmh != null ? { kmh: Math.round(kmh), hits: [[Math.round(kmh), +g.toFixed(2), t] as [number, number, number]] } : {}),
+  }
   list.push(q)
   if (list.length > MAX) list.splice(0, list.length - MAX)
   save(list)
@@ -82,6 +102,11 @@ export function addPothole(lat: number, lon: number, g: number): Pothole {
 
 export function deletePotholesNear(lat: number, lon: number, m = MERGE_M) {
   save(listPotholes().filter((p) => hav(p.lat, p.lon, lat, lon) > m))
+}
+
+/** șterge exact o groapă (cea atinsă pe hartă) */
+export function deletePothole(p: Pothole) {
+  save(listPotholes().filter((x) => !(x.lat === p.lat && x.lon === p.lon && x.first === p.first)))
 }
 
 export function clearPotholes() {
