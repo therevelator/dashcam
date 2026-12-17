@@ -35,11 +35,12 @@ object LiveTunnel {
 
   private val PROVIDERS = listOf(
     // 443 întâi (trece de blocarea portului 22 pe date mobile / hotspot):
-    Provider("serveo.net:443", "serveo.net", 443, "nokey", 80, Regex("""https://[a-z0-9-]+\.serveo\.net""")),
+    // serveo dă adresa pe serveousercontent.com (NU serveo.net)
+    Provider("serveo.net:443", "serveo.net", 443, "nokey", 80, Regex("""https://[a-z0-9-]+\.serveousercontent\.com""")),
     Provider("pinggy:443", "free.pinggy.io", 443, "nokey", 0, Regex("""https://[a-z0-9-]+\.[a-z0-9.-]*pinggy\.(link|online|dev)""")),
     // port 22 (merge pe Wi-Fi obișnuit, des blocat pe date mobile):
     Provider("localhost.run", "localhost.run", 22, "nokey", 80, Regex("""https://[a-z0-9]{6,}\.lhr\.life""")),
-    Provider("serveo.net:22", "serveo.net", 22, "nokey", 80, Regex("""https://[a-z0-9-]+\.serveo\.net""")),
+    Provider("serveo.net:22", "serveo.net", 22, "nokey", 80, Regex("""https://[a-z0-9-]+\.serveousercontent\.com""")),
   )
 
   /** suprascrise doar de testele de pe desktop (un singur provider, pe 127.0.0.1) */
