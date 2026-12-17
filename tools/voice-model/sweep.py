@@ -3,6 +3,7 @@ zgomot de mașină aproximat (zgomot roz), pe fraze pozitive și negative, pentr
 
     python sweep.py <folder-model> <folder-voce-piper>...
 """
+import os
 import sys
 from pathlib import Path
 
@@ -55,14 +56,13 @@ def pink(n, rng):
     return (p / (np.abs(p).max() + 1e-9)).astype(np.float32)
 
 
-def keywords_with(src: Path, dst: Path, th: float, score: float):
-    lines = []
-    for line in src.read_text().splitlines():
-        if "@HEY_DASHCAM" in line:
-            toks = [t for t in line.split() if not t.startswith((":", "#"))]
-            line = " ".join(toks[:-1] + [f":{score}", f"#{th}", toks[-1]])
-        lines.append(line)
-    dst.write_text("\n".join(lines) + "\n")
+CANDIDATES = ["HEY DASHCAM", "HEY DASH CAM", "DASHCAM", "DASH CAM", "HI DASH CAM", "HEY DASH CAMERA", "HAY DASH CAM"]
+
+
+def tokenize(src: Path, phrases):
+    return sherpa_onnx.text2token(
+        phrases, tokens=str(src / "tokens.txt"), tokens_type="bpe", bpe_model=str(src / "bpe.model")
+    )
 
 
 def spot(kws, audio):
@@ -100,10 +100,13 @@ def main():
     npos = sum(1 for c in clips if c[0])
     nneg = len(clips) - npos
     print(f"{npos} clipuri pozitive, {nneg} negative")
-    for score in (2.0, 3.0):
-        for th in (0.25, 0.2, 0.15, 0.1, 0.07, 0.05):
-            kf = Path(f"/tmp/kw-{score}-{th}.txt")
-            keywords_with(model / "keywords.txt", kf, th, score)
+    raw_dir = Path(os.environ["KWS_SRC"])
+    cmd_lines = [l for l in (model / "keywords.txt").read_text().splitlines() if "@HEY_DASHCAM" not in l]
+    for cand in CANDIDATES:
+        toks = " ".join(tokenize(raw_dir, [cand])[0])
+        for score, th in ((1.0, 0.25), (2.0, 0.1), (3.0, 0.05), (4.0, 0.02)):
+            kf = Path("/tmp/kw.txt")
+            kf.write_text("\n".join([f"{toks} :{score} #{th} @HEY_DASHCAM"] + cmd_lines) + "\n")
             kws = sherpa_onnx.KeywordSpotter(
                 tokens=str(model / "tokens.txt"),
                 encoder=str(model / "encoder.onnx"),
@@ -112,20 +115,22 @@ def main():
                 keywords_file=str(kf),
                 num_threads=2,
             )
-            hit = fa = 0
-            missed = []
+            hit = fa = cmd = cmd_total = 0
+            fas = []
             for pos, desc, x in clips:
-                got = "HEY_DASHCAM" in spot(kws, x)
-                if pos and got:
-                    hit += 1
-                elif pos:
-                    missed.append(desc)
-                elif got:
+                got = spot(kws, x)
+                w = "HEY_DASHCAM" in got
+                if pos:
+                    hit += w
+                    if "capture" in desc:
+                        cmd_total += 1
+                        cmd += any(k.startswith("CAPTURE") for k in got)
+                elif w:
                     fa += 1
-                    print(f"  alarmă falsă (score {score}, prag {th}): {desc}")
-            print(f"score {score} prag {th}: găsit {hit}/{npos}, alarme false {fa}/{nneg}")
-            for m in missed[:4]:
-                print(f"    ratat: {m}")
+                    fas.append(desc)
+            print(f"{cand!r} [{toks}] score {score} prag {th}: găsit {hit}/{npos}, comenzi {cmd}/{cmd_total}, alarme false {fa}/{nneg}")
+            for d in fas[:3]:
+                print(f"    alarmă falsă: {d}")
 
 
 if __name__ == "__main__":
