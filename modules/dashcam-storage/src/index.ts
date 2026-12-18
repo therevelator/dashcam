@@ -70,12 +70,14 @@ interface NativeModule {
   videoThumbnail?(input: string, output: string, atMs: number): boolean
   isPlugged?(): boolean | null
   systemStatus?(): NativeSystemStatus | null
+  previewLuma?(maxW: number): Promise<{ width: number; height: number; luma: string } | null>
   openSystemSetting?(kind: SystemSettingKind): boolean
   liveStart?(port: number, key: string): number
   liveLocale?(lang: string, title: string, text: string): void
   liveStop?(): void
   liveNewKey?(): string
   liveFrame?(jpeg: Uint8Array): void
+  livePushPreview?(maxW: number, quality: number, front: boolean): Promise<boolean>
   liveState?(json: string): void
   liveInfo?(): LiveInfo
   tunnelStart?(port: number): void
@@ -339,6 +341,42 @@ export function systemStatus(): NativeSystemStatus | null {
   }
 }
 
+/**
+ * Android: imaginea preview-ului principal micșorată la cel mult `maxW` lățime, ca luminanță (un octet
+ * pe pixel, base64). Ieftin: GPU-ul desenează direct în bitmap-ul mic (nu citește tot ecranul).
+ * null = nu e disponibil (iOS, preview încă negru, modul nativ vechi).
+ */
+export async function previewLuma(maxW: number): Promise<{ width: number; height: number; luma: Uint8Array } | null> {
+  if (!native?.previewLuma) return null
+  const r = await native.previewLuma(maxW)
+  if (!r) return null
+  return { width: r.width, height: r.height, luma: decodeBase64(r.luma) }
+}
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+const B64_IDX = (() => {
+  const t = new Uint8Array(128)
+  for (let i = 0; i < B64.length; i++) t[B64.charCodeAt(i)] = i
+  return t
+})()
+function decodeBase64(s: string): Uint8Array {
+  let len = s.length
+  while (len > 0 && s[len - 1] === '=') len--
+  const out = new Uint8Array(Math.floor((len * 3) / 4))
+  let o = 0
+  for (let i = 0; i < len; i += 4) {
+    const a = B64_IDX[s.charCodeAt(i)]
+    const b = B64_IDX[s.charCodeAt(i + 1)]
+    const c = i + 2 < len ? B64_IDX[s.charCodeAt(i + 2)] : 0
+    const d = i + 3 < len ? B64_IDX[s.charCodeAt(i + 3)] : 0
+    const n = (a << 18) | (b << 12) | (c << 6) | d
+    if (o < out.length) out[o++] = (n >> 16) & 255
+    if (o < out.length) out[o++] = (n >> 8) & 255
+    if (o < out.length) out[o++] = n & 255
+  }
+  return out
+}
+
 /** Deschide pagina de sistem potrivită (Android); false = nu s-a putut, se cade pe setările aplicației. */
 export function openSystemSetting(kind: SystemSettingKind): boolean {
   try {
@@ -414,6 +452,14 @@ export const live = {
     try {
       native?.liveFrame?.(jpeg)
     } catch {}
+  },
+  /**
+   * Android: cadrul preview-ului (spate sau PiP-ul din față) făcut nativ, micșorat de GPU și trimis
+   * direct serverului. null = funcția lipsește (alt build), false = preview indisponibil acum.
+   */
+  async pushPreview(maxW: number, quality: number, front: boolean): Promise<boolean | null> {
+    if (!native?.livePushPreview) return null
+    return native.livePushPreview(maxW, quality, front)
   },
   state(s: object) {
     try {

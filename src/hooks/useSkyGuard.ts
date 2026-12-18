@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
-import { AppState } from 'react-native'
+import { AppState, Platform } from 'react-native'
+import { previewLuma } from '../../modules/dashcam-storage/src'
 import { NitroModules } from 'react-native-nitro-modules'
 import type { Image } from 'react-native-nitro-image'
 import type { PreviewView } from 'react-native-vision-camera'
@@ -22,7 +23,8 @@ interface Boxed<T> {
 }
 
 /**
- * Protecția cerului: la ~2 s ia imaginea preview-ului camerei din spate, măsoară cât din cer e alb
+ * Protecția cerului: la ~2 s ia imaginea preview-ului camerei din spate (Android: o copie mică făcută
+ * de GPU, vezi PreviewSampler.kt; iOS: takeSnapshot), măsoară cât din cer e alb
  * de tot și cât de luminos e drumul, și coboară expunerea cu 1/3 EV (cel mult −1 EV) cât timp cerul
  * e ars, dar drumul încă se vede bine. Nu atinge sesiunea camerei (nu oprește înregistrarea).
  *
@@ -76,7 +78,18 @@ export function useSkyGuard(enabled: boolean, previewRef: RefObject<PreviewView 
       if (stop) return
       if (Date.now() - lastOk.current > STALE_MS) setActive(false)
       const view = previewRef.current
-      if (view && !busy && AppState.currentState === 'active') {
+      if (Platform.OS === 'android' && !busy && AppState.currentState === 'active') {
+        // Android: imaginea mică direct din GPU (takeSnapshot citea tot ecranul pe firul UI și
+        // scăpa cadre din înregistrare). Măsurarea e mică (~160×90), merge direct pe firul JS.
+        busy = true
+        try {
+          const r = await previewLuma(SAMPLE_W)
+          if (r) onSample(measureSky(r.luma, r.width, r.height, r.width, 1, [0, 0, 0]))
+          else onFail('preview indisponibil')
+        } catch (e) {
+          onFail(String((e as Error)?.message ?? e))
+        }
+      } else if (view && !busy && AppState.currentState === 'active') {
         busy = true
         try {
           const img = await view.takeSnapshot()

@@ -235,8 +235,13 @@ export function useLive(o: Options): LiveStatus {
           // (comutată fizic de onWantCam). Fără preview pentru față, cădem pe spate.
           const want = live.info()?.wantedCam ?? 'back'
           const fv = ref.current.frontView?.current
-          const src = ref.current.dual && want === 'front' && fv ? fv : ref.current.previewView.current
-          await grab(src, live.frame)
+          const front = !!ref.current.dual && want === 'front' && !!fv
+          const src = front ? fv : ref.current.previewView.current
+          // Android: cadrul se face nativ, mic (takeSnapshot citea tot ecranul pe firul UI de câteva
+          // ori pe secundă și scăpa cadre din înregistrare cât se uita cineva)
+          const q = QUALITY[live.info()?.quality ?? '720'] ?? QUALITY['720']
+          const pushed = Platform.OS === 'android' ? await live.pushPreview(q.width, q.jpeg, front) : null
+          if (pushed == null) await grab(src, live.frame)
         } catch (e) {
           // preview oprit / în reconfigurare: încercăm la următorul pas
           console.warn('Live: cadru', (e as Error)?.message)

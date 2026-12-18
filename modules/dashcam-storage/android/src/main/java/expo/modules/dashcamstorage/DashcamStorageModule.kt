@@ -408,6 +408,28 @@ class DashcamStorageModule : Module() {
       )
     }
 
+    // imaginea mică a preview-ului (luminanță), pentru protecția cerului; vezi PreviewSampler
+    AsyncFunction("previewLuma") { maxW: Int, promise: Promise ->
+      Handler(Looper.getMainLooper()).post {
+        try {
+          promise.resolve(PreviewSampler.sampleLuma(appContext.currentActivity, maxW.coerceIn(16, 640)))
+        } catch (e: Throwable) {
+          promise.reject("ERR_PREVIEW_SAMPLE", e.message ?: e.toString(), e)
+        }
+      }
+    }
+
+    // Live: cadrul preview-ului micșorat de GPU și trimis direct serverului (fără takeSnapshot pe tot ecranul)
+    AsyncFunction("livePushPreview") { maxW: Int, quality: Int, front: Boolean, promise: Promise ->
+      Handler(Looper.getMainLooper()).post {
+        try {
+          LivePreviewFrames.push(appContext.currentActivity, maxW.coerceIn(160, 1920), quality, front) { promise.resolve(it) }
+        } catch (e: Throwable) {
+          promise.reject("ERR_LIVE_PREVIEW", e.message ?: e.toString(), e)
+        }
+      }
+    }
+
     Function("systemStatus") {
       val ctx = context ?: return@Function null
       SystemStatus.read(ctx)

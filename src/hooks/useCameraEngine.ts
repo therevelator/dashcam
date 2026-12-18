@@ -12,6 +12,7 @@ import {
   VisionCamera,
 } from 'react-native-vision-camera'
 import { t as tr } from '../i18n'
+import { useIosInterfaceOrientation } from './useInterfaceOrientation'
 
 export interface EngineConnection {
   device: CameraDevice
@@ -241,7 +242,10 @@ export function useCameraEngine(o: Options) {
   }, [sessionKind, sessionGen, o.hold])
 
   // ---- orientarea: doar pe output-uri (video: pentru segmentele următoare; preview: imediat) ----
-  const orientation = useOrientation('interface')
+  // Android: managerul VisionCamera (urmează rotația afișajului). iOS: al nostru, vezi useInterfaceOrientation
+  const vcOrientation = useOrientation(Platform.OS === 'ios' ? undefined : 'interface')
+  const iosOrientation = useIosInterfaceOrientation()
+  const orientation = Platform.OS === 'ios' ? iosOrientation : vcOrientation
   const orientationRef = useRef(orientation)
   orientationRef.current = orientation
   const applyOrientation = () => {

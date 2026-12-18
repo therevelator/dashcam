@@ -115,3 +115,47 @@ index 14eca90..801c135 100644
      self.assetWriter = try AVAssetWriter(outputURL: fileURL, fileType: fileType.toAVFileType())
      self.assetWriter.shouldOptimizeForNetworkUse = false
      self.queue = DispatchQueue(
+diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift
+--- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift	
++++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift	
+@@ -12,13 +12,21 @@
+   let mediaType: MediaType = .video
+   let previewLayer: AVCaptureVideoPreviewLayer
+   private let orientationManager = HybridInterfaceOrientationManager()
++  // [dashcam patch] The interface orientation manager reads windowScene.interfaceOrientation inside
++  // UIDevice.orientationDidChangeNotification, before UIKit has rotated the interface, so it keeps
++  // the old value (and never hears about rotations forced by an orientation lock). Once JS sets an
++  // orientation explicitly (from expo-screen-orientation, after the interface rotated), that wins.
++  private var explicitOrientation: CameraOrientation? = nil
+   var outputOrientation: CameraOrientation {
+     get {
+       return previewLayer.connection?.orientation ?? .up
+     }
+     set {
+-      // Setting orientation on a Preview output does nothing,
+-      // as its orientation is always driven by the `orientationManager`.
++      explicitOrientation = newValue
++      DispatchQueue.main.async { [weak self] in
++        guard let self, let connection = self.previewLayer.connection else { return }
++        try? connection.setOrientation(newValue)
++      }
+     }
+   }
+   var currentResolution: Size? {
+@@ -52,6 +60,7 @@
+     super.init()
+     self.orientationManager.startOrientationUpdates { [weak self] orientation in
+       guard let self else { return }
++      if self.explicitOrientation != nil { return }
+       if let connection = self.previewLayer.connection {
+         try? connection.setOrientation(orientation)
+       }
+@@ -67,7 +76,7 @@
+       return
+     }
+     try? connection.setMirrorMode(config.mirrorMode)
+-    if let interfaceOrientation = orientationManager.currentOrientation {
++    if let interfaceOrientation = explicitOrientation ?? orientationManager.currentOrientation {
+       try? connection.setOrientation(interfaceOrientation)
+     }
+   }
