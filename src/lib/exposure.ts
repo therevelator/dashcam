@@ -115,7 +115,7 @@ export function measureSky(buf: Uint8Array, w: number, h: number, stride: number
   return { skyClipped: skyN ? clipped / skyN : 0, road: n ? sum / n : 0 }
 }
 
-/** cât coborâm la o treaptă și cel mult cât */
+/** cât schimbăm la o treaptă */
 export const SKY_STEP = 1 / 3
 export const SKY_MIN_EV = -1
 /** cer ars: peste 30% din zona de sus e albă */
@@ -126,36 +126,80 @@ export const SKY_CLIP_LO = 0.08
 export const ROAD_MIN = 75
 /** drumul a ajuns prea întunecat (tunel, umbră lungă): urcăm înapoi */
 export const ROAD_LOW = 60
+/** drumul e prea luminos (ars), orice oră: coborâm */
+export const ROAD_HOT = 175
+
+/**
+ * Plaja în care se mișcă Auto (compensarea, adunată la cea a modului, aceeași scară ca rigla):
+ * ziua −1…+1 în jurul lui 0 (cer ars în jos, tunel / înnorat greu în sus); noaptea +1…+2 în
+ * jurul lui +1,7 (oraș cu iluminat public: fără plus, imaginea ieșea mult prea întunecată).
+ * `dark` = luma drumului sub care urcăm.
+ */
+export interface AutoRange {
+  lo: number
+  hi: number
+  base: number
+  dark: number
+}
+export const DAY_RANGE: AutoRange = { lo: SKY_MIN_EV, hi: 1, base: 0, dark: ROAD_LOW }
+export const NIGHT_RANGE: AutoRange = { lo: 1, hi: 2, base: 5 / 3, dark: 105 }
+export const autoRange = (night: boolean) => (night ? NIGHT_RANGE : DAY_RANGE)
+
 /** câte imagini la rând trebuie să confirme o schimbare (o imagine la ~2 s) */
 const DOWN_AFTER = 2
-const UP_AFTER = 3
+const UP_AFTER = 2
+/** revenirea spre valoarea de bază e mai lentă (să nu oscileze) */
+const DRIFT_AFTER = 3
+/** o treaptă de 1/3 EV schimbă luma cu ~25%; revenim doar dacă rămâne loc după pas */
+const DRIFT_MARGIN = 1.35
 
 export interface SkyGuardState {
   ev: number
   over: number
   under: number
+  drift: number
 }
 
-export const SKY_IDLE: SkyGuardState = { ev: 0, over: 0, under: 0 }
+export const SKY_IDLE: SkyGuardState = { ev: 0, over: 0, under: 0, drift: 0 }
+
+const snap = (v: number) => Math.round(v * 3) / 3
 
 /**
- * Un pas al protecției: coboară 1/3 EV după 2 imagini la rând cu cerul ars (și drumul încă destul
- * de luminos), urcă 1/3 EV după 3 imagini cu cerul în regulă sau drumul prea întunecat.
- * Rămâne între SKY_MIN_EV și 0: protecția doar întunecă, nu luminează peste ce dă camera.
+ * Un pas al expunerii Auto, pe o imagine din preview:
+ * - prea luminos (cerul ars și drumul încă se vede, sau drumul ars) -> −1/3 EV după 2 imagini;
+ * - prea întunecat (drumul sub `range.dark`, cerul nu e ars) -> +1/3 EV după 2 imagini;
+ * - altfel, după 3 imagini, un pas înapoi spre `range.base`, dacă imaginea suportă pasul.
+ * Rămâne în [range.lo, range.hi]; dacă plaja s-a schimbat (zi <-> noapte) sare direct pe bază.
+ * `skyGuard` = protecția cerului pornită (altfel cerul ars nu coboară expunerea).
  */
-export function skyGuardStep(s: SkyGuardState, m: SkySample): SkyGuardState {
-  const tooBright = m.skyClipped >= SKY_CLIP_HI && m.road >= ROAD_MIN && s.ev > SKY_MIN_EV + 1e-6
-  const canRelax = (m.skyClipped <= SKY_CLIP_LO || m.road < ROAD_LOW) && s.ev < -1e-6
-  let { ev, over, under } = s
+export function skyGuardStep(s: SkyGuardState, m: SkySample, range: AutoRange = DAY_RANGE, skyGuard = true): SkyGuardState {
+  const eps = 1e-6
+  if (s.ev < range.lo - eps || s.ev > range.hi + eps) return { ev: range.base, over: 0, under: 0, drift: 0 }
+  const skyBurnt = skyGuard && m.skyClipped >= SKY_CLIP_HI
+  const tooBright = ((skyBurnt && m.road >= ROAD_MIN) || m.road >= ROAD_HOT) && s.ev > range.lo + eps
+  const tooDark = !tooBright && !skyBurnt && m.road < range.dark && s.ev < range.hi - eps
+  const back =
+    !tooBright &&
+    !tooDark &&
+    (s.ev > range.base + eps
+      ? m.road >= range.dark * DRIFT_MARGIN
+      : s.ev < range.base - eps
+        ? (!skyGuard || m.skyClipped <= SKY_CLIP_LO || m.road < ROAD_LOW) && m.road * DRIFT_MARGIN < ROAD_HOT
+        : false)
+  let { ev, over, under, drift } = s
   over = tooBright ? over + 1 : 0
-  under = canRelax ? under + 1 : 0
+  under = tooDark ? under + 1 : 0
+  drift = back ? drift + 1 : 0
   if (over >= DOWN_AFTER) {
-    ev = Math.max(SKY_MIN_EV, ev - SKY_STEP)
+    ev = Math.max(range.lo, snap(ev - SKY_STEP))
     over = 0
   } else if (under >= UP_AFTER) {
-    ev = Math.min(0, ev + SKY_STEP)
+    ev = Math.min(range.hi, snap(ev + SKY_STEP))
     under = 0
+  } else if (drift >= DRIFT_AFTER) {
+    ev = ev > range.base ? Math.max(range.base, snap(ev - SKY_STEP)) : Math.min(range.base, snap(ev + SKY_STEP))
+    drift = 0
   }
-  if (Math.abs(ev) < 1e-6) ev = 0
-  return { ev, over, under }
+  if (Math.abs(ev) < eps) ev = 0
+  return { ev, over, under, drift }
 }

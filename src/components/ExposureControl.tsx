@@ -23,10 +23,13 @@ export function EvSlider({
   onChange,
   onLive,
   dark,
+  auto,
 }: {
   value: number | null
   onChange: (v: number | null) => void
   onLive?: (v: number | null) => void
+  /** cât pune Auto acum (afișat lângă „Auto”, cu un semn pe riglă) */
+  auto?: number
   /** peste imaginea camerei (text alb pe fundal închis) */
   dark?: boolean
 }) {
@@ -74,7 +77,7 @@ export function EvSlider({
       <View style={s.labels} pointerEvents="none">
         <Text style={[s.end, { color: fg }]}>−2</Text>
         <Text style={[s.cur, { color: idx === CENTER ? '#7cd992' : '#ffd60a' }]}>
-          {idx === CENTER ? t('Auto') : `${evLabel(EV_STEPS[idx])} EV`}
+          {idx === CENTER ? (auto != null && Math.abs(auto) > 1e-6 ? `${t('Auto')} ${evLabel(auto)} EV` : t('Auto')) : `${evLabel(EV_STEPS[idx])} EV`}
         </Text>
         <Text style={[s.end, { color: fg }]}>+2</Text>
       </View>
@@ -96,6 +99,9 @@ export function EvSlider({
             ]}
           />
         ))}
+        {idx === CENTER && auto != null && Math.abs(auto) > 1e-6 && (
+          <View pointerEvents="none" style={[s.autoMark, { left: `${(indexOf(auto) / (EV_STEPS.length - 1)) * 100}%` }]} />
+        )}
         <View pointerEvents="none" style={[s.knob, { left: `${pct}%` }, idx !== CENTER && s.knobManual]} />
       </View>
     </View>
@@ -103,7 +109,8 @@ export function EvSlider({
 }
 
 /**
- * Pastila de expunere de pe ecranul camerei: arată „☀ Auto” sau compensarea aleasă. Atingere =
+ * Pastila de expunere de pe ecranul camerei: arată „☀ Auto” (cu valoarea pusă de Auto, ex.
+ * „☀ Auto +1,7” noaptea) sau compensarea aleasă. Atingere =
  * deschide rigla; apăsare lungă = înapoi pe Auto.
  */
 export function ExposurePill({
@@ -111,8 +118,10 @@ export function ExposurePill({
   style,
   onChange,
   onTouch,
+  auto,
 }: {
   value: number | null
+  auto?: number
   style: object
   onChange: (v: number | null) => void
   onTouch?: () => void
@@ -134,13 +143,18 @@ export function ExposurePill({
         }}
         style={[s.pill, value != null && s.pillManual]}
       >
-        <Text style={[s.pillTxt, value != null && { color: '#ffd60a' }]}>{value == null ? t('☀ Auto') : `☀ ${evLabel(value)}`}</Text>
+        <Text style={[s.pillTxt, value != null && { color: '#ffd60a' }]}>{value == null
+            ? auto != null && Math.abs(auto) > 1e-6
+              ? `${t('☀ Auto')} ${evLabel(auto)}`
+              : t('☀ Auto')
+            : `☀ ${evLabel(value)}`}</Text>
       </Pressable>
       {open && (
         <View style={s.panel}>
           <EvSlider
             dark
             value={value}
+            auto={auto}
             onChange={(v) => {
               onTouch?.()
               onChange(v)
@@ -173,6 +187,16 @@ const s = StyleSheet.create({
     borderColor: '#fff',
   },
   knobManual: { backgroundColor: '#ffd60a' },
+  autoMark: {
+    position: 'absolute',
+    width: 12,
+    height: 12,
+    marginLeft: -6,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#7cd992',
+    backgroundColor: 'rgba(124,217,146,0.35)',
+  },
   pillWrap: { position: 'absolute', alignItems: 'flex-end' },
   pill: { paddingHorizontal: 12, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
   pillManual: { backgroundColor: 'rgba(0,0,0,0.7)' },

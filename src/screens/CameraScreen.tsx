@@ -19,7 +19,7 @@ import {
 import { LiveHud, pipFrame } from '../components/hud'
 import { TripCard, WarningBanner } from '../components/TripCard'
 import { hasZoom, ZoomButtons, ZoomTapLayer, type ZoomRange } from '../components/ZoomControl'
-import { useAutoNight } from '../hooks/useAutoNight'
+import { useAutoNight, useSunDark } from '../hooks/useAutoNight'
 import { useHardBrake } from '../hooks/useHardBrake'
 import { useDrivingSensors } from '../hooks/useDrivingSensors'
 import { useLightExposure } from '../hooks/useLightExposure'
@@ -440,17 +440,23 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // imaginea preview-ului. În parcare detecția rămâne (ecranul e stins oricum).
   const backThird = isDual && !detect ? null : thirdOutput
   // ---- expunerea (vezi lib/exposure) ----
-  // Auto: expunerea modului + protecția cerului (din preview), sau senzorul de lumină dacă protecția
-  // n-are încă măsurători. Compensare de mână: expunerea modului + valoarea aleasă, fără corecții automate.
+  // Auto: expunerea modului + valoarea Auto din preview (useSkyGuard: ziua −1…+1, noaptea +1…+2,
+  // pornind de la +1,7). Fără măsurători: noaptea direct baza nopții, ziua senzorul de lumină.
+  // Compensare de mână: expunerea modului + valoarea aleasă, fără corecții automate.
   const autoExpo = expo.comp == null
-  const nightMode = mode.id === 'noapte'
-  const lightEv = useLightExposure(settings.sensors.lightExposure && !parking && autoExpo)
+  const nightMode = mode.id === 'noapte' // i18n-ignore: id
+  const gpsRef = useRef<{ latitude: number; longitude: number } | null>(null)
+  const sunDark = useSunDark(gpsRef)
+  const autoNightEv = nightMode || sunDark
+  const lightEv = useLightExposure(settings.sensors.lightExposure && !parking && autoExpo && !autoNightEv)
   const sky = useSkyGuard(
-    autoExpo && expo.skyGuard && !parking && !nightMode && !!device?.supportsExposureBias,
+    autoExpo && !parking && !!device?.supportsExposureBias,
     backPreviewView,
     signsSlow || stoppedRef.current,
+    autoNightEv,
+    expo.skyGuard,
   )
-  const autoEv = sky.active ? sky.ev : lightEv
+  const autoEv = sky.active || autoNightEv ? sky.ev : lightEv
   const exposure = device?.supportsExposureBias
     ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure + (autoExpo ? autoEv : expo.comp ?? 0)))
     : 0
@@ -557,7 +563,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const ready = engine.ready
 
   // ---- alerte Telegram ----
-  const gpsRef = useRef<{ latitude: number; longitude: number } | null>(null)
   // linkul Live curent (completat mai jos, după useLive): intră în alertele de incident
   const liveLinkRef = useRef<string | null>(null)
   /** pornit Live-ul (serverul + tunelul)? și de ce nu s-a ridicat tunelul — completate după useLive */
@@ -2062,6 +2067,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       {!parking && visible && !black && !!device?.supportsExposureBias && (
         <ExposurePill
           value={settings.exposureCtl.comp}
+          auto={autoEv}
           onTouch={touch}
           onChange={(comp) => updateSettings((x) => ({ ...x, exposureCtl: { ...x.exposureCtl, comp } }))}
           style={

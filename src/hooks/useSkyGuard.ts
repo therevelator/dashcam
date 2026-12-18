@@ -6,7 +6,7 @@ import type { Image } from 'react-native-nitro-image'
 import type { PreviewView } from 'react-native-vision-camera'
 import { createWorkletRuntime, scheduleOnRN, scheduleOnRuntime } from 'react-native-worklets'
 import { devSet } from '../lib/devMetrics'
-import { evLabel, measureSky, SKY_IDLE, skyGuardStep, type SkyGuardState, type SkySample } from '../lib/exposure'
+import { autoRange, evLabel, measureSky, SKY_IDLE, skyGuardStep, type SkyGuardState, type SkySample } from '../lib/exposure'
 import { journalEvent } from '../lib/journal'
 import { t } from '../i18n'
 
@@ -23,24 +23,39 @@ interface Boxed<T> {
 }
 
 /**
- * Protecția cerului: la ~2 s ia imaginea preview-ului camerei din spate (Android: o copie mică făcută
- * de GPU, vezi PreviewSampler.kt; iOS: takeSnapshot), măsoară cât din cer e alb
- * de tot și cât de luminos e drumul, și coboară expunerea cu 1/3 EV (cel mult −1 EV) cât timp cerul
- * e ars, dar drumul încă se vede bine. Nu atinge sesiunea camerei (nu oprește înregistrarea).
+ * Expunerea Auto: la ~2 s ia imaginea preview-ului camerei din spate (Android: o copie mică făcută
+ * de GPU, vezi PreviewSampler.kt; iOS: takeSnapshot), măsoară cât din cer e alb de tot și cât de
+ * luminos e drumul, și mută compensarea cu câte 1/3 EV în plaja zilei (−1…+1, bază 0) sau a nopții
+ * (+1…+2, bază +1,7), vezi skyGuardStep. Nu atinge sesiunea camerei (nu oprește înregistrarea).
+ * La trecerea zi <-> noapte sare direct pe baza noii plaje.
  *
- * Întoarce `ev` (≤ 0) și `active` = are măsurători proaspete (altfel se folosește senzorul de lumină).
+ * Întoarce `ev` (valoarea Auto, pe scara riglei) și `active` = are măsurători proaspete.
  */
-export function useSkyGuard(enabled: boolean, previewRef: RefObject<PreviewView | null>, slow = false) {
-  const [ev, setEv] = useState(0)
+export function useSkyGuard(
+  enabled: boolean,
+  previewRef: RefObject<PreviewView | null>,
+  slow = false,
+  night = false,
+  skyGuard = true,
+) {
+  const [ev, setEv] = useState(() => autoRange(night).base)
   const [active, setActive] = useState(false)
   const state = useRef<SkyGuardState>(SKY_IDLE)
   const lastOk = useRef(0)
+  const opts = useRef({ night, skyGuard })
+  opts.current = { night, skyGuard }
+  // zi <-> noapte: direct pe baza noii plaje (noaptea în oraș +1,7 din prima, nu în trepte)
+  useEffect(() => {
+    const base = autoRange(night).base
+    state.current = { ...SKY_IDLE, ev: base }
+    setEv(base)
+  }, [night])
   const runtime = useMemo(() => (enabled ? createWorkletRuntime({ name: 'sky-guard' }) : null), [enabled])
 
   useEffect(() => {
     if (!enabled || !runtime) {
-      state.current = SKY_IDLE
-      setEv(0)
+      state.current = { ...SKY_IDLE, ev: autoRange(opts.current.night).base }
+      setEv(state.current.ev)
       setActive(false)
       return
     }
@@ -54,18 +69,22 @@ export function useSkyGuard(enabled: boolean, previewRef: RefObject<PreviewView 
       lastOk.current = Date.now()
       setActive(true)
       const prev = state.current
-      const next = skyGuardStep(prev, m)
+      const next = skyGuardStep(prev, m, autoRange(opts.current.night), opts.current.skyGuard)
       state.current = next
       devSet(t('Expunere: cer ars'), `${Math.round(m.skyClipped * 100)}%`)
       devSet(t('Expunere: drum (luma)'), Math.round(m.road))
-      devSet(t('Expunere: protecție cer'), `${evLabel(next.ev)} EV`)
+      devSet(t('Expunere: Auto'), `${evLabel(next.ev)} EV${opts.current.night ? ` (${t('noapte')})` : ''}`)
       if (next.ev !== prev.ev) {
         setEv(next.ev)
         journalEvent(
           'mode',
           next.ev < prev.ev
-            ? t('Expunere: cer ars ({0}%), coborât la {1} EV', { 0: Math.round(m.skyClipped * 100), 1: evLabel(next.ev) })
-            : t('Expunere: revenire la {0} EV', { 0: evLabel(next.ev) }),
+            ? t('Expunere Auto: coborât la {0} EV (cer ars {1}%, drum {2})', {
+                0: evLabel(next.ev),
+                1: Math.round(m.skyClipped * 100),
+                2: Math.round(m.road),
+              })
+            : t('Expunere Auto: urcat la {0} EV (drum {1})', { 0: evLabel(next.ev), 1: Math.round(m.road) }),
         )
       }
     }
@@ -123,5 +142,5 @@ export function useSkyGuard(enabled: boolean, previewRef: RefObject<PreviewView 
     }
   }, [enabled, runtime, previewRef, slow])
 
-  return { ev: enabled ? ev : 0, active: enabled && active }
+  return { ev, active: enabled && active }
 }

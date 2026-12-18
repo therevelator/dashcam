@@ -1,5 +1,5 @@
 import { LightSensor } from 'expo-sensors'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { notify } from '../lib/events'
 import { getSettings, sharedOf, updateSettings } from '../lib/settings'
@@ -137,4 +137,22 @@ export function useAutoNight(enabled: boolean, gpsRef: { current: { latitude: nu
       if (timer) clearInterval(timer)
     }
   }, [enabled, gpsRef])
+}
+
+/**
+ * E noapte afară după poziția soarelui (GPS, altfel fusul orar), cu histerezis: sub −3° noapte,
+ * peste 0° zi; verificat la un minut. Folosit de expunerea Auto, independent de modul ales.
+ */
+export function useSunDark(gpsRef: { current: { latitude: number; longitude: number } | null }): boolean {
+  const [dark, setDark] = useState(() => sunNow(gpsRef.current) < SUN_DARK_DEG)
+  useEffect(() => {
+    const check = () => {
+      const el = sunNow(gpsRef.current)
+      setDark((d) => (el < SUN_DARK_DEG ? true : el > SUN_LIGHT_DEG ? false : d))
+    }
+    check()
+    const timer = setInterval(check, 60_000)
+    return () => clearInterval(timer)
+  }, [gpsRef])
+  return dark
 }
