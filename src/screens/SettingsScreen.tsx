@@ -153,7 +153,6 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
         { id: 'parking', title: N_('Parcare'), icon: 'shield-checkmark-outline', hint: N_('Detecție, alerte, ore liniștite, pauză între alerte'), render: () => <ParkingSection /> },
         { id: 'live', title: N_('Live'), icon: 'radio-outline', hint: N_('Video, hartă și viteză de la distanță'), render: () => <LiveSection /> },
         { id: 'autostart', title: N_('Pornire automată'), icon: 'flash-outline', hint: N_('Bluetooth-ul mașinii, motorul, intrarea în Parcare'), render: () => (<><AutoRecordSection /><EngineSection /></>) },
-        { id: 'battery', title: N_('Economisire baterie'), icon: 'battery-half-outline', hint: N_('Luminozitate redusă când nu atingi ecranul'), render: () => <BatterySection /> },
       ],
     },
     {
@@ -173,9 +172,10 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
     {
       title: N_('Afișaj'),
       pages: [
-        { id: 'language', title: N_('Limbă'), icon: 'language-outline', hint: 'English · Română', render: () => <LanguageSection /> },
-        { id: 'screen', title: N_('Ecran și temă'), icon: 'color-palette-outline', hint: N_('Temă, orientare, ecran aprins'), render: () => <ScreenSection /> },
+        { id: 'language', title: N_('Limbă'), icon: 'language-outline', hint: LANGS.map((l) => l.label).join(' · '), render: () => <LanguageSection /> },
+        { id: 'screen', title: N_('Ecran și temă'), icon: 'color-palette-outline', hint: N_('Temă, orientare, ecran aprins în călătorie'), render: () => <ScreenSection /> },
         { id: 'hud', title: N_('Pe ecranul camerei'), icon: 'eye-outline', hint: N_('Viteză, GPS, zoom, forța g, widgeturi OBD, poziții'), render: () => (<><HudSection /><ObdLayoutSection /></>) },
+        { id: 'battery', title: N_('Economisire baterie'), icon: 'battery-half-outline', hint: N_('Ecranul în călătorie, luminozitate redusă când nu-l atingi'), render: () => <BatterySection /> },
       ],
     },
     {
@@ -538,12 +538,7 @@ function ScreenSection() {
         ]}
         onChange={(orientation) => updateSettings((x) => ({ ...x, orientation }))}
       />
-      <ToggleRow
-        label={tr('Ține ecranul aprins')}
-        hint={tr('În modurile Zi și Noapte (și cele de condus făcute de tine) ecranul nu se mai înnegrește și nu mai coboară luminozitatea după o vreme fără atingere. Rămâne luminozitatea modului (Noapte: 8%) și reducerea la telefon încins. Parcarea nu e atinsă.')}
-        value={s.keepScreenOn}
-        onChange={(v) => updateSettings((x) => ({ ...x, keepScreenOn: v }))}
-      />
+      <TripScreenRow />
     </Section>
   )
 }
@@ -1574,6 +1569,32 @@ function AutoRecordSection() {
   )
 }
 
+/**
+ * Ecranul în timpul călătoriei (modurile de condus): aprins tot drumul, sau se stinge / scade
+ * luminozitatea după o vreme fără atingere (ecran negru al modului + economisirea bateriei).
+ * Parcarea are regulile ei. Aceeași setare apare în Ecran și temă, Economisire baterie și Acces rapid.
+ */
+function TripScreenRow() {
+  useLang()
+  const s = useSettings()
+  return (
+    <ChoiceRow
+      label={tr('Ecranul în timpul călătoriei')}
+      hint={
+        s.keepScreenOn
+          ? tr('Rămâne aprins tot drumul, la luminozitatea modului (Noapte: 8%). Doar telefonul încins mai coboară luminozitatea. În Parcare se stinge ca de obicei.')
+          : tr('După o vreme fără atingere scade luminozitatea (Economisire baterie) sau se înnegrește (ecranul negru din mod). Înregistrarea continuă; o atingere îl aprinde.')
+      }
+      value={s.keepScreenOn}
+      options={[
+        { value: true, label: tr('Mereu aprins') },
+        { value: false, label: tr('Se stinge singur') },
+      ]}
+      onChange={(keepScreenOn) => updateSettings((x) => ({ ...x, keepScreenOn }))}
+    />
+  )
+}
+
 function BatterySection() {
   useLang()
   const s = useSettings()
@@ -1581,9 +1602,10 @@ function BatterySection() {
   const set = (patch: Partial<typeof b>) => updateSettings((x) => ({ ...x, batterySaver: { ...x.batterySaver, ...patch } }))
   return (
     <Section title={tr('Economisire baterie')}>
+      <TripScreenRow />
       <ToggleRow
         label={tr('Reduce luminozitatea când nu atingi ecranul')}
-        hint={tr('Înregistrarea continuă; o atingere readuce luminozitatea.')}
+        hint={s.keepScreenOn ? tr('Cu ecranul aprins în călătorie, se aplică doar în Parcare. O atingere readuce luminozitatea.') : tr('Înregistrarea continuă; o atingere readuce luminozitatea.')}
         value={b.enabled}
         onChange={(enabled) => set({ enabled })}
       />

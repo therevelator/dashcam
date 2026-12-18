@@ -152,7 +152,7 @@ export function ToggleRow({
 }
 
 /** Rând cu opțiuni ca „chip-uri” (în loc de slider / dropdown). */
-export function ChoiceRow<T extends string | number | null>({
+export function ChoiceRow<T extends string | number | boolean | null>({
   label,
   hint,
   value,

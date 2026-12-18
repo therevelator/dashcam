@@ -39,7 +39,7 @@ export function QuickPanel({
   const obd = s.obd.enabled
 
   const tiles: { key: string; icon: Icon; label: string; on: boolean; press: () => void }[] = [
-    { key: 'mic', icon: micOn ? 'mic' : 'mic-off', label: tr('Microfon'), on: micOn, press: onMic },
+    { key: 'audio', icon: micOn ? 'mic' : 'mic-off', label: tr('Microfon'), on: micOn, press: onMic },
     {
       key: 'alerts',
       icon: s.alertsMuted ? 'notifications-off' : 'notifications',
