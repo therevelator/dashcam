@@ -13,10 +13,33 @@ Status: 🧪 not yet confirmed with a real adapter. Native Kotlin/Swift is compi
 ## Values
 
 - About 116 definitions / 106 standard J1979 PIDs, grouped (`src/lib/obd/pids.ts`, `OBD_GROUPS`). A missing sensor (NaN) is not shown. Declared PIDs without a formula are shown as raw hex.
-- Polling on demand: without the OBD screen only the checked values (`obd.hudKeys`) plus a slow background set (RPM, coolant, fuel rate, MAF, speed, hybrid battery). With the OBD screen open, everything.
 - History: 20 minutes per value in memory; logged in the trip journal every 2 s.
 
-Polling budget, multi-PID requests, timing fields, gateway cars and disconnect handling: 🚧 [sensors-obd-audit.md](sensors-obd-audit.md#5-obd-ii-polling-budget-and-failure-cases-fixes-g4).
+## Polling budget
+
+`src/lib/obd/budget.ts` (pure TS, checked by `node --experimental-strip-types tools/obd/check_obd.mts`).
+
+- **Tiers** while a value is visible (widget, OBD screen, Live page): **A** fast values (RPM, speed, throttle, pedal, load, timing…) every 300 ms; **B** other engine values every 2 s; **C** temperatures, voltages, fuel level, counters every 10 s. Not visible: RPM and speed every 1 s (engine detection), coolant / oil / fuel rate / MAF / hybrid battery every 5 s, the rest every 20 s during a trip (trip report), otherwise not at all.
+- **Multi-PID requests on CAN** (protocols 6–9): up to 6 PIDs in one request (`01 0C 0D 11 …`), only PIDs with a known fixed length; tier A goes together. A PID missing from grouped answers 3 times is asked alone; 3 empty grouped answers in a row → groups of 3, then one at a time, remembered per car (`noMultiPid`).
+- **Adaptive**: round trip per request is averaged (EWMA). If the schedule needs more than 85 % of what the adapter can do, or the adapter returns more than 5 errors a minute, tiers B/C, background and trip reads are stretched ×2 / ×4 / ×8; back down when it's calm. Tier A is never stretched. Every change goes to the journal.
+- More than 10 garbage answers a minute (`?`, `BUFFER FULL`, `STOPPED`, broken frames) → warm reset of the adapter.
+- **Safety whitelist**: only AT commands and the read modes 01 / 03 / 07 / 09 / 0A, plus 04 (clear codes, only when the user asks). UDS write / routine / reset services can't be sent.
+- The OBD screen shows the link quality under the status: ms per request, values per request, and whether slow values are stretched.
+
+## Timestamps and quality
+
+- Every value keeps the wall time (`at`, for charts) and a **separate OBD sample time on the monotonic clock** (`atMono`, ns): the midpoint between request and response, so it can be aligned with GPS / sensors and doesn't jump with clock changes.
+- Raw response log (`src/lib/obd/obdLog.ts`, last ~40 000 rows in memory): one row per value with `t_req_mono_ns`, `t_resp_mono_ns`, `latency_ms` (half the round trip), PID, raw hex, decoded value (speed in m/s), and `q`. Format as in [schema.md](schema.md) `raw/obd.csv`: empty field = missing, never `NaN`. The evidence ZIP of a clip includes `obd.csv` when the rows for its interval are still in memory.
+- **Quality** (`obdQuality`): `ok` while younger than 2× the period it's read at (min 1.5 s), then `stale`: shown dimmed in widgets and tagged *STALE* on the OBD screen.
+- **Source** (`obdSource`): `ecu` (read from the car, standard formula), `adapter` (battery voltage measured by the adapter on pin 16, tagged *ADAPTER*), `calc` (computed by the app: fuel consumption from MAF, shown with `≈`).
+- `obdManifest()` gives the trip manifest block (transport, adapter, protocol, gateway, tier rates, latency, multi-PID, disconnects).
+
+## Disconnects and CAN gateways
+
+- **Link lost while driving** (GATT error, adapter pulled): the last values stay for 2 s, dimmed, then disappear (never frozen on screen). Journal entry "link lost while driving" with the reason, and "link back after N s" on reconnect; count and total downtime in the manifest. Reconnect backoff as above.
+- **Security gateway (SGW)**: newer VW / Stellantis / FCA and many EVs answer only a few Mode 01 PIDs. If after 30 s of reading at most 20 % of the declared PIDs (and at least 5 declared) ever answered, the car is marked `gateway` (saved in the car profile, one notification): PIDs that don't answer are dropped after 2 tries instead of 5, the loop slows down (300 ms between cycles) and with the ignition off the ECU is retried every 60 s instead of 10 s. The OBD screen explains it.
+
+Background and remaining gaps: [sensors-obd-audit.md](sensors-obd-audit.md#5-obd-ii-polling-budget-and-failure-cases-fixes-g4).
 
 ## OBD screen
 

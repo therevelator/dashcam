@@ -548,6 +548,10 @@ export interface ObdCarProfile {
   fuel: 'petrol' | 'diesel' | 'ev' | 'unknown'
   /** ultima dată când s-a conectat */
   lastSeen?: number
+  /** mașina are gateway de securitate (SGW): răspunde doar la câteva PID-uri mod 01 */
+  gateway?: boolean
+  /** adaptorul nu suportă cereri cu mai multe PID-uri pe mașina asta (ținut minte între sesiuni) */
+  noMultiPid?: boolean
 }
 
 /** compensarea de expunere a modului Noapte: +1 EV dă o imagine clar mai luminoasă, fără să ardă farurile */

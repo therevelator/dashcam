@@ -6,7 +6,27 @@ import { journalEvent } from '../journal'
 import { getSettings, type ObdCarProfile, updateSettings } from '../settings'
 import { liveTrip, tripObd } from '../trip'
 import {
+  BG_FAST_MS,
+  BG_MS,
+  commandAllowed,
+  demandOf,
+  GATEWAY_WINDOW_MS,
+  gatewayLimited,
+  groupRequests,
+  HOLD_AFTER_LOSS_MS,
+  ObdBudget,
+  type ObdQuality,
+  type ObdSource,
+  pidLen,
+  qualityOf,
+  type Tier,
+  TIER_MS,
+  tierOf,
+  TRIP_MS,
+} from './budget'
+import {
   mode01Data,
+  mode01Multi,
   parseDtcs,
   parseReply,
   parseVin,
@@ -18,6 +38,7 @@ import {
 } from './elm'
 import { clearLive, dtcTitle, evaluateLive, setDtcIssues, setMil } from './engineHealth'
 import { clearHistory, logValues, pushHistory } from './history'
+import { clearObdRows, logObdRow, monoNs, toStorage } from './obdLog'
 import { decodeDtc, defsOfPid, fuelFromPid51, litersPerHour, type ObdKey, PID_BY_KEY, PID_CODES, SKIP_RAW } from './pids'
 import { t as tr, t } from '../../i18n'
 
@@ -49,8 +70,26 @@ export interface ObdState {
   /** PID-uri declarate de mașină fără formulă standard: octeții bruți (hex), citiți doar pe ecranul OBD */
   raw: Record<string, string>
   values: Partial<Record<ObdKey, number>>
-  /** momentul ultimei valori pentru fiecare cheie */
+  /** momentul ultimei valori pentru fiecare cheie (ora de perete, ms) */
   at: Partial<Record<ObdKey, number>>
+  /**
+   * momentul eșantionării pe ceasul monoton (ns): mijlocul dintre cerere și răspuns, separat de
+   * timpul GPS / senzori; nu sare la schimbarea orei
+   */
+  atMono: Partial<Record<ObdKey, number>>
+  /** timpul dus-întors mediu pe cerere (ms) */
+  latencyMs: number
+  /** cât de rar se citesc valorile lente acum (1 = normal; 2/4/8 = adaptorul nu ține pasul) */
+  stretch: number
+  /** câte PID-uri pe cerere (1 = câte unul; pe CAN până la 6) */
+  multiPid: number
+  /** mașina răspunde doar la câteva PID-uri (gateway de securitate) */
+  gateway: boolean
+  /** legătura s-a rupt la momentul ăsta (0 = e în regulă): valorile se mai țin 2 s, estompate */
+  linkLostAt: number
+  /** deconectări în sesiunea aplicației și timpul total fără legătură (după ce a mers) */
+  disconnects: number
+  downMs: number
   dtcs: string[]
   pendingDtcs: string[]
   dtcReadAt: number
@@ -71,6 +110,14 @@ const empty = (): ObdState => ({
   raw: {},
   values: {},
   at: {},
+  atMono: {},
+  latencyMs: 0,
+  stretch: 1,
+  multiPid: 1,
+  gateway: false,
+  linkLostAt: 0,
+  disconnects: 0,
+  downMs: 0,
   dtcs: [],
   pendingDtcs: [],
   dtcReadAt: 0,
@@ -122,7 +169,7 @@ export function obdRemoteViewers(on: boolean) {
 
 /** Toate valorile proaspete, pentru overlay-ul paginii Live (etichetă scurtă, text, unitate, nivel). */
 export function obdLiveItems(): { k: string; s: string; v: string; u: string; l: 0 | 1 | 2 }[] | null {
-  if (state.status !== 'ready' && state.status !== 'ecuOff') return null
+  if (!showing()) return null
   const out: { k: string; s: string; v: string; u: string; l: 0 | 1 | 2 }[] = []
   for (const key of Object.keys(state.values) as ObdKey[]) {
     const def = PID_BY_KEY[key]
@@ -162,11 +209,74 @@ export function useObdLine(enabled: boolean): string | null {
   )
 }
 
-/** valoarea, doar dacă e proaspătă (implicit sub 10 s) */
+/** valoarea, doar dacă e proaspătă (implicit sub 10 s); după o deconectare, cel mult 2 s */
 export function obdValue(key: ObdKey, maxAgeMs = 10_000): number | null {
   const v = state.values[key]
   const t = state.at[key] ?? 0
-  return v != null && Date.now() - t < maxAgeMs ? v : null
+  const now = Date.now()
+  if (state.linkLostAt && now - state.linkLostAt > HOLD_AFTER_LOSS_MS) return null
+  return v != null && now - t < maxAgeMs ? v : null
+}
+
+/** Se arată valori: legat la mașină, sau legătura tocmai s-a rupt (ultimele 2 s, estompate). */
+function showing(): boolean {
+  if (state.status === 'ready' || state.status === 'ecuOff') return true
+  return !!state.linkLostAt && Date.now() - state.linkLostAt <= HOLD_AFTER_LOSS_MS
+}
+
+/**
+ * Calitatea valorii: `ok` = proaspătă (sub de 2 ori perioada după care se citește), `stale` =
+ * veche sau legătura s-a rupt. null = nu avem valoare.
+ */
+export function obdQuality(key: ObdKey): ObdQuality | null {
+  const t = state.at[key]
+  if (state.values[key] == null || t == null) return null
+  if (state.linkLostAt) return 'stale'
+  const def = PID_BY_KEY[key]
+  const period = key === 'adapterVoltage' ? voltageEvery() : def ? periodOf.get(def.pid) ?? TIER_MS[tierOf(def)] : TIER_MS.C
+  return qualityOf(Date.now() - t, period)
+}
+
+/**
+ * De unde vine valoarea: `ecu` = citită de la mașină (PID, valoare brută decodată cu formula
+ * standard), `adapter` = măsurată de adaptor (tensiunea de pe pinul 16, nu de la mașină),
+ * `calc` = calculată de aplicație (consumul din MAF, l/100 km).
+ */
+export function obdSource(key: ObdKey | 'consumption'): ObdSource {
+  if (key === 'adapterVoltage') return 'adapter'
+  if (key === 'consumption') return 'calc'
+  return 'ecu'
+}
+
+/** Consumul instantaneu: din PID 5E (ECU) sau calculat din MAF (benzină). */
+export function obdConsumption(): { lph: number; source: ObdSource } | null {
+  const lph = litersPerHour(state.values, state.car?.fuel ?? 'unknown')
+  if (lph == null) return null
+  return { lph, source: state.values.fuelRate != null ? 'ecu' : 'calc' }
+}
+
+/**
+ * Starea OBD pentru manifestul călătoriei (docs/schema.md, `streams.obd`): transport, adaptor,
+ * protocol, gateway, ritmuri, latență, cereri grupate, deconectări. null = OBD neconfigurat.
+ */
+export function obdManifest(): Record<string, unknown> | null {
+  const o = getSettings().obd
+  if (!o.enabled) return null
+  const st = state.stretch
+  return {
+    transport: obdTransport(),
+    adapter: state.elm || null,
+    device: state.device || null,
+    protocol: state.protocol || null,
+    gateway_limited: state.gateway,
+    tiers_hz: { A: 1000 / TIER_MS.A, B: 1000 / (TIER_MS.B * st), C: 1000 / (TIER_MS.C * st) },
+    latency_ms: state.latencyMs || null,
+    multi_pid: state.multiPid,
+    disconnects: state.disconnects,
+    down_s: Math.round(state.downMs / 1000),
+    pids_declared: state.supported.length,
+    pids_polled: state.polling.length,
+  }
 }
 
 /**
@@ -238,6 +348,10 @@ export interface ObdHudItem {
   short: string
   /** 0 = normal, 1 = avertizare, 2 = alarmă (după pragurile valorii) */
   level: 0 | 1 | 2
+  /** valoare veche (citire întârziată sau legătura tocmai s-a rupt): se arată estompat */
+  stale: boolean
+  /** măsurată de adaptor sau calculată, nu citită de la mașină */
+  source: ObdSource
 }
 
 export function obdLevel(key: ObdKey, v: number | null): 0 | 1 | 2 {
@@ -260,6 +374,8 @@ function hudItems(keys: readonly ObdKey[]): ObdHudItem[] {
       unit: obdUnit(key),
       short: tr(def?.short ?? key),
       level: obdLevel(key, v),
+      stale: v != null && obdQuality(key) === 'stale',
+      source: obdSource(key),
     }
   })
 }
@@ -275,7 +391,7 @@ export function useObdHudItems(keys: readonly ObdKey[] | null): ObdHudItem[] | n
       return () => listeners.delete(l)
     },
     () => {
-      if (!keys || (state.status !== 'ready' && state.status !== 'ecuOff')) return ''
+      if (!keys || !showing()) return ''
       return JSON.stringify(hudItems(keys))
     },
   )
@@ -284,7 +400,7 @@ export function useObdHudItems(keys: readonly ObdKey[] | null): ObdHudItem[] | n
 
 /** Un rând scurt pentru HUD / Telegram: doar ce avem. */
 export function obdSummaryLine(): string | null {
-  if (state.status !== 'ready' && state.status !== 'ecuOff') return null
+  if (!showing()) return null
   const parts: string[] = []
   const rpm = obdValue('rpm')
   if (rpm != null) parts.push(tr('{0} rpm', { 0: Math.round(rpm) }))
@@ -297,7 +413,9 @@ export function obdSummaryLine(): string | null {
   const lph = litersPerHour(state.values, state.car?.fuel ?? 'unknown')
   if (lph != null && obdValue('speed') != null) {
     const spd = obdValue('speed') ?? 0
-    parts.push(spd > 5 ? `${((lph / spd) * 100).toFixed(1)} l/100` : `${lph.toFixed(1)} L/h`)
+    // „≈” = calculat de aplicație din debitul de aer (MAF), nu citit de la mașină (PID 5E)
+    const approx = state.values.fuelRate == null ? '≈' : ''
+    parts.push(spd > 5 ? `${approx}${((lph / spd) * 100).toFixed(1)} l/100` : `${approx}${lph.toFixed(1)} L/h`)
   }
   if (state.dtcs.length) parts.push(`⚠️ ${state.dtcs.length} ${state.dtcs.length === 1 ? tr('eroare') : tr('erori')}`)
   if (!parts.length) return state.status === 'ecuOff' ? tr('🔧 OBD: contact oprit') : null
@@ -324,15 +442,25 @@ const sleep = (ms: number) =>
 
 class LinkLost extends Error {}
 
-async function send(cmd: string, timeoutMs = 2500): Promise<ElmReply> {
+/** Răspunsul plus momentele cererii și răspunsului, pe ceasul monoton (ns). */
+type TimedReply = ElmReply & { tReq: number; tResp: number }
+
+async function send(cmd: string, timeoutMs = 2500): Promise<TimedReply> {
   if (!obdNative) throw new LinkLost(tr('fără modul nativ'))
+  // doar citiri: nimic care scrie în mașină sau resetează module (vezi commandAllowed)
+  if (!commandAllowed(cmd)) throw new Error(`OBD: command not allowed: ${cmd}`) // i18n-ignore: eroare internă
   let raw: string
+  const tReq = monoNs()
   try {
     raw = await obdNative.send(cmd, timeoutMs)
   } catch (e) {
     throw new LinkLost((e as Error)?.message ?? String(e))
   }
-  return parseReply(raw, cmd)
+  const tResp = monoNs()
+  const r = parseReply(raw, cmd)
+  if (r.kind !== 'timeout' && !cmd.startsWith('AT')) budget.sample((tResp - tReq) / 1e6)
+  if ((r.kind === 'retry' || r.kind === 'unsupported') && !cmd.startsWith('AT')) budget.error(Date.now())
+  return { ...r, tReq, tResp }
 }
 
 /**
@@ -529,36 +657,39 @@ function resolveCar(pids: string[], vin: string | null, protocol: string, fuel: 
 const nodataCount = new Map<string, number>()
 /** momentul ultimei cereri pentru fiecare PID (programarea citirilor) */
 const lastRead = new Map<string, number>()
+/** perioada după care a fost programat fiecare PID data trecută (calitatea valorii) */
+const periodOf = new Map<string, number>()
 let lastVoltAt = 0
 let lastCycleAt = 0
+const budget = new ObdBudget()
+/** câte PID-uri pe cerere (1 = câte unul; pe CAN până la 6) */
+let multiMax = 1
+/** cereri cu mai multe PID-uri la care n-a venit nimic, la rând */
+let multiFails = 0
+/** PID-uri care lipsesc din răspunsurile grupate: se cer separat */
+const singleOnly = new Set<string>()
+const multiMiss = new Map<string, number>()
+/** PID-urile care au răspuns măcar o dată în sesiunea asta (detecția gateway-ului) */
+const answered = new Set<string>()
+let declaredAtReady = 0
+let readySince = 0
 
-async function readPid(pid: string): Promise<'ok' | 'nodata' | 'noecu' | 'other'> {
+const tierOfPid = (pid: string): Tier => {
   const defs = defsOfPid(pid)
-  if (!defs.length) return 'other'
-  lastRead.set(pid, Date.now())
-  const r = await send(`01${pid}`, 2500)
-  if (r.kind === 'timeout') {
-    consecutiveTimeouts++
-    return 'other'
-  }
-  consecutiveTimeouts = 0
-  if (r.kind === 'noecu') return 'noecu'
-  if (r.kind === 'nodata') {
-    const n = (nodataCount.get(pid) ?? 0) + 1
-    nodataCount.set(pid, n)
-    // declarat dar nu răspunde niciodată (se întâmplă): nu-l mai cerem în sesiunea asta
-    if (n >= 5) set({ polling: state.polling.filter((p) => p !== pid) })
-    return 'nodata'
-  }
-  if (r.kind !== 'ok') return 'other'
-  const d = mode01Data(r.lines, parseInt(pid, 16))
-  if (!d) return 'other'
-  nodataCount.set(pid, 0)
+  return defs.some((d) => tierOf(d) === 'A') ? 'A' : defs.some((d) => tierOf(d) === 'B') ? 'B' : 'C'
+}
+
+function rawHex(d: number[]) {
+  return d.map((x) => x.toString(16).toUpperCase().padStart(2, '0')).join('')
+}
+
+/** Valorile unui PID din octeții primiți: în starea live, în istoric și în jurnalul brut. */
+function applyPid(pid: string, d: number[], tReq: number, tResp: number, values: ObdState['values'], at: ObdState['at'], atMono: ObdState['atMono']) {
   const now = Date.now()
-  lastRead.set(pid, now)
-  const values = { ...state.values }
-  const at = { ...state.at }
-  for (const def of defs) {
+  const sampleMono = Math.round((tReq + tResp) / 2)
+  nodataCount.set(pid, 0)
+  answered.add(pid)
+  for (const def of defsOfPid(pid)) {
     if (d.length < def.bytes) continue
     const value = def.decode(d)
     // NaN = senzorul nu există / valoarea nu e folosită de mașina asta
@@ -566,9 +697,94 @@ async function readPid(pid: string): Promise<'ok' | 'nodata' | 'noecu' | 'other'
     pushHistory(def.key, value, now)
     values[def.key] = value
     at[def.key] = now
+    atMono[def.key] = sampleMono
+    const [sv, su] = toStorage(def.key, value, def.unit)
+    logObdRow({ tReq, tResp, wall: now, mode: '01', pid, raw: rawHex(d), key: def.key, value: sv, unit: su, q: '' })
   }
-  set({ values, at, ecuAt: now })
+}
+
+function noData(pid: string) {
+  const n = (nodataCount.get(pid) ?? 0) + 1
+  nodataCount.set(pid, n)
+  // declarat dar nu răspunde niciodată (se întâmplă; cu gateway, aproape toate): nu-l mai cerem în sesiunea asta
+  if (n >= (state.gateway ? 2 : 5)) set({ polling: state.polling.filter((p) => p !== pid) })
+}
+
+/** O cerere: un PID sau mai multe (CAN). 'noecu' = mașina nu mai răspunde deloc. */
+async function readGroup(pids: string[]): Promise<'ok' | 'nodata' | 'noecu' | 'other'> {
+  const now0 = Date.now()
+  for (const p of pids) lastRead.set(p, now0)
+  const r = await send(`01${pids.join('')}`, pids.length > 1 ? 3000 : 2500)
+  if (r.kind === 'timeout') {
+    consecutiveTimeouts++
+    for (const p of pids) logObdRow({ tReq: r.tReq, tResp: 0, wall: Date.now(), mode: '01', pid: p, raw: '', key: '', value: null, unit: '', q: 'invalid' })
+    return 'other'
+  }
+  consecutiveTimeouts = 0
+  if (r.kind === 'noecu') return 'noecu'
+  if (r.kind === 'nodata') {
+    if (pids.length > 1) multiFailed(pids)
+    else noData(pids[0])
+    return 'nodata'
+  }
+  if (r.kind !== 'ok') {
+    budget.error(Date.now())
+    return 'other'
+  }
+  const values = { ...state.values }
+  const at = { ...state.at }
+  const atMono = { ...state.atMono }
+  let got = 0
+  if (pids.length === 1) {
+    const d = mode01Data(r.lines, parseInt(pids[0], 16))
+    if (d) {
+      applyPid(pids[0], d, r.tReq, r.tResp, values, at, atMono)
+      got = 1
+    } else budget.error(Date.now())
+  } else {
+    const map = mode01Multi(
+      r.lines,
+      pids.map((p) => parseInt(p, 16)),
+      (n) => pidLen(hex(n)),
+    )
+    for (const p of pids) {
+      const d = map.get(parseInt(p, 16))
+      if (d) {
+        applyPid(p, d, r.tReq, r.tResp, values, at, atMono)
+        multiMiss.set(p, 0)
+        got++
+      } else {
+        // lipsă din răspunsul grupat: îl cerem separat data viitoare; de 3 ori la rând = doar separat
+        lastRead.delete(p)
+        const n = (multiMiss.get(p) ?? 0) + 1
+        multiMiss.set(p, n)
+        if (n >= 3) singleOnly.add(p)
+      }
+    }
+    if (!got) multiFailed(pids)
+    else multiFails = 0
+  }
+  if (!got) return 'other'
+  set({ values, at, atMono, ecuAt: Date.now() })
   return 'ok'
+}
+
+/**
+ * Cererea grupată n-a adus nimic: unele clone / ECU-uri nu știu cereri cu mai multe PID-uri.
+ * De 3 ori la rând: grupuri mai mici (6 → 3), apoi câte unul (ținut minte pentru mașina asta).
+ */
+function multiFailed(pids: string[]) {
+  for (const p of pids) lastRead.delete(p)
+  multiFails++
+  if (multiFails < 3) return
+  multiFails = 0
+  multiMax = multiMax > 3 ? 3 : 1
+  set({ multiPid: multiMax })
+  if (multiMax === 1 && state.car) {
+    const id = state.car.id
+    updateSettings((x) => ({ ...x, obd: { ...x.obd, cars: x.obd.cars.map((c) => (c.id === id ? { ...c, noMultiPid: true } : c)) } }))
+    journalEvent('obd', tr('OBD: adaptorul nu acceptă mai multe valori pe cerere, le citesc pe rând'))
+  }
 }
 
 /** PID-urile declarate de mașină pentru care nu avem formulă: le arătăm brute pe ecranul OBD. */
@@ -593,6 +809,8 @@ async function readRaw(pid: string) {
     return
   }
   nodataCount.set(`raw${pid}`, 0)
+  answered.add(pid)
+  logObdRow({ tReq: r.tReq, tResp: r.tResp, wall: Date.now(), mode: '01', pid, raw: rawHex(d), key: '', value: null, unit: '', q: '' })
   set({ raw: { ...state.raw, [pid]: d.map((x) => x.toString(16).toUpperCase().padStart(2, '0')).join(' ') } })
 }
 
@@ -600,19 +818,27 @@ async function readVoltage() {
   const r = await send('ATRV', 1500)
   const v = r.kind === 'ok' ? parseVoltage(r.lines) : null
   lastVoltAt = Date.now()
-  if (v != null && v > 5 && v < 20) pushHistory('adapterVoltage', v)
-  if (v != null && v > 5 && v < 20) set({ values: { ...state.values, adapterVoltage: v }, at: { ...state.at, adapterVoltage: Date.now() } })
+  const ok = v != null && v > 5 && v < 20
+  logObdRow({ tReq: r.tReq, tResp: r.kind === 'timeout' ? 0 : r.tResp, wall: lastVoltAt, mode: 'AT', pid: 'RV', raw: '', key: 'adapterVoltage', value: ok ? v : null, unit: 'V', q: ok ? '' : 'invalid' })
+  if (ok) {
+    pushHistory('adapterVoltage', v)
+    set({
+      values: { ...state.values, adapterVoltage: v },
+      at: { ...state.at, adapterVoltage: lastVoltAt },
+      atMono: { ...state.atMono, adapterVoltage: Math.round((r.tReq + r.tResp) / 2) },
+    })
+  }
 }
 
 /**
- * Ce trebuie citit acum. Fără ecranul OBD deschis se cer doar:
- * - valorile din widgeturile de pe ecranul principal: cele rapide la fiecare ciclu, restul la 2 s;
- * - în fundal, la 5 s: turația (detecția motorului), temperatura, consumul și bateria EV
- *   (rezumatul călătoriei, Telegram).
- * Cu ecranul OBD deschis: tot ce are mașina (rapide la fiecare ciclu, lente la 2 s).
- * Adaptoarele ELM327 răspund la ~50–150 ms pe cerere, deci mai puține PID-uri = valori mai dese.
+ * Ce trebuie citit acum, pe niveluri (budget.ts): A ~3/s, B la 2 s, C la 10 s, cât timp valoarea
+ * se vede (widget, ecranul OBD, pagina Live). Ce nu se vede:
+ * - în fundal: turația și viteza la 1 s (detecția motorului), temperatura, consumul, bateria EV la 5 s;
+ * - în călătorie, restul la 20 s (raportul călătoriei).
+ * Când adaptorul nu ține pasul, B, C, fundalul și călătoria se rar-esc (×2, ×4, ×8); A rămâne.
  */
 const BACKGROUND: ObdKey[] = ['rpm', 'coolant', 'oilTemp', 'fuelRate', 'maf', 'speed', 'hybridBattery']
+const BACKGROUND_FAST: ObdKey[] = ['rpm', 'speed']
 
 function shownKeys(): Set<ObdKey> | 'all' {
   if (screenUsers > 0 || remoteUsers) return 'all'
@@ -620,22 +846,34 @@ function shownKeys(): Set<ObdKey> | 'all' {
   return new Set(o.showInHud ? o.hudKeys ?? [] : [])
 }
 
-function duePids(now: number): string[] {
+/** Perioada de bază (factorul 1) a unui PID acum, și dacă se rar-ește când adaptorul e lent; null = nu se citește. */
+function periodFor(pid: string, shown: Set<ObdKey> | 'all', tripOn: boolean): { ms: number; stretchable: boolean } | null {
+  const defs = defsOfPid(pid)
+  if (!defs.length) return null
+  const vis = defs.filter((d) => shown === 'all' || shown.has(d.key))
+  if (vis.length) {
+    const tier = vis.some((d) => tierOf(d) === 'A') ? 'A' : vis.some((d) => tierOf(d) === 'B') ? 'B' : 'C'
+    return { ms: TIER_MS[tier], stretchable: tier !== 'A' }
+  }
+  if (defs.some((d) => BACKGROUND_FAST.includes(d.key))) return { ms: BG_FAST_MS, stretchable: false }
+  if (defs.some((d) => BACKGROUND.includes(d.key))) return { ms: BG_MS, stretchable: true }
+  return tripOn ? { ms: TRIP_MS, stretchable: true } : null
+}
+
+function duePids(now: number): { due: string[]; periods: { ms: number; stretchable: boolean }[] } {
   const shown = shownKeys()
   const tripOn = !!liveTrip()
   const out: string[] = []
+  const periods: { ms: number; stretchable: boolean }[] = []
   for (const pid of state.polling) {
-    const defs = defsOfPid(pid)
-    if (!defs.length) continue
-    const vis = shown === 'all' || defs.some((d) => shown.has(d.key))
-    const bg = defs.some((d) => BACKGROUND.includes(d.key))
-    const fast = defs.some((d) => d.fast && (shown === 'all' || shown.has(d.key)))
-    // în timpul unei călătorii se citesc rar și celelalte valori, pentru raportul călătoriei
-    const every = vis ? (fast ? 0 : 2000) : bg ? 5000 : tripOn ? 10_000 : -1
-    if (every < 0) continue
+    const p = periodFor(pid, shown, tripOn)
+    if (!p) continue
+    periods.push(p)
+    const every = p.stretchable ? p.ms * budget.stretch : p.ms
+    periodOf.set(pid, every)
     if (now - (lastRead.get(pid) ?? 0) >= every) out.push(pid)
   }
-  return out
+  return { due: out, periods }
 }
 
 function voltageEvery(): number {
@@ -647,14 +885,22 @@ function voltageEvery(): number {
 let lastCycleReads = 0
 
 async function cycle(): Promise<'ok' | 'noecu'> {
-  const due = duePids(Date.now())
+  const now0 = Date.now()
+  const { due, periods } = duePids(now0)
+  const multi = state.isCan && multiMax > 1
+  const groups = groupRequests(
+    due.filter((p) => !multi || !singleOnly.has(p)),
+    multi ? multiMax : 1,
+    tierOfPid,
+  )
+  if (multi) for (const p of due) if (singleOnly.has(p)) groups.push([p])
   let noecu = 0
-  for (const p of due) if ((await readPid(p)) === 'noecu') noecu++
-  lastCycleReads = due.length
+  for (const g of groups) if ((await readGroup(g)) === 'noecu') noecu++
+  lastCycleReads = groups.length
   // ecranul OBD deschis: și PID-urile fără formulă standard, brute, câte unul pe ciclu, la 5 s
   if (screenUsers > 0) {
-    const now0 = Date.now()
-    const rawPid = rawPids().find((p) => now0 - (lastRead.get(`raw${p}`) ?? 0) >= 5000)
+    const now1 = Date.now()
+    const rawPid = rawPids().find((p) => now1 - (lastRead.get(`raw${p}`) ?? 0) >= 5000)
     if (rawPid) {
       await readRaw(rawPid)
       lastCycleReads++
@@ -664,7 +910,22 @@ async function cycle(): Promise<'ok' | 'noecu'> {
     await readVoltage()
     lastCycleReads++
   }
-  if (due.length && noecu >= due.length) return 'noecu'
+  if (groups.length && noecu >= groups.length) return 'noecu'
+  const now = Date.now()
+  // bugetul adaptorului: rărim B/C când nu ține pasul, revenim când e liniște
+  // grupate: în medie ~3 PID-uri pe cerere (A împreună, restul cum se nimeresc)
+  const perReq = multi ? Math.min(multiMax, 3) : 1
+  const st = budget.update((f) => demandOf(periods, f, perReq), now)
+  if (st != null) {
+    set({ stretch: st, latencyMs: Math.round(budget.rttMs) })
+    journalEvent(
+      'obd',
+      st > 1
+        ? tr('OBD: adaptorul e lent ({ms} ms pe cerere), valorile lente se citesc de {n} ori mai rar', { ms: Math.round(budget.rttMs), n: st })
+        : tr('OBD: adaptorul ține pasul din nou, citiri la ritm normal'),
+    )
+  } else if (budget.samples % 20 === 0) set({ latencyMs: Math.round(budget.rttMs) })
+  checkGateway(now)
   logValues(state.values, state.at)
   // pragurile live ale motorului (supraîncălzire, ulei, încărcare); tensiunea doar cu turație citită
   const rpmNow = obdValue('rpm', 8000)
@@ -678,7 +939,6 @@ async function cycle(): Promise<'ok' | 'noecu'> {
     state.car,
   )
   // consum / maxime pentru călătorie
-  const now = Date.now()
   const dt = lastCycleAt ? (now - lastCycleAt) / 3600_000 : 0
   lastCycleAt = now
   const lph = litersPerHour(state.values, state.car?.fuel ?? 'unknown')
@@ -691,6 +951,26 @@ async function cycle(): Promise<'ok' | 'noecu'> {
     car: state.car?.name,
   })
   return 'ok'
+}
+
+/** După 30 s de citit: răspund prea puține PID-uri din cele declarate? = gateway de securitate. */
+function checkGateway(now: number) {
+  if (state.gateway || !readySince || now - readySince < GATEWAY_WINDOW_MS) return
+  if (!gatewayLimited(declaredAtReady, answered.size)) {
+    readySince = 0 // verificat, e în regulă
+    return
+  }
+  readySince = 0
+  set({ gateway: true })
+  const car = state.car
+  const msg = tr('OBD: mașina are gateway de securitate, răspund doar {n} din {total} valori. Le citesc doar pe acelea.', { n: answered.size, total: declaredAtReady })
+  journalEvent('obd', msg, 1)
+  if (car && !car.gateway) {
+    notify(msg, 'info')
+    const id = car.id
+    updateSettings((x) => ({ ...x, obd: { ...x.obd, cars: x.obd.cars.map((c) => (c.id === id ? { ...c, gateway: true } : c)) } }))
+    set({ car: { ...car, gateway: true } })
+  }
 }
 
 /** Codurile de eroare memorate (03) și în așteptare (07). Anunță doar ce e nou față de data trecută. */
@@ -791,13 +1071,54 @@ function watchVoltage() {
   }
 }
 
+/**
+ * ECU-ul răspunde: starea `ready`, cereri grupate dacă protocolul e CAN și adaptorul le-a
+ * acceptat data trecută, numărătoarea pentru detecția gateway-ului de la zero.
+ */
+function becameReady() {
+  const car = state.car
+  multiMax = state.isCan && !car?.noMultiPid ? 6 : 1
+  answered.clear()
+  declaredAtReady = state.polling.length
+  readySince = Date.now()
+  set({ status: 'ready', message: '', multiPid: multiMax, gateway: !!car?.gateway })
+}
+
+/** Adaptorul e legat din nou: cât a lipsit legătura (în jurnal și în manifest). */
+function linkBack() {
+  if (!state.linkLostAt) return
+  const down = Date.now() - state.linkLostAt
+  set({ linkLostAt: 0, downMs: state.downMs + down })
+  journalEvent('obd', tr('OBD: legătura a revenit după {s} s', { s: Math.round(down / 1000) }))
+}
+
+/** Legătura Bluetooth s-a rupt după ce a mers: valorile se mai țin 2 s (estompate), apoi dispar. */
+function linkLost(reason: string) {
+  if (state.linkLostAt) return
+  const now = Date.now()
+  const spd = state.values.speed
+  const moving = (spd != null && now - (state.at.speed ?? 0) < 5000 && spd > 5) || !!liveTrip()
+  set({ linkLostAt: now, disconnects: state.disconnects + 1 })
+  journalEvent('obd', moving ? tr('OBD: legătura s-a rupt în mers ({reason})', { reason }) : tr('OBD: legătura s-a rupt ({reason})', { reason }), moving ? 1 : 0)
+  logObdRow({ tReq: monoNs(), tResp: 0, wall: now, mode: 'BT', pid: '', raw: '', key: 'disconnect', value: null, unit: '', q: 'invalid' })
+  setTimeout(() => {
+    // tot n-a revenit: valorile dispar (nu rămân înghețate pe ecran)
+    if (state.linkLostAt === now) set({ values: {}, at: {}, atMono: {} })
+  }, HOLD_AFTER_LOSS_MS + 50)
+}
+
 async function session(address: string, id: number) {
   if (!obdNative) throw new Error(tr('Modulul OBD lipsește din această versiune a aplicației'))
   set({ status: 'connecting', message: tr('Conectare la adaptor…') })
   const ble = obdTransport() === 'ble'
   const name = ble && obdNative.connectBle ? await obdNative.connectBle(address) : await obdNative.connect(address)
   lastRead.clear()
-  set({ device: name })
+  budget.reset()
+  multiFails = 0
+  singleOnly.clear()
+  multiMiss.clear()
+  set({ device: name, stretch: 1 })
+  linkBack()
   sessionUp = true
   await initAdapter()
   let ecuOk = await connectEcu()
@@ -807,7 +1128,7 @@ async function session(address: string, id: number) {
   milCount = null
   milOn = null
   if (!ecuOk) set({ status: 'ecuOff', message: tr('Adaptor conectat, mașina nu răspunde (contact oprit?)') })
-  else set({ status: 'ready', message: '' })
+  else becameReady()
   while (running && id === sessionId) {
     if (!ecuOk) {
       await readVoltage()
@@ -817,12 +1138,14 @@ async function session(address: string, id: number) {
       const v = obdValue('adapterVoltage', 20_000)
       if (v == null || v < 13.2) await sleep(5_000)
       if (!running || id !== sessionId) break
-      if (ecuRetryNow || (v != null && v >= 13.2) || Date.now() - lastEcuTry > 10_000) {
+      // cu gateway, mașina nu răspunde aproape la nimic oricum: nu batem la ușă des (bateria, module trezite)
+      const retryEvery = state.car?.gateway ? 60_000 : 10_000
+      if (ecuRetryNow || (v != null && v >= 13.2) || Date.now() - lastEcuTry > retryEvery) {
         ecuRetryNow = false
         lastEcuTry = Date.now()
         ecuOk = await connectEcu()
         if (ecuOk) {
-          set({ status: 'ready', message: '' })
+          becameReady()
           journalEvent('obd', tr('Mașina răspunde din nou (contact pus)'))
         }
       }
@@ -853,9 +1176,20 @@ async function session(address: string, id: number) {
       journalEvent('obd', tr('Adaptorul nu mai răspunde: se resetează'), 1)
       await initAdapter()
       ecuOk = await connectEcu()
-      set(ecuOk ? { status: 'ready', message: '' } : { status: 'ecuOff', message: tr('Mașina nu răspunde după reset') })
+      if (ecuOk) becameReady()
+      else set({ status: 'ecuOff', message: tr('Mașina nu răspunde după reset') })
+    } else if (budget.errorsPerMin(Date.now()) > 10) {
+      // clona răspunde cu gunoi („?”, cadre rupte, BUFFER FULL): reset cald (ATWS) și de la capăt
+      journalEvent('obd', tr('Adaptorul răspunde cu erori: se resetează'), 1)
+      budget.reset()
+      await initAdapter()
+      ecuOk = await connectEcu()
+      if (ecuOk) becameReady()
+      else set({ status: 'ecuOff', message: tr('Mașina nu răspunde după reset') })
     }
-    await sleep(state.status !== 'ready' ? 1000 : lastCycleReads ? 40 : 150)
+    // cu gateway, puținele PID-uri care răspund nu merită cerute în buclă strânsă
+    const idle = state.gateway ? 300 : 40
+    await sleep(state.status !== 'ready' ? 1000 : lastCycleReads ? idle : 150)
   }
 }
 
@@ -873,6 +1207,7 @@ export function obdStart() {
   void (async () => {
     let fails = 0
     const sub = obdNative?.addListener('onObdDisconnected', ({ reason }) => {
+      if (state.status === 'ready' || state.status === 'ecuOff') linkLost(reason)
       set({ message: tr('Legătura s-a pierdut: {reason}', { reason }) })
       wake?.()
     })
@@ -898,7 +1233,10 @@ export function obdStart() {
           // legătura a mers și s-a rupt (contact luat, adaptor scos): o luăm de la început, repede
           if (sessionUp) fails = 0
           fails++
-          set({ status: 'error', message: msg, values: {}, at: {} })
+          const wasUp = state.status === 'ready' || state.status === 'ecuOff'
+          if (wasUp) linkLost(msg)
+          // ultimele valori se mai țin 2 s după o legătură care mergea; altfel nimic
+          set(wasUp || state.linkLostAt ? { status: 'error', message: msg } : { status: 'error', message: msg, values: {}, at: {}, atMono: {} })
           clearLive()
           if (fails === 1) journalEvent('obd', `OBD: ${msg}`, 1)
           try {
@@ -931,7 +1269,14 @@ export async function obdStop() {
   nodataCount.clear()
   rawDead.clear()
   lastRead.clear()
+  periodOf.clear()
+  singleOnly.clear()
+  multiMiss.clear()
+  answered.clear()
+  readySince = 0
+  budget.reset()
   clearHistory()
+  clearObdRows()
   clearLive(true)
   state = { ...empty(), car: state.car }
   listeners.forEach((l) => l())

@@ -63,6 +63,8 @@ Proposal: a native `SensorHub` (Kotlin `SensorManager` / Swift `CMMotionManager`
 
 ## 5. OBD-II polling budget and failure cases (fixes G4)
 
+> Update: tiers A/B/C, multi-PID on CAN, adaptive stretching, request/response timing (`t_req/t_resp_mono_ns`, `obd.csv`), stale values, disconnect events, gateway detection and the service whitelist are on `main` (`fe932ce`, 🧪 no real adapter yet). See [obd.md](obd.md#polling-budget). The rest of this section is the original analysis.
+
 ### Budget
 
 | Item | Typical value | Note |
@@ -130,7 +132,7 @@ Causes: `thermal_warm|thermal_hot|thermal_critical|battery_low|obd_budget|storag
 1. Time base + `clock_anchor` (small, unblocks everything). 🚧
 2. Native `SensorHub` at 100 Hz with batches; remove per-hook `setUpdateInterval`. 🚧
 3. Manifest per trip with capabilities and measured rates. 🚧
-4. OBD timing fields + multi-PID + tiered schedule. 🚧 (needs adapter on a real car)
+4. OBD timing fields + multi-PID + tiered schedule. 🧪 on `main` (`fe932ce`), needs an adapter on a real car.
 5. Heading fusion. 🚧
 6. Degradation log. 🚧
 
