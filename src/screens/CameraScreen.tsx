@@ -1446,15 +1446,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     })
     return () => setObdAlertHandler(null)
   }, [whereNow])
-  // problemă gravă la motor (supraîncălzire, ulei, rateuri…): 5 bipuri, o singură secvență pe problemă
-  useEffect(() => {
-    setEngineCriticalHandler(() => {
-      const st = getSettings()
-      if (st.alertsMuted && !st.obd.criticalBeepsOverMute) return
-      beepSequence(5)
-    })
-    return () => setEngineCriticalHandler(null)
-  }, [])
   setTelegramLive({ obdLine: settings.obd.enabled ? obdSummaryLine : null })
   // înregistrarea a pornit (de obicei: mașina a pornit) -> adaptorul OBD e alimentat, reîncercăm acum
   useEffect(() => {
@@ -1628,6 +1619,17 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     setLastTouch(Date.now())
     setBlack(false)
   }, [])
+  // problemă gravă la motor (supraîncălzire, ulei, rateuri…): 5 bipuri lipite și tari, o singură secvență pe problemă
+  useEffect(() => {
+    setEngineCriticalHandler(() => {
+      // ecranul negru / micșorat se aprinde, ca pictograma și „Oprește acum” să se vadă din mers
+      touch()
+      const st = getSettings()
+      if (st.alertsMuted && !st.obd.criticalBeepsOverMute) return
+      beepSequence(5)
+    })
+    return () => setEngineCriticalHandler(null)
+  }, [touch])
   // „Ține ecranul aprins”: în modurile de condus fără ecran negru și fără economisire (parcarea rămâne cum e)
   const keepOn = settings.keepScreenOn && !parking
   useEffect(() => {

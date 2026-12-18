@@ -300,13 +300,13 @@ export function ObdSection({ onOpenObd }: { onOpenObd?: () => void } = {}) {
           <ToggleRow label={t('Verifică erorile motorului')} hint={t('La conectare și la 5 minute; erorile noi apar pe ecran, în Jurnal și pe Telegram.')} value={o.checkDtc} onChange={(checkDtc) => set({ checkDtc })} />
           <ToggleRow
             label={t('Probleme motor pe ecran')}
-            hint={t('Pictograma motorului pe ecranul camerei cu codul și recomandarea (Oprește acum / Poți continua), din coduri, martorul Check Engine și temperaturi / tensiune anormale. La problemele grave: 5 bipuri, o singură dată.')}
+            hint={t('Pictograma motorului pe ecranul camerei cu codul și recomandarea (Oprește acum / Poți continua), din coduri, martorul Check Engine și temperaturi / tensiune anormale. La problemele grave: 5 bipuri lipite, la volum maxim, o singură dată; ecranul se aprinde.')}
             value={o.engineAlerts !== false}
             onChange={(engineAlerts) => set({ engineAlerts })}
           />
           <ToggleRow
             label={t('Bipurile grave și cu Alerte oprite')}
-            hint={t('Cele 5 bipuri de la o problemă gravă (supraîncălzire, ulei, rateuri) se aud chiar dacă ai oprit alertele din butonul Alerte.')}
+            hint={t('Cele 5 bipuri de la o problemă gravă (supraîncălzire, ulei, rateuri) se aud chiar dacă ai oprit alertele din butonul Alerte. Pe Android merg pe volumul de alarmă, pus la maxim cât țin, deci se aud și cu sunetul media pe zero.')}
             value={o.criticalBeepsOverMute !== false}
             onChange={(criticalBeepsOverMute) => set({ criticalBeepsOverMute })}
           />

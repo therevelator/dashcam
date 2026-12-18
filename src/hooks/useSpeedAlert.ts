@@ -1,5 +1,6 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio'
 import { useEffect, useRef } from 'react'
+import { playNativeAlarm } from '../../modules/dashcam-storage/src'
 
 let player: AudioPlayer | null = null
 async function beep() {
@@ -67,18 +68,30 @@ export const testBeep = () => void beep()
 /** un singur bip (alerta de oboseală) */
 export const softBeep = () => void beep()
 
-let seqTimer: ReturnType<typeof setTimeout> | null = null
+/** alarma gravă de motor: 5 tonuri de 0,4 s, lipite (0,1 s între ele), cât se poate de tari */
+const ALARM_TONE_MS = 400
+const ALARM_GAP_MS = 100
+let alarmPlayer: AudioPlayer | null = null
+
 /**
- * `n` bipuri la rând (alerta gravă de motor: 5). O secvență nouă o înlocuiește pe cea în curs,
- * deci două probleme simultane nu se suprapun.
+ * `n` bipuri lipite, tari (alerta gravă de motor: 5). Android: generate nativ pe fluxul de alarmă,
+ * cu volumul alarmei la maxim cât țin (se aud și cu media pe zero), muzica e coborâtă.
+ * iOS / modul nativ vechi: fișierul assets/alarm.wav (aceleași 5 tonuri) la volum maxim.
+ * O secvență nouă o înlocuiește pe cea în curs.
  */
-export function beepSequence(n = 5, gapMs = 450) {
-  if (seqTimer) clearTimeout(seqTimer)
-  let left = n
-  const step = () => {
-    void beep()
-    left--
-    seqTimer = left > 0 ? setTimeout(step, gapMs) : null
-  }
-  step()
+export function beepSequence(n = 5) {
+  if (playNativeAlarm(n, ALARM_TONE_MS, ALARM_GAP_MS, true)) return
+  void (async () => {
+    try {
+      if (!alarmPlayer) {
+        await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true, interruptionMode: 'mixWithOthers' })
+        alarmPlayer = createAudioPlayer(require('../../assets/alarm.wav'))
+      }
+      alarmPlayer.volume = 1
+      await alarmPlayer.seekTo(0)
+      alarmPlayer.play()
+    } catch (e) {
+      console.warn('Alarmă', e)
+    }
+  })()
 }

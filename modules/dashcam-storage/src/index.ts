@@ -89,6 +89,7 @@ interface NativeModule {
   tunnelStop?(): void
   tunnelInfo?(): { url: string | null; error: string | null }
   concurrentCameraInfo?(): { api: number; feature: boolean; sets: string[] } | null
+  playAlarm?(count: number, toneMs: number, gapMs: number, maxVolume: boolean): boolean
   getThermal?(): { batteryTempC: number | null; status: number | null; headroom?: number | null }
   scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
   googleAuthorize?(interactive: boolean): Promise<{ accessToken: string | null; email: string | null } | null>
@@ -112,6 +113,18 @@ export async function captureScreen(
 ): Promise<{ path: string; width: number; height: number } | null> {
   if (!native?.captureScreen) return null
   return native.captureScreen(output, quality, cameraImage)
+}
+
+/**
+ * Bipuri de alarmă native (Android): pe fluxul de alarmă, volumul alarmei la maxim cât țin, muzica
+ * coborâtă. false = modul nativ vechi / iOS -> JS-ul folosește fișierul audio.
+ */
+export function playNativeAlarm(count: number, toneMs: number, gapMs: number, maxVolume = true): boolean {
+  try {
+    return native?.playAlarm?.(count, toneMs, gapMs, maxVolume) ?? false
+  } catch {
+    return false
+  }
 }
 
 /** Limba mesajelor native (erori din Kotlin/Swift). */

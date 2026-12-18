@@ -361,6 +361,12 @@ class DashcamStorageModule : Module() {
       videoThumbnail(input, output, atMs.toLong())
     }
 
+    // 5 bipuri tari, lipite, pe fluxul de alarmă (problemă gravă la motor)
+    Function("playAlarm") { count: Int, toneMs: Int, gapMs: Int, maxVolume: Boolean ->
+      val ctx = context ?: return@Function false
+      AlarmBeeps.play(ctx, count, toneMs, gapMs, maxVolume)
+    }
+
     Function("getThermal") {
       val ctx = context ?: return@Function mapOf<String, Any?>("batteryTempC" to null, "status" to null)
       val intent = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
