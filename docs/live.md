@@ -9,6 +9,8 @@ Watch the car's camera and telemetry in any browser. Android only for video (iPh
 - A foreground service (`LiveForegroundService.kt`) keeps the server and the tunnel alive when you leave the app. Video only while the screen shows the app. 🧪
 - In Parking the Live link is in every Telegram message (see [parking.md](parking.md)). While driving the link is not sent on Telegram.
 
+Privacy notes (key in URL, third-party tunnels, no viewer indicator, no blur): 🚧 [privacy-security.md](privacy-security.md).
+
 ## The page
 
 - Big speed, cards, g-g bubble, horizon, trip km and average.

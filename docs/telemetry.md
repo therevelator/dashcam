@@ -10,6 +10,8 @@
 
 `src/lib/vehicleFrame.ts`: learns the "forward" axis from GPS speed changes on straight roads (≥ 12 samples), gravity with a slow filter (τ ≈ 12 s). If the phone is moved by more than 12°, it re-learns. State saved in `Documents/vehicle-frame.json`.
 
+Proposed `vf/2` (mount rotation from stops, least-squares forward axis, grade separated from acceleration): 🚧 [scoring-and-ml.md](scoring-and-ml.md#1-vehicle-axis-learning-horizon-and-grade).
+
 ## Telemetry buffer
 
 `src/lib/telemetry.ts`: 10 h ring buffer, 5 samples/s: `[ms, front/back, lateral (+right), vertical, horizontal]`. Stored in each clip's track (`tele`) and in the journal every second.
@@ -25,6 +27,8 @@ Bubble level over the camera; *Save level* stores the mounting angle. `sensors.h
 - Barometer (levelled against GPS) and compass, shown as a pill.
 - Light sensor for exposure (replaced by the sky guard when that has data).
 - Thermal early warning: estimated time to the hot step.
+
+Data contract for raw vs derived signals, time base and missing values: 🚧 [schema.md](schema.md), [signals.md](signals.md), [sensors-obd-audit.md](sensors-obd-audit.md).
 
 ## Export
 

@@ -15,6 +15,9 @@ All exports go through one native pipeline (`ShareFormat.kt` / `VideoStamper.kt`
 - At export: *Blur plates* / *No blur*.
 - Android: YOLOv8n plate detector on every frame (INT8 model from release `plates-model-v2`, falls back to v1), tracker, pixelation. Analysis runs in parallel with re-encoding. Blurred output is max 1080p (~16 Mbps); without blur you get the 4K original.
 - Android 7: OCR only (no model). Known false positive: burned-in overlay text can be pixelated.
+- iPhone: Vision text recognition every 0.25 s (no plate model yet), `CIPixellate`.
+- Not covered: faces, Live stream, Telegram clips.
+- Target architecture (GPU-resident two-pass export, faces, `live-fast` for Live/Telegram, `export-strict` with review step): 🚧 [blur-pipeline.md](blur-pipeline.md). Privacy limits of automatic blur: [privacy-security.md](privacy-security.md#on-device-anonymisation-rules).
 
 ## Plates in clip details
 
@@ -26,7 +29,7 @@ Distance, speeds (average over the whole duration and moving average), altitude,
 
 ## Evidence pack
 
-ZIP with the clip(s) (rear + front), route, `date.csv` (speed / g per second), `semne.csv`, `numere.csv`.
+ZIP with the clip(s) (rear + front), route, `date.csv` (speed / g per second), `semne.csv`, `numere.csv`, and a report with the SHA-256 of each clip. Proposed signed manifest + hash chain: 🚧 [privacy-security.md](privacy-security.md#5-evidence-pack-integrity).
 
 ## Photo stamp 🧪
 

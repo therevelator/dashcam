@@ -16,6 +16,8 @@ Status: 🧪 not yet confirmed with a real adapter. Native Kotlin/Swift is compi
 - Polling on demand: without the OBD screen only the checked values (`obd.hudKeys`) plus a slow background set (RPM, coolant, fuel rate, MAF, speed, hybrid battery). With the OBD screen open, everything.
 - History: 20 minutes per value in memory; logged in the trip journal every 2 s.
 
+Polling budget, multi-PID requests, timing fields, gateway cars and disconnect handling: 🚧 [sensors-obd-audit.md](sensors-obd-audit.md#5-obd-ii-polling-budget-and-failure-cases-fixes-g4).
+
 ## OBD screen
 
 - Gauges with themes **neon / sport / classic / minimal** (`src/components/obd/Gauges.tsx`), charts for every value.
