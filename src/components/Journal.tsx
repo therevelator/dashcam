@@ -227,8 +227,8 @@ function JournalRow({ item, mph, onPress }: { item: TripItem; mph: boolean; onPr
         </Text>
         <Text style={styles.cardHint}>
           {tr('medie')}{' '}{spd(tripAvg(item))}{' '}{tr('· max')}{' '}{spd(item.maxSpeed)} {mph ? 'mph' : 'km/h'}
-          {item.impacts ? tr(' · ⚠️ {impacts} impact{0}', { impacts: item.impacts, 0: item.impacts === 1 ? '' : 'uri' }) : ''}
-          {item.brakes ? tr(' · ✋ {brakes} frân{0}', { brakes: item.brakes, 0: item.brakes === 1 ? 'are' : tr('ări') }) : ''}
+          {item.impacts ? (item.impacts === 1 ? tr(' · ⚠️ 1 impact') : tr(' · ⚠️ {impacts} impacturi', { impacts: item.impacts })) : ''}
+          {item.brakes ? (item.brakes === 1 ? tr(' · ✋ 1 frânare') : tr(' · ✋ {brakes} frânări', { brakes: item.brakes })) : ''}
           {item.clips ? ` · 🎬 ${item.clips}` : ''}
           {item.summaryOnly ? tr(' · doar rezumat') : ''}
         </Text>

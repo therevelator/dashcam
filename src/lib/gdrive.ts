@@ -194,7 +194,7 @@ async function api<T = Record<string, unknown>>(method: string, url: string, bod
   try {
     res = await fetch(url, {
       method,
-      headers: { Authorization: t('Bearer {at}', { at }), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { Authorization: `Bearer ${at}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     })
   } catch (e) {
@@ -204,7 +204,7 @@ async function api<T = Record<string, unknown>>(method: string, url: string, bod
   const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
   if (!res.ok) {
     if (res.status === 401) token = null
-    throw new DriveError(json.error?.message ?? t('HTTP {status}', { status: res.status }), res.status)
+    throw new DriveError(json.error?.message ?? `HTTP ${res.status}`, res.status)
   }
   return json as T
 }
@@ -234,7 +234,7 @@ export async function ensureFolder(known?: string): Promise<string> {
       if (!(e instanceof DriveError) || e.status !== 404) throw e
     }
   }
-  const q = encodeURIComponent(t('name=\'{DRIVE_FOLDER}\' and mimeType=\'{FOLDER_MIME}\' and trashed=false', { DRIVE_FOLDER, FOLDER_MIME }))
+  const q = encodeURIComponent(`name='${DRIVE_FOLDER}' and mimeType='${FOLDER_MIME}' and trashed=false`)
   const found = await api<{ files?: { id: string }[] }>('GET', `${API}/files?q=${q}&fields=files(id)&spaces=drive`)
   if (found.files?.[0]) return found.files[0].id
   const made = await api<{ id: string }>('POST', `${API}/files?fields=id`, { name: DRIVE_FOLDER, mimeType: FOLDER_MIME })
@@ -286,7 +286,7 @@ export async function uploadContent(id: string, path: string, mime: string): Pro
   try {
     init = await fetch(`${UPLOAD}/files/${id}?uploadType=resumable&fields=id,size`, {
       method: 'PATCH',
-      headers: { Authorization: t('Bearer {at}', { at }), 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mime },
+      headers: { Authorization: `Bearer ${at}`, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mime },
       body: '{}',
     })
   } catch (e) {
