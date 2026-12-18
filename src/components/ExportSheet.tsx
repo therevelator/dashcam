@@ -17,6 +17,7 @@ import { toPath } from '../lib/storage-paths'
 import { Directory, File, Paths } from 'expo-file-system'
 import { colors } from './ui'
 import { t, useLang } from '../i18n'
+import { ALL_ORIENTATIONS } from '../lib/orientations'
 
 export interface ExportTarget {
   uri: string
@@ -221,7 +222,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
       visible={!!target || !!busy}
       transparent
       animationType="fade"
-      supportedOrientations={['landscape', 'portrait']}
+      supportedOrientations={ALL_ORIENTATIONS}
       onRequestClose={busy ? () => job.current?.cancel() : onClose}
     >
       {busy ? (

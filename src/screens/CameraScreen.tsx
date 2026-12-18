@@ -2035,48 +2035,46 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           if (orient.altitude != null && orient.hasBaro) parts.push(`${Math.round(orient.altitude)} m`)
           return parts.length ? parts.join(' · ') : null
         })()}
+        quick={
+          visible && !black ? (
+            <QuickActions
+              parking={parking}
+              resumeLeftMin={resumeLeftMin != null && resumeLeftMin > 0 ? resumeLeftMin : null}
+              muted={settings.alertsMuted}
+              agitated={agitated}
+              onPark={() => (touch(), goParking())}
+              onResume={() => (touch(), resumeDriving())}
+              onToggleAlerts={() => (touch(), toggleAlerts())}
+              style={{ position: 'relative' }}
+            />
+          ) : null
+        }
+        zoom={
+          settings.zoomButtons && hasZoom(zoomRange) && !parking && visible && !black ? (
+            <ZoomButtons
+              range={zoomRange}
+              value={zoom}
+              onPick={(z) => {
+                touch()
+                commitZoom(z)
+              }}
+              style={{ position: 'relative' }}
+            />
+          ) : null
+        }
+        exposure={
+          !parking && visible && !black && !!device?.supportsExposureBias ? (
+            <ExposurePill
+              value={settings.exposureCtl.comp}
+              auto={autoEv}
+              onTouch={touch}
+              onChange={(comp) => updateSettings((x) => ({ ...x, exposureCtl: { ...x.exposureCtl, comp } }))}
+              style={{ position: 'relative' }}
+            />
+          ) : null
+        }
         telemetry={settings.sensors.liveTelemetry && settings.sensors.telemetry && visible && !parking ? <TelemetryWidget /> : null}
       />
-      {settings.zoomButtons && hasZoom(zoomRange) && !parking && visible && !black && (
-        <ZoomButtons
-          range={zoomRange}
-          value={zoom}
-          onPick={(z) => {
-            touch()
-            commitZoom(z)
-          }}
-          style={
-            portrait
-              ? { right: insets.right + 10, top: '40%' }
-              : { right: insets.right + ZOOM_RIGHT_LANDSCAPE[settings.uiTheme], top: '30%' }
-          }
-        />
-      )}
-      {visible && !black && (
-        <QuickActions
-          parking={parking}
-          resumeLeftMin={resumeLeftMin != null && resumeLeftMin > 0 ? resumeLeftMin : null}
-          muted={settings.alertsMuted}
-          agitated={agitated}
-          onPark={() => (touch(), goParking())}
-          onResume={() => (touch(), resumeDriving())}
-          onToggleAlerts={() => (touch(), toggleAlerts())}
-          style={portrait ? { left: insets.left + 12, top: '38%' } : { left: insets.left + 14, top: '34%' }}
-        />
-      )}
-      {!parking && visible && !black && !!device?.supportsExposureBias && (
-        <ExposurePill
-          value={settings.exposureCtl.comp}
-          auto={autoEv}
-          onTouch={touch}
-          onChange={(comp) => updateSettings((x) => ({ ...x, exposureCtl: { ...x.exposureCtl, comp } }))}
-          style={
-            portrait
-              ? { right: insets.right + 10, top: '30%' }
-              : { right: insets.right + ZOOM_RIGHT_LANDSCAPE[settings.uiTheme], top: '18%' }
-          }
-        />
-      )}
       {devOn && <DevPanel top={insets.top + 70} left={insets.left + 70} />}
       {horizon && <HorizonLevel onClose={() => setHorizon(false)} />}
 
@@ -2164,7 +2162,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
 }
 
 /** landscape: coloana de zoom stă lângă bara de butoane din dreapta a fiecărei teme */
-const ZOOM_RIGHT_LANDSCAPE: Record<string, number> = { drive: 102, glass: 124, hud: 110, cluster: 14 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: '#000' },

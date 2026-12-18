@@ -33,6 +33,7 @@ import { GForceSection } from './GForce'
 import { type MapMarker, type MapSegment, RouteMap } from './RouteMap'
 import { BigNum, colors } from './ui'
 import { locale, N_, t as tr, useLang, decSep } from '../i18n'
+import { ALL_ORIENTATIONS } from '../lib/orientations'
 
 type IconName = ComponentProps<typeof Ionicons>['name']
 
@@ -144,7 +145,7 @@ export function JournalList({ onPlay, openStart }: { onPlay: (uri: string) => vo
         }
         renderItem={({ item }) => <JournalRow item={item} mph={mph} onPress={() => setOpen({ id: item.id })} />}
       />
-      <Modal visible={!!open} animationType="slide" onRequestClose={() => setOpen(null)}>
+      <Modal visible={!!open} animationType="slide" onRequestClose={() => setOpen(null)} supportedOrientations={ALL_ORIENTATIONS}>
         {open &&
           (openItem?.summaryOnly ? (
             <SummaryOnlyDetail t={openItem.summaryOnly} onClose={() => setOpen(null)} />
@@ -646,7 +647,7 @@ export function JournalDetail({
           <Text style={[styles.btnText, { color: colors.accent }]}>{tr('Șterge jurnalul')}</Text>
         </Pressable>
       </ScrollView>
-      <Modal visible={map} animationType="slide" onRequestClose={() => setMap(false)}>
+      <Modal visible={map} animationType="slide" onRequestClose={() => setMap(false)} supportedOrientations={ALL_ORIENTATIONS}>
         {map && track && <RouteMap track={track} markers={markers} segments={jamSegs} onClose={() => setMap(false)} />}
       </Modal>
     </View>
@@ -1069,7 +1070,7 @@ export function DriverScoreView({ onPlay }: { onPlay: (uri: string) => void }) {
         )}
       </ScrollView>
 
-      <Modal visible={!!openScored} animationType="slide" onRequestClose={() => setOpen(null)}>
+      <Modal visible={!!openScored} animationType="slide" onRequestClose={() => setOpen(null)} supportedOrientations={ALL_ORIENTATIONS}>
         {openScored && (
           <TripScore
             s={openScored}
@@ -1077,7 +1078,7 @@ export function DriverScoreView({ onPlay }: { onPlay: (uri: string) => void }) {
             onJournal={(focus) => setJournal({ id: openScored.item.id, focus })}
           />
         )}
-        <Modal visible={!!journal} animationType="slide" onRequestClose={() => setJournal(null)}>
+        <Modal visible={!!journal} animationType="slide" onRequestClose={() => setJournal(null)} supportedOrientations={ALL_ORIENTATIONS}>
           {journal && (
             <JournalDetail
               id={journal.id}

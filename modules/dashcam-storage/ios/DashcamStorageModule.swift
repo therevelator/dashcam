@@ -172,6 +172,22 @@ public class DashcamStorageModule: Module {
       self.actionObserver = nil
     }
 
+    // orientarea REALĂ a interfeței (scena ferestrei), după rotire. expo-screen-orientation o
+    // deduce din orientarea telefonului (UIDevice), care e „unknown” / „face up” cu telefonul
+    // în suport sau culcat, și atunci landscape-ul ieșea ghicit, uneori invers (imagine cu susul în jos).
+    AsyncFunction("interfaceOrientation") { (promise: Promise) in
+      DispatchQueue.main.async {
+        // SceneGeometry (ExpoModulesCore) citește effectiveGeometry (interfaceOrientation e depreciat din iOS 26)
+        switch SceneGeometry.interfaceOrientation() {
+        case .portrait: promise.resolve("portrait")
+        case .portraitUpsideDown: promise.resolve("portraitUpsideDown")
+        case .landscapeLeft: promise.resolve("landscapeLeft")
+        case .landscapeRight: promise.resolve("landscapeRight")
+        default: promise.resolve("unknown")
+        }
+      }
+    }
+
     // captura ecranului cu tot overlay-ul (dublu tap); vezi ScreenCapture.swift
     AsyncFunction("captureScreen") { (output: String, quality: Int, cameraImage: String?, promise: Promise) in
       DispatchQueue.main.async {

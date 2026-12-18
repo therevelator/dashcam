@@ -74,6 +74,7 @@ interface NativeModule {
   isPlugged?(): boolean | null
   systemStatus?(): NativeSystemStatus | null
   captureScreen?(output: string, quality: number, cameraImage: string | null): Promise<{ path: string; width: number; height: number }>
+  interfaceOrientation?(): Promise<'portrait' | 'portraitUpsideDown' | 'landscapeLeft' | 'landscapeRight' | 'unknown'>
   previewLuma?(maxW: number): Promise<{ width: number; height: number; luma: string } | null>
   openSystemSetting?(kind: SystemSettingKind): boolean
   liveStart?(port: number, key: string): number
@@ -554,4 +555,10 @@ export const googleAuthAvailable = () => !!native?.googleAuthorize
 export function googleAuthorize(interactive: boolean): Promise<{ accessToken: string | null; email: string | null } | null> {
   if (!native?.googleAuthorize) return Promise.reject(new Error(t('Modulul nativ lipsește')))
   return native.googleAuthorize(interactive)
+}
+
+/** iOS: orientarea reală a interfeței (scena ferestrei); null dacă modulul nu o are (Android, build vechi). */
+export async function interfaceOrientation() {
+  if (!native?.interfaceOrientation) return null
+  return native.interfaceOrientation()
 }

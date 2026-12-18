@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { gpsText, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
+import { FitBox, useSlot } from './layout'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 
@@ -13,8 +14,12 @@ export function ClusterHud(p: HudProps) {
   const { width: winW } = useWindowDimensions()
   // ecrane landscape înguste (ex. Note 8, ~850 dp): GPS-ul nu mai încape lângă butoane; butoanele au prioritate
   const narrow = winW - i.left - i.right < 940
+  // foarte înguste (ex. iPhone SE): și forța g iese din bandă, ca butoanele să rămână mari
+  const tiny = winW - i.left - i.right < 680
   const gps = p.gps !== undefined ? gpsText(p.gps, ', ').replace(/° [NE]/g, '') : null
   const gText = p.gforce !== undefined ? `${(p.gforce?.g ?? 0).toFixed(2)} g` : null
+  const topSlot = useSlot('top')
+  const barSlot = useSlot('bottom')
   const buttons = (
     <>
       {p.obdOn != null ? <IB icon="hardware-chip-outline" color={p.obdOn ? '#1e8c50' : '#9aa0a8'} onPress={p.onObdToggle} /> : null}
@@ -32,7 +37,7 @@ export function ClusterHud(p: HudProps) {
   )
   return (
     <>
-      <View pointerEvents="box-none" style={[s.top, { top: i.top + 14, left: i.left + 14, right: i.right + 14 }]}>
+      <View pointerEvents="box-none" onLayout={topSlot} style={[s.top, { top: i.top + 14, left: i.left + 14, right: i.right + 14 }]}>
         <View style={[s.chip, p.isRecording ? s.rec : s.light]}>
           <View style={[s.dot, { backgroundColor: p.isRecording ? '#fff' : '#888' }]} />
           <Text style={[s.chipText, p.isRecording && { color: '#fff' }]}>{p.isRecording ? p.elapsed : t('OPRIT')}</Text>
@@ -56,7 +61,7 @@ export function ClusterHud(p: HudProps) {
 
 
       {portrait ? (
-        <View style={[s.light, s.card, { left: 12, right: 12, bottom: i.bottom + 12 }]}>
+        <View onLayout={barSlot} style={[s.light, s.card, { left: 12, right: 12, bottom: i.bottom + 12 }]}>
           <View style={s.between}>
             {p.speed != null ? (
               <View style={s.baseline}>
@@ -72,10 +77,12 @@ export function ClusterHud(p: HudProps) {
               {gps && <Text style={[s.mini, { letterSpacing: 0 }]}>{gps}</Text>}
             </Pressable>
           </View>
-          <View style={[s.between, { marginTop: 12 }]}>{buttons}</View>
+          <FitBox horizontal fill origin="left" style={{ marginTop: 12 }} contentStyle={[s.between, { gap: 8 }]}>
+            {buttons}
+          </FitBox>
         </View>
       ) : (
-        <View style={[s.light, s.strip, { left: i.left + 14, right: i.right + 14, bottom: i.bottom + 14 }]}>
+        <View onLayout={barSlot} style={[s.light, s.strip, { left: i.left + 14, right: i.right + 14, bottom: i.bottom + 14 }]}>
           {p.speed != null && (
             <>
               <View style={s.baseline}>
@@ -86,7 +93,7 @@ export function ClusterHud(p: HudProps) {
               <View style={s.vs} />
             </>
           )}
-          {gText && (
+          {gText && !tiny && (
             <>
               <Pressable onPress={p.onSensitivity}>
                 <Text style={s.mini}>{t('Forță g ·')}{' '}{p.sensitivityLabel}</Text>
@@ -105,8 +112,10 @@ export function ClusterHud(p: HudProps) {
               </Text>
             </View>
           )}
-          <View style={{ flex: 1 }} />
-          <View style={s.btnRow}>{buttons}</View>
+          {/* butoanele iau locul rămas; dacă nu încap, se micșorează (nu ies din bandă) */}
+          <FitBox horizontal origin="right" style={{ flex: 1, minWidth: 0, justifyContent: 'flex-end' }} contentStyle={s.btnRow}>
+            {buttons}
+          </FitBox>
         </View>
       )}
     </>

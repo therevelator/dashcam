@@ -1,14 +1,16 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useGForce } from '../../hooks/useGForce'
 import { ClusterHud } from './Cluster'
 import { DriveHud } from './Drive'
 import { GlassHud } from './Glass'
 import { HudTheme } from './Hud'
-import type { HudProps } from './types'
+import { obdTopInStatus, type HudProps } from './types'
 import { ObdWidgets } from '../obd/ObdWidgets'
-import { t as tr, useLang } from '../../i18n'
+import { getSettings, useSettings } from '../../lib/settings'
+import { FitBox, SlotsProvider, useHudSlots } from './layout'
+import { useLang } from '../../i18n'
 
 export type UiTheme = 'drive' | 'glass' | 'cluster' | 'hud'
 export type { HudProps } from './types'
@@ -38,21 +40,41 @@ export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; ri
     : { right: i.right + 136, top: i.top + 110, width: 190, height: 107, borderRadius: 14, borderColor: 'rgba(255,255,255,0.7)' }
 }
 
+/** cât loc ocupă bara de comenzi din dreapta în landscape (zoom-ul / OBD-ul stau la stânga ei) */
+export const RAIL_RIGHT: Record<UiTheme, number> = { drive: 102, glass: 124, hud: 110, cluster: 14 }
+
 export function HudLayer({ theme, ...p }: HudProps & { theme: UiTheme }) {
-  // Drive își pune singură parcarea, OBD-ul, busola și microfonul (fără coloana din stânga)
-  if (theme === 'drive')
-    return (
-      <>
-        <DriveHud {...p} />
-        {!!p.telemetry && <View pointerEvents="none" style={{ position: 'absolute', left: p.insets.left + 14, top: '40%' }}>{p.telemetry}</View>}
-      </>
-    )
-  const Theme = theme === 'cluster' ? ClusterHud : theme === 'hud' ? HudTheme : GlassHud
+  const { insets: i, portrait } = p
+  const { slots, bandFor } = useHudSlots()
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  const [rightW, setRightW] = useState(60)
+  const Theme = theme === 'drive' ? DriveHud : theme === 'cluster' ? ClusterHud : theme === 'hud' ? HudTheme : GlassHud
+  const right = portrait ? i.right + 10 : i.right + RAIL_RIGHT[theme]
+  // coloana din stânga se oprește înainte de cea din dreapta (în landscape cel mult la jumătate)
+  const rightX = size.w - right - (hasRight(p) ? rightW + 10 : 0)
+  const leftEnd = Math.max(i.left + 160, portrait ? rightX : Math.min(size.w * 0.52, rightX))
+  const band = (x0: number, x1: number) => {
+    const b = bandFor(x0, x1)
+    const top = (b.top ?? i.top + 110) + 8
+    let bottom = (size.h <= 0 ? i.bottom + 130 : b.bottom != null ? Math.max(0, size.h - b.bottom) : i.bottom + 4) + 8
+    // ecran foarte mic: măcar 64 de puncte, conținutul se micșorează în ele
+    if (size.h > 0 && size.h - top - bottom < 64) bottom = Math.max(0, size.h - top - 64)
+    return { top, bottom }
+  }
+  const lb = band(i.left + 14, leftEnd)
+  const rb = band(size.w - right - rightW, size.w - right)
   return (
-    <>
+    <SlotsProvider slots={slots}>
       <Theme {...p} />
-      <SideToggles {...p} />
-    </>
+      <View
+        pointerEvents="box-none"
+        style={StyleSheet.absoluteFill}
+        onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      >
+        <LeftStack {...p} theme={theme} band={lb} bandH={size.h - lb.top - lb.bottom} width={leftEnd - i.left - 14} right={size.w > 0 ? size.w - leftEnd : '48%'} />
+        <RightStack {...p} theme={theme} band={rb} bandH={size.h - rb.top - rb.bottom} right={right} onWidth={setRightW} />
+      </View>
+    </SlotsProvider>
   )
 }
 
@@ -98,48 +120,92 @@ export function LiveHud({
   )
 }
 
-/** Pe marginea din stânga, la mijloc (temele în afară de Drive): parcare, busolă, OBD, limită. */
-function SideToggles(p: HudProps) {
+/**
+ * Partea din stânga, în banda liberă dintre blocurile de sus și de jos: Parcare / Alerte, apoi
+ * (în temele fără ele în linia de stare) parcarea, busola și limita; alături OBD-ul și forța g.
+ * Dacă nu încape (ecran mic, multe widgeturi) se micșorează tot, nu intră peste nimic.
+ */
+function LeftStack({
+  theme,
+  band,
+  bandH,
+  width,
+  right,
+  ...p
+}: HudProps & { theme: UiTheme; band: { top: number; bottom: number }; bandH: number; width: number; right: number | `${number}%` }) {
   useLang()
-  const { insets: i, portrait } = p
-  const win = useWindowDimensions()
+  const { insets: i } = p
+  const obdPos = useSettings().obd.widgetPos ?? 'top'
+  const drive = theme === 'drive'
+  const { height: winH } = useWindowDimensions()
+  const topHere = obdPos === 'top' && !(drive && obdTopInStatus(p.portrait, winH))
+  const obd = !!p.obdKeys?.length && (obdPos === 'left' || topHere) ? p.obdKeys : null
+  // a doua coloană: OBD-ul pus „în stânga” și forța g; restul în prima
+  const second = (obd && obdPos === 'left') || !!p.telemetry
   return (
-    <View
-      pointerEvents="box-none"
-      style={[
-        st.wrap,
-        portrait ? { left: i.left + 14, top: '42%' } : { left: i.left + 16, top: 0, bottom: 0, justifyContent: 'center' },
-      ]}
+    <FitBox both style={{ position: 'absolute', left: i.left + 14, top: band.top, bottom: band.bottom, right }} contentStyle={st.row} origin="top left">
+      <View pointerEvents="box-none" style={st.col}>
+        {p.quick}
+        {!drive && p.parkingState != null && (
+          <View style={[st.pill, st.parking]}>
+            <Ionicons name="car" size={14} color="#fff" />
+            <Text style={st.pillText}>{p.parkingState}</Text>
+          </View>
+        )}
+        {!drive && !!p.compass && (
+          <View style={[st.pill, st.compass]}>
+            <Ionicons name="compass-outline" size={14} color="#fff" />
+            <Text style={st.pillText}>{p.compass}</Text>
+          </View>
+        )}
+        {obd && obdPos === 'top' && <ObdWidgets keys={obd} layout="row" onPress={p.onObd} maxW={width > 0 ? width : undefined} />}
+        {!drive && p.speedLimit > 0 && (
+          <View style={[st.pill, p.speedOver ? st.over : st.limit]}>
+            <Text style={st.pillText}>{p.speedLimit}</Text>
+          </View>
+        )}
+      </View>
+      {second && (
+        <View pointerEvents="box-none" style={st.col}>
+          {obd && obdPos === 'left' && <ObdWidgets keys={obd} layout="column" onPress={p.onObd} dense={!p.portrait} maxH={bandH > 0 ? bandH : undefined} />}
+          {p.telemetry}
+        </View>
+      )}
+    </FitBox>
+  )
+}
+
+const hasRight = (p: HudProps) => !!p.zoom || !!p.exposure || (!!p.obdKeys?.length && getSettings().obd.widgetPos === 'right')
+
+/** Coloana din dreapta (lângă bara de comenzi): OBD-ul pus „în dreapta”, expunerea și zoom-ul. */
+function RightStack({
+  band,
+  right,
+  onWidth,
+  bandH,
+  ...p
+}: HudProps & { theme: UiTheme; band: { top: number; bottom: number }; bandH: number; right: number; onWidth: (w: number) => void }) {
+  const obdPos = useSettings().obd.widgetPos ?? 'top'
+  const obd = !!p.obdKeys?.length && obdPos === 'right'
+  if (!obd && !p.zoom && !p.exposure) return null
+  return (
+    <FitBox
+      style={{ position: 'absolute', right, top: band.top, bottom: band.bottom, alignItems: 'flex-end' }}
+      contentStyle={st.rightRow}
+      origin="top right"
+      onWidth={onWidth}
     >
-      {p.parkingState != null && (
-        <View style={[st.pill, st.parking]}>
-          <Ionicons name="car" size={14} color="#fff" />
-          <Text style={st.pillText}>{p.parkingState}</Text>
-        </View>
-      )}
-      {!!p.compass && (
-        <View style={[st.pill, st.compass]}>
-          <Ionicons name="compass-outline" size={14} color="#fff" />
-          <Text style={st.pillText}>{p.compass}</Text>
-        </View>
-      )}
-      {p.telemetry}
-      {!!p.obdKeys?.length && (
-        <ObdWidgets keys={p.obdKeys} layout="column" onPress={p.onObd} dense={!p.portrait} maxH={p.portrait ? win.height * 0.4 : win.height - i.top - i.bottom - 140} />
-      )}
-      {p.speedLimit > 0 && (
-        <View style={[st.pill, p.speedOver ? st.over : st.limit]}>
-          <Text style={st.pillText}>{p.speedLimit}</Text>
-        </View>
-      )}
-    </View>
+      {obd && p.obdKeys && <ObdWidgets keys={p.obdKeys} layout="column" onPress={p.onObd} dense={!p.portrait} maxH={bandH > 0 ? bandH : undefined} />}
+      {p.exposure}
+      {p.zoom}
+    </FitBox>
   )
 }
 
 const st = StyleSheet.create({
-  wrap: { position: 'absolute', gap: 10, alignItems: 'flex-start' },
-  btn: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(12,14,18,0.6)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.15)' },
-  btnOff: { borderColor: 'rgba(255,107,107,0.6)' },
+  col: { gap: 10, alignItems: 'flex-start' },
+  row: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  rightRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 30, borderRadius: 15 },
   parking: { backgroundColor: 'rgba(30,90,200,0.85)' },
   compass: { backgroundColor: 'rgba(12,14,18,0.6)' },

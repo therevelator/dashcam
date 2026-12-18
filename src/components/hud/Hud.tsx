@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { gpsText, gRatio, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
+import { FitBox, useSlot } from './layout'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 const AMBER = '#ffb020'
@@ -12,6 +13,10 @@ export function HudTheme(p: HudProps) {
   useLang()
   const { insets: i, portrait } = p
   const ratio = gRatio(p)
+  const topSlot = useSlot('top')
+  const speedSlot = useSlot('bottom', p.speed != null)
+  const gSlot = useSlot('bottom', p.gforce !== undefined || p.gps !== undefined)
+  const barSlot = useSlot('bottom', portrait)
   const controls = [
     <Ring key="set" icon="menu" onPress={p.onSettings} />,
     <Ring key="quick" icon="options-outline" onPress={p.onQuick} />,
@@ -33,7 +38,7 @@ export function HudTheme(p: HudProps) {
           <View pointerEvents="none" style={[s.corner, { bottom: i.bottom + 12, left: i.left + 12, borderBottomWidth: 2, borderLeftWidth: 2 }]} />
         </>
       )}
-      <View pointerEvents="box-none" style={[s.top, { top: i.top + 22, left: i.left + (portrait ? 20 : 36), right: i.right + 100 }]}>
+      <View pointerEvents="box-none" onLayout={topSlot} style={[s.top, { top: i.top + 22, left: i.left + (portrait ? 20 : 36), right: i.right + 100 }]}>
         <View pointerEvents="box-none" style={s.row}>
           <Text style={[s.txt, { color: p.isRecording ? '#ff3b30' : '#aaa' }]}>● {p.isRecording ? `REC ${p.elapsed}` : t('OPRIT')}</Text>
           <Pressable onPress={p.onMode} hitSlop={8}>
@@ -56,7 +61,8 @@ export function HudTheme(p: HudProps) {
       {p.speed != null && (
         <View
           pointerEvents="none"
-          style={portrait ? [s.abs, { left: 20, bottom: i.bottom + 140 }] : [s.abs, { left: 0, right: 0, bottom: i.bottom + 18, alignItems: 'center' }]}
+          onLayout={speedSlot}
+          style={portrait ? [s.abs, { left: 20, bottom: i.bottom + 140 }] : [s.abs, { left: '30%', right: '30%', bottom: i.bottom + 18, alignItems: 'center' }]}
         >
           <Text style={[s.speed, portrait && { fontSize: 56 }, p.speedColor ? { color: p.speedColor } : null]}>{p.speed}</Text>
           <Text style={[s.txt, { color: AMBER, fontSize: 11 }]}>{p.speedUnit}</Text>
@@ -67,6 +73,7 @@ export function HudTheme(p: HudProps) {
       {(p.gforce !== undefined || p.gps !== undefined) && (
         <Pressable
           onPress={p.onSensitivity}
+          onLayout={gSlot}
           style={portrait ? [s.abs, { right: 20, bottom: i.bottom + 146, alignItems: 'flex-end' }] : [s.abs, { left: i.left + 36, bottom: i.bottom + 28 }]}
         >
           {p.gforce !== undefined && (
@@ -85,15 +92,20 @@ export function HudTheme(p: HudProps) {
         </Pressable>
       )}
 
-      <View
+      <FitBox
+        horizontal={portrait}
+        fill
+        origin="center"
         style={
           portrait
-            ? [s.abs, s.rowH, { left: 0, right: 0, bottom: i.bottom + 24 }]
-            : [s.abs, s.colV, { right: i.right + 24, top: 0, bottom: 0 }]
+            ? [s.abs, { left: 8, right: 8, bottom: i.bottom + 24, alignItems: 'center' }]
+            : [s.abs, { right: i.right + 24, top: i.top + 10, bottom: i.bottom + 10, alignItems: 'center' }]
         }
+        contentStyle={portrait ? s.rowH : s.colV}
       >
-        {portrait ? [controls[4], controls[3], controls[2], controls[1], controls[0]] : controls}
-      </View>
+        {portrait ? [...controls].reverse() : controls}
+      </FitBox>
+      {portrait && <View pointerEvents="none" onLayout={barSlot} style={{ position: 'absolute', left: 0, right: 0, bottom: i.bottom + 24, height: 72 }} />}
     </>
   )
 }
@@ -131,7 +143,7 @@ const s = StyleSheet.create({
   gval: { color: '#fff', fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'], ...shadow },
   gbar: { width: 120, height: 3, backgroundColor: 'rgba(255,255,255,0.2)', marginTop: 6 },
   gfill: { height: 3, backgroundColor: AMBER },
-  rowH: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center' },
+  rowH: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', gap: 10, paddingHorizontal: 4 },
   colV: { justifyContent: 'center', alignItems: 'center', gap: 16 },
   ring: { width: 48, height: 48, borderRadius: 24, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.15)' },
   save: { width: 58, height: 58, borderRadius: 29, backgroundColor: AMBER, alignItems: 'center', justifyContent: 'center' },

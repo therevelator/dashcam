@@ -31,6 +31,7 @@ import {
 } from '../lib/storage'
 import { hasRoute, readTrack } from '../lib/track'
 import { locale, N_, t as tr, useLang } from '../i18n'
+import { ALL_ORIENTATIONS } from '../lib/orientations'
 
 export type ClipsTab = 'impact' | 'saved' | 'loop' | 'journal' | 'score' | 'potholes'
 const TAB_LABELS: Record<ClipsTab, string> = {
@@ -229,18 +230,18 @@ export function ClipsScreen({
       <Modal
         visible={viewing != null}
         animationType="fade"
-        supportedOrientations={['landscape', 'portrait']}
+        supportedOrientations={ALL_ORIENTATIONS}
         onRequestClose={() => setViewing(null)}
       >
         {viewing && <PhotoViewer uri={viewing} onClose={() => setViewing(null)} />}
       </Modal>
-      <Modal visible={playing != null} animationType="fade" supportedOrientations={['landscape']} onRequestClose={() => setPlaying(null)}>
+      <Modal visible={playing != null} animationType="fade" supportedOrientations={ALL_ORIENTATIONS} onRequestClose={() => setPlaying(null)}>
         {playing && <Player uri={playing} onClose={() => setPlaying(null)} />}
       </Modal>
       <Modal
         visible={route != null}
         animationType="slide"
-        supportedOrientations={['landscape', 'portrait']}
+        supportedOrientations={ALL_ORIENTATIONS}
         onRequestClose={() => setRoute(null)}
       >
         {route && <RouteMap uri={route} onClose={() => setRoute(null)} />}
@@ -248,7 +249,7 @@ export function ClipsScreen({
       <Modal
         visible={details != null}
         animationType="slide"
-        supportedOrientations={['landscape', 'portrait']}
+        supportedOrientations={ALL_ORIENTATIONS}
         onRequestClose={() => setDetails(null)}
       >
         {details && <ClipDetails uri={details} onClose={() => setDetails(null)} />}

@@ -59,6 +59,11 @@ export interface HudProps {
   obdKeys?: readonly ObdKey[] | null
   /** deschide ecranul OBD (graficele) */
   onObd?: () => void
+  /** butoanele Parcare / Alerte (sus în coloana din stânga) */
+  quick?: ReactNode
+  /** treptele de zoom și expunerea (coloana din dreapta) */
+  zoom?: ReactNode
+  exposure?: ReactNode
 }
 
 export const gpsText = (g: GpsFix | null, sep = '\n') =>
@@ -70,3 +75,9 @@ export const gRatio = (p: HudProps) => {
 }
 
 export const gColor = (ratio: number, ok = '#34c759') => (ratio > 0.8 ? '#ff3b30' : ratio > 0.5 ? '#ffcc00' : ok)
+
+/**
+ * Tema Drive pune OBD-ul „sus” sub linia de stare; pe ecrane landscape joase (sub 400 pt, ex.
+ * iPhone SE) rândul acela ar împinge totul peste viteză, așa că merge în coloana din stânga.
+ */
+export const obdTopInStatus = (portrait: boolean, winH: number) => portrait || winH >= 400

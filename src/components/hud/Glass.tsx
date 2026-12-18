@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons'
-import type { ComponentProps } from 'react'
+import { type ComponentProps, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { gColor, gpsText, gRatio, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
+import { FitBox, useSlot } from './layout'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 
@@ -11,6 +12,12 @@ export function GlassHud(p: HudProps) {
   useLang()
   const { insets: i, portrait } = p
   const ratio = gRatio(p)
+  const topSlot = useSlot('top')
+  const speedSlot = useSlot('top', p.speed != null)
+  // în landscape viteza stă sus în dreapta: rândul de sus se oprește înaintea ei
+  const [speedW, setSpeedW] = useState(110)
+  const teleSlot = useSlot('bottom', p.gforce !== undefined || p.gps !== undefined)
+  const barSlot = useSlot('bottom', portrait)
   const controls = [
     <Btn key="set" icon="menu" onPress={p.onSettings} />,
     <Btn key="quick" icon="options-outline" onPress={p.onQuick} />,
@@ -29,27 +36,27 @@ export function GlassHud(p: HudProps) {
   ]
   return (
     <>
-      <View pointerEvents="box-none" style={[s.top, { top: i.top + 14, left: i.left + 16, right: i.right + (portrait ? 16 : 130) }]}>
-        <View pointerEvents="box-none" style={s.row}>
-          <View style={[s.pill, p.isRecording ? s.recPill : s.glass]}>
-            <View style={[s.dot, { backgroundColor: p.isRecording ? '#fff' : '#888' }]} />
-            <Text style={s.pillText}>{p.isRecording ? `REC ${p.elapsed}` : t('OPRIT')}</Text>
-          </View>
-          {portrait && <View style={{ flex: 1 }} />}
-          {portrait && <Status {...p} />}
-        </View>
-        <View pointerEvents="box-none" style={[s.row, { marginTop: 8 }]}>
-          <Chip text={p.modeName} mark="▾" onPress={p.onMode} />
-          <Chip text={p.camLabel} mark="⟳" onPress={p.onCamera} />
-          <Chip text={p.resLabel} mark="▾" onPress={p.onRes} />
-          {p.savingLeft != null && (
-            <View style={[s.pill, { backgroundColor: 'rgba(20,140,70,0.92)' }]}>
-              <Text style={s.pillText}>SALVEZ {p.savingLeft}s</Text>
+      <View
+        pointerEvents="box-none"
+        onLayout={topSlot}
+        style={[s.top, { top: i.top + 14, left: i.left + 16, right: i.right + (portrait ? 16 : p.speed != null ? 136 + speedW + 12 : 130) }]}
+      >
+        {portrait ? (
+          <>
+            <View pointerEvents="box-none" style={[s.row, { flexWrap: 'wrap', rowGap: 8 }]}>
+              <RecPill {...p} />
+              <View style={{ flex: 1 }} />
+              <Status {...p} />
             </View>
-          )}
-        </View>
-        {!portrait && (
-          <View style={{ marginTop: 8 }}>
+            <View pointerEvents="box-none" style={[s.row, { marginTop: 8, flexWrap: 'wrap', rowGap: 8 }]}>
+              <Chips {...p} />
+            </View>
+          </>
+        ) : (
+          // landscape: totul într-un singur rând care se rupe doar când nu mai are loc (ecranul e jos)
+          <View pointerEvents="box-none" style={[s.row, { flexWrap: 'wrap', rowGap: 8 }]}>
+            <RecPill {...p} />
+            <Chips {...p} />
             <Status {...p} />
           </View>
         )}
@@ -58,6 +65,10 @@ export function GlassHud(p: HudProps) {
       {p.speed != null && (
         <View
           pointerEvents="none"
+          onLayout={(e) => {
+            speedSlot(e)
+            setSpeedW(Math.round(e.nativeEvent.layout.width))
+          }}
           style={[s.speedBox, { top: i.top + (portrait ? 110 : 14), right: i.right + (portrait ? 18 : 136), flexDirection: 'row', alignItems: 'center', gap: 10 }]}
         >
           {/* semnele stau în stânga vitezei, ca să nu intre peste PiP-ul din dreapta */}
@@ -73,6 +84,7 @@ export function GlassHud(p: HudProps) {
       {(p.gforce !== undefined || p.gps !== undefined) && (
         <View
           pointerEvents="box-none"
+          onLayout={teleSlot}
           style={[s.tele, portrait ? { left: 16, right: 16, bottom: i.bottom + 150 } : { left: i.left + 16, bottom: i.bottom + 16 }]}
         >
           {p.gforce !== undefined && (
@@ -98,16 +110,45 @@ export function GlassHud(p: HudProps) {
         </View>
       )}
 
-      <View
+      <FitBox
+        horizontal={portrait}
+        fill
+        origin="center"
         style={[
           s.glass,
           portrait
             ? [s.barH, { left: 14, right: 14, bottom: i.bottom + 16 }]
             : [s.barV, { right: i.right + 16, top: i.top + 14, bottom: i.bottom + 14 }],
         ]}
+        contentStyle={portrait ? s.barHIn : s.barVIn}
       >
-        {portrait ? [controls[4], controls[3], controls[2], controls[1], controls[0]] : controls}
-      </View>
+        {portrait ? [...controls].reverse() : controls}
+      </FitBox>
+      {portrait && <View pointerEvents="none" onLayout={barSlot} style={{ position: 'absolute', left: 0, right: 0, bottom: i.bottom + 16, height: 104 }} />}
+    </>
+  )
+}
+
+function RecPill(p: HudProps) {
+  return (
+    <View style={[s.pill, p.isRecording ? s.recPill : s.glass]}>
+      <View style={[s.dot, { backgroundColor: p.isRecording ? '#fff' : '#888' }]} />
+      <Text style={s.pillText}>{p.isRecording ? `REC ${p.elapsed}` : t('OPRIT')}</Text>
+    </View>
+  )
+}
+
+function Chips(p: HudProps) {
+  return (
+    <>
+      <Chip text={p.modeName} mark="▾" onPress={p.onMode} />
+      <Chip text={p.camLabel} mark="⟳" onPress={p.onCamera} />
+      <Chip text={p.resLabel} mark="▾" onPress={p.onRes} />
+      {p.savingLeft != null && (
+        <View style={[s.pill, { backgroundColor: 'rgba(20,140,70,0.92)' }]}>
+          <Text style={s.pillText}>SALVEZ {p.savingLeft}s</Text>
+        </View>
+      )}
     </>
   )
 }
@@ -169,8 +210,10 @@ const s = StyleSheet.create({
   bar: { width: 90, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)', marginVertical: 5, overflow: 'hidden' },
   barFill: { height: 4, borderRadius: 2 },
   sep: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.15)' },
-  barV: { position: 'absolute', width: 96, borderRadius: 30, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16 },
-  barH: { position: 'absolute', height: 104, borderRadius: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
+  barV: { position: 'absolute', width: 96, borderRadius: 30, alignItems: 'center' },
+  barVIn: { alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, gap: 8 },
+  barH: { position: 'absolute', height: 104, borderRadius: 32, alignItems: 'center' },
+  barHIn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 6, gap: 6 },
   btn: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   save: { backgroundColor: '#fff', width: 58, height: 58, borderRadius: 29 },
   lbl: { color: 'rgba(255,255,255,0.75)', fontSize: 10, fontWeight: '600', marginTop: 4 },

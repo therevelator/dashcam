@@ -3,9 +3,10 @@ import { type ComponentProps, memo, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { getLive, type LiveTele, onLive } from '../../lib/telemetry'
 import { liveTrip } from '../../lib/trip'
-import { gColor, gRatio, type HudProps } from './types'
+import { gColor, gRatio, obdTopInStatus, type HudProps } from './types'
 import { ObdStatusDot, ObdWidgets } from '../obd/ObdWidgets'
 import { useSettings } from '../../lib/settings'
+import { FitBox, useSlot } from './layout'
 import { t as tr, useLang } from '../../i18n'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
@@ -24,10 +25,14 @@ export function DriveHud(p: HudProps) {
   const { insets: i, portrait } = p
   const obdPos = useSettings().obd.widgetPos ?? 'top'
   const win = useWindowDimensions()
-  // lățimea rândului de sus și înălțimea coloanei laterale: widgeturile OBD nu ies peste viteză / bara de jos
+  const winH = win.height
+  // lățimea rândului de sus: widgeturile OBD trec pe rândul următor, nu ies din ecran
   const topW = win.width - i.left - 14 - (i.right + (portrait ? 14 : 100))
-  const sideTop = portrait ? i.top + 120 : i.top + 100
-  const sideH = win.height - sideTop - (portrait ? i.bottom + 250 : i.bottom + 120)
+  const topSlot = useSlot('top')
+  const speedSlot = useSlot('bottom', p.speed != null)
+  // lățimea vitezei + limitei + semnelor: banda cu călătoria începe după ea (landscape)
+  const [speedW, setSpeedW] = useState(200)
+  const barSlot = useSlot('bottom', portrait)
   const rail = [
     <Btn key="set" icon="menu" onPress={p.onSettings} />,
     <Btn key="quick" icon="options-outline" onPress={p.onQuick} />,
@@ -47,6 +52,7 @@ export function DriveHud(p: HudProps) {
       {/* sus: înregistrarea și alegerile, apoi linia de stare */}
       <View
         pointerEvents="box-none"
+        onLayout={topSlot}
         style={[s.top, { top: i.top + 12, left: i.left + 14, right: i.right + (portrait ? 14 : 100) }]}
       >
         <View pointerEvents="box-none" style={[s.row, { flexWrap: 'wrap' }]}>
@@ -79,36 +85,21 @@ export function DriveHud(p: HudProps) {
           {p.obdKeys != null && <ObdStatusDot textStyle={s.statusText} />}
           {!!p.compass && <Text style={s.statusText}>{p.compass}</Text>}
         </View>
-        {obdPos === 'top' && !!p.obdKeys?.length && (
+        {obdPos === 'top' && obdTopInStatus(portrait, winH) && !!p.obdKeys?.length && (
           <View style={{ marginTop: 7 }}>
             <ObdWidgets keys={p.obdKeys} layout="row" onPress={p.onObd} maxW={topW} />
           </View>
         )}
       </View>
 
-      {/* widgeturile OBD pe lateral */}
-      {obdPos !== 'top' && !!p.obdKeys?.length && (
-        <View
-          pointerEvents="box-none"
-          style={[
-            { position: 'absolute' },
-            obdPos === 'left'
-              ? portrait
-                ? { left: 14, top: sideTop }
-                : { left: i.left + 14, top: sideTop }
-              : portrait
-                ? { right: 14, top: sideTop }
-                : { right: i.right + 102, top: sideTop },
-          ]}
-        >
-          <ObdWidgets keys={p.obdKeys} layout="column" onPress={p.onObd} dense={!portrait} maxH={sideH} />
-        </View>
-      )}
-
       {/* jos în stânga: viteza, limita și semnul */}
       {p.speed != null && (
         <View
           pointerEvents="box-none"
+          onLayout={(e) => {
+            speedSlot(e)
+            setSpeedW(Math.round(e.nativeEvent.layout.width))
+          }}
           style={[
             s.speedWrap,
             portrait ? { left: 14, bottom: i.bottom + 128 } : { left: i.left + 14, bottom: i.bottom + 14 },
@@ -128,25 +119,30 @@ export function DriveHud(p: HudProps) {
       )}
 
       {/* călătoria live + forța g */}
-      <TripStrip p={p} />
+      <TripStrip p={p} leftX={i.left + 14 + (p.speed != null ? speedW + 12 : 0)} />
 
-      {/* comenzile */}
-      <View
+      {/* comenzile: se micșorează dacă nu încap pe înălțime (landscape) / lățime (portret) */}
+      <FitBox
+        horizontal={portrait}
+        fill
+        origin="center"
         style={[
           s.glass,
           portrait
             ? [s.barH, { left: 12, right: 12, bottom: i.bottom + 14 }]
             : [s.barV, { right: i.right + 14, top: i.top + 12, bottom: i.bottom + 12 }],
         ]}
+        contentStyle={portrait ? s.barHIn : s.barVIn}
       >
         {portrait ? [...rail].reverse() : rail}
-      </View>
+      </FitBox>
+      {portrait && <View pointerEvents="none" onLayout={barSlot} style={{ position: 'absolute', left: 0, right: 0, bottom: i.bottom + 14, height: 96 }} />}
     </>
   )
 }
 
 /** Banda de jos: km, durată, medie din călătoria curentă + forța g pe axe (sau totală). */
-const TripStrip = memo(function TripStrip({ p }: { p: HudProps }) {
+const TripStrip = memo(function TripStrip({ p, leftX }: { p: HudProps; leftX: number }) {
   useLang()
   const { insets: i, portrait } = p
   const [trip, setTrip] = useState(liveTrip)
@@ -161,18 +157,22 @@ const TripStrip = memo(function TripStrip({ p }: { p: HudProps }) {
   }, [])
   const mph = p.speedUnit === 'mph'
   const g = p.gforce
+  const slot = useSlot('bottom', !!trip || g !== undefined || !!tele)
   if (!trip && g === undefined && !tele) return null
   const min = trip ? Math.floor((Date.now() - trip.start) / 60000) : 0
   const ratio = gRatio(p)
+  // landscape: între viteză și bara de comenzi; dacă nu încape, se micșorează (nu intră sub bară)
   return (
-    <View
-      pointerEvents="box-none"
-      style={[
-        s.strip,
+    <FitBox
+      horizontal
+      origin="center"
+      onLayout={slot}
+      style={
         portrait
-          ? { left: 14, bottom: i.bottom + 214 }
-          : { alignSelf: 'center', left: i.left + 330, right: i.right + 120, bottom: i.bottom + 14 },
-      ]}
+          ? { position: 'absolute', left: 14, bottom: i.bottom + 214 }
+          : { position: 'absolute', left: leftX, right: i.right + 102, bottom: i.bottom + 14 }
+      }
+      contentStyle={s.strip}
     >
       {tele ? (
         <Pressable onPress={p.onSensitivity}>
@@ -216,7 +216,7 @@ const TripStrip = memo(function TripStrip({ p }: { p: HudProps }) {
           </View>
         </>
       )}
-    </View>
+    </FitBox>
   )
 })
 
@@ -297,15 +297,17 @@ const s = StyleSheet.create({
   unit: { color: 'rgba(255,255,255,0.8)', fontSize: 11, fontWeight: '700', letterSpacing: 1, marginTop: -2 },
   limit: { width: 62, height: 62, borderRadius: 31, backgroundColor: '#fff', borderWidth: 8, borderColor: '#e3241b', alignItems: 'center', justifyContent: 'center' },
   limitText: { color: '#111', fontSize: 22, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  strip: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 16, backgroundColor: 'rgba(32,35,40,0.82)', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
+  strip: { flexDirection: 'row', alignItems: 'center', gap: 16, backgroundColor: 'rgba(32,35,40,0.82)', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
   v: { color: '#fff', fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
   k: { color: 'rgba(255,255,255,0.78)', fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
   gg: { width: GG_SIZE, height: GG_SIZE, borderRadius: GG_SIZE / 2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', overflow: 'hidden' },
   ggAxis: { position: 'absolute', backgroundColor: 'rgba(255,255,255,0.2)' },
   ggDot: { position: 'absolute', width: 8, height: 8, borderRadius: 4 },
   ggRing: { position: 'absolute', borderWidth: 2 },
-  barV: { position: 'absolute', width: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'space-evenly', paddingVertical: 8 },
-  barH: { position: 'absolute', height: 96, borderRadius: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 6 },
+  barV: { position: 'absolute', width: 76, borderRadius: 38, alignItems: 'center', overflow: 'visible' },
+  barVIn: { alignItems: 'center', justifyContent: 'space-evenly', paddingVertical: 8, gap: 8 },
+  barH: { position: 'absolute', height: 96, borderRadius: 28, alignItems: 'center' },
+  barHIn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 6, gap: 6 },
   btn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
   save: { backgroundColor: '#fff', width: 50, height: 50, borderRadius: 25 },
   rec: { width: 58, height: 58, borderRadius: 29, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
