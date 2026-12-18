@@ -15,6 +15,7 @@ export function GlassHud(p: HudProps) {
     <Btn key="set" icon="menu" onPress={p.onSettings} />,
     <Btn key="quick" icon="options-outline" onPress={p.onQuick} />,
     ...(p.obdOn != null ? [<Btn key="obd" icon="hardware-chip-outline" color={p.obdOn ? '#3ccf6e' : 'rgba(255,255,255,0.45)'} onPress={p.onObdToggle} />] : []),
+    ...(p.obdOn != null && p.onObd ? [<Btn key="obdscreen" icon="stats-chart-outline" onPress={p.onObd} />] : []),
     <View key="save" style={{ alignItems: 'center' }}>
       <Pressable onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6}>
         <Ionicons name="bookmark-outline" size={26} color="#111" />

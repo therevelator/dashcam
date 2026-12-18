@@ -27,6 +27,7 @@ export function DriveHud(p: HudProps) {
     <Btn key="set" icon="menu" onPress={p.onSettings} />,
     <Btn key="quick" icon="options-outline" onPress={p.onQuick} />,
     p.obdOn != null ? <Btn key="obd" icon="hardware-chip-outline" color={p.obdOn ? GREEN : 'rgba(255,255,255,0.45)'} onPress={p.onObdToggle} /> : null,
+    p.obdOn != null && p.onObd ? <Btn key="obdscreen" icon="stats-chart-outline" onPress={p.onObd} /> : null,
     <Pressable key="save" onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6} accessibilityLabel={tr('Salvează clipul')}>
       <Ionicons name="bookmark" size={24} color="#202328" />
     </Pressable>,

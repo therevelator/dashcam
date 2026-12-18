@@ -18,6 +18,7 @@ export function ClusterHud(p: HudProps) {
   const buttons = (
     <>
       {p.obdOn != null ? <IB icon="hardware-chip-outline" color={p.obdOn ? '#1e8c50' : '#9aa0a8'} onPress={p.onObdToggle} /> : null}
+      {p.obdOn != null && p.onObd ? <IB icon="stats-chart-outline" onPress={p.onObd} /> : null}
       <IB icon="camera-outline" onPress={p.onPhoto} />
       {portrait ? <RecBtn {...p} /> : null}
       <Pressable onPress={p.onSave} style={s.saveBtn} hitSlop={6}>

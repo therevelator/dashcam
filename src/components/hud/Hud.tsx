@@ -16,6 +16,7 @@ export function HudTheme(p: HudProps) {
     <Ring key="set" icon="menu" onPress={p.onSettings} />,
     <Ring key="quick" icon="options-outline" onPress={p.onQuick} />,
     ...(p.obdOn != null ? [<Ring key="obd" icon="hardware-chip-outline" color={p.obdOn ? '#3ccf6e' : 'rgba(255,255,255,0.45)'} onPress={p.onObdToggle} />] : []),
+    ...(p.obdOn != null && p.onObd ? [<Ring key="obdscreen" icon="stats-chart-outline" onPress={p.onObd} />] : []),
     <Pressable key="save" onPress={p.onSave} style={s.save} hitSlop={6}>
       <Ionicons name="bookmark-outline" size={24} color="#111" />
     </Pressable>,
