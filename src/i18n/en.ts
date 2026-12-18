@@ -1938,8 +1938,6 @@ export const en: Record<string, string> = {
   'Widgeturi OBD pe ecran': 'OBD widgets on screen',
   'Valorile afișate se aleg pe ecranul OBD (pioneza de pe fiecare grafic). Butonul OBD de pe ecranul camerei le ascunde sau le arată.': 'The values shown are picked on the OBD screen (the pin on each chart). The OBD button on the camera screen hides or shows them.',
   'Temă indicatoare': 'Gauge theme',
-  'Ce apare în clip la export. Se pot schimba și din fereastra de export, iar alegerea rămâne salvată aici. Data și ora apar întotdeauna. Clipul original rămâne neschimbat, overlay-ul se aplică pe o copie.': 'What goes into the clip on export. You can also change it from the export window, and the choice stays saved here. Date and time always appear. The original clip stays unchanged; the overlay goes on a copy.',
-  'Ce apare în clip (se ține minte și pentru exporturile următoare):': 'What goes into the clip (remembered for the next exports too):',
   'Google Drive': 'Google Drive',
   'Botul, evenimentele trimise, rezumatul zilei': 'The bot, which events are sent, the daily summary',
   'Ecranul în timpul călătoriei': 'Screen during a trip',
