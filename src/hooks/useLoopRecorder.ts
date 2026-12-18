@@ -6,6 +6,7 @@ import { writeTrack } from '../lib/track'
 import { devSegmentClosed } from '../lib/devMetrics'
 import { frameStats } from '../../modules/dashcam-storage/src'
 import { toPath, toUri } from '../lib/storage-paths'
+import { whenHashed } from '../lib/integrity'
 import { File } from 'expo-file-system'
 import { t as tr } from '../i18n'
 
@@ -134,6 +135,8 @@ export function useLoopRecorder(opts: Options) {
       return
     }
     try {
+      // întâi amprenta din lanț (clipul original), apoi mutarea / ștampila
+      await whenHashed(path)
       const reason = lastReason.current
       const impact = /^(Impact|Parcare|Parking)/.test(reason)
       const kept = await keepFile(path, {

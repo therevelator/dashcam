@@ -192,6 +192,7 @@ export function useLive(o: Options): LiveStatus {
       const trip = liveTrip()
       const r2 = (x: number) => Math.round(x * 100) / 100
       const zr = ref.current.zoomRange
+      const priv = getSettings().privacy
       live.state({
         lat: g?.latitude ?? null,
         lon: g?.longitude ?? null,
@@ -220,9 +221,12 @@ export function useLive(o: Options): LiveStatus {
         obd: obdLiveItems(),
         alt: g?.altitude ?? null,
         ...(ref.current.extra?.() ?? {}),
+        // minimizare (Setări → Confidențialitate): cine are linkul vede doar ce ai lăsat
+        ...(priv?.liveObd === false ? { obd: [], engine: null } : {}),
+        ...(priv?.liveTelemetry === false ? { g: null, tilt: null, trip: null } : {}),
       })
       // cineva se uită: OBD-ul citește toate valorile mașinii (ca pe ecranul OBD)
-      obdRemoteViewers((info?.viewers ?? 0) > 0 || Date.now() - lastViewAt.current < 15_000)
+      obdRemoteViewers(priv?.liveObd !== false && ((info?.viewers ?? 0) > 0 || Date.now() - lastViewAt.current < 15_000))
       if ((info?.viewers ?? 0) > 0) lastViewAt.current = Date.now()
       // comanda de cameră de pe pagină: pe telefon cu o singură cameră, schimbă camera activă
       const want = info?.wantedCam

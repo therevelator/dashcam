@@ -244,6 +244,27 @@ async function enforceLimit() {
   save()
 }
 
+/**
+ * Retenția pe Drive (Setări → Confidențialitate): copiile urcate înainte de `before` se șterg.
+ * Ca la limita de spațiu: un clip care nu mai e pe telefon rămâne pe Drive (e singura copie).
+ */
+export async function enforceDriveRetention(before: number): Promise<number> {
+  if (running || !driveConnected()) return 0
+  let n = 0
+  for (const [name, e] of Object.entries(state.files)) {
+    if (!e.uploadedAt || e.localDeleted || (e.t || e.uploadedAt) >= before) continue
+    try {
+      await deleteFile(e.id)
+      state.files[name] = { ...e, uploadedAt: 0, evicted: true }
+      n++
+    } catch (err) {
+      console.warn('Retenție Drive', name, err)
+    }
+  }
+  if (n) save()
+  return n
+}
+
 /** după deconectare: uităm legăturile (fișierele rămân în Drive) */
 export function forgetDriveBackup() {
   state = { files: {} }

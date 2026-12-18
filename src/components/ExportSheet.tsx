@@ -167,7 +167,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
             ? isVideo
               ? t('Finalizat: numerele găsite au fost pixelate{0}', { 0: took ? ` (${took})` : '' })
               : t('Finalizat: au fost pixelate {plates} {0}', { plates: r.plates, 0: r.plates === 1 ? t('număr') : t('numere') })
-            : t('Nu s-au găsit numere lizibile; copia se trimite fără modificări'),
+            : t('Nu s-au găsit numere lizibile; copia se trimite fără modificări. Verifică clipul înainte să-l publici.'),
           'save',
         )
         await share(finalUri, isVideo ? 'video/mp4' : 'image/jpeg')
@@ -352,6 +352,14 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
                 </View>
               </Pressable>
             ))}
+            {options.some((o) => o.key === 'blur') && (
+              <View style={styles.warn}>
+                <Ionicons name="alert-circle-outline" size={16} color={colors.muted} />
+                <Text style={[styles.optionHint, { flex: 1, marginTop: 0 }]}>
+                  {t('Blur-ul automat poate rata numere (mici, din unghi, murdare, noaptea, acoperite parțial) și nu ascunde fețele, sunetul, mașina, străzile sau numerele de casă. Dacă publici clipul, răspunderea (GDPR) e a ta: uită-te prin el înainte.')}
+                </Text>
+              </View>
+            )}
             <Pressable style={styles.cancel} onPress={onClose}>
               <Text style={styles.cancelText}>{t('Renunț')}</Text>
             </Pressable>
@@ -393,6 +401,7 @@ const styles = StyleSheet.create({
   option: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 10 },
   optionTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
   optionHint: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  warn: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', paddingHorizontal: 6, paddingTop: 4 },
   cancel: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 24, marginTop: 4 },
   cancelText: { color: colors.accent, fontWeight: '700', fontSize: 15 },
   progressCard: { width: '80%', maxWidth: 420, backgroundColor: colors.card, borderRadius: 16, padding: 20, gap: 8 },

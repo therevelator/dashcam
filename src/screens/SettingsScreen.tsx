@@ -53,6 +53,7 @@ import { queueDailySummary } from '../hooks/useTelegramWatch'
 import { EngineSection, ObdSection } from '../components/ObdSettings'
 import { DriveSection } from '../components/DriveSettings'
 import { SurveillanceSection } from '../components/SurveillanceSettings'
+import { PrivacySection } from '../components/PrivacySettings'
 import { Paths } from 'expo-file-system'
 import { androidVersionLabel, DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { useDevErrors, useDevMetrics } from '../lib/devMetrics'
@@ -196,6 +197,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
                 : N_('Totul este în regulă'),
           go: onOpenStatus,
         },
+        { id: 'privacy', title: N_('Confidențialitate și probe'), icon: 'lock-closed-outline', hint: N_('Cât se păstrează datele, amprentele clipurilor, ce vede Live'), render: () => <PrivacySection /> },
         { id: 'thermal', title: N_('Protecție termică'), icon: 'thermometer-outline', hint: N_('Ce face aplicația când telefonul se încinge'), render: () => <ThermalSection /> },
         { id: 'cameras', title: N_('Camerele telefonului'), icon: 'aperture-outline', hint: N_('Ce camere și rezoluții are telefonul'), render: () => (<><OldAndroidSection /><CameraInfo /></>) },
         ...(DEV_TOOLS ? [{ id: 'dev', title: N_('Developer mode'), icon: 'construct-outline' as IconName, hint: N_('Doar în build-ul de test'), render: () => <DevSection /> }] : []),

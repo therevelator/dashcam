@@ -28,6 +28,8 @@ Distance, speeds (average over the whole duration and moving average), altitude,
 
 ZIP with the clip(s) (rear + front), route, `date.csv` (speed / g per second), `semne.csv`, `numere.csv`.
 
+🧪 Also `manifest.json` (SHA-256 of every file, whether each clip is unchanged since recording), `lant_amprente.jsonl` (hash chain excerpt) and `VERIFICARE.txt`. Details and the verify script: [privacy.md](privacy.md).
+
 ## Photo stamp 🧪
 
 Photos have a sidecar `.json` from capture time; at export you pick plain / with location / with overlay / with OBD (`settings.photoOverlay`). Native `PhotoStamp` draws on a copy.

@@ -132,6 +132,7 @@ export interface AppSettings {
   plates: PlatesSettings
   thermal: ThermalSettings
   journal: JournalSettings
+  privacy: PrivacySettings
   sensors: SensorSettings
   exposureCtl: ExposureSettings
   live: LiveSettings
@@ -291,6 +292,22 @@ export interface JournalSettings {
   plates: boolean
   /** câte zile păstrăm jurnalele; 0 = pentru totdeauna */
   keepDays: number
+}
+
+/** Ce păstrăm, cât timp, și ce iese de pe telefon (vezi docs/privacy.md). */
+export interface PrivacySettings {
+  /** după câte zile telemetria brută (forța g pe axe, valorile OBD pe secundă) se scoate din traseele clipurilor; 0 = niciodată */
+  rawTelemetryDays: number
+  /** după câte zile numerele de înmatriculare citite se șterg din trasee; 0 = niciodată */
+  platesDays: number
+  /** după câte zile se șterg copiile de pe Google Drive (doar cele care mai sunt și pe telefon); 0 = niciodată */
+  driveDays: number
+  /** lanțul de amprente SHA-256 la fiecare segment (pentru pachetul de probă) */
+  integrity: boolean
+  /** pagina Live arată și valorile OBD / problemele motorului */
+  liveObd: boolean
+  /** pagina Live arată și forța g, înclinarea și cifrele călătoriei */
+  liveTelemetry: boolean
 }
 
 export interface SignsSettings {
@@ -722,6 +739,7 @@ export const defaultSettings = (): AppSettings => ({
     earlyWarning: true,
   },
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
+  privacy: { rawTelemetryDays: 30, platesDays: 7, driveDays: 0, integrity: true, liveObd: true, liveTelemetry: true },
   drive: { autoBackup: true, clientId: '', clientSecret: '', refreshToken: '', nativeLinked: false, account: '', maxGb: 10, deleteLocal: false, publicLinks: false },
   live: { enabled: true, whileDriving: false, videoWhileDriving: true, port: 8080, key: '', fps: 3, telegramLocation: true, tunnel: true, relayUrl: '' },
   surveillance: {
@@ -850,6 +868,7 @@ function load(): AppSettings {
     merged.plates = { ...d.plates, ...(parsed.plates ?? {}) }
     merged.thermal = { ...d.thermal, ...(parsed.thermal ?? {}) }
     merged.journal = { ...d.journal, ...(parsed.journal ?? {}) }
+    merged.privacy = { ...d.privacy, ...(parsed.privacy ?? {}) }
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
     merged.exposureCtl = { ...d.exposureCtl, ...(parsed.exposureCtl ?? {}) }
     merged.live = { ...d.live, ...(parsed.live ?? {}) }

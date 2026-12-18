@@ -51,7 +51,8 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "postinstall": "patch-package",
-    "check:i18n": "node scripts/check-i18n.js"
+    "check:i18n": "node scripts/check-i18n.js",
+    "test:integrity": "node --no-warnings --experimental-strip-types tools/evidence/test.mjs"
   },
   "private": true
 }

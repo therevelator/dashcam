@@ -4,6 +4,7 @@ import { getSettings } from './settings'
 import { type TeleTuple, teleBetween } from './telemetry'
 import { toUri } from './storage-paths'
 import { trackData } from './obd/history'
+import { chainSegment } from './integrity'
 import type { ObdKey } from './obd/pids'
 import { t as tr } from '../i18n'
 
@@ -160,10 +161,17 @@ function writeJson(clipPathOrUri: string, data: ClipTrack) {
   }
 }
 
+/** Rescrie traseul unui clip (retenția scoate din el datele vechi). */
+export function rewriteTrack(clipPathOrUri: string, data: ClipTrack) {
+  writeJson(clipPathOrUri, data)
+}
+
 /** Calea fișierului de traseu pentru un clip: același nume, extensia .json */
 export const trackPathFor = (clipPathOrUri: string) => clipPathOrUri.replace(/\.(mp4|mov)$/i, '.json')
 
 export function writeTrack(clipPath: string, start: number, end: number) {
+  // amprenta clipului în lanțul de integritate (în fundal; salvarea clipului așteaptă după ea)
+  chainSegment(clipPath, start, end)
   try {
     const samples = samplesBetween(start, end).map(
       (s) =>

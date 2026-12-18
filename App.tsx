@@ -18,6 +18,7 @@ import { DriveScreen, type NavTarget } from './src/screens/DriveScreen'
 import { ObdScreen } from './src/screens/ObdScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
 import { ensureDirs } from './src/lib/storage'
+import { startRetention } from './src/lib/retention'
 import { lang, t as tr, useLang } from './src/i18n'
 import { setNativeLanguage } from './modules/dashcam-storage/src'
 // înregistrează ștampila video (re-encodarea după salvare)
@@ -42,6 +43,8 @@ export default function App() {
 
   useEffect(() => {
     ensureDirs()
+    // datele vechi (telemetrie brută, numere citite, copii Drive) se curăță după setările de retenție
+    startRetention()
     if (!langChosen) return
     ;(async () => {
       // Toate permisiunile se cer o singură dată, la prima pornire, una după alta (pe Android

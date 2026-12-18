@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons'
 import { useKeepAwake } from 'expo-keep-awake'
 import * as Haptics from 'expo-haptics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -2107,6 +2108,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         }
         telemetry={settings.sensors.liveTelemetry && settings.sensors.telemetry && visible && !parking ? <TelemetryWidget /> : null}
       />
+      {liveStatus.viewers > 0 && (
+        // cine e în mașină trebuie să vadă că cineva urmărește Live (și cu ecranul stins)
+        <View pointerEvents="none" style={[styles.badge, styles.liveWatch, { top: insets.top + 6 }]}>
+          <Ionicons name="eye" size={14} color="#fff" />
+          <Text style={styles.badgeText}>{tr('Live: {0} se uită', { 0: liveStatus.viewers })}</Text>
+        </View>
+      )}
       {devOn && <DevPanel top={insets.top + 70} left={insets.left + 70} />}
       {horizon && <HorizonLevel onClose={() => setHorizon(false)} />}
 
@@ -2202,6 +2210,7 @@ const styles = StyleSheet.create({
   topLeft: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 8 },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.6)' },
   badgeRec: { backgroundColor: 'rgba(255,59,48,0.9)' },
+  liveWatch: { position: 'absolute', alignSelf: 'center', zIndex: 50, elevation: 50, backgroundColor: 'rgba(10,132,255,0.85)' },
   badgeSave: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: 'rgba(20,140,70,0.9)' },
   dot: { width: 8, height: 8, borderRadius: 4 },
   badgeText: { color: '#fff', fontWeight: '700', fontVariant: ['tabular-nums'], fontSize: 13 },
