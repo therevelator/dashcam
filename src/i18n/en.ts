@@ -2033,4 +2033,11 @@ export const en: Record<string, string> = {
   "Bipurile grave și cu Alerte oprite": "Serious beeps even with Alerts off",
   "Cele 5 bipuri de la o problemă gravă (supraîncălzire, ulei, rateuri) se aud chiar dacă ai oprit alertele din butonul Alerte.": "The 5 beeps for a serious problem (overheating, oil, misfires) play even if you turned alerts off with the Alerts button.",
   "în așteptare": "pending",
+  "📺 Live: link indisponibil (linkul Live în Parcare e oprit în Setări)": "📺 Live: link unavailable (the Live link in Parking is turned off in Settings)",
+  "linkul public e oprit în Setări → Live": "the public link is turned off in Settings → Live",
+  "tunelul nu s-a ridicat încă": "the tunnel isn't up yet",
+  "📺 Live: linkul public nu e disponibil ({why}); doar din aceeași rețea Wi-Fi: {u}": "📺 Live: the public link isn't available ({why}); same Wi-Fi network only: {u}",
+  "📺 Live: link indisponibil ({why})": "📺 Live: link unavailable ({why})",
+  "\n📍 Locația nu e încă disponibilă (fără semnal GPS)": "\n📍 Location not available yet (no GPS signal)",
+  "📺 Live (video doar cât e deschis linkul): {u}": "📺 Live (video only while the link is open): {u}",
 }

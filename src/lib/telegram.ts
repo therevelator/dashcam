@@ -244,6 +244,8 @@ export interface AlertClipOptions {
   eventAt?: number
   /** locația evenimentului: pleacă și ca pin după mesaj */
   location?: { latitude: number; longitude: number } | null
+  /** pinul separat de după mesaj (implicit: alertele de impact / parcare); adresa și butoanele rămân oricum */
+  pin?: boolean
   /** linkul Live (https): buton „Vezi live” sub mesaj; video-ul pornește doar cât e deschisă pagina */
   liveUrl?: string | null
   /** trece și la condus / cu alertele oprite (butoanele de test din Setări) */

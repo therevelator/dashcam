@@ -6,7 +6,7 @@ import type { PreviewView } from 'react-native-vision-camera'
 import { live } from '../../modules/dashcam-storage/src'
 import { liveLocationStop, liveLocationUpdate } from '../lib/liveLocation'
 import { telegramReady } from '../lib/telegram'
-import { alertAsync } from '../lib/telegramQueue'
+import { alertAsync, telegramAllowed } from '../lib/telegramQueue'
 import { getSettings, updateSettings } from '../lib/settings'
 import { getLive } from '../lib/telemetry'
 import { liveTrip } from '../lib/trip'
@@ -283,6 +283,11 @@ export function useLive(o: Options): LiveStatus {
   return status
 }
 
+/** Linkul a plecat deja (ex. în mesajul de intrare în Parcare): nu-l mai trimitem încă o dată separat. */
+export function markLiveLinkSent(url: string) {
+  if (getSettings().live.sentUrl !== url) updateSettings((s) => ({ ...s, live: { ...s.live, sentUrl: url } }))
+}
+
 /**
  * Linkul Live pe Telegram: la pornirea aplicației și apoi ori de câte ori se schimbă (altă rețea /
  * IP, tunel nou, alt port, cheie nouă). Fără token nu trimite nimic. Verifică la 30 s cât e deschisă aplicația.
@@ -294,7 +299,8 @@ export function useLiveLinkNotice(enabled: boolean) {
     let failNotified: string | null = null
     const check = () => {
       const st = getSettings()
-      if (!st.live.enabled || !telegramReady(st.telegram)) return
+      // la condus nu pleacă nimic pe Telegram (nici linkul): îl trimite intrarea în Parcare
+      if (!telegramReady(st.telegram) || !telegramAllowed('alert')) return
       const key = liveKey()
       const info = live.info()
       if (!key || !info?.running) return

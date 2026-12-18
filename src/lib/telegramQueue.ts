@@ -241,7 +241,7 @@ export function alertAsync(text: string, videoPath?: string, opts: AlertClipOpti
       body: rest.join('\n'),
       details,
       location: opts.location ?? null,
-      pin: !!opts.location && (event === 'alert' || event === 'parking'),
+      pin: !!opts.location && (opts.pin ?? (event === 'alert' || event === 'parking')),
       silent: opts.silent ?? (t.silentInfo && !IMPORTANT.has(event)),
       liveUrl: opts.liveUrl && /^https:\/\//.test(opts.liveUrl) ? opts.liveUrl : undefined,
       video: videoPath && t.sendVideo ? { path: videoPath, trimToSec: opts.trimToSec, eventAt: opts.eventAt } : undefined,
