@@ -11,7 +11,8 @@
   },
   "ios": {
     "modules": [
-      "DashcamStorageModule"
+      "DashcamStorageModule",
+      "DashcamObdModule"
     ],
     "appDelegateSubscribers": [
       "DashcamAppDelegate"

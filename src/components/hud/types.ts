@@ -3,6 +3,7 @@ import type { EdgeInsets } from 'react-native-safe-area-context'
 import type { GForce } from '../../hooks/useGForce'
 import type { GpsFix } from '../../hooks/useLocation'
 import { t } from '../../i18n'
+import type { ObdKey } from '../../lib/obd/pids'
 
 /** Tot ce afișează interfața de deasupra camerei; temele decid doar cum arată. */
 export interface HudProps {
@@ -57,10 +58,10 @@ export interface HudProps {
   compass?: string | null
   /** widgetul de forță g live (null = ascuns) */
   telemetry?: ReactNode
-  /** date OBD-II (turație, temperatură, tensiune, consum), doar ce raportează mașina; null = ascuns */
-  obd?: string | null
-  /** OBD: erori la motor / tensiune mică -> pastila e portocalie */
-  obdWarn?: boolean
+  /** valorile OBD-II alese pentru widgeturile de pe ecranul principal; null = ascunse */
+  obdKeys?: readonly ObdKey[] | null
+  /** deschide ecranul OBD (graficele) */
+  onObd?: () => void
 }
 
 export const gpsText = (g: GpsFix | null, sep = '\n') =>

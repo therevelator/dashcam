@@ -9,6 +9,8 @@ import {
   obdEnsurePermission,
   obdReadDtc,
   obdRestart,
+  obdScanBle,
+  obdTransport,
   obdValue,
   useObd,
 } from '../lib/obd/obd'
@@ -19,7 +21,7 @@ import { locale, N_, t, useLang } from '../i18n'
 
 const STATUS_TEXT = {
   off: N_('Oprit'),
-  connecting: 'Conectare…',
+  connecting: N_('Conectare…'),
   init: N_('Inițializez adaptorul…'),
   ready: N_('Conectat, citesc date'),
   ecuOff: N_('Adaptor conectat, mașina nu răspunde (contact oprit?)'),
@@ -36,7 +38,7 @@ const FUEL = [
 const fmt = (v: number, digits = 0) => v.toFixed(digits).replace('.', ',')
 
 /** Setări → OBD-II: adaptorul, starea, valorile live (doar ce are mașina), profilul, erorile. */
-export function ObdSection() {
+export function ObdSection({ onOpenObd }: { onOpenObd?: () => void } = {}) {
   useLang()
   const s = useSettings()
   const o = s.obd
@@ -44,16 +46,37 @@ export function ObdSection() {
   const set = (patch: Partial<typeof o>) => updateSettings((x) => ({ ...x, obd: { ...x.obd, ...patch } }))
   const [devices, setDevices] = useState(() => obdBondedDevices())
   const [busy, setBusy] = useState(false)
+  const [found, setFound] = useState<{ name: string; address: string; rssi: number; obd: boolean }[]>([])
+  const [scanning, setScanning] = useState(false)
+  const ios = Platform.OS === 'ios'
+  const transport = obdTransport()
   const car = s.obd.cars.find((c) => c.id === o.activeCarId) ?? null
   const setCar = (id: string, patch: Partial<ObdCarProfile>) =>
     updateSettings((x) => ({ ...x, obd: { ...x.obd, cars: x.obd.cars.map((c) => (c.id === id ? { ...c, ...patch } : c)) } }))
 
-  if (Platform.OS !== 'android' || !obdAvailable())
+  if (!obdAvailable())
     return (
       <Section title={t('OBD-II (date de la mașină)')}>
-        <Row label={t('Doar pe Android')} hint={t('Adaptorul ELM327 pe Bluetooth clasic nu funcționează pe iPhone (Apple permite doar adaptoare BLE / MFi).')} />
+        <Row label={t('Indisponibil în această versiune')} hint={t('Modulul Bluetooth OBD lipsește din build. Instalează versiunea nouă a aplicației.')} />
       </Section>
     )
+
+  const scan = async () => {
+    setScanning(true)
+    try {
+      const list = await obdScanBle(8000)
+      setFound(list)
+      if (!list.length)
+        Alert.alert(
+          'OBD',
+          t('Niciun dispozitiv BLE găsit. Adaptorul trebuie să fie în priza OBD cu contactul pus (LED aprins) și să nu fie conectat la altă aplicație. Pe Android, nu-l împerechea din Setările Bluetooth.'),
+        )
+    } catch (e) {
+      Alert.alert('OBD', (e as Error)?.message ?? String(e))
+    } finally {
+      setScanning(false)
+    }
+  }
 
   const refresh = async () => {
     if (!(await obdEnsurePermission())) {
@@ -75,10 +98,10 @@ export function ObdSection() {
     <Section title={t('OBD-II (date de la mașină)')}>
       <ToggleRow
         label={t('Folosește adaptorul OBD-II')}
-        hint={t('ELM327 pe Bluetooth clasic (ex. „OBDII”, „V-LINK”, „HH OBD”). Împerechează-l o dată din Setările Bluetooth ale telefonului (PIN 1234 sau 0000), apoi selectează-l mai jos. Compatibil cu orice mașină cu OBD-II (benzină din 2001, motorină din 2004, electrice). Se citesc doar valorile declarate de mașină, fără estimări.')}
+        hint={t('Adaptor ELM327 Bluetooth: BLE („4.0”, ex. Vgate iCar Pro BLE, Veepeak BLE, OBDLink CX) sau clasic (Android). Compatibil cu orice mașină cu OBD-II (benzină din 2001, motorină din 2004, electrice). Se citesc doar valorile declarate de mașină, fără estimări.')}
         value={o.enabled}
         onChange={async (enabled) => {
-          if (enabled && !(await obdEnsurePermission())) {
+          if (enabled && !(await obdEnsurePermission(transport === 'ble'))) {
             Alert.alert('OBD', t('Fără permisiunea „Dispozitive din apropiere” nu se poate comunica cu adaptorul.'))
             return
           }
@@ -88,25 +111,74 @@ export function ObdSection() {
       />
       {o.enabled && (
         <>
-          <ChoiceRow
-            label={t('Adaptorul')}
-            hint={
-              devices.length
-                ? t('Dispozitivele Bluetooth împerecheate cu telefonul.')
-                : t('Niciun dispozitiv împerecheat. Împerechează adaptorul din Setările Bluetooth (cu contactul pus), apoi apasă Reîncarcă.')
-            }
-            value={o.address}
-            options={options.length ? options : [{ value: '', label: '—' }]}
-            onChange={(address) => {
-              const d = devices.find((x) => x.address === address)
-              set({ address, name: d?.name ?? address, transport: 'classic' })
-            }}
-          />
-          <View style={styles.actions}>
-            <TextButton title={t('Reîncarcă lista')} onPress={refresh} />
-            <TextButton title={t('Setări Bluetooth')} onPress={() => Linking.sendIntent('android.settings.BLUETOOTH_SETTINGS').catch(() => {})} />
-            {!!o.address && <TextButton title={t('Reconectează')} onPress={() => void obdRestart()} />}
-          </View>
+          {!ios && (
+            <ChoiceRow
+              label={t('Tipul adaptorului')}
+              hint={
+                transport === 'ble'
+                  ? t('BLE: NU se împerechează din Setările Bluetooth. Se caută de aici, cu adaptorul în priză și contactul pus.')
+                  : t('Clasic: se împerechează o dată din Setările Bluetooth ale telefonului (PIN 1234 sau 0000), apoi se alege din listă.')
+              }
+              value={transport}
+              options={[
+                { value: 'ble' as const, label: t('Bluetooth LE (BLE / 4.0)') },
+                { value: 'classic' as const, label: t('Bluetooth clasic') },
+              ]}
+              onChange={(tr2) => set({ transport: tr2, address: '', name: '' })}
+            />
+          )}
+          {transport === 'ble' ? (
+            <>
+              <ChoiceRow
+                label={t('Adaptorul')}
+                hint={
+                  found.length
+                    ? t('Dispozitivele BLE găsite. Cele marcate (OBD) au nume de adaptor; cel mai apropiat e primul.')
+                    : o.address
+                      ? t('Adaptorul ales. Apasă Caută pentru altul.')
+                      : t('Apasă „Caută adaptoare BLE”, cu adaptorul în priză și contactul pus.')
+                }
+                value={o.address}
+                options={[
+                  ...(o.address && !found.some((d) => d.address === o.address) ? [{ value: o.address, label: o.name || o.address }] : []),
+                  ...found.map((d) => ({ value: d.address, label: `${d.name}${d.obd ? ' (OBD)' : ''} · ${d.rssi} dBm` })),
+                ].concat(!o.address && !found.length ? [{ value: '', label: '—' }] : [])}
+                onChange={(address) => {
+                  const d = found.find((x) => x.address === address)
+                  set({ address, name: d?.name ?? address, transport: 'ble' })
+                }}
+              />
+              <View style={styles.actions}>
+                <TextButton title={scanning ? t('Se caută… (8 s)') : t('Caută adaptoare BLE')} onPress={() => !scanning && void scan()} />
+                {!!o.address && <TextButton title={t('Reconectează')} onPress={() => void obdRestart()} />}
+                {!!onOpenObd && <TextButton title={t('Ecranul OBD (grafice)')} onPress={onOpenObd} />}
+              </View>
+            </>
+          ) : (
+            <>
+              <ChoiceRow
+                label={t('Adaptorul')}
+                hint={
+                  devices.length
+                    ? t('Dispozitivele Bluetooth împerecheate cu telefonul.')
+                    : t('Niciun dispozitiv împerecheat. Împerechează adaptorul din Setările Bluetooth (cu contactul pus), apoi apasă Reîncarcă.')
+                }
+                value={o.address}
+                options={options.length ? options : [{ value: '', label: '—' }]}
+                onChange={(address) => {
+                  const d = devices.find((x) => x.address === address)
+                  // un dispozitiv „doar BLE” (tip 2) apărut în lista de împerecheate merge pe BLE
+                  set({ address, name: d?.name ?? address, transport: d?.type === 2 ? 'ble' : 'classic' })
+                }}
+              />
+              <View style={styles.actions}>
+                <TextButton title={t('Reîncarcă lista')} onPress={refresh} />
+                <TextButton title={t('Setări Bluetooth')} onPress={() => Linking.sendIntent('android.settings.BLUETOOTH_SETTINGS').catch(() => {})} />
+                {!!o.address && <TextButton title={t('Reconectează')} onPress={() => void obdRestart()} />}
+                {!!onOpenObd && <TextButton title={t('Ecranul OBD (grafice)')} onPress={onOpenObd} />}
+              </View>
+            </>
+          )}
           <Row
             label={t('Stare: {0}', { 0: t(STATUS_TEXT[st.status]) })}
             hint={[
@@ -220,7 +292,7 @@ export function ObdSection() {
             )}
           </View>
           <ToggleRow label={t('Reconectare automată')} hint={t('La pornirea aplicației și când revine adaptorul / mașina.')} value={o.autoConnect} onChange={(autoConnect) => set({ autoConnect })} />
-          <ToggleRow label={t('Datele OBD pe ecran')} hint={t('Turație, temperatură, tensiune, consum: doar ce raportează mașina.')} value={o.showInHud} onChange={(showInHud) => set({ showInHud })} />
+          <ToggleRow label={t('Widgeturile OBD pe ecranul principal')} hint={t('Valorile, aspectul și poziția se aleg pe ecranul OBD (pioneza de pe fiecare grafic).')} value={o.showInHud} onChange={(showInHud) => set({ showInHud })} />
           <ToggleRow label={t('Verifică erorile motorului')} hint={t('La conectare și la 10 minute; erorile noi apar pe ecran, în Jurnal și pe Telegram.')} value={o.checkDtc} onChange={(checkDtc) => set({ checkDtc })} />
           <ChoiceRow
             label={t('Alertă baterie mașină sub')}

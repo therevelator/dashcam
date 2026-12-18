@@ -8,7 +8,7 @@ import {
 } from '../../modules/dashcam-storage/src'
 import { notify } from './events'
 import { overlayOptions } from './overlay'
-import { getSettings } from './settings'
+import { getSettings, type OverlaySettings } from './settings'
 import { registerStamper } from './storage'
 import { toPath, toUri } from './storage-paths'
 import { readTrack, updateTrack } from './track'
@@ -39,22 +39,24 @@ export async function renderOverlay(
   label = labelFor(input),
   /** clipul de la care luăm traseul (pentru copii din cache, ex. varianta cu blur) */
   trackFrom = input,
+  /** elementele alese la export (implicit cele din Setări → Overlay) */
+  elements?: OverlaySettings,
 ): Promise<void> {
   const track = readTrack(trackFrom)
   if (!track) throw new Error(t('clipul nu are datele de traseu salvate'))
-  const opts = await overlayOptions(track, label)
+  const opts = await overlayOptions(track, label, elements)
   await stampVideo(toPath(input), toPath(output), opts)
   const out = new File(toUri(output))
   if (!out.exists || (out.size ?? 0) < 1024) throw new Error(t('fișier gol'))
 }
 
 /** O copie cu overlay în cache (pentru export / Telegram). Întoarce URI-ul copiei. */
-export async function overlayCopy(uri: string, suffix = '_overlay', trackFrom = uri): Promise<string> {
+export async function overlayCopy(uri: string, suffix = '_overlay', trackFrom = uri, elements?: OverlaySettings): Promise<string> {
   const dir = new Directory(Paths.cache, 'export')
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true })
   const out = new File(dir, nameOf(uri).replace(/\.(mp4|mov)$/i, '') + `${suffix}.mp4`)
   if (out.exists) out.delete()
-  await renderOverlay(uri, out.uri, labelFor(trackFrom), trackFrom)
+  await renderOverlay(uri, out.uri, labelFor(trackFrom), trackFrom, elements)
   return out.uri
 }
 

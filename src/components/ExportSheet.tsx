@@ -10,6 +10,7 @@ import { blurCopy, buildEvidence, canBlur, type ExportJob, shareableVideo } from
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { whenProcessed } from '../lib/storage'
 import { readTrack } from '../lib/track'
+import { getSettings, type OverlaySettings } from '../lib/settings'
 import { colors } from './ui'
 import { t, useLang } from '../i18n'
 
@@ -55,6 +56,28 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
     return readTrack(target.uri) ? ('ok' as const) : ('none' as const)
   })()
   const addOverlay = overlayState === 'ok' && withOverlay
+  // elementele overlay-ului, doar pentru exportul ăsta (pornesc de la cele din Setări → Overlay)
+  const [els, setEls] = useState<OverlaySettings>(() => getSettings().overlay)
+  const [elsOpen, setElsOpen] = useState(false)
+  useEffect(() => {
+    if (target) {
+      setEls(getSettings().overlay)
+      setElsOpen(false)
+    }
+  }, [target?.uri])
+  const hasObd = !!(target?.isVideo && readTrack(target.uri)?.obd)
+  const ELEMENTS: [keyof OverlaySettings, string][] = [
+    ['speed', t('Viteza')],
+    ['speedLimit', t('Limita')],
+    ['signs', t('Semne')],
+    ['position', t('Coordonate')],
+    ['altitude', t('Altitudine')],
+    ['grade', t('Pantă')],
+    ['heading', t('Direcție')],
+    ['gforce', t('Forța g')],
+    ['street', t('Strada')],
+    ...(hasObd ? ([['obd', 'OBD-II']] as [keyof OverlaySettings, string][]) : []),
+  ]
 
   useEffect(() => () => job.current?.cancel(), [])
 
@@ -67,7 +90,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
     const overlay = addOverlay && kind !== 'evidence'
     const overlayStep = async (src: string) => {
       setBusy({ title: t('Overlay'), stage: t('Se adaugă datele în clip (viteză, poziție, semne…)'), progress: null })
-      return overlayCopy(src, '_overlay', uri)
+      return overlayCopy(src, '_overlay', uri, els)
     }
     if (isVideo || kind !== 'plain') setBusy({ title: t('Se pregătește fișierul'), stage: t('Un moment…'), progress: null })
     onClose()
@@ -195,11 +218,35 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
                   <Text style={styles.optionHint}>
                     {overlayState === 'burned'
                       ? t('Clipul are deja overlay-ul arș (ștampila la salvare era pornită).')
-                      : t('Data, viteza, limita, poziția, altitudinea, panta, semnele… (elementele bifate în Setări → Overlay). Se aplică la ambele variante de export.')}
+                      : t('Data și ora, plus elementele bifate mai jos. Se aplică la ambele variante de export.')}
                   </Text>
                 </View>
                 {overlayState === 'ok' && <Switch value={withOverlay} onValueChange={setWithOverlay} />}
               </View>
+            )}
+            {addOverlay && (
+              <>
+                <Pressable onPress={() => setElsOpen((x) => !x)} style={styles.elsHead} hitSlop={6}>
+                  <Text style={styles.optionHint} numberOfLines={elsOpen ? undefined : 1}>
+                    {elsOpen
+                      ? t('Ce apare în clip (doar la exportul acesta):')
+                      : ELEMENTS.filter(([k]) => els[k] !== false).map(([, l]) => l).join(' · ') || t('Doar data și ora')}
+                  </Text>
+                  <Ionicons name={elsOpen ? 'chevron-up' : 'options-outline'} size={16} color={colors.muted} />
+                </Pressable>
+                {elsOpen && (
+                  <View style={styles.chips}>
+                    {ELEMENTS.map(([k, l]) => {
+                      const on = els[k] !== false
+                      return (
+                        <Pressable key={k} onPress={() => setEls((x) => ({ ...x, [k]: !on }))} style={[styles.chip, on && styles.chipOn]}>
+                          <Text style={[styles.chipText, on && { color: colors.text }]}>{on ? '✓ ' : ''}{l}</Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                )}
+              </>
             )}
             {options.map((o) => (
               <Pressable
@@ -247,6 +294,11 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: colors.chip,
   },
+  elsHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 6, paddingBottom: 4 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 6, paddingBottom: 6 },
+  chip: { borderWidth: 1, borderColor: '#4b5059', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },
+  chipOn: { borderColor: colors.green, backgroundColor: 'rgba(60,207,110,0.12)' },
+  chipText: { color: colors.muted, fontSize: 12, fontWeight: '600' },
   option: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 10 },
   optionTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
   optionHint: { color: colors.muted, fontSize: 12, marginTop: 2 },

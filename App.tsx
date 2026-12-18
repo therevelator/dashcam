@@ -15,13 +15,14 @@ import { SettingsScreen } from './src/screens/SettingsScreen'
 import { SystemStatusScreen } from './src/screens/SystemStatusScreen'
 import { LanguageScreen } from './src/screens/LanguageScreen'
 import { DriveScreen, type NavTarget } from './src/screens/DriveScreen'
+import { ObdScreen } from './src/screens/ObdScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
 import { ensureDirs } from './src/lib/storage'
 import { t as tr, useLang } from './src/i18n'
 // înregistrează ștampila video (re-encodarea după salvare)
 import './src/lib/stamp'
 
-type Screen = 'camera' | 'settings' | 'clips' | 'drive' | 'status'
+type Screen = 'camera' | 'settings' | 'clips' | 'drive' | 'obd' | 'status'
 
 export default function App() {
   useLang()
@@ -139,6 +140,7 @@ export default function App() {
               visible={screen === 'camera'}
               onOpenSettings={() => setScreen('settings')}
               onOpenDrive={() => setScreen('drive')}
+              onOpenObd={() => setScreen('obd')}
               onOpenClips={() => {
                 setClipsAt({})
                 setScreen('clips')
@@ -152,8 +154,10 @@ export default function App() {
               <View style={StyleSheet.absoluteFill}>
                 {screen === 'drive' ? (
                   <DriveScreen onNav={nav} />
+                ) : screen === 'obd' ? (
+                  <ObdScreen onNav={nav} />
                 ) : screen === 'settings' ? (
-                  <SettingsScreen onBack={() => setScreen('camera')} onOpenStatus={() => setScreen('status')} />
+                  <SettingsScreen onBack={() => setScreen('camera')} onOpenStatus={() => setScreen('status')} onOpenObd={() => setScreen('obd')} />
                 ) : (
                   <ClipsScreen onBack={() => setScreen('camera')} initialTab={clipsAt.tab} openTrip={clipsAt.trip} />
                 )}

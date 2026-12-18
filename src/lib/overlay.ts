@@ -4,6 +4,7 @@ import { getSettings, type OverlaySettings } from './settings'
 import { BUILTIN_CLASSES, isLimitSign, SIGNS } from './signs'
 import type { ClipTrack } from './track'
 import { t } from '../i18n'
+import { PID_BY_KEY } from './obd/pids'
 
 /**
  * Overlay-ul arș în video: câte un text pe secundă de clip, calculat aici din traseul salvat
@@ -178,6 +179,19 @@ export async function buildOverlayFrames(
     }
 
     const lines = [l1.join('   '), l2.join('   ')]
+    if (o.obd !== false && track.obd?.rows.length) {
+      const row = track.obd.rows[Math.min(sec, track.obd.rows.length - 1)]
+      const parts = track.obd.keys
+        .map((k, i) => {
+          const v = row?.[i]
+          const def = PID_BY_KEY[k]
+          if (v == null || !def) return null
+          const d = def.digits ?? 0
+          return `${def.unit === 'rpm' ? Math.round(v) : v.toFixed(d)} ${def.unit === 'rpm' ? 'rpm' : def.unit}`
+        })
+        .filter(Boolean)
+      if (sec < track.obd.rows.length && parts.length) lines.push(parts.join('   '))
+    }
     if (o.street && sti >= 0) lines.push(streets[sti].text)
     if (o.signs && lastSign) lines.push(t('Semn: {lastSign}', { lastSign }))
     frameLines.push(lines.filter(Boolean).join('\n'))
@@ -190,8 +204,8 @@ export async function buildOverlayFrames(
 }
 
 /** Opțiunile pentru modulul nativ (câmpurile vechi rămân pentru compatibilitate). */
-export async function overlayOptions(track: ClipTrack, label: string): Promise<StampOptions> {
-  const frames = await buildOverlayFrames(track, label)
+export async function overlayOptions(track: ClipTrack, label: string, o?: OverlaySettings): Promise<StampOptions> {
+  const frames = await buildOverlayFrames(track, label, o ?? getSettings().overlay)
   return {
     startMs: track.start,
     times: [],

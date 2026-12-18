@@ -103,7 +103,7 @@ import { useTelegramWatch } from '../hooks/useTelegramWatch'
 import { useDriveBackup } from '../hooks/useDriveBackup'
 import { useEngineDetect } from '../hooks/useEngineDetect'
 import { matchesCar } from '../hooks/useAutoRecord'
-import { getObd, obdStart, obdStop, setObdAlertHandler, useObdLine } from '../lib/obd/obd'
+import { obdRestart, obdStop, obdSummaryLine, setObdAlertHandler } from '../lib/obd/obd'
 import { t as tr, useLang, N_ } from '../i18n'
 
 interface Props {
@@ -115,6 +115,7 @@ interface Props {
   onOpenTrip: (start: number) => void
   /** ecranul Condus / Telemetrie */
   onOpenDrive?: () => void
+  onOpenObd?: () => void
 }
 
 /**
@@ -149,7 +150,7 @@ const INCIDENT_TELEGRAM_SEC = 15
 /** după o oprire automată, călătoria rămâne deschisă atât: dacă repornim în interval, continuă același drum */
 const TRIP_RESUME_MS = 5 * 60_000
 
-export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip, onOpenDrive }: Props) {
+export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip, onOpenDrive, onOpenObd }: Props) {
   useLang()
   useKeepAwake()
   const insets = useSafeAreaInsets()
@@ -1384,17 +1385,17 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
 
   // ---- OBD-II: sesiunea cu adaptorul (reconectare singură), alertele lui pe Telegram ----
   useEffect(() => {
-    if (settings.obd.enabled && settings.obd.address) obdStart()
+    // adaptor nou ales (sau alt tip de legătură): sesiunea pornește de la capăt cu el
+    if (settings.obd.enabled && settings.obd.address) void obdRestart()
     else void obdStop()
-  }, [settings.obd.enabled, settings.obd.address])
+  }, [settings.obd.enabled, settings.obd.address, settings.obd.transport])
   useEffect(() => {
     setObdAlertHandler((text) => {
       void whereNow().then((g) => alertAsync(text, undefined, { event: 'obd', location: g }))
     })
     return () => setObdAlertHandler(null)
   }, [whereNow])
-  const obdLine = useObdLine(settings.obd.enabled)
-  setTelegramLive({ obdLine })
+  setTelegramLive({ obdLine: settings.obd.enabled ? obdSummaryLine : null })
 
   // ---- motor pornit / oprit (fără încărcare: telefonul e mereu în priză) -> Parcare automată ----
   useEngineDetect({
@@ -1874,8 +1875,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         }
         speedOver={speedOver}
         speedColor={speedTint}
-        obd={settings.obd.enabled && settings.obd.showInHud && !parking ? obdLine : null}
-        obdWarn={getObd().dtcs.length > 0}
+        obdKeys={settings.obd.enabled && settings.obd.showInHud && !parking ? settings.obd.hudKeys ?? [] : null}
+        onObd={onOpenObd ? () => (touch(), onOpenObd()) : undefined}
         compass={(() => {
           if (!settings.sensors.compass || parking) return null
           const parts: string[] = []

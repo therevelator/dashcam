@@ -8,6 +8,7 @@
     "NSLocationWhenInUseUsageDescription": "DashCam folosește GPS-ul pentru viteză, traseul clipurilor și ștampila de pe video.",
     "NSPhotoLibraryUsageDescription": "DashCam salvează clipurile și pozele în galerie.",
     "NSPhotoLibraryAddUsageDescription": "DashCam salvează clipurile și pozele în galerie.",
-    "NSMotionUsageDescription": "DashCam folosește accelerometrul ca să detecteze impacturile."
+    "NSMotionUsageDescription": "DashCam folosește accelerometrul ca să detecteze impacturile.",
+    "NSBluetoothAlwaysUsageDescription": "DashCam se conectează la adaptorul OBD-II Bluetooth ca să afișeze datele motorului (turație, temperatură, tensiune)."
   }
 }

@@ -36,7 +36,8 @@ export interface TelegramLive {
   recording: boolean
   parking: boolean
   /** extra de la OBD (ex. „🔧 2100 rpm · 90 °C · 14,2 V”), dacă e conectat */
-  obdLine?: string | null
+  /** rândul OBD, calculat la trimitere (ca ecranul camerei să nu se re-randeze la fiecare valoare) */
+  obdLine?: string | null | (() => string | null)
 }
 
 let live: TelegramLive = { speedKmh: null, heading: null, modeName: '', recording: false, parking: false }
@@ -161,7 +162,10 @@ async function snapshotDetails(): Promise<string[]> {
   if (live.modeName) drive.push(tr('mod {0}', { 0: esc(live.modeName) }))
   drive.push(live.recording ? tr('⏺ REC') : tr('⏸ fără REC'))
   out.push(`🚗 ${drive.join(' · ')}`)
-  if (live.obdLine) out.push(esc(live.obdLine))
+  {
+    const ol = typeof live.obdLine === 'function' ? live.obdLine() : live.obdLine
+    if (ol) out.push(esc(ol))
+  }
   const dev: string[] = []
   try {
     const [lvl, st] = await Promise.all([Battery.getBatteryLevelAsync(), Battery.getBatteryStateAsync()])

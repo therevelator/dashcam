@@ -13,13 +13,17 @@ interface ObdNative {
   hasPermission(): boolean
   bondedDevices(): BondedDevice[]
   connect(address: string): Promise<string>
+  /** BLE (GATT): caută adaptoare în jur, `ms` milisecunde */
+  scanBle?(ms: number): Promise<{ name: string; address: string; rssi: number }[]>
+  /** BLE: conectare după adresă (Android) / identificator (iOS); întoarce numele */
+  connectBle?(address: string): Promise<string>
   send(cmd: string, timeoutMs: number): Promise<string>
   isConnected(): boolean
   disconnect(): Promise<void>
   addListener(name: 'onObdDisconnected', listener: (e: { reason: string }) => void): EventSubscription
 }
 
-/** Legătura Bluetooth clasic cu adaptorul ELM327 (doar Android; pe iOS lipsește). */
+/** Legătura cu adaptorul ELM327: Bluetooth clasic (Android) sau BLE (Android + iOS). */
 export const obdNative = requireOptionalNativeModule<ObdNative>('DashcamObd')
 
 export const obdAvailable = () => {

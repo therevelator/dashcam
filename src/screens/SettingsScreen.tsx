@@ -71,7 +71,7 @@ const SETTINGS_CATS: [SettingsCat, string][] = [
   ['adv', N_('Avansat')],
 ]
 
-export function SettingsScreen({ onBack, onOpenStatus }: { onBack: () => void; onOpenStatus: () => void }) {
+export function SettingsScreen({ onBack, onOpenStatus, onOpenObd }: { onBack: () => void; onOpenStatus: () => void; onOpenObd?: () => void }) {
   useLang()
   const insets = useSafeAreaInsets()
   const s = useSettings()
@@ -246,7 +246,7 @@ export function SettingsScreen({ onBack, onOpenStatus }: { onBack: () => void; o
         {show('park') && <LiveSection />}
         {show('park') && <AutoRecordSection />}
         {show('park') && <EngineSection />}
-        {show('drive') && <ObdSection />}
+        {show('drive') && <ObdSection onOpenObd={onOpenObd} />}
         {show('adv') && <ThermalSection />}
         {show('drive') && <JournalSection />}
         {show('park') && <BatterySection />}
@@ -638,13 +638,13 @@ function OverlaySection() {
   const o = s.overlay
   const set = (patch: Partial<typeof o>) => updateSettings((x) => ({ ...x, overlay: { ...x.overlay, ...patch } }))
   const row = (key: keyof typeof o, label: string, hint?: string) => (
-    <ToggleRow key={key} label={label} hint={hint} value={o[key]} onChange={(v) => set({ [key]: v } as Partial<typeof o>)} />
+    <ToggleRow key={key} label={label} hint={hint} value={o[key] !== false} onChange={(v) => set({ [key]: v } as Partial<typeof o>)} />
   )
   return (
     <Section title={tr('Overlay pe video')}>
       <Row
         label={tr('Cum funcționează')}
-        hint={tr('La trimitere poți alege „Cu overlay” sau fără. Data și ora apar întotdeauna; celelalte elemente se aleg aici. Clipul original rămâne neschimbat, overlay-ul se aplică pe o copie.')}
+        hint={tr('Valorile implicite. La fiecare export se pot bifa altele, doar pentru clipul respectiv. Data și ora apar întotdeauna. Clipul original rămâne neschimbat, overlay-ul se aplică pe o copie.')}
       />
       {row('speed', tr('Viteza'))}
       {row('speedLimit', tr('Limita de pe semn'), tr('Semn rotund lângă ștampilă; fundalul devine roșu când ești peste limită.'))}
@@ -655,6 +655,7 @@ function OverlaySection() {
       {row('heading', tr('Direcția de mers (N, NE…)'))}
       {row('gforce', tr('Forța g'))}
       {row('street', tr('Strada și localitatea'), tr('Din GPS, cu geocodarea telefonului; la export cere internet.'))}
+      {row('obd', tr('Datele OBD-II'), tr('Valorile alese pentru ecranul principal (ecranul OBD → Pe ecranul principal), cum au fost citite în timpul clipului.'))}
       {row('telegram', tr('Clipurile de pe Telegram cu overlay'))}
     </Section>
   )

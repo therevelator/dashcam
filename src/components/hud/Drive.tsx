@@ -4,6 +4,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { getLive, type LiveTele, onLive } from '../../lib/telemetry'
 import { liveTrip } from '../../lib/trip'
 import { gColor, gRatio, type HudProps } from './types'
+import { ObdStatusDot, ObdWidgets } from '../obd/ObdWidgets'
+import { useSettings } from '../../lib/settings'
 import { t as tr, useLang } from '../../i18n'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
@@ -20,6 +22,7 @@ const RED = '#ff5a4f'
 export function DriveHud(p: HudProps) {
   useLang()
   const { insets: i, portrait } = p
+  const obdPos = useSettings().obd.widgetPos ?? 'top'
   const rail = [
     <Btn key="set" icon="settings-outline" onPress={p.onSettings} />,
     <Btn
@@ -73,10 +76,34 @@ export function DriveHud(p: HudProps) {
           )}
           <Stat color={GREEN} text={p.storageLabel} />
           <Stat color={p.telegramOn ? '#2aa7ff' : '#777'} text={tr('Telegram')} />
-          {!!p.obd && <Stat color={p.obdWarn ? ORANGE : GREEN} text={p.obd} />}
+          {p.obdKeys != null && <ObdStatusDot textStyle={s.statusText} />}
           {!!p.compass && <Text style={s.statusText}>{p.compass}</Text>}
         </View>
+        {obdPos === 'top' && !!p.obdKeys?.length && (
+          <View style={{ marginTop: 7 }}>
+            <ObdWidgets keys={p.obdKeys} layout="row" onPress={p.onObd} />
+          </View>
+        )}
       </View>
+
+      {/* widgeturile OBD pe lateral */}
+      {obdPos !== 'top' && !!p.obdKeys?.length && (
+        <View
+          pointerEvents="box-none"
+          style={[
+            { position: 'absolute' },
+            obdPos === 'left'
+              ? portrait
+                ? { left: 14, top: i.top + 120 }
+                : { left: i.left + 14, top: i.top + 100 }
+              : portrait
+                ? { right: 14, top: i.top + 120 }
+                : { right: i.right + 102, top: i.top + 100 },
+          ]}
+        >
+          <ObdWidgets keys={p.obdKeys} layout="column" onPress={p.onObd} dense={!portrait} />
+        </View>
+      )}
 
       {/* jos în stânga: viteza, limita și semnul */}
       {p.speed != null && (

@@ -17,7 +17,7 @@ import { formatDuration, liveTrip } from '../lib/trip'
 import { locale, t as tr, useLang } from '../i18n'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
-export type NavTarget = 'camera' | 'drive' | 'trips' | 'clips' | 'settings'
+export type NavTarget = 'camera' | 'drive' | 'obd' | 'trips' | 'clips' | 'settings'
 
 const fmt1 = (v: number) => v.toFixed(1)
 
@@ -68,7 +68,7 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
   const obdOn = settings.obd?.enabled
   const obdLine =
     obd.status === 'ready'
-      ? `Conectat${obd.car?.name ? ` · ${obd.car.name}` : ''}`
+      ? `${tr('Conectat')}${obd.car?.name ? ` · ${obd.car.name}` : ''}`
       : obd.status === 'off'
         ? obdOn
           ? tr('pornire…')
@@ -101,13 +101,13 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
               {frame.leveled ? tr(' · nivel salvat') : ''}
             </Text>
           </View>
-          <View style={st.outline}>
-            <Text style={st.outTitle}>OBD-II</Text>
+          <Pressable style={({ pressed }) => [st.outline, pressed && { opacity: 0.6 }]} onPress={() => onNav('obd')}>
+            <Text style={st.outTitle}>OBD-II  ›</Text>
             <Text style={[st.outSub, { color: obd.status === 'ready' ? colors.green : colors.muted }]} numberOfLines={1}>
               {obd.status === 'ready' ? '✓ ' : '⚡ '}
               {obdLine}
             </Text>
-          </View>
+          </Pressable>
         </View>
 
         <Text style={st.h}>
@@ -288,9 +288,11 @@ function OutBtn({ icon, text, onPress }: { icon: Icon; text: string; onPress: ()
 /** Bara de jos a temei Drive: Condus, Călătorii, Clipuri, Setări (+ camera). */
 export function BottomNav({ at, onNav, bottom }: { at: NavTarget; onNav: (t: NavTarget) => void; bottom: number }) {
   useLang()
+  const obdOn = useSettings().obd.enabled
   const items: [NavTarget, Icon, string][] = [
     ['camera', 'videocam-outline', tr('Cameră')],
     ['drive', 'speedometer-outline', tr('Condus')],
+    ...(obdOn || at === 'obd' ? ([['obd', 'pulse-outline', 'OBD']] as [NavTarget, Icon, string][]) : []),
     ['trips', 'map-outline', tr('Călătorii')],
     ['clips', 'film-outline', tr('Clipuri')],
     ['settings', 'settings-outline', tr('Setări')],

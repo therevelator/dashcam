@@ -34,7 +34,8 @@
             "UIApplicationShortcutItemTitle": "Parking mode",
             "UIApplicationShortcutItemIconType": "UIApplicationShortcutIconTypeHome"
           }
-        ]
+        ],
+        "NSBluetoothAlwaysUsageDescription": "DashCam connects to your OBD-II Bluetooth adapter to show engine data (RPM, temperature, voltage)."
       }
     },
     "android": {

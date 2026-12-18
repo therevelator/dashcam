@@ -1,3 +1,4 @@
+import type { ObdKey } from './obd/pids'
 import { File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
@@ -180,6 +181,8 @@ export interface OverlaySettings {
   signs: boolean
   /** clipurile trimise pe Telegram pleacă cu overlay */
   telegram: boolean
+  /** valorile OBD alese pentru ecranul principal (turație, temperatură…), dacă au fost citite */
+  obd?: boolean
 }
 
 /** Numerele de înmatriculare găsite în clipuri, salvate doar pe telefon, lângă clip. */
@@ -452,7 +455,19 @@ export interface ObdSettings {
   /** id-ul profilului ales pentru mașina curentă (detectat după VIN când se poate) */
   activeCarId: string
   cars: ObdCarProfile[]
+  /** valorile alese pentru widgeturile de pe ecranul principal (0–4, în ordinea afișării) */
+  hudKeys: ObdKey[]
+  /** cum arată widgeturile: cifre, indicatoare (arc) sau bare */
+  widgetStyle: 'numbers' | 'gauges' | 'bars'
+  /** unde stau pe ecranul principal */
+  widgetPos: 'top' | 'left' | 'right'
+  /** tema indicatoarelor (ecranul OBD + widgeturi) */
+  gaugeTheme: GaugeTheme
+  /** fereastra graficelor de pe ecranul OBD, minute */
+  chartMin: number
 }
+
+export type GaugeTheme = 'neon' | 'sport' | 'classic' | 'minimal'
 
 export interface ObdCarProfile {
   id: string
@@ -620,6 +635,7 @@ export const defaultSettings = (): AppSettings => ({
     street: false,
     signs: true,
     telegram: true,
+    obd: true,
   },
   tripStats: { drivingEvents: true, overLimit: true, elevation: true, score: true },
   plates: { save: false, autoOnSave: false },
@@ -672,6 +688,11 @@ export const defaultSettings = (): AppSettings => ({
     checkDtc: true,
     activeCarId: '',
     cars: [],
+    hudKeys: ['rpm', 'coolant', 'adapterVoltage'],
+    widgetStyle: 'gauges',
+    widgetPos: 'top',
+    gaugeTheme: 'neon',
+    chartMin: 2,
   },
   keepScreenOn: false,
   overlayMigrated: true,

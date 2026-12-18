@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { PermissionsAndroid, Platform } from 'react-native'
 import { obdAvailable, obdNative } from '../../../modules/dashcam-storage/src/obd'
 import { notify } from '../events'
@@ -16,7 +16,8 @@ import {
   supportedFromBitmask,
   type ElmReply,
 } from './elm'
-import { decodeDtc, DTC_TEXT, fuelFromPid51, litersPerHour, type ObdKey, PIDS } from './pids'
+import { clearHistory, pushHistory } from './history'
+import { decodeDtc, DTC_TEXT, fuelFromPid51, litersPerHour, type ObdKey, PID_BY_KEY, PIDS } from './pids'
 import { t as tr, t } from '../../i18n'
 
 /**
@@ -77,16 +78,37 @@ let state: ObdState = empty()
 const listeners = new Set<() => void>()
 let emitQueued = false
 
+/** câte ecrane OBD (cu grafice) sunt deschise: atunci se citește tot și UI-ul se reîmprospătează des */
+let screenUsers = 0
+
 function set(patch: Partial<ObdState>) {
   state = { ...state, ...patch }
-  // multe valori pe secundă: cel mult un update de UI pe secundă (ecranul camerei e greu)
+  // multe valori pe secundă: cel mult un update de UI pe secundă (ecranul camerei e greu);
+  // cu ecranul OBD deschis, de 4 ori pe secundă (graficele trebuie să curgă)
   if (emitQueued) return
   emitQueued = true
   setTimeout(() => {
     emitQueued = false
     listeners.forEach((l) => l())
-  }, 1000)
+  }, screenUsers > 0 ? 250 : 1000)
 }
+
+/**
+ * Ecranul OBD e deschis: se citesc toate valorile mașinii, nu doar cele de pe ecranul principal.
+ * La închidere, interogarea revine la minimul necesar (widgeturi + detecția motorului).
+ */
+export function useObdScreen() {
+  useEffect(() => {
+    screenUsers++
+    wake?.()
+    return () => {
+      screenUsers = Math.max(0, screenUsers - 1)
+    }
+  }, [])
+}
+
+/** Transportul efectiv: pe iPhone doar BLE (Apple nu permite Bluetooth clasic fără MFi). */
+export const obdTransport = (): 'classic' | 'ble' => (Platform.OS === 'ios' ? 'ble' : getSettings().obd.transport ?? 'classic')
 
 export const getObd = () => state
 
@@ -143,6 +165,65 @@ export function obdEngineRunning(): boolean | null {
   return null
 }
 
+/** Cifra unei valori OBD, cu zecimalele potrivite (virgulă în română). */
+export function obdFmt(key: ObdKey, v: number): string {
+  const d = PID_BY_KEY[key]?.digits ?? 0
+  const txt = Math.abs(v) >= 1000 && d === 0 ? String(Math.round(v)) : v.toFixed(d)
+  return getSettings().language === 'ro' ? txt.replace('.', ',') : txt
+}
+
+export interface ObdHudItem {
+  key: ObdKey
+  value: number | null
+  text: string
+  unit: string
+  short: string
+  /** 0 = normal, 1 = avertizare, 2 = alarmă (după pragurile valorii) */
+  level: 0 | 1 | 2
+}
+
+export function obdLevel(key: ObdKey, v: number | null): 0 | 1 | 2 {
+  const def = PID_BY_KEY[key]
+  if (v == null || !def) return 0
+  if (def.kind === 'volt') return v < 11.8 ? 2 : v < 12.2 ? 1 : v > 15 ? 1 : 0
+  if (def.alarm != null && v >= def.alarm) return 2
+  if (def.warn != null && v >= def.warn) return 1
+  return 0
+}
+
+function hudItems(keys: readonly ObdKey[]): ObdHudItem[] {
+  return keys.map((key) => {
+    const def = PID_BY_KEY[key]
+    const v = obdValue(key, def?.fast ? 5000 : 20_000)
+    return {
+      key,
+      value: v,
+      text: v == null ? '--' : obdFmt(key, v),
+      unit: def?.unit ?? '',
+      short: tr(def?.short ?? key),
+      level: obdLevel(key, v),
+    }
+  })
+}
+
+/**
+ * Widgeturile de pe ecranul principal: componenta se re-randează doar când se schimbă textul
+ * afișat (nu la fiecare citire), iar ecranul camerei nu se re-randează deloc.
+ */
+export function useObdHudItems(keys: readonly ObdKey[] | null): ObdHudItem[] | null {
+  const snap = useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => {
+      if (!keys || (state.status !== 'ready' && state.status !== 'ecuOff')) return ''
+      return JSON.stringify(hudItems(keys))
+    },
+  )
+  return useMemo(() => (snap ? (JSON.parse(snap) as ObdHudItem[]) : null), [snap])
+}
+
 /** Un rând scurt pentru HUD / Telegram: doar ce avem. */
 export function obdSummaryLine(): string | null {
   if (state.status !== 'ready' && state.status !== 'ecuOff') return null
@@ -196,14 +277,41 @@ async function send(cmd: string, timeoutMs = 2500): Promise<ElmReply> {
   return parseReply(raw, cmd)
 }
 
-/** Permisiunea Bluetooth (Android 12+: „Dispozitive din apropiere”). */
-export async function obdEnsurePermission(): Promise<boolean> {
+/**
+ * Permisiunile Bluetooth.
+ * - Android 12+: „Dispozitive din apropiere” (CONNECT; pentru căutarea BLE și SCAN);
+ * - Android 11 și mai vechi: căutarea BLE cere locația (așa e făcut sistemul);
+ * - iPhone: sistemul întreabă singur la prima folosire a Bluetooth-ului.
+ */
+export async function obdEnsurePermission(scan = false): Promise<boolean> {
+  if (Platform.OS === 'ios') return true
   if (Platform.OS !== 'android') return false
-  if (obdNative?.hasPermission()) return true
-  if ((Platform.Version as number) < 31) return true
-  const r = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT)
-  return r === PermissionsAndroid.RESULTS.GRANTED
+  const P = PermissionsAndroid.PERMISSIONS
+  const G = PermissionsAndroid.RESULTS.GRANTED
+  if ((Platform.Version as number) >= 31) {
+    const need = scan ? [P.BLUETOOTH_CONNECT, P.BLUETOOTH_SCAN] : [P.BLUETOOTH_CONNECT]
+    const have = await Promise.all(need.map((x) => PermissionsAndroid.check(x)))
+    if (have.every(Boolean)) return true
+    const r = await PermissionsAndroid.requestMultiple(need)
+    return need.every((x) => r[x] === G)
+  }
+  if (!scan) return true
+  if (await PermissionsAndroid.check(P.ACCESS_FINE_LOCATION)) return true
+  return (await PermissionsAndroid.request(P.ACCESS_FINE_LOCATION)) === G
 }
+
+/** Caută adaptoare BLE în jur (`ms` milisecunde). Cele cu nume de OBD apar primele. */
+export async function obdScanBle(ms = 8000): Promise<{ name: string; address: string; rssi: number; obd: boolean }[]> {
+  if (!obdNative?.scanBle) throw new Error(tr('Căutarea BLE nu e disponibilă în această versiune'))
+  if (!(await obdEnsurePermission(true))) throw new Error(tr('Lipsește permisiunea Bluetooth (Dispozitive din apropiere)'))
+  // o sesiune activă ocupă adaptorul (BLE acceptă un singur client): o oprim pe durata căutării
+  const list = await obdNative.scanBle(ms)
+  return list
+    .map((d) => ({ ...d, obd: looksLikeObd(d.name) }))
+    .sort((a, b) => Number(b.obd) - Number(a.obd) || b.rssi - a.rssi)
+}
+
+export const looksLikeObd = (name: string) => /obd|elm|vlink|v-link|vgate|icar|veepeak|konnwei|kw\d|carista|obdlink|vlinker|ios-|android-vlink|ble.?obd|scan/i.test(name)
 
 export function obdBondedDevices() {
   try {
@@ -334,13 +442,15 @@ function resolveCar(pids: string[], vin: string | null, protocol: string, fuel: 
 // ---- citiri ----
 
 const nodataCount = new Map<string, number>()
-let slowIdx = 0
+/** momentul ultimei cereri pentru fiecare PID (programarea citirilor) */
+const lastRead = new Map<string, number>()
 let lastVoltAt = 0
 let lastCycleAt = 0
 
 async function readPid(pid: string): Promise<'ok' | 'nodata' | 'noecu' | 'other'> {
   const def = PIDS.find((p) => p.pid === pid)
   if (!def) return 'other'
+  lastRead.set(pid, Date.now())
   const r = await send(`01${pid}`, 2500)
   if (r.kind === 'timeout') {
     consecutiveTimeouts++
@@ -360,7 +470,10 @@ async function readPid(pid: string): Promise<'ok' | 'nodata' | 'noecu' | 'other'
   if (!d || d.length < def.bytes) return 'other'
   nodataCount.set(pid, 0)
   const now = Date.now()
-  set({ values: { ...state.values, [def.key]: def.decode(d) }, at: { ...state.at, [def.key]: now }, ecuAt: now })
+  lastRead.set(pid, now)
+  const value = def.decode(d)
+  pushHistory(def.key, value, now)
+  set({ values: { ...state.values, [def.key]: value }, at: { ...state.at, [def.key]: now }, ecuAt: now })
   return 'ok'
 }
 
@@ -368,20 +481,59 @@ async function readVoltage() {
   const r = await send('ATRV', 1500)
   const v = r.kind === 'ok' ? parseVoltage(r.lines) : null
   lastVoltAt = Date.now()
+  if (v != null && v > 5 && v < 20) pushHistory('adapterVoltage', v)
   if (v != null && v > 5 && v < 20) set({ values: { ...state.values, adapterVoltage: v }, at: { ...state.at, adapterVoltage: Date.now() } })
 }
 
-async function cycle(): Promise<'ok' | 'noecu'> {
-  const fast = state.polling.filter((p) => PIDS.find((d) => d.pid === p)?.fast)
-  const slow = state.polling.filter((p) => !fast.includes(p))
-  let noecu = 0
-  for (const p of fast) if ((await readPid(p)) === 'noecu') noecu++
-  if (slow.length) {
-    const p = slow[slowIdx++ % slow.length]
-    if ((await readPid(p)) === 'noecu') noecu++
+/**
+ * Ce trebuie citit acum. Fără ecranul OBD deschis se cer doar:
+ * - valorile din widgeturile de pe ecranul principal: cele rapide la fiecare ciclu, restul la 2 s;
+ * - în fundal, la 5 s: turația (detecția motorului), temperatura, consumul și bateria EV
+ *   (rezumatul călătoriei, Telegram).
+ * Cu ecranul OBD deschis: tot ce are mașina (rapide la fiecare ciclu, lente la 2 s).
+ * Adaptoarele ELM327 răspund la ~50–150 ms pe cerere, deci mai puține PID-uri = valori mai dese.
+ */
+const BACKGROUND: ObdKey[] = ['rpm', 'coolant', 'fuelRate', 'maf', 'speed', 'hybridBattery']
+
+function shownKeys(): Set<ObdKey> | 'all' {
+  if (screenUsers > 0) return 'all'
+  const o = getSettings().obd
+  return new Set(o.showInHud ? o.hudKeys ?? [] : [])
+}
+
+function duePids(now: number): string[] {
+  const shown = shownKeys()
+  const out: string[] = []
+  for (const pid of state.polling) {
+    const def = PIDS.find((d) => d.pid === pid)
+    if (!def) continue
+    const vis = shown === 'all' || shown.has(def.key)
+    const bg = BACKGROUND.includes(def.key)
+    if (!vis && !bg) continue
+    const every = vis ? (def.fast ? 0 : 2000) : 5000
+    if (now - (lastRead.get(pid) ?? 0) >= every) out.push(pid)
   }
-  if (Date.now() - lastVoltAt > 5000) await readVoltage()
-  if (noecu && noecu >= Math.max(1, fast.length)) return 'noecu'
+  return out
+}
+
+function voltageEvery(): number {
+  const shown = shownKeys()
+  return shown === 'all' || shown.has('adapterVoltage') ? 2000 : 5000
+}
+
+/** Câte cereri s-au trimis în ultimul ciclu (0 = nimic de citit încă, bucla poate dormi) */
+let lastCycleReads = 0
+
+async function cycle(): Promise<'ok' | 'noecu'> {
+  const due = duePids(Date.now())
+  let noecu = 0
+  for (const p of due) if ((await readPid(p)) === 'noecu') noecu++
+  lastCycleReads = due.length
+  if (Date.now() - lastVoltAt > voltageEvery()) {
+    await readVoltage()
+    lastCycleReads++
+  }
+  if (due.length && noecu >= due.length) return 'noecu'
   // consum / maxime pentru călătorie
   const now = Date.now()
   const dt = lastCycleAt ? (now - lastCycleAt) / 3600_000 : 0
@@ -468,9 +620,11 @@ function watchVoltage() {
 }
 
 async function session(address: string, id: number) {
-  if (!obdNative) throw new Error(tr('OBD este disponibil doar pe Android'))
+  if (!obdNative) throw new Error(tr('Modulul OBD lipsește din această versiune a aplicației'))
   set({ status: 'connecting', message: tr('Conectare la adaptor…') })
-  const name = await obdNative.connect(address)
+  const ble = obdTransport() === 'ble'
+  const name = ble && obdNative.connectBle ? await obdNative.connectBle(address) : await obdNative.connect(address)
+  lastRead.clear()
   set({ device: name })
   await initAdapter()
   let ecuOk = await connectEcu()
@@ -514,7 +668,7 @@ async function session(address: string, id: number) {
       ecuOk = await connectEcu()
       set(ecuOk ? { status: 'ready', message: '' } : { status: 'ecuOff', message: tr('Mașina nu răspunde după reset') })
     }
-    await sleep(state.status === 'ready' ? 60 : 1000)
+    await sleep(state.status !== 'ready' ? 1000 : lastCycleReads ? 40 : 150)
   }
 }
 
@@ -577,6 +731,8 @@ export async function obdStop() {
     await obdNative?.disconnect()
   } catch {}
   nodataCount.clear()
+  lastRead.clear()
+  clearHistory()
   state = { ...empty(), car: state.car }
   listeners.forEach((l) => l())
 }

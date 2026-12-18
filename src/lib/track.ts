@@ -3,6 +3,8 @@ import { SIGNS } from './signs'
 import { getSettings } from './settings'
 import { type TeleTuple, teleBetween } from './telemetry'
 import { toUri } from './storage-paths'
+import { trackData } from './obd/history'
+import type { ObdKey } from './obd/pids'
 import { t as tr } from '../i18n'
 
 /**
@@ -36,6 +38,8 @@ export interface ClipTrack {
   tele?: TeleTuple[]
   /** semnele de circulație recunoscute: [ms de la start, text] (opțional) */
   signs?: [number, string][]
+  /** valorile OBD-II (cele de pe ecranul principal), câte un rând pe secundă de la start */
+  obd?: { keys: ObdKey[]; rows: (number | null)[][] }
   /** numerele de înmatriculare găsite în clip: [ms de la start, număr] (doar local, opțional) */
   plates?: [number, string][]
   /** overlay-ul e deja arș în clipul ăsta (ștampila la salvare) */
@@ -175,6 +179,8 @@ export function writeTrack(clipPath: string, start: number, end: number) {
     const g = gBetween(start, end)
     const signs = signsBetween(start, end)
     const tele = getSettings().sensors.telemetry ? teleBetween(start, end) : []
+    const ob = getSettings().obd
+    const obd = ob.enabled ? trackData(ob.hudKeys ?? [], start, end) : null
     const track: ClipTrack = {
       v: 1,
       start,
@@ -183,6 +189,7 @@ export function writeTrack(clipPath: string, start: number, end: number) {
       ...(g.length ? { g } : {}),
       ...(tele.length ? { tele } : {}),
       ...(signs.length ? { signs } : {}),
+      ...(obd ? { obd } : {}),
     }
     writeJson(clipPath, track)
   } catch (e) {
