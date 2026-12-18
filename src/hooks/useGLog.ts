@@ -11,8 +11,12 @@ const TELE_MS = 200
  * Forța g pentru traseul clipului (pachetul de probă): maximul abaterii de la 1g pe ferestre
  * de 250 ms, cât timp înregistrăm. Tot de aici vine telemetria (g pe axele mașinii, 5/s) și
  * învățarea axei „înainte” (vezi vehicleFrame.ts). Intervalul de citire e global în expo-sensors (50 ms).
+ *
+ * `live`: g-metrul de pe ecran merge și fără înregistrare (ecranul camerei vizibil); în traseul
+ * clipului și în bufferul de telemetrie intră doar cât înregistrăm.
  */
-export function useGLog(enabled: boolean, telemetry = true) {
+export function useGLog(recording: boolean, telemetry = true, live = false) {
+  const enabled = recording || (telemetry && live)
   useEffect(() => {
     if (!enabled) return
     // iOS raportează accelerația cu semn opus față de Android
@@ -38,7 +42,7 @@ export function useGLog(enabled: boolean, telemetry = true) {
       pkN++
     })
     const t = setInterval(() => {
-      if (has) pushG(windowMax)
+      if (has && recording) pushG(windowMax)
       windowMax = 0
       has = false
     }, WINDOW_MS)
@@ -49,7 +53,7 @@ export function useGLog(enabled: boolean, telemetry = true) {
           pk = { lon: 0, lat: 0, vert: 0, horiz: 0 }
           pkN = 0
           const now = Date.now()
-          pushTele(now, v)
+          if (recording) pushTele(now, v)
           emitLive({ ...v, learned: !!vehicleFrame.forward })
         }, TELE_MS)
       : null
@@ -58,5 +62,5 @@ export function useGLog(enabled: boolean, telemetry = true) {
       clearInterval(t)
       if (tt) clearInterval(tt)
     }
-  }, [enabled, telemetry])
+  }, [enabled, recording, telemetry])
 }

@@ -24,6 +24,7 @@ export const en: Record<string, string> = {
   'Pornește': 'Start',
   'GPS: se caută…': 'GPS: searching…',
   'FRÂNARE': 'BRAKING',
+  'SE ÎNVAȚĂ AXA': 'LEARNING AXIS',
   'Salvează': 'Save',
   'Forță g': 'G-force',
   'Nivel salvat: telemetria folosește această poziție ca referință': 'Level saved: telemetry uses this position as reference',

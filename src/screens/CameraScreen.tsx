@@ -914,8 +914,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       limitKmh: limitRef.current,
     })
   }, [gps])
-  // forța g intră în traseul clipului (pentru pachetul de probă)
-  useGLog(loop.isRecording, settings.sensors.telemetry)
+  // forța g intră în traseul clipului (pentru pachetul de probă); g-metrul live merge cât ecranul e vizibil
+  useGLog(loop.isRecording, settings.sensors.telemetry, visible)
   // nivela de orizont: cerută din Setări, mereu, sau „auto” = la intrarea pe cameră cât mașina stă (30 s), până e salvat nivelul
   const [horizon, setHorizon] = useState(false)
   const horizonMode = settings.sensors.horizon
@@ -1886,7 +1886,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
           if (orient.altitude != null && orient.hasBaro) parts.push(`${Math.round(orient.altitude)} m`)
           return parts.length ? parts.join(' · ') : null
         })()}
-        telemetry={settings.sensors.liveTelemetry && settings.sensors.telemetry && isRecording && !parking ? <TelemetryWidget /> : null}
+        telemetry={settings.sensors.liveTelemetry && settings.sensors.telemetry && visible && !parking ? <TelemetryWidget /> : null}
       />
       {settings.zoomButtons && hasZoom(zoomRange) && !parking && visible && !black && (
         <ZoomButtons

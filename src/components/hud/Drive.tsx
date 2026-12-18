@@ -174,14 +174,22 @@ const TripStrip = memo(function TripStrip({ p }: { p: HudProps }) {
           : { alignSelf: 'center', left: i.left + 330, right: i.right + 120, bottom: i.bottom + 14 },
       ]}
     >
-      {tele?.learned ? (
-        <GG lon={tele.lon} lat={tele.lat} />
+      {tele ? (
+        <Pressable onPress={p.onSensitivity}>
+          <GG lon={tele.lon} lat={tele.lat} horiz={tele.horiz} learned={tele.learned} />
+        </Pressable>
       ) : g !== undefined ? (
         <Pressable onPress={p.onSensitivity}>
           <Text style={[s.v, { color: gColor(ratio, '#fff') }]}>{(g?.g ?? 0).toFixed(2)} g</Text>
           <Text style={s.k}>IMPACT {p.sensitivityLabel.toUpperCase()}</Text>
         </Pressable>
       ) : null}
+      {tele && !tele.learned && (
+        <View>
+          <Text style={[s.v, { color: tele.horiz > 0.4 ? RED : tele.horiz > 0.25 ? ORANGE : '#fff' }]}>{tele.horiz.toFixed(2)} g</Text>
+          <Text style={s.k}>{tr('SE ÎNVAȚĂ AXA')}</Text>
+        </View>
+      )}
       {tele?.learned && (
         <View>
           <Text style={[s.v, { color: tele.lon < -0.25 ? RED : tele.lon > 0.25 ? ORANGE : '#fff' }]}>
@@ -213,20 +221,30 @@ const TripStrip = memo(function TripStrip({ p }: { p: HudProps }) {
 })
 
 const GG_SIZE = 40
-function GG({ lon, lat }: { lon: number; lat: number }) {
+/**
+ * Cercul g-g. Cât timp axa de mers nu e învățată nu știm încotro trage mașina, așa că punctul
+ * stă în centru, iar inelul crește cu forța g orizontală (cercul nu mai dispare până la învățare).
+ */
+function GG({ lon, lat, horiz, learned }: { lon: number; lat: number; horiz: number; learned: boolean }) {
   const r = GG_SIZE / 2
   const c = (v: number) => (Math.max(-0.6, Math.min(0.6, v)) / 0.6) * (r - 4)
-  const g = Math.hypot(lon, lat)
+  const g = learned ? Math.hypot(lon, lat) : horiz
+  const color = g > 0.4 ? RED : g > 0.25 ? ORANGE : GREEN
+  const ring = Math.max(8, Math.min(GG_SIZE - 2, 8 + (Math.min(g, 0.6) / 0.6) * (GG_SIZE - 10)))
   return (
     <View style={s.gg}>
       <View style={[s.ggAxis, { left: r, top: 0, width: 1, height: GG_SIZE }]} />
       <View style={[s.ggAxis, { top: r, left: 0, height: 1, width: GG_SIZE }]} />
-      <View
-        style={[
-          s.ggDot,
-          { left: r + c(lat) - 4, top: r - c(lon) - 4, backgroundColor: g > 0.4 ? RED : g > 0.25 ? ORANGE : GREEN },
-        ]}
-      />
+      {learned ? (
+        <View style={[s.ggDot, { left: r + c(lat) - 4, top: r - c(lon) - 4, backgroundColor: color }]} />
+      ) : (
+        <View
+          style={[
+            s.ggRing,
+            { width: ring, height: ring, borderRadius: ring / 2, left: r - ring / 2, top: r - ring / 2, borderColor: color },
+          ]}
+        />
+      )}
     </View>
   )
 }
@@ -285,6 +303,7 @@ const s = StyleSheet.create({
   gg: { width: GG_SIZE, height: GG_SIZE, borderRadius: GG_SIZE / 2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', overflow: 'hidden' },
   ggAxis: { position: 'absolute', backgroundColor: 'rgba(255,255,255,0.2)' },
   ggDot: { position: 'absolute', width: 8, height: 8, borderRadius: 4 },
+  ggRing: { position: 'absolute', borderWidth: 2 },
   barV: { position: 'absolute', width: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'space-evenly', paddingVertical: 8 },
   barH: { position: 'absolute', height: 96, borderRadius: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 6 },
   btn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
