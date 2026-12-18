@@ -14,7 +14,8 @@ import {
   obdValue,
   useObd,
 } from '../lib/obd/obd'
-import { DTC_TEXT, PIDS } from '../lib/obd/pids'
+import { PIDS } from '../lib/obd/pids'
+import { dtcTitle } from '../lib/obd/engineHealth'
 import { type ObdCarProfile, updateSettings, useSettings } from '../lib/settings'
 import { ChoiceRow, colors, FieldRow, Row, Section, TextButton, ToggleRow } from './ui'
 import { locale, N_, t, useLang, decSep } from '../i18n'
@@ -247,7 +248,10 @@ export function ObdSection({ onOpenObd }: { onOpenObd?: () => void } = {}) {
                 : t('Erori motor: necitite încă')
             }
             hint={[...st.dtcs, ...st.pendingDtcs.map((c) => t('{c} (în așteptare)', { c }))]
-              .map((c) => `${c}${DTC_TEXT[c.slice(0, 5)] ? `: ${DTC_TEXT[c.slice(0, 5)]}` : ''}`)
+              .map((c) => {
+                const d = dtcTitle(c.slice(0, 5))
+                return `${c}${d ? `: ${t(d)}` : ''}`
+              })
               .join('\n')}
           />
           <View style={styles.actions}>
@@ -293,7 +297,19 @@ export function ObdSection({ onOpenObd }: { onOpenObd?: () => void } = {}) {
           </View>
           <ToggleRow label={t('Reconectare automată')} hint={t('La pornirea aplicației și când revine adaptorul / mașina.')} value={o.autoConnect} onChange={(autoConnect) => set({ autoConnect })} />
           <ToggleRow label={t('Widgeturile OBD pe ecranul principal')} hint={t('Valorile, aspectul și poziția se aleg pe ecranul OBD (pioneza de pe fiecare grafic).')} value={o.showInHud} onChange={(showInHud) => set({ showInHud })} />
-          <ToggleRow label={t('Verifică erorile motorului')} hint={t('La conectare și la 10 minute; erorile noi apar pe ecran, în Jurnal și pe Telegram.')} value={o.checkDtc} onChange={(checkDtc) => set({ checkDtc })} />
+          <ToggleRow label={t('Verifică erorile motorului')} hint={t('La conectare și la 5 minute; erorile noi apar pe ecran, în Jurnal și pe Telegram.')} value={o.checkDtc} onChange={(checkDtc) => set({ checkDtc })} />
+          <ToggleRow
+            label={t('Probleme motor pe ecran')}
+            hint={t('Pictograma motorului pe ecranul camerei cu codul și recomandarea (Oprește acum / Poți continua), din coduri, martorul Check Engine și temperaturi / tensiune anormale. La problemele grave: 5 bipuri, o singură dată.')}
+            value={o.engineAlerts !== false}
+            onChange={(engineAlerts) => set({ engineAlerts })}
+          />
+          <ToggleRow
+            label={t('Bipurile grave și cu Alerte oprite')}
+            hint={t('Cele 5 bipuri de la o problemă gravă (supraîncălzire, ulei, rateuri) se aud chiar dacă ai oprit alertele din butonul Alerte.')}
+            value={o.criticalBeepsOverMute !== false}
+            onChange={(criticalBeepsOverMute) => set({ criticalBeepsOverMute })}
+          />
           <ChoiceRow
             label={t('Alertă baterie mașină sub')}
             hint={t('Cu motorul oprit (parcare). Adaptorul și modulul de parcare trag din baterie; clonele ELM327 nu intră în repaus, așa că la staționări lungi se recomandă deconectarea lui.')}

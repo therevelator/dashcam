@@ -73,7 +73,9 @@ import { journalClip, journalEnd, journalEvent, journalStart } from '../lib/jour
 import '../lib/score'
 import { DETECTION_KIND, isParkingReason, useParkingDetector } from '../hooks/useParkingDetector'
 import { ParkingAlertPolicy, type ParkSignal } from '../lib/parkingAlerts'
-import { softBeep, useSpeedAlert } from '../hooks/useSpeedAlert'
+import { beepSequence, softBeep, useSpeedAlert } from '../hooks/useSpeedAlert'
+import { setEngineCriticalHandler } from '../lib/obd/engineHealth'
+import { EngineAlert } from '../components/obd/EngineAlert'
 import { speedColor } from '../lib/speedColor'
 import { useSignRecognizer, type RecognizedSign, type RoadContext } from '../hooks/useSignRecognizer'
 import { useCountry } from '../hooks/useCountry'
@@ -1397,6 +1399,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     })
     return () => setObdAlertHandler(null)
   }, [whereNow])
+  // problemă gravă la motor (supraîncălzire, ulei, rateuri…): 5 bipuri, o singură secvență pe problemă
+  useEffect(() => {
+    setEngineCriticalHandler(() => {
+      const st = getSettings()
+      if (st.alertsMuted && !st.obd.criticalBeepsOverMute) return
+      beepSequence(5)
+    })
+    return () => setEngineCriticalHandler(null)
+  }, [])
   setTelegramLive({ obdLine: settings.obd.enabled ? obdSummaryLine : null })
   // înregistrarea a pornit (de obicei: mașina a pornit) -> adaptorul OBD e alimentat, reîncercăm acum
   useEffect(() => {
@@ -2084,6 +2095,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         <Pressable style={[StyleSheet.absoluteFill, styles.black]} onPress={touch}>
           {isRecording && <View style={styles.blackDot} />}
         </Pressable>
+      )}
+      {visible && !parking && settings.obd.enabled && settings.obd.engineAlerts !== false && (
+        <EngineAlert
+          portrait={portrait}
+          top={portrait ? insets.top + 58 : insets.top + 10}
+          onOpen={onOpenObd ? () => (touch(), onOpenObd()) : undefined}
+          onTouch={touch}
+        />
       )}
     </View>
   )

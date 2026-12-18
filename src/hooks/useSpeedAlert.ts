@@ -66,3 +66,19 @@ export function useSpeedAlert(speedMps: number | null, limitKmh: number, muted =
 export const testBeep = () => void beep()
 /** un singur bip (alerta de oboseală) */
 export const softBeep = () => void beep()
+
+let seqTimer: ReturnType<typeof setTimeout> | null = null
+/**
+ * `n` bipuri la rând (alerta gravă de motor: 5). O secvență nouă o înlocuiește pe cea în curs,
+ * deci două probleme simultane nu se suprapun.
+ */
+export function beepSequence(n = 5, gapMs = 450) {
+  if (seqTimer) clearTimeout(seqTimer)
+  let left = n
+  const step = () => {
+    void beep()
+    left--
+    seqTimer = left > 0 ? setTimeout(step, gapMs) : null
+  }
+  step()
+}

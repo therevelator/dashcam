@@ -478,6 +478,10 @@ export interface ObdSettings {
   lowVoltage: number
   /** citește codurile de eroare la conectare și anunță dacă apar unele noi */
   checkDtc: boolean
+  /** problemele motorului (coduri + praguri live) pe ecranul camerei, cu recomandare și 5 bipuri la cele grave */
+  engineAlerts: boolean
+  /** bipurile grave (Oprește acum) se aud și cu butonul Alerte oprit */
+  criticalBeepsOverMute: boolean
   /** id-ul profilului ales pentru mașina curentă (detectat după VIN când se poate) */
   activeCarId: string
   cars: ObdCarProfile[]
@@ -715,6 +719,8 @@ export const defaultSettings = (): AppSettings => ({
     showInHud: true,
     lowVoltage: 11.9,
     checkDtc: true,
+    engineAlerts: true,
+    criticalBeepsOverMute: true,
     activeCarId: '',
     cars: [],
     hudKeys: ['rpm', 'coolant', 'adapterVoltage'],

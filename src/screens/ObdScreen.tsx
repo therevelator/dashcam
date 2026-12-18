@@ -1,14 +1,16 @@
 import { Ionicons } from '@expo/vector-icons'
-import { memo } from 'react'
-import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { memo, useState } from 'react'
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArcGauge, GAUGE_THEMES, type GTheme, LineChart, SignedBars, themeOf, ZoneBar, zonesFor } from '../components/obd/Gauges'
 import { colors } from '../components/ui'
 import { series } from '../lib/obd/history'
-import { obdFmt, obdLevel, obdRestart, obdValue, useObd, useObdScreen } from '../lib/obd/obd'
+import { obdClearDtc, obdFmt, obdLevel, obdReadDtc, obdRestart, obdValue, useObd, useObdScreen } from '../lib/obd/obd'
+import { clearIssueHistory, useEngineIssues, useIssueHistory, verdict } from '../lib/obd/engineHealth'
+import { issueTag, SEV_COLOR } from '../components/obd/EngineAlert'
 import { METRICS, type ObdKey, type PidDef } from '../lib/obd/pids'
 import { type GaugeTheme, updateSettings, useSettings } from '../lib/settings'
-import { t as tr, useLang } from '../i18n'
+import { locale, t as tr, useLang } from '../i18n'
 import { BottomNav, type NavTarget } from './DriveScreen'
 
 const MAX_HUD = 4
@@ -100,6 +102,8 @@ export function ObdScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
             </View>
           </View>
         )}
+
+        {o.enabled && <EngineCard th={th} ready={st.status === 'ready'} codes={[...st.dtcs, ...st.pendingDtcs]} readAt={st.dtcReadAt} />}
 
         {hero.length > 0 && (
           <View style={[s.heroRow, { justifyContent: hero.length === 1 ? 'center' : 'space-around' }]}>
@@ -214,6 +218,112 @@ export function ObdScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
         )}
       </ScrollView>
       <BottomNav at="obd" onNav={onNav} bottom={insets.bottom} />
+    </View>
+  )
+}
+
+/**
+ * Problemele motorului: ce e acum (coduri + martor + praguri live) cu recomandarea, butoanele de
+ * citire / ștergere (cu confirmare) și istoricul ultimelor probleme văzute pe fiecare mașină.
+ */
+function EngineCard({ th, ready, codes, readAt }: { th: GTheme; ready: boolean; codes: string[]; readAt: number }) {
+  useLang()
+  const issues = useEngineIssues()
+  const history = useIssueHistory()
+  const [busy, setBusy] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const read = async () => {
+    if (!ready) return Alert.alert('OBD', tr('Mașina trebuie să răspundă (contact pus, adaptor conectat).'))
+    setBusy(true)
+    const r = await obdReadDtc(false).catch(() => null)
+    setBusy(false)
+    if (r == null) Alert.alert('OBD', tr('Erorile nu au putut fi citite. Încearcă din nou.'))
+  }
+  const clear = () =>
+    Alert.alert(
+      tr('Ștergi erorile?'),
+      tr('Stinge martorul Check Engine și resetează testele de emisii. Dacă defectul e real, codul revine. Operațiunea se face cu motorul oprit și contactul pus.'),
+      [
+        { text: tr('Renunță'), style: 'cancel' },
+        {
+          text: tr('Șterge'),
+          style: 'destructive',
+          onPress: async () => {
+            const ok = await obdClearDtc().catch(() => false)
+            Alert.alert('OBD', ok ? tr('Erorile au fost șterse.') : tr('Mașina a refuzat ștergerea codurilor.'))
+          },
+        },
+      ],
+    )
+  const hist = showAll ? history : history.slice(0, 5)
+  const fmtDate = (ms: number) => new Date(ms).toLocaleString(locale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const worst = issues[0]?.severity
+
+  return (
+    <View style={[s.card, { backgroundColor: th.card, borderColor: worst ? SEV_COLOR[worst] : th.border, marginBottom: 14 }]}>
+      <View style={s.cardHead}>
+        <Text style={[s.cardTitle, { color: th.text }]}>{tr('Starea motorului')}</Text>
+        <Ionicons name={worst ? 'warning' : 'checkmark-circle'} size={20} color={worst ? SEV_COLOR[worst] : colors.green} />
+      </View>
+      {issues.length === 0 ? (
+        <Text style={[s.hint, { color: th.sub }]}>
+          {readAt
+            ? tr('Nicio eroare. Ultima verificare: {0}.', { 0: new Date(readAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })
+            : tr('Erorile se citesc la conectare, apoi la 5 minute și imediat ce se aprinde martorul Check Engine.')}
+        </Text>
+      ) : (
+        issues.map((i) => (
+          <View key={i.id} style={[s.issue, { borderLeftColor: SEV_COLOR[i.severity] }]}>
+            <Text style={[s.issueTitle, { color: th.text }]}>
+              {[issueTag(i), tr(i.title)].filter(Boolean).join(' · ')}
+              {i.pending ? <Text style={{ color: th.sub, fontWeight: '500' }}>{` · ${tr('în așteptare')}`}</Text> : null}
+            </Text>
+            <Text style={[s.issueVerdict, { color: SEV_COLOR[i.severity] }]}>{verdict(i.severity)}</Text>
+            <Text style={[s.hint, { color: th.sub }]}>{tr(i.advice)}</Text>
+          </View>
+        ))
+      )}
+      <View style={s.row}>
+        <Chip text={busy ? tr('Se citesc…') : tr('Citește erorile')} onPress={() => void read()} th={th} />
+        {codes.length > 0 && (
+          <>
+            <Chip text={tr('Caută codurile')} onPress={() => void Linking.openURL(`https://www.google.com/search?q=${encodeURIComponent(codes.join(' '))}`)} th={th} />
+            <Chip text={tr('Șterge erorile')} onPress={clear} th={th} />
+          </>
+        )}
+      </View>
+      {history.length > 0 && (
+        <>
+          <Text style={[s.label, { color: th.sub }]}>{tr('Istoric probleme')}</Text>
+          {hist.map((h) => (
+            <View key={`${h.carId}|${h.id}`} style={s.histRow}>
+              <View style={[s.histDot, { backgroundColor: SEV_COLOR[h.severity] }]} />
+              <View style={{ flex: 1 }}>
+                <Text style={[s.histTitle, { color: th.text }]} numberOfLines={2}>
+                  {[h.code, tr(h.title)].filter(Boolean).join(' · ')}
+                  {h.value ? ` (${h.value})` : ''}
+                </Text>
+                <Text style={[s.mm, { color: th.sub }]}>
+                  {[h.carName, h.first === h.last ? fmtDate(h.first) : `${fmtDate(h.first)} → ${fmtDate(h.last)}`].join(' · ')}
+                </Text>
+              </View>
+            </View>
+          ))}
+          <View style={s.row}>
+            {history.length > 5 && <Chip text={showAll ? tr('Mai puțin') : tr('Tot istoricul ({n})', { n: history.length })} onPress={() => setShowAll(!showAll)} th={th} />}
+            <Chip
+              text={tr('Golește istoricul')}
+              onPress={() =>
+                Alert.alert(tr('Golești istoricul?'), tr('Se șterge doar lista din aplicație; codurile din mașină rămân.'), [
+                  { text: tr('Renunță'), style: 'cancel' },
+                  { text: tr('Golește'), style: 'destructive', onPress: clearIssueHistory },
+                ])
+              }
+              th={th}
+            />
+          </View>
+        </>
+      )}
     </View>
   )
 }
@@ -334,6 +444,12 @@ const s = StyleSheet.create({
   label: { fontSize: 11, fontWeight: '700', marginTop: 6 },
   chip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
   chipText: { fontSize: 12, fontWeight: '700' },
+  issue: { borderLeftWidth: 3, paddingLeft: 10, gap: 2, marginVertical: 2 },
+  issueTitle: { fontSize: 14, fontWeight: '700' },
+  issueVerdict: { fontSize: 13, fontWeight: '800' },
+  histRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 3 },
+  histDot: { width: 8, height: 8, borderRadius: 4, marginTop: 5 },
+  histTitle: { fontSize: 13, fontWeight: '600' },
   hudItem: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 4 },
   hudItemText: { flex: 1, fontSize: 14, fontWeight: '600' },
 })

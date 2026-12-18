@@ -16,8 +16,9 @@ import {
   supportedFromBitmask,
   type ElmReply,
 } from './elm'
+import { clearLive, dtcTitle, evaluateLive, setDtcIssues, setMil } from './engineHealth'
 import { clearHistory, logValues, pushHistory } from './history'
-import { decodeDtc, DTC_TEXT, fuelFromPid51, litersPerHour, type ObdKey, PID_BY_KEY, PIDS } from './pids'
+import { decodeDtc, fuelFromPid51, litersPerHour, type ObdKey, PID_BY_KEY, PIDS } from './pids'
 import { t as tr, t } from '../../i18n'
 
 /**
@@ -520,7 +521,7 @@ async function readVoltage() {
  * Cu ecranul OBD deschis: tot ce are mașina (rapide la fiecare ciclu, lente la 2 s).
  * Adaptoarele ELM327 răspund la ~50–150 ms pe cerere, deci mai puține PID-uri = valori mai dese.
  */
-const BACKGROUND: ObdKey[] = ['rpm', 'coolant', 'fuelRate', 'maf', 'speed', 'hybridBattery']
+const BACKGROUND: ObdKey[] = ['rpm', 'coolant', 'oilTemp', 'fuelRate', 'maf', 'speed', 'hybridBattery']
 
 function shownKeys(): Set<ObdKey> | 'all' {
   if (screenUsers > 0) return 'all'
@@ -564,6 +565,17 @@ async function cycle(): Promise<'ok' | 'noecu'> {
   }
   if (due.length && noecu >= due.length) return 'noecu'
   logValues(state.values, state.at)
+  // pragurile live ale motorului (supraîncălzire, ulei, încărcare); tensiunea doar cu turație citită
+  const rpmNow = obdValue('rpm', 8000)
+  evaluateLive(
+    {
+      running: obdEngineRunning() === true,
+      coolant: obdValue('coolant', 20_000),
+      oilTemp: obdValue('oilTemp', 30_000),
+      volt: rpmNow != null && rpmNow > 400 ? obdValue('adapterVoltage', 15_000) ?? obdValue('moduleVoltage', 15_000) : null,
+    },
+    state.car,
+  )
   // consum / maxime pentru călătorie
   const now = Date.now()
   const dt = lastCycleAt ? (now - lastCycleAt) / 3600_000 : 0
@@ -590,11 +602,17 @@ export async function obdReadDtc(announce = true): Promise<string[] | null> {
   if (dtcs == null) return null
   set({ dtcs, pendingDtcs: pending, dtcReadAt: Date.now() })
   const car = state.car
+  setDtcIssues(dtcs, pending, car)
   if (announce && car) {
     const known = new Set(lastDtcs.get(car.id) ?? [])
     const fresh = [...dtcs, ...pending].filter((c) => !known.has(c))
     if (fresh.length) {
-      const text = fresh.map((c) => `${c}${DTC_TEXT[c] ? `: ${DTC_TEXT[c]}` : ''}`).join('\n')
+      const text = fresh
+        .map((c) => {
+          const d = dtcTitle(c)
+          return `${c}${d ? `: ${tr(d)}` : ''}`
+        })
+        .join('\n')
       journalEvent('obd', tr('Erori motor noi ({name}): {0}', { name: car.name, 0: fresh.join(', ') }), 2)
       notify(tr('OBD: {length} {0} la motor ({1})', { length: fresh.length, 0: fresh.length === 1 ? tr('eroare nouă') : tr('erori noi'), 1: fresh.join(', ') }), 'error')
       onObdAlert?.(tr('⚠️ Check Engine: {name}\n{text}', { name: car.name, text }), 'dtc')
@@ -605,6 +623,28 @@ export async function obdReadDtc(announce = true): Promise<string[] | null> {
 }
 const lastDtcs = new Map<string, string[]>()
 
+/**
+ * Martorul Check Engine și numărul de coduri confirmate (mod 01 PID 01, octetul A: bitul 7 = MIL,
+ * biții 0–6 = câte coduri). Ieftin (o cerere), deci îl citim des; dacă se schimbă ceva, citim
+ * codurile imediat, fără să așteptăm verificarea periodică.
+ */
+let milCount: number | null = null
+let milOn: boolean | null = null
+async function readMil(): Promise<boolean> {
+  if (!state.supported.includes('01')) return false
+  const r = await send('0101', 2500)
+  const d = r.kind === 'ok' ? mode01Data(r.lines, 0x01) : null
+  if (!d?.length) return false
+  const on = (d[0] & 0x80) !== 0
+  const count = d[0] & 0x7f
+  const changed = milCount != null && (count !== milCount || on !== milOn)
+  const first = milCount == null
+  milCount = count
+  milOn = on
+  setMil(on, count)
+  return changed || (first && (on || count > 0))
+}
+
 /** Șterge codurile de eroare (mod 04). Stinge martorul; codurile revin dacă defectul e real. */
 export async function obdClearDtc(): Promise<boolean> {
   if (state.status !== 'ready') return false
@@ -612,6 +652,7 @@ export async function obdClearDtc(): Promise<boolean> {
   if (r.kind !== 'ok') return false
   journalEvent('obd', tr('Coduri de eroare șterse ({0})', { 0: state.car?.name ?? tr('mașină') }), 1)
   await obdReadDtc(false)
+  await readMil().catch(() => false)
   return true
 }
 
@@ -661,6 +702,9 @@ async function session(address: string, id: number) {
   let ecuOk = await connectEcu()
   let lastEcuTry = Date.now()
   let lastDtcTry = 0
+  let lastMilTry = 0
+  milCount = null
+  milOn = null
   if (!ecuOk) set({ status: 'ecuOff', message: tr('Adaptor conectat, mașina nu răspunde (contact oprit?)') })
   else set({ status: 'ready', message: '' })
   while (running && id === sessionId) {
@@ -683,15 +727,22 @@ async function session(address: string, id: number) {
       }
       continue
     }
-    if (getSettings().obd.checkDtc && Date.now() - lastDtcTry > 10 * 60_000) {
+    const dtcOn = getSettings().obd.checkDtc || getSettings().obd.engineAlerts !== false
+    let milChanged = false
+    if (dtcOn && Date.now() - lastMilTry > 30_000) {
+      lastMilTry = Date.now()
+      milChanged = await readMil()
+    }
+    if (dtcOn && (milChanged || Date.now() - lastDtcTry > 5 * 60_000)) {
       lastDtcTry = Date.now()
-      await obdReadDtc(true)
+      await obdReadDtc(getSettings().obd.checkDtc)
     }
     const r = await cycle()
     watchVoltage()
     if (r === 'noecu') {
       ecuOk = false
       lastEcuTry = Date.now()
+      clearLive()
       set({ status: 'ecuOff', message: tr('Mașina nu mai răspunde (contact oprit?)') })
       journalEvent('obd', tr('Mașina nu mai răspunde la OBD (contact oprit)'))
       continue
@@ -747,6 +798,7 @@ export function obdStart() {
           if (sessionUp) fails = 0
           fails++
           set({ status: 'error', message: msg, values: {}, at: {} })
+          clearLive()
           if (fails === 1) journalEvent('obd', `OBD: ${msg}`, 1)
           try {
             await obdNative?.disconnect()
@@ -778,6 +830,7 @@ export async function obdStop() {
   nodataCount.clear()
   lastRead.clear()
   clearHistory()
+  clearLive(true)
   state = { ...empty(), car: state.car }
   listeners.forEach((l) => l())
 }
