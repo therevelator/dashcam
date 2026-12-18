@@ -1,0 +1,37 @@
+// @ts-nocheck (rulat doar cu Node, nu face parte din aplicație)
+// Verifică detecția de impact pe șocuri simulate (20 Hz, telefon vertical în suport).
+// node --experimental-strip-types tools/impact/check_impact.mts
+import { ImpactDetector, IMPACT_THRESHOLDS } from '../../src/lib/impactDetector.ts'
+
+type Shock = (t: number) => [number, number, number]
+function run(sens: number, shock: Shock): number | null {
+  const d = new ImpactDetector(IMPACT_THRESHOLDS[sens])
+  let hit: number | null = null
+  for (let t = 0; t < 8000; t += 50) {
+    const s = t >= 5000 ? shock(t - 5000) : [0, 0, 0]
+    // gravitația pe -y; x = lateral, z = față/spate
+    const r = d.push(t, s[0], -1 + s[1], s[2])
+    if (r != null && hit == null) hit = r
+  }
+  return hit
+}
+// [nume, șoc, se declanșează la sensibilitatea mică / medie / mare]
+const cases: [string, Shock, [boolean, boolean, boolean]][] = [
+  ['groapă 2,5g vertical, o probă', (t) => (t === 0 ? [0.1, 2.5, 0.6] : t === 50 ? [0, -1, -0.3] : [0, 0, 0]), [false, false, false]],
+  ['groapă dură 3,5g + recul', (t) => (t === 0 ? [0.2, 3.5, 1.2] : t === 50 ? [0, -1.5, -0.8] : t === 100 ? [0, 0.8, 0.4] : [0, 0, 0]), [false, false, false]],
+  ['bordură 4g vertical, 1,8g orizontal', (t) => (t === 0 ? [0.3, 4, 1.8] : t === 50 ? [0, -2, -0.9] : [0, 0, 0]), [false, false, false]],
+  ['tamponare față 2g, 150 ms', (t) => (t < 150 ? [0.2, 0.4, -2] : [0, 0, 0]), [false, true, true]],
+  ['lovit din spate în parcare 1,3g, 100 ms', (t) => (t < 100 ? [0, 0.2, 1.3] : [0, 0, 0]), [false, false, true]],
+  ['lovitură laterală 1,8g', (t) => (t < 100 ? [1.8, 0.3, 0] : [0, 0, 0]), [false, true, true]],
+  ['frontal 2,6g', (t) => (t < 150 ? [0.3, 0.6, -2.6] : [0, 0, 0]), [true, true, true]],
+  ['accident 6g', (t) => (t < 100 ? [1, 3, -5] : [0, 0, 0]), [true, true, true]],
+]
+let bad = 0
+for (const [name, shock, exp] of cases)
+  for (const sens of [1, 2, 3]) {
+    const r = run(sens, shock)
+    const ok = (r != null) === exp[sens - 1]
+    if (!ok) bad++
+    console.log(ok ? 'ok ' : 'RĂU', `sens ${sens}`, name, r?.toFixed(2) ?? '-')
+  }
+process.exit(bad ? 1 : 0)

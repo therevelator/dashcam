@@ -1233,7 +1233,7 @@ export const en: Record<string, string> = {
   'Accelerometru (g) pe ecran': 'Accelerometer (g) on screen',
   'Forța g live, maximul din ultimele 5 secunde și pragul de impact. Atingerea lui schimbă sensibilitatea.': 'Live g-force, the max of the last 5 seconds and the impact threshold. Tapping it changes the sensitivity.',
   'Sensibilitate impact (mod {name})': 'Impact sensitivity (mode {name})',
-  'Salvează automat clipul peste {0}g': 'Automatically saves the clip above {0}g',
+  'Salvează automat clipul la o lovitură peste {0}g pe orizontală. Gropile (șoc scurt, vertical) nu contează.': 'Automatically saves the clip on a hit above {0}g horizontally. Potholes (short, vertical jolts) don\'t count.',
   'Detecția de impact e oprită': 'Impact detection is off',
   'Unitate viteză': 'Speed unit',
   'Poze': 'Photos',
