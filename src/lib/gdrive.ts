@@ -1,14 +1,16 @@
 import { FileSystemUploadType, uploadAsync } from 'expo-file-system/legacy'
+import { googleAuthAvailable, googleAuthorize } from '../../modules/dashcam-storage/src'
 import { getSettings, updateSettings, type DriveSettings } from './settings'
 import { toUri } from './storage-paths'
 
 /**
- * Google Drive: conectarea contului și urcarea fișierelor, doar cu HTTP (fără SDK nativ).
+ * Google Drive: conectarea contului și urcarea fișierelor (API-ul Drive prin HTTP).
  *
- * Conectarea folosește „fluxul pentru dispozitive” OAuth (ca la televizoare): aplicația primește un
- * cod scurt, îl introduci pe google.com/device (de pe orice telefon / calculator) și gata. Nu cere
- * amprenta de semnare a APK-ului și nici Google Play Services. Scope-ul e `drive.file`: aplicația
- * vede și modifică DOAR fișierele create de ea (folderul DashCam), nimic altceva din Drive.
+ * Android: „Conectează cu Google” nativ (Google Identity Services): alegi contul, accepți, gata;
+ * tokenul de acces îl dă telefonul, iar aplicația e recunoscută după pachet + SHA-1 (clientul Android
+ * din Google Cloud, nimic de introdus în aplicație). iOS (și rezervă): „fluxul pentru dispozitive”
+ * OAuth cu clientul pus la build: un cod scurt introdus pe google.com/device.
+ * Scope-ul e `drive.file`: aplicația vede DOAR fișierele create de ea (folderul DashCam).
  */
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'
@@ -39,8 +41,27 @@ export function driveClient(d: DriveSettings = getSettings().drive) {
   }
 }
 
-export const driveConfigured = (d: DriveSettings = getSettings().drive) => !!driveClient(d).id
-export const driveConnected = (d: DriveSettings = getSettings().drive) => driveConfigured(d) && !!d.refreshToken
+/** Android cu Play Services: conectare nativă, fără client OAuth în aplicație */
+export const nativeGoogle = () => googleAuthAvailable()
+export const driveConfigured = (d: DriveSettings = getSettings().drive) => nativeGoogle() || !!driveClient(d).id
+export const driveConnected = (d: DriveSettings = getSettings().drive) =>
+  (nativeGoogle() && d.nativeLinked) || (!!driveClient(d).id && !!d.refreshToken)
+
+/** „Conectează cu Google” (Android): ecranul Google de alegere a contului și acord pentru Drive */
+export async function connectGoogleNative(): Promise<string> {
+  let r: { accessToken: string | null; email: string | null } | null
+  try {
+    r = await googleAuthorize(true)
+  } catch (e) {
+    throw new DriveError((e as Error).message, null)
+  }
+  if (!r?.accessToken) throw new DriveError('Google nu a dat acces la Drive', null)
+  token = { value: r.accessToken, until: Date.now() + 50 * 60_000 }
+  setDrive({ nativeLinked: true, refreshToken: '' })
+  const account = r.email || (await driveAccount().catch(() => ''))
+  setDrive({ account })
+  return account
+}
 
 const setDrive = (patch: Partial<DriveSettings>) => updateSettings((s) => ({ ...s, drive: { ...s.drive, ...patch } }))
 
@@ -122,9 +143,10 @@ export async function startDriveLogin(): Promise<DeviceCode> {
 }
 
 export function disconnectDrive() {
-  const rt = getSettings().drive.refreshToken
+  // revocăm accesul (tokenul de reîmprospătare sau, la conectarea nativă, cel de acces curent)
+  const rt = getSettings().drive.refreshToken || token?.value
   token = null
-  setDrive({ refreshToken: '', account: '' })
+  setDrive({ refreshToken: '', nativeLinked: false, account: '' })
   if (rt) void fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(rt)}`, { method: 'POST' }).catch(() => {})
 }
 
@@ -135,6 +157,18 @@ let token: { value: string; until: number } | null = null
 async function accessToken(): Promise<string> {
   if (token && Date.now() < token.until) return token.value
   const d = getSettings().drive
+  if (nativeGoogle() && d.nativeLinked) {
+    // tokenul nou îl cere telefonul, fără ecran, cât timp accesul nu a fost revocat
+    const r = await googleAuthorize(false).catch((e: Error) => {
+      throw new DriveError(`Google: ${e.message}`, null)
+    })
+    if (!r?.accessToken) {
+      setDrive({ nativeLinked: false })
+      throw new DriveError('Accesul la Google Drive a fost retras: apasă din nou „Conectează cu Google”', 401)
+    }
+    token = { value: r.accessToken, until: Date.now() + 50 * 60_000 }
+    return token.value
+  }
   const c = driveClient(d)
   if (!c.id || !d.refreshToken) throw new DriveError('Google Drive nu e conectat', 401)
   const { status, json } = await oauth('https://oauth2.googleapis.com/token', {

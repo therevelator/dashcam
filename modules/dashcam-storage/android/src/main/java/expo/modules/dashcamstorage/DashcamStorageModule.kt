@@ -138,6 +138,16 @@ class DashcamStorageModule : Module() {
       context?.let { installShortcuts(it) }
     }
 
+    /** Google Drive: token de acces prin „Conectează cu Google” (vezi GoogleAuth.kt) */
+    AsyncFunction("googleAuthorize") { interactive: Boolean, promise: Promise ->
+      val ctx = appContext.reactContext ?: return@AsyncFunction promise.reject("ERR_GOOGLE_AUTH", "Fără context", null)
+      GoogleAuth.authorize(appContext.currentActivity, ctx, interactive, promise)
+    }
+
+    OnActivityResult { activity, payload ->
+      GoogleAuth.onActivityResult(activity, payload.requestCode, payload.resultCode, payload.data)
+    }
+
     Function("getVolumes") {
       val context = appContext.reactContext ?: return@Function emptyList<Map<String, Any>>()
       listVolumes(context)

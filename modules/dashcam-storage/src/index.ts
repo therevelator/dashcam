@@ -83,6 +83,7 @@ interface NativeModule {
   concurrentCameraInfo?(): { api: number; feature: boolean; sets: string[] } | null
   getThermal?(): { batteryTempC: number | null; status: number | null; headroom?: number | null }
   scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
+  googleAuthorize?(interactive: boolean): Promise<{ accessToken: string | null; email: string | null } | null>
   zipFiles?(entries: { path: string; name: string }[], output: string, jobId: string): Promise<string>
   cancelExport?(jobId: string): void
   addListener<K extends keyof Events>(name: K, listener: Events[K]): EventSubscription
@@ -444,4 +445,11 @@ export const live = {
       return null
     }
   },
+}
+
+/** „Conectează cu Google” nativ (Android): token de acces Drive (drive.file); null = trebuie apăsat butonul. */
+export const googleAuthAvailable = () => !!native?.googleAuthorize
+export function googleAuthorize(interactive: boolean): Promise<{ accessToken: string | null; email: string | null } | null> {
+  if (!native?.googleAuthorize) return Promise.reject(new Error('Modulul nativ lipsește'))
+  return native.googleAuthorize(interactive)
 }

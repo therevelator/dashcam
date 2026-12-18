@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Linking, Share, StyleSheet, Text, TextInput, View } from 'react-native'
 import { driveBackupStatus, forgetDriveBackup, onDriveBackup, runDriveBackup } from '../lib/driveBackup'
-import { type DeviceCode, disconnectDrive, driveClient, driveConfigured, driveConnected, startDriveLogin } from '../lib/gdrive'
+import { connectGoogleNative, type DeviceCode, disconnectDrive, driveClient, driveConfigured, driveConnected, nativeGoogle, startDriveLogin } from '../lib/gdrive'
+import { DEV_TOOLS } from '../lib/device'
 import { formatBytes } from '../lib/storage'
 import { type DriveSettings, updateSettings, useSettings } from '../lib/settings'
 import { ChoiceRow, colors, FieldRow, Row, Section, TextButton, ToggleRow } from './ui'
@@ -24,7 +25,22 @@ export function DriveSection() {
   const st = driveBackupStatus()
   const builtIn = !d.clientId.trim() && !!driveClient(d).id
 
+  const [busy, setBusy] = useState(false)
+  const done = (account: string) =>
+    say(`Conectat${account ? `: ${account}` : ''}. Clipurile importante urcă în folderul DashCam când telefonul e pe Wi-Fi.`)
+
   const connect = async () => {
+    if (nativeGoogle()) {
+      setBusy(true)
+      try {
+        done(await connectGoogleNative())
+      } catch (e) {
+        if ((e as Error).message !== 'Anulat') say((e as Error).message)
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
     try {
       const c = await startDriveLogin()
       codeRef.current = c
@@ -33,7 +49,7 @@ export function DriveSection() {
       c.done
         .then((account) => {
           setCode(null)
-          say(`Conectat${account ? `: ${account}` : ''}. Clipurile importante urcă în folderul DashCam când telefonul e pe Wi-Fi.`)
+          done(account)
         })
         .catch((e) => {
           setCode(null)
@@ -76,7 +92,7 @@ export function DriveSection() {
           hint={
             driveConfigured(d)
               ? 'Conectează contul Google ca să ai copie a clipurilor de eveniment și coduri QR în raportul zilei. Fără Drive, raportul are doar miniatura, ora și ID-ul clipului.'
-              : 'Lipsește clientul OAuth Google: completează-l mai jos (Client OAuth), apoi Conectează.'
+              : 'Conectarea cu Google nu e disponibilă în această versiune a aplicației.'
           }
         />
       )}
@@ -100,7 +116,7 @@ export function DriveSection() {
             }
           />
         ) : !code ? (
-          <TextButton title="Conectează Google Drive" onPress={() => void connect()} />
+          <TextButton title={busy ? 'Se conectează…' : 'Conectează cu Google'} onPress={() => void connect()} />
         ) : null}
       </View>
 
@@ -160,8 +176,10 @@ export function DriveSection() {
         </>
       )}
 
-      <TextButton title={showClient ? 'Ascunde clientul OAuth' : `Client OAuth${builtIn ? ' (inclus în aplicație)' : ''}`} onPress={() => setShowClient((v) => !v)} />
-      {showClient && (
+      {DEV_TOOLS && !nativeGoogle() && (
+        <TextButton title={showClient ? 'Ascunde clientul OAuth' : `Client OAuth${builtIn ? ' (inclus în aplicație)' : ''}`} onPress={() => setShowClient((v) => !v)} />
+      )}
+      {DEV_TOOLS && !nativeGoogle() && showClient && (
         <>
           <Row
             label="Cum se face clientul (o singură dată)"

@@ -280,8 +280,10 @@ export interface DriveSettings {
   /** client OAuth Google („TV și dispozitive cu input limitat”); gol = cel din build (EXPO_PUBLIC_GDRIVE_*) */
   clientId: string
   clientSecret: string
-  /** tokenul de reîmprospătare primit la conectare; gol = neconectat */
+  /** tokenul de reîmprospătare primit la conectarea cu cod (iOS); gol = neconectat */
   refreshToken: string
+  /** conectat cu „Conectează cu Google” nativ (Android): tokenul îl dă telefonul, nu-l ținem noi */
+  nativeLinked: boolean
   /** contul conectat (afișat în Setări) */
   account: string
   /** spațiul maxim ocupat de folderul DashCam pe Drive, GB; peste el se șterg cele mai vechi copii (0 = fără limită) */
@@ -629,7 +631,7 @@ export const defaultSettings = (): AppSettings => ({
     earlyWarning: true,
   },
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
-  drive: { autoBackup: true, clientId: '', clientSecret: '', refreshToken: '', account: '', maxGb: 10, deleteLocal: false, publicLinks: false },
+  drive: { autoBackup: true, clientId: '', clientSecret: '', refreshToken: '', nativeLinked: false, account: '', maxGb: 10, deleteLocal: false, publicLinks: false },
   live: { enabled: true, whileDriving: false, videoWhileDriving: true, port: 8080, key: '', fps: 3, telegramLocation: true, tunnel: true },
   exposureCtl: { comp: null, roadMetering: true, skyGuard: true, hdrVideo: false },
   sensors: {
