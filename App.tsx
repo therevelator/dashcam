@@ -3,7 +3,7 @@ import { NavigationBar } from 'expo-navigation-bar'
 import { StatusBar } from 'expo-status-bar'
 import * as Location from 'expo-location'
 import * as MediaLibrary from 'expo-media-library'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera'
@@ -32,7 +32,9 @@ export default function App() {
   const [asked, setAsked] = useState(false)
   const [screen, setScreen] = useState<Screen>('camera')
   /** cu ce tab se deschide Clipuri (și ce călătorie, din rezumatul de la final de drum) */
-  const [clipsAt, setClipsAt] = useState<{ tab?: ClipsTab; trip?: number }>({})
+  const [clipsAt, setClipsAt] = useState<{ tab?: ClipsTab; trip?: number; fromMenu?: boolean }>({})
+  /** „înapoi” în meniu: închide căutarea / pagina deschisă înainte să iasă din meniu */
+  const menuBack = useRef<(() => boolean) | null>(null)
   /** Stare sistem deschisă automat (prima pornire): „Continuă” duce la cameră, nu înapoi în Setări */
   const [statusFirstRun, setStatusFirstRun] = useState(false)
   /** limba se alege o dată, la prima pornire (înaintea permisiunilor), apoi din Setări → Afișaj */
@@ -95,6 +97,11 @@ export default function App() {
         setScreen('settings')
         return true
       }
+      if (screen === 'settings' && menuBack.current?.()) return true
+      if (screen === 'clips' && clipsAt.fromMenu) {
+        setScreen('settings')
+        return true
+      }
       if (screen !== 'camera') {
         setStatusFirstRun(false)
         setScreen('camera')
@@ -103,7 +110,7 @@ export default function App() {
       return false
     })
     return () => sub.remove()
-  }, [screen, statusFirstRun])
+  }, [screen, statusFirstRun, clipsAt])
 
   if (!langChosen)
     return (
@@ -145,10 +152,6 @@ export default function App() {
               onOpenSettings={() => setScreen('settings')}
               onOpenDrive={() => setScreen('drive')}
               onOpenObd={() => setScreen('obd')}
-              onOpenClips={() => {
-                setClipsAt({})
-                setScreen('clips')
-              }}
               onOpenTrip={(start) => {
                 setClipsAt({ tab: 'journal', trip: start })
                 setScreen('clips')
@@ -161,9 +164,18 @@ export default function App() {
                 ) : screen === 'obd' ? (
                   <ObdScreen onNav={nav} />
                 ) : screen === 'settings' ? (
-                  <SettingsScreen onBack={() => setScreen('camera')} onOpenStatus={() => setScreen('status')} onOpenObd={() => setScreen('obd')} />
+                  <SettingsScreen
+                    onBack={() => setScreen('camera')}
+                    onOpenStatus={() => setScreen('status')}
+                    onOpenObd={() => setScreen('obd')}
+                    onOpenClips={(tab) => {
+                      setClipsAt({ tab, fromMenu: true })
+                      setScreen('clips')
+                    }}
+                    backRef={menuBack}
+                  />
                 ) : (
-                  <ClipsScreen onBack={() => setScreen('camera')} initialTab={clipsAt.tab} openTrip={clipsAt.trip} />
+                  <ClipsScreen onBack={() => setScreen(clipsAt.fromMenu ? 'settings' : 'camera')} initialTab={clipsAt.tab} openTrip={clipsAt.trip} />
                 )}
               </View>
             )}

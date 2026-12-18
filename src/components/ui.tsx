@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import type { ComponentProps, ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { t, useLang } from '../i18n'
 
@@ -55,18 +55,55 @@ export function RoundButton({
   )
 }
 
+/**
+ * Căutarea din meniul de setări: rândurile (Row/ToggleRow/ChoiceRow/FieldRow/TextButton) se
+ * ascund singure când eticheta lor nu se potrivește, iar secțiunea fără niciun rând potrivit
+ * dispare cu totul. Fără căutare (query gol) totul se vede ca înainte.
+ */
+const SearchCtx = createContext<{ q: string; hit: () => void }>({ q: '', hit: () => {} })
+
+/** fără diacritice și litere mari, ca „setari” să găsească „Setări” */
+export const fold = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+
+export function SearchScope({ query, children }: { query: string; children: ReactNode }) {
+  return <SearchCtx.Provider value={{ q: fold(query.trim()), hit: () => {} }}>{children}</SearchCtx.Provider>
+}
+
+/** se potrivește textul (în română sau în limba afișată)? */
+function useSearchMatch(label: string): boolean {
+  const { q, hit } = useContext(SearchCtx)
+  const ok = !q || fold(label).includes(q) || fold(t(label)).includes(q)
+  useEffect(() => {
+    if (q && ok) hit()
+  }, [q, ok, hit])
+  return ok
+}
+
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   useLang()
+  const { q } = useContext(SearchCtx)
+  const [hits, setHits] = useState<string | null>(null)
+  // potrivire în titlul secțiunii: se vede toată secțiunea
+  const titleOk = !q || fold(title).includes(q) || fold(t(title)).includes(q)
+  const inner = titleOk ? '' : q
+  const visible = titleOk || hits === q
   return (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{t(title)}</Text>
-      <View style={styles.card}>{children}</View>
-    </View>
+    <SearchCtx.Provider value={{ q: inner, hit: () => setHits(q) }}>
+      <View style={[styles.section, !visible && { display: 'none' }]}>
+        <Text style={styles.sectionTitle}>{t(title)}</Text>
+        <View style={styles.card}>{children}</View>
+      </View>
+    </SearchCtx.Provider>
   )
 }
 
 export function Row({ label, hint, children }: { label: string; hint?: string; children?: ReactNode }) {
   useLang()
+  if (!useSearchMatch(label)) return null
   return (
     <View style={styles.row}>
       <View style={{ flex: 1, paddingRight: 12 }}>
@@ -86,6 +123,7 @@ export function Row({ label, hint, children }: { label: string; hint?: string; c
  */
 export function FieldRow({ label, hint, children }: { label: string; hint?: string; children?: ReactNode }) {
   useLang()
+  if (!useSearchMatch(label)) return null
   return (
     <View style={[styles.row, styles.fieldRow]}>
       <Text style={styles.rowLabel}>{t(label)}</Text>
@@ -130,6 +168,8 @@ export function ChoiceRow<T extends string | number | null>({
   vertical?: boolean
 }) {
   useLang()
+  const match = useSearchMatch(label)
+  if (!match) return null
   const chips = options.map((o) => {
     const active = o.value === value
     return (
@@ -169,8 +209,8 @@ export function Header({ title, onBack, right }: { title: string; onBack: () => 
       <Pressable onPressIn={onBack} hitSlop={16} style={styles.backBtn}>
         <Ionicons name="chevron-back" size={28} color={colors.text} />
       </Pressable>
-      <Text style={styles.headerTitle}>{t(title)}</Text>
-      <View style={{ flex: 1 }} />
+      {title ? <Text style={styles.headerTitle}>{t(title)}</Text> : null}
+      {title ? <View style={{ flex: 1 }} /> : null}
       {right}
     </View>
   )
@@ -178,6 +218,7 @@ export function Header({ title, onBack, right }: { title: string; onBack: () => 
 
 export function TextButton({ title, onPress, danger }: { title: string; onPress: () => void; danger?: boolean }) {
   useLang()
+  if (!useSearchMatch(title)) return null
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.textBtn, { opacity: pressed ? 0.6 : 1 }]}>
       <Text style={[styles.textBtnText, danger && { color: colors.accent }]}>{t(title)}</Text>

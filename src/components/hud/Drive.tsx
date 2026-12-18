@@ -24,7 +24,7 @@ export function DriveHud(p: HudProps) {
   const { insets: i, portrait } = p
   const obdPos = useSettings().obd.widgetPos ?? 'top'
   const rail = [
-    <Btn key="set" icon="settings-outline" onPress={p.onSettings} />,
+    <Btn key="set" icon="menu" onPress={p.onSettings} />,
     <Btn
       key="mic"
       icon={p.micOn ? 'mic-outline' : 'mic-off-outline'}
@@ -39,7 +39,6 @@ export function DriveHud(p: HudProps) {
     </Pressable>,
     <Btn key="photo" icon="camera-outline" onPress={p.onPhoto} />,
     p.onDashboard ? <Btn key="drive" icon="speedometer-outline" onPress={p.onDashboard} /> : null,
-    <Btn key="clips" icon="play-circle-outline" onPress={p.onClips} />,
   ].filter(Boolean)
 
   return (

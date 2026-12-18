@@ -17,7 +17,6 @@ export function ClusterHud(p: HudProps) {
   const gText = p.gforce !== undefined ? `${(p.gforce?.g ?? 0).toFixed(2)} g` : null
   const buttons = (
     <>
-      <IB icon="play-circle-outline" onPress={p.onClips} />
       <IB icon="camera-outline" onPress={p.onPhoto} />
       {portrait ? <RecBtn {...p} /> : null}
       <Pressable onPress={p.onSave} style={s.saveBtn} hitSlop={6}>
@@ -25,7 +24,7 @@ export function ClusterHud(p: HudProps) {
         {!portrait && <Text style={s.saveText}>{t('Salvează')}</Text>}
       </Pressable>
       {!portrait ? <RecBtn {...p} /> : null}
-      <IB icon="settings-outline" onPress={p.onSettings} />
+      <IB icon="menu" onPress={p.onSettings} />
     </>
   )
   return (

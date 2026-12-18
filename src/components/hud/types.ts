@@ -37,7 +37,6 @@ export interface HudProps {
   onRecord: () => void
   onSave: () => void
   onPhoto: () => void
-  onClips: () => void
   onSettings: () => void
   /** ecranul Condus / Telemetrie (tema Drive) */
   onDashboard?: () => void

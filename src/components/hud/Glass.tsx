@@ -12,7 +12,7 @@ export function GlassHud(p: HudProps) {
   const { insets: i, portrait } = p
   const ratio = gRatio(p)
   const controls = [
-    <Btn key="set" icon="settings-outline" onPress={p.onSettings} />,
+    <Btn key="set" icon="menu" onPress={p.onSettings} />,
     <View key="save" style={{ alignItems: 'center' }}>
       <Pressable onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6}>
         <Ionicons name="bookmark-outline" size={26} color="#111" />
@@ -23,7 +23,6 @@ export function GlassHud(p: HudProps) {
       <View style={p.isRecording ? s.recStop : s.recDot} />
     </Pressable>,
     <Btn key="photo" icon="camera-outline" onPress={p.onPhoto} />,
-    <Btn key="clips" icon="play-circle-outline" onPress={p.onClips} />,
   ]
   return (
     <>

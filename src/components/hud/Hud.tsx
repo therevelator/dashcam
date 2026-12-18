@@ -13,7 +13,7 @@ export function HudTheme(p: HudProps) {
   const { insets: i, portrait } = p
   const ratio = gRatio(p)
   const controls = [
-    <Ring key="set" icon="settings-outline" onPress={p.onSettings} />,
+    <Ring key="set" icon="menu" onPress={p.onSettings} />,
     <Pressable key="save" onPress={p.onSave} style={s.save} hitSlop={6}>
       <Ionicons name="bookmark-outline" size={24} color="#111" />
     </Pressable>,
@@ -21,7 +21,6 @@ export function HudTheme(p: HudProps) {
       <View style={p.isRecording ? s.recStop : s.recDot} />
     </Pressable>,
     <Ring key="photo" icon="camera-outline" onPress={p.onPhoto} />,
-    <Ring key="clips" icon="play-circle-outline" onPress={p.onClips} />,
   ]
   return (
     <>

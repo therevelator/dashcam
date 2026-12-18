@@ -111,7 +111,6 @@ interface Props {
   /** ecranul de cameră e vizibil (nu suntem în setări / clipuri) */
   visible: boolean
   onOpenSettings: () => void
-  onOpenClips: () => void
   /** deschide călătoria abia încheiată în Clipuri → Călătorii */
   onOpenTrip: (start: number) => void
   /** ecranul Condus / Telemetrie */
@@ -151,7 +150,7 @@ const INCIDENT_TELEGRAM_SEC = 15
 /** după o oprire automată, călătoria rămâne deschisă atât: dacă repornim în interval, continuă același drum */
 const TRIP_RESUME_MS = 5 * 60_000
 
-export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip, onOpenDrive, onOpenObd }: Props) {
+export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive, onOpenObd }: Props) {
   useLang()
   useKeepAwake()
   const insets = useSafeAreaInsets()
@@ -1842,7 +1841,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         }}
         onSave={() => (touch(), save('Buton'))}
         onPhoto={takePhoto}
-        onClips={() => (touch(), onOpenClips())}
         onSettings={() => (touch(), onOpenSettings())}
         onDashboard={onOpenDrive ? () => (touch(), onOpenDrive()) : undefined}
         micOn={audio}
