@@ -14,6 +14,7 @@ Priority order: **explicit map limit > sign read by the camera > estimated map l
 
 - **Offline speed map** 🧪: built from OpenStreetMap by `tools/speed-map/` (workflow `speed-map.yml`, monthly), published in release `speed-map-ro-v1` (Romania, ~18.6 MB). Downloaded automatically on first need. Roads without `maxspeed` get the legal Romanian limit, marked with `~`. *Settings → Speed limits from map → Check here* shows the limit at your position.
 - **Traffic sign recognition** (Android 8+ and iPhone): local model (YOLOv8n detector + classifier, 212 classes incl. Mapillary). Model downloaded once from release `signs-model-v3` (falls back to v2/v1). Current limit shown as a round sign; last sign next to it. Off in Parking. *Settings → Signs → Test the model* runs a self test. Status pill appears when something is wrong. Worked offline on the test clip; on the phones it has had problems in the past.
+- Reliability plan (ROI tiling, voting + state machine, map matching, separate `sign_detected_raw` / `active_speed_limit`): 🚧 [tsr.md](tsr.md).
 - **Traffic rules per country** (`src/lib/trafficRules.ts`): legal limits for town / outside / expressway / motorway / residential zone; country from reverse geocoding (default RO). Town entry/exit signs change the road type. A sign limit expires after 1 km in town / 5 km outside, or when the road type changes.
 
 ## Alerts while driving
@@ -38,11 +39,11 @@ Every trip, everything except video: events with time to the second and place, s
 
 ## Driver score
 
-0–100 with fixed weights: speed vs limit 30 %, braking 20 %, acceleration 10 %, cornering 10 %, impacts 10 %, Stop/Yield 10 %, fatigue and night 10 %. Harsh events are counted from telemetry (≥ 0.3 g front/back, ≥ 0.4 g lateral, ignored under 7 km/h). Unmeasured components are left out of the average. Trend over trips and 7/30 days, explanation of every deduction. Rules: `src/lib/score.ts`, and in the app (*How it is calculated*).
+0–100 with fixed weights: speed vs limit 30 %, braking 20 %, acceleration 10 %, cornering 10 %, impacts 10 %, Stop/Yield 10 %, fatigue and night 10 %. Harsh events are counted from telemetry (≥ 0.3 g front/back, ≥ 0.4 g lateral, ignored under 7 km/h). Unmeasured components are left out of the average. Trend over trips and 7/30 days, explanation of every deduction. Rules: `src/lib/score.ts`, and in the app (*How it is calculated*). Proposed v2 (exposure curve, confidence gating, deduction ledger): 🚧 [scoring-and-ml.md](scoring-and-ml.md#6-driver-score-score2).
 
 ## Potholes 🧪
 
-Detected from the accelerometer (sensitivity 1–3), stored in `potholes.json`, shown on a map (*Recordings → Potholes*). Tapping one opens a card: g, m/s², speed, address, coordinates, number of passes, Maps / Waze / Share / Delete.
+Detected from the accelerometer (sensitivity 1–3, 20 Hz; no filter for speed bumps or tram/rail crossings yet, see 🚧 [scoring-and-ml.md](scoring-and-ml.md#3-potholes-with-false-positive-filtering)), stored in `potholes.json`, shown on a map (*Recordings → Potholes*). Tapping one opens a card: g, m/s², speed, address, coordinates, number of passes, Maps / Waze / Share / Delete.
 
 ## Daily report 🧪
 

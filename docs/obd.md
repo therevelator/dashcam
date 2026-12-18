@@ -39,6 +39,8 @@ Status: 🧪 not yet confirmed with a real adapter. Native Kotlin/Swift is compi
 - **Link lost while driving** (GATT error, adapter pulled): the last values stay for 2 s, dimmed, then disappear (never frozen on screen). Journal entry "link lost while driving" with the reason, and "link back after N s" on reconnect; count and total downtime in the manifest. Reconnect backoff as above.
 - **Security gateway (SGW)**: newer VW / Stellantis / FCA and many EVs answer only a few Mode 01 PIDs. If after 30 s of reading at most 20 % of the declared PIDs (and at least 5 declared) ever answered, the car is marked `gateway` (saved in the car profile, one notification): PIDs that don't answer are dropped after 2 tries instead of 5, the loop slows down (300 ms between cycles) and with the ignition off the ECU is retried every 60 s instead of 10 s. The OBD screen explains it.
 
+Background and remaining gaps: [sensors-obd-audit.md](sensors-obd-audit.md#5-obd-ii-polling-budget-and-failure-cases-fixes-g4).
+
 ## OBD screen
 
 - Gauges with themes **neon / sport / classic / minimal** (`src/components/obd/Gauges.tsx`), charts for every value.
