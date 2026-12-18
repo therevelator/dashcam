@@ -48,6 +48,7 @@ import {
   type TripSummary,
 } from '../lib/trip'
 import { QuickActions } from '../components/QuickActions'
+import { QuickPanel } from '../components/QuickPanel'
 import { QuickPicker, SENSITIVITY_LABELS } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
 import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine'
@@ -1676,6 +1677,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
 
   // ---- selecție rapidă de pe ecranul principal ----
   const [picker, setPicker] = useState<'mode' | 'res' | null>(null)
+  /** panoul de acces rapid (butonul cu glisoare) */
+  const [quick, setQuick] = useState(false)
+  useEffect(() => {
+    if (!visible) setQuick(false)
+  }, [visible])
   const pickMode = useCallback(
     (id: string) => {
       touch()
@@ -1842,10 +1848,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         onSave={() => (touch(), save('Buton'))}
         onPhoto={takePhoto}
         onSettings={() => (touch(), onOpenSettings())}
-        onDashboard={onOpenDrive ? () => (touch(), onOpenDrive()) : undefined}
-        micOn={audio}
-        micAvailable={mic.hasPermission}
-        onMic={toggleMic}
+        onQuick={() => (touch(), setQuick(true))}
+        obdOn={settings.obd.enabled ? settings.obd.showInHud : null}
+        onObdToggle={() => {
+          touch()
+          updateSettings((x) => ({ ...x, obd: { ...x.obd, showInHud: !x.obd.showInHud } }))
+        }}
         parkingState={
           !parking
             ? null
@@ -1990,6 +1998,18 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         />
       )}
 
+      {quick && visible && !black && (
+        <QuickPanel
+          portrait={portrait}
+          insets={insets}
+          micOn={audio}
+          onMic={toggleMic}
+          onClose={() => setQuick(false)}
+          onOpenMenu={() => (setQuick(false), onOpenSettings())}
+          onOpenDashboard={onOpenDrive ? () => (setQuick(false), onOpenDrive()) : undefined}
+          onOpenObd={onOpenObd ? () => (setQuick(false), onOpenObd()) : undefined}
+        />
+      )}
       {flash && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#fff' }]} />}
 
       {black && (

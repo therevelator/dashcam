@@ -37,15 +37,13 @@ export interface HudProps {
   onRecord: () => void
   onSave: () => void
   onPhoto: () => void
+  /** meniul (hamburger) cu toate setările */
   onSettings: () => void
-  /** ecranul Condus / Telemetrie (tema Drive) */
-  onDashboard?: () => void
-  /** previzualizarea camerei din față (modul spate + față) */
-  /** microfonul înregistrează (buton rapid pe ecran) */
-  micOn: boolean
-  /** false = nu avem permisiune pentru microfon */
-  micAvailable: boolean
-  onMic: () => void
+  /** panoul de acces rapid (microfon, alerte, ce apare pe ecran, temă…) */
+  onQuick: () => void
+  /** widgeturile OBD pe ecran: true/false; null = OBD oprit, fără buton */
+  obdOn: boolean | null
+  onObdToggle: () => void
   /** modul parcare: „supraveghere”, „mișcare 3s”, „înregistrez” etc.; null = nu suntem în parcare */
   parkingState: string | null
   /** limita de viteză setată (km/h sau mph, cum e afișajul); 0 = fără */

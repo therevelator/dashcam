@@ -53,7 +53,11 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
   const [busy, setBusy] = useState<Busy | null>(null)
   const job = useRef<ExportJob | null>(null)
   // overlay-ul (viteză, poziție, semne…) se alege la fiecare export; implicit pornit
-  const [withOverlay, setWithOverlay] = useState(true)
+  const [withOverlay, setWithOverlayState] = useState(() => getSettings().exportOverlay ?? true)
+  const setWithOverlay = (v: boolean) => {
+    setWithOverlayState(v)
+    updateSettings((x) => ({ ...x, exportOverlay: v }))
+  }
   const overlayState = (() => {
     if (!target?.isVideo || !overlayAvailable()) return 'none' as const
     if (hasBurnedOverlay(target.uri)) return 'burned' as const
@@ -84,6 +88,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
     if (target) {
       setElsState(getSettings().overlay)
       setPElsState(getSettings().photoOverlay)
+      setWithOverlayState(getSettings().exportOverlay ?? true)
       setElsOpen(false)
     }
   }, [target?.uri])

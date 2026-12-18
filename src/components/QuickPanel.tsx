@@ -1,0 +1,191 @@
+import { Ionicons } from '@expo/vector-icons'
+import type { ComponentProps } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import type { EdgeInsets } from 'react-native-safe-area-context'
+import { t as tr, useLang } from '../i18n'
+import { type AppSettings, updateSettings, useSettings } from '../lib/settings'
+import { UI_THEMES } from './hud'
+import { colors } from './ui'
+
+type Icon = ComponentProps<typeof Ionicons>['name']
+
+/**
+ * Acces rapid peste cameră (butonul cu glisoare): ce se schimbă des din mers, fără să intri în
+ * meniu. Totul scrie în setări, deci rămâne salvat; aceleași opțiuni sunt și în Meniu.
+ * Portret: panou jos. Landscape: panou pe dreapta. Atingerea în afară îl închide.
+ */
+export function QuickPanel({
+  portrait,
+  insets,
+  micOn,
+  onMic,
+  onClose,
+  onOpenMenu,
+  onOpenDashboard,
+  onOpenObd,
+}: {
+  portrait: boolean
+  insets: EdgeInsets
+  micOn: boolean
+  onMic: () => void
+  onClose: () => void
+  onOpenMenu: () => void
+  onOpenDashboard?: () => void
+  onOpenObd?: () => void
+}) {
+  useLang()
+  const s = useSettings()
+  const set = (fn: (x: AppSettings) => AppSettings) => updateSettings(fn)
+  const obd = s.obd.enabled
+
+  const tiles: { key: string; icon: Icon; label: string; on: boolean; press: () => void }[] = [
+    { key: 'mic', icon: micOn ? 'mic' : 'mic-off', label: tr('Microfon'), on: micOn, press: onMic },
+    {
+      key: 'alerts',
+      icon: s.alertsMuted ? 'notifications-off' : 'notifications',
+      label: tr('Alerte'),
+      on: !s.alertsMuted,
+      press: () => set((x) => ({ ...x, alertsMuted: !x.alertsMuted })),
+    },
+    ...(obd
+      ? [
+          {
+            key: 'obd',
+            icon: 'hardware-chip-outline' as Icon,
+            label: tr('Widgeturi OBD'),
+            on: s.obd.showInHud,
+            press: () => set((x) => ({ ...x, obd: { ...x.obd, showInHud: !x.obd.showInHud } })),
+          },
+        ]
+      : []),
+    { key: 'speed', icon: 'speedometer-outline', label: tr('Viteza'), on: s.showSpeed, press: () => set((x) => ({ ...x, showSpeed: !x.showSpeed })) },
+    { key: 'g', icon: 'pulse-outline', label: tr('Forța g'), on: s.showGForce, press: () => set((x) => ({ ...x, showGForce: !x.showGForce })) },
+    { key: 'gps', icon: 'location-outline', label: tr('Coordonate'), on: s.showGps, press: () => set((x) => ({ ...x, showGps: !x.showGps })) },
+    {
+      key: 'compass',
+      icon: 'compass-outline',
+      label: tr('Busolă'),
+      on: s.sensors.compass,
+      press: () => set((x) => ({ ...x, sensors: { ...x.sensors, compass: !x.sensors.compass } })),
+    },
+    { key: 'zoom', icon: 'search-outline', label: tr('Butoane zoom'), on: s.zoomButtons, press: () => set((x) => ({ ...x, zoomButtons: !x.zoomButtons })) },
+    { key: 'awake', icon: 'sunny-outline', label: tr('Ecran aprins'), on: s.keepScreenOn, press: () => set((x) => ({ ...x, keepScreenOn: !x.keepScreenOn })) },
+  ]
+
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <Pressable style={[StyleSheet.absoluteFill, st.dim]} onPress={onClose} accessibilityLabel={tr('Închide')} />
+      <View
+        style={[
+          st.panel,
+          portrait
+            ? { left: 0, right: 0, bottom: 0, maxHeight: '70%', paddingBottom: insets.bottom + 12, borderTopLeftRadius: 16, borderTopRightRadius: 16 }
+            : { top: 0, bottom: 0, right: 0, width: 380, paddingRight: insets.right + 8, borderTopLeftRadius: 16, borderBottomLeftRadius: 16 },
+        ]}
+      >
+        <View style={st.head}>
+          <Text style={st.title}>{tr('Acces rapid')}</Text>
+          <View style={{ flex: 1 }} />
+          <Pressable hitSlop={12} onPress={onClose}>
+            <Ionicons name="close" size={24} color={colors.text} />
+          </Pressable>
+        </View>
+        <ScrollView contentContainerStyle={{ paddingBottom: 8 }}>
+          <View style={st.grid}>
+            {tiles.map((x) => (
+              <Pressable key={x.key} onPress={x.press} style={({ pressed }) => [st.tile, x.on && st.tileOn, pressed && { opacity: 0.7 }]}>
+                <Ionicons name={x.icon} size={22} color={x.on ? '#10140f' : colors.muted} />
+                <Text style={[st.tileText, x.on && st.tileTextOn]} numberOfLines={1}>
+                  {x.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <Chips
+            label={tr('Temă')}
+            value={s.uiTheme}
+            options={UI_THEMES}
+            onChange={(uiTheme) => set((x) => ({ ...x, uiTheme }))}
+          />
+          <Chips
+            label={tr('Orientare')}
+            value={s.orientation}
+            options={[
+              { value: 'auto' as const, label: tr('Automat') },
+              { value: 'landscape' as const, label: tr('Landscape') },
+              { value: 'portrait' as const, label: tr('Portret') },
+            ]}
+            onChange={(orientation) => set((x) => ({ ...x, orientation }))}
+          />
+          {obd && s.obd.showInHud && (
+            <Chips
+              label={tr('Widgeturi OBD')}
+              value={s.obd.widgetPos ?? 'top'}
+              options={[
+                { value: 'top' as const, label: tr('Sus, sub stare') },
+                { value: 'left' as const, label: tr('Coloană stânga') },
+                { value: 'right' as const, label: tr('Coloană dreapta') },
+              ]}
+              onChange={(widgetPos) => set((x) => ({ ...x, obd: { ...x.obd, widgetPos } }))}
+            />
+          )}
+
+          <View style={st.links}>
+            {onOpenDashboard && <Link icon="speedometer-outline" label={tr('Panou de bord')} onPress={onOpenDashboard} />}
+            {obd && onOpenObd && <Link icon="hardware-chip-outline" label={tr('Ecranul OBD')} onPress={onOpenObd} />}
+            <Link icon="menu" label={tr('Toate setările')} onPress={onOpenMenu} />
+          </View>
+        </ScrollView>
+      </View>
+    </View>
+  )
+}
+
+function Chips<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <View style={st.chipsBlock}>
+      <Text style={st.chipsLabel}>{label}</Text>
+      <View style={st.chips}>
+        {options.map((o) => (
+          <Pressable key={o.value} onPress={() => onChange(o.value)} style={[st.chip, o.value === value && st.chipOn]}>
+            <Text style={[st.chipText, o.value === value && st.chipTextOn]}>{o.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  )
+}
+
+function Link({ icon, label, onPress }: { icon: Icon; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [st.link, pressed && { opacity: 0.7 }]}>
+      <Ionicons name={icon} size={18} color={colors.text} />
+      <Text style={st.linkText}>{label}</Text>
+      <View style={{ flex: 1 }} />
+      <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+    </Pressable>
+  )
+}
+
+const st = StyleSheet.create({
+  dim: { backgroundColor: 'rgba(0,0,0,0.35)' },
+  panel: { position: 'absolute', backgroundColor: colors.bg, paddingHorizontal: 14, paddingTop: 10 },
+  head: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
+  title: { color: colors.text, fontSize: 18, fontWeight: '700' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
+  tile: { width: 80, height: 70, borderRadius: 12, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 4 },
+  tileOn: { backgroundColor: colors.green },
+  tileText: { color: colors.muted, fontSize: 11, fontWeight: '600' },
+  tileTextOn: { color: '#10140f' },
+  chipsBlock: { marginTop: 14 },
+  chipsLabel: { color: colors.muted, fontSize: 12, fontWeight: '700', marginBottom: 6 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.chip },
+  chipOn: { backgroundColor: colors.text },
+  chipText: { color: colors.text, fontSize: 13 },
+  chipTextOn: { color: colors.header, fontWeight: '700' },
+  links: { marginTop: 16, backgroundColor: colors.card, borderRadius: 10, overflow: 'hidden' },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  linkText: { color: colors.text, fontSize: 15, fontWeight: '600' },
+})

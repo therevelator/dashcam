@@ -14,6 +14,8 @@ export function HudTheme(p: HudProps) {
   const ratio = gRatio(p)
   const controls = [
     <Ring key="set" icon="menu" onPress={p.onSettings} />,
+    <Ring key="quick" icon="options-outline" onPress={p.onQuick} />,
+    ...(p.obdOn != null ? [<Ring key="obd" icon="hardware-chip-outline" color={p.obdOn ? '#3ccf6e' : 'rgba(255,255,255,0.45)'} onPress={p.onObdToggle} />] : []),
     <Pressable key="save" onPress={p.onSave} style={s.save} hitSlop={6}>
       <Ionicons name="bookmark-outline" size={24} color="#111" />
     </Pressable>,
@@ -108,10 +110,10 @@ function CamRes(p: HudProps) {
   )
 }
 
-function Ring({ icon, onPress }: { icon: Icon; onPress: () => void }) {
+function Ring({ icon, onPress, color = '#fff' }: { icon: Icon; onPress: () => void; color?: string }) {
   return (
     <Pressable onPress={onPress} style={s.ring} hitSlop={6}>
-      <Ionicons name={icon} size={22} color="#fff" />
+      <Ionicons name={icon} size={22} color={color} />
     </Pressable>
   )
 }

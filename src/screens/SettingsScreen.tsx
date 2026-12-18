@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCameraDevices } from 'react-native-vision-camera'
 import { ChoiceRow, colors, FieldRow, Header, Row, SearchScope, Section, TextButton, ToggleRow } from '../components/ui'
 import type { ClipsTab } from './ClipsScreen'
+import { GAUGE_THEMES } from '../components/obd/Gauges'
 import { EvSlider } from '../components/ExposureControl'
 import { UI_THEMES } from '../components/hud'
 import { SENSITIVITY_LABELS } from '../components/Overlay'
@@ -37,6 +38,7 @@ import {
   BITRATE_LEVELS,
   type Mode,
   newMode,
+  type GaugeTheme,
   type TelegramEvent,
   updateMode,
   updateSettings,
@@ -83,6 +85,7 @@ export type SettingsNav = {
   onBack: () => void
   onOpenStatus: () => void
   onOpenObd?: () => void
+  onOpenDrive?: () => void
   onOpenClips?: (tab: ClipsTab) => void
   /** App întreabă meniul la „înapoi” (butonul de sistem): true = l-a consumat meniul */
   backRef?: { current: (() => boolean) | null }
@@ -95,7 +98,7 @@ let lastPage: string | null = null
  * Meniul (hamburger) cu toate setările, pe zone și pagini. Portret: lista, apoi pagina cu „înapoi”.
  * Landscape: lista în stânga, pagina în dreapta. Căutarea filtrează rândurile din toate paginile.
  */
-export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenClips, backRef }: SettingsNav) {
+export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, onOpenClips, backRef }: SettingsNav) {
   useLang()
   const insets = useSafeAreaInsets()
   const { width, height } = useWindowDimensions()
@@ -136,6 +139,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenClips, b
     {
       title: N_('Condus'),
       pages: [
+        ...(onOpenDrive ? [{ id: 'dash', title: N_('Panou de bord'), icon: 'speedometer-outline' as IconName, hint: N_('Călătoria live, viteza, forța g, pe tot ecranul'), go: onOpenDrive }] : []),
         { id: 'driving', title: N_('Condus'), icon: 'car-outline', hint: N_('Frână bruscă, mod noapte automat, scor, rezumatul drumului'), render: () => <DrivingSection /> },
         { id: 'alerts', title: N_('Alerte la condus'), icon: 'notifications-outline', hint: N_('Bip peste viteză, oboseală, condus agitat'), render: () => <AlertsSection /> },
         { id: 'speedmap', title: N_('Limite de viteză din hartă'), icon: 'speedometer-outline', hint: N_('Harta offline cu limitele drumurilor'), render: () => <SpeedMapSection /> },
@@ -156,6 +160,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenClips, b
       title: N_('Senzori și mașină'),
       pages: [
         { id: 'sensors', title: N_('Senzori'), icon: 'compass-outline', hint: N_('Telemetrie, busolă, orizont, axa de mers'), render: () => <SensorsSection /> },
+        ...(onOpenObd ? [{ id: 'obdscreen', title: N_('Ecranul OBD'), icon: 'stats-chart-outline' as IconName, hint: N_('Grafice live, alegerea valorilor de pe ecranul camerei'), go: onOpenObd }] : []),
         { id: 'obd', title: N_('OBD-II'), icon: 'hardware-chip-outline', hint: N_('Adaptorul OBD, date de la mașină pe ecran'), render: () => <ObdSection onOpenObd={onOpenObd} /> },
       ],
     },
@@ -170,7 +175,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenClips, b
       pages: [
         { id: 'language', title: N_('Limbă'), icon: 'language-outline', hint: 'English · Română', render: () => <LanguageSection /> },
         { id: 'screen', title: N_('Ecran și temă'), icon: 'color-palette-outline', hint: N_('Temă, orientare, ecran aprins'), render: () => <ScreenSection /> },
-        { id: 'hud', title: N_('Pe ecranul camerei'), icon: 'eye-outline', hint: N_('Viteză, GPS, zoom, forța g, unitate'), render: () => <HudSection /> },
+        { id: 'hud', title: N_('Pe ecranul camerei'), icon: 'eye-outline', hint: N_('Viteză, GPS, zoom, forța g, widgeturi OBD, poziții'), render: () => (<><HudSection /><ObdLayoutSection /></>) },
       ],
     },
     {
@@ -586,6 +591,59 @@ function HudSection() {
         value={activeMode(s).impactSensitivity}
         options={([0, 1, 2, 3] as const).map((v) => ({ value: v, label: SENSITIVITY_LABELS[v] }))}
         onChange={(impactSensitivity) => updateMode(activeMode(s).id, { impactSensitivity })}
+      />
+      <Row
+        label={tr('Poziția camerei din față (Spate + Față)')}
+        hint={s.pipPos?.portrait || s.pipPos?.landscape ? tr('Mutată de tine, salvată separat pentru portret și landscape') : tr('Locul implicit al temei. O muți trăgând de ea pe ecran.')}
+      >
+        {s.pipPos?.portrait || s.pipPos?.landscape ? (
+          <TextButton title={tr('Resetează')} onPress={() => updateSettings((x) => ({ ...x, pipPos: undefined }))} />
+        ) : null}
+      </Row>
+    </Section>
+  )
+}
+
+/** Widgeturile OBD de pe ecranul camerei: aceleași opțiuni ca pe ecranul OBD, salvate în setări. */
+function ObdLayoutSection() {
+  useLang()
+  const s = useSettings()
+  const o = s.obd
+  const set = (patch: Partial<typeof o>) => updateSettings((x) => ({ ...x, obd: { ...x.obd, ...patch } }))
+  if (!o.enabled) return null
+  return (
+    <Section title={tr('Widgeturi OBD pe ecran')}>
+      <ToggleRow
+        label={tr('Widgeturile OBD pe ecranul principal')}
+        hint={tr('Valorile afișate se aleg pe ecranul OBD (pioneza de pe fiecare grafic). Butonul OBD de pe ecranul camerei le ascunde sau le arată.')}
+        value={o.showInHud}
+        onChange={(showInHud) => set({ showInHud })}
+      />
+      <ChoiceRow
+        label={tr('Poziție')}
+        value={o.widgetPos ?? 'top'}
+        options={[
+          { value: 'top' as const, label: tr('Sus, sub stare') },
+          { value: 'left' as const, label: tr('Coloană stânga') },
+          { value: 'right' as const, label: tr('Coloană dreapta') },
+        ]}
+        onChange={(widgetPos) => set({ widgetPos })}
+      />
+      <ChoiceRow
+        label={tr('Aspect')}
+        value={o.widgetStyle ?? 'gauges'}
+        options={[
+          { value: 'gauges' as const, label: tr('Indicatoare') },
+          { value: 'bars' as const, label: tr('Bare') },
+          { value: 'numbers' as const, label: tr('Cifre') },
+        ]}
+        onChange={(widgetStyle) => set({ widgetStyle })}
+      />
+      <ChoiceRow
+        label={tr('Temă indicatoare')}
+        value={o.gaugeTheme}
+        options={(Object.keys(GAUGE_THEMES) as GaugeTheme[]).map((id) => ({ value: id, label: tr(GAUGE_THEMES[id].label) }))}
+        onChange={(gaugeTheme) => set({ gaugeTheme })}
       />
     </Section>
   )

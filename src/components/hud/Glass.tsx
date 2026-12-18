@@ -13,6 +13,8 @@ export function GlassHud(p: HudProps) {
   const ratio = gRatio(p)
   const controls = [
     <Btn key="set" icon="menu" onPress={p.onSettings} />,
+    <Btn key="quick" icon="options-outline" onPress={p.onQuick} />,
+    ...(p.obdOn != null ? [<Btn key="obd" icon="hardware-chip-outline" color={p.obdOn ? '#3ccf6e' : 'rgba(255,255,255,0.45)'} onPress={p.onObdToggle} />] : []),
     <View key="save" style={{ alignItems: 'center' }}>
       <Pressable onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6}>
         <Ionicons name="bookmark-outline" size={26} color="#111" />
@@ -134,10 +136,10 @@ function Chip({ text, mark, onPress }: { text: string; mark: string; onPress: ()
   )
 }
 
-function Btn({ icon, onPress }: { icon: Icon; onPress: () => void }) {
+function Btn({ icon, onPress, color = '#fff' }: { icon: Icon; onPress: () => void; color?: string }) {
   return (
     <Pressable onPress={onPress} style={s.btn} hitSlop={6}>
-      <Ionicons name={icon} size={24} color="#fff" />
+      <Ionicons name={icon} size={24} color={color} />
     </Pressable>
   )
 }

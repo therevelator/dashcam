@@ -17,6 +17,7 @@ export function ClusterHud(p: HudProps) {
   const gText = p.gforce !== undefined ? `${(p.gforce?.g ?? 0).toFixed(2)} g` : null
   const buttons = (
     <>
+      {p.obdOn != null ? <IB icon="hardware-chip-outline" color={p.obdOn ? '#1e8c50' : '#9aa0a8'} onPress={p.onObdToggle} /> : null}
       <IB icon="camera-outline" onPress={p.onPhoto} />
       {portrait ? <RecBtn {...p} /> : null}
       <Pressable onPress={p.onSave} style={s.saveBtn} hitSlop={6}>
@@ -24,6 +25,7 @@ export function ClusterHud(p: HudProps) {
         {!portrait && <Text style={s.saveText}>{t('Salvează')}</Text>}
       </Pressable>
       {!portrait ? <RecBtn {...p} /> : null}
+      <IB icon="options-outline" onPress={p.onQuick} />
       <IB icon="menu" onPress={p.onSettings} />
     </>
   )
@@ -127,10 +129,10 @@ function Chip({ text, mark, onPress }: { text: string; mark: string; onPress: ()
   )
 }
 
-function IB({ icon, onPress }: { icon: Icon; onPress: () => void }) {
+function IB({ icon, onPress, color = '#111' }: { icon: Icon; onPress: () => void; color?: string }) {
   return (
     <Pressable onPress={onPress} style={s.ib} hitSlop={6}>
-      <Ionicons name={icon} size={22} color="#111" />
+      <Ionicons name={icon} size={22} color={color} />
     </Pressable>
   )
 }

@@ -132,6 +132,8 @@ export interface AppSettings {
   live: LiveSettings
   /** Developer mode (doar build-ul de test, DEV_TOOLS): panoul cu cifre peste cameră */
   devOverlay: boolean
+  /** la export: „Cu overlay” pornit (ultima alegere, ținută minte); lipsă = pornit */
+  exportOverlay?: boolean
   engine: EngineSettings
   obd: ObdSettings
   /** ecranul rămâne aprins (fără ecran negru / economisire) în modurile de condus; parcarea nu e atinsă */
@@ -736,11 +738,27 @@ export const activeMode = (s: AppSettings): Mode =>
 // ---- persistență: un JSON în directorul documentelor aplicației ----
 
 const file = new File(Paths.document, 'settings.json')
+/** copie de rezervă: dacă aplicația e oprită fix în timpul scrierii, settings.json poate rămâne
+ * gol sau tăiat; atunci citim copia și nu mai pornim cu setările implicite (pierdeai tot layout-ul) */
+const backup = new File(Paths.document, 'settings.bak.json')
+
+function readParsed(): Partial<AppSettings> | null {
+  for (const f of [file, backup]) {
+    try {
+      if (!f.exists) continue
+      const v = JSON.parse(f.textSync())
+      if (v && typeof v === 'object' && !Array.isArray(v)) return v as Partial<AppSettings>
+    } catch {
+      // stricat: încercăm copia
+    }
+  }
+  return null
+}
 
 function load(): AppSettings {
   try {
-    if (!file.exists) return defaultSettings()
-    const parsed = JSON.parse(file.textSync()) as Partial<AppSettings>
+    const parsed = readParsed()
+    if (!parsed) return defaultSettings()
     const merged: AppSettings = { ...defaultSettings(), ...parsed }
     const d = defaultSettings()
     merged.telegram = { ...d.telegram, ...(parsed.telegram ?? {}) }
@@ -828,8 +846,11 @@ export function getSettings(): AppSettings {
 
 export function updateSettings(fn: (s: AppSettings) => AppSettings) {
   state = fn(state)
+  const json = JSON.stringify(state)
   try {
-    file.write(JSON.stringify(state))
+    // întâi copia, apoi fișierul principal: oricând s-ar opri aplicația, unul din ele e întreg
+    backup.write(json)
+    file.write(json)
   } catch (e) {
     console.warn('Setările nu au putut fi salvate', e)
   }

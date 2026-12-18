@@ -25,12 +25,8 @@ export function DriveHud(p: HudProps) {
   const obdPos = useSettings().obd.widgetPos ?? 'top'
   const rail = [
     <Btn key="set" icon="menu" onPress={p.onSettings} />,
-    <Btn
-      key="mic"
-      icon={p.micOn ? 'mic-outline' : 'mic-off-outline'}
-      color={p.micOn ? '#fff' : RED}
-      onPress={p.onMic}
-    />,
+    <Btn key="quick" icon="options-outline" onPress={p.onQuick} />,
+    p.obdOn != null ? <Btn key="obd" icon="hardware-chip-outline" color={p.obdOn ? GREEN : 'rgba(255,255,255,0.45)'} onPress={p.onObdToggle} /> : null,
     <Pressable key="save" onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6} accessibilityLabel={tr('Salvează clipul')}>
       <Ionicons name="bookmark" size={24} color="#202328" />
     </Pressable>,
@@ -38,7 +34,6 @@ export function DriveHud(p: HudProps) {
       <View style={p.isRecording ? s.recStop : s.recDot} />
     </Pressable>,
     <Btn key="photo" icon="camera-outline" onPress={p.onPhoto} />,
-    p.onDashboard ? <Btn key="drive" icon="speedometer-outline" onPress={p.onDashboard} /> : null,
   ].filter(Boolean)
 
   return (

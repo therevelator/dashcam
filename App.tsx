@@ -168,6 +168,7 @@ export default function App() {
                     onBack={() => setScreen('camera')}
                     onOpenStatus={() => setScreen('status')}
                     onOpenObd={() => setScreen('obd')}
+                    onOpenDrive={() => setScreen('drive')}
                     onOpenClips={(tab) => {
                       setClipsAt({ tab, fromMenu: true })
                       setScreen('clips')

@@ -98,7 +98,7 @@ export function LiveHud({
   )
 }
 
-/** Comenzi comune tuturor temelor, pe marginea din stânga, la mijloc: microfon, parcare, limită. */
+/** Pe marginea din stânga, la mijloc (temele în afară de Drive): parcare, busolă, OBD, limită. */
 function SideToggles(p: HudProps) {
   useLang()
   const { insets: i, portrait } = p
@@ -110,14 +110,6 @@ function SideToggles(p: HudProps) {
         portrait ? { left: i.left + 14, top: '42%' } : { left: i.left + 16, top: 0, bottom: 0, justifyContent: 'center' },
       ]}
     >
-      <Pressable
-        onPress={p.onMic}
-        hitSlop={8}
-        style={[st.btn, !p.micOn && st.btnOff]}
-        accessibilityLabel={p.micOn ? tr('Oprește microfonul') : tr('Pornește microfonul')}
-      >
-        <Ionicons name={p.micOn ? 'mic' : 'mic-off'} size={22} color={p.micOn ? '#fff' : '#ff6b6b'} />
-      </Pressable>
       {p.parkingState != null && (
         <View style={[st.pill, st.parking]}>
           <Ionicons name="car" size={14} color="#fff" />
