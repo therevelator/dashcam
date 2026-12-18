@@ -33,6 +33,12 @@ No `android/` / `ios/` folders in the repo (`npx expo prebuild` generates them).
 - On Android segments cannot overlap, so a few frames can be lost between segments.
 - Live video is Android only.
 
+## License
+
+Copyright © 2026 IronGate Software LTD. All rights reserved.
+
+This is proprietary software, not open source. You may not copy, modify, redistribute or create derivative works from any part of it without written permission from IronGate Software LTD. See [LICENSE](LICENSE).
+
 ---
 
 ## Pe scurt, în română
@@ -42,3 +48,5 @@ DashCam e o aplicație de dashcam pentru Android și iPhone: înregistrare în b
 - Descărcare: [ultimul release](https://github.com/therevelator/dashcam/releases/latest) (APK pentru Android, IPA nesemnat pentru iPhone cu Sideloadly / AltStore).
 - Documentația completă, pe teme, e în [docs/](docs/README.md) (în engleză). Funcțiile încă neverificate pe telefon sunt marcate 🧪, cele în lucru 🚧.
 - Pentru linkul Live stabil (în lucru) e nevoie de un cont gratuit Cloudflare: https://dash.cloudflare.com/sign-up
+
+**Licență:** Copyright © 2026 IronGate Software LTD. Toate drepturile rezervate. Nu e open-source: copierea, modificarea, redistribuirea sau lucrările derivate sunt interzise fără permisiunea scrisă a IronGate Software LTD. Detalii în [LICENSE](LICENSE).

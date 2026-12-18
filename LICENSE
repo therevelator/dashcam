@@ -1,21 +1,33 @@
-The MIT License (MIT)
+Copyright © 2026 IronGate Software LTD. All rights reserved.
 
-Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)
+PROPRIETARY AND CONFIDENTIAL
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This software, including its source code, documentation, images and all
+other files in this repository (the "Software"), is the exclusive property
+of IronGate Software LTD and is protected by copyright law and international
+treaties.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+No licence is granted. Without the prior written permission of
+IronGate Software LTD, you may not:
+
+  - copy or reproduce the Software, in whole or in part;
+  - modify, adapt, translate or create derivative works based on it;
+  - distribute, publish, sublicense, sell, rent or otherwise make it
+    available to any third party;
+  - use the Software, or any part of it, in any other product or service;
+  - remove or alter this notice or any other proprietary notice.
+
+The fact that this repository can be viewed does not grant any right to use
+it. Any use not expressly authorised in writing by IronGate Software LTD is
+prohibited and may result in civil and criminal liability.
+
+Third-party components (for example the npm packages listed in
+package.json and the datasets credited in the code) remain under their own
+licences, held by their respective owners. This notice does not change
+those licences.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+IMPLIED. IN NO EVENT SHALL IRONGATE SOFTWARE LTD BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+
+Requests for permission: IronGate Software LTD, https://irongate.ie

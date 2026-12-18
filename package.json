@@ -2,6 +2,8 @@
   "name": "dashcam",
   "version": "1.0.0",
   "main": "index.ts",
+  "author": "IronGate Software LTD",
+  "license": "UNLICENSED",
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
     "expo": "~58.1.1",

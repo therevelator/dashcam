@@ -7,8 +7,8 @@ Pod::Spec.new do |s|
   s.version        = package['version']
   s.summary        = 'Ștampilă video, Bluetooth și scurtături pentru DashCam'
   s.description    = 'Modul local al aplicației DashCam'
-  s.license        = 'MIT'
-  s.author         = 'DashCam'
+  s.license        = { :type => 'Proprietary', :text => 'Copyright © 2026 IronGate Software LTD. All rights reserved.' }
+  s.author         = 'IronGate Software LTD'
   s.homepage       = 'https://github.com/therevelator/dashcam'
   s.platforms      = { :ios => '16.4' }
   s.swift_version  = '5.9'
