@@ -64,15 +64,18 @@ export const ObdWidgets = memo(function ObdWidgets({
         wrap && { flexDirection: 'row', flexWrap: 'wrap', width: colsN * (itemW + GAP) - GAP + padH * 2 },
       ]}
     >
-      {items.map((it) =>
-        style === 'gauges' ? (
-          <GaugeItem key={it.key} it={it} size={size} theme={o.gaugeTheme} />
-        ) : style === 'bars' ? (
-          <BarItem key={it.key} it={it} color={th.from} warn={th.warn} alarm={th.alarm} />
-        ) : (
-          <NumItem key={it.key} it={it} warn={th.warn} alarm={th.alarm} width={wrap || perRow < n ? itemW : undefined} />
-        ),
-      )}
+      {items.map((it) => (
+        // valoare veche (citire întârziată / legătura tocmai s-a rupt): estompată, nu ascunsă
+        <View key={it.key} style={it.stale ? s.stale : null}>
+          {style === 'gauges' ? (
+            <GaugeItem it={it} size={size} theme={o.gaugeTheme} />
+          ) : style === 'bars' ? (
+            <BarItem it={it} color={th.from} warn={th.warn} alarm={th.alarm} />
+          ) : (
+            <NumItem it={it} warn={th.warn} alarm={th.alarm} width={wrap || perRow < n ? itemW : undefined} />
+          )}
+        </View>
+      ))}
     </Pressable>
   )
 })
@@ -160,6 +163,7 @@ export const ObdStatusDot = memo(function ObdStatusDot({ textStyle }: { textStyl
 })
 
 const s = StyleSheet.create({
+  stale: { opacity: 0.45 },
   box: {
     backgroundColor: 'rgba(20,22,26,0.8)',
     borderRadius: 16,

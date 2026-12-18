@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArcGauge, GAUGE_THEMES, type GTheme, LineChart, SignedBars, themeOf, ZoneBar, zonesFor } from '../components/obd/Gauges'
 import { colors } from '../components/ui'
 import { series } from '../lib/obd/history'
-import { obdClearDtc, obdFmt, obdLevel, obdReadDtc, obdRestart, obdUnit, obdValue, useObd, useObdScreen } from '../lib/obd/obd'
+import { obdClearDtc, obdFmt, obdLevel, obdQuality, obdReadDtc, obdRestart, obdSource, obdUnit, obdValue, useObd, useObdScreen } from '../lib/obd/obd'
 import { clearIssueHistory, useEngineIssues, useIssueHistory, verdict } from '../lib/obd/engineHealth'
 import { issueTag, SEV_COLOR } from '../components/obd/EngineAlert'
 import { defsOfPid, METRICS, metricLabel, OBD_GROUPS, type ObdKey, PID_BY_KEY, type PidDef } from '../lib/obd/pids'
@@ -81,6 +81,17 @@ export function ObdScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
         : st.status === 'ecuOff'
           ? tr('Adaptor conectat, mașina nu răspunde (contact oprit?)')
           : st.message || (st.status === 'off' ? tr('Neconectat') : tr('Conectare…'))
+  // calitatea legăturii: timpul pe cerere, câte valori pe cerere, dacă valorile lente sunt rărite
+  const linkText =
+    st.status === 'ready' && st.latencyMs
+      ? [
+          tr('{ms} ms/cerere', { ms: st.latencyMs }),
+          st.multiPid > 1 ? tr('până la {n} valori/cerere', { n: st.multiPid }) : tr('o valoare/cerere'),
+          st.stretch > 1 ? tr('valorile lente de {n}× mai rar', { n: st.stretch }) : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : ''
   const statusColor = st.status === 'ready' ? colors.green : st.status === 'error' ? colors.red : colors.orange
 
   return (
@@ -97,6 +108,11 @@ export function ObdScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
               {statusText}
             </Text>
           </View>
+          {!!linkText && (
+            <Text style={s.statusText} numberOfLines={1}>
+              {linkText}
+            </Text>
+          )}
         </View>
         <Pressable hitSlop={14} onPressIn={() => onNav('settings')} style={s.headSide}>
           <Ionicons name="options-outline" size={22} color={colors.text} />
@@ -121,6 +137,18 @@ export function ObdScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
                   <Chip text={tr('Setări OBD-II')} on onPress={() => onNav('settings')} th={th} />
                   {o.enabled && !!o.address && <Chip text={tr('Reconectează')} onPress={() => void obdRestart()} th={th} />}
                 </View>
+              </View>
+            )}
+
+            {o.enabled && st.status === 'ready' && st.gateway && (
+              <View style={[s.card, { backgroundColor: th.card, borderColor: th.warn, marginBottom: 14 }]}>
+                <Text style={[s.cardTitle, { color: th.text }]}>{tr('Mașina are gateway de securitate')}</Text>
+                <Text style={[s.hint, { color: th.sub }]}>
+                  {tr('Răspund doar {n} din {total} valori declarate. Aplicația le citește doar pe acelea și nu mai insistă pe restul (ar consuma bateria și ar trezi module). E normal la multe mașini noi și electrice.', {
+                    n: st.polling.length,
+                    total: st.supported.length,
+                  })}
+                </Text>
               </View>
             )}
 
@@ -473,6 +501,8 @@ const MetricCard = memo(function MetricCard({
   const v = obdValue(k, def.fast ? 5000 : 30_000)
   const sr = series(k, windowMs, COLS, now)
   const level = obdLevel(k, v)
+  const stale = v != null && obdQuality(k) === 'stale'
+  const src = obdSource(k)
   const lvlColor = level === 2 ? th.alarm : level === 1 ? th.warn : th.text
   // scala: fixă pentru procente / temperaturi / tensiune, automată pentru restul
   let lo = def.range[0]
@@ -499,6 +529,12 @@ const MetricCard = memo(function MetricCard({
         <Text style={[s.cardLabel, { color: th.sub }]} numberOfLines={1}>
           {metricLabel(def).toUpperCase()}
         </Text>
+        {/* de unde vine valoarea și dacă e veche: „ADAPTOR” = măsurată de adaptor, nu de la mașină */}
+        {(src !== 'ecu' || stale) && (
+          <Text style={[s.tag, { color: stale ? th.warn : th.sub, borderColor: stale ? th.warn : th.border }]}>
+            {stale ? tr('VECHE') : tr('ADAPTOR')}
+          </Text>
+        )}
         <Pressable hitSlop={10} onPress={onPin} accessibilityLabel={tr('În overlay')}>
           <Ionicons name={pinned ? 'pin' : 'pin-outline'} size={18} color={pinned ? th.from : th.sub} />
         </Pressable>
@@ -506,7 +542,7 @@ const MetricCard = memo(function MetricCard({
       <View style={[s.row, { alignItems: 'center', gap: 12, marginTop: 2 }]}>
         {showArc && <ArcGauge value={v} min={0} max={100} size={74} theme={th} text={v == null ? '--' : String(Math.round(v))} />}
         <View style={{ flex: 1 }}>
-          <Text style={[s.big, { color: lvlColor }]} numberOfLines={1}>
+          <Text style={[s.big, { color: lvlColor }, stale && { opacity: 0.45 }]} numberOfLines={1}>
             {text}
             {def.key !== 'runtime' && <Text style={[s.unit, { color: th.sub }]}> {obdUnit(k)}</Text>}
           </Text>
@@ -545,6 +581,7 @@ const s = StyleSheet.create({
   title: { color: colors.text, fontSize: 18, fontWeight: '800' },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2, maxWidth: '100%' },
   statusText: { color: colors.muted, fontSize: 11 },
+  tag: { fontSize: 9, fontWeight: '700', borderWidth: 1, borderRadius: 4, paddingHorizontal: 4, marginRight: 6 },
   dot: { width: 7, height: 7, borderRadius: 4 },
   heroRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

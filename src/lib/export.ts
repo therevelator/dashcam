@@ -1,4 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system'
+import { obdCsv, obdRowsBetween } from './obd/obdLog'
 import { Platform } from 'react-native'
 import { TFLITE_SUPPORTED } from './device'
 import { ensurePlatesModel } from './platesModel'
@@ -287,6 +288,8 @@ function report(
     L.push(tr('  date.csv — câte un rând pe secundă: oră, poziție, viteză ({unit}), g maxim', { unit }))
     if (track.g?.length) L.push(tr('  forta_g.csv — forța g de 4 ori pe secundă'))
     L.push(tr('  traseu.json — datele brute ale aplicației'))
+    if (track.end > track.start && obdRowsBetween(track.start, track.end).length)
+      L.push(tr('  obd.csv — fiecare răspuns OBD: timpul cererii și al răspunsului (ceas monoton, ns), latența, valoarea brută și cea decodată (câmp gol = lipsă)'))
   }
   L.push(
     '',
@@ -355,6 +358,9 @@ export function buildEvidence(
       if (track.plates?.length)
         text('numere.csv', ['timp_utc;secunda_in_clip;numar', ...track.plates.map(([ms, p]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${p}`)].join('\n') + '\n')
       text('traseu.json', JSON.stringify(track))
+      // răspunsurile OBD brute din intervalul clipului (doar cât mai sunt în memorie: ~30–60 min)
+      const obdRows = track.end > track.start ? obdRowsBetween(track.start, track.end) : []
+      if (obdRows.length) text('obd.csv', obdCsv(obdRows))
     }
 
     onProgress(0.1, tr('Fac arhiva'))

@@ -166,3 +166,30 @@ export const PROTOCOL_NAMES: Record<number, string> = {
   9: 'CAN 29 bit 250 kbps',
   10: 'SAE J1939 CAN',
 }
+
+/**
+ * Răspunsul la o cerere cu mai multe PID-uri („01 0C 0D 11”, doar pe CAN, maxim 6 PID-uri):
+ * „41 0C 1A F8 0D 2E 11 40” (sau în mai multe cadre ISO-TP, lipite de `messages`). Fiecare PID
+ * e urmat de octeții lui, deci trebuie știută lungimea fiecăruia (`lenOf`). Ce nu se poate
+ * despărți sigur (PID necerut, octeți lipsă) se oprește acolo: PID-urile rămase nu primesc
+ * valoare și se recer separat. Dacă răspund mai multe ECU-uri, fiecare mesaj e citit separat;
+ * primul răspuns pentru un PID câștigă (ca la `mode01Data`).
+ */
+export function mode01Multi(lines: string[], pids: number[], lenOf: (pid: number) => number): Map<number, number[]> {
+  const out = new Map<number, number[]>()
+  const want = new Set(pids)
+  for (const m of messages(lines)) {
+    const start = m.indexOf(0x41)
+    if (start < 0) continue
+    let i = start + 1
+    while (i < m.length) {
+      const pid = m[i]
+      if (!want.has(pid)) break
+      const n = lenOf(pid)
+      if (n <= 0 || i + 1 + n > m.length) break
+      if (!out.has(pid)) out.set(pid, m.slice(i + 1, i + 1 + n))
+      i += 1 + n
+    }
+  }
+  return out
+}
