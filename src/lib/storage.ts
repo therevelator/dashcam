@@ -196,7 +196,8 @@ export function enforceLoopLimit(maxBytes: number, protect: string[] = []) {
 function deleteWithTrack(uri: string) {
   new File(uri).delete()
   try {
-    const t = new File(trackPathFor(uri))
+    // clipurile au traseul (.json); pozele, datele din clipa pozei (tot .json)
+    const t = new File(/\.(jpe?g|png|heic)$/i.test(uri) ? uri.replace(/\.(jpe?g|png|heic)$/i, '.json') : trackPathFor(uri))
     if (t.exists) t.delete()
   } catch {}
 }

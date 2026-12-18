@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { PermissionsAndroid, Platform } from 'react-native'
+import { AppState, PermissionsAndroid, Platform } from 'react-native'
 import { obdAvailable, obdNative } from '../../../modules/dashcam-storage/src/obd'
 import { notify } from '../events'
 import { journalEvent } from '../journal'
 import { getSettings, type ObdCarProfile, updateSettings } from '../settings'
-import { tripObd } from '../trip'
+import { liveTrip, tripObd } from '../trip'
 import {
   mode01Data,
   parseDtcs,
@@ -16,7 +16,7 @@ import {
   supportedFromBitmask,
   type ElmReply,
 } from './elm'
-import { clearHistory, pushHistory } from './history'
+import { clearHistory, logValues, pushHistory } from './history'
 import { decodeDtc, DTC_TEXT, fuelFromPid51, litersPerHour, type ObdKey, PID_BY_KEY, PIDS } from './pids'
 import { t as tr, t } from '../../i18n'
 
@@ -300,6 +300,31 @@ export async function obdEnsurePermission(scan = false): Promise<boolean> {
   return (await PermissionsAndroid.request(P.ACCESS_FINE_LOCATION)) === G
 }
 
+/** Doar verifică permisiunea (fără dialog): bucla de reconectare nu are voie să deschidă dialoguri. */
+async function hasObdPermission(): Promise<boolean> {
+  if (Platform.OS !== 'android') return true
+  if ((Platform.Version as number) < 31) return true
+  return PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT)
+}
+
+/**
+ * Grăbește reconectarea: aplicația a revenit în prim-plan, a pornit înregistrarea (mașina
+ * pornește), Bluetooth-ul a revenit. Trezește pauza dintre încercări și reîncearcă ECU-ul acum.
+ */
+export function obdKick() {
+  const o = getSettings().obd
+  if (!o.enabled || !o.address) return
+  if (!running) {
+    obdStart()
+    return
+  }
+  if (state.status === 'ready') return
+  ecuRetryNow = true
+  wake?.()
+}
+let ecuRetryNow = false
+let appStateSub: { remove: () => void } | null = null
+
 /** Caută adaptoare BLE în jur (`ms` milisecunde). Cele cu nume de OBD apar primele. */
 export async function obdScanBle(ms = 8000): Promise<{ name: string; address: string; rssi: number; obd: boolean }[]> {
   if (!obdNative?.scanBle) throw new Error(tr('Căutarea BLE nu e disponibilă în această versiune'))
@@ -322,6 +347,8 @@ export function obdBondedDevices() {
 }
 
 let consecutiveTimeouts = 0
+/** sesiunea curentă a ajuns să se conecteze la adaptor (pentru pauzele de reconectare) */
+let sessionUp = false
 
 /** Resetul adaptorului și setările de bază. Clonele răspund „?” la ce nu știu: ignorăm. */
 async function initAdapter(): Promise<void> {
@@ -503,14 +530,16 @@ function shownKeys(): Set<ObdKey> | 'all' {
 
 function duePids(now: number): string[] {
   const shown = shownKeys()
+  const tripOn = !!liveTrip()
   const out: string[] = []
   for (const pid of state.polling) {
     const def = PIDS.find((d) => d.pid === pid)
     if (!def) continue
     const vis = shown === 'all' || shown.has(def.key)
     const bg = BACKGROUND.includes(def.key)
-    if (!vis && !bg) continue
-    const every = vis ? (def.fast ? 0 : 2000) : 5000
+    // în timpul unei călătorii se citesc rar și celelalte valori, pentru raportul călătoriei
+    const every = vis ? (def.fast ? 0 : 2000) : bg ? 5000 : tripOn ? 10_000 : -1
+    if (every < 0) continue
     if (now - (lastRead.get(pid) ?? 0) >= every) out.push(pid)
   }
   return out
@@ -534,6 +563,7 @@ async function cycle(): Promise<'ok' | 'noecu'> {
     lastCycleReads++
   }
   if (due.length && noecu >= due.length) return 'noecu'
+  logValues(state.values, state.at)
   // consum / maxime pentru călătorie
   const now = Date.now()
   const dt = lastCycleAt ? (now - lastCycleAt) / 3600_000 : 0
@@ -626,6 +656,7 @@ async function session(address: string, id: number) {
   const name = ble && obdNative.connectBle ? await obdNative.connectBle(address) : await obdNative.connect(address)
   lastRead.clear()
   set({ device: name })
+  sessionUp = true
   await initAdapter()
   let ecuOk = await connectEcu()
   let lastEcuTry = Date.now()
@@ -636,9 +667,13 @@ async function session(address: string, id: number) {
     if (!ecuOk) {
       await readVoltage()
       watchVoltage()
-      await sleep(15_000)
+      logValues(state.values, state.at)
+      // tensiune de alternator = motorul a pornit: încercăm ECU-ul imediat
+      const v = obdValue('adapterVoltage', 20_000)
+      if (v == null || v < 13.2) await sleep(5_000)
       if (!running || id !== sessionId) break
-      if (Date.now() - lastEcuTry > 30_000) {
+      if (ecuRetryNow || (v != null && v >= 13.2) || Date.now() - lastEcuTry > 10_000) {
+        ecuRetryNow = false
         lastEcuTry = Date.now()
         ecuOk = await connectEcu()
         if (ecuOk) {
@@ -679,6 +714,10 @@ export function obdStart() {
   if (running) return
   running = true
   const id = ++sessionId
+  // la revenirea în prim-plan (telefonul a stat blocat, aplicația a fost în fundal) reîncercăm imediat
+  appStateSub ??= AppState.addEventListener('change', (st) => {
+    if (st === 'active') obdKick()
+  })
   void (async () => {
     let fails = 0
     const sub = obdNative?.addListener('onObdDisconnected', ({ reason }) => {
@@ -688,19 +727,24 @@ export function obdStart() {
     try {
       while (running && id === sessionId) {
         try {
-          if (!(await obdEnsurePermission())) {
+          if (!(await hasObdPermission())) {
+            // fără dialog de aici: permisiunea se dă din Setări → OBD-II; reverificăm periodic
             set({ status: 'error', message: tr('Lipsește permisiunea Bluetooth (Dispozitive din apropiere)') })
-            break
+            await sleep(30_000)
+            continue
           }
           if (!obdNative?.isEnabled()) {
             set({ status: 'error', message: tr('Bluetooth-ul telefonului e oprit') })
             await sleep(30_000)
             continue
           }
+          sessionUp = false
           await session(getSettings().obd.address, id)
           fails = 0
         } catch (e) {
           const msg = (e as Error)?.message ?? String(e)
+          // legătura a mers și s-a rupt (contact luat, adaptor scos): o luăm de la început, repede
+          if (sessionUp) fails = 0
           fails++
           set({ status: 'error', message: msg, values: {}, at: {} })
           if (fails === 1) journalEvent('obd', `OBD: ${msg}`, 1)
@@ -710,8 +754,9 @@ export function obdStart() {
         }
         if (!running || id !== sessionId) break
         if (!getSettings().obd.autoConnect) break
-        // adaptorul scos / mașina departe: reîncercăm rar, ca să nu consumăm degeaba
-        await sleep([5, 10, 20, 30, 60, 120][Math.min(fails, 5)] * 1000)
+        // adaptorul scos / mașina departe: pauze tot mai mari, dar cel mult 30 s în primul sfert de oră
+        // (adaptorul revine când se pune contactul), apoi 60 s; obdKick() le scurtează
+        await sleep(fails > 40 ? 60_000 : [3, 5, 8, 12, 20, 30][Math.min(fails - 1, 5)] * 1000)
       }
     } finally {
       sub?.remove()

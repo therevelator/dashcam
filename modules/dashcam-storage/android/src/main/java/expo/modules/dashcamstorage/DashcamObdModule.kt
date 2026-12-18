@@ -12,6 +12,7 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothSocket
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
@@ -184,16 +185,15 @@ class DashcamObdModule : Module() {
     closeBle()
     stopScan()
     val dev = ad.getRemoteDevice(address)
-    val cl = CountDownLatch(1)
-    connLatch = cl
-    bleConnected = false
-    val g = if (Build.VERSION.SDK_INT >= 23) dev.connectGatt(ctx, false, gattCb, BluetoothDevice.TRANSPORT_LE)
-      else dev.connectGatt(ctx, false, gattCb)
-    gatt = g ?: throw IOException(L.tr("connectGatt a eșuat", "connectGatt failed"))
-    if (!cl.await(15, TimeUnit.SECONDS) || !bleConnected) {
-      closeBle()
-      throw IOException(L.tr("Adaptorul BLE nu răspunde (e în priză OBD, aproape, și neconectat la altă aplicație?)", "The BLE adapter is not responding (is it plugged into the OBD port, nearby, and not connected to another app?)"))
+    // după repornirea telefonului / aplicației, Android nu „știe” încă adaptorul și conectarea
+    // directă după adresă poate eșua (GATT 133): îl căutăm scurt întâi, apoi ne conectăm
+    if (!tryGatt(ctx, dev, 10)) {
+      if (!findBle(address, 6000) || !tryGatt(ctx, dev, 15)) {
+        closeBle()
+        throw IOException(L.tr("Adaptorul BLE nu răspunde (e în priză OBD, aproape, și neconectat la altă aplicație?)", "The BLE adapter is not responding (is it plugged into the OBD port, nearby, and not connected to another app?)"))
+      }
     }
+    val g = gatt ?: throw IOException(L.tr("connectGatt a eșuat", "connectGatt failed"))
     Thread.sleep(300)
     // pachete mai mari: răspunsurile lungi (VIN, coduri) vin în mai puține bucăți; dacă nu merge, rămânem la 20
     gattOp(3000) { g.requestMtu(185) }
@@ -230,6 +230,44 @@ class DashcamObdModule : Module() {
     bleRx.clear()
     deviceName = (try { dev.name } catch (_: Exception) { null }) ?: address
     return deviceName
+  }
+
+  /** O încercare de conectare GATT; true = conectat. */
+  private fun tryGatt(ctx: Context, dev: BluetoothDevice, seconds: Long): Boolean {
+    closeBle()
+    val cl = CountDownLatch(1)
+    connLatch = cl
+    bleConnected = false
+    val g = (if (Build.VERSION.SDK_INT >= 23) dev.connectGatt(ctx, false, gattCb, BluetoothDevice.TRANSPORT_LE)
+      else dev.connectGatt(ctx, false, gattCb)) ?: return false
+    gatt = g
+    if (!cl.await(seconds, TimeUnit.SECONDS) || !bleConnected) {
+      closeBle()
+      return false
+    }
+    return true
+  }
+
+  /** Caută un singur adaptor după adresă, cel mult `ms`; true = a fost văzut. */
+  private fun findBle(address: String, ms: Long): Boolean {
+    if (!hasScanPermission()) return false
+    val scanner = adapter()?.bluetoothLeScanner ?: return false
+    val seen = CountDownLatch(1)
+    val cb = object : ScanCallback() {
+      override fun onScanResult(callbackType: Int, r: ScanResult) {
+        if (r.device.address.equals(address, ignoreCase = true)) seen.countDown()
+      }
+    }
+    return try {
+      val filter = ScanFilter.Builder().setDeviceAddress(address.uppercase()).build()
+      val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+      scanner.startScan(listOf(filter), settings, cb)
+      seen.await(ms, TimeUnit.MILLISECONDS)
+    } catch (_: Exception) {
+      false
+    } finally {
+      try { scanner.stopScan(cb) } catch (_: Exception) {}
+    }
   }
 
   private fun writeBle(bytes: ByteArray) {

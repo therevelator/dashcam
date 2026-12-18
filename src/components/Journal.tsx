@@ -27,6 +27,7 @@ import { formatDuration, listTrips, tripAvg, tripPausesText, tripScore, type Tri
 import { journalCsv, journalHtml } from '../lib/tripReport'
 import { findJams, type Jam } from '../lib/routeStats'
 import { AccelChart } from './AccelChart'
+import { TripObdSection } from './obd/TripObd'
 import { DayReportBar } from './DayReport'
 import { GForceSection } from './GForce'
 import { type MapMarker, type MapSegment, RouteMap } from './RouteMap'
@@ -506,6 +507,8 @@ export function JournalDetail({
         {j.route && j.route.length > 2 && <AccelChart route={j.route} start={j.start} />}
 
         {j.tele && j.tele.length > 1 && <GForceSection j={j} />}
+
+        <TripObdSection log={j.obd} span={j.end - j.start} />
 
         <View style={styles.actions}>
           {score && (

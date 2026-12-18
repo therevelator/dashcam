@@ -3,7 +3,9 @@ import { gStats } from './gstats'
 import type { Journal } from './journal'
 import type { ClipTrack } from './track'
 import { scoreJournal, scoreWord } from './score'
-import { formatDuration, tripAvg } from './trip'
+import { formatDuration, tripAvg, tripObdLines } from './trip'
+import { PID_BY_KEY } from './obd/pids'
+import type { ObdTripLog } from './obd/history'
 import { lang, locale, t as tr } from '../i18n'
 
 /** Exporturile unei călătorii: CSV pe secundă (GPS + telemetrie + evenimente) și raportul PDF (HTML). */
@@ -21,7 +23,7 @@ const csvCell = (v: string | number) => {
  * O linie pe secundă: ora, poziția, viteza, altitudinea, direcția, forța g pe axe și evenimentele
  * din secunda aia. Se deschide direct în Excel / Sheets sau în programele de overlay video.
  */
-export function journalCsv(j: Pick<Journal, 'start' | 'route' | 'tele' | 'events'>): string {
+export function journalCsv(j: Pick<Journal, 'start' | 'route' | 'tele' | 'events'> & { obd?: ObdTripLog }): string {
   const rows = new Map<number, (string | number)[]>()
   const sec = (ms: number) => Math.floor(ms / 1000)
   const row = (s: number) => {
@@ -54,11 +56,23 @@ export function journalCsv(j: Pick<Journal, 'start' | 'route' | 'tele' | 'events
     r[11] = r[11] ? `${r[11]} | ${e.kind}` : e.kind
     r[12] = r[12] ? `${r[12]} | ${tr(e.text)}` : tr(e.text)
   }
+  // OBD-II: câte o coloană pe valoare (doar cele citite), la secunda cea mai apropiată
+  const obdKeys = j.obd?.keys ?? []
+  for (const r of j.obd?.rows ?? []) {
+    const rr = row(sec(r[0] as number))
+    obdKeys.forEach((_, i) => {
+      const v = r[i + 1]
+      if (v != null) rr[13 + i] = v
+    })
+  }
+  for (const r of rows.values()) while (r.length < 13 + obdKeys.length) r.push('')
+  const obdHead = obdKeys.map((k) => `obd_${k}`)
   // antetul CSV în limba aleasă (coloanele rămân în aceeași ordine)
-  const head =
+  const head0 =
     lang() === 'ro'
       ? ['ora_utc', 'secunda', 'lat', 'lon', 'viteza_kmh', 'altitudine_m', 'directie_grade', 'g_fata_spate', 'g_lateral', 'g_vertical', 'g_orizontal', 'eveniment', 'detalii'] // i18n-ignore
       : ['time_utc', 'second', 'lat', 'lon', 'speed_kmh', 'altitude_m', 'heading_deg', 'g_long', 'g_lateral', 'g_vertical', 'g_horizontal', 'event', 'details']
+  const head = [...head0, ...obdHead]
   const out = [head.join(',')]
   for (const s of [...rows.keys()].sort((a, b) => a - b)) out.push(rows.get(s)!.map(csvCell).join(','))
   return out.join('\n')
@@ -133,6 +147,96 @@ function cols(values: [number, number][], span: number, n = 120): number[] {
   return out
 }
 
+/** Linie SVG (fond deschis, pentru PDF): media pe coloane, cu suprafață sub ea. */
+function lineSvg(values: (number | null)[], w: number, h: number, color: string): string {
+  const v = values.filter((x): x is number => x != null)
+  if (v.length < 2) return ''
+  let lo = Math.min(...v)
+  let hi = Math.max(...v)
+  if (hi - lo < 1e-6) {
+    lo -= 1
+    hi += 1
+  }
+  const pad = 4
+  const X = (i: number) => (i / Math.max(1, values.length - 1)) * w
+  const Y = (x: number) => pad + (h - pad * 2) * (1 - (x - lo) / (hi - lo))
+  let d = ''
+  let area = ''
+  let open = false
+  let firstX = 0
+  let lastX = 0
+  values.forEach((x, i) => {
+    if (x == null) {
+      if (open) area += ` L${lastX.toFixed(1)},${h} L${firstX.toFixed(1)},${h} Z`
+      open = false
+      return
+    }
+    const px = X(i)
+    const py = Y(x).toFixed(1)
+    d += `${open ? ' L' : ' M'}${px.toFixed(1)},${py}`
+    area += `${open ? ' L' : ' M'}${px.toFixed(1)},${py}`
+    if (!open) firstX = px
+    open = true
+    lastX = px
+  })
+  if (open) area += ` L${lastX.toFixed(1)},${h} L${firstX.toFixed(1)},${h} Z`
+  return `<svg width="${w}" height="${h}" style="background:#f4f4f6;border-radius:6px"><path d="${area}" fill="${color}" fill-opacity="0.18"/><path d="${d}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"/></svg>`
+}
+
+const OBD_COLORS = ['#1e88e5', '#e53935', '#43a047', '#fb8c00', '#8e24aa', '#00897b', '#6d4c41', '#3949ab']
+
+/** Secțiunea OBD-II a raportului: rezumatul, tabelul min/medie/max și câte un grafic pe valoare. */
+function obdSection(j: Journal): string {
+  const log = j.obd
+  if (!log || !log.rows.length)
+    return `<h2>OBD-II</h2><p style="color:#888">${esc(tr('OBD indisponibil: adaptorul nu a fost conectat în această călătorie.'))}</p>`
+  const span = Math.max(1, j.end - j.start)
+  const n = 120
+  const lines = j.summary ? tripObdLines(j.summary) : []
+  const rowsHtml: string[] = []
+  const charts: string[] = []
+  log.keys.forEach((k, i) => {
+    const def = PID_BY_KEY[k]
+    const fmt = (v: number) => v.toFixed(def?.digits ?? 0)
+    const sum = new Array<number>(n).fill(0)
+    const cnt = new Array<number>(n).fill(0)
+    let min = Infinity
+    let max = -Infinity
+    let tot = 0
+    let m = 0
+    for (const r of log.rows) {
+      const v = r[i + 1]
+      if (v == null) continue
+      const c = Math.min(n - 1, Math.floor(((r[0] as number) / span) * n))
+      sum[c] += v
+      cnt[c]++
+      min = Math.min(min, v)
+      max = Math.max(max, v)
+      tot += v
+      m++
+    }
+    if (!m) return
+    const label = def ? tr(def.label) : k
+    const unit = def?.unit ?? ''
+    rowsHtml.push(`<tr><td>${esc(label)}</td><td>${fmt(min)}</td><td>${fmt(tot / m)}</td><td>${fmt(max)}</td><td>${esc(unit)}</td><td>${m}</td></tr>`)
+    if (def?.kind !== 'number' && m >= 3)
+      charts.push(
+        `<div class="oc"><div class="ol">${esc(label)} <span class="muted">${fmt(min)}–${fmt(max)} ${esc(unit)}</span></div>${lineSvg(
+          sum.map((x, c) => (cnt[c] ? x / cnt[c] : null)),
+          260,
+          54,
+          OBD_COLORS[i % OBD_COLORS.length],
+        )}</div>`,
+      )
+  })
+  const car = j.summary?.obd?.car
+  return `<h2>OBD-II${car ? ` · ${esc(car)}` : ''}</h2>
+${lines.length ? `<p>${lines.map(esc).join('<br>')}</p>` : ''}
+<table><tr><th>${esc(tr('Valoare'))}</th><th>min</th><th>${esc(tr('medie'))}</th><th>max</th><th></th><th>${esc(tr('citiri'))}</th></tr>${rowsHtml.join('')}</table>
+<div class="og">${charts.join('')}</div>
+<p class="muted">${esc(tr('Valorile citite de la mașină prin adaptorul OBD-II, la circa 2 s. Tabelul complet, pe secundă, e în CSV.'))}</p>`
+}
+
 /** Raportul călătoriei ca pagină HTML (A4), transformat în PDF de expo-print. */
 export function journalHtml(j: Journal, mph: boolean): string {
   const s = j.summary
@@ -194,7 +298,8 @@ h1{font-size:20px;margin:0;text-transform:capitalize}h2{font-size:14px;margin:18
 .score{display:inline-block;padding:6px 12px;border-radius:12px;color:#fff;font-weight:800;font-size:18px}
 table{border-collapse:collapse;width:100%}td{padding:3px 6px;border-bottom:1px solid #eee;vertical-align:top}
 tr.s1 td{background:#fff8e1}tr.s2 td{background:#ffebee}a{color:#1565c0}
-.muted{color:#888;font-size:10px}
+.muted{color:#888;font-size:10px}th{text-align:left;padding:3px 6px;border-bottom:1px solid #ccc;font-size:11px}
+.og{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:10px}.oc{width:260px;page-break-inside:avoid}.ol{font-size:11px;font-weight:600;margin-bottom:2px}
 </style></head><body>
 <h1>${tr('Călătorie')} · ${esc(dateLong(j.start))}</h1>
 <div class="sub">${clock(j.start)} – ${clock(j.end)}${j.mode ? tr(' · mod {0}', { 0: esc(tr(j.mode)) }) : ''}${
@@ -207,6 +312,7 @@ ${routeSvg(j, 540, 300)}
 ${speedCols.some((x) => x) ? `<h2>${tr('Viteza')}</h2>${barsSvg(speedCols, 540, 70, '#1e88e5')}` : ''}
 ${Number.isFinite(altMin) ? `<h2>${tr('Altitudine (min {0} m)', { 0: Math.round(altMin) })}</h2>${barsSvg(altCols.map((a) => (a ? a - altMin + 1 : 0)), 540, 50, '#5c8ddb')}` : ''}
 ${g.axes ? `<h2>${tr('Forța g față/spate (sus accelerare, jos frânare)')}</h2>${barsSvg(lonCols, 540, 60, '#34c759', true)}` : ''}
+${obdSection(j)}
 <h2>${tr('Scor șofer')}</h2><table>${comps}</table>
 <h2>${tr('Cronologie')}</h2><table>${events}</table>
 <p class="muted">${tr('Generat de DashCam')} · ${esc(new Date().toLocaleString(locale()))}</p>

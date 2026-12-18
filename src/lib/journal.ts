@@ -4,6 +4,7 @@ import { getSettings } from './settings'
 import { gMax, gPeaks, lastSample, readTrack, samplesBetween, signsIn } from './track'
 import { type TeleTuple, teleBetween } from './telemetry'
 import type { TripSummary } from './trip'
+import { obdLogBetween, type ObdTripLog } from './obd/history'
 import { t as tr } from '../i18n'
 
 /**
@@ -99,6 +100,8 @@ export interface Journal {
   mode?: string
   /** de unde / până unde (geocodarea telefonului, completată după salvare când e internet) */
   places?: { from?: string; to?: string }
+  /** toate valorile OBD-II citite pe drum (la ~2 s); lipsește = adaptorul nu a fost conectat */
+  obd?: ObdTripLog
 }
 
 export interface JournalIndexItem {
@@ -254,6 +257,8 @@ export function journalEnd(summary: TripSummary | null, reason?: string): Journa
     longestStintMs: longestStint(samples, halts),
     mode: l.mode,
   }
+  const obd = obdLogBetween(l.start, end)
+  if (obd) j.obd = obd
   writeJournal(j)
   lastClosed = j
   prune()

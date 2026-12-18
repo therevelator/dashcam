@@ -122,6 +122,7 @@ export interface AppSettings {
   signs: SignsSettings
   speedMap: SpeedMapSettings
   overlay: OverlaySettings
+  photoOverlay: PhotoOverlaySettings
   tripStats: TripStatsSettings
   plates: PlatesSettings
   thermal: ThermalSettings
@@ -184,6 +185,23 @@ export interface OverlaySettings {
   telegram: boolean
   /** valorile OBD alese pentru ecranul principal (turație, temperatură…), dacă au fost citite */
   obd?: boolean
+}
+
+/** Overlay-ul pozelor (ultima alegere din meniul de export rămâne salvată). */
+export interface PhotoOverlaySettings {
+  /** false = poza simplă, fără nimic desenat */
+  enabled: boolean
+  speed: boolean
+  /** coordonatele */
+  location: boolean
+  /** altitudinea și direcția */
+  details: boolean
+  /** strada și localitatea (geocodare, cere internet la export) */
+  street: boolean
+  /** ultimul semn și limita de viteză */
+  signs: boolean
+  /** valorile OBD-II din clipa pozei */
+  obd: boolean
 }
 
 /** Numerele de înmatriculare găsite în clipuri, salvate doar pe telefon, lângă clip. */
@@ -638,6 +656,7 @@ export const defaultSettings = (): AppSettings => ({
     telegram: true,
     obd: true,
   },
+  photoOverlay: { enabled: false, speed: true, location: true, details: false, street: false, signs: true, obd: true },
   tripStats: { drivingEvents: true, overLimit: true, elevation: true, score: true },
   plates: { save: false, autoOnSave: false },
   thermal: {
@@ -741,6 +760,7 @@ function load(): AppSettings {
     merged.signs = { ...d.signs, ...(parsed.signs ?? {}) }
     merged.speedMap = { ...d.speedMap, ...(parsed.speedMap ?? {}) }
     merged.overlay = { ...d.overlay, ...(parsed.overlay ?? {}) }
+    merged.photoOverlay = { ...d.photoOverlay, ...(parsed.photoOverlay ?? {}) }
     merged.tripStats = { ...d.tripStats, ...(parsed.tripStats ?? {}) }
     merged.plates = { ...d.plates, ...(parsed.plates ?? {}) }
     merged.thermal = { ...d.thermal, ...(parsed.thermal ?? {}) }

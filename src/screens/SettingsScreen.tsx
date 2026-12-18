@@ -637,6 +637,16 @@ function OverlaySection() {
   const s = useSettings()
   const o = s.overlay
   const set = (patch: Partial<typeof o>) => updateSettings((x) => ({ ...x, overlay: { ...x.overlay, ...patch } }))
+  const po = s.photoOverlay
+  const prow = (key: keyof typeof po, label: string, hint?: string) => (
+    <ToggleRow
+      key={`p_${key}`}
+      label={label}
+      hint={hint}
+      value={!!po[key]}
+      onChange={(v) => updateSettings((x) => ({ ...x, photoOverlay: { ...x.photoOverlay, [key]: v } }))}
+    />
+  )
   const row = (key: keyof typeof o, label: string, hint?: string) => (
     <ToggleRow key={key} label={label} hint={hint} value={o[key] !== false} onChange={(v) => set({ [key]: v } as Partial<typeof o>)} />
   )
@@ -644,7 +654,7 @@ function OverlaySection() {
     <Section title={tr('Overlay pe video')}>
       <Row
         label={tr('Cum funcționează')}
-        hint={tr('Valorile implicite. La fiecare export se pot bifa altele, doar pentru clipul respectiv. Data și ora apar întotdeauna. Clipul original rămâne neschimbat, overlay-ul se aplică pe o copie.')}
+        hint={tr('Elementele overlay-ului de pe clipuri. Se pot schimba și din meniul de export, iar alegerea de acolo se salvează aici. Data și ora apar întotdeauna. Clipul original rămâne neschimbat, overlay-ul se aplică pe o copie.')}
       />
       {row('speed', tr('Viteza'))}
       {row('speedLimit', tr('Limita de pe semn'), tr('Semn rotund lângă ștampilă; fundalul devine roșu când ești peste limită.'))}
@@ -657,6 +667,18 @@ function OverlaySection() {
       {row('street', tr('Strada și localitatea'), tr('Din GPS, cu geocodarea telefonului; la export cere internet.'))}
       {row('obd', tr('Datele OBD-II'), tr('Valorile alese pentru ecranul principal (ecranul OBD → Pe ecranul principal), cum au fost citite în timpul clipului.'))}
       {row('telegram', tr('Clipurile de pe Telegram cu overlay'))}
+      <Row label={tr('Poze')} hint={tr('Ce se scrie pe poze la export (din datele din clipa pozei). Se schimbă și din meniul de export; ultima alegere rămâne salvată.')} />
+      {prow('enabled', tr('Overlay pe poze'), tr('Oprit = poza se trimite simplă.'))}
+      {s.photoOverlay.enabled && (
+        <>
+          {prow('speed', tr('Viteza'))}
+          {prow('location', tr('Poziția exactă (coordonate)'))}
+          {prow('details', tr('Altitudinea și direcția'))}
+          {prow('street', tr('Strada și localitatea'), tr('Din GPS, cu geocodarea telefonului; la export cere internet.'))}
+          {prow('signs', tr('Semnul și limita de viteză'))}
+          {prow('obd', tr('Datele OBD-II'), tr('Valorile citite în clipa pozei (cele de pe ecranul principal întâi).'))}
+        </>
+      )}
     </Section>
   )
 }

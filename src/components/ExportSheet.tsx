@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import * as Sharing from 'expo-sharing'
-import { type ComponentProps, useEffect, useRef, useState } from 'react'
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -10,7 +10,11 @@ import { blurCopy, buildEvidence, canBlur, type ExportJob, shareableVideo } from
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { whenProcessed } from '../lib/storage'
 import { readTrack } from '../lib/track'
-import { getSettings, type OverlaySettings } from '../lib/settings'
+import { getSettings, type OverlaySettings, type PhotoOverlaySettings, updateSettings } from '../lib/settings'
+import { PHOTO_PRESETS, photoOverlayLines, readPhotoMeta } from '../lib/photoMeta'
+import { stampPhoto, stampPhotoAvailable } from '../../modules/dashcam-storage/src'
+import { toPath } from '../lib/storage-paths'
+import { Directory, File, Paths } from 'expo-file-system'
 import { colors } from './ui'
 import { t, useLang } from '../i18n'
 
@@ -56,12 +60,30 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
     return readTrack(target.uri) ? ('ok' as const) : ('none' as const)
   })()
   const addOverlay = overlayState === 'ok' && withOverlay
-  // elementele overlay-ului, doar pentru exportul ăsta (pornesc de la cele din Setări → Overlay)
-  const [els, setEls] = useState<OverlaySettings>(() => getSettings().overlay)
+  // elementele overlay-ului: pornesc de la Setări → Overlay, iar alegerea de aici rămâne salvată
+  const [els, setElsState] = useState<OverlaySettings>(() => getSettings().overlay)
+  const setEls = (fn: (x: OverlaySettings) => OverlaySettings) =>
+    setElsState((x) => {
+      const n = fn(x)
+      updateSettings((st) => ({ ...st, overlay: { ...st.overlay, ...n } }))
+      return n
+    })
+  // pozele: simplu / cu locație / overlay complet / cu OBD, din datele salvate în clipa pozei
+  const photoMeta = useMemo(
+    () => (target && !target.isVideo && stampPhotoAvailable() ? readPhotoMeta(target.uri) : null),
+    [target?.uri, target?.isVideo],
+  )
+  const [pEls, setPElsState] = useState<PhotoOverlaySettings>(() => getSettings().photoOverlay)
+  const setPEls = (n: PhotoOverlaySettings) => {
+    setPElsState(n)
+    updateSettings((st) => ({ ...st, photoOverlay: n }))
+  }
+  const photoOverlay = !!photoMeta && pEls.enabled
   const [elsOpen, setElsOpen] = useState(false)
   useEffect(() => {
     if (target) {
-      setEls(getSettings().overlay)
+      setElsState(getSettings().overlay)
+      setPElsState(getSettings().photoOverlay)
       setElsOpen(false)
     }
   }, [target?.uri])
@@ -88,6 +110,17 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
     const { uri, isVideo } = target
     // un singur modal: întâi intră progresul, apoi dispare meniul (două modale deodată pe iOS nu merg)
     const overlay = addOverlay && kind !== 'evidence'
+    const photoStep = async (src: string) => {
+      setBusy({ title: t('Overlay'), stage: t('Se adaugă datele pe poză'), progress: null })
+      const { lines, limit } = await photoOverlayLines(photoMeta!, pEls)
+      const dir = new Directory(Paths.cache, 'export')
+      if (!dir.exists) dir.create({ intermediates: true, idempotent: true })
+      const name = decodeURIComponent(src.split('/').pop() ?? 'poza.jpg').replace(/\.(jpe?g|png|heic)$/i, '')
+      const out = new File(dir, `${name}_overlay.jpg`)
+      if (out.exists) out.delete()
+      await stampPhoto(toPath(src), toPath(out.uri), lines, limit)
+      return out.uri
+    }
     const overlayStep = async (src: string) => {
       setBusy({ title: t('Overlay'), stage: t('Se adaugă datele în clip (viteză, poziție, semne…)'), progress: null })
       return overlayCopy(src, '_overlay', uri, els)
@@ -100,6 +133,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
       if (kind === 'plain') {
         let out = uri
         if (overlay) out = await overlayStep(uri)
+        else if (!isVideo && photoOverlay) out = await photoStep(uri)
         else if (isVideo) {
           setBusy({ title: t('Se pregătește clipul'), stage: t('Conversie în H.264, compatibil cu orice aplicație'), progress: null })
           out = await shareableVideo(uri)
@@ -120,7 +154,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
         job.current = j
         const r = await result
         job.current = null
-        const finalUri = overlay ? await overlayStep(r.uri) : r.uri
+        const finalUri = overlay ? await overlayStep(r.uri) : !isVideo && photoOverlay ? await photoStep(r.uri) : r.uri
         setBusy(null)
         const took = isVideo ? lastBlurStats() : ''
         notify(
@@ -229,7 +263,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
                 <Pressable onPress={() => setElsOpen((x) => !x)} style={styles.elsHead} hitSlop={6}>
                   <Text style={styles.optionHint} numberOfLines={elsOpen ? undefined : 1}>
                     {elsOpen
-                      ? t('Ce apare în clip (doar la exportul acesta):')
+                      ? t('Ce apare în clip (alegerea rămâne salvată):')
                       : ELEMENTS.filter(([k]) => els[k] !== false).map(([, l]) => l).join(' · ') || t('Doar data și ora')}
                   </Text>
                   <Ionicons name={elsOpen ? 'chevron-up' : 'options-outline'} size={16} color={colors.muted} />
@@ -246,6 +280,58 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
                     })}
                   </View>
                 )}
+              </>
+            )}
+            {!!photoMeta && (
+              <>
+                <Text style={styles.optionTitle}>{t('Poza')}</Text>
+                <View style={styles.chips}>
+                  {(
+                    [
+                      ['simple', t('Simplă')],
+                      ['location', t('Cu locație')],
+                      ['full', t('Overlay complet')],
+                      ['obd', t('Cu date OBD')],
+                    ] as const
+                  ).map(([k, l]) => {
+                    const p = PHOTO_PRESETS[k]
+                    const on = (Object.keys(p) as (keyof PhotoOverlaySettings)[]).every((x) => p[x] === pEls[x])
+                    return (
+                      <Pressable key={k} onPress={() => setPEls(p)} style={[styles.chip, on && styles.chipOn]}>
+                        <Text style={[styles.chipText, on && { color: colors.text }]}>{l}</Text>
+                      </Pressable>
+                    )
+                  })}
+                </View>
+                {pEls.enabled && (
+                  <View style={styles.chips}>
+                    {(
+                      [
+                        ['speed', t('Viteza')],
+                        ['location', t('Coordonate')],
+                        ['details', t('Altitudine, direcție')],
+                        ['street', t('Strada')],
+                        ['signs', t('Semne')],
+                        ...(photoMeta.obd?.length ? ([['obd', 'OBD-II']] as const) : []),
+                      ] as [keyof PhotoOverlaySettings, string][]
+                    ).map(([k, l]) => {
+                      const on = !!pEls[k]
+                      return (
+                        <Pressable key={k} onPress={() => setPEls({ ...pEls, [k]: !on })} style={[styles.chip, on && styles.chipOn]}>
+                          <Text style={[styles.chipText, on && { color: colors.text }]}>
+                            {on ? '✓ ' : ''}
+                            {l}
+                          </Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                )}
+                <Text style={[styles.optionHint, { paddingHorizontal: 6, marginBottom: 4 }]}>
+                  {pEls.enabled
+                    ? t('Data și ora apar mereu. Datele sunt cele din clipa pozei; poza originală rămâne neschimbată. Alegerea rămâne salvată.')
+                    : t('Poza se trimite așa cum a fost făcută, fără nimic scris pe ea.')}
+                </Text>
               </>
             )}
             {options.map((o) => (

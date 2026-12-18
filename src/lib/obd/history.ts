@@ -130,3 +130,57 @@ export function trackData(keys: readonly ObdKey[], start: number, end: number): 
   for (let s = 0; s < secs; s++) rows.push(usedCols.map((c) => (c[s] == null ? null : Math.round((c[s] as number) * 10) / 10)))
   return { keys: used, rows }
 }
+
+// ---- jurnalul OBD al călătoriei: toate valorile citite, la 2 s, pentru raportul PDF / CSV ----
+
+const LOG_EVERY_MS = 2000
+/** 14 h la 2 s */
+const LOG_MAX = 25_200
+/** [timp absolut, indexul cheii, valoarea, indexul cheii, valoarea, …] (doar valorile proaspete) */
+const log: number[][] = []
+const logKeys: ObdKey[] = []
+let lastLogAt = 0
+
+/** Notează valorile proaspete de acum (cheamă-l des: scrie cel mult o dată la 2 s). */
+export function logValues(values: Partial<Record<ObdKey, number>>, at: Partial<Record<ObdKey, number>>, now = Date.now()) {
+  if (now - lastLogAt < LOG_EVERY_MS) return
+  const row: number[] = [now]
+  for (const k of Object.keys(values) as ObdKey[]) {
+    const v = values[k]
+    const t = at[k] ?? 0
+    if (v == null || !Number.isFinite(v) || now - t > 12_000) continue
+    let i = logKeys.indexOf(k)
+    if (i < 0) i = logKeys.push(k) - 1
+    row.push(i, Math.round(v * 100) / 100)
+  }
+  if (row.length < 3) return
+  lastLogAt = now
+  log.push(row)
+  if (log.length > LOG_MAX) log.splice(0, log.length - LOG_MAX)
+}
+
+export interface ObdTripLog {
+  /** cheile care au cel puțin o valoare, în ordinea coloanelor */
+  keys: ObdKey[]
+  /** [ms de la start, valoare cheia 0 sau null, …] */
+  rows: (number | null)[][]
+}
+
+/** Valorile OBD dintre `start` și `end` (null = n-a existat conexiune cu mașina în interval). */
+export function obdLogBetween(start: number, end: number): ObdTripLog | null {
+  const rows = log.filter((r) => r[0] >= start && r[0] <= end)
+  if (!rows.length) return null
+  const used = new Set<number>()
+  for (const r of rows) for (let i = 1; i < r.length; i += 2) used.add(r[i])
+  const idx = [...used].sort((a, b) => a - b)
+  const col = new Map(idx.map((k, c) => [k, c]))
+  return {
+    keys: idx.map((i) => logKeys[i]),
+    rows: rows.map((r) => {
+      const out: (number | null)[] = new Array(idx.length + 1).fill(null)
+      out[0] = r[0] - start
+      for (let i = 1; i < r.length; i += 2) out[(col.get(r[i]) ?? 0) + 1] = r[i + 1]
+      return out
+    }),
+  }
+}

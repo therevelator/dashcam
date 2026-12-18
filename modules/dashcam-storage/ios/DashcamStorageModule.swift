@@ -176,6 +176,17 @@ public class DashcamStorageModule: Module {
       return true
     }
 
+    /// Overlay pe poză: rândurile de text jos în stânga (+ limita de viteză ca semn).
+    AsyncFunction("stampPhoto") { (input: String, output: String, lines: [String], limit: Int, promise: Promise) in
+      DispatchQueue.global(qos: .userInitiated).async {
+        do {
+          promise.resolve(try PhotoStamp.run(input: input, output: output, lines: lines, limit: limit))
+        } catch {
+          promise.reject("ERR_STAMP_PHOTO", error.localizedDescription)
+        }
+      }
+    }
+
     AsyncFunction("blurPlatesImage") { (input: String, output: String, _modelPath: String?, promise: Promise) in
       DispatchQueue.global(qos: .userInitiated).async {
         do {

@@ -64,6 +64,7 @@ interface NativeModule {
   takePendingAction(): string | null
   blurVideoSupported?(): boolean
   blurPlatesImage?(input: string, output: string, modelPath: string | null): Promise<number>
+  stampPhoto?(input: string, output: string, lines: string[], limit: number): Promise<string>
   blurPlatesVideo?(input: string, output: string, jobId: string, modelPath: string | null): Promise<number>
   lastBlurStats?(): string
   probeVideo?(input: string): VideoProbe | null
@@ -113,6 +114,13 @@ export function getVolumes(): StorageVolume[] {
 }
 
 export const stampAvailable = () => !!native?.stampVideo
+
+/** Overlay pe poză (text jos în stânga + limita ca semn); lipsește în build-urile vechi. */
+export const stampPhotoAvailable = () => !!native?.stampPhoto
+export function stampPhoto(input: string, output: string, lines: string[], limit = 0): Promise<string> {
+  if (!native?.stampPhoto) return Promise.reject(new Error(t('Modulul nativ lipsește')))
+  return native.stampPhoto(input, output, lines, limit)
+}
 
 /** Re-encodează `input` în `output` cu ștampila arsă în imagine. */
 export function stampVideo(input: string, output: string, opts: StampOptions): Promise<string> {

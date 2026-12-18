@@ -96,6 +96,7 @@ import { armCameraBoot, clearCameraBoot, takeRecoveredCamera } from '../lib/came
 import { concurrentStreamLimit, dualUnsupportedReason, live } from '../../modules/dashcam-storage/src'
 import { activeMode, getSettings, updateMode, updateSettings, useSettings, videoBitRate } from '../lib/settings'
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
+import { savePhotoMeta } from '../lib/photoMeta'
 import { formatBytes, keepFile, storageStatus, whenProcessed } from '../lib/storage'
 import { telegramReady } from '../lib/telegram'
 import { alertAsync, setTelegramLive, startTelegramQueue } from '../lib/telegramQueue'
@@ -103,7 +104,7 @@ import { useTelegramWatch } from '../hooks/useTelegramWatch'
 import { useDriveBackup } from '../hooks/useDriveBackup'
 import { useEngineDetect } from '../hooks/useEngineDetect'
 import { matchesCar } from '../hooks/useAutoRecord'
-import { obdRestart, obdStop, obdSummaryLine, setObdAlertHandler } from '../lib/obd/obd'
+import { obdKick, obdRestart, obdStop, obdSummaryLine, setObdAlertHandler } from '../lib/obd/obd'
 import { t as tr, useLang, N_ } from '../i18n'
 
 interface Props {
@@ -1396,6 +1397,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     return () => setObdAlertHandler(null)
   }, [whereNow])
   setTelegramLive({ obdLine: settings.obd.enabled ? obdSummaryLine : null })
+  // înregistrarea a pornit (de obicei: mașina a pornit) -> adaptorul OBD e alimentat, reîncercăm acum
+  useEffect(() => {
+    if (loop.isRecording) obdKick()
+  }, [loop.isRecording])
 
   // ---- motor pornit / oprit (fără încărcare: telefonul e mereu în priză) -> Parcare automată ----
   useEngineDetect({
@@ -1636,7 +1641,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         if (!view || Platform.OS !== 'android') throw new Error(tr('în modul Spate + Față fotografiile sunt disponibile doar pe Android'))
         const img = await view.takeSnapshot()
         const path = await img.saveToTemporaryFileAsync('jpg', 92)
-        await keepFile(path)
+        const at = Date.now()
+        const kept = await keepFile(path)
+        savePhotoMeta(kept.path, at)
         notify(tr('Poză salvată din preview ({width}×{height})', { width: img.width, height: img.height }), 'save')
       } catch (e) {
         notify(tr('Eroare la poză: {message}', { message: (e as Error).message }), 'error')
@@ -1644,8 +1651,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       return
     }
     try {
+      const at = Date.now()
       const file = await photoOutput.capturePhotoToFile({ flashMode: 'off', enableShutterSound: false }, {})
-      await keepFile(file.filePath)
+      const kept = await keepFile(file.filePath)
+      // poziția, viteza, semnul și OBD-ul din clipa pozei: overlay-ul se alege la export
+      savePhotoMeta(kept.path, at)
       notify(tr('Poză salvată ({width}×{height})', { width: file.width, height: file.height }), 'save')
     } catch (e) {
       notify(tr('Eroare la poză: {message}', { message: (e as Error).message }), 'error')

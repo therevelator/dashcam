@@ -221,6 +221,17 @@ class DashcamStorageModule : Module() {
       true
     }
 
+    /** Overlay pe poză: rândurile de text jos în stânga (+ limita de viteză ca semn). */
+    AsyncFunction("stampPhoto") { input: String, output: String, lines: List<String>, limit: Int, promise: Promise ->
+      Thread({
+        try {
+          promise.resolve(PhotoStamp.run(input, output, lines, limit))
+        } catch (e: Throwable) {
+          promise.reject("ERR_STAMP_PHOTO", e.message ?: L.tr("Overlay-ul pe poză a eșuat", "The photo overlay failed"), e)
+        }
+      }, "photo-stamp").start()
+    }
+
     AsyncFunction("blurPlatesImage") { input: String, output: String, modelPath: String?, promise: Promise ->
       Thread({
         try {
