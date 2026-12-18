@@ -312,7 +312,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd }: { onBack: ()
             label={tr('Sensibilitate impact (mod {name})', { name: tr(activeMode(s).name) })}
             hint={
               activeMode(s).impactSensitivity
-                ? tr('Salvează automat clipul peste {0}g', { 0: IMPACT_THRESHOLDS[activeMode(s).impactSensitivity] })
+                ? tr('Salvează automat clipul la o lovitură peste {0}g pe orizontală. Gropile (șoc scurt, vertical) nu contează.', { 0: IMPACT_THRESHOLDS[activeMode(s).impactSensitivity] })
                 : tr('Detecția de impact e oprită')
             }
             value={activeMode(s).impactSensitivity}
