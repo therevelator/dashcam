@@ -38,6 +38,8 @@ dependencies {
   implementation "com.google.ai.edge.litert:litert-gpu:1.4.0"
   // Live de oriunde: tunel SSH invers către localhost.run (Java pur, fără binare native)
   implementation "com.github.mwiede:jsch:2.28.9"
+  // Live prin relay-ul propriu (WebSocket). React Native are deja OkHttp; gradle păstrează o singură versiune
+  implementation "com.squareup.okhttp3:okhttp:4.9.2"
   // Google Drive: „Conectează cu Google” nativ (AuthorizationClient, scope drive.file)
   implementation "com.google.android.gms:play-services-auth:21.3.0"
 }

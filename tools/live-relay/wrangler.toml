@@ -1,0 +1,15 @@
+# Relay Live DashCam: link fix spre pagina Live de pe telefonul din mașină.
+# Gratuit pe planul Free Cloudflare Workers (Durable Objects pe SQLite sunt incluse).
+# Publicare: npx wrangler deploy   (prima dată te loghează din browser)
+name = "dashcam-live"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "CAR"
+class_name = "Car"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Car"]

@@ -135,6 +135,8 @@ export interface AppSettings {
   sensors: SensorSettings
   exposureCtl: ExposureSettings
   live: LiveSettings
+  /** Mod Supraveghere (mașina dată altcuiva): Live + alerte Telegram și la condus, cu semn pe ecran */
+  surveillance: SurveillanceSettings
   /** Developer mode (doar build-ul de test, DEV_TOOLS): panoul cu cifre peste cameră */
   devOverlay: boolean
   /** la export: „Cu overlay” pornit (ultima alegere, ținută minte); lipsă = pornit */
@@ -343,6 +345,40 @@ export interface LiveSettings {
   tunnel: boolean
   /** ultimul link trimis pe Telegram (se retrimite doar când se schimbă: IP, port, cheie) */
   sentUrl?: string
+  /**
+   * Relay propriu (Cloudflare Worker, tools/live-relay): link fix, care nu se schimbă la reconectare.
+   * url gol = nefolosit (rămân tunelurile SSH). id + secret se generează o dată pe telefon.
+   */
+  relayUrl: string
+  relayId?: string
+  relaySecret?: string
+}
+
+/**
+ * Mod Supraveghere: pentru când mașina e dată altcuiva (care știe: semn discret pe ecran).
+ * Doar în acest mod pleacă pe Telegram și alerte la condus (altfel doar în Parcare).
+ */
+export interface SurveillanceSettings {
+  enabled: boolean
+  /** alertă la depășirea vitezei (km/h; 0 = oprit) */
+  speedKmh: number
+  /** câte secunde peste prag până la alertă (fără alarme la o depășire de o clipă) */
+  speedHoldSec: number
+  /** zona permisă (geofence): centru + rază în km; lat null = nesetată */
+  zoneOn: boolean
+  zoneLat: number | null
+  zoneLon: number | null
+  zoneKm: number
+  /** frânări / accelerări bruște, viraje strânse */
+  harsh: boolean
+  /** impacturi (și „posibil accident”) */
+  impact: boolean
+  /** raport la sfârșitul drumului: traseu, scor, viteză maximă, opriri (+ PDF) */
+  report: boolean
+  /** poziția live pe hartă în Telegram, cu viteza */
+  liveLocation: boolean
+  /** video Live la condus (altfel doar hartă + overlay) */
+  video: boolean
 }
 
 /** Limita de viteză din harta descărcată (OpenStreetMap), după poziția GPS: fără cameră, merge și noaptea. */
@@ -683,7 +719,21 @@ export const defaultSettings = (): AppSettings => ({
   },
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
   drive: { autoBackup: true, clientId: '', clientSecret: '', refreshToken: '', nativeLinked: false, account: '', maxGb: 10, deleteLocal: false, publicLinks: false },
-  live: { enabled: true, whileDriving: false, videoWhileDriving: true, port: 8080, key: '', fps: 3, telegramLocation: true, tunnel: true },
+  live: { enabled: true, whileDriving: false, videoWhileDriving: true, port: 8080, key: '', fps: 3, telegramLocation: true, tunnel: true, relayUrl: '' },
+  surveillance: {
+    enabled: false,
+    speedKmh: 0,
+    speedHoldSec: 10,
+    zoneOn: false,
+    zoneLat: null,
+    zoneLon: null,
+    zoneKm: 30,
+    harsh: true,
+    impact: true,
+    report: true,
+    liveLocation: true,
+    video: true,
+  },
   exposureCtl: { comp: null, roadMetering: true, skyGuard: true, hdrVideo: false },
   sensors: {
     motionEvents: true,
@@ -799,6 +849,7 @@ function load(): AppSettings {
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
     merged.exposureCtl = { ...d.exposureCtl, ...(parsed.exposureCtl ?? {}) }
     merged.live = { ...d.live, ...(parsed.live ?? {}) }
+    merged.surveillance = { ...d.surveillance, ...(parsed.surveillance ?? {}) }
     merged.drive = { ...d.drive, ...(parsed.drive ?? {}) }
     merged.zoom = { ...(parsed.zoom ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)

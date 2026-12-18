@@ -207,7 +207,11 @@ const REPORTS: ReadonlySet<string> = new Set(['trip', 'daily'])
  */
 export function telegramAllowed(event: TelegramEvent | 'alert', force = false) {
   if (force || REPORTS.has(event)) return true
-  if (getSettings().alertsMuted) return false
+  const s = getSettings()
+  // Mod Supraveghere (mașina dată altcuiva): singura excepție de la „nimic la condus”. Butonul
+  // „Alerte oprite” de pe ecran nu oprește Telegramul aici (doar bipurile), altfel modul n-ar avea rost.
+  if (s.surveillance?.enabled) return true
+  if (s.alertsMuted) return false
   return live.parking
 }
 

@@ -30,8 +30,47 @@ jobs:
         run: node scripts/check-i18n.js
         continue-on-error: true
 
+  # Relay-ul Live (tools/live-relay) pe Cloudflare Workers: publicat la fiecare build, iar adresa lui
+  # intră în aplicație (EXPO_PUBLIC_LIVE_RELAY_URL), ca nimeni să nu configureze nimic pe telefon.
+  # Fără secretul CLOUDFLARE_API_TOKEN (șablonul „Edit Cloudflare Workers”) pasul se sare și
+  # aplicația rămâne pe tunelurile gratuite.
+  relay:
+    runs-on: ubuntu-latest
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Publică Worker-ul și află adresa
+        id: deploy
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "fără CLOUDFLARE_API_TOKEN: relay sărit"; exit 0; fi
+          api() { curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
+          ACC=$(api https://api.cloudflare.com/client/v4/accounts | jq -r '.result[0].id')
+          if [ -z "$ACC" ] || [ "$ACC" = null ]; then echo "tokenul nu vede niciun cont"; exit 1; fi
+          export CLOUDFLARE_ACCOUNT_ID=$ACC
+          SUB=$(api https://api.cloudflare.com/client/v4/accounts/$ACC/workers/subdomain | jq -r '.result.subdomain // empty' || true)
+          if [ -z "$SUB" ]; then
+            # cont nou: subdomeniul workers.dev încă nu e ales; îl creăm (dashcam-<6 caractere din id>)
+            SUB="dashcam-${ACC:0:6}"
+            api -X PUT https://api.cloudflare.com/client/v4/accounts/$ACC/workers/subdomain -d "{\"subdomain\":\"$SUB\"}" >/dev/null
+          fi
+          cd tools/live-relay
+          npx --yes wrangler@4 deploy
+          URL="https://dashcam-live.$SUB.workers.dev"
+          for i in 1 2 3 4 5 6; do curl -fsS "$URL/health" && break; sleep 10; done
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "Relay: $URL"
+
   android:
-    needs: typecheck
+    needs: [typecheck, relay]
+    env:
+      EXPO_PUBLIC_LIVE_RELAY_URL: ${{ needs.relay.outputs.url }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,10 +97,11 @@ jobs:
   # Build de test: același cod cu Developer mode (EXPO_PUBLIC_DEV_TOOLS=1). Doar artefact al rulării,
   # NU intră în release-ul public, deci cine descarcă aplicația nu are cum să ajungă la Developer mode.
   android-test:
-    needs: typecheck
+    needs: [typecheck, relay]
     runs-on: ubuntu-latest
     env:
       EXPO_PUBLIC_DEV_TOOLS: '1'
+      EXPO_PUBLIC_LIVE_RELAY_URL: ${{ needs.relay.outputs.url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -86,8 +126,10 @@ jobs:
           retention-days: 14
 
   ios:
-    needs: typecheck
+    needs: [typecheck, relay]
     runs-on: macos-latest
+    env:
+      EXPO_PUBLIC_LIVE_RELAY_URL: ${{ needs.relay.outputs.url }}
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1

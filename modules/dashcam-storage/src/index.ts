@@ -89,6 +89,9 @@ interface NativeModule {
   tunnelStart?(port: number): void
   tunnelStop?(): void
   tunnelInfo?(): { url: string | null; error: string | null }
+  relayStart?(url: string, id: string, secret: string, port: number): void
+  relayStop?(): void
+  relayInfo?(): { url: string | null; connected: boolean; error: string | null }
   concurrentCameraInfo?(): { api: number; feature: boolean; sets: string[] } | null
   playAlarm?(count: number, toneMs: number, gapMs: number, maxVolume: boolean): boolean
   getThermal?(): { batteryTempC: number | null; status: number | null; headroom?: number | null }
@@ -539,6 +542,26 @@ export const live = {
       return native?.tunnelInfo?.() ?? { url: null, error: null }
     } catch {
       return { url: null, error: null }
+    }
+  },
+  /** relay propriu (Cloudflare Worker, tools/live-relay): link fix /v/<id>, care nu se schimbă */
+  relayStart(url: string, id: string, secret: string, port: number) {
+    try {
+      native?.relayStart?.(url, id, secret, port)
+    } catch (e) {
+      console.warn('Live: relay-ul nu a pornit', e)
+    }
+  },
+  relayStop() {
+    try {
+      native?.relayStop?.()
+    } catch {}
+  },
+  relayInfo(): { url: string | null; connected: boolean; error: string | null } {
+    try {
+      return native?.relayInfo?.() ?? { url: null, connected: false, error: null }
+    } catch {
+      return { url: null, connected: false, error: null }
     }
   },
   info(): LiveInfo | null {

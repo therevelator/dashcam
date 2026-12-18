@@ -43,6 +43,12 @@ object LivePage {
     "ok?'Orizont drept':'Rotit '" to "ok?'Level horizon':'Tilted '",
     "(s.tilt.roll>0?'dreapta':'stânga')" to "(s.tilt.roll>0?'right':'left')",
     "'telefonul din mașină nu răspunde'" to "'the phone in the car is not responding'",
+    ">👁 Supraveghere<" to ">👁 Monitoring<",
+    ">Maximă<" to ">Max<",
+    ">Altitudine<" to ">Altitude<",
+    ">Telefon °C<" to ">Phone °C<",
+    ">Mașină (OBD-II)<" to ">Car (OBD-II)<",
+    "'⛔ Oprește motorul: ':'⚠️ Motor: '" to "'⛔ Stop the engine: ':'⚠️ Engine: '",
   )
 
   val HTML = """<!doctype html>
@@ -70,8 +76,8 @@ object LivePage {
  .vwait{position:absolute;color:var(--mut);font-size:13px}
  .ov{position:absolute;display:flex;gap:6px;z-index:5}
  .ovtabs{top:10px;left:10px}
- .ovflash{bottom:10px;left:10px}
- .ovzoom{top:50%;right:10px;transform:translateY(-50%);flex-direction:column}
+ .ovflash{top:10px;right:10px}
+ .ovzoom{top:52px;right:10px;flex-direction:column}
  .ov button{background:rgba(32,35,40,.72);color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:6px 12px;font-size:13px;font-weight:700;backdrop-filter:blur(6px)}
  .ovzoom button{width:46px;border-radius:23px;padding:7px 0;text-align:center}
  .ov button.on{background:var(--sel);border-color:var(--sel)}
@@ -96,10 +102,20 @@ object LivePage {
  .hz .ctr{position:absolute;left:50%;top:50%;width:10px;height:10px;border:2px solid rgba(255,255,255,.5);border-radius:50%;transform:translate(-50%,-50%)}
  #map{height:40vh;border-radius:16px;overflow:hidden;margin-top:12px;border:1px solid var(--bd)}
  a{color:#7ab7ff}
+ .lim{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:#fff;border:5px solid #e02020;color:#111;font-weight:800;font-size:17px;margin-left:10px;align-self:center}
+ .vov{position:absolute;left:0;right:0;bottom:0;padding:22px 66px 8px 10px;background:linear-gradient(transparent,rgba(0,0,0,.72));display:flex;flex-wrap:wrap;gap:4px 12px;align-items:flex-end;font-size:12px;font-weight:700;z-index:4;pointer-events:none}
+ .vov .big{font-size:20px;font-weight:800}
+ .vov .o{color:#d6dbe2}
+ #eng{display:none;margin-top:12px;border-radius:12px;padding:10px 12px;font-weight:700;font-size:14px}
+ .obdh{margin:16px 2px 0;font-size:11px;font-weight:700;letter-spacing:.6px;color:var(--mut);text-transform:uppercase}
+ .c.w .v{color:var(--org)}
+ .c.a .v{color:var(--red)}
+ .c .u{font-size:12px;color:var(--mut);font-weight:700;margin-left:3px}
+ .chip.sv{background:rgba(47,128,255,.18);border-color:var(--sel);color:#cfe6ff}
 </style></head><body>
 <header>
- <div class="spd"><b id="spd" class="num">–</b><span id="unit">km/h</span></div>
- <div class="hr"><span id="mode" class="chip"><i class="dot"></i><span id="modet">—</span></span><span id="age" class="mut">conectare…</span></div>
+ <div class="spd"><b id="spd" class="num">–</b><span id="unit">km/h</span><span id="lim" class="lim num" style="display:none"></span></div>
+ <div class="hr"><span id="mode" class="chip"><i class="dot"></i><span id="modet">—</span></span><span id="sv" class="chip sv" style="display:none">👁 Supraveghere</span><span id="age" class="mut">conectare…</span></div>
 </header>
 <div class="wrap">
  <div class="vid">
@@ -107,9 +123,11 @@ object LivePage {
   <div id="vwait" class="vwait">Se încarcă imaginea…</div>
   <div id="novid">Video doar cu aplicația deschisă (în Parcare, sau la condus cu video pornit).</div>
   <div class="ov ovtabs" id="tabs"><button id="tb" class="on">Spate</button><button id="tf">Față</button></div>
-  <div class="ov ovflash"><button id="fl">Bliț</button></div>
+  <div class="ov ovflash"><button id="fl">Bliț</button><button id="ovb" class="on">Overlay</button></div>
   <div class="ov ovzoom" id="zoom"></div>
+  <div class="vov" id="vov"></div>
  </div>
+ <div id="eng"></div>
  <div class="ctrls">
   <label><span class="lbl">Rezoluție</span><select id="qsel"><option value="360">360p (bandă mică)</option><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p (clar)</option></select></label>
   <label><span class="lbl">Cadre/s</span><select id="fsel"><option value="auto" selected>Auto (adaptiv)</option><option value="1">1</option><option value="2">2</option><option value="5">5</option><option value="10">10</option><option value="15">15</option><option value="24">24</option><option value="30">30</option><option value="60">60</option></select></label>
@@ -122,7 +140,12 @@ object LivePage {
   <div class="c"><div class="hz"><div class="ln" id="hzln"></div><div class="ctr"></div></div><div class="k" id="hzk">Orizont</div></div>
   <div class="c"><div class="v num" id="tkm">–</div><div class="k">Km traseu</div></div>
   <div class="c"><div class="v num" id="tavg">–</div><div class="k">Medie</div></div>
+  <div class="c"><div class="v num" id="tmax">–</div><div class="k">Maximă</div></div>
+  <div class="c"><div class="v num" id="alt">–</div><div class="k">Altitudine</div></div>
+  <div class="c"><div class="v num" id="tmp">–</div><div class="k">Telefon °C</div></div>
  </div>
+ <div class="obdh" id="obdh" style="display:none">Mașină (OBD-II)</div>
+ <div class="cards" id="obd"></div>
  <div id="map"></div>
  <p class="mut" style="text-align:center">Nu da linkul mai departe.</p>
 </div>
@@ -138,7 +161,7 @@ path=L.polyline([],{color:GRN,weight:4,opacity:.7}).addTo(map);}catch(e){el('map
 var vid=el('vid'),vidOn=null,cam='back';
 var snapMode=false,snapTimer=null,checkTimer=null;
 function qs(){return 't='+Date.now()}
-function snapLoop(){snapTimer=null;if(!vidOn)return;vid.src='/snap.jpg?'+qs()}
+function snapLoop(){snapTimer=null;if(!vidOn)return;vid.src='snap.jpg?'+qs()}
 vid.onload=function(){snapGot++;el('vwait').style.display='none';if(snapMode&&vidOn)snapTimer=setTimeout(snapLoop,120)};
 function setVid(on){var was=vidOn;vidOn=on;vid.style.display=on?'block':'none';el('novid').style.display=on?'none':'block';
  el('vwait').style.display=on&&!vid.naturalWidth?'block':'none';
@@ -146,30 +169,30 @@ function setVid(on){var was=vidOn;vidOn=on;vid.style.display=on?'block':'none';e
  if(was===true)return; // deja pornit: nu reporni fluxul în fiecare secundă
  clearTimeout(checkTimer);clearTimeout(snapTimer);snapTimer=null;
  if(snapMode){snapLoop();return}
- vid.src='/stream?'+qs();checkTimer=setTimeout(function(){if(vidOn&&!vid.naturalWidth){snapMode=true;vid.removeAttribute('src');snapLoop()}},8000)}
+ vid.src='stream?'+qs();checkTimer=setTimeout(function(){if(vidOn&&!vid.naturalWidth){snapMode=true;vid.removeAttribute('src');snapLoop()}},8000)}
 vid.onerror=function(){if(snapMode){if(vidOn)snapTimer=setTimeout(snapLoop,1200);return}vidOn=null;setTimeout(tick,3000)};
 
 function paintCam(c){cam=c;el('tb').className=c==='back'?'on':'';el('tf').className=c==='front'?'on':''}
-function pick(c){if(cam===c)return;paintCam(c);fetch('/cam?to='+c,{cache:'no-store'});if(vidOn){vidOn=null;setVid(true)}}
+function pick(c){if(cam===c)return;paintCam(c);fetch('cam?to='+c,{cache:'no-store'});if(vidOn){vidOn=null;setVid(true)}}
 el('tb').onclick=function(){pick('back')};
 el('tf').onclick=function(){pick('front')};
 
 var flashOn=false;
-el('fl').onclick=function(){flashOn=!flashOn;var b=el('fl');b.className=flashOn?'flon':'';b.textContent=flashOn?'Bliț pornit':'Bliț';fetch('/flash?to='+(flashOn?'blink':'off'),{cache:'no-store'})};
+el('fl').onclick=function(){flashOn=!flashOn;var b=el('fl');b.className=flashOn?'flon':'';b.textContent=flashOn?'Bliț pornit':'Bliț';fetch('flash?to='+(flashOn?'blink':'off'),{cache:'no-store'})};
 
 var zoomNow=1,zoomMax=1;
 function buildZoom(){var steps=[1,2,3,5,10].filter(function(z){return z<=zoomMax+0.01});if(steps.length<2){el('zoom').innerHTML='';return}
  if(el('zoom').childElementCount===steps.length)return;
  el('zoom').innerHTML='';steps.forEach(function(z){var b=document.createElement('button');b.textContent=z+'x';b.onclick=function(){setZoom(z)};b._z=z;el('zoom').appendChild(b)});paintZoom()}
 function paintZoom(){Array.prototype.forEach.call(el('zoom').children,function(b){b.className=Math.abs(b._z-zoomNow)<0.01?'on':''})}
-function setZoom(z){zoomNow=z;paintZoom();fetch('/zoom?to='+z,{cache:'no-store'})}
+function setZoom(z){zoomNow=z;paintZoom();fetch('zoom?to='+z,{cache:'no-store'})}
 
 // rezoluție + cadre
-el('qsel').onchange=function(){fetch('/quality?to='+this.value,{cache:'no-store'});restartVid()};
-el('fsel').onchange=function(){userFps=this.value;lag=0;el('fpsmsg').style.display='none';fetch('/fps?to='+this.value,{cache:'no-store'})};
+el('qsel').onchange=function(){fetch('quality?to='+this.value,{cache:'no-store'});restartVid()};
+el('fsel').onchange=function(){userFps=this.value;lag=0;el('fpsmsg').style.display='none';fetch('fps?to='+this.value,{cache:'no-store'})};
 function restartVid(){if(vidOn){vidOn=null;setVid(true)}}
-fetch('/quality',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){el('qsel').value=d.quality}).catch(function(){});
-fetch('/fps',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){el('fsel').value=d.fps?String(d.fps):'auto';userFps=el('fsel').value}).catch(function(){});
+fetch('quality',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){el('qsel').value=d.quality}).catch(function(){});
+fetch('fps',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){el('fsel').value=d.fps?String(d.fps):'auto';userFps=el('fsel').value}).catch(function(){});
 
 // „Auto” adaptiv: dacă fps-ul cerut nu iese (telefon sau rețea), coborâm singuri pe Auto, cu mesaj
 var userFps='auto',lastSent=null,lastT=0,snapGot=0,lastSnap=0,lag=0;
@@ -181,12 +204,35 @@ function checkFps(sent){var now=Date.now();
  if(userFps==='auto'||!vidOn){lag=0;return}
  var req=parseInt(userFps,10);
  if(out<req*0.6){lag++;}else{lag=0}
- if(lag>=4){lag=0;userFps='auto';el('fsel').value='auto';fetch('/fps?to=auto',{cache:'no-store'});
+ if(lag>=4){lag=0;userFps='auto';el('fsel').value='auto';fetch('fps?to=auto',{cache:'no-store'});
   var m=el('fpsmsg');m.style.display='block';m.textContent='Nu se pot trimite '+req+' cadre/s (telefon sau rețea). Am trecut pe Auto — alege manual dacă vrei.'}}
 
+var ovOn=true;el('ovb').onclick=function(){ovOn=!ovOn;this.className=ovOn?'on':'';el('vov').style.display=ovOn?'flex':'none'};
+function esc(t){return String(t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function two(n){return n<10?'0'+n:''+n}
+function paintOv(s){if(!ovOn)return;var d=new Date(),p=[];
+ p.push('<span class="big num">'+(s.speed==null?'–':Math.round(s.speed))+' '+esc(s.unit||'km/h')+'</span>');
+ if(s.limit)p.push('<span>LIM '+s.limit+'</span>');
+ if(s.sign)p.push('<span>'+esc(s.sign)+'</span>');
+ p.push('<span class="num">'+two(d.getHours())+':'+two(d.getMinutes())+':'+two(d.getSeconds())+'</span>');
+ if(s.lat!=null)p.push('<span class="num o">'+s.lat.toFixed(5)+', '+s.lon.toFixed(5)+'</span>');
+ if(s.g&&s.g.horiz!=null)p.push('<span class="num o">'+s.g.horiz.toFixed(2)+' g</span>');
+ if(s.obd)s.obd.slice(0,8).forEach(function(o){p.push('<span class="num" style="color:'+(o.l===2?RED:o.l===1?ORG:'#fff')+'">'+esc(o.s)+' '+esc(o.v)+esc(o.u?' '+o.u:'')+'</span>')});
+ el('vov').innerHTML=p.join('')}
+function paintObd(list){var box=el('obd');el('obdh').style.display=list&&list.length?'block':'none';
+ if(!list||!list.length){box.innerHTML='';return}
+ box.innerHTML=list.map(function(o){return '<div class="c'+(o.l===2?' a':o.l===1?' w':'')+'"><div class="v num">'+esc(o.v)+'<span class="u">'+esc(o.u)+'</span></div><div class="k">'+esc(o.s)+'</div></div>'}).join('')}
 function gcolor(g){return g>0.4?RED:g>0.25?ORG:GRN}
-function tick(){fetch('/state',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
+function tick(){fetch('state',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
  el('spd').textContent=s.speed==null?'–':Math.round(s.speed);
+ el('spd').style.color=s.speedTint||'';
+ var lm=el('lim');if(s.limit){lm.style.display='inline-flex';lm.textContent=s.limit}else lm.style.display='none';
+ el('sv').style.display=s.surv?'inline-flex':'none';
+ var en=el('eng');if(s.engine){en.style.display='block';en.style.background=s.engine.sev==='stop'?'rgba(255,90,79,.18)':'rgba(245,165,36,.14)';en.style.border='1px solid '+(s.engine.sev==='stop'?RED:ORG);
+  en.textContent=(s.engine.sev==='stop'?'⛔ Oprește motorul: ':'⚠️ Motor: ')+s.engine.text+(s.engine.n>1?' (+'+(s.engine.n-1)+')':'')}else en.style.display='none';
+ el('alt').textContent=s.alt==null?'–':Math.round(s.alt)+' m';
+ el('tmp').textContent=s.tempC==null?'–':s.tempC;
+ paintOv(s);paintObd(s.obd);
  el('unit').textContent=s.unit||'km/h';
  el('modet').textContent=[s.mode,s.rec?'REC':'',s.parking?'Parcare':''].filter(Boolean).join(' · ')||'—';
  el('mode').querySelector('.dot').style.background=s.rec?RED:'#888';
@@ -214,7 +260,7 @@ function tick(){fetch('/state',{cache:'no-store'}).then(function(r){return r.jso
   var ok=Math.abs(s.tilt.roll)<=1.5;ln.style.background=ok?GRN:Math.abs(s.tilt.roll)<5?ORG:RED;
   el('hzk').textContent=ok?'Orizont drept':'Rotit '+Math.abs(s.tilt.roll).toFixed(1)+'° '+(s.tilt.roll>0?'dreapta':'stânga')}
  // călătorie
- if(s.trip){el('tkm').textContent=s.trip.km.toFixed(1);el('tavg').textContent=s.trip.avg}
+ if(s.trip){el('tkm').textContent=s.trip.km.toFixed(1);el('tavg').textContent=s.trip.avg;if(s.trip.max!=null)el('tmax').textContent=s.trip.max}
  // hartă
  if(s.lat!=null&&map){var ll=[s.lat,s.lon];mk.setLatLng(ll);var p=path.getLatLngs();var l=p[p.length-1];
   if(!l||l.lat!==s.lat||l.lng!==s.lon){path.addLatLng(ll);if(p.length>2000)p.shift()}

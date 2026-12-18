@@ -111,6 +111,28 @@ export function useObdScreen() {
   }, [])
 }
 
+/** câți se uită acum la pagina Live (overlay-ul de acolo arată toate valorile mașinii) */
+let remoteUsers = false
+/** Pagina Live e deschisă: citim tot (ca pe ecranul OBD), fără să grăbim UI-ul telefonului. */
+export function obdRemoteViewers(on: boolean) {
+  if (remoteUsers === on) return
+  remoteUsers = on
+  if (on) wake?.()
+}
+
+/** Toate valorile proaspete, pentru overlay-ul paginii Live (etichetă scurtă, text, unitate, nivel). */
+export function obdLiveItems(): { k: string; s: string; v: string; u: string; l: 0 | 1 | 2 }[] | null {
+  if (state.status !== 'ready' && state.status !== 'ecuOff') return null
+  const out: { k: string; s: string; v: string; u: string; l: 0 | 1 | 2 }[] = []
+  for (const key of Object.keys(state.values) as ObdKey[]) {
+    const def = PID_BY_KEY[key]
+    const v = obdValue(key, def?.fast ? 5000 : 20_000)
+    if (v == null || !def) continue
+    out.push({ k: key, s: tr(def.short), v: obdFmt(key, v), u: def.unit, l: obdLevel(key, v) })
+  }
+  return out
+}
+
 /** Transportul efectiv: pe iPhone doar BLE (Apple nu permite Bluetooth clasic fără MFi). */
 export const obdTransport = (): 'classic' | 'ble' => (Platform.OS === 'ios' ? 'ble' : getSettings().obd.transport ?? 'classic')
 
@@ -593,7 +615,7 @@ async function readVoltage() {
 const BACKGROUND: ObdKey[] = ['rpm', 'coolant', 'oilTemp', 'fuelRate', 'maf', 'speed', 'hybridBattery']
 
 function shownKeys(): Set<ObdKey> | 'all' {
-  if (screenUsers > 0) return 'all'
+  if (screenUsers > 0 || remoteUsers) return 'all'
   const o = getSettings().obd
   return new Set(o.showInHud ? o.hudKeys ?? [] : [])
 }

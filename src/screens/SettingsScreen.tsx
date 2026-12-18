@@ -5,7 +5,7 @@ import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from '
 import { POTHOLE_THRESHOLDS } from '../hooks/useDrivingSensors'
 import { Alert, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import { dualUnsupportedReason, getBluetoothAudioDevices, live } from '../../modules/dashcam-storage/src'
-import { liveKey, liveUrls, resetLiveKey } from '../hooks/useLive'
+import { BUILT_IN_RELAY, liveKey, liveUrls, publicLink, relayBase, resetLiveKey } from '../hooks/useLive'
 import { DETECTION_KIND } from '../hooks/useParkingDetector'
 import { testBeep } from '../hooks/useSpeedAlert'
 import { thermalSteps } from '../hooks/useThermalGuard'
@@ -52,6 +52,7 @@ import { alertAsync, clearTelegramQueue, flushTelegramQueue, onTelegramQueue, te
 import { queueDailySummary } from '../hooks/useTelegramWatch'
 import { EngineSection, ObdSection } from '../components/ObdSettings'
 import { DriveSection } from '../components/DriveSettings'
+import { SurveillanceSection } from '../components/SurveillanceSettings'
 import { Paths } from 'expo-file-system'
 import { androidVersionLabel, DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { useDevErrors, useDevMetrics } from '../lib/devMetrics'
@@ -151,6 +152,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       title: N_('Parcare'),
       pages: [
         { id: 'parking', title: N_('Parcare'), icon: 'shield-checkmark-outline', hint: N_('Detecție, alerte, ore liniștite, pauză între alerte'), render: () => <ParkingSection /> },
+        { id: 'surveillance', title: N_('Supraveghere'), icon: 'eye-outline', hint: N_('Când dai mașina altcuiva: Live, alerte, raport'), render: () => <SurveillanceSection /> },
         { id: 'live', title: N_('Live'), icon: 'radio-outline', hint: N_('Video, hartă și viteză de la distanță'), render: () => <LiveSection /> },
         { id: 'autostart', title: N_('Pornire automată'), icon: 'flash-outline', hint: N_('Bluetooth-ul mașinii, motorul, intrarea în Parcare'), render: () => (<><AutoRecordSection /><EngineSection /></>) },
       ],
@@ -1460,8 +1462,10 @@ function LiveSection() {
   }, [])
   if (Platform.OS !== 'android' || !live.available()) return null
   const key = l.key || null
-  const tun = info?.running && l.tunnel ? live.tunnelInfo() : null
-  const urls = info?.running && key ? [...(tun?.url ? [`${tun.url}/?k=${key}`] : []), ...liveUrls(info.port, key, info.addresses)] : []
+  const pub = info?.running && key ? publicLink(key) : null
+  const tun = pub?.enabled ? pub : null
+  const urls = info?.running && key ? [...(pub?.url ? [pub.url] : []), ...liveUrls(info.port, key, info.addresses)] : []
+  const relayOn = !!relayBase()
   return (
     <Section title={tr('Live (video, hartă, viteză)')}>
       <ToggleRow
@@ -1477,6 +1481,28 @@ function LiveSection() {
         onChange={(videoWhileDriving) => set({ videoWhileDriving })}
       />
       <ChoiceRow label={tr('Cadre pe secundă')} value={l.fps} options={[1, 2, 3, 5].map((v) => ({ value: v, label: String(v) }))} onChange={(fps) => set({ fps })} />
+      <FieldRow
+        label={tr('Relay propriu (link fix)')}
+        hint={BUILT_IN_RELAY ? tr('Aplicația are deja relay-ul inclus: linkul public e fix și merge prin orice rețea mobilă. Completează doar dacă vrei alt relay.') : tr('Adresa Worker-ului tău Cloudflare (gratuit), ex. https://dashcam-live.numele-tau.workers.dev. Cu el, linkul public nu se mai schimbă niciodată și merge prin orice rețea mobilă. Gol = tunelul gratuit de mai jos. Pașii: tools/live-relay/README.md din repo.')}
+      >
+        <TextInput
+          value={l.relayUrl}
+          onChangeText={(relayUrl) => set({ relayUrl: relayUrl.trim() })}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          placeholder={BUILT_IN_RELAY || 'https://dashcam-live.….workers.dev'}
+          placeholderTextColor={colors.muted}
+          numberOfLines={1}
+          style={[styles.input, styles.inputBlock]}
+        />
+      </FieldRow>
+      {relayOn && (
+        <Row
+          label={tr('Linkul fix')}
+          hint={l.relayId && key ? `${relayBase()}/v/${l.relayId}/?k=${key}` : tr('Apare după prima pornire a Live-ului.')}
+        />
+      )}
       <ToggleRow
         label={tr('Live de oriunde (tunel)')}
         hint={tr('Când telefonul din mașină e pe date mobile, nu poate fi accesat direct din internet. Cu tunelul (localhost.run, gratuit, fără cont) primești pe Telegram o adresă https care merge de oriunde. Adresa se poate schimba la reconectare; linkul nou vine singur. Consumă date doar cât se uită cineva (~0,5–1 GB/oră de video).')}
@@ -1494,7 +1520,7 @@ function LiveSection() {
         hint={
           info?.running
             ? urls.length
-              ? `${urls.join('\n')}${l.tunnel && !tun?.url ? tr('\nTunel: {0}', { 0: tun?.error ? tr('eroare ({error}), reîncearcă singur', { error: tun.error }) : tr('se conectează…') }) : ''}`
+              ? `${urls.join('\n')}${tun && !tun.url ? tr('\nTunel: {0}', { 0: tun?.error ? tr('eroare ({error}), reîncearcă singur', { error: tun.error }) : tr('se conectează…') }) : ''}`
               : tr('Telefonul nu are nicio rețea (Wi-Fi / hotspot).')
             : tr('Pornește singur cât e aplicația deschisă. Linkul vine pe Telegram.')
         }

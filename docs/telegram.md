@@ -13,6 +13,7 @@ As long as no token is saved, the app reminds you at start and when entering Par
 ## When messages are sent
 
 - **Only in Parking** (central gate `telegramAllowed()` in `src/lib/telegramQueue.ts`). Exceptions: trip summary, daily summary, the tests in Settings, a probable accident.
+- **Supervision mode** ([live.md](live.md#supervision-mode-)): the only exception while driving. Everything is allowed and *Alerts off* does not stop the messages.
 - *Alerts* muted on the main screen = nothing is sent (summaries still go).
 
 ## What is sent

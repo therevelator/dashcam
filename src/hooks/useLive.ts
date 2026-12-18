@@ -5,6 +5,7 @@ import { Platform } from 'react-native'
 import type { PreviewView } from 'react-native-vision-camera'
 import { live } from '../../modules/dashcam-storage/src'
 import { liveLocationStop, liveLocationUpdate } from '../lib/liveLocation'
+import { obdLiveItems, obdRemoteViewers } from '../lib/obd/obd'
 import { telegramReady } from '../lib/telegram'
 import { alertAsync, telegramAllowed } from '../lib/telegramQueue'
 import { getSettings, updateSettings } from '../lib/settings'
@@ -42,6 +43,8 @@ interface Options {
   /** aplică zoom-ul cerut din pagină pe cameră (fără reconfigurare, REC continuă) */
   setZoom?: (z: number) => void
   speedUnit?: 'kmh' | 'mph'
+  /** restul overlay-ului (limită, semn, OBD, motor, baterie…), citit la fiecare secundă de pagină */
+  extra?: () => object
 }
 
 export interface LiveStatus {
@@ -62,6 +65,50 @@ export function liveKey(): string | null {
   if (!k) return null
   updateSettings((s) => ({ ...s, live: { ...s.live, key: k } }))
   return k
+}
+
+/**
+ * Relay-ul compilat în aplicație (CI-ul publică Worker-ul din tools/live-relay și pune adresa aici),
+ * ca nimeni să nu configureze nimic. Un câmp completat în Setări → Live are prioritate.
+ */
+export const BUILT_IN_RELAY = (process.env.EXPO_PUBLIC_LIVE_RELAY_URL ?? '').trim()
+
+/** adresa relay-ului folosit acum (fără „/” la final), sau '' = fără relay (tunelurile SSH) */
+export function relayBase(): string {
+  return (getSettings().live.relayUrl?.trim() || BUILT_IN_RELAY).replace(/\/+$/, '')
+}
+
+/** id-ul și secretul telefonului pe relay: generate o dată (linkul rămâne același pentru totdeauna) */
+export function relayIdentity(): { id: string; secret: string } | null {
+  const l = getSettings().live
+  if (l.relayId && l.relaySecret) return { id: l.relayId, secret: l.relaySecret }
+  const a = live.newKey()
+  const b = live.newKey()
+  if (!a || !b) return null
+  // id: doar litere mici + cifre (cum cere Worker-ul), 16 caractere
+  const id = a.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16).padEnd(16, '0')
+  updateSettings((s) => ({ ...s, live: { ...s.live, relayId: id, relaySecret: b } }))
+  return { id, secret: b }
+}
+
+/** linkul fix prin relay (cu cheia), dacă relay-ul e setat */
+export function relayLink(key: string): string | null {
+  const l = getSettings().live
+  const base = relayBase()
+  if (!base || !l.relayId) return null
+  return `${base}/v/${l.relayId}/?k=${key}`
+}
+
+/** linkul public (relay propriu sau tunel SSH), cu cheia; enabled = e cerut în Setări */
+export function publicLink(key: string): { enabled: boolean; url: string | null; error: string | null } {
+  const lv = getSettings().live
+  if (relayBase()) {
+    const r = live.relayInfo()
+    return { enabled: true, url: r.connected ? relayLink(key) : null, error: r.connected ? null : r.error ?? tr('relay-ul se conectează') }
+  }
+  if (!lv.tunnel) return { enabled: false, url: null, error: null }
+  const t = live.tunnelInfo()
+  return { enabled: true, url: t.url ? `${t.url}/?k=${key}` : null, error: t.error }
 }
 
 /** cheie nouă: linkurile vechi nu mai merg */
@@ -101,6 +148,8 @@ export function useLive(o: Options): LiveStatus {
   // înclinarea (orizont) din accelerometru și ultimul zoom cerut din pagină
   const tiltRef = useRef<{ roll: number; pitch: number } | null>(null)
   const lastZoom = useRef(0)
+  /** ultima dată când cineva se uita (pagina cere /state la 1 s; „viewers” numără doar fluxul video) */
+  const lastViewAt = useRef(0)
 
   // orizont: citim accelerometrul cât e serverul pornit (ieftin, o singură abonare)
   useEffect(() => {
@@ -162,12 +211,19 @@ export function useLive(o: Options): LiveStatus {
         g: tele ? { lon: r2(tele.lon), lat: r2(tele.lat), horiz: r2(tele.horiz), learned: tele.learned } : null,
         tilt: tiltRef.current,
         // călătoria curentă (km + viteză medie), pentru cardul de jos ca în app
-        trip: trip ? { km: r2(trip.distance / 1000), avg: Math.round(trip.avgSpeed * 3.6), min: Math.floor((Date.now() - trip.start) / 60000) } : null,
+        trip: trip ? { km: r2(trip.distance / 1000), avg: Math.round((trip.avgSpeed * 3.6) / (mph ? 1.609 : 1)), max: Math.round((trip.maxSpeed * 3.6) / (mph ? 1.609 : 1)), min: Math.floor((Date.now() - trip.start) / 60000) } : null,
         // zoom: treapta maximă a camerei (pagina arată butoanele până acolo)
         zoomMax: zr ? Math.round(zr.max * 10) / 10 : 1,
         // câte cadre au plecat efectiv pe rețea (pagina calculează rata reală pentru „Auto”)
         sent: info?.framesSent ?? 0,
+        // overlay complet: toate valorile OBD citite acum (cu pagina deschisă se citește tot)
+        obd: obdLiveItems(),
+        alt: g?.altitude ?? null,
+        ...(ref.current.extra?.() ?? {}),
       })
+      // cineva se uită: OBD-ul citește toate valorile mașinii (ca pe ecranul OBD)
+      obdRemoteViewers((info?.viewers ?? 0) > 0 || Date.now() - lastViewAt.current < 15_000)
+      if ((info?.viewers ?? 0) > 0) lastViewAt.current = Date.now()
       // comanda de cameră de pe pagină: pe telefon cu o singură cameră, schimbă camera activă
       const want = info?.wantedCam
       if (want && !ref.current.dual) ref.current.onWantCam?.(want)
@@ -178,8 +234,15 @@ export function useLive(o: Options): LiveStatus {
         ref.current.setZoom(Math.max(zr.min, Math.min(zr.max, z)))
       }
       if (info) {
-        const tun = getSettings().live.tunnel ? live.tunnelInfo() : { url: null, error: null }
-        const tunnelUrl = tun.url ? `${tun.url}/?k=${key}` : null
+        const lv = getSettings().live
+        // relay propriu setat: linkul lui e cel public (fix); altfel tunelul SSH (adresa se schimbă)
+        const rel = relayBase() ? live.relayInfo() : null
+        const tun = rel
+          ? { url: rel.connected ? rel.url : null, error: rel.connected ? null : rel.error ?? tr('relay-ul se conectează') }
+          : lv.tunnel
+            ? live.tunnelInfo()
+            : { url: null, error: null }
+        const tunnelUrl = rel ? (rel.connected ? relayLink(key) : null) : tun.url ? `${tun.url}/?k=${key}` : null
         setStatus((s) => {
           const urls = liveUrls(info.port, key, info.addresses)
           return s.running && s.viewers === info.viewers && s.urls.join() === urls.join() && s.tunnelUrl === tunnelUrl && s.tunnelError === tun.error
@@ -192,15 +255,31 @@ export function useLive(o: Options): LiveStatus {
     const id = setInterval(tick, 1000)
     return () => {
       clearInterval(id)
+      obdRemoteViewers(false)
       live.stop()
     }
     // savedKey: „Cheie nouă” repornește serverul, linkurile vechi nu mai merg
   }, [supported, o.active, port, savedKey])
 
-  // tunelul de oriunde, cât e pornit serverul
+  // tunelul de oriunde, cât e pornit serverul: relay-ul propriu dacă e setat, altfel tunel SSH
   const { tunnel } = getSettings().live
+  const relayUrl = relayBase()
+  const relayOn = !!relayUrl
   useEffect(() => {
-    if (!supported || !o.active || !tunnel) return
+    if (!supported || !o.active || !relayOn) return
+    const ident = relayIdentity()
+    if (!ident) return
+    const t = setTimeout(() => {
+      const p = live.info()?.port
+      if (p) live.relayStart(relayUrl, ident.id, ident.secret, p)
+    }, 500)
+    return () => {
+      clearTimeout(t)
+      live.relayStop()
+    }
+  }, [supported, o.active, relayOn, relayUrl, port, savedKey])
+  useEffect(() => {
+    if (!supported || !o.active || !tunnel || relayOn) return
     // portul real (dacă cel din setări era ocupat, serverul a luat altul)
     const t = setTimeout(() => {
       const p = live.info()?.port
@@ -210,7 +289,7 @@ export function useLive(o: Options): LiveStatus {
       clearTimeout(t)
       live.tunnelStop()
     }
-  }, [supported, o.active, tunnel, port, savedKey])
+  }, [supported, o.active, tunnel, relayOn, port, savedKey])
 
   // cadre video, doar cât se uită cineva
   const watching = status.viewers > 0
@@ -308,10 +387,11 @@ export function useLiveLinkNotice(enabled: boolean) {
       // din afară, n-are rost să-l trimitem
       const local = info.addresses.filter((a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a))
       const urls = liveUrls(info.port, key, local)
-      const tunnel = st.live.tunnel ? live.tunnelInfo() : null
-      const remote = tunnel?.url ? `${tunnel.url}/?k=${key}` : null
+      const pub = publicLink(key)
+      const tunnel = pub.enabled ? { error: pub.error } : null
+      const remote = pub.url
       const lines = [tr('📺 Link Live DashCam')]
-      if (st.live.tunnel && !remote) {
+      if (pub.enabled && !remote) {
         // linkul public e cel care contează: așteptăm tunelul până la 1 min, apoi spunem de ce nu merge
         if (Date.now() - startedAt < 60_000) return
         const why = tunnel?.error ?? tr('nu a răspuns în 60 s')

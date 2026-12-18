@@ -15,7 +15,7 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 - **Telemetry** ([docs](docs/telemetry.md)): g-meter, car axis learning, horizon level, compass, barometer, CSV.
 - **Overlay and export** ([docs](docs/overlay-export.md)): clean clips with the overlay chosen at export, plate blur, evidence pack, photo stamp, Google Drive backup.
 - **Telegram** ([docs](docs/telegram.md)): alerts only in Parking, with location, Live link and a short clip; offline queue; trip and daily summaries.
-- **Live** ([docs](docs/live.md)): video + telemetry in any browser, camera switch, zoom, quality, flash, tunnel from anywhere. Stable Cloudflare link and Supervision mode are work in progress.
+- **Live** ([docs](docs/live.md)): video + telemetry in any browser, camera switch, zoom, quality, flash, tunnel from anywhere, fixed link through your own Cloudflare relay, full overlay with OBD. **Supervision mode** for when someone else drives (alerts and report on Telegram).
 - **Settings and themes** ([settings](docs/settings.md), [themes](docs/themes.md)): searchable menu, quick panel, system status check, widget and shortcuts, Drive / Glass / Cluster / HUD themes with a responsive layout.
 
 ## Build

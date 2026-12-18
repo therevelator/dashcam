@@ -429,6 +429,10 @@ class DashcamStorageModule : Module() {
     Function("tunnelStart") { port: Int -> LiveTunnel.start(port) }
     Function("tunnelStop") { LiveTunnel.stop() }
     Function("tunnelInfo") { mapOf("url" to LiveTunnel.url, "error" to LiveTunnel.error) }
+    // relay propriu (Cloudflare Worker): link fix
+    Function("relayStart") { url: String, id: String, secret: String, port: Int -> LiveRelay.start(url, id, secret, port) }
+    Function("relayStop") { LiveRelay.stop() }
+    Function("relayInfo") { mapOf("url" to LiveRelay.url, "connected" to LiveRelay.connected, "error" to LiveRelay.error) }
     Function("liveInfo") {
       mapOf(
         "running" to LiveServer.running,

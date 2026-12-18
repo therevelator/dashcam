@@ -21,15 +21,30 @@ Watch the car's camera and telemetry in any browser. Android only for video (iPh
 
 `live.tunnel` (default on): an SSH reverse tunnel from the app (JSch, no extra binary), rotating between services when one fails: serveo.net:443, pinggy (free.pinggy.io:443), then localhost.run:22 and serveo:22 as backup. On mobile data port 22 is often blocked. These links change on every connection and the free services are not reliable; that is why the Cloudflare relay below is being built.
 
-## Cloudflare relay (stable link) 🚧 work in progress
+## Cloudflare relay (stable link) 🧪
 
-Not on `main` yet. Plan: the phone opens a WebSocket to your own Cloudflare Worker + Durable Object, and you open a fixed link like `https://dashcam-live.<your-account>.workers.dev/v/<id>/?k=…`. Free plan, no domain, no extra binary. serveo / pinggy stay as backup if the Worker is not configured.
+The phone opens a WebSocket to your own Cloudflare Worker + Durable Object (`tools/live-relay`), and you open a fixed link: `https://dashcam-live.<subdomain>.workers.dev/v/<id>/?k=…`. Free plan, no domain, no extra binary. The link never changes. serveo / pinggy stay as the fallback when no relay is set.
 
-What you will need to do once:
+- Deployed automatically by CI (job `relay` in `build.yml`). Its address goes into the app (`EXPO_PUBLIC_LIVE_RELAY_URL`), so there is nothing to configure on the phone. *Settings → Live → Own relay* overrides it.
+- One-time setup (phone browser, ~5 min): a free Cloudflare account, an API token from the **Edit Cloudflare Workers** template, then the GitHub secret `CLOUDFLARE_API_TOKEN`. Exact steps: [tools/live-relay/README.md](../tools/live-relay/README.md).
+- Per install: its own `id` + `secret` (`live.relayId` / `live.relaySecret`) and its own isolated Durable Object. Limits per link: 3 streams, 3 GB/day. For large scale, see the WebRTC note in the relay README.
+- The page uses relative paths (`state`, `stream`…), so it works both at `/` (local) and under `/v/<id>/` (relay).
+- Tested on desktop: Worker in `wrangler dev` + the real `LiveRelay.kt` (kotlinc) + Playwright through the relay (page, state, MJPEG). Not yet tested on a phone or on the real Cloudflare network.
 
-1. Create a free Cloudflare account: **https://dash.cloudflare.com/sign-up**
-2. When the code is on `main`, deploy the Worker: `npx wrangler deploy` (logs you in through the browser). Exact steps will be added here.
+## Full overlay on the page 🧪
 
-## Supervision mode 🚧 work in progress
+`/state` also carries the whole app overlay: speed colour vs. limit, the limit circle, the last recognised sign, every fresh OBD value (`obd`, label / value / unit / warning level), engine problems (stop / service), altitude, phone temperature and the trip max. While someone watches, OBD reads **all** of the car's values (like the OBD screen), then goes back to the minimum. There is an *Overlay* button on the video, plus the OBD cards under it.
 
-Not on `main` yet. Planned: a *Supervision* mode turned on in Settings (when the car is driven by someone else, with a discreet indicator on screen so the driver knows), Telegram allowed while driving only in this mode, Live with the stable link and the full overlay including OBD, live position on a Telegram map with speed, alerts (speed threshold, geofence, harsh braking / cornering, impact) and a report at the end of the drive (route, score, max speed, stops). This page will be updated when it lands.
+## Supervision mode 🧪
+
+*Settings → Supervision* (`settings.surveillance`), for when someone else drives the car. The camera screen shows a discreet 👁 *Supervision* badge (under the Parking / Alerts buttons), so the driver knows.
+
+While it is on:
+- Live is always active (relay link), video while driving optional (`video`).
+- Telegram is allowed while driving (the only exception to `telegramAllowed()`). The *Alerts off* button only mutes the beeps here.
+- Live position on a Telegram map with speed (`liveLocation`).
+- Alerts: speed above a threshold for N seconds (`speedKmh`, `speedHoldSec`, then a silent "episode over, max X"), leaving the zone (`zoneOn`, centre = current position, radius `zoneKm`, 2 fixes outside, back under 90%), harsh braking / acceleration / turns (`harsh`, from sensors or GPS, at most one alert per minute, the rest batched), impact / possible accident (`impact`, with clip and Live link).
+- End-of-trip report (`report`): route (Google Maps link with up to 10 points), score, top and average speed, stops with time, duration and map link, events, plus the trip PDF. It replaces the short trip summary.
+- Messages when the mode is turned on / off.
+
+Code: `src/hooks/useSurveillance.ts`, `src/lib/surveillance.ts` (logic, testable in Node), `src/lib/surveillanceReport.ts`, `src/components/SurveillanceSettings.tsx`. On iPhone there is no Live page; alerts, map and report work. Not tested on a phone.
