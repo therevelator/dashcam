@@ -260,6 +260,24 @@ class DashcamStorageModule : Module() {
 
     Function("lastBlurStats") { VideoPlateBlur.lastStats }
 
+    /** Foaia de partajare pentru un fișier local (clipuri de sute de MB, inclusiv de pe cardul SD). */
+    AsyncFunction("shareFile") { path: String, mimeType: String?, title: String?, promise: Promise ->
+      val ctx = context
+      if (ctx == null) {
+        promise.reject("ERR_NO_CONTEXT", "Aplicația nu este pornită", null)
+        return@AsyncFunction
+      }
+      main.post {
+        try {
+          ShareFile.share(ctx, appContext.currentActivity, path, mimeType, title)
+          promise.resolve(true)
+        } catch (e: Throwable) {
+          android.util.Log.e("DashcamShare", "partajarea a eșuat pentru $path", e)
+          promise.reject("ERR_SHARE", e.message ?: e.javaClass.simpleName, e)
+        }
+      }
+    }
+
     AsyncFunction("scanPlates") { input: String, jobId: String, promise: Promise ->
       val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
       jobs[jobId] = { cancelled.set(true) }

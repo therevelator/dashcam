@@ -67,6 +67,7 @@ interface NativeModule {
   stampPhoto?(input: string, output: string, lines: string[], limit: number): Promise<string>
   blurPlatesVideo?(input: string, output: string, jobId: string, modelPath: string | null): Promise<number>
   lastBlurStats?(): string
+  shareFile?(path: string, mimeType: string | null, title: string | null): Promise<boolean>
   probeVideo?(input: string): VideoProbe | null
   frameStats?(input: string): Promise<FrameStats>
   videoThumbnail?(input: string, output: string, atMs: number): boolean
@@ -232,6 +233,14 @@ export function onQuickAction(cb: (action: string) => void): () => void {
 // ---- export: blur pe numere, pachet de probă ----
 
 /** Poze: blur pe orice versiune. Clipuri: Android 10+ și iOS. */
+/** Partajare nativă (Android): FileProvider propriu, merge și pentru clipuri de pe cardul SD. */
+export const nativeShareAvailable = () => !!native?.shareFile
+
+export function nativeShareFile(path: string, mimeType: string | null, title: string | null): Promise<boolean> {
+  if (!native?.shareFile) return Promise.reject(new Error('Modulul nativ lipsește'))
+  return native.shareFile(path, mimeType, title)
+}
+
 export const blurImageAvailable = () => !!native?.blurPlatesImage
 export function blurVideoAvailable(): boolean {
   try {

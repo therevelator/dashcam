@@ -1,0 +1,20 @@
+diff --git a/node_modules/react-native-fast-tflite/android/src/main/java/com/margelo/nitro/tflite/NitroTflitePackage.kt b/node_modules/react-native-fast-tflite/android/src/main/java/com/margelo/nitro/tflite/NitroTflitePackage.kt
+index 6c5e312..433dc84 100644
+--- a/node_modules/react-native-fast-tflite/android/src/main/java/com/margelo/nitro/tflite/NitroTflitePackage.kt
++++ b/node_modules/react-native-fast-tflite/android/src/main/java/com/margelo/nitro/tflite/NitroTflitePackage.kt
+@@ -12,7 +12,14 @@ class NitroTflitePackage : BaseReactPackage() {
+ 
+     companion object {
+         init {
+-            NitroTfliteOnLoad.initializeNative()
++            // DashCam: LiteRT cere Android 8 (strtod_l din LIBC_O). Pe Android 7 încărcarea pică cu
++            // UnsatisfiedLinkError chiar când se construiește lista de pachete, deci aplicația nu mai
++            // pornea. Prindem eroarea: aplicația merge, doar fără TFLite (JS nu-l mai cere sub API 26).
++            try {
++                NitroTfliteOnLoad.initializeNative()
++            } catch (e: Throwable) {
++                android.util.Log.e("NitroTflite", "TFLite indisponibil pe acest telefon", e)
++            }
+         }
+     }
+ }

@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system'
 import { Platform } from 'react-native'
+import { TFLITE_SUPPORTED } from './device'
 import { ensurePlatesModel } from './platesModel'
 
 import {
@@ -107,7 +108,8 @@ export function blurCopy(
   const out = cacheFile(name.replace(/\.(mp4|mov|jpe?g|png|heic)$/i, '') + (video ? '_blur.mp4' : '_blur.jpg'))
   const off = onExportProgress(id, onProgress)
   // detectorul de numere se descarcă singur la primul blur; fără el (fără internet) merge OCR-ul vechi
-  const run = ensurePlatesModel().then((model) =>
+  // sub Android 8 LiteRT nu se poate încărca: direct OCR-ul
+  const run = (TFLITE_SUPPORTED ? ensurePlatesModel() : Promise.resolve(null)).then((model) =>
     video ? blurPlatesVideo(toPath(uri), toPath(out.uri), id, model) : blurPlatesImage(toPath(uri), toPath(out.uri), model),
   )
   const result = run

@@ -16,6 +16,16 @@
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
   <application>
+    <!-- partajarea clipurilor (și de pe cardul SD), vezi DashcamShareProvider.kt -->
+    <provider
+      android:name="expo.modules.dashcamstorage.DashcamShareProvider"
+      android:authorities="${applicationId}.DashcamShareProvider"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/dashcam_share_paths" />
+    </provider>
     <service
       android:name="expo.modules.dashcamstorage.LiveForegroundService"
       android:exported="false"

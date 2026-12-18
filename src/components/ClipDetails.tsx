@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { File, Paths } from 'expo-file-system'
-import * as Sharing from 'expo-sharing'
+import { shareFile } from '../lib/share'
 import { useMemo, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -24,7 +24,7 @@ async function shareCsv(uri: string, track: ClipTrack) {
   try {
     const f = new File(Paths.cache, nameOf(uri).replace(/\.(mp4|mov)$/i, '') + '_telemetrie.csv')
     f.write(clipCsv(track))
-    await Sharing.shareAsync(f.uri, { mimeType: 'text/csv', dialogTitle: t('Telemetria clipului') })
+    await shareFile(f.uri, { mimeType: 'text/csv', dialogTitle: t('Telemetria clipului') })
   } catch (e) {
     notify(t('Exportul telemetriei a eșuat: {message}', { message: (e as Error).message }), 'error')
   }

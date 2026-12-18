@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { File, Paths } from 'expo-file-system'
 import * as Print from 'expo-print'
-import * as Sharing from 'expo-sharing'
+import { shareFile } from '../lib/share'
 import { type ComponentProps, useEffect, useMemo, useState } from 'react'
 import { Alert, FlatList, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -1218,7 +1218,7 @@ async function exportJournal(j: Journal, kind: 'txt' | 'gpx' | 'json' | 'csv' | 
       const dest = new File(Paths.cache, `calatorie_${stamp}.pdf`)
       if (dest.exists) dest.delete()
       new File(uri).move(dest)
-      await Sharing.shareAsync(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: tr('Trimite raportul') })
+      await shareFile(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: tr('Trimite raportul') })
       return
     }
     const f = new File(Paths.cache, `jurnal_${stamp}.${kind}`)
@@ -1232,7 +1232,7 @@ async function exportJournal(j: Journal, kind: 'txt' | 'gpx' | 'json' | 'csv' | 
             : JSON.stringify({ ...j, plates: journalPlates(j) }, null, 1)
     f.write(body)
     const mime = { txt: 'text/plain', gpx: 'application/gpx+xml', csv: 'text/csv', json: 'application/json' }[kind]
-    await Sharing.shareAsync(f.uri, { mimeType: mime, dialogTitle: tr('Trimite jurnalul') })
+    await shareFile(f.uri, { mimeType: mime, dialogTitle: tr('Trimite jurnalul') })
   } catch (e) {
     notify(tr('Exportul jurnalului a eșuat: {message}', { message: (e as Error).message }), 'error')
   }

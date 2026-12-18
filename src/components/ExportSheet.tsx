@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons'
-import * as Sharing from 'expo-sharing'
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { notify } from '../lib/events'
+import { errorText, shareFile } from '../lib/share'
 import { lastBlurStats } from '../../modules/dashcam-storage/src'
 import { blurCopy, buildEvidence, canBlur, type ExportJob, shareableVideo } from '../lib/export'
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
@@ -36,8 +36,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 async function share(uri: string, mimeType: string) {
   // pe iOS foaia de partajare nu se deschide cât timp modalul nostru încă se închide
   await wait(350)
-  if (!(await Sharing.isAvailableAsync())) throw new Error(t('Partajarea nu e disponibilă pe telefon'))
-  await Sharing.shareAsync(uri, { mimeType, dialogTitle: t('Trimite') })
+  await shareFile(uri, { mimeType, dialogTitle: t('Trimite') })
 }
 
 const isCancel = (e: unknown) => /anulat|cancel/i.test(String((e as Error)?.message ?? e))
@@ -185,7 +184,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
       job.current = null
       setBusy(null)
       if (isCancel(e)) notify(t('Export anulat'), 'info')
-      else notify(t('Exportul nu a mers: {message}', { message: (e as Error).message }), 'error')
+      else notify(t('Exportul nu a mers: {message}', { message: errorText(e) }), 'error')
     }
   }
 

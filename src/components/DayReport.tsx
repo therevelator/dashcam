@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import * as Sharing from 'expo-sharing'
+import { shareFile } from '../lib/share'
 import { useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { buildDayReport, buildDayZip, dayRange } from '../lib/dailyReport'
@@ -44,10 +44,10 @@ export function DayReportBar({ starts }: { starts: number[] }) {
     try {
       if (kind === 'pdf') {
         const r = await buildDayReport(d)
-        await Sharing.shareAsync(toUri(r.path), { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: tr('Trimite raportul zilei') })
+        await shareFile(toUri(r.path), { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: tr('Trimite raportul zilei') })
       } else {
         const uri = await buildDayZip(d)
-        await Sharing.shareAsync(uri, { mimeType: 'application/zip', dialogTitle: tr('Trimite pachetul zilei') })
+        await shareFile(uri, { mimeType: 'application/zip', dialogTitle: tr('Trimite pachetul zilei') })
       }
     } catch (e) {
       notify(tr('Raportul zilei nu a ieșit: {message}', { message: (e as Error).message }), 'error')

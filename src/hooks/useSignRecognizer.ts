@@ -1,11 +1,11 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
-import { loadTensorflowModel, type TfliteModel } from 'react-native-fast-tflite'
+import type { TfliteModel } from 'react-native-fast-tflite'
 import { NitroModules } from 'react-native-nitro-modules'
 import { loadImage, type Image } from 'react-native-nitro-image'
 import { useFrameOutput, type CameraOutput, type Frame, type PreviewView } from 'react-native-vision-camera'
 import { createWorkletRuntime, scheduleOnRN, scheduleOnRuntime } from 'react-native-worklets'
-import { IS_OLD_ANDROID } from '../lib/device'
+import { IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { notify } from '../lib/events'
 import { journalEvent } from '../lib/journal'
 import {
@@ -18,6 +18,17 @@ import {
   type SignInfo,
   useSignsModelStatus,
 } from '../lib/signs'
+
+/**
+ * react-native-fast-tflite creează obiectele native chiar la import, iar biblioteca nativă (LiteRT)
+ * cere Android 8+. Un import static ar dărâma aplicația la pornire pe Android 7, așa că îl luăm
+ * abia când e nevoie de model (și doar unde e suportat).
+ */
+function loadTensorflowModel(...args: Parameters<typeof import('react-native-fast-tflite').loadTensorflowModel>) {
+  if (!SIGNS_SUPPORTED) return Promise.reject(new Error(tr('Recunoașterea semnelor cere Android 8 sau mai nou')))
+  const lib = require('react-native-fast-tflite') as typeof import('react-native-fast-tflite')
+  return lib.loadTensorflowModel(...args)
+}
 import { pushSign } from '../lib/track'
 import { defaultLimit, type RoadType, signLimitReachM } from '../lib/trafficRules'
 import { t as tr } from '../i18n'

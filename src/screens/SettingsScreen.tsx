@@ -1256,7 +1256,7 @@ function SignsSection() {
       <Section title={tr('Semne de circulație')}>
         <Row
           label={tr('Indisponibil pe acest telefon')}
-          hint={tr('Recunoașterea semnelor rulează o rețea neuronală pe fiecare cadru și cere Android 10 sau mai nou. Telefonul are {0}.', { 0: androidVersionLabel() })}
+          hint={tr('Recunoașterea semnelor rulează o rețea neuronală pe fiecare cadru și cere Android 8 sau mai nou. Telefonul are {0}.', { 0: androidVersionLabel() })}
         />
       </Section>
     )

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- unde poate fi un fișier partajat de DashCam: intern, cache, memoria externă și cardul SD -->
+<paths>
+  <files-path name="files" path="." />
+  <cache-path name="cache" path="." />
+  <external-path name="external" path="." />
+  <external-files-path name="external_files" path="." />
+  <external-cache-path name="external_cache" path="." />
+  <!-- cardul SD (Android/data/com.dashcam.app/files pe volumul secundar) nu intră în cele de sus -->
+  <root-path name="root" path="." />
+</paths>

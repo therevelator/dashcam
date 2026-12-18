@@ -14,10 +14,17 @@ export const HEAVY_FEATURES_MIN_API = 29
 export const IS_OLD_ANDROID = ANDROID_API !== null && ANDROID_API < HEAVY_FEATURES_MIN_API
 
 /**
- * Recunoașterea semnelor merge pe orice Android suportat (TFLite merge de la Android 5);
+ * LiteRT (TFLite) din build-ul nostru cere Android 8 (API 26): libtensorflowlite_jni.so folosește
+ * strtod_l din libc-ul de Android 8, iar pe Android 7 biblioteca nu se poate încărca deloc.
+ * Sub Android 8: fără recunoașterea semnelor, iar blur-ul pe numere merge doar cu OCR (ML Kit).
+ */
+export const TFLITE_SUPPORTED = ANDROID_API === null || ANDROID_API >= 26
+
+/**
+ * Recunoașterea semnelor merge de la Android 8 (vezi TFLITE_SUPPORTED);
  * pe telefoanele sub Android 10 analizăm mai rar (vezi useSignRecognizer), ca să nu se încingă.
  */
-export const SIGNS_SUPPORTED = true
+export const SIGNS_SUPPORTED = TFLITE_SUPPORTED
 
 const ANDROID_NAMES: Record<number, string> = {
   24: '7.0',
