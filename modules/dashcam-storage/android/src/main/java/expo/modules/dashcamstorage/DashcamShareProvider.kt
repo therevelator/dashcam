@@ -26,13 +26,13 @@ object ShareFile {
   fun share(ctx: Context, activity: Activity?, path: String, mimeType: String?, title: String?) {
     val clean = if (path.startsWith("file://")) Uri.parse(path).path ?: path else path
     val file = File(clean)
-    if (!file.exists()) throw IllegalArgumentException("Fișierul nu mai există: ${file.name}")
-    if (!file.canRead()) throw IllegalArgumentException("Fișierul nu poate fi citit: ${file.name}")
+    if (!file.exists()) throw IllegalArgumentException(L.tr("Fișierul nu mai există", "The file no longer exists") + ": ${file.name}")
+    if (!file.canRead()) throw IllegalArgumentException(L.tr("Fișierul nu poate fi citit", "The file can't be read") + ": ${file.name}")
     val authority = ctx.packageName + ".DashcamShareProvider"
     val uri = try {
       FileProvider.getUriForFile(ctx, authority, file)
     } catch (e: IllegalArgumentException) {
-      throw IllegalArgumentException("Locația fișierului nu poate fi partajată (${file.parent}): ${e.message}", e)
+      throw IllegalArgumentException(L.tr("Locația fișierului nu poate fi partajată", "This file location can't be shared") + " (${file.parent}): ${e.message}", e)
     }
     val mime = mimeType ?: java.net.URLConnection.guessContentTypeFromName(file.name) ?: "*/*"
     val send = Intent(Intent.ACTION_SEND).apply {

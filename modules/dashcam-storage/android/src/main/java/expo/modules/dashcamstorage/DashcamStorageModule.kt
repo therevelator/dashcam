@@ -264,7 +264,7 @@ class DashcamStorageModule : Module() {
     AsyncFunction("shareFile") { path: String, mimeType: String?, title: String?, promise: Promise ->
       val ctx = context
       if (ctx == null) {
-        promise.reject("ERR_NO_CONTEXT", "Aplicația nu este pornită", null)
+        promise.reject("ERR_NO_CONTEXT", L.tr("Aplicația nu este pornită", "The app is not running"), null)
         return@AsyncFunction
       }
       main.post {

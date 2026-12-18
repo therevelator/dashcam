@@ -237,7 +237,7 @@ export function onQuickAction(cb: (action: string) => void): () => void {
 export const nativeShareAvailable = () => !!native?.shareFile
 
 export function nativeShareFile(path: string, mimeType: string | null, title: string | null): Promise<boolean> {
-  if (!native?.shareFile) return Promise.reject(new Error('Modulul nativ lipsește'))
+  if (!native?.shareFile) return Promise.reject(new Error(t('Modulul nativ lipsește')))
   return native.shareFile(path, mimeType, title)
 }
 
