@@ -3,10 +3,10 @@ import { StyleSheet, Text, View } from 'react-native'
 import { accelProfile, type RoutePoint } from '../lib/routeStats'
 import { Signed } from './GForce'
 import { colors } from './ui'
-import { locale, t, useLang } from '../i18n'
+import { locale, t, useLang, decSep } from '../i18n'
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-const f2 = (v: number) => v.toFixed(2).replace('.', ',')
+const f2 = (v: number) => v.toFixed(2).replace('.', decSep())
 
 /**
  * Graficul de accelerare / frânare pe parcurs, din viteza GPS. Apare la orice călătorie sau clip

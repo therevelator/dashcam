@@ -153,6 +153,6 @@ object LiveTunnel {
     try {
       s.disconnect()
     } catch (_: Exception) {}
-    if (want) throw IllegalStateException("conexiunea s-a închis")
+    if (want) throw IllegalStateException(L.tr("conexiunea s-a închis", "the connection was closed"))
   }
 }

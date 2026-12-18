@@ -11,11 +11,12 @@ export type VideoBitrate = 'auto' | 'low' | 'medium' | 'high' | 'max'
  * Biți/pixel + un minim, ca la 1080p să nu iasă prea puțin: 4K ≈ 12 / 22 / 35 / 55 Mbps,
  * 1080p ≈ 3 / 6 / 10 / 16 Mbps. Plafon 100 Mbps (encoderele de telefon nu duc mai mult).
  */
+// etichetele (label) se traduc la afișare cu t() — settings.ts nu importă i18n (dependență circulară)
 export const BITRATE_LEVELS: Record<Exclude<VideoBitrate, 'auto'>, { bpp: number; minMbps: number; label: string }> = {
-  low: { bpp: 0.05, minMbps: 2, label: 'Economic' },
-  medium: { bpp: 0.09, minMbps: 6, label: 'Standard' },
-  high: { bpp: 0.14, minMbps: 10, label: 'Ridicat' },
-  max: { bpp: 0.22, minMbps: 16, label: 'Maxim' },
+  low: { bpp: 0.05, minMbps: 2, label: 'Economic' }, // i18n-ignore: tradus la afișare
+  medium: { bpp: 0.09, minMbps: 6, label: 'Standard' }, // i18n-ignore: tradus la afișare
+  high: { bpp: 0.14, minMbps: 10, label: 'Ridicat' }, // i18n-ignore: tradus la afișare
+  max: { bpp: 0.22, minMbps: 16, label: 'Maxim' }, // i18n-ignore: tradus la afișare
 }
 
 export function videoBitRate(level: VideoBitrate, t: { width: number; height: number }): number | undefined {
@@ -505,7 +506,7 @@ const uid = () => Math.random().toString(36).slice(2, 10)
 export const defaultModes = (): Mode[] => [
   {
     id: 'zi',
-    name: 'Zi',
+    name: 'Zi', // i18n-ignore: tradus la afișare
     brightness: null,
     blackScreenAfterSec: 0,
     cameraKey: '',
@@ -518,8 +519,8 @@ export const defaultModes = (): Mode[] => [
     isParking: false,
   },
   {
-    id: 'noapte',
-    name: 'Noapte',
+    id: 'noapte', // i18n-ignore
+    name: 'Noapte', // i18n-ignore: tradus la afișare
     brightness: 0.08,
     blackScreenAfterSec: 30,
     cameraKey: '',
@@ -532,8 +533,8 @@ export const defaultModes = (): Mode[] => [
     isParking: false,
   },
   {
-    id: 'parcare',
-    name: 'Parcare',
+    id: 'parcare', // i18n-ignore
+    name: 'Parcare', // i18n-ignore: tradus la afișare
     brightness: 0.02,
     blackScreenAfterSec: 5,
     cameraKey: 'dual',
@@ -706,7 +707,8 @@ export const defaultSettings = (): AppSettings => ({
 export const newMode = (from?: Mode): Mode => ({
   ...(from ?? defaultModes()[0]),
   id: uid(),
-  name: from ? `${from.name} (copie)` : 'Mod nou',
+  // numele afișat îl pune SettingsScreen în limba aleasă
+  name: from ? `${from.name} (copie)` : 'Mod nou', // i18n-ignore
 })
 
 export const activeMode = (s: AppSettings): Mode =>

@@ -369,7 +369,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     if (!st || Date.now() - st.at > 3000) return { tone: 'warn', text: tr('Semne: aștept imagine de la cameră') }
     if (st.errors > 0 && st.rate === 0) return { tone: 'error', text: tr('Semne: eroare: {0}', { 0: st.lastError.slice(0, 300) }) }
     const upd = m.state === 'ready' && m.updating ? tr(' · se descarcă modelul nou') : ''
-    const src = signs.source === 'preview' ? (isDual ? tr(' (spate, ecran)') : ' (ecran)') : ''
+    const src = signs.source === 'preview' ? (isDual ? tr(' (spate, ecran)') : tr(' (ecran)')) : ''
     return {
       tone: 'ok',
       text: tr('Semne active{src} · {0} analize/s · {1} ms · {boxes} detecții{upd}', { src, 0: st.rate.toFixed(1), 1: Math.round(st.ms), boxes: st.boxes, upd }),

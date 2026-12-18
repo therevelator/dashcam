@@ -66,7 +66,7 @@ export function DriveSection() {
     <Section title={t('Google Drive (backup)')}>
       {connected ? (
         <Row
-          label={`Conectat${d.account ? `: ${d.account}` : ''}`}
+          label={t('Conectat{0}', { 0: d.account ? `: ${d.account}` : '' })}
           hint={t('Aplicația vede doar folderul DashCam creat de ea, nimic altceva din Drive.')}
         />
       ) : code ? (

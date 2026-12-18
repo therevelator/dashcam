@@ -6,7 +6,7 @@ import { getSettings, sharedOf, updateSettings } from '../lib/settings'
 import { t } from '../i18n'
 
 export const DAY_MODE_ID = 'zi'
-export const NIGHT_MODE_ID = 'noapte'
+export const NIGHT_MODE_ID = 'noapte' // i18n-ignore: id
 
 /** sub DARK_LUX e noapte, peste LIGHT_LUX e zi; între ele nu schimbăm nimic (histerezis) */
 const DARK_LUX = 8

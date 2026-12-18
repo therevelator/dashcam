@@ -4,7 +4,7 @@ import type { Journal } from './journal'
 import type { ClipTrack } from './track'
 import { scoreJournal, scoreWord } from './score'
 import { formatDuration, tripAvg } from './trip'
-import { locale, t as tr } from '../i18n'
+import { lang, locale, t as tr } from '../i18n'
 
 /** Exporturile unei călătorii: CSV pe secundă (GPS + telemetrie + evenimente) și raportul PDF (HTML). */
 
@@ -52,23 +52,13 @@ export function journalCsv(j: Pick<Journal, 'start' | 'route' | 'tele' | 'events
   for (const e of j.events) {
     const r = row(sec(e.t - j.start))
     r[11] = r[11] ? `${r[11]} | ${e.kind}` : e.kind
-    r[12] = r[12] ? `${r[12]} | ${e.text}` : e.text
+    r[12] = r[12] ? `${r[12]} | ${tr(e.text)}` : tr(e.text)
   }
-  const head = [
-    'ora_utc',
-    'secunda',
-    'lat',
-    'lon',
-    'viteza_kmh',
-    'altitudine_m',
-    'directie_grade',
-    'g_fata_spate',
-    'g_lateral',
-    'g_vertical',
-    'g_orizontal',
-    'eveniment',
-    'detalii',
-  ]
+  // antetul CSV în limba aleasă (coloanele rămân în aceeași ordine)
+  const head =
+    lang() === 'ro'
+      ? ['ora_utc', 'secunda', 'lat', 'lon', 'viteza_kmh', 'altitudine_m', 'directie_grade', 'g_fata_spate', 'g_lateral', 'g_vertical', 'g_orizontal', 'eveniment', 'detalii'] // i18n-ignore
+      : ['time_utc', 'second', 'lat', 'lon', 'speed_kmh', 'altitude_m', 'heading_deg', 'g_long', 'g_lateral', 'g_vertical', 'g_horizontal', 'event', 'details']
   const out = [head.join(',')]
   for (const s of [...rows.keys()].sort((a, b) => a - b)) out.push(rows.get(s)!.map(csvCell).join(','))
   return out.join('\n')

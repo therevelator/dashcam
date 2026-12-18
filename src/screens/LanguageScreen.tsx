@@ -10,9 +10,9 @@ export function LanguageScreen({ onDone }: { onDone: (lang: Lang) => void }) {
   const [sel, setSel] = useState<Lang>('en')
   return (
     <View style={[styles.wrap, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }]}>
-      <Text style={styles.title}>{sel === 'ro' ? 'Alege limba' : 'Choose your language'}</Text>
+      <Text style={styles.title}>{sel === 'ro' ? 'Alege limba' /* i18n-ignore */ : 'Choose your language'}</Text>
       <Text style={styles.sub}>
-        {sel === 'ro' ? 'O poți schimba oricând din Setări → Afișaj.' : 'You can change it anytime in Settings → Display.'}
+        {sel === 'ro' ? 'O poți schimba oricând din Setări → Afișaj.' /* i18n-ignore */ : 'You can change it anytime in Settings → Display.'}
       </Text>
       <View style={styles.list}>
         {LANGS.map((l) => (
@@ -23,7 +23,7 @@ export function LanguageScreen({ onDone }: { onDone: (lang: Lang) => void }) {
         ))}
       </View>
       <Pressable style={styles.btn} onPress={() => onDone(sel)}>
-        <Text style={styles.btnText}>{sel === 'ro' ? 'Continuă' : 'Continue'}</Text>
+        <Text style={styles.btnText}>{sel === 'ro' ? 'Continuă' /* i18n-ignore */ : 'Continue'}</Text>
       </Pressable>
     </View>
   )

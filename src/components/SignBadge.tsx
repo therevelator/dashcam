@@ -305,7 +305,7 @@ export function SignDiagLayer({ diag, stats, insets, portrait }: DiagProps) {
         </View>
       ))}
       <View style={[styles.dpanel, { top: insets.top + (portrait ? 250 : 130), left: insets.left + 10 }]}>
-        <Text style={styles.dtext}>DIAGNOSTIC SEMNE</Text>
+        <Text style={styles.dtext}>{tr('DIAGNOSTIC SEMNE')}</Text>
         <Text style={styles.dtext}>
           {stats && !stale
             ? tr('{0} analize/s · {1} ms', { 0: stats.rate.toFixed(1), 1: Math.round(stats.ms) })

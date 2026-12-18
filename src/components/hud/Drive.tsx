@@ -52,7 +52,7 @@ export function DriveHud(p: HudProps) {
         <View pointerEvents="box-none" style={[s.row, { flexWrap: 'wrap' }]}>
           <View style={[s.chip, p.isRecording ? s.recChip : s.glass]}>
             <View style={[s.dot, { backgroundColor: p.isRecording ? '#fff' : '#888' }]} />
-            <Text style={s.chipText}>{p.isRecording ? p.elapsed : 'OPRIT'}</Text>
+            <Text style={s.chipText}>{p.isRecording ? p.elapsed : tr('OPRIT')}</Text>
           </View>
           <Chip text={p.modeName} mark="▾" onPress={p.onMode} />
           <Chip text={p.camLabel} mark="⟳" onPress={p.onCamera} />
@@ -187,7 +187,7 @@ const TripStrip = memo(function TripStrip({ p }: { p: HudProps }) {
           <Text style={[s.v, { color: tele.lon < -0.25 ? RED : tele.lon > 0.25 ? ORANGE : '#fff' }]}>
             {tele.lon >= 0 ? '▲' : '▼'} {Math.abs(tele.lon).toFixed(2)} g
           </Text>
-          <Text style={s.k}>{tele.lon >= 0 ? 'ACCELERARE' : tr('FRÂNARE')}</Text>
+          <Text style={s.k}>{tele.lon >= 0 ? tr('ACCELERARE') : tr('FRÂNARE')}</Text>
         </View>
       )}
       {trip && (
@@ -199,12 +199,12 @@ const TripStrip = memo(function TripStrip({ p }: { p: HudProps }) {
           {!portrait && (
             <View>
               <Text style={s.v}>{min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60}`}</Text>
-              <Text style={s.k}>DURATĂ</Text>
+              <Text style={s.k}>{tr('Durată').toUpperCase()}</Text>
             </View>
           )}
           <View>
             <Text style={s.v}>{Math.round(trip.avgSpeed * (mph ? 2.23694 : 3.6))}</Text>
-            <Text style={s.k}>MEDIE</Text>
+            <Text style={s.k}>{tr('MEDIE')}</Text>
           </View>
         </>
       )}

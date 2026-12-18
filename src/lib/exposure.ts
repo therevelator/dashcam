@@ -1,5 +1,5 @@
 import type { CameraOrientation } from 'react-native-vision-camera'
-import { t } from '../i18n'
+import { t, decSep } from '../i18n'
 
 /**
  * Expunerea la condus: camera măsoară lumina pe zona de jos a cadrului (drum, mașini), nu pe tot
@@ -32,7 +32,7 @@ export function evLabel(ev: number | null): string {
   if (ev == null) return t('Auto')
   const r = Math.round(ev * 10) / 10
   if (r === 0) return '0'
-  return `${r > 0 ? '+' : '−'}${Math.abs(r).toFixed(1).replace('.0', '').replace('.', ',')}`
+  return `${r > 0 ? '+' : '−'}${Math.abs(r).toFixed(1).replace('.0', '').replace('.', decSep())}`
 }
 
 /**

@@ -30,8 +30,19 @@ export function t(ro: string, p?: TParams): string {
 
 /** Ca `t`, în limba dată. */
 export function tIn(l: Lang, ro: string, p?: TParams): string {
-  return fill(l === 'ro' ? ro : (en[ro] ?? ro), p)
+  if (l === 'ro') return fill(ro, p)
+  const e = en[ro]
+  if (e == null && /[ăâîșțĂÂÎȘȚ]/.test(ro) && !missing.has(ro)) {
+    // text românesc fără traducere (de obicei o cheie dinamică): îl ținem minte ca să-l vedem în dezvoltare
+    missing.add(ro)
+    if (__DEV__) console.warn('[i18n] fără traducere:', ro)
+  }
+  return fill(e ?? ro, p)
 }
+
+const missing = new Set<string>()
+/** Textele românești cerute în engleză fără traducere, de la pornire (pentru diagnostic). */
+export const missingTranslations = (): string[] => [...missing]
 
 /** Marchează un text de tabel (evaluat o singură dată, la încărcare) pentru traducere; se traduce cu t() la afișare. */
 export const N_ = <S extends string>(ro: S): S => ro
@@ -40,3 +51,6 @@ export const N_ = <S extends string>(ro: S): S => ro
 export function useLang(): Lang {
   return useSyncExternalStore(subscribeSettings, lang)
 }
+
+/** separatorul zecimal al limbii alese: 2,5 în română, 2.5 în engleză */
+export const decSep = () => (lang() === 'ro' ? ',' : '.')

@@ -139,7 +139,7 @@ export function useLoopRecorder(opts: Options) {
       const kept = await keepFile(path, {
         impact,
         label: optsRef.current.label ?? (/_FATA\.(mp4|mov)$/i.test(path) ? tr('FAȚĂ') : undefined),
-        prefix: impact ? (/^(Parcare|Parking)/.test(reason) ? 'PARCARE' : 'IMPACT') : undefined,
+        prefix: impact ? (/^(Parcare|Parking)/.test(reason) ? 'PARCARE' : 'IMPACT') : undefined, // i18n-ignore: prefix de fișier
       })
       if (previousPath.current && toPath(previousPath.current) === path) previousPath.current = null
       if (!optsRef.current.silent) notify(impact ? tr('Clip blocat în Impact') : tr('Clip salvat în Clipuri'), 'save')

@@ -16,7 +16,7 @@ object PlateScanner {
     try {
       mmr.setDataSource(input)
       val durUs = (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000
-      if (durUs <= 0) throw IllegalStateException("Clipul nu are durată")
+      if (durUs <= 0) throw IllegalStateException(L.tr("Clipul nu are durată", "The clip has no duration"))
       val step = max(1_000_000L, durUs / 600)
       var t = 0L
       var errors = 0
@@ -39,7 +39,7 @@ object PlateScanner {
             errors++
             lastError = e
             PlateDetector.resetClient()
-            if (errors > 20) throw IllegalStateException("Recunoașterea textului a eșuat: ${describe(e)}", e)
+            if (errors > 20) throw IllegalStateException(L.tr("Recunoașterea textului a eșuat: ${describe(e)}", "Text recognition failed: ${describe(e)}"), e)
             emptyList()
           } finally {
             raw.recycle()
@@ -56,8 +56,8 @@ object PlateScanner {
         t += step
       }
       // altfel un clip scurt cu OCR-ul stricat ar ieși „fără numere”, nu cu eroarea reală
-      if (frames == 0) throw IllegalStateException("Cadrele nu pot fi extrase din clip ($noFrame încercări; codec nesuportat de MediaMetadataRetriever?)")
-      if (errors == frames) throw IllegalStateException("Recunoașterea textului a eșuat: ${describe(lastError)}", lastError)
+      if (frames == 0) throw IllegalStateException(L.tr("Cadrele nu pot fi extrase din clip ($noFrame încercări; codec nesuportat de MediaMetadataRetriever?)", "Frames can't be extracted from the clip ($noFrame attempts; codec not supported by MediaMetadataRetriever?)"))
+      if (errors == frames) throw IllegalStateException(L.tr("Recunoașterea textului a eșuat: ${describe(lastError)}", "Text recognition failed: ${describe(lastError)}"), lastError)
     } finally {
       try { mmr.release() } catch (_: Exception) {}
     }

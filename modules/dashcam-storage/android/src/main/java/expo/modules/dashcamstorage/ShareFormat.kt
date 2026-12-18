@@ -77,7 +77,7 @@ fun probeVideo(path: String): VideoProbe {
  * ERROR_CODE_DECODING_FORMAT_UNSUPPORTED), mesajul și lanțul de cauze. Se și loghează cu stack.
  */
 fun exportError(e: Throwable?): String {
-  if (e == null) return "eroare necunoscută"
+  if (e == null) return L.tr("eroare necunoscută", "unknown error")
   Log.e(TAG, "export eșuat", e)
   val parts = mutableListOf<String>()
   var c: Throwable? = e
@@ -192,17 +192,17 @@ class ShareExport(
   /** null dacă ieșirea e bună, altfel ce e în neregulă cu ea. */
   private fun verify(): String? {
     val f = File(output)
-    if (!f.exists() || f.length() < 1024) return "ieșirea este goală"
+    if (!f.exists() || f.length() < 1024) return L.tr("ieșirea este goală", "the output is empty")
     return try {
       val p = probeVideo(output)
       when {
-        p.mime == null -> "ieșirea nu are pistă video"
-        p.mime != MimeTypes.VIDEO_H264 -> "ieșirea este ${p.mime}, nu H.264"
-        p.hdr -> "ieșirea a rămas HDR"
+        p.mime == null -> L.tr("ieșirea nu are pistă video", "the output has no video track")
+        p.mime != MimeTypes.VIDEO_H264 -> L.tr("ieșirea este ${p.mime}, nu H.264", "the output is ${p.mime}, not H.264")
+        p.hdr -> L.tr("ieșirea a rămas HDR", "the output is still HDR")
         else -> null
       }
     } catch (e: Exception) {
-      "ieșirea nu poate fi citită: ${exportError(e)}"
+      L.tr("ieșirea nu poate fi citită: ${exportError(e)}", "the output can't be read: ${exportError(e)}")
     }
   }
 }

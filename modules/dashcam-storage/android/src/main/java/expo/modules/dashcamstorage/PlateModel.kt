@@ -67,7 +67,7 @@ class PlateModel(path: String) : Closeable {
 
   init {
     val file = File(path)
-    if (!file.exists()) throw IllegalStateException("Modelul de numere lipsește ($path)")
+    if (!file.exists()) throw IllegalStateException(L.tr("Modelul de numere lipsește ($path)", "The plate model is missing ($path)"))
     // Modelul INT8 (v2) merge cel mai repede pe CPU (XNNPACK, 4 fire): pe GPU s-ar decuantiza și ar
     // concura cu re-encodarea, care folosește și ea GPU-ul. Modelul float (v1): GPU-ul (fp32, aceleași
     // scoruri ca pe CPU) dacă telefonul e pe lista compatibilă și pornește; altfel CPU.

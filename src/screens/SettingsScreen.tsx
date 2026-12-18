@@ -155,7 +155,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd }: { onBack: ()
             <TextButton
               title={tr('+ Mod nou')}
               onPress={() => {
-                const m = newMode()
+                const m = { ...newMode(), name: tr('Mod nou') }
                 updateSettings((x) => ({ ...x, modes: [...x.modes, m] }))
                 setEditing(m.id)
               }}
@@ -217,7 +217,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd }: { onBack: ()
               { value: 'auto' as const, label: tr('Auto'), detail: tr('telefonul') },
               ...(Object.keys(BITRATE_LEVELS) as Exclude<VideoBitrate, 'auto'>[]).map((k) => ({
                 value: k,
-                label: BITRATE_LEVELS[k].label,
+                label: tr(BITRATE_LEVELS[k].label),
                 detail: `4K ${mbps(k, 3840, 2160)} · 1080p ${mbps(k, 1920, 1080)} Mbps`,
               })),
             ]}
@@ -477,7 +477,7 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
         <TextButton
           title={tr('Duplică')}
           onPress={() => {
-            const copy = newMode(mode)
+            const copy = { ...newMode(mode), name: tr('{name} (copie)', { name: tr(mode.name) }) }
             updateSettings((x) => ({ ...x, modes: [...x.modes, copy] }))
           }}
         />
@@ -487,7 +487,7 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
             danger
             onPress={() =>
               Alert.alert(tr('Ștergi modul?'), tr(mode.name), [
-                { text: 'Nu', style: 'cancel' },
+                { text: tr('Nu'), style: 'cancel' },
                 {
                   text: tr('Șterge'),
                   style: 'destructive',
@@ -650,7 +650,7 @@ function OverlaySection() {
       {row('speedLimit', tr('Limita de pe semn'), tr('Semn rotund lângă ștampilă; fundalul devine roșu când ești peste limită.'))}
       {row('signs', tr('Semnele de circulație'), tr('Ultimul semn văzut rămâne până apare altul.'))}
       {row('position', tr('Poziția exactă (coordonate)'))}
-      {row('altitude', 'Altitudinea', tr('Din GPS, cu o abatere de câțiva metri.'))}
+      {row('altitude', tr('Altitudinea'), tr('Din GPS, cu o abatere de câțiva metri.'))}
       {row('grade', tr('Panta drumului'), tr('În %, din altitudinea GPS pe ultimii 30–80 m.'))}
       {row('heading', tr('Direcția de mers (N, NE…)'))}
       {row('gforce', tr('Forța g'))}
@@ -864,7 +864,7 @@ function matchText(m: LastMatch | null): string {
   if (!m.hit) return tr('Niciun drum din hartă la mai puțin de 45 m ({when}{acc}).', { when, acc })
   const h = m.hit
   const lim = h.limit ? `${h.limit} km/h ${h.explicit ? tr('(din hartă)') : tr('(estimată)')}` : tr('limită necunoscută')
-  return `${tr(ROAD_CLASS_RO[h.cls] ?? h.cls)}${h.urban ? tr(', în localitate') : ''}: ${lim}, la ${Math.round(h.dist)} m (${when}${acc}).`
+  return tr('{road}{urban}: {lim}, la {dist} m ({when}{acc}).', { road: tr(ROAD_CLASS_RO[h.cls] ?? h.cls), urban: h.urban ? tr(', în localitate') : '', lim, dist: Math.round(h.dist), when, acc })
 }
 
 /** Ce limită găsește harta la poziția curentă: din camera pornită sau verificată aici, la cerere. */
@@ -1052,7 +1052,7 @@ function ParkingSection() {
       {p.quietHours.enabled && (
         <>
           <ChoiceRow
-            label="De la"
+            label={tr('De la')}
             value={p.quietHours.from}
             options={[21, 22, 23, 0].map((v) => ({ value: v, label: `${v}:00` }))}
             onChange={(from) => set({ quietHours: { ...p.quietHours, from } })}
@@ -1666,8 +1666,8 @@ function SensorsSection() {
         title={tr('Reînvață axa de mers')}
         onPress={() =>
           Alert.alert(tr('Reînveți axa de mers?'), tr('Se uită nivelul salvat și direcția învățată; se reînvață singure în primele minute de condus.'), [
-            { text: 'Nu', style: 'cancel' },
-            { text: 'Da', onPress: () => vehicleFrame.reset() },
+            { text: tr('Nu'), style: 'cancel' },
+            { text: tr('Da'), onPress: () => vehicleFrame.reset() },
           ])
         }
       />

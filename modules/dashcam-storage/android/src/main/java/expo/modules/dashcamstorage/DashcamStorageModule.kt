@@ -140,7 +140,7 @@ class DashcamStorageModule : Module() {
 
     /** Google Drive: token de acces prin „Conectează cu Google” (vezi GoogleAuth.kt) */
     AsyncFunction("googleAuthorize") { interactive: Boolean, promise: Promise ->
-      val ctx = appContext.reactContext ?: return@AsyncFunction promise.reject("ERR_GOOGLE_AUTH", "Fără context", null)
+      val ctx = appContext.reactContext ?: return@AsyncFunction promise.reject("ERR_GOOGLE_AUTH", L.tr("Fără context", "No context"), null)
       GoogleAuth.authorize(appContext.currentActivity, ctx, interactive, promise)
     }
 
@@ -156,7 +156,7 @@ class DashcamStorageModule : Module() {
     AsyncFunction("stampVideo") { input: String, output: String, opts: StampOptions, promise: Promise ->
       val ctx = context
       if (ctx == null) {
-        promise.reject("ERR_NO_CONTEXT", "Aplicația nu este pornită", null)
+        promise.reject("ERR_NO_CONTEXT", L.tr("Aplicația nu este pornită", "The app is not running"), null)
         return@AsyncFunction
       }
       val data = StampData(
@@ -190,7 +190,7 @@ class DashcamStorageModule : Module() {
     AsyncFunction("trimVideo") { input: String, output: String, opts: TrimOptions, promise: Promise ->
       val ctx = context
       if (ctx == null) {
-        promise.reject("ERR_NO_CONTEXT", "Aplicația nu este pornită", null)
+        promise.reject("ERR_NO_CONTEXT", L.tr("Aplicația nu este pornită", "The app is not running"), null)
         return@AsyncFunction
       }
       main.post {
@@ -226,7 +226,7 @@ class DashcamStorageModule : Module() {
         try {
           promise.resolve(PhotoBlur.run(input, output, modelPath))
         } catch (e: Throwable) {
-          promise.reject("ERR_BLUR", e.message ?: "Blur-ul a eșuat", e)
+          promise.reject("ERR_BLUR", e.message ?: L.tr("Blur-ul a eșuat", "Blurring failed"), e)
         }
       }, "plate-blur-photo").start()
     }
@@ -234,7 +234,7 @@ class DashcamStorageModule : Module() {
     AsyncFunction("blurPlatesVideo") { input: String, output: String, jobId: String, modelPath: String?, promise: Promise ->
       val ctx = context
       if (ctx == null) {
-        promise.reject("ERR_NO_CONTEXT", "Aplicația nu este pornită", null)
+        promise.reject("ERR_NO_CONTEXT", L.tr("Aplicația nu este pornită", "The app is not running"), null)
         return@AsyncFunction
       }
       val job = VideoPlateBlur(ctx, input, output, modelPath, { p -> progress(jobId, p) }) { count, error ->
@@ -265,7 +265,7 @@ class DashcamStorageModule : Module() {
         } catch (e: InterruptedException) {
           promise.reject("ERR_CANCELLED", "Anulat", e)
         } catch (e: Throwable) {
-          promise.reject("ERR_SCAN", e.message ?: "Căutarea numerelor a eșuat", e)
+          promise.reject("ERR_SCAN", e.message ?: L.tr("Căutarea numerelor a eșuat", "Plate search failed"), e)
         } finally {
           jobs.remove(jobId)
         }
@@ -288,7 +288,7 @@ class DashcamStorageModule : Module() {
         } catch (e: InterruptedException) {
           promise.reject("ERR_CANCELLED", "Anulat", e)
         } catch (e: Throwable) {
-          promise.reject("ERR_ZIP", e.message ?: "Arhiva a eșuat", e)
+          promise.reject("ERR_ZIP", e.message ?: L.tr("Arhiva a eșuat", "Creating the archive failed"), e)
         } finally {
           jobs.remove(jobId)
         }
@@ -364,6 +364,8 @@ class DashcamStorageModule : Module() {
     }
 
     // ---- Live: server HTTP local (video MJPEG + poziție / viteză) ----
+    Function("setLanguage") { lang: String -> L.en = lang != "ro" }
+
     Function("liveLocale") { lang: String, title: String, text: String ->
       LivePage.lang = lang
       LiveForegroundService.title = title
@@ -512,7 +514,7 @@ class DashcamStorageModule : Module() {
             unmounted.add(mapOf(
               "path" to "", "savedPath" to "", "removable" to true, "primary" to false,
               "freeBytes" to 0.0, "totalBytes" to 0.0, "writable" to false, "label" to desc,
-              "error" to "Cardul nu e montat (stare: ${v.state})"
+              "error" to L.tr("Cardul nu e montat (stare: ${v.state})", "The card is not mounted (state: ${v.state})")
             ))
             continue
           }
@@ -539,14 +541,14 @@ class DashcamStorageModule : Module() {
     var error = ""
     var writable = false
     try {
-      for (d in listOf(loop, saved, impact)) if (!d.exists() && !d.mkdirs()) error = "Nu se poate crea folderul ${d.path}"
+      for (d in listOf(loop, saved, impact)) if (!d.exists() && !d.mkdirs()) error = L.tr("Nu se poate crea folderul ${d.path}", "Can't create the folder ${d.path}")
       if (error.isEmpty()) {
         // canWrite() minte pe unele carduri (FUSE / sdcardfs): scriem de-adevăratelea
         val probe = File(loop, ".probe")
         probe.writeBytes(byteArrayOf(1))
         writable = probe.length() == 1L
         probe.delete()
-        if (!writable) error = "Scrierea pe volum nu a mers"
+        if (!writable) error = L.tr("Scrierea pe volum nu a mers", "Writing to the volume failed")
       }
     } catch (e: Exception) {
       error = e.message ?: e.javaClass.simpleName

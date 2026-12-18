@@ -1,7 +1,7 @@
 import { File, Paths } from 'expo-file-system'
 import { journalEvent } from './journal'
 import { getSettings, type TripStatsSettings } from './settings'
-import { locale, t as tr } from '../i18n'
+import { locale, t as tr, decSep } from '../i18n'
 
 /**
  * Rezumatul unei călătorii: se adună din probele GPS (1/s) cât timp înregistrăm în modul
@@ -454,8 +454,8 @@ export function tripObdLines(t: TripSummary): string[] {
   if (!o) return []
   const out: string[] = []
   if (o.fuelL != null && o.fuelL > 0.05) {
-    const per100 = t.distance > 2000 ? ` · ${((o.fuelL / (t.distance / 1000)) * 100).toFixed(1).replace('.', ',')} l/100 km` : ''
-    out.push(tr('⛽ Consum: {0} L{per100}', { 0: o.fuelL.toFixed(2).replace('.', ','), per100 }))
+    const per100 = t.distance > 2000 ? ` · ${((o.fuelL / (t.distance / 1000)) * 100).toFixed(1).replace('.', decSep())} l/100 km` : ''
+    out.push(tr('⛽ Consum: {0} L{per100}', { 0: o.fuelL.toFixed(2).replace('.', decSep()), per100 }))
   }
   const eng = [
     o.maxRpm ? tr('turație max {0} rpm', { 0: Math.round(o.maxRpm) }) : '',

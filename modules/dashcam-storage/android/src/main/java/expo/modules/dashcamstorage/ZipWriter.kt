@@ -17,7 +17,7 @@ object ZipWriter {
 
   fun write(entries: List<Entry>, output: String, isCancelled: () -> Boolean, onProgress: (Double) -> Unit) {
     val files = entries.map { File(it.path) to it.name }
-    files.forEach { (f, _) -> if (!f.exists()) throw IllegalArgumentException("Lipsește ${f.name}") }
+    files.forEach { (f, _) -> if (!f.exists()) throw IllegalArgumentException(L.tr("Lipsește ${f.name}", "Missing ${f.name}")) }
     val stored = files.map { (f, _) -> f.name.matches(Regex(".*\\.(mp4|mov|jpe?g|png|heic)$", RegexOption.IGNORE_CASE)) }
     // STORED cere CRC-ul înainte: o trecere în plus, doar pe fișierele mari
     val total = files.withIndex().sumOf { (i, p) -> p.first.length() * (if (stored[i]) 2 else 1) }.coerceAtLeast(1)

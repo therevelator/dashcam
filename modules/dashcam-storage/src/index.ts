@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule, type EventSubscription } from 'expo'
+import { t } from '../../../src/i18n'
 
 export interface StorageVolume {
   /** calea absolută a folderului `loop` de pe volum */
@@ -74,6 +75,7 @@ interface NativeModule {
   openSystemSetting?(kind: SystemSettingKind): boolean
   liveStart?(port: number, key: string): number
   liveLocale?(lang: string, title: string, text: string): void
+  setLanguage?(lang: string): void
   liveStop?(): void
   liveNewKey?(): string
   liveFrame?(jpeg: Uint8Array): void
@@ -95,6 +97,13 @@ interface NativeModule {
 const native = requireOptionalNativeModule<NativeModule>('DashcamStorage')
 
 /** Volumele externe pe care putem scrie (doar Android; pe iOS lista e goală). */
+/** Limba mesajelor native (erori din Kotlin/Swift). */
+export function setNativeLanguage(lang: 'en' | 'ro') {
+  try {
+    native?.setLanguage?.(lang)
+  } catch {}
+}
+
 export function getVolumes(): StorageVolume[] {
   try {
     return native?.getVolumes() ?? []
@@ -107,7 +116,7 @@ export const stampAvailable = () => !!native?.stampVideo
 
 /** Re-encodează `input` în `output` cu ștampila arsă în imagine. */
 export function stampVideo(input: string, output: string, opts: StampOptions): Promise<string> {
-  if (!native?.stampVideo) return Promise.reject(new Error('Modulul nativ lipsește'))
+  if (!native?.stampVideo) return Promise.reject(new Error(t('Modulul nativ lipsește')))
   return native.stampVideo(input, output, opts)
 }
 
@@ -172,7 +181,7 @@ export function trimVideo(
   maxShortSide = 720,
   bitrate = 3_500_000,
 ): Promise<string> {
-  if (!native?.trimVideo) return Promise.reject(new Error('Modulul nativ lipsește'))
+  if (!native?.trimVideo) return Promise.reject(new Error(t('Modulul nativ lipsește')))
   return native.trimVideo(input, output, { startMs, endMs, maxShortSide, bitrate })
 }
 
@@ -226,7 +235,7 @@ export function blurVideoAvailable(): boolean {
 
 /** Pixelează numerele dintr-o poză; întoarce câte a găsit. */
 export function blurPlatesImage(input: string, output: string, modelPath: string | null = null): Promise<number> {
-  if (!native?.blurPlatesImage) return Promise.reject(new Error('Modulul nativ lipsește'))
+  if (!native?.blurPlatesImage) return Promise.reject(new Error(t('Modulul nativ lipsește')))
   return native.blurPlatesImage(input, output, modelPath)
 }
 
@@ -244,13 +253,13 @@ export function lastBlurStats(): string {
 }
 
 export function blurPlatesVideo(input: string, output: string, jobId: string, modelPath: string | null = null): Promise<number> {
-  if (!native?.blurPlatesVideo) return Promise.reject(new Error('Modulul nativ lipsește'))
+  if (!native?.blurPlatesVideo) return Promise.reject(new Error(t('Modulul nativ lipsește')))
   return native.blurPlatesVideo(input, output, jobId, modelPath)
 }
 
 /** ZIP fără compresie pe clipuri (sunt deja comprimate). */
 export function zipFiles(entries: { path: string; name: string }[], output: string, jobId: string): Promise<string> {
-  if (!native?.zipFiles) return Promise.reject(new Error('Modulul nativ lipsește'))
+  if (!native?.zipFiles) return Promise.reject(new Error(t('Modulul nativ lipsește')))
   return native.zipFiles(entries, output, jobId)
 }
 
@@ -281,7 +290,7 @@ export const scanPlatesAvailable = () => !!native?.scanPlates
 
 /** Numerele de înmatriculare din clip, cu momentul apariției (ms de la începutul clipului). */
 export function scanPlates(input: string, jobId: string): Promise<{ ms: number; text: string }[]> {
-  if (!native?.scanPlates) return Promise.reject(new Error('Modulul nativ lipsește'))
+  if (!native?.scanPlates) return Promise.reject(new Error(t('Modulul nativ lipsește')))
   return native.scanPlates(input, jobId)
 }
 
@@ -297,10 +306,10 @@ export function dualUnsupportedReason(): string | null {
   try {
     const i = native?.concurrentCameraInfo?.()
     if (!i) return null
-    if (i.api < 30) return 'Android-ul telefonului e mai vechi de 11, iar camerele simultane au apărut în Android 11.'
+    if (i.api < 30) return t('Android-ul telefonului e mai vechi de 11, iar camerele simultane au apărut în Android 11.')
     if (!i.feature || i.sets.length === 0)
-      return 'Producătorul telefonului nu declară nicio pereche de camere care să meargă deodată (limită a telefonului, nu a aplicației).'
-    return `Telefonul declară camere simultane (${i.sets.join(', ')}), dar nu și o pereche față + spate folosibilă.`
+      return t('Producătorul telefonului nu declară nicio pereche de camere care să meargă deodată (limită a telefonului, nu a aplicației).')
+    return t('Telefonul declară camere simultane ({sets}), dar nu și o pereche față + spate folosibilă.', { sets: i.sets.join(', ') })
   } catch {
     return null
   }
@@ -498,6 +507,6 @@ export const live = {
 /** „Conectează cu Google” nativ (Android): token de acces Drive (drive.file); null = trebuie apăsat butonul. */
 export const googleAuthAvailable = () => !!native?.googleAuthorize
 export function googleAuthorize(interactive: boolean): Promise<{ accessToken: string | null; email: string | null } | null> {
-  if (!native?.googleAuthorize) return Promise.reject(new Error('Modulul nativ lipsește'))
+  if (!native?.googleAuthorize) return Promise.reject(new Error(t('Modulul nativ lipsește')))
   return native.googleAuthorize(interactive)
 }

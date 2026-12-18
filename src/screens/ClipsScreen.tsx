@@ -96,7 +96,7 @@ export function ClipsScreen({
       tr('Ștergi toată bucla?'),
       tr('{length} clipuri, {0}. Clipurile salvate nu se ating, nici cel care se înregistrează acum.', { length: loop.length, 0: formatBytes(loopBytes) }),
       [
-        { text: 'Nu', style: 'cancel' },
+        { text: tr('Nu'), style: 'cancel' },
         {
           text: tr('Șterge tot'),
           style: 'destructive',
@@ -194,7 +194,7 @@ export function ClipsScreen({
                 hitSlop={8}
                 onPress={() =>
                   Alert.alert(tr('Ștergi clipul?'), item.name, [
-                    { text: 'Nu', style: 'cancel' },
+                    { text: tr('Nu'), style: 'cancel' },
                     {
                       text: tr('Șterge'),
                       style: 'destructive',
@@ -292,14 +292,14 @@ function KeptList({
     }
     if (!impact) {
       Alert.alert(tr('Ștergi clipul salvat?'), tr('{name}\nCopia din galeria telefonului, dacă există, rămâne.', { name: item.name }), [
-        { text: 'Nu', style: 'cancel' },
+        { text: tr('Nu'), style: 'cancel' },
         { text: tr('Șterge'), style: 'destructive', onPress: doDelete },
       ])
       return
     }
     // clip de impact: dublă confirmare, e o probă
     Alert.alert(tr('Clip de impact blocat'), tr('{name}\nE singura cale prin care dispare. Sigur îl ștergi?', { name: item.name }), [
-      { text: 'Nu', style: 'cancel' },
+      { text: tr('Nu'), style: 'cancel' },
       {
         text: tr('Da, șterge'),
         style: 'destructive',
@@ -317,7 +317,7 @@ function KeptList({
       tr('Ștergi toate clipurile salvate?'),
       tr('{length} fișiere, {0}. Clipurile din Impact nu se ating, iar copiile din galeria telefonului rămân.', { length: data.length, 0: formatBytes(data.reduce((a, c) => a + c.size, 0)) }),
       [
-        { text: 'Nu', style: 'cancel' },
+        { text: tr('Nu'), style: 'cancel' },
         {
           text: tr('Șterge tot'),
           style: 'destructive',
@@ -385,7 +385,7 @@ function KeptList({
             />
             <View style={{ flex: 1 }}>
               <View style={styles.titleRow}>
-                {impact && <Text style={styles.impactBadge}>{/^PARCARE/.test(item.name) ? 'PARCARE' : 'IMPACT'}</Text>}
+                {impact && <Text style={styles.impactBadge}>{/^PARCARE/.test(item.name) ? tr('PARCARE') : 'IMPACT'}</Text>}
                 <Text style={styles.itemTitle}>{fmtDate(item.modified)}</Text>
               </View>
               <Text style={styles.itemHint}>

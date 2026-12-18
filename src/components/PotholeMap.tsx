@@ -16,10 +16,10 @@ import {
 import { useSettings } from '../lib/settings'
 import { wazeLink } from '../lib/telegram'
 import { colors } from './ui'
-import { locale, N_, t, useLang } from '../i18n'
+import { locale, N_, t, useLang, decSep } from '../i18n'
 
 const LEVEL_COLOR = ['#f9a825', '#ef6c00', '#c62828']
-const f2 = (v: number) => v.toFixed(2).replace('.', ',')
+const f2 = (v: number) => v.toFixed(2).replace('.', decSep())
 const when = (ms: number) =>
   new Date(ms).toLocaleString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
@@ -163,7 +163,7 @@ function PotholeCard({
   const hits = (p.hits ?? []).filter((h) => h[0] >= 0)
   const del = () =>
     Alert.alert(t('Ștergi groapa?'), addr ?? coords, [
-      { text: 'Nu', style: 'cancel' },
+      { text: t('Nu'), style: 'cancel' },
       {
         text: t('Șterge'),
         style: 'destructive',
@@ -190,7 +190,7 @@ function PotholeCard({
           <Text style={styles.label}>{t('forța de impact (vertical)')}</Text>
         </View>
         <View>
-          <Text style={styles.big}>{(p.g * 9.81).toFixed(1).replace('.', ',')}</Text>
+          <Text style={styles.big}>{(p.g * 9.81).toFixed(1).replace('.', decSep())}</Text>
           <Text style={styles.label}>m/s²</Text>
         </View>
         {p.kmh != null && p.kmh >= 0 && (
@@ -219,7 +219,7 @@ function PotholeCard({
       </Text>
       {hits.length > 1 && (
         <Text style={styles.label}>
-          {t('Ultimele treceri:')}{' '}{hits.map((h) => `${f2(h[1])} g la ${spd(h[0])}`).join(' · ')}
+          {t('Ultimele treceri:')}{' '}{hits.map((h) => t('{g} g la {speed}', { g: f2(h[1]), speed: spd(h[0]) })).join(' · ')}
         </Text>
       )}
 

@@ -46,19 +46,19 @@ object GoogleAuth {
           promise.resolve(null)
           return@addOnSuccessListener
         }
-        pending?.reject("ERR_GOOGLE_AUTH", "Înlocuit de o cerere nouă", null)
+        pending?.reject("ERR_GOOGLE_AUTH", L.tr("Înlocuit de o cerere nouă", "Replaced by a new request"), null)
         pending = promise
         try {
           activity.startIntentSenderForResult(pi.intentSender, REQUEST_CODE, null, 0, 0, 0, null)
         } catch (e: Throwable) {
           pending = null
-          promise.reject("ERR_GOOGLE_AUTH", "Ecranul Google nu a pornit: ${e.message}", e)
+          promise.reject("ERR_GOOGLE_AUTH", L.tr("Ecranul Google nu a pornit: ${e.message}", "The Google screen didn't open: ${e.message}"), e)
         }
       }
       .addOnFailureListener { e ->
         val code = (e as? ApiException)?.statusCode
         // 10 = DEVELOPER_ERROR: clientul Android din Google Cloud lipsește sau are alt pachet / SHA-1
-        val why = if (code == 10) "aplicația nu e înregistrată în Google Cloud (pachet / SHA-1)" else (e.message ?: "eroare necunoscută")
+        val why = if (code == 10) L.tr("aplicația nu e înregistrată în Google Cloud (pachet / SHA-1)", "the app is not registered in Google Cloud (package / SHA-1)") else (e.message ?: L.tr("eroare necunoscută", "unknown error"))
         promise.reject("ERR_GOOGLE_AUTH", "Google a refuzat conectarea: $why", e)
       }
   }
@@ -75,7 +75,7 @@ object GoogleAuth {
       val r = Identity.getAuthorizationClient(activity).getAuthorizationResultFromIntent(data)
       p.resolve(resultMap(r))
     } catch (e: Throwable) {
-      p.reject("ERR_GOOGLE_AUTH", "Conectarea nu a mers: ${e.message}", e)
+      p.reject("ERR_GOOGLE_AUTH", L.tr("Conectarea nu a mers: ${e.message}", "Sign-in failed: ${e.message}"), e)
     }
   }
 }

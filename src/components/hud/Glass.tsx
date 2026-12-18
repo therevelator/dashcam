@@ -31,7 +31,7 @@ export function GlassHud(p: HudProps) {
         <View pointerEvents="box-none" style={s.row}>
           <View style={[s.pill, p.isRecording ? s.recPill : s.glass]}>
             <View style={[s.dot, { backgroundColor: p.isRecording ? '#fff' : '#888' }]} />
-            <Text style={s.pillText}>{p.isRecording ? `REC ${p.elapsed}` : 'OPRIT'}</Text>
+            <Text style={s.pillText}>{p.isRecording ? `REC ${p.elapsed}` : t('OPRIT')}</Text>
           </View>
           {portrait && <View style={{ flex: 1 }} />}
           {portrait && <Status {...p} />}

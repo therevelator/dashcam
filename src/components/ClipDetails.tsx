@@ -16,7 +16,7 @@ import { AccelChart } from './AccelChart'
 import { GForceSection } from './GForce'
 import { RouteMap } from './RouteMap'
 import { colors } from './ui'
-import { locale, t, useLang } from '../i18n'
+import { locale, t, useLang, decSep } from '../i18n'
 
 const fmtClock = (ms: number) =>
   new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -97,7 +97,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
   }
   const clearPlates = () =>
     Alert.alert(t('Ștergi numerele salvate pentru acest clip?'), undefined, [
-      { text: 'Nu', style: 'cancel' },
+      { text: t('Nu'), style: 'cancel' },
       {
         text: t('Șterge'),
         style: 'destructive',
@@ -308,7 +308,7 @@ function GPeaks({ track }: { track: ClipTrack }) {
       <Text style={styles.section}>{t('Cele mai mari șocuri')}</Text>
       {top.map(([ms, g], i) => (
         <Text key={i} style={styles.row}>
-          {fmtIn(ms)}  ·  {fmtClock(track.start + ms)}  ·  <Text style={{ fontWeight: '800' }}>{g.toFixed(2).replace('.', ',')} g</Text>
+          {fmtIn(ms)}  ·  {fmtClock(track.start + ms)}  ·  <Text style={{ fontWeight: '800' }}>{g.toFixed(2).replace('.', decSep())} g</Text>
         </Text>
       ))}
     </>

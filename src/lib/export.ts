@@ -326,7 +326,7 @@ export function buildEvidence(
       return { name, sha: await f.digest('SHA-256'), size: f.size ?? 0 }
     }
     const entries: { path: string; name: string }[] = []
-    const main = backUri ? await describe(backUri, `spate.${ext(backUri)}`) : null
+    const main = backUri ? await describe(backUri, `spate.${ext(backUri)}`) : null // i18n-ignore: nume de fișier în ZIP
     if (cancelled) throw new Error(tr('Anulat'))
     onProgress(0.05, tr('Se calculează amprentele clipurilor'))
     const front = frontUri ? await describe(frontUri, `fata.${ext(frontUri)}`) : null

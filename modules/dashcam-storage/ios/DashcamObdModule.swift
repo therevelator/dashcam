@@ -142,11 +142,11 @@ final class ObdBleLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     while c.state != .poweredOn {
       switch c.state {
       case .poweredOff: throw ObdError("Bluetooth-ul telefonului e oprit")
-      case .unauthorized: throw ObdError("Lipsește permisiunea Bluetooth (Setări → DashCam → Bluetooth)")
-      case .unsupported: throw ObdError("Telefonul nu suportă Bluetooth LE")
+      case .unauthorized: throw ObdError(L.tr("Lipsește permisiunea Bluetooth (Setări → DashCam → Bluetooth)", "Bluetooth permission missing (Settings → DashCam → Bluetooth)"))
+      case .unsupported: throw ObdError(L.tr("Telefonul nu suportă Bluetooth LE", "This phone doesn't support Bluetooth LE"))
       default: break
       }
-      if Date() > deadline { throw ObdError("Bluetooth-ul nu e pregătit") }
+      if Date() > deadline { throw ObdError(L.tr("Bluetooth-ul nu e pregătit", "Bluetooth is not ready")) }
       _ = stateSem.wait(timeout: .now() + 0.2)
     }
   }
@@ -172,14 +172,14 @@ final class ObdBleLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     try waitPowered(5)
     let c = ensureCentral()
     disconnect()
-    guard let uuid = UUID(uuidString: address) else { throw ObdError("Identificator de adaptor invalid") }
+    guard let uuid = UUID(uuidString: address) else { throw ObdError(L.tr("Identificator de adaptor invalid", "Invalid adapter identifier")) }
     var p: CBPeripheral? = cbq.sync { known[uuid] ?? c.retrievePeripherals(withIdentifiers: [uuid]).first }
     if p == nil {
       // nu l-am văzut în sesiunea asta: o căutare scurtă
       _ = try? scan(ms: 4000)
       p = cbq.sync { known[uuid] }
     }
-    guard let per = p else { throw ObdError("Adaptorul nu a fost găsit (e în priza OBD, cu contactul pus?)") }
+    guard let per = p else { throw ObdError(L.tr("Adaptorul nu a fost găsit (e în priza OBD, cu contactul pus?)", "Adapter not found (is it in the OBD port, with the ignition on?)")) }
     opSem = DispatchSemaphore(value: 0)
     opError = nil
     cbq.sync {
@@ -191,7 +191,7 @@ final class ObdBleLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
       let msg = opError?.localizedDescription
       cbq.sync { c.cancelPeripheralConnection(per) }
       peripheral = nil
-      throw ObdError(msg ?? "Adaptorul BLE nu răspunde (e aproape și neconectat la altă aplicație?)")
+      throw ObdError(msg ?? L.tr("Adaptorul BLE nu răspunde (e aproape și neconectat la altă aplicație?)", "The BLE adapter is not responding (is it nearby and not connected to another app?)"))
     }
     // serviciile și caracteristicile
     try op(8) { per.discoverServices(nil) }
@@ -212,14 +212,14 @@ final class ObdBleLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     }
     guard let pair = pick else {
       disconnect()
-      throw ObdError("Dispozitivul nu pare un adaptor OBD (fără serviciu serial BLE)")
+      throw ObdError(L.tr("Dispozitivul nu pare un adaptor OBD (fără serviciu serial BLE)", "The device doesn't look like an OBD adapter (no BLE serial service)"))
     }
     let (n, w) = pair
     do {
       try op(4) { per.setNotifyValue(true, for: n) }
     } catch {
       disconnect()
-      throw ObdError("Notificările adaptorului BLE nu au putut fi pornite")
+      throw ObdError(L.tr("Notificările adaptorului BLE nu au putut fi pornite", "Couldn't enable the BLE adapter's notifications"))
     }
     notifyChar = n
     writeChar = w
@@ -234,12 +234,12 @@ final class ObdBleLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     opSem = DispatchSemaphore(value: 0)
     opError = nil
     cbq.sync { start() }
-    if opSem.wait(timeout: .now() + seconds) == .timedOut { throw ObdError("Adaptorul BLE nu răspunde") }
+    if opSem.wait(timeout: .now() + seconds) == .timedOut { throw ObdError(L.tr("Adaptorul BLE nu răspunde", "The BLE adapter is not responding")) }
     if let e = opError { throw e }
   }
 
   func exchange(_ cmd: String, timeoutMs: Int) throws -> String {
-    guard connected, let p = peripheral, let w = writeChar else { throw ObdError("Adaptorul nu e conectat") }
+    guard connected, let p = peripheral, let w = writeChar else { throw ObdError(L.tr("Adaptorul nu e conectat", "The adapter is not connected")) }
     lock.lock(); rx = Data(); lock.unlock()
     rxSem = DispatchSemaphore(value: 0)
     let data = Data((cmd + "\r").utf8)
@@ -262,7 +262,7 @@ final class ObdBleLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
       if let gt = text.firstIndex(of: ">") {
         return String(text[..<gt]).replacingOccurrences(of: "\0", with: "")
       }
-      if !connected { throw ObdError("BLE: legătura s-a pierdut") }
+      if !connected { throw ObdError(L.tr("BLE: legătura s-a pierdut", "BLE: connection lost")) }
       _ = rxSem.wait(timeout: .now() + 0.05)
     }
     lock.lock()
@@ -304,7 +304,7 @@ final class ObdBleLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
   }
 
   func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-    opError = error ?? ObdError("Conectarea a eșuat")
+    opError = error ?? ObdError(L.tr("Conectarea a eșuat", "Connection failed"))
     opSem.signal()
   }
 
@@ -313,10 +313,10 @@ final class ObdBleLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     let was = connected
     connected = false
     self.peripheral = nil
-    opError = error ?? ObdError("Legătura s-a pierdut")
+    opError = error ?? ObdError(L.tr("Legătura s-a pierdut", "Connection lost"))
     opSem.signal()
     rxSem.signal()
-    if was { onLost?("BLE: " + (error?.localizedDescription ?? "legătura s-a pierdut")) }
+    if was { onLost?("BLE: " + (error?.localizedDescription ?? L.tr("legătura s-a pierdut", "connection lost"))) }
   }
 
   // MARK: CBPeripheralDelegate

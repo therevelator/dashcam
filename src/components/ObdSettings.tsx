@@ -17,7 +17,7 @@ import {
 import { DTC_TEXT, PIDS } from '../lib/obd/pids'
 import { type ObdCarProfile, updateSettings, useSettings } from '../lib/settings'
 import { ChoiceRow, colors, FieldRow, Row, Section, TextButton, ToggleRow } from './ui'
-import { locale, N_, t, useLang } from '../i18n'
+import { locale, N_, t, useLang, decSep } from '../i18n'
 
 const STATUS_TEXT = {
   off: N_('Oprit'),
@@ -35,7 +35,7 @@ const FUEL = [
   { value: 'unknown' as const, label: N_('Necunoscut') },
 ]
 
-const fmt = (v: number, digits = 0) => v.toFixed(digits).replace('.', ',')
+const fmt = (v: number, digits = 0) => v.toFixed(digits).replace('.', decSep())
 
 /** Setări → OBD-II: adaptorul, starea, valorile live (doar ce are mașina), profilul, erorile. */
 export function ObdSection({ onOpenObd }: { onOpenObd?: () => void } = {}) {
@@ -205,7 +205,7 @@ export function ObdSection({ onOpenObd }: { onOpenObd?: () => void } = {}) {
           )}
           {car && (
             <>
-              <FieldRow label={t('Mașina')} hint={[car.vin && `VIN ${car.vin}`, car.protocol].filter(Boolean).join(' · ') || t('Profil salvat după PID-urile și protocolul ei')}>
+              <FieldRow label={t('Mașina')} hint={[car.vin && `VIN ${car.vin}` /* i18n-ignore */, car.protocol].filter(Boolean).join(' · ') || t('Profil salvat după PID-urile și protocolul ei')}>
                 <TextInput
                   value={car.name}
                   onChangeText={(name) => setCar(car.id, { name })}

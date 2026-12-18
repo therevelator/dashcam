@@ -18,7 +18,8 @@ import { DriveScreen, type NavTarget } from './src/screens/DriveScreen'
 import { ObdScreen } from './src/screens/ObdScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
 import { ensureDirs } from './src/lib/storage'
-import { t as tr, useLang } from './src/i18n'
+import { lang, t as tr, useLang } from './src/i18n'
+import { setNativeLanguage } from './modules/dashcam-storage/src'
 // înregistrează ștampila video (re-encodarea după salvare)
 import './src/lib/stamp'
 
@@ -64,6 +65,9 @@ export default function App() {
 
   // orientarea aleasă în setări; clipurile o urmează, pentru că output-urile camerei folosesc orientarea interfeței
   const orientation = useSettings().orientation
+  const language = useSettings().language
+  // erorile din codul nativ (Kotlin/Swift) vin în limba aleasă
+  useEffect(() => setNativeLanguage(lang()), [language])
   useEffect(() => {
     const lock =
       orientation === 'portrait'

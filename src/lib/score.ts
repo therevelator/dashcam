@@ -123,7 +123,7 @@ export function scoreJournal(j: Journal): DriverScore {
   const rate = (key: string, live: number, measured: number, measuredAt: number[], k: number, what: string, kind: JournalKind, thr: string) => {
     const n = Math.max(live, measured)
     const r = per100(n)
-    const why = n ? [`${n} ${what}${measured > live ? tr(' peste {thr} (din {src})', { thr, src }) : ''} (${r.toFixed(1)} la 100 km, −${Math.round(r * k)})`] : []
+    const why = n ? [`${n} ${what}${measured > live ? tr(' peste {thr} (din {src})', { thr, src }) : ''} ${tr(' ({rate} la 100 km, −{pts})', { rate: r.toFixed(1), pts: Math.round(r * k) })}`] : []
     const moments = measured > live ? measuredAt.map((t) => j.start + t) : times(j, kind)
     add(key, clamp(100 - r * k), why, moments)
   }

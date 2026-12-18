@@ -59,7 +59,7 @@ class VideoFrames(private val path: String, private val longSide: Int = 1280) {
           break
         }
       }
-      if (track < 0 || format == null) throw IllegalStateException("Clipul nu are pistă video")
+      if (track < 0 || format == null) throw IllegalStateException(L.tr("Clipul nu are pistă video", "The clip has no video track"))
       ex.selectTrack(track)
       val mime = format.getString(MediaFormat.KEY_MIME)!!
       durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
@@ -99,7 +99,7 @@ class VideoFrames(private val path: String, private val longSide: Int = 1280) {
             val image = c.getOutputImage(outIdx)
             if (image == null) {
               c.releaseOutputBuffer(outIdx, false)
-              throw IllegalStateException("Decodorul nu furnizează imaginile cadrelor")
+              throw IllegalStateException(L.tr("Decodorul nu furnizează imaginile cadrelor", "The decoder doesn't provide frame images"))
             }
             try {
               val m = mapper ?: YuvMapper(image, rotation, longSide).also { mapper = it }

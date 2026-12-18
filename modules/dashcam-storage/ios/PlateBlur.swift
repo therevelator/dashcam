@@ -95,7 +95,7 @@ enum PlateBlur {
   /// Poză: blur și JPEG nou (fără metadate, deci și fără GPS-ul din EXIF).
   static func photo(input: String, output: String) throws -> Int {
     guard let src = CIImage(contentsOf: URL(fileURLWithPath: input), options: [.applyOrientationProperty: true]) else {
-      throw NSError(domain: "PlateBlur", code: 1, userInfo: [NSLocalizedDescriptionKey: "Nu pot citi poza"])
+      throw NSError(domain: "PlateBlur", code: 1, userInfo: [NSLocalizedDescriptionKey: L.tr("Nu pot citi poza", "Can't read the photo")])
     }
     let boxes = detect(src)
     let result = pixelate(src, boxes: boxes)
@@ -174,7 +174,7 @@ enum PlateScan {
       gen.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 2)
       let dur = CMTimeGetSeconds(asset.duration)
       guard dur > 0 else {
-        promise.reject("ERR_SCAN", "Clipul nu are durată")
+        promise.reject("ERR_SCAN", L.tr("Clipul nu are durată", "The clip has no duration"))
         return
       }
       let step = max(1.0, dur / 600)
@@ -217,7 +217,7 @@ enum VideoPlateBlur {
     let outURL = URL(fileURLWithPath: output)
     try? FileManager.default.removeItem(at: outURL)
     guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else {
-      promise.reject("ERR_BLUR", "Nu pot crea exportul")
+      promise.reject("ERR_BLUR", L.tr("Nu pot crea exportul", "Can't create the export"))
       return
     }
     export.videoComposition = composition
@@ -238,7 +238,7 @@ enum VideoPlateBlur {
       case .cancelled:
         promise.reject("ERR_CANCELLED", "Anulat")
       default:
-        promise.reject("ERR_BLUR", export.error?.localizedDescription ?? "Blur-ul a eșuat")
+        promise.reject("ERR_BLUR", export.error?.localizedDescription ?? L.tr("Blur-ul a eșuat", "Blurring failed"))
       }
     }
   }
@@ -275,7 +275,7 @@ enum ZipStore {
     var sizes: [UInt64] = []
     for e in entries {
       let s = (try fm.attributesOfItem(atPath: e.path)[.size] as? NSNumber)?.uint64Value ?? 0
-      if s >= 0xFFFF_FFFF { throw NSError(domain: "Zip", code: 1, userInfo: [NSLocalizedDescriptionKey: "Fișier prea mare pentru ZIP"]) }
+      if s >= 0xFFFF_FFFF { throw NSError(domain: "Zip", code: 1, userInfo: [NSLocalizedDescriptionKey: L.tr("Fișier prea mare pentru ZIP", "File too large for ZIP")]) }
       sizes.append(s)
     }
     let total = Double(max(1, sizes.reduce(0, +) * 2))
@@ -285,7 +285,7 @@ enum ZipStore {
     try? fm.removeItem(atPath: output)
     fm.createFile(atPath: output, contents: nil)
     guard let out = FileHandle(forWritingAtPath: output) else {
-      throw NSError(domain: "Zip", code: 2, userInfo: [NSLocalizedDescriptionKey: "Nu pot scrie arhiva"])
+      throw NSError(domain: "Zip", code: 2, userInfo: [NSLocalizedDescriptionKey: L.tr("Nu pot scrie arhiva", "Can't write the archive")])
     }
     var central = Data()
     var offset: UInt64 = 0
@@ -294,7 +294,7 @@ enum ZipStore {
         // 1) CRC
         var c: UInt32 = 0xFFFF_FFFF
         guard let inp = FileHandle(forReadingAtPath: e.path) else {
-          throw NSError(domain: "Zip", code: 3, userInfo: [NSLocalizedDescriptionKey: "Lipsește \(e.name)"])
+          throw NSError(domain: "Zip", code: 3, userInfo: [NSLocalizedDescriptionKey: L.tr("Lipsește \(e.name)", "Missing \(e.name)")])
         }
         while true {
           if isCancelled() { throw CancellationError() }
@@ -308,14 +308,14 @@ enum ZipStore {
         c ^= 0xFFFF_FFFF
         let name = Data(e.name.utf8)
         let size = UInt32(sizes[i])
-        if offset >= 0xFFFF_FFFF { throw NSError(domain: "Zip", code: 1, userInfo: [NSLocalizedDescriptionKey: "Arhivă prea mare"]) }
+        if offset >= 0xFFFF_FFFF { throw NSError(domain: "Zip", code: 1, userInfo: [NSLocalizedDescriptionKey: L.tr("Arhivă prea mare", "Archive too large")]) }
         // 2) antetul local + datele
         var local = Data()
         local += le32(0x0403_4B50) + le16(20) + le16(0x0800) + le16(0) + le16(0) + le16(0x21)
         local += le32(c) + le32(size) + le32(size) + le16(name.count) + le16(0) + name
         out.write(local)
         guard let inp2 = FileHandle(forReadingAtPath: e.path) else {
-          throw NSError(domain: "Zip", code: 3, userInfo: [NSLocalizedDescriptionKey: "Lipsește \(e.name)"])
+          throw NSError(domain: "Zip", code: 3, userInfo: [NSLocalizedDescriptionKey: L.tr("Lipsește \(e.name)", "Missing \(e.name)")])
         }
         while true {
           if isCancelled() { throw CancellationError() }

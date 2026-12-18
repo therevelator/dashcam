@@ -20,7 +20,7 @@ import {
   telegramReady,
   wazeLink,
 } from './telegram'
-import { locale, t as tr } from '../i18n'
+import { locale, t as tr, decSep } from '../i18n'
 
 /**
  * Coada de alerte Telegram: orice alertă intră întâi aici (un JSON mic pe telefon), apoi un
@@ -174,7 +174,7 @@ async function snapshotDetails(): Promise<string[]> {
   } catch {}
   try {
     const th = getThermal()
-    if (th.batteryTempC != null) dev.push(`🌡️ ${th.batteryTempC.toFixed(1).replace('.', ',')} °C`)
+    if (th.batteryTempC != null) dev.push(`🌡️ ${th.batteryTempC.toFixed(1).replace('.', decSep())} °C`)
   } catch {}
   try {
     const sd = s.storageLocation === 'sd' ? sdVolume() : undefined

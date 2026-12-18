@@ -126,6 +126,8 @@ public class DashcamStorageModule: Module {
 
     Events("onAudioDevicesChanged", "onQuickAction", "onExportProgress")
 
+    Function("setLanguage") { (lang: String) in L.en = lang != "ro" }
+
     Function("getVolumes") { () -> [[String: Any]] in
       return []
     }
@@ -241,7 +243,7 @@ public class DashcamStorageModule: Module {
       try? FileManager.default.removeItem(at: outURL)
       let preset = maxShortSide <= 540 ? AVAssetExportPreset960x540 : AVAssetExportPreset1280x720
       guard let export = AVAssetExportSession(asset: asset, presetName: preset) else {
-        promise.reject("ERR_TRIM", "Nu pot crea exportul")
+        promise.reject("ERR_TRIM", L.tr("Nu pot crea exportul", "Can't create the export"))
         return
       }
       let start = CMTime(value: CMTimeValue(max(0, startMs)), timescale: 1000)
@@ -255,7 +257,7 @@ public class DashcamStorageModule: Module {
         case .completed:
           promise.resolve(output)
         default:
-          promise.reject("ERR_TRIM", export.error?.localizedDescription ?? "Tăierea a eșuat")
+          promise.reject("ERR_TRIM", export.error?.localizedDescription ?? L.tr("Tăierea a eșuat", "Trimming failed"))
         }
       }
     }
@@ -286,7 +288,7 @@ enum StampRenderer {
     let outURL = URL(fileURLWithPath: output)
     try? FileManager.default.removeItem(at: outURL)
     guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else {
-      promise.reject("ERR_STAMP", "Nu pot crea exportul")
+      promise.reject("ERR_STAMP", L.tr("Nu pot crea exportul", "Can't create the export"))
       return
     }
     export.videoComposition = composition
@@ -298,7 +300,7 @@ enum StampRenderer {
       case .completed:
         promise.resolve(output)
       default:
-        promise.reject("ERR_STAMP", export.error?.localizedDescription ?? "Ștampila a eșuat")
+        promise.reject("ERR_STAMP", export.error?.localizedDescription ?? L.tr("Ștampila a eșuat", "Stamping failed"))
       }
     }
   }

@@ -31,7 +31,7 @@ import { DayReportBar } from './DayReport'
 import { GForceSection } from './GForce'
 import { type MapMarker, type MapSegment, RouteMap } from './RouteMap'
 import { BigNum, colors } from './ui'
-import { locale, N_, t as tr, useLang } from '../i18n'
+import { locale, N_, t as tr, useLang, decSep } from '../i18n'
 
 type IconName = ComponentProps<typeof Ionicons>['name']
 
@@ -343,7 +343,7 @@ export function JournalDetail({
 
   const del = () =>
     Alert.alert(tr('Ștergi jurnalul drumului?'), tr('Clipurile nu se șterg.'), [
-      { text: 'Nu', style: 'cancel' },
+      { text: tr('Nu'), style: 'cancel' },
       {
         text: tr('Șterge'),
         style: 'destructive',
@@ -733,7 +733,7 @@ function jamText(x: Jam, mph: boolean) {
   const km = mph ? `${(x.distance / 1609.34).toFixed(1)} mi` : `${(x.distance / 1000).toFixed(1)} km`
   const v = `${Math.round(x.avg * (mph ? 2.23694 : 3.6))} ${mph ? 'mph' : 'km/h'}`
   const still = x.stoppedMs >= 60_000 ? tr(' · {0} pe loc', { 0: formatDuration(x.stoppedMs) }) : ''
-  return tr('{0} · {1} · medie {v}{still}', { 0: journalDuration(x.to - x.from), 1: km.replace('.', ','), v, still })
+  return tr('{0} · {1} · medie {v}{still}', { 0: journalDuration(x.to - x.from), 1: km.replace('.', decSep()), v, still })
 }
 
 function jamSegments(jams: Jam[], start: number, mph: boolean): MapSegment[] {
@@ -741,7 +741,7 @@ function jamSegments(jams: Jam[], start: number, mph: boolean): MapSegment[] {
     from: x.from,
     to: x.to,
     color: JAM_COLOR,
-    label: `Aglomerat ${clock(start + x.from).slice(0, 5)}–${clock(start + x.to).slice(0, 5)}<br>${jamText(x, mph)}`,
+    label: `${tr('Aglomerat')} ${clock(start + x.from).slice(0, 5)}–${clock(start + x.to).slice(0, 5)}<br>${jamText(x, mph)}`,
   }))
 }
 
@@ -1144,12 +1144,12 @@ export function journalText(j: Journal, mph: boolean): string {
   for (const c of sc.components) out.push(`  ${c.label}: ${c.score ?? tr('nemăsurat')}${c.why.length ? ` — ${c.why.join('; ')}` : ''}`)
   out.push(tr('Forță g maximă: {0} g', { 0: j.gMax.toFixed(2) }))
   out.push('')
-  out.push('CRONOLOGIE')
+  out.push(tr('CRONOLOGIE'))
   for (const e of j.events)
     out.push(`${clock(e.t)}  ${tr(e.text)}${e.lat != null && e.lon != null ? `  ${gmaps(e.lat, e.lon)}` : ''}`)
   if (j.halts.length) {
     out.push('')
-    out.push('OPRIRI')
+    out.push(tr('OPRIRI'))
     for (const h of j.halts)
       out.push(`${clock(h.start)} – ${clock(h.end)}  ${journalDuration(h.end - h.start)}  ${gmaps(h.lat, h.lon)}`)
   }
@@ -1162,8 +1162,8 @@ export function journalText(j: Journal, mph: boolean): string {
   }
   if (j.signs.length) {
     out.push('')
-    out.push('SEMNE')
-    for (const [t, l] of j.signs) out.push(`${clock(t)}  ${l}`)
+    out.push(tr('SEMNE'))
+    for (const [t, l] of j.signs) out.push(`${clock(t)}  ${tr(l)}`)
   }
   const plates = journalPlates(j)
   if (plates.length) {
@@ -1179,8 +1179,8 @@ export function journalText(j: Journal, mph: boolean): string {
   }
   if (j.clips.length) {
     out.push('')
-    out.push('CLIPURI')
-    for (const c of j.clips) out.push(`${clock(c.t)}  ${c.label} · ${c.reason} · ${c.path.split('/').pop()}`)
+    out.push(tr('CLIPURI'))
+    for (const c of j.clips) out.push(`${clock(c.t)}  ${tr(c.label)} · ${tr(c.reason)} · ${c.path.split('/').pop()}`)
   }
   return out.join('\n')
 }

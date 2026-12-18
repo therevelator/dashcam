@@ -33,7 +33,7 @@ export function ClusterHud(p: HudProps) {
       <View pointerEvents="box-none" style={[s.top, { top: i.top + 14, left: i.left + 14, right: i.right + 14 }]}>
         <View style={[s.chip, p.isRecording ? s.rec : s.light]}>
           <View style={[s.dot, { backgroundColor: p.isRecording ? '#fff' : '#888' }]} />
-          <Text style={[s.chipText, p.isRecording && { color: '#fff' }]}>{p.isRecording ? p.elapsed : 'OPRIT'}</Text>
+          <Text style={[s.chipText, p.isRecording && { color: '#fff' }]}>{p.isRecording ? p.elapsed : t('OPRIT')}</Text>
         </View>
         <Chip text={p.modeName} mark="▾" onPress={p.onMode} />
         <Chip text={p.camLabel} mark="⟳" onPress={p.onCamera} />

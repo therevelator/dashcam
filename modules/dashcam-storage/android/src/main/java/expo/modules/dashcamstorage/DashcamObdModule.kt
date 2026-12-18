@@ -85,7 +85,7 @@ class DashcamObdModule : Module() {
         opLatch?.countDown()
         if (wasActive) {
           closeBle()
-          sendEvent("onObdDisconnected", mapOf("reason" to "BLE: legătura s-a pierdut ($status)"))
+          sendEvent("onObdDisconnected", mapOf("reason" to L.tr("BLE: legătura s-a pierdut ($status)", "BLE: connection lost ($status)")))
         } else if (gatt !== g) {
           try { g.close() } catch (_: Exception) {}
         }
@@ -176,9 +176,9 @@ class DashcamObdModule : Module() {
   }
 
   private fun connectBle(address: String): String {
-    val ctx = context ?: throw IOException("Fără context")
-    if (!hasConnectPermission()) throw IOException("Lipsește permisiunea Bluetooth (Dispozitive din apropiere)")
-    val ad = adapter() ?: throw IOException("Telefonul nu are Bluetooth")
+    val ctx = context ?: throw IOException(L.tr("Fără context", "No context"))
+    if (!hasConnectPermission()) throw IOException(L.tr("Lipsește permisiunea Bluetooth (Dispozitive din apropiere)", "Bluetooth permission missing (Nearby devices)"))
+    val ad = adapter() ?: throw IOException(L.tr("Telefonul nu are Bluetooth", "This phone has no Bluetooth"))
     if (!ad.isEnabled) throw IOException("Bluetooth-ul e oprit")
     closeQuietly()
     closeBle()
@@ -189,21 +189,21 @@ class DashcamObdModule : Module() {
     bleConnected = false
     val g = if (Build.VERSION.SDK_INT >= 23) dev.connectGatt(ctx, false, gattCb, BluetoothDevice.TRANSPORT_LE)
       else dev.connectGatt(ctx, false, gattCb)
-    gatt = g ?: throw IOException("connectGatt a eșuat")
+    gatt = g ?: throw IOException(L.tr("connectGatt a eșuat", "connectGatt failed"))
     if (!cl.await(15, TimeUnit.SECONDS) || !bleConnected) {
       closeBle()
-      throw IOException("Adaptorul BLE nu răspunde (e în priză OBD, aproape, și neconectat la altă aplicație?)")
+      throw IOException(L.tr("Adaptorul BLE nu răspunde (e în priză OBD, aproape, și neconectat la altă aplicație?)", "The BLE adapter is not responding (is it plugged into the OBD port, nearby, and not connected to another app?)"))
     }
     Thread.sleep(300)
     // pachete mai mari: răspunsurile lungi (VIN, coduri) vin în mai puține bucăți; dacă nu merge, rămânem la 20
     gattOp(3000) { g.requestMtu(185) }
     if (!gattOp(10_000) { g.discoverServices() }) {
       closeBle()
-      throw IOException("Serviciile adaptorului BLE nu au putut fi citite")
+      throw IOException(L.tr("Serviciile adaptorului BLE nu au putut fi citite", "Couldn't read the BLE adapter's services"))
     }
     val (notify, write) = pickChars(g) ?: run {
       closeBle()
-      throw IOException("Dispozitivul nu pare un adaptor OBD (fără serviciu serial BLE)")
+      throw IOException(L.tr("Dispozitivul nu pare un adaptor OBD (fără serviciu serial BLE)", "The device doesn't look like an OBD adapter (no BLE serial service)"))
     }
     g.setCharacteristicNotification(notify, true)
     val desc = notify.getDescriptor(cccd)
@@ -221,7 +221,7 @@ class DashcamObdModule : Module() {
       }
       if (!ok) {
         closeBle()
-        throw IOException("Notificările adaptorului BLE nu au putut fi pornite")
+        throw IOException(L.tr("Notificările adaptorului BLE nu au putut fi pornite", "Couldn't enable the BLE adapter's notifications"))
       }
     }
     bleWrite = write
@@ -233,8 +233,8 @@ class DashcamObdModule : Module() {
   }
 
   private fun writeBle(bytes: ByteArray) {
-    val g = gatt ?: throw IOException("Adaptorul nu e conectat")
-    val ch = bleWrite ?: throw IOException("Adaptorul nu e conectat")
+    val g = gatt ?: throw IOException(L.tr("Adaptorul nu e conectat", "The adapter is not connected"))
+    val ch = bleWrite ?: throw IOException(L.tr("Adaptorul nu e conectat", "The adapter is not connected"))
     var i = 0
     while (i < bytes.size) {
       val part = bytes.copyOfRange(i, minOf(bytes.size, i + bleChunk))
@@ -255,15 +255,15 @@ class DashcamObdModule : Module() {
         }
         ok = if (withResp) gattOp(2000, start) else start()
         if (ok) break
-        if (!bleConnected) throw IOException("BLE: legătura s-a pierdut")
+        if (!bleConnected) throw IOException(L.tr("BLE: legătura s-a pierdut", "BLE: connection lost"))
         Thread.sleep(30)
       }
-      if (!ok) throw IOException("BLE: scrierea a eșuat")
+      if (!ok) throw IOException(L.tr("BLE: scrierea a eșuat", "BLE: write failed"))
     }
   }
 
   private fun exchangeBle(cmd: String, timeoutMs: Long): String {
-    if (gatt == null || !bleConnected) throw IOException("Adaptorul nu e conectat")
+    if (gatt == null || !bleConnected) throw IOException(L.tr("Adaptorul nu e conectat", "The adapter is not connected"))
     bleRx.clear()
     writeBle((cmd + "\r").toByteArray(Charsets.US_ASCII))
     val sb = StringBuilder()
@@ -273,7 +273,7 @@ class DashcamObdModule : Module() {
       if (left <= 0) break
       val chunk = bleRx.poll(left.coerceAtMost(50), TimeUnit.MILLISECONDS)
       if (chunk == null) {
-        if (!bleConnected) throw IOException("BLE: legătura s-a pierdut")
+        if (!bleConnected) throw IOException(L.tr("BLE: legătura s-a pierdut", "BLE: connection lost"))
         continue
       }
       for (b in chunk) {
@@ -341,7 +341,7 @@ class DashcamObdModule : Module() {
         Thread.sleep(300)
       }
     }
-    throw IOException("Conectarea la adaptor a eșuat: ${errors.joinToString(" / ")}")
+    throw IOException(L.tr("Conectarea la adaptor a eșuat: ${errors.joinToString(" / ")}", "Connecting to the adapter failed: ${errors.joinToString(" / ")}"))
   }
 
   private fun drain(inp: InputStream) {
@@ -353,8 +353,8 @@ class DashcamObdModule : Module() {
   /** Trimite comanda și citește până la `>` sau timeout. Întoarce textul brut (fără `>`). */
   private fun exchange(cmd: String, timeoutMs: Long): String {
     if (gatt != null) return exchangeBle(cmd, timeoutMs)
-    val inp = input ?: throw IOException("Adaptorul nu e conectat")
-    val out = output ?: throw IOException("Adaptorul nu e conectat")
+    val inp = input ?: throw IOException(L.tr("Adaptorul nu e conectat", "The adapter is not connected"))
+    val out = output ?: throw IOException(L.tr("Adaptorul nu e conectat", "The adapter is not connected"))
     drain(inp)
     try {
       out.write((cmd + "\r").toByteArray(Charsets.US_ASCII))
@@ -420,8 +420,8 @@ class DashcamObdModule : Module() {
     AsyncFunction("connect") { address: String, promise: Promise ->
       io.execute {
         try {
-          if (!hasConnectPermission()) throw IOException("Lipsește permisiunea Bluetooth (Dispozitive din apropiere)")
-          val ad = adapter() ?: throw IOException("Telefonul nu are Bluetooth")
+          if (!hasConnectPermission()) throw IOException(L.tr("Lipsește permisiunea Bluetooth (Dispozitive din apropiere)", "Bluetooth permission missing (Nearby devices)"))
+          val ad = adapter() ?: throw IOException(L.tr("Telefonul nu are Bluetooth", "This phone has no Bluetooth"))
           if (!ad.isEnabled) throw IOException("Bluetooth-ul e oprit")
           closeQuietly()
           closeBle()
@@ -441,7 +441,7 @@ class DashcamObdModule : Module() {
           promise.resolve(deviceName)
         } catch (e: Exception) {
           closeQuietly()
-          promise.reject("ERR_OBD_CONNECT", e.message ?: "conectare eșuată", e)
+          promise.reject("ERR_OBD_CONNECT", e.message ?: L.tr("conectare eșuată", "connection failed"), e)
         }
       }
     }
@@ -451,7 +451,7 @@ class DashcamObdModule : Module() {
         try {
           promise.resolve(exchange(cmd, timeoutMs.toLong().coerceIn(200, 30_000)))
         } catch (e: Exception) {
-          promise.reject("ERR_OBD_IO", e.message ?: "legătura cu adaptorul s-a pierdut", e)
+          promise.reject("ERR_OBD_IO", e.message ?: L.tr("legătura cu adaptorul s-a pierdut", "lost the connection to the adapter"), e)
         }
       }
     }
@@ -463,10 +463,10 @@ class DashcamObdModule : Module() {
     /** Caută adaptoare BLE (fără împerechere). Întoarce [{name, address, rssi}], cele cu nume întâi. */
     AsyncFunction("scanBle") { ms: Int, promise: Promise ->
       try {
-        if (!hasScanPermission()) throw IOException("Lipsește permisiunea Bluetooth (Dispozitive din apropiere)")
-        val ad = adapter() ?: throw IOException("Telefonul nu are Bluetooth")
+        if (!hasScanPermission()) throw IOException(L.tr("Lipsește permisiunea Bluetooth (Dispozitive din apropiere)", "Bluetooth permission missing (Nearby devices)"))
+        val ad = adapter() ?: throw IOException(L.tr("Telefonul nu are Bluetooth", "This phone has no Bluetooth"))
         if (!ad.isEnabled) throw IOException("Bluetooth-ul e oprit")
-        val scanner = ad.bluetoothLeScanner ?: throw IOException("Căutarea BLE nu e disponibilă")
+        val scanner = ad.bluetoothLeScanner ?: throw IOException(L.tr("Căutarea BLE nu e disponibilă", "BLE scanning is not available"))
         stopScan()
         val found = LinkedHashMap<String, Map<String, Any>>()
         val cb = object : ScanCallback() {
@@ -492,7 +492,7 @@ class DashcamObdModule : Module() {
           promise.resolve(list.filter { (it["name"] as String).isNotBlank() } + list.filter { (it["name"] as String).isBlank() }.take(10))
         }, ms.toLong().coerceIn(1000, 30_000))
       } catch (e: Exception) {
-        promise.reject("ERR_OBD_SCAN", e.message ?: "căutarea a eșuat", e)
+        promise.reject("ERR_OBD_SCAN", e.message ?: L.tr("căutarea a eșuat", "scan failed"), e)
       }
     }
 
@@ -501,7 +501,7 @@ class DashcamObdModule : Module() {
         try {
           promise.resolve(connectBle(address))
         } catch (e: Exception) {
-          promise.reject("ERR_OBD_CONNECT", e.message ?: "conectare eșuată", e)
+          promise.reject("ERR_OBD_CONNECT", e.message ?: L.tr("conectare eșuată", "connection failed"), e)
         }
       }
     }

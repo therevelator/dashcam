@@ -79,7 +79,7 @@ object PlateDetector {
    */
   fun ocrReady(src: Bitmap): Bitmap =
     if (src.config == Bitmap.Config.ARGB_8888) src
-    else src.copy(Bitmap.Config.ARGB_8888, false) ?: throw IllegalStateException("Nu pot converti cadrul")
+    else src.copy(Bitmap.Config.ARGB_8888, false) ?: throw IllegalStateException(L.tr("Nu pot converti cadrul", "Can't convert the frame"))
 
   /** Dreptunghiurile numerelor, normalizate la 0..1 față de imagine. Rulează pe un thread de fundal. */
   fun detect(input: Bitmap): List<RectF> {
@@ -183,7 +183,7 @@ private val nearest = Paint().apply { isFilterBitmap = false; isAntiAlias = fals
 /** Poză: blur pe numere și scrie JPEG. Merge pe orice versiune de Android. */
 object PhotoBlur {
   fun run(input: String, output: String, modelPath: String? = null): Int {
-    var bmp = BitmapFactory.decodeFile(input) ?: throw IllegalArgumentException("Nu pot citi poza")
+    var bmp = BitmapFactory.decodeFile(input) ?: throw IllegalArgumentException(L.tr("Nu pot citi poza", "Can't read the photo"))
     val rot = try {
       when (ExifInterface(input).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
         ExifInterface.ORIENTATION_ROTATE_90 -> 90
@@ -222,7 +222,7 @@ object PhotoBlur {
     } catch (e: Throwable) {
       PlateDetector.resetClient()
       android.util.Log.e("DashcamPlateBlur", "OCR a eșuat pe imagine", e)
-      throw IllegalStateException("Recunoașterea textului a eșuat: ${describe(e)}", e)
+      throw IllegalStateException(L.tr("Recunoașterea textului a eșuat: ${describe(e)}", "Text recognition failed: ${describe(e)}"), e)
     }
     val canvas = Canvas(bmp)
     for (n in boxes) {
@@ -387,7 +387,7 @@ class VideoPlateBlur(
       val total = System.currentTimeMillis() - t0
       lastStats = String.format(
         java.util.Locale.ROOT,
-        "%d cadre în %.0f s: căutare %.0f s (%s, %.0f ms/cadru), re-encodare în paralel",
+        L.tr("%d cadre în %.0f s: căutare %.0f s (%s, %.0f ms/cadru), re-encodare în paralel", "%d frames in %.0f s: search %.0f s (%s, %.0f ms/frame), re-encoding in parallel"),
         frameCount, total / 1000.0, analyzeMs / 1000.0, backend,
         if (frameCount > 0) analyzeMs.toDouble() / frameCount else 0.0
       )
@@ -436,7 +436,7 @@ class VideoPlateBlur(
         }
         true
       }
-      if (times.isEmpty()) throw IllegalStateException("Nu pot citi cadrele clipului (${frames.method})")
+      if (times.isEmpty()) throw IllegalStateException(L.tr("Nu pot citi cadrele clipului (${frames.method})", "Can't read the clip's frames (${frames.method})"))
       analyzeMs = System.currentTimeMillis() - t0
       frameCount = times.size
       publish(true)
@@ -444,7 +444,7 @@ class VideoPlateBlur(
       analysisP = 1.0
       android.util.Log.i(
         "DashcamPlateBlur",
-        "analiză: ${times.size} cadre (${frames.method}, ${m.inW}×${m.inH}, ${m.backend}), $found numere, $analyzeMs ms"
+        L.tr("analiză: ${times.size} cadre (${frames.method}, ${m.inW}×${m.inH}, ${m.backend}), $found numere, $analyzeMs ms", "analysis: ${times.size} frames (${frames.method}, ${m.inW}×${m.inH}, ${m.backend}), $found plates, $analyzeMs ms")
       )
     } catch (e: Throwable) {
       try { model?.close() } catch (_: Exception) {}
@@ -508,7 +508,7 @@ class VideoPlateBlur(
       mmr.setDataSource(input)
       val durUs = (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000
       bitrate = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: 0
-      if (durUs <= 0) throw IllegalStateException("Clipul nu are durată")
+      if (durUs <= 0) throw IllegalStateException(L.tr("Clipul nu are durată", "The clip has no duration"))
       // clipurile lungi: cel mult ~900 de cadre analizate
       intervalUs = max(250_000L, durUs / 900)
       var t = 0L
@@ -553,7 +553,7 @@ class VideoPlateBlur(
       // dacă OCR-ul n-a mers pe niciun cadru, nu dăm un clip „curățat” care de fapt nu e
       if (analyzed == 0 && ocrErrors > 0) {
         throw IllegalStateException(
-          "Recunoașterea textului a eșuat: ${describe(lastOcrError)}",
+          L.tr("Recunoașterea textului a eșuat: ${describe(lastOcrError)}", "Text recognition failed: ${describe(lastOcrError)}"),
           lastOcrError
         )
       }
@@ -565,7 +565,7 @@ class VideoPlateBlur(
     try { mmr.release() } catch (_: Exception) {}
     onProgress(0.5)
     if (frameW <= 0) {
-      onDone(0, IllegalStateException("Nu pot citi cadrele clipului"))
+      onDone(0, IllegalStateException(L.tr("Nu pot citi cadrele clipului", "Can't read the clip's frames")))
       return
     }
     val total = found
@@ -616,7 +616,7 @@ class VideoPlateBlur(
 
 /** Mesaj + primele cadre din stack (cauza de la bază), ca să vedem pe telefon unde crapă de fapt. */
 internal fun describe(e: Throwable?): String {
-  if (e == null) return "eroare necunoscută"
+  if (e == null) return L.tr("eroare necunoscută", "unknown error")
   var root: Throwable = e
   while (root.cause != null && root.cause !== root) root = root.cause!!
   val frames = root.stackTrace.take(4).joinToString(" ← ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }

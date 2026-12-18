@@ -240,7 +240,7 @@ object LiveServer {
     val viaQuery = same(r.query["k"], key)
     if (!viaQuery && !same(cookieKey(r), key)) {
       Thread.sleep(400) // fără ghicit cheia în buclă
-      send(out, 403, "text/plain; charset=utf-8", "Acces refuzat: deschide linkul complet primit pe Telegram / din aplicație.".toByteArray())
+      send(out, 403, "text/plain; charset=utf-8", L.tr("Acces refuzat: deschide linkul complet primit pe Telegram / din aplicație.", "Access denied: open the full link you got on Telegram / in the app.").toByteArray())
       return
     }
     lastRequestAt = System.currentTimeMillis()
@@ -276,7 +276,7 @@ object LiveServer {
       "/snap.jpg" -> {
         lastSnapAt = System.currentTimeMillis()
         val f = frame
-        if (f == null) send(out, 503, "text/plain; charset=utf-8", "Fără imagine încă".toByteArray(), cookie)
+        if (f == null) send(out, 503, "text/plain; charset=utf-8", L.tr("Fără imagine încă", "No image yet").toByteArray(), cookie)
         else send(out, 200, "image/jpeg", f, cookie)
       }
       "/stream" -> stream(c, out, cookie)

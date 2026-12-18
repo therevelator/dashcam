@@ -3,10 +3,10 @@ import { StyleSheet, Text, View } from 'react-native'
 import { gColumns, gStats } from '../lib/gstats'
 import type { Journal } from '../lib/journal'
 import { colors } from './ui'
-import { locale, t, useLang } from '../i18n'
+import { locale, t, useLang, decSep } from '../i18n'
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-const f2 = (v: number) => v.toFixed(2).replace('.', ',')
+const f2 = (v: number) => v.toFixed(2).replace('.', decSep())
 
 /** Forța g a drumului: cifre, profil cu semn (frânare / accelerare, stânga / dreapta) și cercul g-g. */
 export const GForceSection = memo(function GForceSection({ j }: { j: Journal }) {
