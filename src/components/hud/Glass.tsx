@@ -2,11 +2,13 @@ import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { gColor, gpsText, gRatio, type HudProps } from './types'
+import { t, useLang } from '../../i18n'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 
 /** Tema A, „Glass”: pastile translucide, bară de comenzi pe margine. */
 export function GlassHud(p: HudProps) {
+  useLang()
   const { insets: i, portrait } = p
   const ratio = gRatio(p)
   const controls = [
@@ -15,7 +17,7 @@ export function GlassHud(p: HudProps) {
       <Pressable onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6}>
         <Ionicons name="bookmark-outline" size={26} color="#111" />
       </Pressable>
-      {!portrait && <Text style={s.lbl}>Salvează</Text>}
+      {!portrait && <Text style={s.lbl}>{t('Salvează')}</Text>}
     </View>,
     <Pressable key="rec" onPress={p.onRecord} style={s.rec} hitSlop={6}>
       <View style={p.isRecording ? s.recStop : s.recDot} />
@@ -73,15 +75,15 @@ export function GlassHud(p: HudProps) {
         >
           {p.gforce !== undefined && (
             <Pressable onPress={p.onSensitivity}>
-              <Text style={s.k}>Forță g</Text>
+              <Text style={s.k}>{t('Forță g')}</Text>
               <Text style={s.v}>
                 {(p.gforce?.g ?? 0).toFixed(2)}
-                <Text style={s.small}> g · max {(p.gforce?.peak ?? 0).toFixed(2)}</Text>
+                <Text style={s.small}>{' '}{t('g · max')}{' '}{(p.gforce?.peak ?? 0).toFixed(2)}</Text>
               </Text>
               <View style={s.bar}>
                 <View style={[s.barFill, { width: `${ratio * 100}%`, backgroundColor: gColor(ratio) }]} />
               </View>
-              <Text style={s.small}>impact: {p.sensitivityLabel}</Text>
+              <Text style={s.small}>{t('impact:')}{' '}{p.sensitivityLabel}</Text>
             </Pressable>
           )}
           {p.gforce !== undefined && p.gps !== undefined && <View style={s.sep} />}
@@ -109,6 +111,7 @@ export function GlassHud(p: HudProps) {
 }
 
 function Status(p: HudProps) {
+  useLang()
   return (
     <View style={[s.row, s.glass, s.statusBox]}>
       <View style={s.row}>
@@ -117,7 +120,7 @@ function Status(p: HudProps) {
       </View>
       <View style={[s.row, { marginLeft: 10 }]}>
         <View style={[s.sdot, { backgroundColor: p.telegramOn ? '#34c759' : '#777' }]} />
-        <Text style={s.status}>Telegram</Text>
+        <Text style={s.status}>{t('Telegram')}</Text>
       </View>
     </View>
   )

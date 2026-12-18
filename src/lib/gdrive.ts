@@ -2,6 +2,7 @@ import { FileSystemUploadType, uploadAsync } from 'expo-file-system/legacy'
 import { googleAuthAvailable, googleAuthorize } from '../../modules/dashcam-storage/src'
 import { getSettings, updateSettings, type DriveSettings } from './settings'
 import { toUri } from './storage-paths'
+import { t } from '../i18n'
 
 /**
  * Google Drive: conectarea contului și urcarea fișierelor (API-ul Drive prin HTTP).
@@ -55,7 +56,7 @@ export async function connectGoogleNative(): Promise<string> {
   } catch (e) {
     throw new DriveError((e as Error).message, null)
   }
-  if (!r?.accessToken) throw new DriveError('Google nu a dat acces la Drive', null)
+  if (!r?.accessToken) throw new DriveError(t('Google nu a dat acces la Drive'), null)
   token = { value: r.accessToken, until: Date.now() + 50 * 60_000 }
   setDrive({ nativeLinked: true, refreshToken: '' })
   const account = r.email || (await driveAccount().catch(() => ''))
@@ -75,7 +76,7 @@ async function oauth(url: string, body: Record<string, string>) {
   try {
     res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(body) })
   } catch (e) {
-    throw new DriveError(`fără conexiune (${(e as Error).message})`, null)
+    throw new DriveError(t('fără conexiune ({message})', { message: (e as Error).message }), null)
   }
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>
   return { status: res.status, json }
@@ -94,9 +95,9 @@ export interface DeviceCode {
 
 export async function startDriveLogin(): Promise<DeviceCode> {
   const c = driveClient()
-  if (!c.id) throw new DriveError('Lipsește clientul OAuth (Setări → Google Drive → Client OAuth)', null)
+  if (!c.id) throw new DriveError(t('Lipsește clientul OAuth (Setări → Google Drive → Client OAuth)'), null)
   const { status, json } = await oauth('https://oauth2.googleapis.com/device/code', { client_id: c.id, scope: SCOPE })
-  if (status !== 200) throw new DriveError(`Google a refuzat cererea: ${json.error_description ?? json.error ?? status}`, status)
+  if (status !== 200) throw new DriveError(t('Google a refuzat cererea: {0}', { 0: json.error_description ?? json.error ?? status }), status)
   const deviceCode = String(json.device_code)
   let interval = Math.max(5, Number(json.interval) || 5) * 1000
   const expiresAt = Date.now() + (Number(json.expires_in) || 1800) * 1000
@@ -125,11 +126,11 @@ export async function startDriveLogin(): Promise<DeviceCode> {
         interval += 5000
         continue
       }
-      if (err === 'access_denied') throw new DriveError('Accesul a fost refuzat din contul Google', 403)
+      if (err === 'access_denied') throw new DriveError(t('Accesul a fost refuzat din contul Google'), 403)
       if (err === 'expired_token') break
-      throw new DriveError(`Google: ${r.json.error_description ?? err ?? r.status}`, r.status)
+      throw new DriveError(t('Google: {0}', { 0: r.json.error_description ?? err ?? r.status }), r.status)
     }
-    throw new DriveError(cancelled ? 'Anulat' : 'Codul a expirat; încearcă din nou', null)
+    throw new DriveError(cancelled ? 'Anulat' : t('Codul a expirat; încearcă din nou'), null)
   })()
   return {
     userCode: String(json.user_code),
@@ -160,17 +161,17 @@ async function accessToken(): Promise<string> {
   if (nativeGoogle() && d.nativeLinked) {
     // tokenul nou îl cere telefonul, fără ecran, cât timp accesul nu a fost revocat
     const r = await googleAuthorize(false).catch((e: Error) => {
-      throw new DriveError(`Google: ${e.message}`, null)
+      throw new DriveError(t('Google: {message}', { message: e.message }), null)
     })
     if (!r?.accessToken) {
       setDrive({ nativeLinked: false })
-      throw new DriveError('Accesul la Google Drive a fost retras: apasă din nou „Conectează cu Google”', 401)
+      throw new DriveError(t('Accesul la Google Drive a fost retras: apasă din nou „Conectează cu Google”'), 401)
     }
     token = { value: r.accessToken, until: Date.now() + 50 * 60_000 }
     return token.value
   }
   const c = driveClient(d)
-  if (!c.id || !d.refreshToken) throw new DriveError('Google Drive nu e conectat', 401)
+  if (!c.id || !d.refreshToken) throw new DriveError(t('Google Drive nu e conectat'), 401)
   const { status, json } = await oauth('https://oauth2.googleapis.com/token', {
     client_id: c.id,
     ...(c.secret ? { client_secret: c.secret } : {}),
@@ -178,7 +179,7 @@ async function accessToken(): Promise<string> {
     grant_type: 'refresh_token',
   })
   if (status !== 200) {
-    const e = new DriveError(`reconectarea la Google a eșuat: ${json.error_description ?? json.error ?? status}`, status === 400 && json.error === 'invalid_grant' ? 401 : status)
+    const e = new DriveError(t('reconectarea la Google a eșuat: {0}', { 0: json.error_description ?? json.error ?? status }), status === 400 && json.error === 'invalid_grant' ? 401 : status)
     // tokenul revocat (sau expirat după 7 zile, la un client OAuth în modul „Testing”): reconectare
     if (e.authLost) setDrive({ refreshToken: '' })
     throw e
@@ -193,17 +194,17 @@ async function api<T = Record<string, unknown>>(method: string, url: string, bod
   try {
     res = await fetch(url, {
       method,
-      headers: { Authorization: `Bearer ${at}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { Authorization: t('Bearer {at}', { at }), ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     })
   } catch (e) {
-    throw new DriveError(`fără conexiune (${(e as Error).message})`, null)
+    throw new DriveError(t('fără conexiune ({message})', { message: (e as Error).message }), null)
   }
   if (res.status === 204) return {} as T
   const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
   if (!res.ok) {
     if (res.status === 401) token = null
-    throw new DriveError(json.error?.message ?? `HTTP ${res.status}`, res.status)
+    throw new DriveError(json.error?.message ?? t('HTTP {status}', { status: res.status }), res.status)
   }
   return json as T
 }
@@ -233,7 +234,7 @@ export async function ensureFolder(known?: string): Promise<string> {
       if (!(e instanceof DriveError) || e.status !== 404) throw e
     }
   }
-  const q = encodeURIComponent(`name='${DRIVE_FOLDER}' and mimeType='${FOLDER_MIME}' and trashed=false`)
+  const q = encodeURIComponent(t('name=\'{DRIVE_FOLDER}\' and mimeType=\'{FOLDER_MIME}\' and trashed=false', { DRIVE_FOLDER, FOLDER_MIME }))
   const found = await api<{ files?: { id: string }[] }>('GET', `${API}/files?q=${q}&fields=files(id)&spaces=drive`)
   if (found.files?.[0]) return found.files[0].id
   const made = await api<{ id: string }>('POST', `${API}/files?fields=id`, { name: DRIVE_FOLDER, mimeType: FOLDER_MIME })
@@ -285,17 +286,17 @@ export async function uploadContent(id: string, path: string, mime: string): Pro
   try {
     init = await fetch(`${UPLOAD}/files/${id}?uploadType=resumable&fields=id,size`, {
       method: 'PATCH',
-      headers: { Authorization: `Bearer ${at}`, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mime },
+      headers: { Authorization: t('Bearer {at}', { at }), 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mime },
       body: '{}',
     })
   } catch (e) {
-    throw new DriveError(`fără conexiune (${(e as Error).message})`, null)
+    throw new DriveError(t('fără conexiune ({message})', { message: (e as Error).message }), null)
   }
   const session = init.headers.get('location') ?? init.headers.get('Location')
   if (!init.ok || !session) {
     const j = (await init.json().catch(() => ({}))) as { error?: { message?: string } }
     if (init.status === 401) token = null
-    throw new DriveError(j.error?.message ?? `pornirea urcării a eșuat (HTTP ${init.status})`, init.status)
+    throw new DriveError(j.error?.message ?? t('pornirea urcării a eșuat (HTTP {status})', { status: init.status }), init.status)
   }
   let res: { status: number; body: string }
   try {
@@ -305,9 +306,9 @@ export async function uploadContent(id: string, path: string, mime: string): Pro
       headers: { 'Content-Type': mime },
     })
   } catch (e) {
-    throw new DriveError(`urcarea s-a întrerupt (${(e as Error).message})`, null)
+    throw new DriveError(t('urcarea s-a întrerupt ({message})', { message: (e as Error).message }), null)
   }
-  if (res.status !== 200 && res.status !== 201) throw new DriveError(`Drive a respins fișierul (HTTP ${res.status})`, res.status)
+  if (res.status !== 200 && res.status !== 201) throw new DriveError(t('Drive a respins fișierul (HTTP {status})', { status: res.status }), res.status)
   try {
     return Number((JSON.parse(res.body) as { size?: string }).size ?? -1)
   } catch {

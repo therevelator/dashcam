@@ -11,6 +11,7 @@ import { alertAsync, telegramQueueStatus, telegramWants } from '../lib/telegramQ
 import { formatDuration, listTrips } from '../lib/trip'
 import { buildDayReport } from '../lib/dailyReport'
 import { toPath, toUri } from '../lib/storage-paths'
+import { locale, t as tr } from '../i18n'
 
 /** GPS-ul pierdut atâta timp cât înregistrăm la condus = alertă (tunel scurt / parcare subterană = nu) */
 const GPS_LOST_MS = 3 * 60_000
@@ -51,23 +52,23 @@ export function dailySummaryText(now = new Date()): string {
   const sd = s.storageLocation === 'sd' ? sdVolume() : undefined
   const free = sd ? sd.freeBytes : Paths.availableDiskSpace
   const q = telegramQueueStatus()
-  const lines = [`📊 Rezumatul zilei · ${now.toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long' })}`]
+  const lines = [tr('📊 Rezumatul zilei · {0}', { 0: now.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }) })]
   if (trips.length) {
     lines.push(
-      `${trips.length} ${trips.length === 1 ? 'drum' : 'drumuri'} · ${mph ? `${(dist / 1609.34).toFixed(1)} mi` : `${(dist / 1000).toFixed(1)} km`} · la volan ${formatDuration(moving)}`,
-      `Viteză maximă: ${Math.round(mph ? maxV * 2.23694 : maxV * 3.6)} ${mph ? 'mph' : 'km/h'}`,
+      tr('{length} {0} · {1} · la volan {2}', { length: trips.length, 0: trips.length === 1 ? 'drum' : 'drumuri', 1: mph ? `${(dist / 1609.34).toFixed(1)} mi` : `${(dist / 1000).toFixed(1)} km`, 2: formatDuration(moving) }),
+      tr('Viteză maximă: {0} {1}', { 0: Math.round(mph ? maxV * 2.23694 : maxV * 3.6), 1: mph ? 'mph' : 'km/h' }),
     )
     const ev = [
-      sum('impacts') && `${sum('impacts')} impacturi`,
-      sum('brakes') && `${sum('brakes')} frânări bruște`,
-      sum('accels') && `${sum('accels')} accelerări bruște`,
-      sum('turns') && `${sum('turns')} viraje strânse`,
-      sum('potholes') && `${sum('potholes')} gropi`,
+      sum('impacts') && tr('{0} impacturi', { 0: sum('impacts') }),
+      sum('brakes') && tr('{0} frânări bruște', { 0: sum('brakes') }),
+      sum('accels') && tr('{0} accelerări bruște', { 0: sum('accels') }),
+      sum('turns') && tr('{0} viraje strânse', { 0: sum('turns') }),
+      sum('potholes') && tr('{0} gropi', { 0: sum('potholes') }),
     ].filter(Boolean)
-    lines.push(ev.length ? `⚠️ ${ev.join(' · ')}` : 'Fără evenimente la condus')
-  } else lines.push('Niciun drum azi')
-  lines.push(`Clipuri păstrate azi: ${saved} salvate · ${impact} impact`, `Spațiu liber: ${formatBytes(free)}${sd ? ' (card)' : ''}`)
-  if (q.pending > 1) lines.push(`Alerte Telegram încă în coadă: ${q.pending - 1}`)
+    lines.push(ev.length ? `⚠️ ${ev.join(' · ')}` : tr('Fără evenimente la condus'))
+  } else lines.push(tr('Niciun drum azi'))
+  lines.push(tr('Clipuri păstrate azi: {saved} salvate · {impact} impact', { saved, impact }), tr('Spațiu liber: {0}{1}', { 0: formatBytes(free), 1: sd ? ' (card)' : '' }))
+  if (q.pending > 1) lines.push(tr('Alerte Telegram încă în coadă: {0}', { 0: q.pending - 1 }))
   return lines.join('\n')
 }
 
@@ -121,7 +122,7 @@ export function useTelegramWatch(o: {
   // ---- pornirea aplicației (după un crash / repornire a telefonului știi că filmează iar) ----
   useEffect(() => {
     const t = setTimeout(() => {
-      if (telegramWants('appStart')) alertAsync(`▶️ DashCam pornit\nMod ${ref.current.modeName}`, undefined, { event: 'appStart' })
+      if (telegramWants('appStart')) alertAsync(tr('▶️ DashCam pornit\nMod {modeName}', { modeName: ref.current.modeName }), undefined, { event: 'appStart' })
     }, 8000)
     return () => clearTimeout(t)
   }, [])
@@ -134,7 +135,7 @@ export function useTelegramWatch(o: {
     if (hasFix) {
       if (gpsAlerted.current && gpsLostAt.current) {
         const min = Math.round((Date.now() - gpsLostAt.current) / 60000)
-        alertAsync(`📡 GPS revenit\nFără semnal ${min} min`, undefined, { event: 'gpsLost' })
+        alertAsync(tr('📡 GPS revenit\nFără semnal {min} min', { min }), undefined, { event: 'gpsLost' })
       }
       gpsLostAt.current = null
       gpsAlerted.current = false
@@ -152,8 +153,8 @@ export function useTelegramWatch(o: {
       }
       if (Date.now() - gpsLostAt.current > GPS_LOST_MS) {
         gpsAlerted.current = true
-        journalEvent('info', 'GPS pierdut de peste 3 minute', 1)
-        alertAsync('📡 GPS pierdut\nPoziția lipsește de peste 3 minute: clipurile nu au viteză și traseu până la revenirea semnalului.', undefined, {
+        journalEvent('info', tr('GPS pierdut de peste 3 minute'), 1)
+        alertAsync(tr('📡 GPS pierdut\nPoziția lipsește de peste 3 minute: clipurile nu au viteză și traseu până la revenirea semnalului.'), undefined, {
           event: 'gpsLost',
         })
       }
@@ -168,7 +169,7 @@ export function useTelegramWatch(o: {
     prevThermal.current = o.thermalLevel
     if (o.thermalLevel === 3 && prev < 3) {
       const t = o.thermalC != null ? ` (${o.thermalC.toFixed(1)} °C)` : ''
-      alertAsync(`🔥 Telefonul e ${THERMAL_LABELS[3]}${t}\nÎnregistrarea continuă la 1080p, fără semne. La nivelul „urgență” se oprește controlat și repornește după răcire.`, undefined, {
+      alertAsync(tr('🔥 Telefonul e {0}{1}\nÎnregistrarea continuă la 1080p, fără semne. La nivelul „urgență” se oprește controlat și repornește după răcire.', { 0: THERMAL_LABELS[3], 1: t }), undefined, {
         event: 'thermal',
       })
     }
@@ -198,14 +199,14 @@ export function useTelegramWatch(o: {
         if (!powerAlerted && now - unpoweredSince > POWER_LOST_MS) {
           powerAlerted = true
           alertAsync(
-            `🔌 Alimentarea s-a întrerupt\nTelefonul funcționează pe baterie (${pct})${ref.current.parking ? ' în parcare: modulul de alimentare s-a oprit sau cablul a ieșit' : ''}.`,
+            tr('🔌 Alimentarea s-a întrerupt\nTelefonul funcționează pe baterie ({pct}){0}.', { pct, 0: ref.current.parking ? tr(' în parcare: modulul de alimentare s-a oprit sau cablul a ieșit') : '' }),
             undefined,
             { event: 'power' },
           )
         }
       } else if (powered === true) {
         if (powerAlerted && unpoweredSince != null)
-          alertAsync(`🔌 Alimentarea a revenit\nDupă ${formatDuration(now - unpoweredSince)} pe baterie (${pct})`, undefined, {
+          alertAsync(tr('🔌 Alimentarea a revenit\nDupă {0} pe baterie ({pct})', { 0: formatDuration(now - unpoweredSince), pct }), undefined, {
             event: 'power',
             silent: true,
           })
@@ -219,7 +220,7 @@ export function useTelegramWatch(o: {
         if (step < batteryAlerted) {
           batteryAlerted = step
           alertAsync(
-            `🪫 Baterie ${pct}\n${step <= 0.1 ? 'Telefonul se va opri curând și camera odată cu el.' : 'Telefonul nu e în priză.'}`,
+            tr('🪫 Baterie {pct}\n{0}', { pct, 0: step <= 0.1 ? tr('Telefonul se va opri curând și camera odată cu el.') : tr('Telefonul nu e în priză.') }),
             undefined,
             { event: 'battery' },
           )
@@ -234,7 +235,7 @@ export function useTelegramWatch(o: {
           const min = Math.max(0.5, s.minFreeGb || 0) * 1024 ** 3
           if (free < min + LOW_SPACE_EXTRA) {
             storageAt = now
-            alertAsync(`💾 Spațiu puțin: ${formatBytes(free)} liber${sd ? ' pe card' : ''}\nBucla șterge des clipurile vechi; golește Clipuri → Salvate sau mută pe card.`, undefined, {
+            alertAsync(tr('💾 Spațiu puțin: {0} liber{1}\nBucla șterge des clipurile vechi; golește Clipuri → Salvate sau mută pe card.', { 0: formatBytes(free), 1: sd ? tr(' pe card') : '' }), undefined, {
               event: 'storage',
             })
           }

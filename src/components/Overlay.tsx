@@ -1,8 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { GForce } from '../hooks/useGForce'
 import type { GpsFix } from '../hooks/useLocation'
+import { N_, t, useLang } from '../i18n'
 
-export const SENSITIVITY_LABELS = ['Oprită', 'Mică', 'Medie', 'Mare'] as const
+export const SENSITIVITY_LABELS = [N_('Oprită'), N_('Mică'), 'Medie', 'Mare'] as const
 
 /** Forța g + pragul de impact. Tap = schimbă sensibilitatea modului activ. */
 export function GForceBox({
@@ -16,6 +17,7 @@ export function GForceBox({
   sensitivity: number
   onPress: () => void
 }) {
+  useLang()
   const g = value?.g ?? 0
   const ratio = threshold > 0 ? Math.min(1, g / threshold) : Math.min(1, g / 3)
   const color = ratio > 0.8 ? '#ff3b30' : ratio > 0.5 ? '#ffcc00' : '#34c759'
@@ -28,9 +30,9 @@ export function GForceBox({
       <View style={styles.bar}>
         <View style={[styles.barFill, { width: `${ratio * 100}%`, backgroundColor: color }]} />
       </View>
-      <Text style={styles.small}>max 5s {(value?.peak ?? 0).toFixed(2)}g</Text>
+      <Text style={styles.small}>{t('max 5s')}{' '}{(value?.peak ?? 0).toFixed(2)}g</Text>
       <Text style={styles.small}>
-        impact: {SENSITIVITY_LABELS[sensitivity] ?? '?'}
+        {t('impact:')}{' '}{SENSITIVITY_LABELS[sensitivity] ?? '?'}
         {threshold > 0 ? ` (≥${threshold.toFixed(1)}g)` : ''}
       </Text>
     </Pressable>
@@ -38,6 +40,7 @@ export function GForceBox({
 }
 
 export function GpsBox({ fix }: { fix: GpsFix | null }) {
+  useLang()
   return (
     <View style={styles.box} pointerEvents="none">
       {fix ? (
@@ -47,7 +50,7 @@ export function GpsBox({ fix }: { fix: GpsFix | null }) {
           {fix.accuracy != null && <Text style={styles.small}>±{Math.round(fix.accuracy)} m</Text>}
         </>
       ) : (
-        <Text style={styles.small}>GPS: se caută semnal…</Text>
+        <Text style={styles.small}>{t('GPS: se caută semnal…')}</Text>
       )}
     </View>
   )

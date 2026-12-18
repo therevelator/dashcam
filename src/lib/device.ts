@@ -1,4 +1,5 @@
 import { Platform } from 'react-native'
+import { t } from '../i18n'
 
 /**
  * Versiunea de Android a telefonului (API level), null pe iOS.
@@ -36,7 +37,7 @@ const ANDROID_NAMES: Record<number, string> = {
 
 /** „Android 7.1” etc. */
 export const androidVersionLabel = (api: number | null = ANDROID_API) =>
-  api === null ? 'iOS' : `Android ${ANDROID_NAMES[api] ?? `(API ${api})`}`
+  api === null ? 'iOS' : t('Android {0}', { 0: ANDROID_NAMES[api] ?? t('(API {api})', { api }) })
 
 /**
  * Build de test (CI: DashCam-test.apk, EXPO_PUBLIC_DEV_TOOLS=1): are Developer mode în Setări.

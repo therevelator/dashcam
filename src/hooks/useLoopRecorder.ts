@@ -7,6 +7,7 @@ import { devSegmentClosed } from '../lib/devMetrics'
 import { frameStats } from '../../modules/dashcam-storage/src'
 import { toPath, toUri } from '../lib/storage-paths'
 import { File } from 'expo-file-system'
+import { t as tr } from '../i18n'
 
 interface Segment {
   id: number
@@ -134,18 +135,18 @@ export function useLoopRecorder(opts: Options) {
     }
     try {
       const reason = lastReason.current
-      const impact = /^(Impact|Parcare)/.test(reason)
+      const impact = /^(Impact|Parcare|Parking)/.test(reason)
       const kept = await keepFile(path, {
         impact,
-        label: optsRef.current.label ?? (/_FATA\.(mp4|mov)$/i.test(path) ? 'FAȚĂ' : undefined),
-        prefix: impact ? (reason.startsWith('Parcare') ? 'PARCARE' : 'IMPACT') : undefined,
+        label: optsRef.current.label ?? (/_FATA\.(mp4|mov)$/i.test(path) ? tr('FAȚĂ') : undefined),
+        prefix: impact ? (/^(Parcare|Parking)/.test(reason) ? 'PARCARE' : 'IMPACT') : undefined,
       })
       if (previousPath.current && toPath(previousPath.current) === path) previousPath.current = null
-      if (!optsRef.current.silent) notify(impact ? 'Clip blocat în Impact' : 'Clip salvat în Clipuri', 'save')
+      if (!optsRef.current.silent) notify(impact ? tr('Clip blocat în Impact') : tr('Clip salvat în Clipuri'), 'save')
       optsRef.current.onClipKept?.(kept.path, lastReason.current, isEventClip)
     } catch (e) {
       exported.current.delete(path)
-      notify(`Salvarea clipului a eșuat: ${(e as Error).message}`, 'error')
+      notify(tr('Salvarea clipului a eșuat: {message}', { message: (e as Error).message }), 'error')
     }
   }, [])
 
@@ -219,13 +220,13 @@ export function useLoopRecorder(opts: Options) {
       if (isStuckError(e as Error) && o.onStuck) {
         // recorder nou + reconfigurare; efectul de mai jos repornește când camera e iar gata
         console.warn('Recorder blocat, refac output-ul video', e)
-        o.onStuck(`nu pornește: ${(e as Error).message.split('\n')[0]}`, ++stuckRounds.current)
+        o.onStuck(tr('nu pornește: {0}', { 0: (e as Error).message.split('\n')[0] }), ++stuckRounds.current)
         if (failures.current < 5) return
       }
       if (failures.current >= 5) {
         want.current = false
         setIsRecording(false)
-        notify(`Înregistrarea nu pornește: ${(e as Error).message}`, 'error')
+        notify(tr('Înregistrarea nu pornește: {message}', { message: (e as Error).message }), 'error')
       } else {
         setTimeout(() => void startSegment(), 800 * failures.current)
       }
@@ -265,7 +266,7 @@ export function useLoopRecorder(opts: Options) {
         else if (ranMs >= SHORT_SEGMENT_MS) shortRuns.current = 0
         if (shortRuns.current >= SHORT_RUNS_STUCK) {
           shortRuns.current = 0
-          recoverStuck('segmente de sub 3 s la rând (camera nu dă cadre)')
+          recoverStuck(tr('segmente de sub 3 s la rând (camera nu dă cadre)'))
           return
         }
         void startSegment()
@@ -286,7 +287,7 @@ export function useLoopRecorder(opts: Options) {
       // nici sesiunea nouă n-a ajutat: ne oprim cinstit în loc să pară că filmează
       want.current = false
       setIsRecording(false)
-      notify(`Înregistrarea s-a oprit: ${why}. Apasă REC pentru a reîncerca.`, 'error')
+      notify(tr('Înregistrarea s-a oprit: {why}. Apasă REC pentru a reîncerca.', { why }), 'error')
       optsRef.current.onGaveUp?.(why)
       return
     }
@@ -316,7 +317,7 @@ export function useLoopRecorder(opts: Options) {
           // erori la rând (nu se mai golesc la fiecare pornire reușită): după 3, refacem camera
           if (failures.current >= 3) {
             failures.current = 0
-            recoverStuck(`erori de înregistrare la rând: ${error.message.split('\n')[0]}`)
+            recoverStuck(tr('erori de înregistrare la rând: {0}', { 0: error.message.split('\n')[0] }))
           } else setTimeout(() => void startSegment(), 1000 * failures.current)
         } else setIsRecording(false)
       }
@@ -366,7 +367,7 @@ export function useLoopRecorder(opts: Options) {
       if (prev) void exportClip(prev, !seg)
       if (!seg) {
         if (optsRef.current.silent) return
-        notify(prev ? `${reason}: ultimul clip a fost salvat` : 'Înregistrarea e oprită: nu există clip de salvat', prev ? 'save' : 'error')
+        notify(prev ? tr('{reason}: ultimul clip a fost salvat', { reason }) : tr('Înregistrarea e oprită: nu există clip de salvat'), prev ? 'save' : 'error')
         return
       }
       seg.locked = true
@@ -387,7 +388,7 @@ export function useLoopRecorder(opts: Options) {
           })
         } else cur.recorder.stopRecording().catch(() => {})
       }, postEventSec * 1000)
-      if (!optsRef.current.silent && !quiet) notify(`${reason}: se salvează clipul (+${postEventSec}s)`, 'save')
+      if (!optsRef.current.silent && !quiet) notify(tr('{reason}: se salvează clipul (+{postEventSec}s)', { reason, postEventSec }), 'save')
     },
     [exportClip, startSegment],
   )

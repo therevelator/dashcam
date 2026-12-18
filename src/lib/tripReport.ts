@@ -4,13 +4,14 @@ import type { Journal } from './journal'
 import type { ClipTrack } from './track'
 import { scoreJournal, scoreWord } from './score'
 import { formatDuration, tripAvg } from './trip'
+import { locale, t as tr } from '../i18n'
 
 /** Exporturile unei călătorii: CSV pe secundă (GPS + telemetrie + evenimente) și raportul PDF (HTML). */
 
 const iso = (ms: number) => new Date(ms).toISOString()
-const clock = (ms: number) => new Date(ms).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const clock = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 const dateLong = (ms: number) =>
-  new Date(ms).toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  new Date(ms).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 const csvCell = (v: string | number) => {
   const s = String(v)
   return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
@@ -160,27 +161,27 @@ export function journalHtml(j: Journal, mph: boolean): string {
   const stat = (label: string, value: string) => `<div class="st"><b>${esc(value)}</b><span>${esc(label)}</span></div>`
   const stats: string[] = []
   if (s) {
-    stats.push(stat('Distanță', dist(s.distance)))
-    stats.push(stat('Durată', formatDuration(s.end - s.start)))
-    stats.push(stat('În mișcare', formatDuration(s.movingMs)))
-    stats.push(stat('Viteză medie', spd(tripAvg(s))))
-    if (s.movingAvgSpeed) stats.push(stat('Medie în mișcare', spd(s.movingAvgSpeed)))
-    stats.push(stat('Viteză maximă', spd(s.maxSpeed)))
+    stats.push(stat(tr('Distanță'), dist(s.distance)))
+    stats.push(stat(tr('Durată'), formatDuration(s.end - s.start)))
+    stats.push(stat(tr('În mișcare'), formatDuration(s.movingMs)))
+    stats.push(stat(tr('Viteză medie'), spd(tripAvg(s))))
+    if (s.movingAvgSpeed) stats.push(stat(tr('Medie în mișcare'), spd(s.movingAvgSpeed)))
+    stats.push(stat(tr('Viteză maximă'), spd(s.maxSpeed)))
     const hc = harshCounts(j.tele, j.route)
-    stats.push(stat('Impacturi / frânări', `${s.impacts} / ${Math.max(s.brakes, hc.brakes)}`))
-    stats.push(stat('Accelerări / viraje', `${Math.max(s.accels ?? 0, hc.accels)} / ${Math.max(s.turns ?? 0, hc.turns)}`))
-    if (s.overLimitMs) stats.push(stat('Peste limită', `${formatDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)}`))
-    stats.push(stat('Urcare / coborâre', `${Math.round(s.climb ?? 0)} / ${Math.round(s.descent ?? 0)} m`))
+    stats.push(stat(tr('Impacturi / frânări'), `${s.impacts} / ${Math.max(s.brakes, hc.brakes)}`))
+    stats.push(stat(tr('Accelerări / viraje'), `${Math.max(s.accels ?? 0, hc.accels)} / ${Math.max(s.turns ?? 0, hc.turns)}`))
+    if (s.overLimitMs) stats.push(stat(tr('Peste limită'), `${formatDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)}`))
+    stats.push(stat(tr('Urcare / coborâre'), `${Math.round(s.climb ?? 0)} / ${Math.round(s.descent ?? 0)} m`))
   }
   stats.push(stat('Opriri', String(j.halts.length)))
-  stats.push(stat('Semne văzute', String(j.signs.length)))
+  stats.push(stat(tr('Semne văzute'), String(j.signs.length)))
   if (g.axes) {
-    stats.push(stat('Frânare maximă', `${g.maxBrake.toFixed(2)} g`))
-    stats.push(stat('Accelerare maximă', `${g.maxAccel.toFixed(2)} g`))
-    stats.push(stat('Lateral max', `${Math.max(g.maxLeft, g.maxRight).toFixed(2)} g`))
-  } else stats.push(stat('Forță g maximă', `${j.gMax.toFixed(2)} g`))
-  if (j.nightMs) stats.push(stat('Condus noaptea', formatDuration(j.nightMs)))
-  if (j.longestStintMs) stats.push(stat('Cel mai lung fără pauză', formatDuration(j.longestStintMs)))
+    stats.push(stat(tr('Frânare maximă'), `${g.maxBrake.toFixed(2)} g`))
+    stats.push(stat(tr('Accelerare maximă'), `${g.maxAccel.toFixed(2)} g`))
+    stats.push(stat(tr('Lateral max'), `${Math.max(g.maxLeft, g.maxRight).toFixed(2)} g`))
+  } else stats.push(stat(tr('Forță g maximă'), `${j.gMax.toFixed(2)} g`))
+  if (j.nightMs) stats.push(stat(tr('Condus noaptea'), formatDuration(j.nightMs)))
+  if (j.longestStintMs) stats.push(stat(tr('Cel mai lung fără pauză'), formatDuration(j.longestStintMs)))
 
   const events = j.events
     .filter((e) => e.kind !== 'sign' || j.events.length < 300)
@@ -206,7 +207,7 @@ tr.s1 td{background:#fff8e1}tr.s2 td{background:#ffebee}a{color:#1565c0}
 .muted{color:#888;font-size:10px}
 </style></head><body>
 <h1>Călătorie · ${esc(dateLong(j.start))}</h1>
-<div class="sub">${clock(j.start)} – ${clock(j.end)}${j.mode ? ` · mod ${esc(j.mode)}` : ''}${
+<div class="sub">${clock(j.start)} – ${clock(j.end)}${j.mode ? tr(' · mod {0}', { 0: esc(j.mode) }) : ''}${
     j.places?.from || j.places?.to ? `<br>${esc(j.places?.from ?? '?')} → ${esc(j.places?.to ?? '?')}` : ''
   }</div>
 <span class="score" style="background:${sc.total >= 85 ? '#2e7d32' : sc.total >= 70 ? '#f9a825' : '#c62828'}">${sc.total}/100</span>
@@ -218,7 +219,7 @@ ${Number.isFinite(altMin) ? `<h2>Altitudine (min ${Math.round(altMin)} m)</h2>${
 ${g.axes ? `<h2>Forța g față/spate (sus accelerare, jos frânare)</h2>${barsSvg(lonCols, 540, 60, '#34c759', true)}` : ''}
 <h2>Scor șofer</h2><table>${comps}</table>
 <h2>Cronologie</h2><table>${events}</table>
-<p class="muted">Generat de DashCam · ${esc(new Date().toLocaleString('ro-RO'))}</p>
+<p class="muted">Generat de DashCam · ${esc(new Date().toLocaleString(locale()))}</p>
 </body></html>`
 }
 

@@ -1,6 +1,7 @@
 import { memo, useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { getLive, type LiveTele, onLive } from '../../lib/telemetry'
+import { t, useLang } from '../../i18n'
 
 const SIZE = 64
 const MAX_G = 0.6
@@ -10,6 +11,7 @@ const MAX_G = 0.6
  * Se abonează singur la telemetrie, așa că doar el se redesenează de 5 ori pe secundă, nu tot ecranul.
  */
 export const TelemetryWidget = memo(function TelemetryWidget() {
+  useLang()
   const [v, setV] = useState<LiveTele | null>(getLive)
   useEffect(() => onLive(setV), [])
   if (!v) return null
@@ -38,7 +40,7 @@ export const TelemetryWidget = memo(function TelemetryWidget() {
         ) : (
           <>
             <Text style={[st.t, { color }]}>{v.horiz.toFixed(2)} g</Text>
-            <Text style={st.hint}>învăț axa…</Text>
+            <Text style={st.hint}>{t('învăț axa…')}</Text>
           </>
         )}
       </View>

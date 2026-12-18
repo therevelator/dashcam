@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { getLive, type LiveTele, onLive } from '../../lib/telemetry'
 import { liveTrip } from '../../lib/trip'
 import { gColor, gRatio, type HudProps } from './types'
+import { t as tr, useLang } from '../../i18n'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 
@@ -17,6 +18,7 @@ const RED = '#ff5a4f'
  * dreapta (în portret: un panou jos). Parcarea, OBD-ul și busola stau în linia de stare.
  */
 export function DriveHud(p: HudProps) {
+  useLang()
   const { insets: i, portrait } = p
   const rail = [
     <Btn key="set" icon="settings-outline" onPress={p.onSettings} />,
@@ -26,10 +28,10 @@ export function DriveHud(p: HudProps) {
       color={p.micOn ? '#fff' : RED}
       onPress={p.onMic}
     />,
-    <Pressable key="save" onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6} accessibilityLabel="Salvează clipul">
+    <Pressable key="save" onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6} accessibilityLabel={tr('Salvează clipul')}>
       <Ionicons name="bookmark" size={24} color="#202328" />
     </Pressable>,
-    <Pressable key="rec" onPress={p.onRecord} style={s.rec} hitSlop={6} accessibilityLabel={p.isRecording ? 'Oprește' : 'Pornește'}>
+    <Pressable key="rec" onPress={p.onRecord} style={s.rec} hitSlop={6} accessibilityLabel={p.isRecording ? tr('Oprește') : tr('Pornește')}>
       <View style={p.isRecording ? s.recStop : s.recDot} />
     </Pressable>,
     <Btn key="photo" icon="camera-outline" onPress={p.onPhoto} />,
@@ -67,10 +69,10 @@ export function DriveHud(p: HudProps) {
         {/* linia de stare pe fundal închis propriu: pe cer luminos textul alb nu se mai pierde */}
         <View pointerEvents="none" style={[s.row, s.status, s.glass]}>
           {p.gps !== undefined && (
-            <Stat color={p.gps ? GREEN : '#777'} text={p.gps?.accuracy != null ? `GPS ±${Math.round(p.gps.accuracy)} m` : p.gps ? 'GPS' : 'GPS: se caută…'} />
+            <Stat color={p.gps ? GREEN : '#777'} text={p.gps?.accuracy != null ? `GPS ±${Math.round(p.gps.accuracy)} m` : p.gps ? 'GPS' : tr('GPS: se caută…')} />
           )}
           <Stat color={GREEN} text={p.storageLabel} />
-          <Stat color={p.telegramOn ? '#2aa7ff' : '#777'} text="Telegram" />
+          <Stat color={p.telegramOn ? '#2aa7ff' : '#777'} text={tr('Telegram')} />
           {!!p.obd && <Stat color={p.obdWarn ? ORANGE : GREEN} text={p.obd} />}
           {!!p.compass && <Text style={s.statusText}>{p.compass}</Text>}
         </View>
@@ -118,6 +120,7 @@ export function DriveHud(p: HudProps) {
 
 /** Banda de jos: km, durată, medie din călătoria curentă + forța g pe axe (sau totală). */
 const TripStrip = memo(function TripStrip({ p }: { p: HudProps }) {
+  useLang()
   const { insets: i, portrait } = p
   const [trip, setTrip] = useState(liveTrip)
   const [tele, setTele] = useState<LiveTele | null>(getLive)
@@ -157,7 +160,7 @@ const TripStrip = memo(function TripStrip({ p }: { p: HudProps }) {
           <Text style={[s.v, { color: tele.lon < -0.25 ? RED : tele.lon > 0.25 ? ORANGE : '#fff' }]}>
             {tele.lon >= 0 ? '▲' : '▼'} {Math.abs(tele.lon).toFixed(2)} g
           </Text>
-          <Text style={s.k}>{tele.lon >= 0 ? 'ACCELERARE' : 'FRÂNARE'}</Text>
+          <Text style={s.k}>{tele.lon >= 0 ? 'ACCELERARE' : tr('FRÂNARE')}</Text>
         </View>
       )}
       {trip && (

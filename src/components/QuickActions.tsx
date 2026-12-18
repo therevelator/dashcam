@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
+import { t, useLang } from '../i18n'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 
@@ -29,23 +30,24 @@ export function QuickActions({
   onToggleAlerts: () => void
   style: ViewStyle
 }) {
+  useLang()
   return (
     <View style={[s.wrap, style]} pointerEvents="box-none">
       {parking ? (
-        <Btn icon="car-sport" label="Reia condusul" sub={resumeLeftMin != null ? `drumul continuă ${resumeLeftMin} min` : undefined} tone="go" onPress={onResume} />
+        <Btn icon="car-sport" label={t('Reia condusul')} sub={resumeLeftMin != null ? t('drumul continuă {resumeLeftMin} min', { resumeLeftMin }) : undefined} tone="go" onPress={onResume} />
       ) : (
-        <Btn icon="pause-circle" label="Parcare" onPress={onPark} />
+        <Btn icon="pause-circle" label={t('Parcare')} onPress={onPark} />
       )}
       <Btn
         icon={muted ? 'notifications-off' : 'notifications'}
-        label={muted ? 'Alerte oprite' : 'Alerte'}
+        label={muted ? t('Alerte oprite') : 'Alerte'}
         tone={muted ? 'warn' : undefined}
         onPress={onToggleAlerts}
       />
       {agitated && !parking && (
         <View style={s.agit} pointerEvents="none">
           <View style={s.agitDot} />
-          <Text style={s.agitText}>condus mai agitat</Text>
+          <Text style={s.agitText}>{t('condus mai agitat')}</Text>
         </View>
       )}
     </View>

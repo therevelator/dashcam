@@ -11,6 +11,7 @@ import {
   useOrientation,
   VisionCamera,
 } from 'react-native-vision-camera'
+import { t as tr } from '../i18n'
 
 export interface EngineConnection {
   device: CameraDevice
@@ -73,7 +74,7 @@ class OpTimeout extends Error {}
 class Stale extends Error {}
 const timed = <T,>(p: Promise<T>, what: string, ms = OP_TIMEOUT_MS) =>
   new Promise<T>((resolve, reject) => {
-    const t = setTimeout(() => reject(new OpTimeout(`Camera nu răspunde (${what})`)), ms)
+    const t = setTimeout(() => reject(new OpTimeout(tr('Camera nu răspunde ({what})', { what }))), ms)
     p.then(
       (v) => {
         clearTimeout(t)
@@ -126,7 +127,7 @@ export function useCameraEngine(o: Options) {
     }
   }
   const ensureAlive = (s: CameraSession) => {
-    if (!alive(s)) throw new Stale('sesiune înlocuită')
+    if (!alive(s)) throw new Stale(tr('sesiune înlocuită'))
   }
 
   // starea reală a camerei, citită din coadă (state-ul React vine cu întârziere)
@@ -171,7 +172,7 @@ export function useCameraEngine(o: Options) {
     if (now - lastReset.current < 4000) return
     resetsAt.current = resetsAt.current.filter((t) => now - t < RESET_WINDOW_MS)
     if (resetsAt.current.length >= MAX_RESETS) {
-      latest.current.onError(new Error(`Camera nu își revine: ${why}`), false)
+      latest.current.onError(new Error(tr('Camera nu își revine: {why}', { why })), false)
       return
     }
     lastReset.current = now
@@ -353,11 +354,11 @@ export function useCameraEngine(o: Options) {
     const t = setTimeout(() => {
       if (tries.current >= MAX_CONFIGURE_TRIES) {
         // legată, dar camera nu pornește deloc (ex. combinație de rezoluții refuzată în multi-cam)
-        latest.current.onError(new Error('Camera nu pornește cu setările curente'), false)
+        latest.current.onError(new Error(tr('Camera nu pornește cu setările curente')), false)
         // o singură dată pe configurație: sesiune nouă de la zero (camera poate fi rămasă blocată)
         if (!resetForKey.current.has(o.configKey)) {
           resetForKey.current.add(o.configKey)
-          hardReset('camera nu pornește')
+          hardReset(tr('camera nu pornește'))
         }
         return
       }

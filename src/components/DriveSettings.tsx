@@ -6,11 +6,13 @@ import { DEV_TOOLS } from '../lib/device'
 import { formatBytes } from '../lib/storage'
 import { type DriveSettings, updateSettings, useSettings } from '../lib/settings'
 import { ChoiceRow, colors, FieldRow, Row, Section, TextButton, ToggleRow } from './ui'
+import { locale, t, useLang } from '../i18n'
 
-const say = (msg: string) => Alert.alert('Google Drive', msg)
+const say = (msg: string) => Alert.alert(t('Google Drive'), msg)
 
 /** Setări → Google Drive: conectarea contului și backup-ul automat al clipurilor importante. */
 export function DriveSection() {
+  useLang()
   const s = useSettings()
   const d = s.drive
   const set = (patch: Partial<DriveSettings>) => updateSettings((x) => ({ ...x, drive: { ...x.drive, ...patch } }))
@@ -27,7 +29,7 @@ export function DriveSection() {
 
   const [busy, setBusy] = useState(false)
   const done = (account: string) =>
-    say(`Conectat${account ? `: ${account}` : ''}. Clipurile importante urcă în folderul DashCam când telefonul e pe Wi-Fi.`)
+    say(t('Conectat{0}. Clipurile importante urcă în folderul DashCam când telefonul e pe Wi-Fi.', { 0: account ? `: ${account}` : '' }))
 
   const connect = async () => {
     if (nativeGoogle()) {
@@ -61,51 +63,51 @@ export function DriveSection() {
   }
 
   return (
-    <Section title="Google Drive (backup)">
+    <Section title={t('Google Drive (backup)')}>
       {connected ? (
         <Row
           label={`Conectat${d.account ? `: ${d.account}` : ''}`}
-          hint="Aplicația vede doar folderul DashCam creat de ea, nimic altceva din Drive."
+          hint={t('Aplicația vede doar folderul DashCam creat de ea, nimic altceva din Drive.')}
         />
       ) : code ? (
         <View style={styles.code}>
-          <Text style={styles.codeHint}>Deschide {code.url} (pe orice telefon sau calculator), intră în contul Google și introdu codul:</Text>
+          <Text style={styles.codeHint}>{t('Deschide')}{' '}{code.url}{' '}{t('(pe orice telefon sau calculator), intră în contul Google și introdu codul:')}</Text>
           <Text selectable style={styles.codeText}>
             {code.userCode}
           </Text>
           <View style={styles.actions}>
-            <TextButton title="Deschide pagina" onPress={() => void Linking.openURL(code.url)} />
-            <TextButton title="Trimite linkul" onPress={() => void Share.share({ message: `${code.url}  cod: ${code.userCode}` })} />
+            <TextButton title={t('Deschide pagina')} onPress={() => void Linking.openURL(code.url)} />
+            <TextButton title={t('Trimite linkul')} onPress={() => void Share.share({ message: t('{url}  cod: {userCode}', { url: code.url, userCode: code.userCode }) })} />
             <TextButton
-              title="Anulează"
+              title={t('Anulează')}
               onPress={() => {
                 code.cancel()
                 setCode(null)
               }}
             />
           </View>
-          <Text style={styles.codeHint}>Aplicația așteaptă confirmarea și se conectează singură.</Text>
+          <Text style={styles.codeHint}>{t('Aplicația așteaptă confirmarea și se conectează singură.')}</Text>
         </View>
       ) : (
         <Row
-          label="Neconectat"
+          label={t('Neconectat')}
           hint={
             driveConfigured(d)
-              ? 'Conectează contul Google ca să ai copie a clipurilor de eveniment și coduri QR în raportul zilei. Fără Drive, raportul are doar miniatura, ora și ID-ul clipului.'
-              : 'Conectarea cu Google nu e disponibilă în această versiune a aplicației.'
+              ? t('Conectează contul Google ca să ai copie a clipurilor de eveniment și coduri QR în raportul zilei. Fără Drive, raportul are doar miniatura, ora și ID-ul clipului.')
+              : t('Conectarea cu Google nu e disponibilă în această versiune a aplicației.')
           }
         />
       )}
       <View style={styles.actions}>
         {connected ? (
           <TextButton
-            title="Deconectează"
+            title={t('Deconectează')}
             danger
             onPress={() =>
-              Alert.alert('Deconectezi Google Drive?', 'Fișierele deja urcate rămân în Drive. Backup-ul se oprește.', [
-                { text: 'Renunță', style: 'cancel' },
+              Alert.alert(t('Deconectezi Google Drive?'), t('Fișierele deja urcate rămân în Drive. Backup-ul se oprește.'), [
+                { text: t('Renunță'), style: 'cancel' },
                 {
-                  text: 'Deconectează',
+                  text: t('Deconectează'),
                   style: 'destructive',
                   onPress: () => {
                     disconnectDrive()
@@ -116,60 +118,60 @@ export function DriveSection() {
             }
           />
         ) : !code ? (
-          <TextButton title={busy ? 'Se conectează…' : 'Conectează cu Google'} onPress={() => void connect()} />
+          <TextButton title={busy ? t('Se conectează…') : t('Conectează cu Google')} onPress={() => void connect()} />
         ) : null}
       </View>
 
       <ToggleRow
-        label="Backup automat"
-        hint="Urcă clipurile de eveniment (Impact) și cele salvate, nu bucla. Doar pe Wi-Fi, doar cu aplicația deschisă și nu în timpul mersului; unul câte unul, impacturile primele."
+        label={t('Backup automat')}
+        hint={t('Urcă clipurile de eveniment (Impact) și cele salvate, nu bucla. Doar pe Wi-Fi, doar cu aplicația deschisă și nu în timpul mersului; unul câte unul, impacturile primele.')}
         value={d.autoBackup}
         onChange={(autoBackup) => set({ autoBackup })}
       />
       <ChoiceRow
-        label="Spațiu maxim pe Drive"
-        hint="Peste limită se șterg de pe Drive cele mai vechi copii (doar cele urcate de aplicație). Copiile clipurilor deja șterse de pe telefon nu se ating."
+        label={t('Spațiu maxim pe Drive')}
+        hint={t('Peste limită se șterg de pe Drive cele mai vechi copii (doar cele urcate de aplicație). Copiile clipurilor deja șterse de pe telefon nu se ating.')}
         value={d.maxGb}
         options={[
           { value: 2, label: '2 GB' },
           { value: 5, label: '5 GB' },
           { value: 10, label: '10 GB' },
           { value: 50, label: '50 GB' },
-          { value: 0, label: 'Fără limită' },
+          { value: 0, label: t('Fără limită') },
         ]}
         onChange={(maxGb) => set({ maxGb })}
       />
       <ToggleRow
-        label="Șterge de pe telefon după urcare"
-        hint="Doar după ce Drive confirmă aceeași mărime a fișierului. Traseul și datele clipului rămân pe telefon (Călătorii, raport)."
+        label={t('Șterge de pe telefon după urcare')}
+        hint={t('Doar după ce Drive confirmă aceeași mărime a fișierului. Traseul și datele clipului rămân pe telefon (Călătorii, raport).')}
         value={d.deleteLocal}
         onChange={(deleteLocal) => set({ deleteLocal })}
       />
       <ToggleRow
-        label="Linkuri deschise fără cont"
-        hint="Oprit: codul QR din raport deschide clipul doar în contul tău Google. Pornit: oricine are raportul (sau linkul) poate vedea clipul."
+        label={t('Linkuri deschise fără cont')}
+        hint={t('Oprit: codul QR din raport deschide clipul doar în contul tău Google. Pornit: oricine are raportul (sau linkul) poate vedea clipul.')}
         value={d.publicLinks}
         onChange={(publicLinks) => set({ publicLinks })}
       />
       {connected && (
         <>
           <Row
-            label={`Urcate: ${st.uploaded} (${formatBytes(st.bytes)})${st.pending ? ` · în așteptare: ${st.pending}` : ''}`}
+            label={t('Urcate: {uploaded} ({0}){1}', { uploaded: st.uploaded, 0: formatBytes(st.bytes), 1: st.pending ? t(' · în așteptare: {pending}', { pending: st.pending }) : '' })}
             hint={[
-              st.running ? `Se urcă acum: ${st.current ?? '…'}` : null,
-              st.lastOkAt ? `Ultima urcare: ${new Date(st.lastOkAt).toLocaleString('ro-RO')}` : null,
-              st.lastError ? `Ultima eroare: ${st.lastError}` : null,
+              st.running ? t('Se urcă acum: {0}', { 0: st.current ?? '…' }) : null,
+              st.lastOkAt ? t('Ultima urcare: {0}', { 0: new Date(st.lastOkAt).toLocaleString(locale()) }) : null,
+              st.lastError ? t('Ultima eroare: {lastError}', { lastError: st.lastError }) : null,
             ]
               .filter(Boolean)
               .join('\n') || undefined}
           />
           <View style={styles.actions}>
             <TextButton
-              title="Urcă acum"
+              title={t('Urcă acum')}
               onPress={async () => {
                 const n = await runDriveBackup({ force: true })
                 const after = driveBackupStatus()
-                say(n ? `Urcate: ${n}` : after.lastError ? after.lastError : 'Nimic nou de urcat')
+                say(n ? t('Urcate: {n}', { n }) : after.lastError ? after.lastError : t('Nimic nou de urcat'))
               }}
             />
           </View>
@@ -177,33 +179,33 @@ export function DriveSection() {
       )}
 
       {DEV_TOOLS && !nativeGoogle() && (
-        <TextButton title={showClient ? 'Ascunde clientul OAuth' : `Client OAuth${builtIn ? ' (inclus în aplicație)' : ''}`} onPress={() => setShowClient((v) => !v)} />
+        <TextButton title={showClient ? t('Ascunde clientul OAuth') : t('Client OAuth{0}', { 0: builtIn ? t(' (inclus în aplicație)') : '' })} onPress={() => setShowClient((v) => !v)} />
       )}
       {DEV_TOOLS && !nativeGoogle() && showClient && (
         <>
           <Row
-            label="Cum se face clientul (o singură dată)"
-            hint="console.cloud.google.com → proiect nou → activezi Google Drive API → Ecran de consimțământ OAuth: tip External, apoi Publish (în modul Testing, Google deconectează contul după 7 zile) → Credentials → Create OAuth client ID → tip „TVs and Limited Input devices”. Copiezi aici Client ID și Client secret."
+            label={t('Cum se face clientul (o singură dată)')}
+            hint={t('console.cloud.google.com → proiect nou → activezi Google Drive API → Ecran de consimțământ OAuth: tip External, apoi Publish (în modul Testing, Google deconectează contul după 7 zile) → Credentials → Create OAuth client ID → tip „TVs and Limited Input devices”. Copiezi aici Client ID și Client secret.')}
           />
-          <FieldRow label="Client ID">
+          <FieldRow label={t('Client ID')}>
             <TextInput
               value={d.clientId}
               onChangeText={(clientId) => set({ clientId })}
               autoCapitalize="none"
               autoCorrect={false}
-              placeholder={builtIn ? 'cel inclus în aplicație' : '…apps.googleusercontent.com'}
+              placeholder={builtIn ? t('cel inclus în aplicație') : '…apps.googleusercontent.com'}
               placeholderTextColor={colors.muted}
               style={styles.input}
             />
           </FieldRow>
-          <FieldRow label="Client secret">
+          <FieldRow label={t('Client secret')}>
             <TextInput
               value={d.clientSecret}
               onChangeText={(clientSecret) => set({ clientSecret })}
               autoCapitalize="none"
               autoCorrect={false}
               secureTextEntry
-              placeholder={builtIn ? 'cel inclus în aplicație' : 'GOCSPX-…'}
+              placeholder={builtIn ? t('cel inclus în aplicație') : 'GOCSPX-…'}
               placeholderTextColor={colors.muted}
               style={styles.input}
             />

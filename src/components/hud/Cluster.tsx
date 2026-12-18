@@ -2,11 +2,13 @@ import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { gpsText, type HudProps } from './types'
+import { t, useLang } from '../../i18n'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 
 /** Tema B, „Cluster”: bandă luminoasă jos, ca un bord; imaginea rămâne liberă. */
 export function ClusterHud(p: HudProps) {
+  useLang()
   const { insets: i, portrait } = p
   const { width: winW } = useWindowDimensions()
   // ecrane landscape înguste (ex. Note 8, ~850 dp): GPS-ul nu mai încape lângă butoane; butoanele au prioritate
@@ -20,7 +22,7 @@ export function ClusterHud(p: HudProps) {
       {portrait ? <RecBtn {...p} /> : null}
       <Pressable onPress={p.onSave} style={s.saveBtn} hitSlop={6}>
         <Ionicons name="bookmark-outline" size={18} color="#fff" />
-        {!portrait && <Text style={s.saveText}>Salvează</Text>}
+        {!portrait && <Text style={s.saveText}>{t('Salvează')}</Text>}
       </Pressable>
       {!portrait ? <RecBtn {...p} /> : null}
       <IB icon="settings-outline" onPress={p.onSettings} />
@@ -45,7 +47,7 @@ export function ClusterHud(p: HudProps) {
         {!portrait && (
           <View style={[s.chip, s.light, { gap: 10 }]}>
             <Text style={[s.chipText, { color: '#1a9b46' }]}>● {p.storageLabel}</Text>
-            <Text style={[s.chipText, { color: p.telegramOn ? '#1a7fd4' : '#888' }]}>● Telegram</Text>
+            <Text style={[s.chipText, { color: p.telegramOn ? '#1a7fd4' : '#888' }]}>{t('● Telegram')}</Text>
           </View>
         )}
       </View>
@@ -85,9 +87,9 @@ export function ClusterHud(p: HudProps) {
           {gText && (
             <>
               <Pressable onPress={p.onSensitivity}>
-                <Text style={s.mini}>Forță g · {p.sensitivityLabel}</Text>
+                <Text style={s.mini}>{t('Forță g ·')}{' '}{p.sensitivityLabel}</Text>
                 <Text style={s.val}>
-                  {gText} <Text style={{ opacity: 0.5 }}>· max {(p.gforce?.peak ?? 0).toFixed(2)}</Text>
+                  {gText} <Text style={{ opacity: 0.5 }}>{t('· max')}{' '}{(p.gforce?.peak ?? 0).toFixed(2)}</Text>
                 </Text>
               </Pressable>
               <View style={s.vs} />

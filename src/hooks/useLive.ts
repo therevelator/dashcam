@@ -12,6 +12,7 @@ import { getLive } from '../lib/telemetry'
 import { liveTrip } from '../lib/trip'
 import { tilt, type Vec } from '../lib/vehicleFrame'
 import type { GpsFix } from './useLocation'
+import { t as tr } from '../i18n'
 
 interface Options {
   /** serverul pornit (parcare, sau condus cu „Live și la condus”) */
@@ -266,7 +267,7 @@ export function useLive(o: Options): LiveStatus {
       speedKmh: g.speed != null ? g.speed * 3.6 : null,
       heading: g.heading,
       accuracy: g.accuracy,
-      label: [o.parking ? '🅿️ parcare' : o.modeName, o.recording ? '⏺ REC' : ''].filter(Boolean).join(' · '),
+      label: [o.parking ? tr('🅿️ parcare') : o.modeName, o.recording ? tr('⏺ REC') : ''].filter(Boolean).join(' · '),
     })
   }, [tgOn, o.gps, o.parking, o.modeName, o.recording])
 
@@ -294,15 +295,15 @@ export function useLiveLinkNotice(enabled: boolean) {
       const urls = liveUrls(info.port, key, local)
       const tunnel = st.live.tunnel ? live.tunnelInfo() : null
       const remote = tunnel?.url ? `${tunnel.url}/?k=${key}` : null
-      const lines = ['📺 Link Live DashCam']
+      const lines = [tr('📺 Link Live DashCam')]
       if (st.live.tunnel && !remote) {
         // linkul public e cel care contează: așteptăm tunelul până la 1 min, apoi spunem de ce nu merge
         if (Date.now() - startedAt < 60_000) return
-        const why = tunnel?.error ?? 'nu a răspuns în 60 s'
+        const why = tunnel?.error ?? tr('nu a răspuns în 60 s')
         if (failNotified === why) return
         failNotified = why
-        lines.push(`⚠️ Linkul public (de oriunde) nu s-a putut deschide: ${why}. Se reîncearcă singur; linkul vine imediat ce merge.`)
-        if (urls.length) lines.push(`🏠 Doar din aceeași rețea Wi-Fi / hotspot: ${urls[0]}`)
+        lines.push(tr('⚠️ Linkul public (de oriunde) nu s-a putut deschide: {why}. Se reîncearcă singur; linkul vine imediat ce merge.', { why }))
+        if (urls.length) lines.push(tr('🏠 Doar din aceeași rețea Wi-Fi / hotspot: {0}', { 0: urls[0] }))
         alertAsync(lines.join('\n'), undefined, { plain: true, silent: true })
         return
       }
@@ -310,15 +311,15 @@ export function useLiveLinkNotice(enabled: boolean) {
       if (!sig || sig === st.live.sentUrl) return
       failNotified = null
       updateSettings((s) => ({ ...s, live: { ...s.live, sentUrl: sig } }))
-      if (remote) lines.push(`🌍 De pe orice telefon: ${remote}`)
-      if (urls.length) lines.push(`🏠 Din aceeași rețea Wi-Fi / hotspot (mai rapid): ${urls[0]}`)
-      lines.push(`Hartă și viteză cât e aplicația deschisă; video în Parcare${st.live.videoWhileDriving ? ' și la condus' : ''}. Nu da linkul mai departe.`)
+      if (remote) lines.push(tr('🌍 De pe orice telefon: {remote}', { remote }))
+      if (urls.length) lines.push(tr('🏠 Din aceeași rețea Wi-Fi / hotspot (mai rapid): {0}', { 0: urls[0] }))
+      lines.push(tr('Hartă și viteză cât e aplicația deschisă; video în Parcare{0}. Nu da linkul mai departe.', { 0: st.live.videoWhileDriving ? tr(' și la condus') : '' }))
       // locația exactă a mașinii în același mesaj (adresă / coordonate + butoane Google Maps, Waze)
       void Location.getLastKnownPositionAsync()
         .catch(() => null)
         .then((p) => {
           const g = p ? { latitude: p.coords.latitude, longitude: p.coords.longitude } : null
-          if (g) lines.splice(lines.length - 1, 0, `📍 ${g.latitude.toFixed(6)}, ${g.longitude.toFixed(6)} · https://maps.google.com/?q=${g.latitude.toFixed(6)},${g.longitude.toFixed(6)}`)
+          if (g) lines.splice(lines.length - 1, 0, tr('📍 {0}, {1} · https://maps.google.com/?q={2},{3}', { 0: g.latitude.toFixed(6), 1: g.longitude.toFixed(6), 2: g.latitude.toFixed(6), 3: g.longitude.toFixed(6) }))
           alertAsync(lines.join('\n'), undefined, { plain: true, silent: true, location: g })
         })
     }

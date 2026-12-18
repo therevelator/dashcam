@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import { notify } from '../lib/events'
 import { getSettings, sharedOf, updateSettings } from '../lib/settings'
+import { t } from '../i18n'
 
 export const DAY_MODE_ID = 'zi'
 export const NIGHT_MODE_ID = 'noapte'
@@ -85,7 +86,7 @@ export function useAutoNight(enabled: boolean, gpsRef: { current: { latitude: nu
         const shared = cur ? sharedOf(cur) : {}
         return { ...x, activeModeId: target, modes: x.modes.map((m) => (m.id === target ? { ...m, ...shared } : m)) }
       })
-      notify(dark ? 'S-a întunecat: trecere pe modul Noapte' : 'S-a luminat: trecere pe modul Zi')
+      notify(dark ? t('S-a întunecat: trecere pe modul Noapte') : t('S-a luminat: trecere pe modul Zi'))
     }
 
     const startSun = () => {

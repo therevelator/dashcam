@@ -6,6 +6,7 @@ import { VisionCamera } from 'react-native-vision-camera'
 import { openSystemSetting, systemStatus } from '../../modules/dashcam-storage/src'
 import { getSettings } from './settings'
 import { formatBytes, sdProblem, sdVolume } from './storage'
+import { t } from '../i18n'
 
 /**
  * Ecranul „Stare sistem”: verificările care pot opri sau strica înregistrarea, fiecare cu
@@ -64,9 +65,9 @@ export async function checkSystem(): Promise<SystemCheck[]> {
     )
     out.push({
       id: 'camera',
-      title: 'Cameră',
-      why: 'Fără acces la cameră nu se poate înregistra nimic.',
-      status: cam.granted ? 'Acces permis' : 'Acces refuzat',
+      title: t('Cameră'),
+      why: t('Fără acces la cameră nu se poate înregistra nimic.'),
+      status: cam.granted ? t('Acces permis') : t('Acces refuzat'),
       level: cam.granted ? 'ok' : 'bad',
       fix: cam.granted ? undefined : cam.fix,
     })
@@ -81,9 +82,9 @@ export async function checkSystem(): Promise<SystemCheck[]> {
     )
     out.push({
       id: 'mic',
-      title: 'Microfon',
-      why: 'Sunetul din mașină în clipuri (setat pe fiecare mod).',
-      status: mic.granted ? 'Acces permis' : wantsAudio ? 'Acces refuzat: clipurile se salvează fără sunet' : 'Acces refuzat (niciun mod nu înregistrează sunet)',
+      title: t('Microfon'),
+      why: t('Sunetul din mașină în clipuri (setat pe fiecare mod).'),
+      status: mic.granted ? t('Acces permis') : wantsAudio ? t('Acces refuzat: clipurile se salvează fără sunet') : t('Acces refuzat (niciun mod nu înregistrează sunet)'),
       level: mic.granted ? 'ok' : wantsAudio ? 'warn' : 'info',
       fix: mic.granted ? undefined : mic.fix,
     })
@@ -95,15 +96,15 @@ export async function checkSystem(): Promise<SystemCheck[]> {
     const granted = p.granted
     out.push({
       id: 'location',
-      title: 'Locație',
-      why: 'Viteza, traseul călătoriei, limitele de viteză și ștampila de pe video.',
+      title: t('Locație'),
+      why: t('Viteza, traseul călătoriei, limitele de viteză și ștampila de pe video.'),
       status: granted
         ? Platform.OS === 'ios' && p.ios?.accuracy === 'reduced'
-          ? 'Permisă, dar cu locație aproximativă: viteza și traseul nu sunt exacte'
-          : 'Acces permis'
-        : 'Acces refuzat',
+          ? t('Permisă, dar cu locație aproximativă: viteza și traseul nu sunt exacte')
+          : t('Acces permis')
+        : t('Acces refuzat'),
       level: granted ? (p.ios?.accuracy === 'reduced' ? 'warn' : 'ok') : 'bad',
-      hint: Platform.OS === 'ios' && granted && p.ios?.accuracy === 'reduced' ? 'Setări → DashCam → Localizare → Locație precisă' : undefined,
+      hint: Platform.OS === 'ios' && granted && p.ios?.accuracy === 'reduced' ? t('Setări → DashCam → Localizare → Locație precisă') : undefined,
       fix:
         granted && p.ios?.accuracy !== 'reduced'
           ? undefined
@@ -118,11 +119,11 @@ export async function checkSystem(): Promise<SystemCheck[]> {
     const on = sys?.gpsEnabled ?? (await Location.hasServicesEnabledAsync())
     out.push({
       id: 'gps',
-      title: 'GPS',
-      why: 'Fără GPS pornit nu există viteză, traseu sau ștampilă cu poziția.',
+      title: t('GPS'),
+      why: t('Fără GPS pornit nu există viteză, traseu sau ștampilă cu poziția.'),
       status: on ? 'Pornit' : 'Oprit',
       level: on ? 'ok' : 'bad',
-      hint: !on && !isAndroid ? 'Setări → Confidențialitate și securitate → Servicii de localizare' : undefined,
+      hint: !on && !isAndroid ? t('Setări → Confidențialitate și securitate → Servicii de localizare') : undefined,
       fix: on
         ? undefined
         : isAndroid
@@ -139,18 +140,18 @@ export async function checkSystem(): Promise<SystemCheck[]> {
     const samsung = /samsung/i.test(sys.manufacturer || '')
     out.push({
       id: 'battery',
-      title: 'Optimizarea bateriei',
-      why: 'Cu optimizarea pornită, Android poate opri camera, GPS-ul sau Live-ul când ecranul se stinge sau aplicația trece în fundal.',
+      title: t('Optimizarea bateriei'),
+      why: t('Cu optimizarea pornită, Android poate opri camera, GPS-ul sau Live-ul când ecranul se stinge sau aplicația trece în fundal.'),
       status: restricted
-        ? 'Aplicația e „Restricționată” în fundal'
+        ? t('Aplicația e „Restricționată” în fundal')
         : optimized
-          ? 'Pornită pentru DashCam'
-          : 'Exclusă (nu se optimizează)',
+          ? t('Pornită pentru DashCam')
+          : t('Exclusă (nu se optimizează)'),
       level: restricted || optimized ? 'bad' : 'ok',
       hint: restricted
-        ? 'Informații aplicație → Baterie → Nerestricționat'
+        ? t('Informații aplicație → Baterie → Nerestricționat')
         : samsung
-          ? 'Pe Samsung, și: Setări → Îngrijire dispozitiv → Baterie → Limite utilizare în fundal → DashCam la „Aplicații care nu intră niciodată în repaus”.'
+          ? t('Pe Samsung, și: Setări → Îngrijire dispozitiv → Baterie → Limite utilizare în fundal → DashCam la „Aplicații care nu intră niciodată în repaus”.')
           : undefined,
       fix: restricted ? () => openAndroid('app') : optimized ? () => openAndroid('battery') : undefined,
     })
@@ -161,13 +162,13 @@ export async function checkSystem(): Promise<SystemCheck[]> {
     const low = sys ? !!sys.powerSaveMode : await Battery.isLowPowerModeEnabledAsync()
     out.push({
       id: 'powerSave',
-      title: isAndroid ? 'Economisire energie' : 'Mod consum redus',
+      title: isAndroid ? t('Economisire energie') : t('Mod consum redus'),
       why: isAndroid
-        ? 'Când e pornită, sistemul rărește GPS-ul în fundal și poate limita procesorul (cadre pierdute).'
-        : 'Când e pornit, iOS poate limita procesorul și actualizările în fundal.',
-      status: low ? 'Pornită' : 'Oprită',
+        ? t('Când e pornită, sistemul rărește GPS-ul în fundal și poate limita procesorul (cadre pierdute).')
+        : t('Când e pornit, iOS poate limita procesorul și actualizările în fundal.'),
+      status: low ? t('Pornită') : t('Oprită'),
       level: low ? 'warn' : 'ok',
-      hint: low && !isAndroid ? 'Setări → Baterie → Mod consum redus (sau din Centrul de control)' : undefined,
+      hint: low && !isAndroid ? t('Setări → Baterie → Mod consum redus (sau din Centrul de control)') : undefined,
       fix: low && isAndroid ? () => openAndroid('powerSave') : undefined,
     })
   } catch {}
@@ -177,9 +178,9 @@ export async function checkSystem(): Promise<SystemCheck[]> {
     const ok = !!sys.canDrawOverlays
     out.push({
       id: 'overlay',
-      title: 'Afișare peste alte aplicații',
-      why: 'Permite aplicației să revină singură în prim-plan (pornire automată, widget) și ajută la stabilitatea înregistrării continue în fundal.',
-      status: ok ? 'Permisă' : 'Nepermisă',
+      title: t('Afișare peste alte aplicații'),
+      why: t('Permite aplicației să revină singură în prim-plan (pornire automată, widget) și ajută la stabilitatea înregistrării continue în fundal.'),
+      status: ok ? t('Permisă') : t('Nepermisă'),
       level: ok ? 'ok' : 'warn',
       fix: ok ? undefined : () => openAndroid('overlay'),
     })
@@ -192,8 +193,8 @@ export async function checkSystem(): Promise<SystemCheck[]> {
       const ok = await PermissionsAndroid.check(perm)
       out.push({
         id: 'notifications',
-        title: 'Notificări',
-        why: 'Notificarea de prim-plan ține Live-ul pornit în fundal și arată că aplicația rulează.',
+        title: t('Notificări'),
+        why: t('Notificarea de prim-plan ține Live-ul pornit în fundal și arată că aplicația rulează.'),
         status: ok ? 'Permise' : 'Oprite',
         level: ok ? 'ok' : 'warn',
         fix: ok
@@ -214,11 +215,11 @@ export async function checkSystem(): Promise<SystemCheck[]> {
     const level: CheckLevel = free < min ? 'bad' : free < min + LOW_SPACE_EXTRA ? 'warn' : 'ok'
     out.push({
       id: 'space',
-      title: 'Spațiu liber',
-      why: 'Cu spațiu puțin, bucla șterge des clipurile vechi și salvările pot eșua.',
-      status: `${formatBytes(free)} liber${sd ? ' pe card' : ' în telefon'}${level === 'ok' ? '' : ' (minim setat: ' + formatBytes(min) + ')'}`,
+      title: t('Spațiu liber'),
+      why: t('Cu spațiu puțin, bucla șterge des clipurile vechi și salvările pot eșua.'),
+      status: t('{0} liber{1}{2}', { 0: formatBytes(free), 1: sd ? t(' pe card') : t(' în telefon'), 2: level === 'ok' ? '' : t(' (minim setat: ') + formatBytes(min) + ')' }),
       level,
-      hint: level === 'ok' ? undefined : 'Clipuri → ștergerea clipurilor vechi, sau Setări → Stocare → card SD',
+      hint: level === 'ok' ? undefined : t('Clipuri → ștergerea clipurilor vechi, sau Setări → Stocare → card SD'),
       fix: level !== 'ok' && isAndroid ? () => openAndroid('storage') : undefined,
     })
   } catch {}
@@ -232,17 +233,17 @@ export async function checkSystem(): Promise<SystemCheck[]> {
       if (sd || problem || chosen) {
         out.push({
           id: 'sd',
-          title: 'Card SD',
-          why: 'Clipurile pe card nu ocupă memoria telefonului.',
+          title: t('Card SD'),
+          why: t('Clipurile pe card nu ocupă memoria telefonului.'),
           status: chosen
             ? sd
-              ? `Clipurile se scriu pe card (${formatBytes(sd.freeBytes)} liber)`
-              : `Cardul ales lipsește${problem ? ` (${problem})` : ''}: clipurile se scriu în telefon`
+              ? t('Clipurile se scriu pe card ({0} liber)', { 0: formatBytes(sd.freeBytes) })
+              : t('Cardul ales lipsește{0}: clipurile se scriu în telefon', { 0: problem ? ` (${problem})` : '' })
             : problem
-              ? `Card detectat, dar nu se poate scrie: ${problem}`
-              : `Card disponibil (${formatBytes(sd!.freeBytes)} liber); clipurile se scriu în telefon`,
+              ? t('Card detectat, dar nu se poate scrie: {problem}', { problem })
+              : t('Card disponibil ({0} liber); clipurile se scriu în telefon', { 0: formatBytes(sd!.freeBytes) }),
           level: chosen ? (sd ? 'ok' : 'bad') : problem ? 'warn' : 'info',
-          hint: chosen ? undefined : sd ? 'Se poate alege în Setări → Stocare' : undefined,
+          hint: chosen ? undefined : sd ? t('Se poate alege în Setări → Stocare') : undefined,
         })
       }
     } catch {}

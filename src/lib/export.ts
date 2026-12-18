@@ -19,6 +19,7 @@ import { clipDurationSec, listImpactClips, listLoopClips, listSavedClips, toPath
 import { gradesOf } from './overlay'
 import { SIGNS } from './signs'
 import { readTrack, type ClipTrack } from './track'
+import { locale, t as tr } from '../i18n'
 
 /**
  * Exportul din listă: copie cu numerele pixelate (blur), sau pachetul de probă (ZIP cu clipul din
@@ -47,7 +48,7 @@ export async function shareableVideo(uri: string): Promise<string> {
   try {
     await trimVideo(src, toPath(out.uri), 0, 0, 2160, bitrate)
   } catch (e) {
-    throw new Error(`conversia la H.264 a eșuat (${p.mime ?? '?'}${p.hdr ? ', HDR' : ''}): ${(e as Error).message}`)
+    throw new Error(tr('conversia la H.264 a eșuat ({0}{1}): {message}', { 0: p.mime ?? '?', 1: p.hdr ? tr(', HDR') : '', message: (e as Error).message }))
   }
   return out.uri
 }
@@ -111,7 +112,7 @@ export function blurCopy(
   )
   const result = run
     .then((plates) => {
-      if (!out.exists || (out.size ?? 0) < 512) throw new Error('fișierul rezultat e gol')
+      if (!out.exists || (out.size ?? 0) < 512) throw new Error(tr('fișierul rezultat e gol'))
       return { uri: out.uri, plates }
     })
     .finally(off)
@@ -161,7 +162,7 @@ export function findPair(uri: string): string | null {
 }
 
 const iso = (ms: number) => new Date(ms).toISOString()
-const localTime = (ms: number) => new Date(ms).toLocaleString('ro-RO')
+const localTime = (ms: number) => new Date(ms).toLocaleString(locale())
 const mapsLink = (lat: number, lon: number) => `https://maps.google.com/?q=${lat.toFixed(6)},${lon.toFixed(6)}`
 
 function gpx(track: ClipTrack, title: string): string {
@@ -252,44 +253,44 @@ function report(
   const unit = mph ? 'mph' : 'km/h'
   const conv = (s: number) => (mph ? s * 2.23694 : s * 3.6)
   const L: string[] = []
-  L.push('PACHET DE PROBĂ — DashCam', '')
+  L.push(tr('PACHET DE PROBĂ — DashCam'), '')
   if (track) {
-    L.push(`Început:  ${localTime(track.start)}  (${iso(track.start)})`)
-    L.push(`Sfârșit:  ${localTime(track.end)}  (${iso(track.end)})`)
-    L.push(`Durată:   ${Math.round((track.end - track.start) / 1000)} s`, '')
+    L.push(tr('Început:  {0}  ({1})', { 0: localTime(track.start), 1: iso(track.start) }))
+    L.push(tr('Sfârșit:  {0}  ({1})', { 0: localTime(track.end), 1: iso(track.end) }))
+    L.push(tr('Durată:   {0} s', { 0: Math.round((track.end - track.start) / 1000) }), '')
     const s = track.samples
     const speeds = s.filter((x) => x[3] >= 0)
     if (speeds.length) {
       const max = speeds.reduce((a, b) => (b[3] > a[3] ? b : a))
-      L.push(`Viteză maximă: ${conv(max[3]).toFixed(0)} ${unit}, la ${localTime(track.start + max[0])}`)
-      L.push(`Viteză la final: ${conv(speeds[speeds.length - 1][3]).toFixed(0)} ${unit}`)
+      L.push(tr('Viteză maximă: {0} {unit}, la {1}', { 0: conv(max[3]).toFixed(0), unit, 1: localTime(track.start + max[0]) }))
+      L.push(tr('Viteză la final: {0} {unit}', { 0: conv(speeds[speeds.length - 1][3]).toFixed(0), unit }))
     }
     if (track.g?.length) {
       const gm = track.g.reduce((a, b) => (b[1] > a[1] ? b : a))
-      L.push(`Forță g maximă: ${gm[1].toFixed(2)} g (peste gravitație), la ${localTime(track.start + gm[0])}`)
+      L.push(tr('Forță g maximă: {0} g (peste gravitație), la {1}', { 0: gm[1].toFixed(2), 1: localTime(track.start + gm[0]) }))
     }
     if (s.length) {
-      L.push('', `Poziție la început: ${s[0][1]}, ${s[0][2]}  ${mapsLink(s[0][1], s[0][2])}`)
+      L.push('', tr('Poziție la început: {0}, {1}  {2}', { 0: s[0][1], 1: s[0][2], 2: mapsLink(s[0][1], s[0][2]) }))
       const e = s[s.length - 1]
-      L.push(`Poziție la final:   ${e[1]}, ${e[2]}  ${mapsLink(e[1], e[2])}`)
+      L.push(tr('Poziție la final:   {0}, {1}  {2}', { 0: e[1], 1: e[2], 2: mapsLink(e[1], e[2]) }))
     }
   } else {
-    L.push('Clipul nu are traseu GPS salvat.')
+    L.push(tr('Clipul nu are traseu GPS salvat.'))
   }
-  L.push('', 'Fișiere:')
-  L.push(`  ${main.name}  ${(main.size / 1024 ** 2).toFixed(1)} MB  SHA-256 ${main.sha}`)
-  if (pair) L.push(`  ${pair.name}  ${(pair.size / 1024 ** 2).toFixed(1)} MB  SHA-256 ${pair.sha}`)
+  L.push('', tr('Fișiere:'))
+  L.push(tr('  {name}  {0} MB  SHA-256 {sha}', { name: main.name, 0: (main.size / 1024 ** 2).toFixed(1), sha: main.sha }))
+  if (pair) L.push(tr('  {name}  {0} MB  SHA-256 {sha}', { name: pair.name, 0: (pair.size / 1024 ** 2).toFixed(1), sha: pair.sha }))
   if (track) {
-    L.push('  traseu.gpx — traseul GPS (se deschide în Google Earth, Strava etc.)')
-    L.push(`  date.csv — câte un rând pe secundă: oră, poziție, viteză (${unit}), g maxim`)
-    if (track.g?.length) L.push('  forta_g.csv — forța g de 4 ori pe secundă')
-    L.push('  traseu.json — datele brute ale aplicației')
+    L.push(tr('  traseu.gpx — traseul GPS (se deschide în Google Earth, Strava etc.)'))
+    L.push(tr('  date.csv — câte un rând pe secundă: oră, poziție, viteză ({unit}), g maxim', { unit }))
+    if (track.g?.length) L.push(tr('  forta_g.csv — forța g de 4 ori pe secundă'))
+    L.push(tr('  traseu.json — datele brute ale aplicației'))
   }
   L.push(
     '',
-    'Clipurile sunt originalele salvate de aplicație (fără overlay), ca amprentele să se potrivească.',
-    'Forța g e abaterea accelerației față de 1 g (telefon în repaus = 0), măsurată de accelerometrul telefonului.',
-    `Pachet creat la ${localTime(Date.now())}.`,
+    tr('Clipurile sunt originalele salvate de aplicație (fără overlay), ca amprentele să se potrivească.'),
+    tr('Forța g e abaterea accelerației față de 1 g (telefon în repaus = 0), măsurată de accelerometrul telefonului.'),
+    tr('Pachet creat la {0}.', { 0: localTime(Date.now()) }),
   )
   return L.join('\n') + '\n'
 }
@@ -319,7 +320,7 @@ export function buildEvidence(
     const frontUri = frontIsMain ? uri : pairUri
     const ext = (u: string) => (/\.mov$/i.test(u) ? 'mov' : 'mp4')
 
-    onProgress(0, 'Se calculează amprentele clipurilor')
+    onProgress(0, tr('Se calculează amprentele clipurilor'))
     const describe = async (u: string, name: string) => {
       const f = new File(u)
       return { name, sha: await f.digest('SHA-256'), size: f.size ?? 0 }
@@ -327,7 +328,7 @@ export function buildEvidence(
     const entries: { path: string; name: string }[] = []
     const main = backUri ? await describe(backUri, `spate.${ext(backUri)}`) : null
     if (cancelled) throw new Error('Anulat')
-    onProgress(0.05, 'Se calculează amprentele clipurilor')
+    onProgress(0.05, tr('Se calculează amprentele clipurilor'))
     const front = frontUri ? await describe(frontUri, `fata.${ext(frontUri)}`) : null
     if (cancelled) throw new Error('Anulat')
     if (backUri && main) entries.push({ path: toPath(backUri), name: main.name })
@@ -354,9 +355,9 @@ export function buildEvidence(
       text('traseu.json', JSON.stringify(track))
     }
 
-    onProgress(0.1, 'Fac arhiva')
+    onProgress(0.1, tr('Fac arhiva'))
     const out = cacheFile(`PROBA_${stamp.replace(/^(LOOP|IMPACT|PARCARE)_/, '')}.zip`)
-    const off = onExportProgress(id, (p) => onProgress(0.1 + p * 0.9, 'Fac arhiva'))
+    const off = onExportProgress(id, (p) => onProgress(0.1 + p * 0.9, tr('Fac arhiva')))
     try {
       await zipFiles(entries, toPath(out.uri), id)
     } finally {

@@ -1,3 +1,4 @@
+import { N_, t as tr } from '../i18n'
 /**
  * Citirea și potrivirea pe hartă a fișierului cu limite de viteză (tools/speed-map/build_speed_map.py).
  * Fără nimic din React Native, ca să se poată testa și în Node.
@@ -23,21 +24,21 @@ export const ROAD_CLASSES = [
 
 /** denumirile pe românește, pentru Setări / diagnostic */
 export const ROAD_CLASS_RO: Record<string, string> = {
-  motorway: 'autostradă',
-  trunk: 'drum expres',
-  primary: 'drum național',
-  secondary: 'drum județean',
-  tertiary: 'drum local',
-  unclassified: 'drum comunal',
-  residential: 'stradă',
-  living_street: 'zonă rezidențială',
-  motorway_link: 'bretea autostradă',
+  motorway: N_('autostradă'),
+  trunk: N_('drum expres'),
+  primary: N_('drum național'),
+  secondary: N_('drum județean'),
+  tertiary: N_('drum local'),
+  unclassified: N_('drum comunal'),
+  residential: N_('stradă'),
+  living_street: N_('zonă rezidențială'),
+  motorway_link: N_('bretea autostradă'),
   trunk_link: 'bretea',
   primary_link: 'bretea',
   secondary_link: 'bretea',
   tertiary_link: 'bretea',
   road: 'drum',
-  service: 'drum de serviciu',
+  service: N_('drum de serviciu'),
 }
 
 const HEADER = 32
@@ -62,9 +63,9 @@ export interface MapHeader {
 export function parseHeader(bytes: Uint8Array): MapHeader {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3])
-  if (magic !== 'DCSL') throw new Error('Fișierul hărții nu e valid')
+  if (magic !== 'DCSL') throw new Error(tr('Fișierul hărții nu e valid'))
   const version = dv.getUint16(4, true)
-  if (version !== 1) throw new Error(`Versiune de hartă necunoscută (${version})`)
+  if (version !== 1) throw new Error(tr('Versiune de hartă necunoscută ({version})', { version }))
   const cellDeg = dv.getUint16(6, true) / 1000
   const cells = dv.getUint32(8, true)
   return { version, cellDeg, cells, built: dv.getUint32(12, true), ways: dv.getUint32(16, true), index: new Int32Array(0) }

@@ -6,6 +6,7 @@ import { getVolumes, type StorageVolume } from '../../modules/dashcam-storage/sr
 import { getSettings } from './settings'
 import { toPath, toUri } from './storage-paths'
 import { trackPathFor } from './track'
+import { t as tr } from '../i18n'
 
 /** Clipurile din buclă stau în folderul aplicației; doar cele salvate ajung în galerie. */
 export const internalLoopDir = new Directory(Paths.document, 'loop')
@@ -22,7 +23,7 @@ export function sdVolume(): StorageVolume | undefined {
 /** Un card văzut de sistem, dar pe care nu se poate scrie: motivul, pentru Setări. */
 export function sdProblem(): string | undefined {
   const bad = getVolumes().find((v) => !v.primary && !v.writable)
-  return bad ? `${bad.label ? `${bad.label}: ` : ''}${bad.error || 'nu se poate scrie pe card'}` : undefined
+  return bad ? `${bad.label ? `${bad.label}: ` : ''}${bad.error || tr('nu se poate scrie pe card')}` : undefined
 }
 
 /** Ce se afișează pe ecranul camerei: volumul pe care se scrie acum, cu spațiul lui liber. */
@@ -31,9 +32,9 @@ export function storageStatus(): { label: string; freeBytes: number; fallback: b
     const sd = sdVolume()
     if (sd) return { label: 'SD', freeBytes: sd.freeBytes, fallback: false }
     // ales cardul, dar lipsește: se scrie pe intern și o spunem clar
-    return { label: 'Intern (fără SD)', freeBytes: Paths.availableDiskSpace, fallback: true }
+    return { label: tr('Intern (fără SD)'), freeBytes: Paths.availableDiskSpace, fallback: true }
   }
-  return { label: 'Intern', freeBytes: Paths.availableDiskSpace, fallback: false }
+  return { label: tr('Intern'), freeBytes: Paths.availableDiskSpace, fallback: false }
 }
 
 /** Folderul în care se scriu clipurile noi, după setare; fără card, cădem pe intern. */

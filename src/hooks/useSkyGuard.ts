@@ -7,6 +7,7 @@ import { createWorkletRuntime, scheduleOnRN, scheduleOnRuntime } from 'react-nat
 import { devSet } from '../lib/devMetrics'
 import { evLabel, measureSky, SKY_IDLE, skyGuardStep, type SkyGuardState, type SkySample } from '../lib/exposure'
 import { journalEvent } from '../lib/journal'
+import { t } from '../i18n'
 
 /** o imagine din preview la atât (la cald, mai rar) */
 const INTERVAL_MS = 2000
@@ -53,22 +54,22 @@ export function useSkyGuard(enabled: boolean, previewRef: RefObject<PreviewView 
       const prev = state.current
       const next = skyGuardStep(prev, m)
       state.current = next
-      devSet('Expunere: cer ars', `${Math.round(m.skyClipped * 100)}%`)
-      devSet('Expunere: drum (luma)', Math.round(m.road))
-      devSet('Expunere: protecție cer', `${evLabel(next.ev)} EV`)
+      devSet(t('Expunere: cer ars'), `${Math.round(m.skyClipped * 100)}%`)
+      devSet(t('Expunere: drum (luma)'), Math.round(m.road))
+      devSet(t('Expunere: protecție cer'), `${evLabel(next.ev)} EV`)
       if (next.ev !== prev.ev) {
         setEv(next.ev)
         journalEvent(
           'mode',
           next.ev < prev.ev
-            ? `Expunere: cer ars (${Math.round(m.skyClipped * 100)}%), coborât la ${evLabel(next.ev)} EV`
-            : `Expunere: revenire la ${evLabel(next.ev)} EV`,
+            ? t('Expunere: cer ars ({0}%), coborât la {1} EV', { 0: Math.round(m.skyClipped * 100), 1: evLabel(next.ev) })
+            : t('Expunere: revenire la {0} EV', { 0: evLabel(next.ev) }),
         )
       }
     }
     const onFail = (msg: string) => {
       busy = false
-      devSet('Expunere: eroare', msg.slice(0, 80))
+      devSet(t('Expunere: eroare'), msg.slice(0, 80))
     }
 
     const tick = async () => {

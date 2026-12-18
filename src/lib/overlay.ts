@@ -3,6 +3,7 @@ import type { StampOptions } from '../../modules/dashcam-storage/src'
 import { getSettings, type OverlaySettings } from './settings'
 import { BUILTIN_CLASSES, isLimitSign, SIGNS } from './signs'
 import type { ClipTrack } from './track'
+import { t } from '../i18n'
 
 /**
  * Overlay-ul arș în video: câte un text pe secundă de clip, calculat aici din traseul salvat
@@ -162,12 +163,12 @@ export async function buildOverlayFrames(
     const l2: string[] = []
     if (s) {
       if (o.position) l2.push(fmtPos(s[1], s[2]))
-      if (o.altitude && s[4] != null && s[4] !== NO_ALT) l2.push(`alt ${Math.round(s[4])} m`)
+      if (o.altitude && s[4] != null && s[4] !== NO_ALT) l2.push(t('alt {0} m', { 0: Math.round(s[4]) }))
       const gr = grades[si]
-      if (o.grade && gr != null) l2.push(`pantă ${gr >= 0 ? '+' : ''}${Math.round(gr)}%`)
+      if (o.grade && gr != null) l2.push(t('pantă {0}{1}%', { 0: gr >= 0 ? '+' : '', 1: Math.round(gr) }))
       if (o.heading && s[5] != null && s[5] >= 0 && (spd ?? 0) > 2) l2.push(fmtHeading(s[5]))
     } else if (o.position) {
-      l2.push('GPS --')
+      l2.push(t('GPS --'))
     }
     if (o.gforce && g.length) {
       let gmax = -1
@@ -178,7 +179,7 @@ export async function buildOverlayFrames(
 
     const lines = [l1.join('   '), l2.join('   ')]
     if (o.street && sti >= 0) lines.push(streets[sti].text)
-    if (o.signs && lastSign) lines.push(`Semn: ${lastSign}`)
+    if (o.signs && lastSign) lines.push(t('Semn: {lastSign}', { lastSign }))
     frameLines.push(lines.filter(Boolean).join('\n'))
     const lim = o.speedLimit ? limit : 0
     frameLimits.push(lim)

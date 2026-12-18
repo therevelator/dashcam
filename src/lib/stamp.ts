@@ -12,6 +12,7 @@ import { getSettings } from './settings'
 import { registerStamper } from './storage'
 import { toPath, toUri } from './storage-paths'
 import { readTrack, updateTrack } from './track'
+import { t } from '../i18n'
 
 /**
  * Overlay-ul arș în clip (dată, viteză, poziție, altitudine, pantă, semne…), din traseul salvat
@@ -24,7 +25,7 @@ import { readTrack, updateTrack } from './track'
  */
 
 const nameOf = (uri: string) => decodeURIComponent(uri.split('/').pop() ?? 'clip.mp4')
-const labelFor = (uri: string) => (/_FATA\.(mp4|mov)$/i.test(nameOf(uri)) ? 'FAȚĂ' : 'DashCam')
+const labelFor = (uri: string) => (/_FATA\.(mp4|mov)$/i.test(nameOf(uri)) ? t('FAȚĂ') : 'DashCam')
 
 export const overlayAvailable = () => stampAvailable()
 
@@ -40,11 +41,11 @@ export async function renderOverlay(
   trackFrom = input,
 ): Promise<void> {
   const track = readTrack(trackFrom)
-  if (!track) throw new Error('clipul nu are datele de traseu salvate')
+  if (!track) throw new Error(t('clipul nu are datele de traseu salvate'))
   const opts = await overlayOptions(track, label)
   await stampVideo(toPath(input), toPath(output), opts)
   const out = new File(toUri(output))
-  if (!out.exists || (out.size ?? 0) < 1024) throw new Error('fișier gol')
+  if (!out.exists || (out.size ?? 0) < 1024) throw new Error(t('fișier gol'))
 }
 
 /** O copie cu overlay în cache (pentru export / Telegram). Întoarce URI-ul copiei. */
@@ -80,7 +81,7 @@ async function stampClip(path: string, label: string): Promise<boolean> {
     try {
       if (tmp.exists) tmp.delete()
     } catch {}
-    notify(`Overlay-ul nu a mers pe ${name}: ${(e as Error).message}`, 'error')
+    notify(t('Overlay-ul nu a mers pe {name}: {message}', { name, message: (e as Error).message }), 'error')
     return false
   }
 }
@@ -98,14 +99,14 @@ let scanCounter = 0
 
 /** Caută numerele în clip și le scrie în fișierul de traseu. Întoarce câte numere diferite a găsit. */
 export async function findPlates(uri: string, onProgress?: (p: number) => void, jobId = `scan_${Date.now()}_${++scanCounter}`) {
-  if (!scanPlatesAvailable()) throw new Error('Recunoașterea textului lipsește din aplicație')
+  if (!scanPlatesAvailable()) throw new Error(t('Recunoașterea textului lipsește din aplicație'))
   const off = onProgress ? onExportProgress(jobId, onProgress) : () => {}
   try {
     const found = await scanPlates(toPath(uri), jobId)
     const plates = found.map((p) => [Math.round(p.ms), p.text] as [number, string])
     if (!updateTrack(uri, { plates })) {
       throw new Error(
-        new File(toUri(uri)).exists ? 'numerele nu au putut fi salvate lângă clip' : 'clipul a fost șters între timp (bucla?)',
+        new File(toUri(uri)).exists ? t('numerele nu au putut fi salvate lângă clip') : t('clipul a fost șters între timp (bucla?)'),
       )
     }
     return new Set(plates.map((p) => p[1])).size

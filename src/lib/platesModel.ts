@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system'
 import { Platform } from 'react-native'
 import { toPath } from './storage-paths'
+import { t } from '../i18n'
 
 /**
  * Detectorul de numere de înmatriculare pentru „Blur numere” (YOLOv8n, o clasă).
@@ -33,7 +34,7 @@ async function download(url: string, name: string): Promise<string | null> {
   const tmp = new File(Paths.cache, `plates-${Date.now()}.tflite`)
   try {
     const got = await File.downloadFileAsync(url, tmp)
-    if (!got.exists || (got.size ?? 0) < 100_000) throw new Error('modelul descărcat e gol')
+    if (!got.exists || (got.size ?? 0) < 100_000) throw new Error(t('modelul descărcat e gol'))
     if (!dir.exists) dir.create({ intermediates: true })
     const dest = new File(dir, name)
     if (dest.exists) dest.delete()

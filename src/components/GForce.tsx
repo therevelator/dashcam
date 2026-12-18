@@ -3,12 +3,14 @@ import { StyleSheet, Text, View } from 'react-native'
 import { gColumns, gStats } from '../lib/gstats'
 import type { Journal } from '../lib/journal'
 import { colors } from './ui'
+import { locale, t, useLang } from '../i18n'
 
-const clock = (ms: number) => new Date(ms).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const clock = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 const f2 = (v: number) => v.toFixed(2).replace('.', ',')
 
 /** Forța g a drumului: cifre, profil cu semn (frânare / accelerare, stânga / dreapta) și cercul g-g. */
 export const GForceSection = memo(function GForceSection({ j }: { j: Journal }) {
+  useLang()
   const tele = j.tele ?? []
   const st = useMemo(() => gStats(tele), [tele])
   const lon = useMemo(() => (st.axes ? gColumns(tele, 1) : []), [tele, st.axes])
@@ -24,39 +26,38 @@ export const GForceSection = memo(function GForceSection({ j }: { j: Journal }) 
 
   return (
     <>
-      <Text style={styles.section}>Forța g</Text>
+      <Text style={styles.section}>{t('Forța g')}</Text>
       <View style={styles.grid}>
         {st.axes ? (
           <>
-            <Stat label="Frânare maximă" value={`${f2(st.maxBrake)} g`} hint={st.maxBrake ? clock(j.start + st.brakeAt) : undefined} />
-            <Stat label="Accelerare maximă" value={`${f2(st.maxAccel)} g`} hint={st.maxAccel ? clock(j.start + st.accelAt) : undefined} />
-            <Stat label="Lateral stânga / dreapta" value={`${f2(st.maxLeft)} / ${f2(st.maxRight)} g`} />
-            <Stat label="Secunde peste 0,3 g" value={`${st.hardBrakeS} frână · ${st.hardAccelS} acc · ${st.hardTurnS} viraj`} />
+            <Stat label={t('Frânare maximă')} value={`${f2(st.maxBrake)} g`} hint={st.maxBrake ? clock(j.start + st.brakeAt) : undefined} />
+            <Stat label={t('Accelerare maximă')} value={`${f2(st.maxAccel)} g`} hint={st.maxAccel ? clock(j.start + st.accelAt) : undefined} />
+            <Stat label={t('Lateral stânga / dreapta')} value={`${f2(st.maxLeft)} / ${f2(st.maxRight)} g`} />
+            <Stat label={t('Secunde peste 0,3 g')} value={t('{hardBrakeS} frână · {hardAccelS} acc · {hardTurnS} viraj', { hardBrakeS: st.hardBrakeS, hardAccelS: st.hardAccelS, hardTurnS: st.hardTurnS })} />
           </>
         ) : (
-          <Stat label="Forță orizontală maximă" value={`${f2(st.maxHoriz)} g`} />
+          <Stat label={t('Forță orizontală maximă')} value={`${f2(st.maxHoriz)} g`} />
         )}
-        <Stat label="Denivelări (vertical max)" value={`${f2(st.maxVert)} g`} />
-        <Stat label="Netezime (medie orizontală)" value={`${f2(st.smooth)} g`} />
+        <Stat label={t('Denivelări (vertical max)')} value={`${f2(st.maxVert)} g`} />
+        <Stat label={t('Netezime (medie orizontală)')} value={`${f2(st.smooth)} g`} />
       </View>
       {!st.axes && (
         <Text style={styles.muted}>
-          Axa de mers a telefonului nu era încă determinată pe acest drum, așa că frânările și virajele nu pot fi separate. Se determină automat
-          după câteva accelerări și frânări (sau Setări → Senzori → Calibrează).
+          {t('Axa de mers a telefonului nu era încă determinată pe acest drum, așa că frânările și virajele nu pot fi separate. Se determină automat după câteva accelerări și frânări (sau Setări → Senzori → Calibrează).')}
         </Text>
       )}
       {st.axes ? (
         <>
-          <Text style={styles.sub}>Față / spate (sus accelerare, jos frânare)</Text>
+          <Text style={styles.sub}>{t('Față / spate (sus accelerare, jos frânare)')}</Text>
           <Signed values={lon} pos="#34c759" neg="#ff3b30" />
-          <Text style={styles.sub}>Lateral (sus dreapta, jos stânga)</Text>
+          <Text style={styles.sub}>{t('Lateral (sus dreapta, jos stânga)')}</Text>
           <Signed values={lat} pos="#5c8ddb" neg="#ff9500" />
-          <Text style={styles.sub}>Cercul g-g</Text>
+          <Text style={styles.sub}>{t('Cercul g-g')}</Text>
           <GG dots={dots.map((p) => [p[2], p[1]])} />
         </>
       ) : (
         <>
-          <Text style={styles.sub}>Forța orizontală pe parcurs</Text>
+          <Text style={styles.sub}>{t('Forța orizontală pe parcurs')}</Text>
           <Signed values={hor} pos="#ff9500" neg="#ff9500" />
         </>
       )}
@@ -100,6 +101,7 @@ const GG_MAX = 0.8
 
 /** Punctele [lateral, față/spate] pe un cerc cu inele la 0,2 / 0,4 / 0,6 / 0,8 g. */
 function GG({ dots }: { dots: [number, number][] }) {
+  useLang()
   const r = GG_SIZE / 2
   const px = (g: number) => (Math.max(-GG_MAX, Math.min(GG_MAX, g)) / GG_MAX) * r
   return (
@@ -125,12 +127,12 @@ function GG({ dots }: { dots: [number, number][] }) {
             />
           )
         })}
-        <Text style={[styles.ggLabel, { top: 2, left: r + 4 }]}>accel.</Text>
-        <Text style={[styles.ggLabel, { bottom: 2, left: r + 4 }]}>frână</Text>
+        <Text style={[styles.ggLabel, { top: 2, left: r + 4 }]}>{t('accel.')}</Text>
+        <Text style={[styles.ggLabel, { bottom: 2, left: r + 4 }]}>{t('frână')}</Text>
         <Text style={[styles.ggLabel, { top: r + 2, left: 4 }]}>st.</Text>
         <Text style={[styles.ggLabel, { top: r + 2, right: 4 }]}>dr.</Text>
       </View>
-      <Text style={styles.muted}>inele la 0,2 · 0,4 · 0,6 · 0,8 g</Text>
+      <Text style={styles.muted}>{t('inele la 0,2 · 0,4 · 0,6 · 0,8 g')}</Text>
     </View>
   )
 }

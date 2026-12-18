@@ -14,6 +14,7 @@ import {
   parseIndex,
   type RoadHit,
 } from './speedMapCore'
+import { t } from '../i18n'
 
 /**
  * Harta limitelor de viteză (România, din OpenStreetMap), descărcată o dată și folosită fără internet.
@@ -70,7 +71,7 @@ function openMap(): MapHeader | null {
 
 function initialStatus(): SpeedMapStatus {
   const h = openMap()
-  if (!h) return mapFile().exists ? { state: 'error', message: 'Fișierul hărții e deteriorat. Descarcă harta din nou.' } : { state: 'missing' }
+  if (!h) return mapFile().exists ? { state: 'error', message: t('Fișierul hărții e deteriorat. Descarcă harta din nou.') } : { state: 'missing' }
   return { state: 'ready', built: h.built, size: mapFile().size ?? 0, ways: h.ways }
 }
 
@@ -106,7 +107,7 @@ export async function downloadSpeedMap(): Promise<boolean> {
   const tmp = new File(Paths.cache, `speed-map-${Date.now()}.bin`)
   try {
     const f = await File.downloadFileAsync(URL, tmp)
-    if (!f.exists || (f.size ?? 0) < 1024) throw new Error('fișierul descărcat e gol')
+    if (!f.exists || (f.size ?? 0) < 1024) throw new Error(t('fișierul descărcat e gol'))
     // verificăm antetul înainte să înlocuim harta bună
     const h = f.open(FileMode.ReadOnly)
     try {
@@ -129,11 +130,11 @@ export async function downloadSpeedMap(): Promise<boolean> {
     const msg = (e as Error).message ?? String(e)
     if (before.state === 'ready') {
       setStatus(before)
-      throw new Error(/404|not found/i.test(msg) ? 'Nu e publicată o hartă nouă.' : msg)
+      throw new Error(/404|not found/i.test(msg) ? t('Nu e publicată o hartă nouă.') : msg)
     }
     setStatus({
       state: 'error',
-      message: /404|not found/i.test(msg) ? 'Harta nu e publicată încă (workflow-ul „Harta limitelor”).' : msg,
+      message: /404|not found/i.test(msg) ? t('Harta nu e publicată încă (workflow-ul „Harta limitelor”).') : msg,
     })
     return false
   }
@@ -149,12 +150,12 @@ export function ensureSpeedMap() {
   if (s.state === 'ready' || s.state === 'downloading') return
   if (Date.now() - lastAuto < 10 * 60_000) return
   lastAuto = Date.now()
-  notify('Descarc harta limitelor de viteză (~19 MB)…')
+  notify(t('Descarc harta limitelor de viteză (~19 MB)…'))
   void downloadSpeedMap().then((ok) => {
-    if (ok) notify('Harta limitelor de viteză e pe telefon')
+    if (ok) notify(t('Harta limitelor de viteză e pe telefon'))
     else {
       const st = getStatus()
-      notify(`Harta limitelor nu s-a descărcat: ${st.state === 'error' ? st.message : 'eroare'}`, 'error')
+      notify(t('Harta limitelor nu s-a descărcat: {0}', { 0: st.state === 'error' ? st.message : 'eroare' }), 'error')
     }
   })
 }

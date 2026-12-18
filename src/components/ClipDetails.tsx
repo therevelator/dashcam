@@ -16,16 +16,17 @@ import { AccelChart } from './AccelChart'
 import { GForceSection } from './GForce'
 import { RouteMap } from './RouteMap'
 import { colors } from './ui'
+import { locale, t, useLang } from '../i18n'
 
 const fmtClock = (ms: number) =>
-  new Date(ms).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 async function shareCsv(uri: string, track: ClipTrack) {
   try {
     const f = new File(Paths.cache, nameOf(uri).replace(/\.(mp4|mov)$/i, '') + '_telemetrie.csv')
     f.write(clipCsv(track))
-    await Sharing.shareAsync(f.uri, { mimeType: 'text/csv', dialogTitle: 'Telemetria clipului' })
+    await Sharing.shareAsync(f.uri, { mimeType: 'text/csv', dialogTitle: t('Telemetria clipului') })
   } catch (e) {
-    notify(`Exportul telemetriei a eșuat: ${(e as Error).message}`, 'error')
+    notify(t('Exportul telemetriei a eșuat: {message}', { message: (e as Error).message }), 'error')
   }
 }
 
@@ -37,19 +38,19 @@ function whyNoData(info: TrackInfo): string {
   switch (info.state) {
     case 'missing':
       return (
-        `Lângă clip nu există fișierul cu date (${file}). Se întâmplă la clipurile înregistrate ` +
-        'înainte de funcție, la cele oprite brusc (aplicația închisă sau omorâtă în timpul înregistrării) ' +
-        'sau când scrierea a eșuat. Numerele pot fi căutate oricum, mai jos.'
+        t('Lângă clip nu există fișierul cu date ({file}). Se întâmplă la clipurile înregistrate ', { file }) +
+        t('înainte de funcție, la cele oprite brusc (aplicația închisă sau omorâtă în timpul înregistrării) ') +
+        t('sau când scrierea a eșuat. Numerele pot fi căutate oricum, mai jos.')
       )
     case 'corrupt':
       return (
-        `Fișierul cu date (${file}, ${info.size ?? 0} B) e stricat: ${info.detail ?? 'nu se poate citi'}. ` +
-        'Probabil aplicația s-a oprit în timp ce îl scria. La căutarea numerelor, fișierul va fi refăcut (fără GPS).'
+        t('Fișierul cu date ({file}, {0} B) e stricat: {1}. ', { file, 0: info.size ?? 0, 1: info.detail ?? t('nu se poate citi') }) +
+        t('Probabil aplicația s-a oprit în timp ce îl scria. La căutarea numerelor, fișierul va fi refăcut (fără GPS).')
       )
     case 'error':
-      return `Fișierul cu date nu poate fi citit (${file}): ${info.detail ?? 'eroare necunoscută'}.`
+      return t('Fișierul cu date nu poate fi citit ({file}): {0}.', { file, 0: info.detail ?? t('eroare necunoscută') })
     default:
-      return 'Clipul nu are date GPS / senzori salvate; aici apar doar numerele găsite în el.'
+      return t('Clipul nu are date GPS / senzori salvate; aici apar doar numerele găsite în el.')
   }
 }
 
@@ -64,6 +65,7 @@ const fmtIn = (ms: number) => {
  * dacă e pornit din Setări, numerele de înmatriculare găsite în clip.
  */
 export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void }) {
+  useLang()
   const insets = useSafeAreaInsets()
   const settings = useSettings()
   const [rev, setRev] = useState(0)
@@ -83,21 +85,21 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
     setScanError(null)
     try {
       const n = await findPlates(uri, (p) => setScanning(p))
-      notify(n ? `Am găsit ${n} ${n === 1 ? 'număr' : 'numere'}` : 'Nu s-au găsit numere lizibile', 'save')
+      notify(n ? t('Am găsit {n} {0}', { n, 0: n === 1 ? t('număr') : 'numere' }) : t('Nu s-au găsit numere lizibile'), 'save')
     } catch (e) {
       const msg = (e as Error).message || String(e)
       setScanError(msg)
-      notify(`Căutarea numerelor a eșuat: ${msg}`, 'error')
+      notify(t('Căutarea numerelor a eșuat: {msg}', { msg }), 'error')
     } finally {
       setScanning(null)
       setRev((r) => r + 1)
     }
   }
   const clearPlates = () =>
-    Alert.alert('Ștergi numerele salvate pentru acest clip?', undefined, [
+    Alert.alert(t('Ștergi numerele salvate pentru acest clip?'), undefined, [
       { text: 'Nu', style: 'cancel' },
       {
-        text: 'Șterge',
+        text: t('Șterge'),
         style: 'destructive',
         onPress: () => {
           updateTrack(uri, { plates: undefined })
@@ -112,7 +114,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
         <Pressable hitSlop={10} onPress={onClose}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />
         </Pressable>
-        <Text style={styles.title}>Detalii clip</Text>
+        <Text style={styles.title}>{t('Detalii clip')}</Text>
       </View>
       <Text style={[styles.sub, { paddingHorizontal: 16, marginTop: 4 }]} numberOfLines={1}>
         {nameOf(uri)}
@@ -121,23 +123,23 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
         {track && st ? (
           <>
             <Text style={styles.sub}>
-              {new Date(track.start).toLocaleString('ro-RO')} · {fmtIn(st.durationSec * 1000)}
+              {new Date(track.start).toLocaleString(locale())} · {fmtIn(st.durationSec * 1000)}
             </Text>
             <View style={styles.grid}>
-              <Stat label="Distanță" value={mph ? `${(st.distance / 1609.34).toFixed(2)} mi` : `${(st.distance / 1000).toFixed(2)} km`} />
-              <Stat label="Viteză maximă" value={spd(st.maxSpeed)} />
-              <Stat label="Viteză medie" value={spd(st.avgSpeed)} />
-              <Stat label="În mișcare" value={`${fmtIn(st.movingSec * 1000)} din ${fmtIn(st.durationSec * 1000)}`} />
-              {st.gMax != null && <Stat label="Forță g maximă" value={`${st.gMax.toFixed(2)} g`} />}
+              <Stat label={t('Distanță')} value={mph ? `${(st.distance / 1609.34).toFixed(2)} mi` : `${(st.distance / 1000).toFixed(2)} km`} />
+              <Stat label={t('Viteză maximă')} value={spd(st.maxSpeed)} />
+              <Stat label={t('Viteză medie')} value={spd(st.avgSpeed)} />
+              <Stat label={t('În mișcare')} value={t('{0} din {1}', { 0: fmtIn(st.movingSec * 1000), 1: fmtIn(st.durationSec * 1000) })} />
+              {st.gMax != null && <Stat label={t('Forță g maximă')} value={`${st.gMax.toFixed(2)} g`} />}
               {st.altMin != null && st.altMax != null && (
-                <Stat label="Altitudine" value={`${Math.round(st.altMin)}–${Math.round(st.altMax)} m`} />
+                <Stat label={t('Altitudine')} value={`${Math.round(st.altMin)}–${Math.round(st.altMax)} m`} />
               )}
-              {st.altMin != null && <Stat label="Urcare / coborâre" value={`${Math.round(st.climb)} / ${Math.round(st.descent)} m`} />}
+              {st.altMin != null && <Stat label={t('Urcare / coborâre')} value={`${Math.round(st.climb)} / ${Math.round(st.descent)} m`} />}
               {st.gradeUp != null && (
-                <Stat label="Panta maximă" value={`+${Math.round(st.gradeUp)}% / ${Math.round(st.gradeDown ?? 0)}%`} />
+                <Stat label={t('Panta maximă')} value={`+${Math.round(st.gradeUp)}% / ${Math.round(st.gradeDown ?? 0)}%`} />
               )}
               <Stat
-                label="Peste limită"
+                label={t('Peste limită')}
                 value={st.overLimitSec > 0 ? `${st.overLimitSec} s (max +${Math.round(st.maxOverKmh)})` : '—'}
               />
             </View>
@@ -154,21 +156,21 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
             {!!track.g && track.g.length > 0 && <GPeaks track={track} />}
             <View style={styles.actions}>
               <Pressable style={styles.btn} onPress={() => void shareCsv(uri, track)}>
-                <Text style={styles.btnText}>Telemetrie CSV</Text>
+                <Text style={styles.btnText}>{t('Telemetrie CSV')}</Text>
               </Pressable>
             </View>
             {!track.tele?.length && (
               <Text style={[styles.muted, { marginTop: 6 }]}>
-                Clipul nu are telemetrie pe axe (înregistrat înainte de funcție sau cu telemetria oprită): CSV-ul are doar GPS-ul.
+                {t('Clipul nu are telemetrie pe axe (înregistrat înainte de funcție sau cu telemetria oprită): CSV-ul are doar GPS-ul.')}
               </Text>
             )}
             {!track.samples.length && (
               <Text style={[styles.muted, { marginTop: 8 }]}>
-                Fără puncte GPS în clip (locație oprită sau fără semnal), de-aia distanța și vitezele sunt zero.
+                {t('Fără puncte GPS în clip (locație oprită sau fără semnal), de-aia distanța și vitezele sunt zero.')}
               </Text>
             )}
 
-            <Text style={styles.section}>Semne de circulație</Text>
+            <Text style={styles.section}>{t('Semne de circulație')}</Text>
             {st.signs.length ? (
               st.signs.map((s, i) => (
                 <Text key={`${s.ms}_${i}`} style={styles.row}>
@@ -176,7 +178,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
                 </Text>
               ))
             ) : (
-              <Text style={styles.muted}>Niciun semn recunoscut în clip.</Text>
+              <Text style={styles.muted}>{t('Niciun semn recunoscut în clip.')}</Text>
             )}
           </>
         ) : (
@@ -186,29 +188,28 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
           </View>
         )}
 
-        <Text style={styles.section}>Numere de înmatriculare</Text>
+        <Text style={styles.section}>{t('Numere de înmatriculare')}</Text>
         {!settings.plates.save ? (
           <>
             <Text style={styles.muted}>
-              Citirea numerelor e oprită (Setări → Numere de înmatriculare → „Salvează numerele găsite”). Numerele
-              rămân doar pe telefon, lângă clip.
+              {t('Citirea numerelor e oprită (Setări → Numere de înmatriculare → „Salvează numerele găsite”). Numerele rămân doar pe telefon, lângă clip.')}
             </Text>
             <View style={styles.actions}>
               <Pressable
                 style={styles.btn}
                 onPress={() => updateSettings((x) => ({ ...x, plates: { ...x.plates, save: true } }))}
               >
-                <Text style={styles.btnText}>Pornește citirea numerelor</Text>
+                <Text style={styles.btnText}>{t('Pornește citirea numerelor')}</Text>
               </Pressable>
             </View>
           </>
         ) : !ocr ? (
           <Text style={styles.muted}>
-            Recunoașterea textului lipsește din această versiune (modulul nativ nu include scanPlates), deci numerele nu pot fi citite.
+            {t('Recunoașterea textului lipsește din această versiune (modulul nativ nu include scanPlates), deci numerele nu pot fi citite.')}
           </Text>
         ) : (
           <>
-            <Text style={styles.muted}>Salvate doar pe telefon, lângă clip. Nu pleacă nicăieri.</Text>
+            <Text style={styles.muted}>{t('Salvate doar pe telefon, lângă clip. Nu pleacă nicăieri.')}</Text>
             {plates.map((p, i) => (
               <Text key={`${p.ms}_${i}`} style={styles.row}>
                 {fmtIn(p.ms)}  ·  {track && !track.bare ? `${fmtClock(track.start + p.ms)}  ·  ` : ''}
@@ -216,23 +217,23 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
               </Text>
             ))}
             {!track?.plates && scanning == null && (
-              <Text style={[styles.muted, { marginTop: 6 }]}>Numerele nu au fost încă căutate în acest clip.</Text>
+              <Text style={[styles.muted, { marginTop: 6 }]}>{t('Numerele nu au fost încă căutate în acest clip.')}</Text>
             )}
             {!!track?.plates && !plates.length && (
               <Text style={[styles.muted, { marginTop: 6 }]}>
-                Nu s-au găsit numere lizibile (prea departe, neclare din cauza mișcării sau noaptea, fără lumină suficientă).
+                {t('Nu s-au găsit numere lizibile (prea departe, neclare din cauza mișcării sau noaptea, fără lumină suficientă).')}
               </Text>
             )}
-            {!!scanError && <Text style={[styles.muted, { color: colors.accent, marginTop: 6 }]}>Eroare: {scanError}</Text>}
+            {!!scanError && <Text style={[styles.muted, { color: colors.accent, marginTop: 6 }]}>{t('Eroare:')}{' '}{scanError}</Text>}
             <View style={styles.actions}>
               <Pressable style={styles.btn} disabled={scanning != null} onPress={() => void scan()}>
                 <Text style={styles.btnText}>
-                  {scanning != null ? `Căutare… ${Math.round(scanning * 100)}%` : track?.plates ? 'Caută din nou' : 'Caută numere în clip'}
+                  {scanning != null ? t('Căutare… {0}%', { 0: Math.round(scanning * 100) }) : track?.plates ? t('Caută din nou') : t('Caută numere în clip')}
                 </Text>
               </Pressable>
               {!!track?.plates && (
                 <Pressable style={styles.btn} onPress={clearPlates}>
-                  <Text style={[styles.btnText, { color: colors.accent }]}>Șterge numerele</Text>
+                  <Text style={[styles.btnText, { color: colors.accent }]}>{t('Șterge numerele')}</Text>
                 </Pressable>
               )}
             </View>
@@ -240,8 +241,8 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
         )}
         {st && (
           <Text style={[styles.muted, { marginTop: 18 }]}>
-            Datele complete (secundă cu secundă) intră în Pachetul de probă: traseu.gpx, date.csv, semne.csv
-            {settings.plates.save ? ', numere.csv' : ''}.
+            {t('Datele complete (secundă cu secundă) intră în Pachetul de probă: traseu.gpx, date.csv, semne.csv')}
+            {settings.plates.save ? t(', numere.csv') : ''}.
           </Text>
         )}
       </ScrollView>
@@ -251,6 +252,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
 
 /** Viteza pe parcursul clipului, pe ~60 de coloane (maximul din fiecare). */
 function SpeedBars({ track, mph }: { track: ClipTrack; mph: boolean }) {
+  useLang()
   const k = mph ? 2.23694 : 3.6
   const cols = useMemo(() => {
     const n = 60
@@ -266,7 +268,7 @@ function SpeedBars({ track, mph }: { track: ClipTrack; mph: boolean }) {
   const max = Math.max(1, ...cols)
   return (
     <>
-      <Text style={styles.section}>Viteza în clip</Text>
+      <Text style={styles.section}>{t('Viteza în clip')}</Text>
       <Text style={styles.muted}>
         max {Math.round(max)} {mph ? 'mph' : 'km/h'}
       </Text>
@@ -288,6 +290,7 @@ function SpeedBars({ track, mph }: { track: ClipTrack; mph: boolean }) {
 
 /** Cele mai mari șocuri din clip (forța g totală), cu momentul din clip și ora. */
 function GPeaks({ track }: { track: ClipTrack }) {
+  useLang()
   const top = useMemo(() => {
     const xs = [...(track.g ?? [])].sort((a, b) => b[1] - a[1])
     const out: [number, number][] = []
@@ -302,7 +305,7 @@ function GPeaks({ track }: { track: ClipTrack }) {
   if (!top.length) return null
   return (
     <>
-      <Text style={styles.section}>Cele mai mari șocuri</Text>
+      <Text style={styles.section}>{t('Cele mai mari șocuri')}</Text>
       {top.map(([ms, g], i) => (
         <Text key={i} style={styles.row}>
           {fmtIn(ms)}  ·  {fmtClock(track.start + ms)}  ·  <Text style={{ fontWeight: '800' }}>{g.toFixed(2).replace('.', ',')} g</Text>

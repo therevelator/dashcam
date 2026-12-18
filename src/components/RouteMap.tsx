@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WebView } from 'react-native-webview'
 import { getSettings } from '../lib/settings'
 import { readTrack, type ClipTrack } from '../lib/track'
+import { locale, t as tr, useLang } from '../i18n'
 
 /** distanța în metri între două puncte (haversine) */
 function dist(a: [number, number], b: [number, number]) {
@@ -63,6 +64,7 @@ export function RouteMap({
   /** hartă mică în pagină: fără gesturi (le-ar fura derularea), fără bara de sus */
   embedded?: boolean
 }) {
+  useLang()
   const insets = useSafeAreaInsets()
   const track = useMemo(() => given ?? (uri ? readTrack(uri) : null), [uri, given])
   const info = useMemo(() => (track ? summary(track) : null), [track])
@@ -108,7 +110,7 @@ map.fitBounds(L.latLngBounds(all),{padding:[${embedded ? 18 : 40},${embedded ? 1
 </script></body></html>`
   }, [track, info, markers, segments, embedded])
 
-  const start = track ? new Date(track.start).toLocaleString('ro-RO') : ''
+  const start = track ? new Date(track.start).toLocaleString(locale()) : ''
   const km = info ? (mph ? info.meters / 1609.34 : info.meters / 1000) : 0
   const vmax = info ? Math.round(info.maxSpd * (mph ? 2.23694 : 3.6)) : 0
 
@@ -136,7 +138,7 @@ map.fitBounds(L.latLngBounds(all),{padding:[${embedded ? 18 : 40},${embedded ? 1
         />
       ) : (
         <View style={[styles.fill, styles.center]}>
-          <Text style={styles.msg}>Clipul nu are traseu GPS salvat.</Text>
+          <Text style={styles.msg}>{tr('Clipul nu are traseu GPS salvat.')}</Text>
         </View>
       )}
       <View style={[styles.bar, { top: insets.top + 12, left: insets.left + 12, right: insets.right + 12 }]}>
@@ -144,8 +146,8 @@ map.fitBounds(L.latLngBounds(all),{padding:[${embedded ? 18 : 40},${embedded ? 1
           <Text style={styles.title}>{start}</Text>
           {info && (
             <Text style={styles.hint}>
-              {km.toFixed(km < 10 ? 2 : 1)} {mph ? 'mi' : 'km'} · max {vmax} {mph ? 'mph' : 'km/h'} · {info.pts.length}{' '}
-              puncte
+              {km.toFixed(km < 10 ? 2 : 1)} {mph ? 'mi' : 'km'}{' '}{tr('· max')}{' '}{vmax} {mph ? 'mph' : 'km/h'} · {info.pts.length}{' '}
+              {tr('puncte')}
             </Text>
           )}
         </View>

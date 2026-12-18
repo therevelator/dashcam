@@ -20,6 +20,7 @@ import {
 } from '../lib/signs'
 import { pushSign } from '../lib/track'
 import { defaultLimit, type RoadType, signLimitReachM } from '../lib/trafficRules'
+import { t as tr } from '../i18n'
 
 /**
  * Recunoașterea semnelor de circulație din cadrele camerei din spate.
@@ -467,7 +468,7 @@ export function useSignRecognizer(
         if (cancelled) return
         const msg = (e as Error).message ?? String(e)
         setLoadError(msg)
-        notify(`Modelul de semne nu s-a încărcat: ${msg}`, 'error')
+        notify(tr('Modelul de semne nu s-a încărcat: {msg}', { msg }), 'error')
       })
     return () => {
       cancelled = true
@@ -721,7 +722,7 @@ export function useSignRecognizer(
         } catch (e) {
           // preview-ul nu e gata încă (pornire, schimbare de mod): încercăm din nou
           busy.current = false
-          onStats(0, 0, '', 1, `preview: ${(e as Error).message ?? e}`, 0, 0)
+          onStats(0, 0, '', 1, tr('preview: {0}', { 0: (e as Error).message ?? e }), 0, 0)
         }
       }
       timer = setTimeout(tick, slow ? SLOW_INTERVAL_MS : PREVIEW_INTERVAL_MS)
@@ -754,11 +755,11 @@ export function useSignRecognizer(
       journalEvent(
         'sign',
         failing
-          ? `Semne: cadrele camerei nu se pot citi (${statsRef.current?.lastError ?? '?'}), se folosește imaginea de previzualizare`
-          : 'Semne: camera nu furnizează cadre pentru analiză, se folosește imaginea de previzualizare',
+          ? tr('Semne: cadrele camerei nu se pot citi ({0}), se folosește imaginea de previzualizare', { 0: statsRef.current?.lastError ?? '?' })
+          : tr('Semne: camera nu furnizează cadre pentru analiză, se folosește imaginea de previzualizare'),
         1,
       )
-      notify('Semne: se analizează imaginea de pe ecran (camera nu furnizează cadre separate)', 'info')
+      notify(tr('Semne: se analizează imaginea de pe ecran (camera nu furnizează cadre separate)'), 'info')
     }, 2000)
     return () => clearInterval(t)
   }, [active, src])
@@ -774,7 +775,7 @@ export function useSignRecognizer(
       const x = totals.current
       journalEvent(
         'sign',
-        `Semne (${src === 'frames' ? 'cadre' : 'preview'}): ${x.n} analize, ${x.boxes} detecții, ${x.hits} semne recunoscute în 10 min`,
+        tr('Semne ({0}): {n} analize, {boxes} detecții, {hits} semne recunoscute în 10 min', { 0: src === 'frames' ? 'cadre' : 'preview', n: x.n, boxes: x.boxes, hits: x.hits }),
       )
       totals.current = { n: 0, boxes: 0, hits: 0 }
     }, 10 * 60_000)
@@ -844,17 +845,17 @@ export async function selfTestSigns(): Promise<{ ok: boolean; text: string }> {
       const id = r.diag[i + 5]
       if (r.diag[i + 7] === 1) found.push(`${SIGNS[id]?.label ?? `#${id}`} ${Math.round(r.diag[i + 6] * 100)}%`)
     }
-    const shapes = `detector ${inShape.join('×')} → ${outShape.join('×')}`
+    const shapes = tr('detector {0} → {1}', { 0: inShape.join('×'), 1: outShape.join('×') })
     if (r.best < 0)
       return {
         ok: false,
-        text: `Modelul NU a găsit semnul de pe imaginea de test (${r.nb} detecții). ${shapes}, ${raw.width}×${raw.height} ${fmt}, ${ms} ms.`,
+        text: tr('Modelul NU a găsit semnul de pe imaginea de test ({nb} detecții). {shapes}, {width}×{height} {fmt}, {ms} ms.', { nb: r.nb, shapes, width: raw.width, height: raw.height, fmt, ms }),
       }
     return {
       ok: true,
-      text: `Modelul funcționează: ${found.join(', ')}. O analiză durează ${ms} ms (încărcare ${t1 - t0} ms).`,
+      text: tr('Modelul funcționează: {0}. O analiză durează {ms} ms (încărcare {1} ms).', { 0: found.join(', '), ms, 1: t1 - t0 }),
     }
   } catch (e) {
-    return { ok: false, text: `Autotestul a eșuat: ${(e as Error).message ?? e}` }
+    return { ok: false, text: tr('Autotestul a eșuat: {0}', { 0: (e as Error).message ?? e }) }
   }
 }

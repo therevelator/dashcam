@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { useFrameOutput, VisionCamera, type CameraOutput, type Frame } from 'react-native-vision-camera'
 import { scheduleOnRN } from 'react-native-worklets'
+import { N_ } from '../i18n'
 
 /**
  * Detecția din modul parcare.
@@ -14,7 +15,10 @@ import { scheduleOnRN } from 'react-native-worklets'
  * - „aproape”: ceva MARE în cadru (o persoană lângă mașină: pată de mișcare care acoperă ≥ 40% din
  *   înălțimea sau lățimea cadrului) timp de `presenceSec` secunde -> alertă.
  */
-export const DETECTION_KIND = Platform.OS === 'ios' ? 'persoană' : 'mișcare'
+export const DETECTION_KIND = Platform.OS === 'ios' ? N_('persoană') : N_('mișcare')
+
+/** motivul unui eveniment de parcare („Parcare: …”, tradus „Parking: …”) */
+export const isParkingReason = (reason: string) => /^(Parcare|Parking)/.test(reason)
 
 const GRID_W = 32
 const GRID_H = 24

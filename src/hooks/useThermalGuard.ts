@@ -4,6 +4,7 @@ import { getThermal } from '../../modules/dashcam-storage/src'
 import { notify } from '../lib/events'
 import { journalEvent, journalTemp } from '../lib/journal'
 import type { ThermalSettings } from '../lib/settings'
+import { N_, t as tr } from '../i18n'
 
 /**
  * Treptele protecției termice, după TEMPERATURA REALĂ a telefonului (bateria, singurul senzor pe care
@@ -16,15 +17,15 @@ import type { ThermalSettings } from '../lib/settings'
  */
 export type ThermalLevel = 0 | 1 | 2 | 3 | 4
 
-export const THERMAL_LABELS = ['normal', 'cald', 'fierbinte', 'critic', 'urgență'] as const
+export const THERMAL_LABELS = ['normal', 'cald', 'fierbinte', 'critic', N_('urgență')] as const
 
 /** ce face aplicația pe fiecare treaptă (pentru Setări și jurnal) */
 export const THERMAL_ACTIONS = [
-  'totul pornit',
-  'max 1080p (segment nou), semne la 1/s, ecran 30%, Live 1 cadru/s',
-  'semne oprite, ecran la minim',
-  'alertă pe Telegram, sarcina rămâne redusă',
-  'înregistrarea se oprește, repornește după răcire',
+  N_('totul pornit'),
+  N_('max 1080p (segment nou), semne la 1/s, ecran 30%, Live 1 cadru/s'),
+  N_('semne oprite, ecran la minim'),
+  N_('alertă pe Telegram, sarcina rămâne redusă'),
+  N_('înregistrarea se oprește, repornește după răcire'),
 ] as const
 
 /** pragurile de temperatură (°C) pentru treptele 1–4, pornind de la prima treaptă din Setări */
@@ -140,7 +141,7 @@ export function useThermalGuard(s: ThermalSettings) {
         if (eta != null && eta <= WARN_ETA_S) {
           warnedAt.current = t
           const min = Math.max(1, Math.round(eta / 60))
-          const text = `Telefonul se încălzește (${batteryTempC?.toFixed(1)} °C): în acest ritm, în ~${min} min ajunge la ${t1} °C, unde trece pe 1080p și citește semnele mai rar. Mută-l din soare sau îndreaptă ventilația spre el.`
+          const text = tr('Telefonul se încălzește ({0} °C): în acest ritm, în ~{min} min ajunge la {t1} °C, unde trece pe 1080p și citește semnele mai rar. Mută-l din soare sau îndreaptă ventilația spre el.', { 0: batteryTempC?.toFixed(1), min, t1 })
           journalEvent('thermal', text, 1)
           notify(text, 'info')
         }
@@ -166,8 +167,8 @@ export function useThermalGuard(s: ThermalSettings) {
         const tc = batteryTempC != null ? ` (${batteryTempC.toFixed(1)} °C)` : ''
         const text =
           next > prev
-            ? `Telefonul: ${THERMAL_LABELS[next]}${tc} → ${THERMAL_ACTIONS[next]}`
-            : `Telefonul s-a răcit: ${THERMAL_LABELS[next]}${tc}`
+            ? tr('Telefonul: {0}{tc} → {1}', { 0: THERMAL_LABELS[next], tc, 1: THERMAL_ACTIONS[next] })
+            : tr('Telefonul s-a răcit: {0}{tc}', { 0: THERMAL_LABELS[next], tc })
         journalEvent('thermal', text, next >= 3 ? 2 : next >= 1 ? 1 : 0)
         if (next > prev) notify(text, 'info')
       }

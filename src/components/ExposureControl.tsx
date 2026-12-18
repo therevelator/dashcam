@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { PanResponder, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
 import { EV_STEPS, evLabel } from '../lib/exposure'
+import { t, useLang } from '../i18n'
 
 const CENTER = EV_STEPS.indexOf(0)
 
@@ -116,6 +117,7 @@ export function ExposurePill({
   onChange: (v: number | null) => void
   onTouch?: () => void
 }) {
+  useLang()
   const [open, setOpen] = useState(false)
   return (
     <View pointerEvents="box-none" style={[s.pillWrap, style]}>
@@ -132,7 +134,7 @@ export function ExposurePill({
         }}
         style={[s.pill, value != null && s.pillManual]}
       >
-        <Text style={[s.pillTxt, value != null && { color: '#ffd60a' }]}>{value == null ? '☀ Auto' : `☀ ${evLabel(value)}`}</Text>
+        <Text style={[s.pillTxt, value != null && { color: '#ffd60a' }]}>{value == null ? t('☀ Auto') : `☀ ${evLabel(value)}`}</Text>
       </Pressable>
       {open && (
         <View style={s.panel}>

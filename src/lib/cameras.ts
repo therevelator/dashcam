@@ -1,4 +1,5 @@
 import type { CameraDevice, Size } from 'react-native-vision-camera'
+import { N_, t } from '../i18n'
 
 export interface CameraOption {
   key: string
@@ -65,18 +66,18 @@ export function resolveVideoTarget(device: CameraDevice, value: string, cap?: Si
 }
 
 const typeLabel: Record<string, string> = {
-  'ultra-wide-angle': 'Ultra wide',
-  'wide-angle': 'Principală',
+  'ultra-wide-angle': N_('Ultra wide'),
+  'wide-angle': N_('Principală'),
   telephoto: 'Teleobiectiv',
-  dual: 'Dublă (wide + tele)',
-  'dual-wide': 'Dublă (ultra wide + wide)',
-  triple: 'Triplă',
-  quad: 'Cvadruplă',
-  external: 'Externă',
+  dual: N_('Dublă (wide + tele)'),
+  'dual-wide': N_('Dublă (ultra wide + wide)'),
+  triple: N_('Triplă'),
+  quad: N_('Cvadruplă'),
+  external: N_('Externă'),
 }
 
 const positionLabel = (d: CameraDevice) =>
-  d.position === 'front' ? 'Față' : d.position === 'back' ? 'Spate' : 'Externă'
+  d.position === 'front' ? t('Față') : d.position === 'back' ? 'Spate' : t('Externă')
 
 export const megapixels = (s: Size) => (s.width * s.height) / 1e6
 
@@ -152,12 +153,12 @@ export function listCameraOptions(devices: CameraDevice[]): CameraOption[] {
     return order(a) - order(b)
   })
   for (const d of sorted) {
-    const base = typeLabel[d.type] ?? d.localizedName ?? 'Cameră'
+    const base = typeLabel[d.type] ?? d.localizedName ?? t('Cameră')
     const photo = maxResolution(d, 'photo')
     const video = maxResolution(d, 'video')
     const detail = [
-      photo ? `foto max ${megapixels(photo).toFixed(0)} MP` : null,
-      video ? `video max ${resolutionLabel(video)}` : null,
+      photo ? t('foto max {0} MP', { 0: megapixels(photo).toFixed(0) }) : null,
+      video ? t('video max {0}', { 0: resolutionLabel(video) }) : null,
       d.focalLength ? `${d.focalLength.toFixed(0)} mm` : null,
     ]
       .filter(Boolean)
@@ -167,7 +168,7 @@ export function listCameraOptions(devices: CameraDevice[]): CameraOption[] {
       device: d,
       zoom: 1,
       label: `${positionLabel(d)} · ${base}`,
-      short: d.position === 'front' ? 'Față' : d.position === 'back' ? (d.type === 'wide-angle' ? 'Spate' : base) : 'Externă',
+      short: d.position === 'front' ? t('Față') : d.position === 'back' ? (d.type === 'wide-angle' ? 'Spate' : base) : t('Externă'),
       detail,
     })
     if (d.minZoom < 0.99 && d.position !== 'front') {
@@ -175,8 +176,8 @@ export function listCameraOptions(devices: CameraDevice[]): CameraOption[] {
         key: `${d.id}@${d.minZoom}`,
         device: d,
         zoom: d.minZoom,
-        label: `${positionLabel(d)} · Ultra wide (zoom ${d.minZoom.toFixed(1)}x pe ${base.toLowerCase()})`,
-        short: 'Ultra wide',
+        label: t('{0} · Ultra wide (zoom {1}x pe {2})', { 0: positionLabel(d), 1: d.minZoom.toFixed(1), 2: base.toLowerCase() }),
+        short: t('Ultra wide'),
         detail,
       })
     }

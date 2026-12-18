@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useDevErrors, useDevMetrics } from '../../lib/devMetrics'
+import { locale } from '../../i18n'
 
 /** Cifrele din Developer mode peste cameră (doar build-ul de test). */
 export const DevPanel = memo(function DevPanel({ top, left }: { top: number; left: number }) {
@@ -16,7 +17,7 @@ export const DevPanel = memo(function DevPanel({ top, left }: { top: number; lef
       ))}
       {errs.slice(0, 2).map((e, i) => (
         <Text key={i} style={st.err} numberOfLines={2}>
-          {new Date(e.t).toLocaleTimeString('ro-RO')} {e.text}
+          {new Date(e.t).toLocaleTimeString(locale())} {e.text}
         </Text>
       ))}
     </View>

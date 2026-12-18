@@ -1,6 +1,7 @@
 import { File, Paths } from 'expo-file-system'
 import { journalEvent } from './journal'
 import { getSettings, type TripStatsSettings } from './settings'
+import { locale, t as tr } from '../i18n'
 
 /**
  * Rezumatul unei călătorii: se adună din probele GPS (1/s) cât timp înregistrăm în modul
@@ -257,7 +258,7 @@ export function tripSample(
         if (t - cur.lastAccelAt > EVENT_COOLDOWN_MS) {
           cur.accels = (cur.accels ?? 0) + 1
           harshMark(t)
-          journalEvent('accel', `Accelerare bruscă: ${Math.round(cur.lastSpd * 3.6)} → ${Math.round(speed * 3.6)} km/h`, 1)
+          journalEvent('accel', tr('Accelerare bruscă: {0} → {1} km/h', { 0: Math.round(cur.lastSpd * 3.6), 1: Math.round(speed * 3.6) }), 1)
         }
         cur.lastAccelAt = t
       }
@@ -270,7 +271,7 @@ export function tripSample(
           if (t - cur.lastTurnAt > EVENT_COOLDOWN_MS) {
             cur.turns = (cur.turns ?? 0) + 1
             harshMark(t)
-            journalEvent('turn', `Viraj strâns la ${Math.round(speed * 3.6)} km/h`, 1)
+            journalEvent('turn', tr('Viraj strâns la {0} km/h', { 0: Math.round(speed * 3.6) }), 1)
           }
           cur.lastTurnAt = t
         }
@@ -284,7 +285,7 @@ export function tripSample(
         // în jurnal intră doar episoadele de peste 3 s
         if (!cur.overLogged && t - cur.overSince >= 3000) {
           cur.overLogged = true
-          journalEvent('overLimit', `Peste limită: ${Math.round(speed * 3.6)} km/h la limita ${lim}`, 1)
+          journalEvent('overLimit', tr('Peste limită: {0} km/h la limita {lim}', { 0: Math.round(speed * 3.6), lim }), 1)
         }
       } else {
         cur.overSince = 0
@@ -423,17 +424,17 @@ export function formatDuration(ms: number) {
 export function tripTelegramText(t: TripSummary, mph: boolean, o: TripStatsSettings = getSettings().tripStats) {
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
   const dist = mph ? `${(t.distance / 1609.34).toFixed(1)} mi` : `${(t.distance / 1000).toFixed(1)} km`
-  const hm = (ms: number) => new Date(ms).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })
+  const hm = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
   const events = [
     t.impacts ? `${t.impacts} ${t.impacts === 1 ? 'impact' : 'impacturi'}` : '',
-    t.brakes ? `${t.brakes} ${t.brakes === 1 ? 'frânare bruscă' : 'frânări bruște'}` : '',
+    t.brakes ? `${t.brakes} ${t.brakes === 1 ? tr('frânare bruscă') : tr('frânări bruște')}` : '',
   ].filter(Boolean)
   return [
-    `🏁 DashCam: călătorie încheiată (${hm(t.start)} – ${hm(t.end)})`,
-    `Distanță: ${dist} · Durată: ${formatDuration(t.end - t.start)}`,
+    tr('🏁 DashCam: călătorie încheiată ({0} – {1})', { 0: hm(t.start), 1: hm(t.end) }),
+    tr('Distanță: {dist} · Durată: {0}', { dist, 0: formatDuration(t.end - t.start) }),
     ...(t.pauses?.length ? [tripPausesText(t)] : []),
-    `Viteză medie: ${spd(tripAvg(t))} · maximă: ${spd(t.maxSpeed)}`,
-    events.length ? `⚠️ ${events.join(' · ')}` : 'Fără impacturi sau frânări bruște',
+    tr('Viteză medie: {0} · maximă: {1}', { 0: spd(tripAvg(t)), 1: spd(t.maxSpeed) }),
+    events.length ? `⚠️ ${events.join(' · ')}` : tr('Fără impacturi sau frânări bruște'),
     ...tripExtraLines(t, mph, o),
   ].join('\n')
 }
@@ -441,10 +442,10 @@ export function tripTelegramText(t: TripSummary, mph: boolean, o: TripStatsSetti
 /** „☕ 1 pauză · 25 min (12:40–13:05)”: opririle din Parcare reluate la timp */
 export function tripPausesText(t: Pick<TripSummary, 'pauses'>): string {
   const ps = t.pauses ?? []
-  const hm = (ms: number) => new Date(ms).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })
+  const hm = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
   const total = ps.reduce((a, p) => a + p.end - p.start, 0)
   const when = ps.length <= 3 ? ` (${ps.map((p) => `${hm(p.start)}–${hm(p.end)}`).join(', ')})` : ''
-  return `☕ ${ps.length} ${ps.length === 1 ? 'pauză' : 'pauze'} · ${formatDuration(total)}${when}`
+  return `☕ ${ps.length} ${ps.length === 1 ? tr('pauză') : 'pauze'} · ${formatDuration(total)}${when}`
 }
 
 /** Rândurile cu date de la mașină (OBD), doar ce s-a citit efectiv. */
@@ -454,15 +455,15 @@ export function tripObdLines(t: TripSummary): string[] {
   const out: string[] = []
   if (o.fuelL != null && o.fuelL > 0.05) {
     const per100 = t.distance > 2000 ? ` · ${((o.fuelL / (t.distance / 1000)) * 100).toFixed(1).replace('.', ',')} l/100 km` : ''
-    out.push(`⛽ Consum: ${o.fuelL.toFixed(2).replace('.', ',')} L${per100}`)
+    out.push(tr('⛽ Consum: {0} L{per100}', { 0: o.fuelL.toFixed(2).replace('.', ','), per100 }))
   }
   const eng = [
-    o.maxRpm ? `turație max ${Math.round(o.maxRpm)} rpm` : '',
-    o.maxCoolant != null && o.maxCoolant > -40 ? `răcire max ${Math.round(o.maxCoolant)} °C` : '',
+    o.maxRpm ? tr('turație max {0} rpm', { 0: Math.round(o.maxRpm) }) : '',
+    o.maxCoolant != null && o.maxCoolant > -40 ? tr('răcire max {0} °C', { 0: Math.round(o.maxCoolant) }) : '',
   ].filter(Boolean)
   if (eng.length) out.push(`🔧 ${eng.join(' · ')}`)
-  if (o.minVolt != null && o.maxVolt) out.push(`🔋 Baterie 12 V: ${o.minVolt.toFixed(1)}–${o.maxVolt.toFixed(1)} V`)
-  if (o.hvStart != null && o.hvEnd != null) out.push(`⚡ Baterie EV/hibrid: ${Math.round(o.hvStart)}% → ${Math.round(o.hvEnd)}%`)
+  if (o.minVolt != null && o.maxVolt) out.push(tr('🔋 Baterie 12 V: {0}–{1} V', { 0: o.minVolt.toFixed(1), 1: o.maxVolt.toFixed(1) }))
+  if (o.hvStart != null && o.hvEnd != null) out.push(tr('⚡ Baterie EV/hibrid: {0}% → {1}%', { 0: Math.round(o.hvStart), 1: Math.round(o.hvEnd) }))
   return out
 }
 
@@ -471,19 +472,19 @@ export function tripExtraLines(t: TripSummary, mph: boolean, o: TripStatsSetting
   const out: string[] = []
   if (o.drivingEvents && (t.accels != null || t.turns != null))
     out.push(
-      `Accelerări bruște: ${t.accels ?? 0} · Viraje strânse: ${t.turns ?? 0}${t.motionSource === 'sensors' ? ' (senzori)' : ''}`,
+      tr('Accelerări bruște: {0} · Viraje strânse: {1}{2}', { 0: t.accels ?? 0, 1: t.turns ?? 0, 2: t.motionSource === 'sensors' ? ' (senzori)' : '' }),
     )
-  if (t.potholes) out.push(`Gropi: ${t.potholes}`)
+  if (t.potholes) out.push(tr('Gropi: {potholes}', { potholes: t.potholes }))
   if (o.overLimit && t.overLimitMs != null) {
     const over = Math.round(t.overLimitMs / 1000)
     out.push(
       over > 0
-        ? `Peste limită: ${over >= 60 ? `${Math.round(over / 60)} min` : `${over} s`}, maxim +${Math.round(mph ? (t.maxOverKmh ?? 0) / 1.609 : t.maxOverKmh ?? 0)} ${mph ? 'mph' : 'km/h'}`
-        : 'Fără depășiri ale limitei recunoscute',
+        ? tr('Peste limită: {0}, maxim +{1} {2}', { 0: over >= 60 ? `${Math.round(over / 60)} min` : `${over} s`, 1: Math.round(mph ? (t.maxOverKmh ?? 0) / 1.609 : t.maxOverKmh ?? 0), 2: mph ? 'mph' : 'km/h' })
+        : tr('Fără depășiri ale limitei recunoscute'),
     )
   }
-  if (o.elevation && t.climb != null) out.push(`Urcare: ${Math.round(t.climb)} m · Coborâre: ${Math.round(t.descent ?? 0)} m`)
-  if (o.score) out.push(`Scor de condus: ${tripScore(t)}/100`)
+  if (o.elevation && t.climb != null) out.push(tr('Urcare: {0} m · Coborâre: {1} m', { 0: Math.round(t.climb), 1: Math.round(t.descent ?? 0) }))
+  if (o.score) out.push(tr('Scor de condus: {0}/100', { 0: tripScore(t) }))
   out.push(...tripObdLines(t))
   return out
 }

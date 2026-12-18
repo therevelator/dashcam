@@ -20,6 +20,7 @@ import {
   telegramReady,
   wazeLink,
 } from './telegram'
+import { locale, t as tr } from '../i18n'
 
 /**
  * Coada de alerte Telegram: orice alertă intră întâi aici (un JSON mic pe telefon), apoi un
@@ -142,9 +143,9 @@ function dropTemp(j: Job) {
   }
 }
 
-const hms = (ms: number) => new Date(ms).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const hms = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 const dayHms = (ms: number) =>
-  new Date(ms).toLocaleString('ro-RO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  new Date(ms).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SV', 'V', 'NV']
 const compass = (deg: number) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8]
@@ -157,15 +158,15 @@ async function snapshotDetails(): Promise<string[]> {
   const drive: string[] = []
   if (live.speedKmh != null) drive.push(`${Math.round(mph ? live.speedKmh / 1.609 : live.speedKmh)} ${mph ? 'mph' : 'km/h'}`)
   if (live.heading != null && (live.speedKmh ?? 0) > 3) drive.push(compass(live.heading))
-  if (live.modeName) drive.push(`mod ${esc(live.modeName)}`)
-  drive.push(live.recording ? '⏺ REC' : '⏸ fără REC')
+  if (live.modeName) drive.push(tr('mod {0}', { 0: esc(live.modeName) }))
+  drive.push(live.recording ? tr('⏺ REC') : tr('⏸ fără REC'))
   out.push(`🚗 ${drive.join(' · ')}`)
   if (live.obdLine) out.push(esc(live.obdLine))
   const dev: string[] = []
   try {
     const [lvl, st] = await Promise.all([Battery.getBatteryLevelAsync(), Battery.getBatteryStateAsync()])
     const powered = st === Battery.BatteryState.CHARGING || st === Battery.BatteryState.FULL || isPlugged() === true
-    if (lvl >= 0) dev.push(`🔋 ${Math.round(lvl * 100)}%${powered ? ' în priză' : ' pe baterie'}`)
+    if (lvl >= 0) dev.push(`🔋 ${Math.round(lvl * 100)}%${powered ? tr(' în priză') : tr(' pe baterie')}`)
   } catch {}
   try {
     const th = getThermal()
@@ -173,7 +174,7 @@ async function snapshotDetails(): Promise<string[]> {
   } catch {}
   try {
     const sd = s.storageLocation === 'sd' ? sdVolume() : undefined
-    dev.push(`💾 ${formatBytes(sd ? sd.freeBytes : Paths.availableDiskSpace)} liber`)
+    dev.push(tr('💾 {0} liber', { 0: formatBytes(sd ? sd.freeBytes : Paths.availableDiskSpace) }))
   } catch {}
   if (dev.length) out.push(dev.join(' · '))
   return out
@@ -265,7 +266,7 @@ function enqueue(job: Job) {
       dropTemp(j)
       j.video = undefined
       j.converted = undefined
-      j.body = `${j.body}${j.body ? '\n' : ''}(copia de pe Telegram omisă: prea multe clipuri de trimis deodată — clipul e salvat pe telefon, în Impact/Buclă)`
+      j.body = tr('{body}{0}(copia de pe Telegram omisă: prea multe clipuri de trimis deodată — clipul e salvat pe telefon, în Impact/Buclă)', { body: j.body, 0: j.body ? '\n' : '' })
     }
   }
   while (jobs.length > MAX_JOBS) dropTemp(jobs.shift()!)
@@ -277,7 +278,7 @@ function html(j: Job, addr: string | null) {
   const lines = [`<b>${esc(j.title)}</b>`]
   if (j.body) lines.push(esc(j.body))
   const late = Date.now() - j.createdAt > LATE_MS
-  lines.push(`🕒 ${late ? dayHms(j.createdAt) : hms(j.createdAt)}${late ? ' · ⏳ trimis cu întârziere' : ''}`)
+  lines.push(`🕒 ${late ? dayHms(j.createdAt) : hms(j.createdAt)}${late ? tr(' · ⏳ trimis cu întârziere') : ''}`)
   if (addr) lines.push(`📍 ${esc(addr)}`)
   else if (j.location) lines.push(`📍 ${j.location.latitude.toFixed(5)}, ${j.location.longitude.toFixed(5)}`)
   lines.push(...j.details)
@@ -291,11 +292,11 @@ async function sendJob(j: Job) {
     html: true,
     silent: j.silent,
     buttons: [
-      ...(j.liveUrl ? [{ text: '📺 Vezi live', url: j.liveUrl }] : []),
+      ...(j.liveUrl ? [{ text: tr('📺 Vezi live'), url: j.liveUrl }] : []),
       ...(j.location
         ? [
-            { text: '🗺️ Maps', url: mapsLink(j.location.latitude, j.location.longitude) },
-            { text: '🚙 Waze', url: wazeLink(j.location.latitude, j.location.longitude) },
+            { text: tr('🗺️ Maps'), url: mapsLink(j.location.latitude, j.location.longitude) },
+            { text: tr('🚙 Waze'), url: wazeLink(j.location.latitude, j.location.longitude) },
           ]
         : []),
     ],
@@ -311,14 +312,14 @@ async function sendJob(j: Job) {
       if (!j.converted) {
         j.converted = await telegramCopy(j.video.path, j.video.trimToSec, j.video.eventAt)
         save()
-        if (j.converted.error) notify(`Telegram: clipul nu a putut fi convertit (${j.converted.error}); se trimite ca fișier`, 'error')
+        if (j.converted.error) notify(tr('Telegram: clipul nu a putut fi convertit ({error}); se trimite ca fișier', { error: j.converted.error }), 'error')
       }
       const c = j.converted
       // legenda unui clip are maxim 1024 de caractere: textul lung pleacă separat, înainte
       if (text.length > 1000) {
         await sendMessage(text, t, extra)
         await sendVideo(c.path, `<b>${esc(j.title)}</b>`, t, !!c.error, { ...extra, buttons: undefined, silent: true })
-      } else await sendVideo(c.path, c.error ? `${text}\n(original, ca fișier: ${esc(c.error)})`.slice(0, 1024) : text, t, !!c.error, extra)
+      } else await sendVideo(c.path, c.error ? tr('{text}\n(original, ca fișier: {0})', { text, 0: esc(c.error) }).slice(0, 1024) : text, t, !!c.error, extra)
     } else await sendMessage(text, t, extra)
     j.done.push('main')
     dropTemp(j)
@@ -354,7 +355,7 @@ export function kick() {
         if (expired.length) {
           expired.forEach(dropTemp)
           jobs = jobs.filter((j) => now - j.createdAt <= MAX_AGE_MS)
-          journalEvent('telegram', `${expired.length} alerte Telegram expirate (fără internet peste 36 h)`, 1)
+          journalEvent('telegram', tr('{length} alerte Telegram expirate (fără internet peste 36 h)', { length: expired.length }), 1)
           save()
         }
         const j = jobs.find((x) => x.nextAt <= now)
@@ -362,7 +363,7 @@ export function kick() {
         try {
           await sendJob(j)
           jobs = jobs.filter((x) => x !== j)
-          if (lastError) journalEvent('telegram', `Telegram a revenit; ${jobs.length} alerte rămase în coadă`)
+          if (lastError) journalEvent('telegram', tr('Telegram a revenit; {length} alerte rămase în coadă', { length: jobs.length }))
           lastError = null
           save()
           await new Promise((r) => setTimeout(r, GAP_MS))
@@ -375,8 +376,8 @@ export function kick() {
             // token / chat greșit sau un mesaj pe care Telegram nu-l acceptă: nu blocăm restul cozii
             dropTemp(j)
             jobs = jobs.filter((x) => x !== j)
-            notify(`Telegram: ${err.message}${err.fatal ? ' (verifică token-ul și Chat ID în Setări)' : ''}`, 'error')
-            journalEvent('telegram', `Alertă Telegram abandonată: ${err.message}`, 1)
+            notify(tr('Telegram: {message}{0}', { message: err.message, 0: err.fatal ? tr(' (verifică token-ul și Chat ID în Setări)') : '' }), 'error')
+            journalEvent('telegram', tr('Alertă Telegram abandonată: {message}', { message: err.message }), 1)
           } else {
             // fără net (cod null) încercăm des, cel mult la 1 min: o cerere eșuată costă aproape nimic,
             // iar alerta din parcare trebuie să plece cât mai repede după ce revine semnalul
@@ -384,7 +385,7 @@ export function kick() {
             j.nextAt = Date.now() + Math.max(err.retryAfterMs, wait)
             if (Date.now() - offlineToastAt > 10 * 60_000) {
               offlineToastAt = Date.now()
-              notify(`Telegram: ${err.message}. Alertele așteaptă și pleacă singure (${jobs.length} în coadă)`, 'info')
+              notify(tr('Telegram: {message}. Alertele așteaptă și pleacă singure ({length} în coadă)', { message: err.message, length: jobs.length }), 'info')
             }
             if (err.retryable && err.code == null) {
               // fără net: nu are rost să încercăm restul cozii acum

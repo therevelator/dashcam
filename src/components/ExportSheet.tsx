@@ -11,6 +11,7 @@ import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { whenProcessed } from '../lib/storage'
 import { readTrack } from '../lib/track'
 import { colors } from './ui'
+import { t, useLang } from '../i18n'
 
 export interface ExportTarget {
   uri: string
@@ -30,7 +31,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 async function share(uri: string, mimeType: string) {
   // pe iOS foaia de partajare nu se deschide cât timp modalul nostru încă se închide
   await wait(350)
-  if (!(await Sharing.isAvailableAsync())) throw new Error('Partajarea nu e disponibilă pe telefon')
+  if (!(await Sharing.isAvailableAsync())) throw new Error(t('Partajarea nu e disponibilă pe telefon'))
   await Sharing.shareAsync(uri, { mimeType, dialogTitle: 'Trimite' })
 }
 
@@ -42,6 +43,7 @@ const isCancel = (e: unknown) => /anulat|cancel/i.test(String((e as Error)?.mess
  * Blur pe clipuri doar pe Android 10+ (pe versiunile vechi opțiunea nu apare); pozele merg peste tot.
  */
 export function ExportSheet({ target, onClose }: { target: ExportTarget | null; onClose: () => void }) {
+  useLang()
   const insets = useSafeAreaInsets()
   const [busy, setBusy] = useState<Busy | null>(null)
   const job = useRef<ExportJob | null>(null)
@@ -64,10 +66,10 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
     // un singur modal: întâi intră progresul, apoi dispare meniul (două modale deodată pe iOS nu merg)
     const overlay = addOverlay && kind !== 'evidence'
     const overlayStep = async (src: string) => {
-      setBusy({ title: 'Overlay', stage: 'Se adaugă datele în clip (viteză, poziție, semne…)', progress: null })
+      setBusy({ title: t('Overlay'), stage: t('Se adaugă datele în clip (viteză, poziție, semne…)'), progress: null })
       return overlayCopy(src, '_overlay', uri)
     }
-    if (isVideo || kind !== 'plain') setBusy({ title: 'Se pregătește fișierul', stage: 'Un moment…', progress: null })
+    if (isVideo || kind !== 'plain') setBusy({ title: t('Se pregătește fișierul'), stage: t('Un moment…'), progress: null })
     onClose()
     try {
       // dacă ștampila încă se aplică, așteptăm clipul final
@@ -76,7 +78,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
         let out = uri
         if (overlay) out = await overlayStep(uri)
         else if (isVideo) {
-          setBusy({ title: 'Se pregătește clipul', stage: 'Conversie în H.264, compatibil cu orice aplicație', progress: null })
+          setBusy({ title: t('Se pregătește clipul'), stage: t('Conversie în H.264, compatibil cu orice aplicație'), progress: null })
           out = await shareableVideo(uri)
         }
         setBusy(null)
@@ -85,12 +87,12 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
       }
       if (kind === 'blur') {
         setBusy({
-          title: 'Blur pe numere',
-          stage: isVideo ? 'Se caută numerele în cadre, apoi clipul se re-encodează' : 'Se caută numerele în fotografie',
+          title: t('Blur pe numere'),
+          stage: isVideo ? t('Se caută numerele în cadre, apoi clipul se re-encodează') : t('Se caută numerele în fotografie'),
           progress: isVideo ? 0 : null,
         })
         const { job: j, result } = blurCopy(uri, (p) =>
-          setBusy((b) => (b ? { ...b, progress: p, stage: p < 0.5 ? 'Se caută numerele în cadre' : 'Clipul se re-encodează' } : b)),
+          setBusy((b) => (b ? { ...b, progress: p, stage: p < 0.5 ? t('Se caută numerele în cadre') : t('Clipul se re-encodează') } : b)),
         )
         job.current = j
         const r = await result
@@ -101,27 +103,27 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
         notify(
           r.plates
             ? isVideo
-              ? `Finalizat: numerele găsite au fost pixelate${took ? ` (${took})` : ''}`
-              : `Finalizat: au fost pixelate ${r.plates} ${r.plates === 1 ? 'număr' : 'numere'}`
-            : 'Nu s-au găsit numere lizibile; copia se trimite fără modificări',
+              ? t('Finalizat: numerele găsite au fost pixelate{0}', { 0: took ? ` (${took})` : '' })
+              : t('Finalizat: au fost pixelate {plates} {0}', { plates: r.plates, 0: r.plates === 1 ? t('număr') : 'numere' })
+            : t('Nu s-au găsit numere lizibile; copia se trimite fără modificări'),
           'save',
         )
         await share(finalUri, isVideo ? 'video/mp4' : 'image/jpeg')
         return
       }
-      setBusy({ title: 'Pachet de probă', stage: 'Se pregătesc datele', progress: 0 })
+      setBusy({ title: t('Pachet de probă'), stage: t('Se pregătesc datele'), progress: 0 })
       const { job: j, result } = buildEvidence(uri, (p, stage) => setBusy((b) => (b ? { ...b, progress: p, stage } : b)))
       job.current = j
       const r = await result
       job.current = null
       setBusy(null)
-      notify(r.withPair ? 'Pachet pregătit: spate + față, traseu, viteză și forța g' : 'Pachet pregătit (fără clipul pereche)', 'save')
+      notify(r.withPair ? t('Pachet pregătit: spate + față, traseu, viteză și forța g') : t('Pachet pregătit (fără clipul pereche)'), 'save')
       await share(r.uri, 'application/zip')
     } catch (e) {
       job.current = null
       setBusy(null)
-      if (isCancel(e)) notify('Export anulat', 'info')
-      else notify(`Exportul nu a mers: ${(e as Error).message}`, 'error')
+      if (isCancel(e)) notify(t('Export anulat'), 'info')
+      else notify(t('Exportul nu a mers: {message}', { message: (e as Error).message }), 'error')
     }
   }
 
@@ -131,24 +133,24 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
       options.push({
         key: 'blur',
         icon: 'eye-off-outline',
-        title: 'Blur numere',
+        title: t('Blur numere'),
         hint: target.isVideo
-          ? 'Numerele de înmatriculare se pixelează într-o copie la 1080p, care apoi se trimite. Durează aproximativ cât clipul.'
-          : 'Numerele de înmatriculare se pixelează într-o copie, care apoi se trimite.',
+          ? t('Numerele de înmatriculare se pixelează într-o copie la 1080p, care apoi se trimite. Durează aproximativ cât clipul.')
+          : t('Numerele de înmatriculare se pixelează într-o copie, care apoi se trimite.'),
       })
     }
     options.push({
       key: 'plain',
       icon: 'share-social-outline',
-      title: 'Fără blur',
-      hint: addOverlay ? 'Clipul se trimite la rezoluția originală, cu overlay-ul ales mai sus.' : 'Se trimite fișierul original, la rezoluția originală.',
+      title: t('Fără blur'),
+      hint: addOverlay ? t('Clipul se trimite la rezoluția originală, cu overlay-ul ales mai sus.') : t('Se trimite fișierul original, la rezoluția originală.'),
     })
     if (target.isVideo) {
       options.push({
         key: 'evidence',
         icon: 'document-attach-outline',
-        title: 'Pachet probă (ZIP)',
-        hint: 'Clipul din spate + față, traseul GPS, viteza și forța g, cu raport. Util pentru asigurator sau poliție.',
+        title: t('Pachet probă (ZIP)'),
+        hint: t('Clipul din spate + față, traseul GPS, viteza și forța g, cu raport. Util pentru asigurator sau poliție.'),
       })
     }
   }
@@ -177,7 +179,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
             <Text style={styles.percent}>{busy.progress == null ? '' : `${Math.round(busy.progress * 100)}%`}</Text>
             {job.current && (
               <Pressable style={styles.cancel} onPress={() => job.current?.cancel()}>
-                <Text style={styles.cancelText}>Anulează</Text>
+                <Text style={styles.cancelText}>{t('Anulează')}</Text>
               </Pressable>
             )}
           </View>
@@ -185,15 +187,15 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
       ) : (
         <Pressable style={styles.backdrop} onPress={onClose}>
           <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]} onPress={() => {}}>
-            <Text style={styles.title}>Trimite</Text>
+            <Text style={styles.title}>{t('Trimite')}</Text>
             {overlayState !== 'none' && (
               <View style={styles.overlayRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.optionTitle}>Cu overlay</Text>
+                  <Text style={styles.optionTitle}>{t('Cu overlay')}</Text>
                   <Text style={styles.optionHint}>
                     {overlayState === 'burned'
-                      ? 'Clipul are deja overlay-ul arș (ștampila la salvare era pornită).'
-                      : 'Data, viteza, limita, poziția, altitudinea, panta, semnele… (elementele bifate în Setări → Overlay). Se aplică la ambele variante de export.'}
+                      ? t('Clipul are deja overlay-ul arș (ștampila la salvare era pornită).')
+                      : t('Data, viteza, limita, poziția, altitudinea, panta, semnele… (elementele bifate în Setări → Overlay). Se aplică la ambele variante de export.')}
                   </Text>
                 </View>
                 {overlayState === 'ok' && <Switch value={withOverlay} onValueChange={setWithOverlay} />}
@@ -213,7 +215,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
               </Pressable>
             ))}
             <Pressable style={styles.cancel} onPress={onClose}>
-              <Text style={styles.cancelText}>Renunț</Text>
+              <Text style={styles.cancelText}>{t('Renunț')}</Text>
             </Pressable>
           </Pressable>
         </Pressable>

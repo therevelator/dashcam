@@ -17,6 +17,7 @@ import {
 import { getSettings } from './settings'
 import { isProcessing, listImpactClips, listSavedClips, type SavedClip } from './storage'
 import { toPath } from './storage-paths'
+import { t } from '../i18n'
 
 /**
  * Backup-ul pe Google Drive: clipurile blocate (Salvate) și cele de eveniment (Impact) urcă în
@@ -145,7 +146,7 @@ export async function reserveClips(clips: { name: string; impact: boolean; t: nu
     const f = await folder()
     for (const c of clips) {
       if (state.files[c.name]) continue
-      const id = await reserveFile(f, c.name, mimeOf(c.name), c.impact ? 'Clip de eveniment (DashCam)' : 'Clip salvat (DashCam)')
+      const id = await reserveFile(f, c.name, mimeOf(c.name), c.impact ? t('Clip de eveniment (DashCam)') : t('Clip salvat (DashCam)'))
       state.files[c.name] = { id, size: 0, uploadedAt: 0, impact: c.impact, t: c.t }
       save()
     }
@@ -160,7 +161,7 @@ export async function runDriveBackup(opts: { force?: boolean; stop?: () => boole
   if (running || !driveConnected(d) || (!d.autoBackup && !opts.force)) return 0
   if (!(await onWifi())) {
     if (opts.force) {
-      state.lastError = 'Telefonul nu e pe Wi-Fi'
+      state.lastError = t('Telefonul nu e pe Wi-Fi')
       save()
     }
     return 0
@@ -180,7 +181,7 @@ export async function runDriveBackup(opts: { force?: boolean; stop?: () => boole
       if (opts.stop?.() || !driveConnected()) break
       if (!(await onWifi())) break
       if (c.size > room) {
-        state.lastError = 'Spațiu insuficient în contul Google'
+        state.lastError = t('Spațiu insuficient în contul Google')
         break
       }
       current = c.name
@@ -189,11 +190,11 @@ export async function runDriveBackup(opts: { force?: boolean; stop?: () => boole
       // rezervat dar șters între timp din Drive: îl facem din nou
       if (e && !(await fileExists(e.id))) e = undefined
       if (!e) {
-        const id = await reserveFile(f, c.name, mimeOf(c.name), c.impact ? 'Clip de eveniment (DashCam)' : 'Clip salvat (DashCam)')
+        const id = await reserveFile(f, c.name, mimeOf(c.name), c.impact ? t('Clip de eveniment (DashCam)') : t('Clip salvat (DashCam)'))
         e = { id, size: 0, uploadedAt: 0, impact: c.impact, t: c.modified }
       } else if (d.publicLinks) await makePublic(e.id).catch(() => {})
       const size = await uploadContent(e.id, toPath(c.uri), mimeOf(c.name))
-      if (size >= 0 && c.size && size !== c.size) throw new DriveError(`mărime diferită pe Drive (${size} vs ${c.size})`, null)
+      if (size >= 0 && c.size && size !== c.size) throw new DriveError(t('mărime diferită pe Drive ({size} vs {size2})', { size, size2: c.size }), null)
       state.files[c.name] = { ...e, size: c.size, uploadedAt: Date.now(), impact: c.impact, t: e.t || c.modified }
       room -= c.size
       done++
@@ -209,7 +210,7 @@ export async function runDriveBackup(opts: { force?: boolean; stop?: () => boole
         } catch {}
       }
     }
-    if (done) journalEvent('info', `Google Drive: ${done} ${done === 1 ? 'clip urcat' : 'clipuri urcate'}`)
+    if (done) journalEvent('info', t('Google Drive: {done} {0}', { done, 0: done === 1 ? t('clip urcat') : t('clipuri urcate') }))
     await enforceLimit()
   } catch (e) {
     state.lastError = (e as Error).message

@@ -1,5 +1,6 @@
 import { Accelerometer } from 'expo-sensors'
 import { useEffect, useRef } from 'react'
+import { t } from '../i18n'
 
 /** sensibilitate mică / medie / mare: cât se înclină telefonul (grade) sau cât de tare se zgâlțâie (g) */
 const TILT_DEG = [0, 3, 2, 1.2]
@@ -81,11 +82,11 @@ export function useParkingMotion(
           let kind: ParkMotionKind = 'shake'
           if (dyn >= shockG) {
             kind = 'shock'
-            what = `șoc ${dyn.toFixed(2)}g`
+            what = t('șoc {0}g', { 0: dyn.toFixed(2) })
           } else if (cos < tiltCos) {
             kind = 'tilt'
-            what = `mașina s-a înclinat ${((Math.acos(Math.min(1, cos)) * 180) / Math.PI).toFixed(1)}°`
-          } else if (hits.length >= SHAKE_COUNT) what = 'mașina a fost zdruncinată'
+            what = t('mașina s-a înclinat {0}°', { 0: ((Math.acos(Math.min(1, cos)) * 180) / Math.PI).toFixed(1) })
+          } else if (hits.length >= SHAKE_COUNT) what = t('mașina a fost zdruncinată')
           if (what) {
             last = now
             hits.length = 0

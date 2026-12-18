@@ -7,6 +7,7 @@ import { DriveHud } from './Drive'
 import { GlassHud } from './Glass'
 import { HudTheme } from './Hud'
 import type { HudProps } from './types'
+import { t as tr, useLang } from '../../i18n'
 
 export type UiTheme = 'drive' | 'glass' | 'cluster' | 'hud'
 export type { HudProps } from './types'
@@ -98,6 +99,7 @@ export function LiveHud({
 
 /** Comenzi comune tuturor temelor, pe marginea din stânga, la mijloc: microfon, parcare, limită. */
 function SideToggles(p: HudProps) {
+  useLang()
   const { insets: i, portrait } = p
   return (
     <View
@@ -111,7 +113,7 @@ function SideToggles(p: HudProps) {
         onPress={p.onMic}
         hitSlop={8}
         style={[st.btn, !p.micOn && st.btnOff]}
-        accessibilityLabel={p.micOn ? 'Oprește microfonul' : 'Pornește microfonul'}
+        accessibilityLabel={p.micOn ? tr('Oprește microfonul') : tr('Pornește microfonul')}
       >
         <Ionicons name={p.micOn ? 'mic' : 'mic-off'} size={22} color={p.micOn ? '#fff' : '#ff6b6b'} />
       </Pressable>

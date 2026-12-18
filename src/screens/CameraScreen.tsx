@@ -70,7 +70,7 @@ import { useAutoRecord } from '../hooks/useAutoRecord'
 import { useThermalGuard } from '../hooks/useThermalGuard'
 import { journalClip, journalEnd, journalEvent, journalStart } from '../lib/journal'
 import '../lib/score'
-import { DETECTION_KIND, useParkingDetector } from '../hooks/useParkingDetector'
+import { DETECTION_KIND, isParkingReason, useParkingDetector } from '../hooks/useParkingDetector'
 import { ParkingAlertPolicy, type ParkSignal } from '../lib/parkingAlerts'
 import { softBeep, useSpeedAlert } from '../hooks/useSpeedAlert'
 import { speedColor } from '../lib/speedColor'
@@ -104,6 +104,7 @@ import { useDriveBackup } from '../hooks/useDriveBackup'
 import { useEngineDetect } from '../hooks/useEngineDetect'
 import { matchesCar } from '../hooks/useAutoRecord'
 import { getObd, obdStart, obdStop, setObdAlertHandler, useObdLine } from '../lib/obd/obd'
+import { t as tr, useLang } from '../i18n'
 
 interface Props {
   /** ecranul de cameră e vizibil (nu suntem în setări / clipuri) */
@@ -149,6 +150,7 @@ const INCIDENT_TELEGRAM_SEC = 15
 const TRIP_RESUME_MS = 5 * 60_000
 
 export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip, onOpenDrive }: Props) {
+  useLang()
   useKeepAwake()
   const insets = useSafeAreaInsets()
   const { width: winW, height: winH } = useWindowDimensions()
@@ -233,7 +235,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     const next =
       (limit && limit.width < cur ? smaller.find((p) => p.size.width <= limit.width) : undefined) ?? smaller[0]
     if (!next) return false
-    notify(`Față + spate nu pornește la ${cur}p, se încearcă ${next.label}`, 'info')
+    notify(tr('Față + spate nu pornește la {cur}p, se încearcă {label}', { cur, label: next.label }), 'info')
     setDualCap(next.size)
     return true
   }, [dualPair, videoTarget.width])
@@ -243,7 +245,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       value: p.key as string,
       label: p.label,
       disabled: !ok.some((x) => x.key === p.key),
-    })).concat([{ value: 'max', label: 'Max', disabled: false }])
+    })).concat([{ value: 'max', label: tr('Max'), disabled: false }])
   }, [device])
   const currentResLabel =
     RESOLUTION_PRESETS.find((p) => p.size.width === videoTarget.width)?.label ?? `${videoTarget.width}p`
@@ -351,33 +353,33 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const signsStatus: SignStatus | null = (() => {
     if (!SIGNS_SUPPORTED || !settings.signs.enabled) return null
     const m = signs.modelStatus
-    if (m.state === 'missing') return { tone: 'warn', text: 'Semne: model lipsă (Setări → Semne)' }
-    if (m.state === 'downloading') return { tone: 'warn', text: 'Semne: se descarcă modelul…' }
-    if (m.state === 'error') return { tone: 'error', text: `Semne: descărcarea a eșuat` }
-    if (parking) return { tone: 'warn', text: 'Semne: pauză în parcare' }
+    if (m.state === 'missing') return { tone: 'warn', text: tr('Semne: model lipsă (Setări → Semne)') }
+    if (m.state === 'downloading') return { tone: 'warn', text: tr('Semne: se descarcă modelul…') }
+    if (m.state === 'error') return { tone: 'error', text: tr('Semne: descărcarea a eșuat') }
+    if (parking) return { tone: 'warn', text: tr('Semne: pauză în parcare') }
     if (signsPaused)
       return {
         tone: 'warn',
-        text: 'Semne oprite temporar: sistemul raportează supraîncălzire (nivel „sever”). Pornesc singure după răcire.',
+        text: tr('Semne oprite temporar: sistemul raportează supraîncălzire (nivel „sever”). Pornesc singure după răcire.'),
       }
-    if (signs.loadError) return { tone: 'error', text: `Semne: modelul nu pornește (${signs.loadError.slice(0, 60)})` }
-    if (!signs.active) return { tone: 'warn', text: 'Semne: se pornește modelul…' }
+    if (signs.loadError) return { tone: 'error', text: tr('Semne: modelul nu pornește ({0})', { 0: signs.loadError.slice(0, 60) }) }
+    if (!signs.active) return { tone: 'warn', text: tr('Semne: se pornește modelul…') }
     const st = signs.stats
-    if (!st || Date.now() - st.at > 3000) return { tone: 'warn', text: 'Semne: aștept imagine de la cameră' }
-    if (st.errors > 0 && st.rate === 0) return { tone: 'error', text: `Semne: eroare: ${st.lastError.slice(0, 300)}` }
-    const upd = m.state === 'ready' && m.updating ? ' · se descarcă modelul nou' : ''
-    const src = signs.source === 'preview' ? (isDual ? ' (spate, ecran)' : ' (ecran)') : ''
+    if (!st || Date.now() - st.at > 3000) return { tone: 'warn', text: tr('Semne: aștept imagine de la cameră') }
+    if (st.errors > 0 && st.rate === 0) return { tone: 'error', text: tr('Semne: eroare: {0}', { 0: st.lastError.slice(0, 300) }) }
+    const upd = m.state === 'ready' && m.updating ? tr(' · se descarcă modelul nou') : ''
+    const src = signs.source === 'preview' ? (isDual ? tr(' (spate, ecran)') : ' (ecran)') : ''
     return {
       tone: 'ok',
-      text: `Semne active${src} · ${st.rate.toFixed(1)} analize/s · ${Math.round(st.ms)} ms · ${st.boxes} detecții${upd}`,
+      text: tr('Semne active{src} · {0} analize/s · {1} ms · {boxes} detecții{upd}', { src, 0: st.rate.toFixed(1), 1: Math.round(st.ms), boxes: st.boxes, upd }),
     }
   })()
   // Developer mode: inferența semnelor
   useEffect(() => {
     const st = signs.stats
     if (!DEV_TOOLS || !st) return
-    devSet('Semne: inferență', `${Math.round(st.ms)} ms · ${st.rate.toFixed(1)}/s · ${st.boxes} detecții · ${st.frame}`)
-    if (st.errors) devSet('Semne: erori', `${st.errors} · ${st.lastError.slice(0, 80)}`)
+    devSet(tr('Semne: inferență'), tr('{0} ms · {1}/s · {boxes} detecții · {frame}', { 0: Math.round(st.ms), 1: st.rate.toFixed(1), boxes: st.boxes, frame: st.frame }))
+    if (st.errors) devSet(tr('Semne: erori'), `${st.errors} · ${st.lastError.slice(0, 80)}`)
   }, [signs.stats])
   const devOn = DEV_TOOLS && settings.devOverlay && visible
   useDevProbes(devOn)
@@ -417,8 +419,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     onPresence: (kind, sec) =>
       parkingTrigger.current(
         kind === 'near'
-          ? `Parcare: ${DETECTION_KIND === 'persoană' ? 'persoană' : 'mișcare'} lângă mașină (${sec} s)`
-          : `Parcare: ${DETECTION_KIND} la distanță`,
+          ? tr('Parcare: {0} lângă mașină ({sec} s)', { 0: DETECTION_KIND === 'persoană' ? tr('persoană') : tr('mișcare'), sec })
+          : tr('Parcare: {DETECTION_KIND} la distanță', { DETECTION_KIND }),
         kind,
       ),
     onActivity: () => parkingActivity.current(),
@@ -498,7 +500,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     // fără suport, deci pe acelea nu trimitem deloc proprietatea
     lowLightBoost: device?.supportsLowLightBoost && !llbBroken ? mode.lowLightBoost : undefined,
     onLowLightBoostError: () => {
-      if (!llbBroken) notify('Low light boost nu e compatibil cu setările curente și a fost dezactivat', 'info')
+      if (!llbBroken) notify(tr('Low light boost nu e compatibil cu setările curente și a fost dezactivat'), 'info')
       setLlbBroken(true)
     },
     onError: (e, wasReady) => {
@@ -506,10 +508,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       if (isDual && !wasReady) {
         // modul dual n-a pornit deloc: trecem pe camera din spate în loc să rămânem cu ecran negru
         setDualFailed(true)
-        notify('Telefonul nu poate folosi camera din față și din spate simultan. Se folosește doar camera din spate.', 'error')
-      } else notify(`Cameră: ${e.message.split('\n')[0]}`, 'error')
+        notify(tr('Telefonul nu poate folosi camera din față și din spate simultan. Se folosește doar camera din spate.'), 'error')
+      } else notify(tr('Cameră: {0}', { 0: e.message.split('\n')[0] }), 'error')
     },
-    onReset: (why) => journalEvent('stop', `Camera se reia de la zero: ${why}`, 1),
+    onReset: (why) => journalEvent('stop', tr('Camera se reia de la zero: {why}', { why }), 1),
     // iPhone: față + spate cerut, dar încă nu știm dacă merge -> nu pornim întâi o sesiune simplă
     // pe care s-o aruncăm imediat (comenzile în zbor ajungeau pe sesiunea eliberată = crash)
     hold: Platform.OS === 'ios' && mode.cameraKey === DUAL_KEY && detectedPair === undefined,
@@ -518,9 +520,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   useEffect(() => {
     const bad = takeRecoveredCamera()
     if (!bad) return
-    const what = bad === DUAL_KEY ? 'Spate + Față' : options.find((x) => x.key === bad)?.label ?? 'camera aleasă'
-    notify(`Aplicația s-a oprit data trecută pe ${what}. S-a revenit la camera principală din spate.`, 'error')
-    journalEvent('stop', `Cameră: revenire la implicit după oprire neașteptată (${bad})`, 1)
+    const what = bad === DUAL_KEY ? tr('Spate + Față') : options.find((x) => x.key === bad)?.label ?? tr('camera aleasă')
+    notify(tr('Aplicația s-a oprit data trecută pe {what}. S-a revenit la camera principală din spate.', { what }), 'error')
+    journalEvent('stop', tr('Cameră: revenire la implicit după oprire neașteptată ({bad})', { bad }), 1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {
@@ -542,7 +544,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   useEffect(() => {
     if (mode.cameraKey === DUAL_KEY && detectedPair === null && !dualWarned.current) {
       dualWarned.current = true
-      notify(`Telefonul nu suportă față + spate în același timp. ${dualUnsupportedReason() ?? ''} Se folosește doar camera din spate.`, 'info')
+      notify(tr('Telefonul nu suportă față + spate în același timp. {0} Se folosește doar camera din spate.', { 0: dualUnsupportedReason() ?? '' }), 'info')
     }
   }, [mode.cameraKey, detectedPair])
   const ready = engine.ready
@@ -553,16 +555,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const liveLinkRef = useRef<string | null>(null)
   const liveLine = () => {
     const u = liveLinkRef.current
-    return u ? `\n📺 Live (video doar cât e deschis linkul): ${u}` : ''
+    return u ? tr('\n📺 Live (video doar cât e deschis linkul): {u}', { u }) : ''
   }
   const parkingRef = useRef(parking)
   parkingRef.current = parking
   const wantsAlert = useCallback((reason: string) => {
     const t = settings.telegram
-    if (reason.startsWith('Parcare')) return t.onImpact && t.events.parking !== false
+    if (isParkingReason(reason)) return t.onImpact && t.events.parking !== false
     if (!reason.startsWith('Impact')) return t.onManualSave
     // în mers, gropile / frânele bruște nu mai pleacă pe Telegram (alerte „din senin”); accidentul da
-    if (!parkingRef.current && !t.impactWhileDriving && !/posibil accident/.test(reason)) return false
+    if (!parkingRef.current && !t.impactWhileDriving && !/posibil accident|possible accident/.test(reason)) return false
     return t.onImpact
   }, [settings.telegram])
   // Ultima poziție bună: fix-ul live dispare după 5 s fără semnal (ex. parcat sub acoperiș), iar
@@ -606,7 +608,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       if (label === 'Habitaclu') return
       // Parcare: un singur clip pe alertă; incidentele fără alertă (trecători, zdruncinături) rămân
       // doar pe telefon
-      if (reason.startsWith('Parcare')) {
+      if (isParkingReason(reason)) {
         if (!parkAlertAt.current || parkClipFor.current === parkAlertAt.current) return
         if (Date.now() - parkAlertAt.current > 10 * 60_000) return
         parkClipFor.current = parkAlertAt.current
@@ -625,7 +627,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
             console.warn('Overlay Telegram', e)
           }
         }
-        await alertAsync(`🎥 ${reason} · ${label} (clip 15 s)${liveLine()}`, file, {
+        await alertAsync(tr('🎥 {reason} · {label} (clip 15 s){0}', { reason, label, 0: liveLine() }), file, {
           ...opts,
           location: g,
           silent: false,
@@ -650,19 +652,19 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const onStuck = useCallback((why: string, round: number) => {
     if (Date.now() - lastStuck.current < 5000) return
     lastStuck.current = Date.now()
-    journalEvent('stop', `Recorder blocat (${why}): refacere ${round === 1 ? 'output video' : 'sesiune cameră'}, încercarea ${round}`, 1)
+    journalEvent('stop', tr('Recorder blocat ({why}): refacere {0}, încercarea {round}', { why, 0: round === 1 ? tr('output video') : tr('sesiune cameră'), round }), 1)
     // pe Telegram o dată la 15 min, nu la fiecare reîncercare
     if (Date.now() - stuckTelegramAt.current > 15 * 60_000) {
       stuckTelegramAt.current = Date.now()
-      alertAsync(`⚠️ Recorderul s-a blocat\n${why}. Se reface automat camera.`, undefined, { event: 'recStopped' })
+      alertAsync(tr('⚠️ Recorderul s-a blocat\n{why}. Se reface automat camera.', { why }), undefined, { event: 'recStopped' })
     }
     // prima dată ajunge un output video nou; de la a doua, camera se reia de la zero (sesiune nouă)
     if (round >= 2) engineRef.current.reset(why)
     setOutputGen((g) => g + 1)
   }, [])
   const onGaveUp = useCallback((why: string) => {
-    journalEvent('stop', `Înregistrarea s-a oprit: camera nu își revine (${why})`, 2)
-    alertAsync(`⏹ Înregistrarea s-a oprit\nCamera nu își revine după mai multe refaceri: ${why}. Deschide aplicația și apasă REC.`, undefined, { event: 'recStopped' })
+    journalEvent('stop', tr('Înregistrarea s-a oprit: camera nu își revine ({why})', { why }), 2)
+    alertAsync(tr('⏹ Înregistrarea s-a oprit\nCamera nu își revine după mai multe refaceri: {why}. Deschide aplicația și apasă REC.', { why }), undefined, { event: 'recStopped' })
   }, [])
   const loop = useLoopRecorder({
     videoOutput,
@@ -687,7 +689,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     maxLoopBytes: loopBytes,
     overlapSec: OVERLAP_SEC,
     fileTag: 'FATA',
-    label: 'FAȚĂ',
+    label: tr('FAȚĂ'),
     silent: true,
     onClipKept: onClipKept('Habitaclu'),
     onStuck,
@@ -711,13 +713,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const saveAll = useCallback(
     (reason: string) => {
       lastEventAt.current = Date.now()
-      if (!/^Impact/.test(reason)) journalEvent('save', `Clip salvat: ${reason}`)
+      if (!/^Impact/.test(reason)) journalEvent('save', tr('Clip salvat: {reason}', { reason }))
       loop.saveEvent(reason)
       frontLoop.saveEvent(reason)
       // mesajul pleacă imediat, clipul după ce se închide segmentul (Parcare: alerta o decide parkingTrigger)
-      if (!reason.startsWith('Parcare') && wantsAlert(reason)) sendAlert(reason)
+      if (!isParkingReason(reason) && wantsAlert(reason)) sendAlert(reason)
       // fără multi-cam: după ce se închide clipul din spate, trecem scurt pe camera din față
-      if (frontFallbackRef.current && /^(Impact|Parcare)/.test(reason) && !frontShotTimer.current) {
+      if (frontFallbackRef.current && /^(Impact|Parcare|Parking)/.test(reason) && !frontShotTimer.current) {
         frontShotTimer.current = setTimeout(() => {
           frontShotTimer.current = null
           setFrontShot(reason)
@@ -884,8 +886,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     loggedMap.current = key
     journalEvent(
       'info',
-      `Hartă: ${ROAD_CLASS_RO[mapLimit.cls] ?? mapLimit.cls}${mapLimit.urban ? ' (localitate)' : ''}, ` +
-        (mapLimit.limit ? `limită ${mapLimit.limit} km/h ${mapLimit.explicit ? 'din hartă' : 'estimată'}` : 'limită necunoscută'),
+      tr('Hartă: {0}{1}, ', { 0: ROAD_CLASS_RO[mapLimit.cls] ?? mapLimit.cls, 1: mapLimit.urban ? ' (localitate)' : '' }) +
+        (mapLimit.limit ? tr('limită {limit} km/h {0}', { limit: mapLimit.limit, 0: mapLimit.explicit ? tr('din hartă') : tr('estimată') }) : tr('limită necunoscută')),
     )
   }, [mapLimit])
   // în overlay-ul de la export limita din hartă intră ca semn de limită
@@ -938,24 +940,24 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   // în parcare accelerometrul merge și fără cameră (sesiunea poate să nu pornească): impactul tot alertează
   useImpact(mode.impactSensitivity, loop.isRecording || ready || (parking && appActive), (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
-    if (parking) parkingTrigger.current(`Parcare: impact ${g.toFixed(1)}g`, 'impact')
+    if (parking) parkingTrigger.current(tr('Parcare: impact {0}g', { 0: g.toFixed(1) }), 'impact')
     else {
-      const reason = `Impact ${g.toFixed(1)}g`
+      const reason = tr('Impact {0}g', { 0: g.toFixed(1) })
       tripEvent('impact')
-      journalEvent('impact', loop.isRecording ? reason : `${reason} (înregistrarea era oprită)`, 2)
+      journalEvent('impact', loop.isRecording ? reason : tr('{reason} (înregistrarea era oprită)', { reason }), 2)
       if (loop.isRecording || loop.wantsRecording.current) {
         saveAll(reason)
         return
       }
       // fără REC: pornim și salvăm imediat ce merge (alerta pleacă atunci, cu clipul); dacă nu
       // pornește în câteva secunde, alerta pleacă oricum, doar cu textul și locul
-      notify(`${reason}: pornesc înregistrarea`, 'save')
-      pendingParkingEvent.current = `${reason} (REC era oprit)`
+      notify(tr('{reason}: pornesc înregistrarea', { reason }), 'save')
+      pendingParkingEvent.current = tr('{reason} (REC era oprit)', { reason })
       startAll()
       setTimeout(() => {
-        if (pendingParkingEvent.current === `${reason} (REC era oprit)`) {
+        if (pendingParkingEvent.current === tr('{reason} (REC era oprit)', { reason })) {
           pendingParkingEvent.current = null
-          if (wantsAlert(reason)) sendAlert(`${reason} · înregistrarea era oprită și n-a pornit`)
+          if (wantsAlert(reason)) sendAlert(tr('{reason} · înregistrarea era oprită și n-a pornit', { reason }))
         }
       }, 10_000)
     }
@@ -964,8 +966,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   useHardBrake(settings.hardBrakeSensitivity, loop.isRecording && !parking, speedRef, (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
     tripEvent('brake')
-    journalEvent('brake', `Frânare bruscă ${g.toFixed(2)}g la ${Math.round((speedRef.current ?? 0) * 3.6)} km/h`, 1)
-    saveAll(`Impact: frână bruscă ${g.toFixed(2)}g`)
+    journalEvent('brake', tr('Frânare bruscă {0}g la {1} km/h', { 0: g.toFixed(2), 1: Math.round((speedRef.current ?? 0) * 3.6) }), 1)
+    saveAll(tr('Impact: frână bruscă {0}g', { 0: g.toFixed(2) }))
   })
 
   // ---- accelerometru + giroscop la condus: accelerări, viraje, gropi, accident ----
@@ -982,11 +984,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     {
       onAccel: (from, to) => {
         tripEvent('accel')
-        journalEvent('accel', `Accelerare bruscă: ${Math.round(from)} → ${Math.round(to)} km/h`, 1)
+        journalEvent('accel', tr('Accelerare bruscă: {0} → {1} km/h', { 0: Math.round(from), 1: Math.round(to) }), 1)
       },
       onTurn: (lat, kmh) => {
         tripEvent('turn')
-        journalEvent('turn', `Viraj strâns la ${Math.round(kmh)} km/h (${(lat / 9.81).toFixed(2)} g lateral)`, 1)
+        journalEvent('turn', tr('Viraj strâns la {0} km/h ({1} g lateral)', { 0: Math.round(kmh), 1: (lat / 9.81).toFixed(2) }), 1)
       },
       onPothole: (g, kmh) => {
         // locul exact: ultima probă GPS dusă înainte pe direcția de mers cu cât am mers de la ea
@@ -1008,13 +1010,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         const lvl = potholeLevel(g)
         tripEvent('pothole')
         // în jurnal intră toate, dar doar cele mari apar ca eveniment de atenție (pe hartă)
-        journalEvent('pothole', `Groapă ${POTHOLE_LABELS[lvl]} (${g.toFixed(2)} g)${p.n > 1 ? `, a ${p.n}-a trecere` : ''}`, lvl === 2 ? 1 : 0)
+        journalEvent('pothole', tr('Groapă {0} ({1} g){2}', { 0: POTHOLE_LABELS[lvl], 1: g.toFixed(2), 2: p.n > 1 ? tr(', a {n}-a trecere', { n: p.n }) : '' }), lvl === 2 ? 1 : 0)
       },
       onAccident: (g, kmh) => {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {})
-        const why = `Impact: posibil accident (${g.toFixed(1)}g la ${Math.round(kmh)} km/h, apoi oprire)`
-        journalEvent('accident', why.replace('Impact: p', 'P'), 2)
-        notify(`${why.replace('Impact: p', 'P')}: clipul e blocat cu locul`, 'error')
+        const why = tr('Impact: posibil accident ({0}g la {1} km/h, apoi oprire)', { 0: g.toFixed(1), 1: Math.round(kmh) })
+        journalEvent('accident', why.replace(/^Impact: p/, 'P'), 2)
+        notify(tr('{0}: clipul e blocat cu locul', { 0: why.replace(/^Impact: p/, 'P') }), 'error')
         saveAll(why)
       },
     },
@@ -1032,7 +1034,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   // schimbarea de mod intră în jurnal
   const prevModeName = useRef(mode.name)
   useEffect(() => {
-    if (prevModeName.current !== mode.name) journalEvent('mode', `Mod schimbat: ${prevModeName.current} → ${mode.name}`)
+    if (prevModeName.current !== mode.name) journalEvent('mode', tr('Mod schimbat: {current} → {name}', { current: prevModeName.current, name: mode.name }))
     prevModeName.current = mode.name
   }, [mode.name])
   // ---- rezumat de călătorie: începe cu înregistrarea la condus, se închide la oprire / parcare ----
@@ -1047,7 +1049,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     const pAt = tripPausedAt()
     if (pAt != null && !parking && Date.now() - pAt <= resumeMs) {
       resumeTrip()
-      journalEvent('halt', `Pauză încheiată după ${Math.max(1, Math.round((Date.now() - pAt) / 60_000))} min; călătoria continuă`)
+      journalEvent('halt', tr('Pauză încheiată după {0} min; călătoria continuă', { 0: Math.max(1, Math.round((Date.now() - pAt) / 60_000)) }))
       // până repornește filmarea pe modul de condus, călătoria rămâne deschisă
       if (!loop.isRecording) autoStopped.current = true
     }
@@ -1076,7 +1078,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       journalEnd(
         s,
         stopReason.current ??
-          (paused != null ? `pauză mai lungă de ${Math.round(resumeMs / 60_000)} min` : parking ? 'intrare în parcare' : 'oprită manual'),
+          (paused != null ? tr('pauză mai lungă de {0} min', { 0: Math.round(resumeMs / 60_000) }) : parking ? tr('intrare în parcare') : tr('oprită manual')),
       )
       stopReason.current = null
       if (s && tripSummaryOn.current) setTrip(s)
@@ -1094,12 +1096,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     const s = getSettings()
     const pm = s.modes.find((m) => m.isParking)
     if (!pm) {
-      notify('Nu există niciun mod Parcare. Setări → Moduri', 'error')
+      notify(tr('Nu există niciun mod Parcare. Setări → Moduri'), 'error')
       return
     }
     if (tripActive()) {
       pauseTrip()
-      journalEvent('halt', `Pauză (Parcare): călătoria continuă dacă reiei condusul în ${s.parking.resumeMin} min`)
+      journalEvent('halt', tr('Pauză (Parcare): călătoria continuă dacă reiei condusul în {resumeMin} min', { resumeMin: s.parking.resumeMin }))
     }
     updateSettings((x) => ({ ...x, activeModeId: pm.id }))
   }, [])
@@ -1121,8 +1123,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const toggleAlerts = useCallback(() => {
     const next = !getSettings().alertsMuted
     updateSettings((x) => ({ ...x, alertsMuted: next }))
-    notify(next ? 'Alerte oprite: fără bipuri, oboseală și Telegram până le repornești' : 'Alerte pornite')
-    journalEvent('info', next ? 'Alerte oprite din ecranul principal' : 'Alerte repornite')
+    notify(next ? tr('Alerte oprite: fără bipuri, oboseală și Telegram până le repornești') : tr('Alerte pornite'))
+    journalEvent('info', next ? tr('Alerte oprite din ecranul principal') : tr('Alerte repornite'))
   }, [])
 
   // ---- oboseală (o singură dată după N ore fără pauză) + semn discret de condus agitat ----
@@ -1140,8 +1142,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         const h = Math.floor(driving / 3_600_000)
         const m = Math.round((driving % 3_600_000) / 60_000)
         const dur = h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`
-        notify(`${dur} de condus fără pauză. O pauză scurtă ajută.`)
-        journalEvent('info', `Alertă oboseală: ${dur} de condus fără pauză`, 1)
+        notify(tr('{dur} de condus fără pauză. O pauză scurtă ajută.', { dur }))
+        journalEvent('info', tr('Alertă oboseală: {dur} de condus fără pauză', { dur }), 1)
         softBeep()
       }
       setAgitated(f.agitation && !s.alertsMuted && !parkingRef.current && tripAgitated())
@@ -1170,7 +1172,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     if (kmhNow >= PARK_MOVING_KMH) {
       if (Date.now() - movingParkLogged.current > 60_000) {
         movingParkLogged.current = Date.now()
-        journalEvent('mode', `Parcare: „${reason.replace('Parcare: ', '')}” ignorat, mașina merge (${Math.round(kmhNow)} km/h)`, 1)
+        journalEvent('mode', tr('Parcare: „{0}” ignorat, mașina merge ({1} km/h)', { 0: reason.replace(/^(Parcare|Parking): /, ''), 1: Math.round(kmhNow) }), 1)
       }
       return
     }
@@ -1187,20 +1189,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       alertFar: p.alertFar,
       quietHours: p.quietHours,
     })
-    const what = d.escalated ? `${reason} (+ alt semnal în ultimul minut)` : reason
+    const what = d.escalated ? tr('{reason} (+ alt semnal în ultimul minut)', { reason }) : reason
     if (d.alert && wantsAlert(reason)) {
       journalEvent('impact', what, 2)
       parkAlertAt.current = Date.now()
       sendAlert(what, { silent: d.silent, note: d.note })
     } else if (fresh || d.level >= 2) {
-      journalEvent('impact', `${what} · fără alertă: ${d.why ?? 'alertele de parcare sunt oprite'}`, d.level >= 2 ? 2 : 1)
+      journalEvent('impact', tr('{what} · fără alertă: {0}', { what, 0: d.why ?? tr('alertele de parcare sunt oprite') }), d.level >= 2 ? 2 : 1)
     }
     if (isRecRef.current) {
       relock(reason)
       return
     }
     pendingParkingEvent.current = reason
-    notify(`${reason}: înregistrarea pornește`, 'save')
+    notify(tr('{reason}: înregistrarea pornește', { reason }), 'save')
     startAll()
   }
   parkingActivity.current = () => {
@@ -1211,7 +1213,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const touchedAt = useRef(0)
   useParkingMotion(parking && appActive && settings.parking.motion, settings.parking.sensitivity, (kind, what) => {
     if (Date.now() - touchedAt.current < 5000) return
-    parkingTrigger.current(`Parcare: ${what}`, kind)
+    parkingTrigger.current(tr('Parcare: {what}', { what }), kind)
   })
   // rezumatul celor ținute în pauza dintre alerte (fără sunet), o dată după ce trece pauza
   useEffect(() => {
@@ -1223,8 +1225,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       const p = getSettings().parking
       const text = parkPolicy.current.summary(Date.now(), { cooldownMin: p.alertCooldownMin, alertFar: p.alertFar, quietHours: p.quietHours })
       if (!text) return
-      journalEvent('impact', `Parcare: ${text}`, 1)
-      alertAsync(`🅿️ Parcare: rezumat\n${text}${liveLine()}`, undefined, {
+      journalEvent('impact', tr('Parcare: {text}', { text }), 1)
+      alertAsync(tr('🅿️ Parcare: rezumat\n{text}{0}', { text, 0: liveLine() }), undefined, {
         event: 'parking',
         silent: true,
         liveUrl: liveLinkRef.current,
@@ -1246,10 +1248,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     if (!parking || !loop.isRecording) return
     const t = setInterval(() => {
       const idle = Date.now() - lastActivity.current
-      if (idle < 5000) relock('Parcare: activitate')
+      if (idle < 5000) relock(tr('Parcare: activitate'))
       else if (idle > settings.parking.recordSec * 1000 && Date.now() > loop.savingUntil) {
         stopAll()
-        notify('Parcare: nicio activitate, înregistrarea s-a oprit')
+        notify(tr('Parcare: nicio activitate, înregistrarea s-a oprit'))
       }
     }, 5000)
     return () => clearInterval(t)
@@ -1261,23 +1263,23 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     prevParking.current = parking
     if (parking) {
       if (loop.isRecording) stopAll()
-      const what = [settings.parking.detection && DETECTION_KIND, settings.parking.motion && 'înclinare/zdruncinare', 'impact']
+      const what = [settings.parking.detection && DETECTION_KIND, settings.parking.motion && tr('înclinare/zdruncinare'), 'impact']
         .filter(Boolean)
         .join(' + ')
-      notify(`Parcare: supraveghere activă (${what})`)
-      journalEvent('mode', `Parcare: supraveghere pornită (${what})`)
+      notify(tr('Parcare: supraveghere activă ({what})', { what }))
+      journalEvent('mode', tr('Parcare: supraveghere pornită ({what})', { what }))
       const t = getSettings().telegram
       if (!t.token.trim()) {
         // setările sunt pe fiecare telefon; după ce există un token nu mai avertizăm (cerința lui Ionut)
-        notify('Parcare: niciun token Telegram pe acest telefon, alertele nu pleacă. Setări → Alerte Telegram', 'error')
-        journalEvent('telegram', 'Parcare fără alerte Telegram: niciun token', 1)
+        notify(tr('Parcare: niciun token Telegram pe acest telefon, alertele nu pleacă. Setări → Alerte Telegram'), 'error')
+        journalEvent('telegram', tr('Parcare fără alerte Telegram: niciun token'), 1)
       } else if (telegramReady(t) && t.onImpact && t.events.parking !== false) {
         // confirmare fără sunet: dacă mesajul ăsta ajunge, ajung și alertele
         // după 3 s serverul Live are adresa: linkul intră în mesaj
         setTimeout(() => {
           const url = liveUrlRef.current
           alertAsync(
-            `🅿️ Supraveghere parcare pornită\nDetecție: ${what}. Alertă doar când cineva stă lângă mașină, o înclină sau o lovește; trecătorii se înregistrează doar pe telefon. Ține aplicația deschisă, cu telefonul deblocat.${url ? `\n📺 Live (video doar cât e deschis linkul): ${url}` : ''}`,
+            tr('🅿️ Supraveghere parcare pornită\nDetecție: {what}. Alertă doar când cineva stă lângă mașină, o înclină sau o lovește; trecătorii se înregistrează doar pe telefon. Ține aplicația deschisă, cu telefonul deblocat.{0}', { what, 0: url ? tr('\n📺 Live (video doar cât e deschis linkul): {url}', { url }) : '' }),
             undefined,
             { event: 'parking', silent: true, liveUrl: url },
           )
@@ -1302,17 +1304,17 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     }
     if (!appActive) {
       parkPausedAt.current = Date.now()
-      journalEvent('mode', 'Parcare: supraveghere întreruptă (aplicația nu mai e pe ecran)', 1)
+      journalEvent('mode', tr('Parcare: supraveghere întreruptă (aplicația nu mai e pe ecran)'), 1)
       alertAsync(
-        '⚠️ Supraveghere parcare întreruptă\nAplicația nu mai e pe ecran (telefon blocat sau altă aplicație deschisă); camera și senzorii sunt opriți până o redeschizi.',
+        tr('⚠️ Supraveghere parcare întreruptă\nAplicația nu mai e pe ecran (telefon blocat sau altă aplicație deschisă); camera și senzorii sunt opriți până o redeschizi.'),
         undefined,
         { event: 'parking' },
       )
     } else if (parkPausedAt.current) {
       const off = Math.round((Date.now() - parkPausedAt.current) / 60_000)
       parkPausedAt.current = 0
-      journalEvent('mode', 'Parcare: supraveghere reluată')
-      alertAsync(`🅿️ Supraveghere parcare reluată\nA fost întreruptă ${off < 1 ? 'sub un minut' : `${off} min`}.`, undefined, {
+      journalEvent('mode', tr('Parcare: supraveghere reluată'))
+      alertAsync(tr('🅿️ Supraveghere parcare reluată\nA fost întreruptă {0}.', { 0: off < 1 ? tr('sub un minut') : `${off} min` }), undefined, {
         event: 'parking',
         silent: true,
       })
@@ -1328,9 +1330,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     const t = setTimeout(() => {
       if (camWarned.current) return
       camWarned.current = true
-      journalEvent('mode', 'Parcare: camera nu a pornit în 30 s; supraveghere doar cu accelerometrul', 1)
-      notify('Parcare: camera nu a pornit; supravegherea merge doar cu accelerometrul', 'error')
-      alertAsync('⚠️ Parcare: camera nu a pornit\nSupravegherea merge doar cu accelerometrul (impact, înclinare); fără clip.', undefined, {
+      journalEvent('mode', tr('Parcare: camera nu a pornit în 30 s; supraveghere doar cu accelerometrul'), 1)
+      notify(tr('Parcare: camera nu a pornit; supravegherea merge doar cu accelerometrul'), 'error')
+      alertAsync(tr('⚠️ Parcare: camera nu a pornit\nSupravegherea merge doar cu accelerometrul (impact, înclinare); fără clip.'), undefined, {
         event: 'parking',
       })
     }, 30_000)
@@ -1344,12 +1346,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     parking,
     isRecording: loop.isRecording,
     start: () => {
-      notify('Înregistrarea pornește automat')
+      notify(tr('Înregistrarea pornește automat'))
       startAll()
     },
     stop: (reason) => {
-      notify(`${reason}: înregistrarea se oprește`)
-      alertAsync(`⏹ Înregistrarea oprită automat\n${reason}`, undefined, { event: 'recStopped' })
+      notify(tr('{reason}: înregistrarea se oprește', { reason }))
+      alertAsync(tr('⏹ Înregistrarea oprită automat\n{reason}', { reason }), undefined, { event: 'recStopped' })
       stopReason.current = reason
       autoStopped.current = true
       stopAll()
@@ -1367,10 +1369,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     if (!was || loop.isRecording || parking || stopReason.current) return
     const t = setTimeout(() => {
       if (isRecRef.current || parkingRef.current || stopReason.current) return
-      journalEvent('stop', 'Înregistrarea s-a oprit (la condus)', 1)
+      journalEvent('stop', tr('Înregistrarea s-a oprit (la condus)'), 1)
       void whereNow().then((g) =>
         alertAsync(
-          `⏹ Înregistrarea s-a oprit\nMod ${modeNameRef.current}: camera nu mai filmează. Dacă n-ai oprit-o tu, deschide aplicația.`,
+          tr('⏹ Înregistrarea s-a oprit\nMod {current}: camera nu mai filmează. Dacă n-ai oprit-o tu, deschide aplicația.', { current: modeNameRef.current }),
           undefined,
           { event: 'recStopped', location: g },
         ),
@@ -1421,7 +1423,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       return
     }
     hotSwitch.current = { target: wantHot, phase: 'stopping' }
-    journalEvent('thermal', wantHot ? 'Cald: filmarea se oprește și repornește la 1080p' : 'Răcit: filmarea repornește la rezoluția modului')
+    journalEvent('thermal', wantHot ? tr('Cald: filmarea se oprește și repornește la 1080p') : tr('Răcit: filmarea repornește la rezoluția modului'))
     stopAll()
     // plasă: dacă recorderul nu confirmă oprirea, schimbăm oricum după 4 s
     setTimeout(() => {
@@ -1460,12 +1462,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       thermalStopped.current = true
       const why =
         thermal.tempC != null
-          ? `Telefonul a ajuns la ${thermal.tempC.toFixed(1)} °C (supraîncălzire)`
-          : 'Sistemul raportează supraîncălzire de urgență'
-      journalEvent('thermal', `${why}: înregistrarea oprită în siguranță`, 2)
-      notify(`${why}: înregistrarea se oprește pentru răcire`, 'info')
+          ? tr('Telefonul a ajuns la {0} °C (supraîncălzire)', { 0: thermal.tempC.toFixed(1) })
+          : tr('Sistemul raportează supraîncălzire de urgență')
+      journalEvent('thermal', tr('{why}: înregistrarea oprită în siguranță', { why }), 2)
+      notify(tr('{why}: înregistrarea se oprește pentru răcire', { why }), 'info')
       void whereNow().then((g) =>
-        alertAsync(`🌡️ Înregistrarea oprită: supraîncălzire\n${why}. Segmentul a fost salvat; înregistrarea repornește automat după răcire.`, undefined, {
+        alertAsync(tr('🌡️ Înregistrarea oprită: supraîncălzire\n{why}. Segmentul a fost salvat; înregistrarea repornește automat după răcire.', { why }), undefined, {
           event: 'recStopped',
           location: g,
         }),
@@ -1476,8 +1478,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     } else if (thermal.level <= 2 && thermalStopped.current) {
       thermalStopped.current = false
       if (t.resumeWhenCool && ready && !parking && !loop.isRecording) {
-        journalEvent('thermal', 'Telefonul s-a răcit: înregistrarea repornește')
-        notify('Telefonul s-a răcit, înregistrarea repornește')
+        journalEvent('thermal', tr('Telefonul s-a răcit: înregistrarea repornește'))
+        notify(tr('Telefonul s-a răcit, înregistrarea repornește'))
         startAll()
       }
     }
@@ -1617,11 +1619,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   const takePhoto = useCallback(async () => {
     touch()
     if (detect) {
-      notify('În Parcare camera este folosită pentru detecție; fotografiile nu sunt disponibile', 'info')
+      notify(tr('În Parcare camera este folosită pentru detecție; fotografiile nu sunt disponibile'), 'info')
       return
     }
     if (signs.output) {
-      notify('Cât timp recunoașterea semnelor e activă, camera e ocupată și nu se pot face fotografii', 'info')
+      notify(tr('Cât timp recunoașterea semnelor e activă, camera e ocupată și nu se pot face fotografii'), 'info')
       return
     }
     setFlash(true)
@@ -1630,22 +1632,22 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       // în față + spate nu avem output de poze pe camera din spate: salvăm imaginea preview-ului
       try {
         const view = backPreviewView.current
-        if (!view || Platform.OS !== 'android') throw new Error('în modul Spate + Față fotografiile sunt disponibile doar pe Android')
+        if (!view || Platform.OS !== 'android') throw new Error(tr('în modul Spate + Față fotografiile sunt disponibile doar pe Android'))
         const img = await view.takeSnapshot()
         const path = await img.saveToTemporaryFileAsync('jpg', 92)
         await keepFile(path)
-        notify(`Poză salvată din preview (${img.width}×${img.height})`, 'save')
+        notify(tr('Poză salvată din preview ({width}×{height})', { width: img.width, height: img.height }), 'save')
       } catch (e) {
-        notify(`Eroare la poză: ${(e as Error).message}`, 'error')
+        notify(tr('Eroare la poză: {message}', { message: (e as Error).message }), 'error')
       }
       return
     }
     try {
       const file = await photoOutput.capturePhotoToFile({ flashMode: 'off', enableShutterSound: false }, {})
       await keepFile(file.filePath)
-      notify(`Poză salvată (${file.width}×${file.height})`, 'save')
+      notify(tr('Poză salvată ({width}×{height})', { width: file.width, height: file.height }), 'save')
     } catch (e) {
-      notify(`Eroare la poză: ${(e as Error).message}`, 'error')
+      notify(tr('Eroare la poză: {message}', { message: (e as Error).message }), 'error')
     }
   }, [photoOutput, touch, detect, signs.output, isDual])
 
@@ -1669,7 +1671,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       touch()
       setPicker(null)
       updateSettings((s) => ({ ...s, activeModeId: id }))
-      notify(`Mod: ${settings.modes.find((m) => m.id === id)?.name ?? ''}`)
+      notify(tr('Mod: {0}', { 0: settings.modes.find((m) => m.id === id)?.name ?? '' }))
     },
     [settings.modes, touch],
   )
@@ -1683,32 +1685,32 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   )
   const cycle = useMemo(() => cameraCycle(options, !!dualPair), [options, dualPair])
   const currentCamKey = isDual ? DUAL_KEY : option?.key ?? ''
-  const camLabel = isDual ? 'Spate + Față' : option?.short ?? 'Cameră'
+  const camLabel = isDual ? tr('Spate + Față') : option?.short ?? tr('Cameră')
   const cycleCamera = useCallback(() => {
     touch()
     setPicker(null)
     if (cycle.length < 2) {
-      if (dualPair === null) notify(`Față + spate simultan nu este disponibil aici. ${dualUnsupportedReason() ?? ''}`.trim(), 'info')
+      if (dualPair === null) notify(tr('Față + spate simultan nu este disponibil aici. {0}', { 0: dualUnsupportedReason() ?? '' }).trim(), 'info')
       return
     }
     const next = cycle[(cycle.indexOf(currentCamKey) + 1) % cycle.length]
     // ultimul pas al ciclului: pe telefoanele fără față + spate simultan spunem de ce lipsește
     if (dualPair === null && cycle.indexOf(next) === 0) {
-      notify(`Față + spate simultan nu este suportat pe acest telefon. ${dualUnsupportedReason() ?? ''}`.trim(), 'info')
+      notify(tr('Față + spate simultan nu este suportat pe acest telefon. {0}', { 0: dualUnsupportedReason() ?? '' }).trim(), 'info')
     }
     updateMode(mode.id, { cameraKey: next })
-    const label = next === DUAL_KEY ? 'Spate + Față' : options.find((o) => o.key === next)?.label ?? next
-    notify(`Cameră: ${label}`)
+    const label = next === DUAL_KEY ? tr('Spate + Față') : options.find((o) => o.key === next)?.label ?? next
+    notify(tr('Cameră: {label}', { label }))
   }, [cycle, currentCamKey, mode.id, options, touch, dualPair])
   const toggleMic = useCallback(() => {
     touch()
     if (!mic.hasPermission) {
-      notify('Aplicația nu are acces la microfon (din setările telefonului)', 'error')
+      notify(tr('Aplicația nu are acces la microfon (din setările telefonului)'), 'error')
       return
     }
     const next = !mode.recordAudio
     updateMode(mode.id, { recordAudio: next })
-    notify(next ? 'Microfon pornit' : 'Fără sunet')
+    notify(next ? tr('Microfon pornit') : tr('Fără sunet'))
   }, [mic.hasPermission, mode.id, mode.recordAudio, touch])
   const cycleSensitivity = useCallback(() => {
     touch()
@@ -1744,7 +1746,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   if (!device) {
     return (
       <View style={[styles.fill, styles.center]}>
-        <Text style={styles.msg}>Se detectează camerele…</Text>
+        <Text style={styles.msg}>{tr('Se detectează camerele…')}</Text>
       </View>
     )
   }
@@ -1823,7 +1825,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
           // „vreau să înregistrez” contează ca pornit: un al doilea tap oprește, nu se pierde
           if (isRecording || loop.wantsRecording.current) stopAll()
           else {
-            if (!ready) notify('Camera pornește; înregistrarea începe imediat ce este pregătită')
+            if (!ready) notify(tr('Camera pornește; înregistrarea începe imediat ce este pregătită'))
             startAll()
           }
         }}
@@ -1839,9 +1841,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
           !parking
             ? null
             : isRecording
-              ? 'înregistrare'
+              ? tr('înregistrare')
               : !settings.parking.detection
-                ? 'supraveghere: impact'
+                ? tr('supraveghere: impact')
                 : detector.presentFor > 0
                   ? `${DETECTION_KIND} ${detector.presentFor}s`
                   : 'supraveghere'
@@ -1946,7 +1948,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       {picker && (
         <Pressable style={[StyleSheet.absoluteFill, styles.pickerBackdrop]} onPress={() => setPicker(null)}>
           <Pressable style={styles.pickerSheet} onPress={() => {}}>
-            <Text style={styles.pickerTitle}>{picker === 'mode' ? 'Mod' : 'Rezoluție video'}</Text>
+            <Text style={styles.pickerTitle}>{picker === 'mode' ? 'Mod' : tr('Rezoluție video')}</Text>
             {picker === 'mode' ? (
               <QuickPicker
                 options={settings.modes.map((m) => ({ value: m.id, label: m.name }))}

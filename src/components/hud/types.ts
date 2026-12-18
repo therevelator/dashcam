@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { EdgeInsets } from 'react-native-safe-area-context'
 import type { GForce } from '../../hooks/useGForce'
 import type { GpsFix } from '../../hooks/useLocation'
+import { t } from '../../i18n'
 
 /** Tot ce afișează interfața de deasupra camerei; temele decid doar cum arată. */
 export interface HudProps {
@@ -63,7 +64,7 @@ export interface HudProps {
 }
 
 export const gpsText = (g: GpsFix | null, sep = '\n') =>
-  g ? `${g.latitude.toFixed(5)}° N${sep}${g.longitude.toFixed(5)}° E` : 'GPS: se caută semnal…'
+  g ? `${g.latitude.toFixed(5)}° N${sep}${g.longitude.toFixed(5)}° E` : t('GPS: se caută semnal…')
 
 export const gRatio = (p: HudProps) => {
   const g = p.gforce?.g ?? 0

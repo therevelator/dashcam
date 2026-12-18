@@ -4,6 +4,7 @@ import { getBluetoothAudioDevices, isPlugged, onBluetoothAudioChanged } from '..
 import { notify } from '../lib/events'
 import { journalEvent } from '../lib/journal'
 import type { AutoRecordSettings } from '../lib/settings'
+import { t as tr } from '../i18n'
 
 /** peste viteza asta mașina „merge” */
 const MOVING_KMH = 8
@@ -97,12 +98,12 @@ export function useAutoRecord(opts: {
     if (was == null || was === charging) return
     if (!charging) {
       lostAt.current = Date.now()
-      journalEvent('power', 'Alimentarea s-a întrerupt', 1)
+      journalEvent('power', tr('Alimentarea s-a întrerupt'), 1)
     } else if (lostAt.current) {
       const ms = Date.now() - lostAt.current
       lostAt.current = 0
-      journalEvent('power', `Alimentarea a revenit după ${(ms / 1000).toFixed(1)} s${ms < graceMs ? ' (întrerupere scurtă, ignorată)' : ''}`)
-    } else journalEvent('power', 'Alimentare conectată')
+      journalEvent('power', tr('Alimentarea a revenit după {0} s{1}', { 0: (ms / 1000).toFixed(1), 1: ms < graceMs ? tr(' (întrerupere scurtă, ignorată)') : '' }))
+    } else journalEvent('power', tr('Alimentare conectată'))
   }, [charging, graceMs])
 
   useEffect(() => {
@@ -113,7 +114,7 @@ export function useAutoRecord(opts: {
       if (stopTimer.current) {
         // a revenit în intervalul de grație: înregistrarea nu s-a oprit deloc
         clearTimeout(stopTimer.current)
-        notify('Alimentarea a revenit, înregistrarea continuă')
+        notify(tr('Alimentarea a revenit, înregistrarea continuă'))
       }
       stopTimer.current = null
       // la prima citire pornim doar dacă nu înregistrează deja (pornirea automată la deschidere o face oricum)
@@ -122,7 +123,7 @@ export function useAutoRecord(opts: {
       if (stopTimer.current) clearTimeout(stopTimer.current)
       const o0 = ref.current
       if (o0.isRecording && !o0.parking)
-        notify(`${settings.onBluetooth ? 'Mașina s-a deconectat' : 'Alimentarea s-a întrerupt'}: înregistrarea continuă încă ${graceMs / 1000} s`)
+        notify(tr('{0}: înregistrarea continuă încă {1} s', { 0: settings.onBluetooth ? tr('Mașina s-a deconectat') : tr('Alimentarea s-a întrerupt'), 1: graceMs / 1000 }))
       const check = () => {
         stopTimer.current = null
         const o = ref.current
@@ -133,8 +134,8 @@ export function useAutoRecord(opts: {
           stopTimer.current = setTimeout(check, 15_000)
           return
         }
-        const why = settings.onBluetooth ? 'Mașina s-a deconectat' : 'Încărcătorul a fost scos'
-        journalEvent('power', `${why}: oprire grațioasă după ${graceMs / 1000} s`, 1)
+        const why = settings.onBluetooth ? tr('Mașina s-a deconectat') : tr('Încărcătorul a fost scos')
+        journalEvent('power', tr('{why}: oprire grațioasă după {0} s', { why, 0: graceMs / 1000 }), 1)
         o.stop(why)
       }
       stopTimer.current = setTimeout(check, graceMs)

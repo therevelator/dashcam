@@ -1,3 +1,4 @@
+import { N_, t } from '../i18n'
 /**
  * Ce din Parcare merită o alertă pe Telegram și ce rămâne doar înregistrat local.
  *
@@ -18,11 +19,11 @@ export const SIGNAL_LEVEL: Record<ParkSignal, 1 | 2 | 3> = { impact: 3, shock: 3
 
 const SIGNAL_NAME: Record<ParkSignal, string> = {
   impact: 'impact',
-  shock: 'șoc',
-  tilt: 'înclinare',
-  near: 'persoană aproape',
+  shock: N_('șoc'),
+  tilt: N_('înclinare'),
+  near: N_('persoană aproape'),
   shake: 'zdruncinare',
-  far: 'mișcare la distanță',
+  far: N_('mișcare la distanță'),
 }
 
 export interface ParkAlertConfig {
@@ -94,17 +95,17 @@ export class ParkingAlertPolicy {
     const silent = level < 3 && inQuietHours(cfg.quietHours, new Date(now))
     if (level === 1) {
       this.quiet.push(kind)
-      return { alert: false, silent, level, escalated, why: 'semnal slab, doar înregistrare locală' }
+      return { alert: false, silent, level, escalated, why: t('semnal slab, doar înregistrare locală') }
     }
     if (level === 3) {
       if (now - this.lastStrongAt < STRONG_GAP_MS) {
-        return { alert: false, silent, level, escalated, why: 'aceeași lovitură' }
+        return { alert: false, silent, level, escalated, why: t('aceeași lovitură') }
       }
       this.lastStrongAt = now
     } else if (now - this.lastAlertAt < cfg.cooldownMin * 60_000) {
       this.held.push(kind)
       const left = Math.ceil((cfg.cooldownMin * 60_000 - (now - this.lastAlertAt)) / 60_000)
-      return { alert: false, silent, level, escalated, why: `pauză între alerte (${left} min)` }
+      return { alert: false, silent, level, escalated, why: t('pauză între alerte ({left} min)', { left }) }
     }
     const note = this.noteSinceLast()
     this.lastAlertAt = now
@@ -119,7 +120,7 @@ export class ParkingAlertPolicy {
    */
   summary(now: number, cfg: ParkAlertConfig): string | null {
     if (!this.held.length || now - this.lastAlertAt < cfg.cooldownMin * 60_000) return null
-    const text = `În ultimele ${cfg.cooldownMin} min: ${countText(this.held)}${this.quiet.length ? `; plus ${countText(this.quiet)}` : ''}.`
+    const text = t('În ultimele {cooldownMin} min: {0}{1}.', { cooldownMin: cfg.cooldownMin, 0: countText(this.held), 1: this.quiet.length ? t('; plus {0}', { 0: countText(this.quiet) }) : '' })
     this.held = []
     this.quiet = []
     // rezumatul ține loc de alertă: următoarea alertă de nivel 2 așteaptă din nou pauza
@@ -130,6 +131,6 @@ export class ParkingAlertPolicy {
   private noteSinceLast() {
     const all = [...this.held, ...this.quiet]
     if (!all.length) return null
-    return `Înainte, fără alertă: ${countText(all)} (clipurile sunt pe telefon, în Impact).`
+    return t('Înainte, fără alertă: {0} (clipurile sunt pe telefon, în Impact).', { 0: countText(all) })
   }
 }

@@ -2,12 +2,14 @@ import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { gpsText, gRatio, type HudProps } from './types'
+import { t, useLang } from '../../i18n'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 const AMBER = '#ffb020'
 
 /** Tema C, „HUD”: fără panouri, text direct pe imagine, accent chihlimbar. */
 export function HudTheme(p: HudProps) {
+  useLang()
   const { insets: i, portrait } = p
   const ratio = gRatio(p)
   const controls = [
@@ -67,7 +69,7 @@ export function HudTheme(p: HudProps) {
         >
           {p.gforce !== undefined && (
             <>
-              <Text style={[s.txt, s.dim]}>G · max {(p.gforce?.peak ?? 0).toFixed(2)} · {p.sensitivityLabel}</Text>
+              <Text style={[s.txt, s.dim]}>{t('G · max')}{' '}{(p.gforce?.peak ?? 0).toFixed(2)} · {p.sensitivityLabel}</Text>
               <Text style={s.gval}>
                 {(p.gforce?.g ?? 0).toFixed(2)}
                 <Text style={{ fontSize: 13 }}> g</Text>

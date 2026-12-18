@@ -6,6 +6,7 @@ import { obdEngineRunning } from '../lib/obd/obd'
 import { getSettings, updateSettings } from '../lib/settings'
 import { DAY_MODE_ID, NIGHT_MODE_ID, sunNow } from './useAutoNight'
 import { alertAsync } from '../lib/telegramQueue'
+import { t } from '../i18n'
 
 /** peste viteza asta, ținută câteva secunde, mașina sigur merge */
 const DRIVE_KMH = 15
@@ -155,16 +156,16 @@ export function useEngineDetect(o: {
 
       let state: EngineState = 'unknown'
       let why = ''
-      if (obd === true) [state, why] = ['running', 'OBD: motor / contact pornit']
-      else if (moving) [state, why] = ['running', `mers ${Math.round(r.speedKmh ?? 0)} km/h`]
-      else if (bt === true) [state, why] = ['running', 'Bluetooth-ul mașinii e conectat']
-      else if (vib === true) [state, why] = ['running', 'vibrații de motor']
-      else if (obd === false && stillMs > QUICK_PARK_MS) [state, why] = ['off', 'OBD: contact oprit']
+      if (obd === true) [state, why] = ['running', t('OBD: motor / contact pornit')]
+      else if (moving) [state, why] = ['running', t('mers {0} km/h', { 0: Math.round(r.speedKmh ?? 0) })]
+      else if (bt === true) [state, why] = ['running', t('Bluetooth-ul mașinii e conectat')]
+      else if (vib === true) [state, why] = ['running', t('vibrații de motor')]
+      else if (obd === false && stillMs > QUICK_PARK_MS) [state, why] = ['off', t('OBD: contact oprit')]
       else if (bt === false && btLostAt.current && now - btLostAt.current > QUICK_PARK_MS && stillMs > QUICK_PARK_MS)
-        [state, why] = ['off', 'Bluetooth-ul mașinii s-a deconectat']
+        [state, why] = ['off', t('Bluetooth-ul mașinii s-a deconectat')]
       // aici niciun semnal nu zice „pornit”: doar timpul pe loc
       else if (stillMs > e.parkAfterMin * 60_000)
-        [state, why] = ['off', `pe loc de ${Math.round(stillMs / 60_000)} min`]
+        [state, why] = ['off', t('pe loc de {0} min', { 0: Math.round(stillMs / 60_000) })]
       if (shared.state !== state || shared.why !== why || shared.vibe !== v) {
         shared = { state, why, vibe: v }
         setInfo(shared)
@@ -182,9 +183,9 @@ export function useEngineDetect(o: {
         ourSwitch.current = true
         manualPark.current = false
         updateSettings((x) => ({ ...x, activeModeId: parkingMode.id, engine: { ...x.engine, driveModeId: x.activeModeId } }))
-        journalEvent('engine', `Motor oprit (${why}): trecere pe Parcare`)
-        notify(`Motor oprit (${why}): trecere pe Parcare`)
-        tg(`🅿️ Parcat: trecere pe modul Parcare\nMotor oprit: ${why}.`)
+        journalEvent('engine', t('Motor oprit ({why}): trecere pe Parcare', { why }))
+        notify(t('Motor oprit ({why}): trecere pe Parcare', { why }))
+        tg(t('🅿️ Parcat: trecere pe modul Parcare\nMotor oprit: {why}.', { why }))
       } else if (r.parking && state === 'running') {
         // după Parcare aleasă de mână, doar mersul efectiv ne scoate din ea (altfel ai sta în mașină cu
         // motorul pornit și n-ai putea alege Parcare)
@@ -208,9 +209,9 @@ export function useEngineDetect(o: {
         manualPark.current = false
         stillSince.current = now
         updateSettings((x) => ({ ...x, activeModeId: target.id }))
-        journalEvent('engine', `Motor pornit (${why}): trecere pe ${target.name}`)
-        notify(`Motor pornit (${why}): trecere pe ${target.name}`)
-        tg(`🚗 Plecare: trecere pe modul ${target.name}\nMotor pornit: ${why}.`)
+        journalEvent('engine', t('Motor pornit ({why}): trecere pe {name}', { why, name: target.name }))
+        notify(t('Motor pornit ({why}): trecere pe {name}', { why, name: target.name }))
+        tg(t('🚗 Plecare: trecere pe modul {name}\nMotor pornit: {why}.', { name: target.name, why }))
       }
     }
     const id = setInterval(tick, 5000)

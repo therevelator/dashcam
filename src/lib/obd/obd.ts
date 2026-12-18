@@ -17,6 +17,7 @@ import {
   type ElmReply,
 } from './elm'
 import { decodeDtc, DTC_TEXT, fuelFromPid51, litersPerHour, type ObdKey, PIDS } from './pids'
+import { t as tr } from '../../i18n'
 
 /**
  * Managerul OBD-II: o singură sesiune cu adaptorul, cereri una câte una (clonele ELM327 nu
@@ -147,7 +148,7 @@ export function obdSummaryLine(): string | null {
   if (state.status !== 'ready' && state.status !== 'ecuOff') return null
   const parts: string[] = []
   const rpm = obdValue('rpm')
-  if (rpm != null) parts.push(`${Math.round(rpm)} rpm`)
+  if (rpm != null) parts.push(tr('{0} rpm', { 0: Math.round(rpm) }))
   const c = obdValue('coolant', 60_000)
   if (c != null) parts.push(`${Math.round(c)} °C`)
   const v = obdValue('adapterVoltage', 60_000) ?? obdValue('moduleVoltage', 60_000)
@@ -160,7 +161,7 @@ export function obdSummaryLine(): string | null {
     parts.push(spd > 5 ? `${((lph / spd) * 100).toFixed(1)} l/100` : `${lph.toFixed(1)} L/h`)
   }
   if (state.dtcs.length) parts.push(`⚠️ ${state.dtcs.length} ${state.dtcs.length === 1 ? 'eroare' : 'erori'}`)
-  if (!parts.length) return state.status === 'ecuOff' ? '🔧 OBD: contact oprit' : null
+  if (!parts.length) return state.status === 'ecuOff' ? tr('🔧 OBD: contact oprit') : null
   return `🔧 ${parts.join(' · ')}`
 }
 
@@ -185,7 +186,7 @@ const sleep = (ms: number) =>
 class LinkLost extends Error {}
 
 async function send(cmd: string, timeoutMs = 2500): Promise<ElmReply> {
-  if (!obdNative) throw new LinkLost('fără modul nativ')
+  if (!obdNative) throw new LinkLost(tr('fără modul nativ'))
   let raw: string
   try {
     raw = await obdNative.send(cmd, timeoutMs)
@@ -216,7 +217,7 @@ let consecutiveTimeouts = 0
 
 /** Resetul adaptorului și setările de bază. Clonele răspund „?” la ce nu știu: ignorăm. */
 async function initAdapter(): Promise<void> {
-  set({ status: 'init', message: 'Inițializare adaptor…' })
+  set({ status: 'init', message: tr('Inițializare adaptor…') })
   let z = await send('ATZ', 5000)
   if (z.kind === 'timeout') {
     // unele clone nu răspund la ATZ după o deconectare urâtă: încă o dată, apoi reset „cald”
@@ -267,7 +268,7 @@ async function discover(first: number[]) {
   }
   const supported = [...all].filter((p) => p % 0x20 !== 0).map(hex)
   const pr = protocolInfo((await send('ATDPN', 1500)).lines)
-  const protocol = pr.num != null ? PROTOCOL_NAMES[pr.num] ?? `protocol ${pr.num}` : ''
+  const protocol = pr.num != null ? PROTOCOL_NAMES[pr.num] ?? tr('protocol {num}', { num: pr.num }) : ''
   set({ supported, protocol, isCan: pr.isCan })
   // VIN (mod 09 PID 02): opțional, multe mașini mai vechi nu-l dau
   let vin: string | null = null
@@ -286,7 +287,7 @@ async function discover(first: number[]) {
   set({ car, polling })
   journalEvent(
     'obd',
-    `OBD conectat: ${car.name}${vin ? ` (VIN ${vin})` : ''}, ${protocol || 'protocol necunoscut'}, ${polling.length} valori disponibile`,
+    tr('OBD conectat: {name}{0}, {1}, {length} valori disponibile', { name: car.name, 0: vin ? ` (VIN ${vin})` : '', 1: protocol || tr('protocol necunoscut'), length: polling.length }),
   )
 }
 
@@ -303,13 +304,13 @@ function resolveCar(pids: string[], vin: string | null, protocol: string, fuel: 
   if (!car) {
     car = {
       id: Math.random().toString(36).slice(2, 10),
-      name: `Mașina ${s.cars.length + 1}`,
+      name: tr('Mașina {0}', { 0: s.cars.length + 1 }),
       vin: vin ?? undefined,
       protocol,
       pids,
       fuel,
     }
-    notify(`OBD: mașină nouă detectată (${car.name}). O poți redenumi în Setări → OBD-II.`, 'info')
+    notify(tr('OBD: mașină nouă detectată ({name}). O poți redenumi în Setări → OBD-II.', { name: car.name }), 'info')
   }
   const updated: ObdCarProfile = {
     ...car,
@@ -412,9 +413,9 @@ export async function obdReadDtc(announce = true): Promise<string[] | null> {
     const fresh = [...dtcs, ...pending].filter((c) => !known.has(c))
     if (fresh.length) {
       const text = fresh.map((c) => `${c}${DTC_TEXT[c] ? `: ${DTC_TEXT[c]}` : ''}`).join('\n')
-      journalEvent('obd', `Erori motor noi (${car.name}): ${fresh.join(', ')}`, 2)
-      notify(`OBD: ${fresh.length} ${fresh.length === 1 ? 'eroare nouă' : 'erori noi'} la motor (${fresh.join(', ')})`, 'error')
-      onObdAlert?.(`⚠️ Check Engine: ${car.name}\n${text}`, 'dtc')
+      journalEvent('obd', tr('Erori motor noi ({name}): {0}', { name: car.name, 0: fresh.join(', ') }), 2)
+      notify(tr('OBD: {length} {0} la motor ({1})', { length: fresh.length, 0: fresh.length === 1 ? tr('eroare nouă') : tr('erori noi'), 1: fresh.join(', ') }), 'error')
+      onObdAlert?.(tr('⚠️ Check Engine: {name}\n{text}', { name: car.name, text }), 'dtc')
     }
   }
   if (car) lastDtcs.set(car.id, [...dtcs, ...pending])
@@ -427,7 +428,7 @@ export async function obdClearDtc(): Promise<boolean> {
   if (state.status !== 'ready') return false
   const r = await send('04', 5000)
   if (r.kind !== 'ok') return false
-  journalEvent('obd', `Coduri de eroare șterse (${state.car?.name ?? 'mașină'})`, 1)
+  journalEvent('obd', tr('Coduri de eroare șterse ({0})', { 0: state.car?.name ?? tr('mașină') }), 1)
   await obdReadDtc(false)
   return true
 }
@@ -456,26 +457,26 @@ function watchVoltage() {
   if (!lowSince) lowSince = Date.now()
   if (Date.now() - lowSince > 120_000 && Date.now() - lowAlertAt > 6 * 3600_000) {
     lowAlertAt = Date.now()
-    const text = `Bateria mașinii are ${v.toFixed(1)} V (sub ${lim} V) de peste 2 minute.`
+    const text = tr('Bateria mașinii are {0} V (sub {lim} V) de peste 2 minute.', { 0: v.toFixed(1), lim })
     journalEvent('obd', text, 2)
     notify(`OBD: ${text}`, 'error')
     onObdAlert?.(
-      `🔋 Baterie mașină descărcată: ${v.toFixed(1)} V\n${state.car?.name ?? ''}${state.car ? ': ' : ''}sub ${lim} V de peste 2 minute. Adaptorul OBD și modulul de parcare trag și ele din ea; scoate adaptorul dacă mașina stă mult.`,
+      tr('🔋 Baterie mașină descărcată: {0} V\n{1}{2}sub {lim} V de peste 2 minute. Adaptorul OBD și modulul de parcare trag și ele din ea; scoate adaptorul dacă mașina stă mult.', { 0: v.toFixed(1), 1: state.car?.name ?? '', 2: state.car ? ': ' : '', lim }),
       'voltage',
     )
   }
 }
 
 async function session(address: string, id: number) {
-  if (!obdNative) throw new Error('OBD este disponibil doar pe Android')
-  set({ status: 'connecting', message: 'Conectare la adaptor…' })
+  if (!obdNative) throw new Error(tr('OBD este disponibil doar pe Android'))
+  set({ status: 'connecting', message: tr('Conectare la adaptor…') })
   const name = await obdNative.connect(address)
   set({ device: name })
   await initAdapter()
   let ecuOk = await connectEcu()
   let lastEcuTry = Date.now()
   let lastDtcTry = 0
-  if (!ecuOk) set({ status: 'ecuOff', message: 'Adaptor conectat, mașina nu răspunde (contact oprit?)' })
+  if (!ecuOk) set({ status: 'ecuOff', message: tr('Adaptor conectat, mașina nu răspunde (contact oprit?)') })
   else set({ status: 'ready', message: '' })
   while (running && id === sessionId) {
     if (!ecuOk) {
@@ -488,7 +489,7 @@ async function session(address: string, id: number) {
         ecuOk = await connectEcu()
         if (ecuOk) {
           set({ status: 'ready', message: '' })
-          journalEvent('obd', 'Mașina răspunde din nou (contact pus)')
+          journalEvent('obd', tr('Mașina răspunde din nou (contact pus)'))
         }
       }
       continue
@@ -502,16 +503,16 @@ async function session(address: string, id: number) {
     if (r === 'noecu') {
       ecuOk = false
       lastEcuTry = Date.now()
-      set({ status: 'ecuOff', message: 'Mașina nu mai răspunde (contact oprit?)' })
-      journalEvent('obd', 'Mașina nu mai răspunde la OBD (contact oprit)')
+      set({ status: 'ecuOff', message: tr('Mașina nu mai răspunde (contact oprit?)') })
+      journalEvent('obd', tr('Mașina nu mai răspunde la OBD (contact oprit)'))
       continue
     }
     if (consecutiveTimeouts >= 4) {
       // clona s-a blocat: reset și o luăm de la capăt, fără să rupem Bluetooth-ul
-      journalEvent('obd', 'Adaptorul nu mai răspunde: se resetează', 1)
+      journalEvent('obd', tr('Adaptorul nu mai răspunde: se resetează'), 1)
       await initAdapter()
       ecuOk = await connectEcu()
-      set(ecuOk ? { status: 'ready', message: '' } : { status: 'ecuOff', message: 'Mașina nu răspunde după reset' })
+      set(ecuOk ? { status: 'ready', message: '' } : { status: 'ecuOff', message: tr('Mașina nu răspunde după reset') })
     }
     await sleep(state.status === 'ready' ? 60 : 1000)
   }
@@ -527,18 +528,18 @@ export function obdStart() {
   void (async () => {
     let fails = 0
     const sub = obdNative?.addListener('onObdDisconnected', ({ reason }) => {
-      set({ message: `Legătura s-a pierdut: ${reason}` })
+      set({ message: tr('Legătura s-a pierdut: {reason}', { reason }) })
       wake?.()
     })
     try {
       while (running && id === sessionId) {
         try {
           if (!(await obdEnsurePermission())) {
-            set({ status: 'error', message: 'Lipsește permisiunea Bluetooth (Dispozitive din apropiere)' })
+            set({ status: 'error', message: tr('Lipsește permisiunea Bluetooth (Dispozitive din apropiere)') })
             break
           }
           if (!obdNative?.isEnabled()) {
-            set({ status: 'error', message: 'Bluetooth-ul telefonului e oprit' })
+            set({ status: 'error', message: tr('Bluetooth-ul telefonului e oprit') })
             await sleep(30_000)
             continue
           }

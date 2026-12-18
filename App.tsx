@@ -16,12 +16,14 @@ import { SystemStatusScreen } from './src/screens/SystemStatusScreen'
 import { DriveScreen, type NavTarget } from './src/screens/DriveScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
 import { ensureDirs } from './src/lib/storage'
+import { t as tr, useLang } from './src/i18n'
 // înregistrează ștampila video (re-encodarea după salvare)
 import './src/lib/stamp'
 
 type Screen = 'camera' | 'settings' | 'clips' | 'drive' | 'status'
 
 export default function App() {
+  useLang()
   const camera = useCameraPermission()
   const mic = useMicrophonePermission()
   const [asked, setAsked] = useState(false)
@@ -102,14 +104,14 @@ export default function App() {
       <View style={styles.fill}>
         {!camera.hasPermission ? (
           <View style={styles.center}>
-            <Text style={styles.title}>DashCam are nevoie de cameră</Text>
-            <Text style={styles.text}>Fără acces la cameră nu am ce înregistra.</Text>
+            <Text style={styles.title}>{tr('DashCam are nevoie de cameră')}</Text>
+            <Text style={styles.text}>{tr('Fără acces la cameră nu am ce înregistra.')}</Text>
             {asked && (
               <Pressable
                 style={styles.btn}
                 onPress={() => (camera.canRequestPermission ? camera.requestPermission() : Linking.openSettings())}
               >
-                <Text style={styles.btnText}>{camera.canRequestPermission ? 'Permite accesul' : 'Deschide setările'}</Text>
+                <Text style={styles.btnText}>{camera.canRequestPermission ? tr('Permite accesul') : tr('Deschide setările')}</Text>
               </Pressable>
             )}
           </View>

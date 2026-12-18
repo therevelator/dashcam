@@ -5,6 +5,7 @@ import { notify } from './events'
 import { getSettings, type TelegramEvent, type TelegramSettings } from './settings'
 import { toPath, toUri } from './storage'
 import { readTrack } from './track'
+import { t as tr } from '../i18n'
 
 /** Limita Bot API pentru fișiere trimise de bot (50 MB); păstrăm o margine. */
 const MAX_VIDEO_BYTES = 49 * 1024 * 1024
@@ -46,7 +47,7 @@ export async function call(t: TelegramSettings, method: string, body: FormData |
       signal: ctrl.signal,
     })
   } catch (e) {
-    throw new TelegramError(`fără conexiune (${(e as Error)?.message ?? e})`, null, true)
+    throw new TelegramError(tr('fără conexiune ({0})', { 0: (e as Error)?.message ?? e }), null, true)
   } finally {
     clearTimeout(timer)
   }
@@ -60,7 +61,7 @@ export async function call(t: TelegramSettings, method: string, body: FormData |
   if (!json?.ok) {
     const code = json?.error_code ?? res.status
     const retryAfter = (json?.parameters?.retry_after ?? 0) * 1000
-    throw new TelegramError(json?.description ?? `HTTP ${res.status}`, code, code === 429 || code >= 500, retryAfter)
+    throw new TelegramError(json?.description ?? tr('HTTP {status}', { status: res.status }), code, code === 429 || code >= 500, retryAfter)
   }
   return json.result
 }
@@ -90,7 +91,7 @@ async function uploadFile(
     })
   } catch (e) {
     // chiar fără internet / upload întrerupt: lăsăm coada să reîncerce
-    throw new TelegramError(`trimiterea fișierului a eșuat (${(e as Error)?.message ?? e})`, null, true)
+    throw new TelegramError(tr('trimiterea fișierului a eșuat ({0})', { 0: (e as Error)?.message ?? e }), null, true)
   }
   const json = (() => {
     try {
@@ -102,7 +103,7 @@ async function uploadFile(
   if (!json?.ok) {
     const code = json?.error_code ?? res.status
     const retryAfter = (json?.parameters?.retry_after ?? 0) * 1000
-    throw new TelegramError(json?.description ?? `HTTP ${res.status}`, code, code === 429 || code >= 500, retryAfter)
+    throw new TelegramError(json?.description ?? tr('HTTP {status}', { status: res.status }), code, code === 429 || code >= 500, retryAfter)
   }
   return json.result
 }
@@ -150,12 +151,12 @@ export async function sendMessage(text: string, t = getSettings().telegram, extr
 export async function sendVideo(path: string, caption: string, t = getSettings().telegram, asDocument = false, extra?: SendExtra) {
   const file = new File(toUri(path))
   if (!file.exists) {
-    await sendMessage(`${caption}\n(clipul nu mai e pe telefon)`, t, extra)
+    await sendMessage(tr('{caption}\n(clipul nu mai e pe telefon)', { caption }), t, extra)
     return
   }
   const size = file.size ?? 0
   if (size > MAX_VIDEO_BYTES) {
-    await sendMessage(`${caption}\n(Clipul are ${Math.round(size / 1024 ** 2)} MB, peste limita de 50 MB a Telegram; e salvat pe telefon.)`, t, extra)
+    await sendMessage(tr('{caption}\n(Clipul are {0} MB, peste limita de 50 MB a Telegram; e salvat pe telefon.)', { caption, 0: Math.round(size / 1024 ** 2) }), t, extra)
     return
   }
   // Bot API sendVideo: MP4, ≤50 MB; dimensiunile și durata explicite (altfel unele clienturi
@@ -188,7 +189,7 @@ export async function sendVideo(path: string, caption: string, t = getSettings()
     // fără net: lăsăm coada să reîncerce; altfel Telegram a refuzat clipul ca video (format / codec)
     if (e instanceof TelegramError && (e.retryable || e.fatal)) throw e
     console.warn('sendVideo a eșuat, trimit ca document', e)
-    notify(`Telegram a refuzat clipul ca video (${(e as Error).message}); se trimite ca fișier`, 'error')
+    notify(tr('Telegram a refuzat clipul ca video ({message}); se trimite ca fișier', { message: (e as Error).message }), 'error')
     await uploadFile(t, 'sendDocument', file.uri, 'document', 'video/mp4', params('document'))
   }
 }
@@ -197,11 +198,11 @@ export async function sendVideo(path: string, caption: string, t = getSettings()
 export async function sendDocument(path: string, mime: string, caption: string, t = getSettings().telegram, extra?: SendExtra) {
   const file = new File(toUri(path))
   if (!file.exists) {
-    await sendMessage(`${caption}\n(fișierul nu mai e pe telefon)`, t, extra)
+    await sendMessage(tr('{caption}\n(fișierul nu mai e pe telefon)', { caption }), t, extra)
     return
   }
   if ((file.size ?? 0) > MAX_VIDEO_BYTES) {
-    await sendMessage(`${caption}\n(fișierul trece de limita de 50 MB a Telegram)`, t, extra)
+    await sendMessage(tr('{caption}\n(fișierul trece de limita de 50 MB a Telegram)', { caption }), t, extra)
     return
   }
   const p: Record<string, string> = { chat_id: t.chatId.trim(), caption: caption.slice(0, 1024) }
@@ -223,7 +224,7 @@ export async function detectChatId(token: string): Promise<{ id: string; name: s
     description?: string
     result?: { message?: { chat: { id: number; first_name?: string; title?: string; username?: string } } }[]
   }
-  if (!json.ok) throw new Error(json.description ?? 'Token invalid')
+  if (!json.ok) throw new Error(json.description ?? tr('Token invalid'))
   const last = [...(json.result ?? [])].reverse().find((u) => u.message?.chat)
   if (!last?.message) return null
   const c = last.message.chat
@@ -273,7 +274,7 @@ export async function telegramCopy(
   const src = toPath(path)
   if (!trimAvailable()) {
     const p = probeVideo(src)
-    return { path: src, temp: false, error: p && !p.shareable ? 'conversia nu e disponibilă pe telefon' : undefined }
+    return { path: src, temp: false, error: p && !p.shareable ? tr('conversia nu e disponibilă pe telefon') : undefined }
   }
   const track = readTrack(src)
   const durMs = track ? track.end - track.start : 0

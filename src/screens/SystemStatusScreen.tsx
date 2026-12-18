@@ -4,6 +4,7 @@ import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, V
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors, Header } from '../components/ui'
 import { checkSystem, type CheckLevel, type SystemCheck } from '../lib/systemStatus'
+import { t, useLang } from '../i18n'
 
 const LEVEL: Record<CheckLevel, { icon: 'checkmark-circle' | 'alert-circle' | 'close-circle' | 'information-circle'; color: string }> = {
   ok: { icon: 'checkmark-circle', color: colors.green },
@@ -20,6 +21,7 @@ const ORDER: Record<CheckLevel, number> = { bad: 0, warn: 1, info: 2, ok: 3 }
  * `firstRun`: deschis automat la prima pornire, cu butonul „Continuă” jos.
  */
 export function SystemStatusScreen({ onBack, firstRun }: { onBack: () => void; firstRun?: boolean }) {
+  useLang()
   const insets = useSafeAreaInsets()
   const [checks, setChecks] = useState<SystemCheck[] | null>(null)
   const seq = useRef(0)
@@ -42,18 +44,18 @@ export function SystemStatusScreen({ onBack, firstRun }: { onBack: () => void; f
   const bad = checks?.filter((c) => c.level === 'bad').length ?? 0
   const warn = checks?.filter((c) => c.level === 'warn').length ?? 0
   const summary = !checks
-    ? 'Se verifică…'
+    ? t('Se verifică…')
     : bad
-      ? `${bad} ${bad === 1 ? 'problemă afectează' : 'probleme afectează'} înregistrarea`
+      ? t('{bad} {0} înregistrarea', { bad, 0: bad === 1 ? t('problemă afectează') : t('probleme afectează') })
       : warn
-        ? `Totul funcționează; ${warn} ${warn === 1 ? 'recomandare' : 'recomandări'}`
-        : 'Totul este în regulă'
+        ? t('Totul funcționează; {warn} {0}', { warn, 0: warn === 1 ? 'recomandare' : t('recomandări') })
+        : t('Totul este în regulă')
   const sumColor = !checks ? colors.muted : bad ? colors.red : warn ? colors.orange : colors.green
 
   return (
     <View style={[styles.fill, { paddingLeft: insets.left, paddingRight: insets.right }]}>
       <Header
-        title="Stare sistem"
+        title={t('Stare sistem')}
         onBack={onBack}
         right={
           <Pressable onPress={() => void refresh()} hitSlop={12} style={styles.reload}>
@@ -72,8 +74,7 @@ export function SystemStatusScreen({ onBack, firstRun }: { onBack: () => void; f
         </View>
         {firstRun ? (
           <Text style={styles.intro}>
-            Setările de mai jos pot opri camera sau GPS-ul fără avertizare. „Rezolvă” deschide direct pagina din sistem;
-            la întoarcere, starea se actualizează singură. Ecranul rămâne disponibil în Setări → Stare sistem.
+            {t('Setările de mai jos pot opri camera sau GPS-ul fără avertizare. „Rezolvă” deschide direct pagina din sistem; la întoarcere, starea se actualizează singură. Ecranul rămâne disponibil în Setări → Stare sistem.')}
           </Text>
         ) : null}
 
@@ -98,7 +99,7 @@ export function SystemStatusScreen({ onBack, firstRun }: { onBack: () => void; f
                     }}
                     style={({ pressed }) => [styles.fixBtn, { borderColor: l.color, opacity: pressed ? 0.6 : 1 }]}
                   >
-                    <Text style={[styles.fixText, { color: l.color }]}>Rezolvă</Text>
+                    <Text style={[styles.fixText, { color: l.color }]}>{t('Rezolvă')}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -108,7 +109,7 @@ export function SystemStatusScreen({ onBack, firstRun }: { onBack: () => void; f
 
         {firstRun ? (
           <Pressable onPress={onBack} style={({ pressed }) => [styles.continue, { opacity: pressed ? 0.7 : 1 }]}>
-            <Text style={styles.continueText}>Continuă</Text>
+            <Text style={styles.continueText}>{t('Continuă')}</Text>
           </Pressable>
         ) : null}
       </ScrollView>

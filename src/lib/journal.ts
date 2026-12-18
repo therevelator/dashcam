@@ -4,6 +4,7 @@ import { getSettings } from './settings'
 import { gMax, gPeaks, lastSample, readTrack, samplesBetween, signsIn } from './track'
 import { type TeleTuple, teleBetween } from './telemetry'
 import type { TripSummary } from './trip'
+import { t as tr } from '../i18n'
 
 /**
  * Jurnalul de călătorie: tot ce știm despre un drum, în afară de video. Se deschide odată cu
@@ -153,7 +154,7 @@ export function journalStart(mode?: string) {
     mode,
   }
   orphans = []
-  journalEvent('start', `Pornire înregistrare${mode ? ` (${mode})` : ''}`)
+  journalEvent('start', tr('Pornire înregistrare{0}', { 0: mode ? ` (${mode})` : '' }))
 }
 
 /** Un eveniment cu ora și locul de acum. */
@@ -223,15 +224,15 @@ export function journalEnd(summary: TripSummary | null, reason?: string): Journa
   events.push({
     t: end,
     kind: 'stop',
-    text: `Oprire înregistrare${reason ? `: ${reason}` : ''}`,
+    text: tr('Oprire înregistrare{0}', { 0: reason ? `: ${reason}` : '' }),
     ...(lastS ? { lat: lastS.lat, lon: lastS.lon } : {}),
     sev: 0,
   })
   for (const h of halts)
-    events.push({ t: h.start, kind: 'halt', text: `Oprire ${durText(h.end - h.start)}`, lat: h.lat, lon: h.lon, sev: 0 })
-  for (const [t, label] of signs) events.push({ t, kind: 'sign', text: `Semn: ${label}`, ...posAt(samples, t), sev: 0 })
+    events.push({ t: h.start, kind: 'halt', text: tr('Oprire {0}', { 0: durText(h.end - h.start) }), lat: h.lat, lon: h.lon, sev: 0 })
+  for (const [t, label] of signs) events.push({ t, kind: 'sign', text: tr('Semn: {label}', { label }), ...posAt(samples, t), sev: 0 })
   for (const c of l.clips)
-    events.push({ t: c.t, kind: 'clip', text: `Clip ${c.label.toLowerCase()} păstrat: ${c.reason}`, ...posAt(samples, c.t), sev: 0 })
+    events.push({ t: c.t, kind: 'clip', text: tr('Clip {0} păstrat: {reason}', { 0: c.label.toLowerCase(), reason: c.reason }), ...posAt(samples, c.t), sev: 0 })
   events.sort((a, b) => a.t - b.t)
   const j: Journal = {
     v: 1,

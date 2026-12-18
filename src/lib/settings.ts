@@ -149,6 +149,8 @@ export interface AppSettings {
   systemStatusSeen?: boolean
   /** o dată: modul Noapte preia setările de înregistrare ale modului Zi și expunerea nouă (+1 EV) */
   nightSynced?: boolean
+  /** limba interfeței; lipsă = încă nealeasă (ecranul de alegere la prima pornire), se folosește engleza */
+  language?: 'en' | 'ro'
 }
 
 /** Alerta de oboseală și semnul de condus agitat (fără insistență: o dată, apoi liniște). */
@@ -802,12 +804,13 @@ export function updateMode(id: string, patch: Partial<Mode>) {
   }))
 }
 
+export function subscribeSettings(l: () => void) {
+  listeners.add(l)
+  return () => {
+    listeners.delete(l)
+  }
+}
+
 export function useSettings(): AppSettings {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-    () => state,
-  )
+  return useSyncExternalStore(subscribeSettings, () => state)
 }

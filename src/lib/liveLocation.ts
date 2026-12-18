@@ -1,5 +1,6 @@
 import { call, telegramReady, TelegramError } from './telegram'
 import { getSettings } from './settings'
+import { locale, t as tr } from '../i18n'
 
 /**
  * Poziția live pe Telegram: un mesaj de locație „live” (harta din chat se mișcă singură, de oriunde,
@@ -31,7 +32,7 @@ let lastTextAt = 0
 let busy = false
 let starting: Promise<void> | null = null
 
-const hms = () => new Date().toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const hms = () => new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
 function speedText(p: LivePoint) {
   const mph = getSettings().speedUnit === 'mph'
@@ -45,7 +46,7 @@ const mapsUrl = (p: LivePoint) => `https://maps.google.com/?q=${p.latitude.toFix
 function speedButton(p: LivePoint) {
   const mph = getSettings().speedUnit === 'mph'
   const v = p.speedKmh == null ? '–' : String(Math.round(mph ? p.speedKmh / 1.609 : p.speedKmh))
-  return { inline_keyboard: [[{ text: `🚗 ${v} ${mph ? 'mph' : 'km/h'} · ${hms()} · Hartă`, url: mapsUrl(p) }]] }
+  return { inline_keyboard: [[{ text: tr('🚗 {v} {0} · {1} · Hartă', { v, 0: mph ? 'mph' : 'km/h', 1: hms() }), url: mapsUrl(p) }]] }
 }
 
 let pauseUntil = 0
@@ -131,7 +132,7 @@ export async function liveLocationUpdate(p: LivePoint) {
 }
 
 /** Oprește poziția live (harta din chat rămâne pe ultimul punct). */
-export async function liveLocationStop(reason = 'oprită') {
+export async function liveLocationStop(reason = tr('oprită')) {
   const id = locMsg
   const tid = textMsg
   locMsg = null
@@ -144,7 +145,7 @@ export async function liveLocationStop(reason = 'oprită') {
   } catch {}
   if (tid != null) {
     try {
-      await call(t, 'editMessageText', { chat_id: chat, message_id: tid, text: `${lastText}\n⏹ Poziția live ${reason}`, parse_mode: 'HTML' })
+      await call(t, 'editMessageText', { chat_id: chat, message_id: tid, text: tr('{lastText}\n⏹ Poziția live {reason}', { lastText, reason }), parse_mode: 'HTML' })
     } catch {}
   }
 }

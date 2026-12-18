@@ -1,4 +1,5 @@
 import { File, Paths } from 'expo-file-system'
+import { N_ } from '../i18n'
 
 /**
  * Harta gropilor: fiecare șoc vertical la mers (din accelerometru) cu locul din GPS.
@@ -37,7 +38,7 @@ const hav = (lat1: number, lon1: number, lat2: number, lon2: number) => {
 
 /** mică / medie / mare după șocul vertical */
 export const potholeLevel = (g: number): 0 | 1 | 2 => (g >= 1.6 ? 2 : g >= 1 ? 1 : 0)
-export const POTHOLE_LABELS = ['mică', 'medie', 'mare'] as const
+export const POTHOLE_LABELS = [N_('mică'), 'medie', 'mare'] as const
 
 export function listPotholes(): Pothole[] {
   if (cache) return cache

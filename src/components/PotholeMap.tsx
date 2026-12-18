@@ -16,14 +16,15 @@ import {
 import { useSettings } from '../lib/settings'
 import { wazeLink } from '../lib/telegram'
 import { colors } from './ui'
+import { locale, N_, t, useLang } from '../i18n'
 
 const LEVEL_COLOR = ['#f9a825', '#ef6c00', '#c62828']
 const f2 = (v: number) => v.toFixed(2).replace('.', ',')
 const when = (ms: number) =>
-  new Date(ms).toLocaleString('ro-RO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  new Date(ms).toLocaleString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /** pe scurt, ce înseamnă șocul pentru mașină */
-const IMPACT_WORDS = ['ușor, se simte în volan', 'puternic, solicită suspensia', 'foarte puternic, risc pentru jante și pneuri']
+const IMPACT_WORDS = [N_('ușor, se simte în volan'), N_('puternic, solicită suspensia'), N_('foarte puternic, risc pentru jante și pneuri')]
 
 /**
  * Harta gropilor simțite de accelerometru (tab „Gropi” în Clipuri). Culoarea = cât de tare a
@@ -31,6 +32,7 @@ const IMPACT_WORDS = ['ușor, se simte în volan', 'puternic, solicită suspensi
  * forța de impact, viteza, coordonatele exacte și adresa. Hărțile vin de pe internet (OSM).
  */
 export function PotholeMap() {
+  useLang()
   const insets = useSafeAreaInsets()
   const s = useSettings()
   const [rev, setRev] = useState(0)
@@ -69,9 +71,9 @@ map.fitBounds(L.latLngBounds(all),{padding:[40,40],maxZoom:16});
   }, [list])
 
   const clear = () =>
-    Alert.alert('Ștergi toate gropile?', `${list.length} gropi de pe hartă.`, [
+    Alert.alert(t('Ștergi toate gropile?'), t('{length} gropi de pe hartă.', { length: list.length }), [
       { text: 'Nu', style: 'cancel' },
-      { text: 'Șterge', style: 'destructive', onPress: clearPotholes },
+      { text: t('Șterge'), style: 'destructive', onPress: clearPotholes },
     ])
 
   return (
@@ -92,8 +94,8 @@ map.fitBounds(L.latLngBounds(all),{padding:[40,40],maxZoom:16});
         <View style={[styles.fill, styles.center]}>
           <Text style={styles.msg}>
             {s.sensors.potholes
-              ? 'Nicio groapă încă. Le simte accelerometrul cât înregistrezi la condus, peste 15 km/h.'
-              : 'Harta gropilor e oprită din Setări → Senzori.'}
+              ? t('Nicio groapă încă. Le simte accelerometrul cât înregistrezi la condus, peste 15 km/h.')
+              : t('Harta gropilor e oprită din Setări → Senzori.')}
           </Text>
         </View>
       )}
@@ -109,14 +111,14 @@ map.fitBounds(L.latLngBounds(all),{padding:[40,40],maxZoom:16});
         list.length > 0 && (
           <View style={[styles.bar, { bottom: insets.bottom + 12 }]}>
             <Text style={styles.text}>
-              {list.length} gropi · <Text style={{ color: LEVEL_COLOR[2] }}>{counts[2]} mari</Text> ·{' '}
-              <Text style={{ color: LEVEL_COLOR[1] }}>{counts[1]} medii</Text> ·{' '}
-              <Text style={{ color: LEVEL_COLOR[0] }}>{counts[0]} mici</Text>
+              {list.length}{' '}{t('gropi ·')}{' '}<Text style={{ color: LEVEL_COLOR[2] }}>{counts[2]}{' '}{t('mari')}</Text> ·{' '}
+              <Text style={{ color: LEVEL_COLOR[1] }}>{counts[1]}{' '}{t('medii')}</Text> ·{' '}
+              <Text style={{ color: LEVEL_COLOR[0] }}>{counts[0]}{' '}{t('mici')}</Text>
               {'\n'}
-              <Text style={styles.hint}>Atinge o groapă pentru forța de impact și locul exact.</Text>
+              <Text style={styles.hint}>{t('Atinge o groapă pentru forța de impact și locul exact.')}</Text>
             </Text>
             <Pressable onPress={clear} hitSlop={10}>
-              <Text style={styles.clear}>Șterge</Text>
+              <Text style={styles.clear}>{t('Șterge')}</Text>
             </Pressable>
           </View>
         )
@@ -139,6 +141,7 @@ function PotholeCard({
   onClose: () => void
   onDeleted: () => void
 }) {
+  useLang()
   const lvl = potholeLevel(p.g)
   const coords = `${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`
   const [addr, setAddr] = useState<string | null>(null)
@@ -159,10 +162,10 @@ function PotholeCard({
   const spd = (kmh: number) => (mph ? `${Math.round(kmh / 1.609)} mph` : `${kmh} km/h`)
   const hits = (p.hits ?? []).filter((h) => h[0] >= 0)
   const del = () =>
-    Alert.alert('Ștergi groapa?', addr ?? coords, [
+    Alert.alert(t('Ștergi groapa?'), addr ?? coords, [
       { text: 'Nu', style: 'cancel' },
       {
-        text: 'Șterge',
+        text: t('Șterge'),
         style: 'destructive',
         onPress: () => {
           deletePothole(p)
@@ -175,7 +178,7 @@ function PotholeCard({
     <View style={[styles.card, { bottom }]}>
       <View style={styles.cardHead}>
         <View style={[styles.dot, { backgroundColor: LEVEL_COLOR[lvl] }]} />
-        <Text style={styles.cardTitle}>Groapă {POTHOLE_LABELS[lvl]}</Text>
+        <Text style={styles.cardTitle}>{t('Groapă')}{' '}{POTHOLE_LABELS[lvl]}</Text>
         <Pressable onPress={onClose} hitSlop={12}>
           <Ionicons name="close" size={22} color={colors.muted} />
         </Pressable>
@@ -184,7 +187,7 @@ function PotholeCard({
       <View style={styles.impactRow}>
         <View>
           <Text style={[styles.big, { color: LEVEL_COLOR[lvl] }]}>{f2(p.g)} g</Text>
-          <Text style={styles.label}>forța de impact (vertical)</Text>
+          <Text style={styles.label}>{t('forța de impact (vertical)')}</Text>
         </View>
         <View>
           <Text style={styles.big}>{(p.g * 9.81).toFixed(1).replace('.', ',')}</Text>
@@ -193,7 +196,7 @@ function PotholeCard({
         {p.kmh != null && p.kmh >= 0 && (
           <View>
             <Text style={styles.big}>{spd(p.kmh)}</Text>
-            <Text style={styles.label}>viteza la impact</Text>
+            <Text style={styles.label}>{t('viteza la impact')}</Text>
           </View>
         )}
       </View>
@@ -202,43 +205,43 @@ function PotholeCard({
           <View key={i} style={[styles.scaleSeg, { backgroundColor: i <= lvl ? LEVEL_COLOR[i] : colors.chip }]} />
         ))}
       </View>
-      <Text style={styles.label}>Șoc {IMPACT_WORDS[lvl]}. Praguri: mică sub 1 g, medie 1–1,6 g, mare peste 1,6 g.</Text>
+      <Text style={styles.label}>{t('Șoc')}{' '}{IMPACT_WORDS[lvl]}{t('. Praguri: mică sub 1 g, medie 1–1,6 g, mare peste 1,6 g.')}</Text>
 
       <Text style={styles.addr} selectable>
-        {addr ?? 'Se caută adresa…'}
+        {addr ?? t('Se caută adresa…')}
       </Text>
       <Text style={styles.coords} selectable>
         {coords}
       </Text>
       <Text style={styles.label}>
-        {p.n} {p.n === 1 ? 'trecere' : 'treceri'} · prima {when(p.first)}
-        {p.n > 1 ? ` · ultima ${when(p.last)}` : ''}
+        {p.n} {p.n === 1 ? 'trecere' : 'treceri'}{' '}{t('· prima')}{' '}{when(p.first)}
+        {p.n > 1 ? t(' · ultima {0}', { 0: when(p.last) }) : ''}
       </Text>
       {hits.length > 1 && (
         <Text style={styles.label}>
-          Ultimele treceri: {hits.map((h) => `${f2(h[1])} g la ${spd(h[0])}`).join(' · ')}
+          {t('Ultimele treceri:')}{' '}{hits.map((h) => `${f2(h[1])} g la ${spd(h[0])}`).join(' · ')}
         </Text>
       )}
 
       <View style={styles.actions}>
         <Pressable style={styles.btn} onPress={() => void Linking.openURL(`https://www.google.com/maps?q=${p.lat},${p.lon}`)}>
-          <Text style={styles.btnText}>Google Maps</Text>
+          <Text style={styles.btnText}>{t('Google Maps')}</Text>
         </Pressable>
         <Pressable style={styles.btn} onPress={() => void Linking.openURL(wazeLink(p.lat, p.lon))}>
-          <Text style={styles.btnText}>Waze</Text>
+          <Text style={styles.btnText}>{t('Waze')}</Text>
         </Pressable>
         <Pressable
           style={styles.btn}
           onPress={() =>
             void Share.share({
-              message: `Groapă ${POTHOLE_LABELS[lvl]} (${f2(p.g)} g)${addr ? `, ${addr}` : ''}: https://www.google.com/maps?q=${p.lat},${p.lon}`,
+              message: t('Groapă {0} ({1} g){2}: https://www.google.com/maps?q={lat},{lon}', { 0: POTHOLE_LABELS[lvl], 1: f2(p.g), 2: addr ? `, ${addr}` : '', lat: p.lat, lon: p.lon }),
             })
           }
         >
-          <Text style={styles.btnText}>Trimite</Text>
+          <Text style={styles.btnText}>{t('Trimite')}</Text>
         </Pressable>
         <Pressable style={styles.btn} onPress={del}>
-          <Text style={[styles.btnText, { color: colors.accent }]}>Șterge</Text>
+          <Text style={[styles.btnText, { color: colors.accent }]}>{t('Șterge')}</Text>
         </Pressable>
       </View>
     </View>

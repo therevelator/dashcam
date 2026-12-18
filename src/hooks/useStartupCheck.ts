@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { formatBytes, sdVolume } from '../lib/storage'
 import { getSettings } from '../lib/settings'
 import { checkSystem } from '../lib/systemStatus'
+import { t } from '../i18n'
 
 /** sub atât spațiu liber (peste minimul setat) avertizăm: abia încap câteva minute la rezoluție mare */
 const LOW_SPACE_EXTRA = 1.5 * 1024 ** 3
@@ -26,7 +27,7 @@ export function useStartupCheck(): [string[], () => void] {
         const min = Math.max(0.5, s.minFreeGb || 0) * 1024 ** 3
         if (free < min + LOW_SPACE_EXTRA) {
           out.push(
-            `Spațiu puțin: ${formatBytes(free)} liber${sd ? ' pe card' : ''}. Bucla va șterge des clipurile vechi; golește Clipuri sau mută pe card.`,
+            t('Spațiu puțin: {0} liber{1}. Bucla va șterge des clipurile vechi; golește Clipuri sau mută pe card.', { 0: formatBytes(free), 1: sd ? t(' pe card') : '' }),
           )
         }
       } catch {}
@@ -34,18 +35,18 @@ export function useStartupCheck(): [string[], () => void] {
         const [level, state] = await Promise.all([Battery.getBatteryLevelAsync(), Battery.getBatteryStateAsync()])
         const charging = state === Battery.BatteryState.CHARGING || state === Battery.BatteryState.FULL
         if (level >= 0 && level < LOW_BATTERY && !charging) {
-          out.push(`Baterie ${Math.round(level * 100)}% și nu e la încărcat. Pune telefonul în priză.`)
+          out.push(t('Baterie {0}% și nu e la încărcat. Pune telefonul în priză.', { 0: Math.round(level * 100) }))
         }
       } catch {}
       // doar dacă nu s-a pus niciun token: după ce e salvat, nu mai spunem nimic despre Telegram
       if (!s.telegram.token.trim()) {
-        out.push('Telegram: niciun token setat, alertele nu pleacă. Setări → Alerte Telegram (token de la @BotFather, /newbot).')
+        out.push(t('Telegram: niciun token setat, alertele nu pleacă. Setări → Alerte Telegram (token de la @BotFather, /newbot).'))
       }
       // restul verificărilor din Stare sistem (spațiul e deja mai sus); nu la prima pornire, când ecranul se deschide oricum
       if (s.systemStatusSeen) {
         try {
           const bad = (await checkSystem()).filter((c) => c.level === 'bad' && c.id !== 'space' && c.id !== 'camera')
-          if (bad.length) out.push(`Stare sistem: ${bad.map((c) => c.title.toLowerCase()).join(', ')}. Setări → Stare sistem → Rezolvă.`)
+          if (bad.length) out.push(t('Stare sistem: {0}. Setări → Stare sistem → Rezolvă.', { 0: bad.map((c) => c.title.toLowerCase()).join(', ') }))
         } catch {}
       }
       if (!cancelled && out.length) setLines(out)

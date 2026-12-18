@@ -3,6 +3,7 @@ import { SIGNS } from './signs'
 import { getSettings } from './settings'
 import { type TeleTuple, teleBetween } from './telemetry'
 import { toUri } from './storage-paths'
+import { t as tr } from '../i18n'
 
 /**
  * Traseul GPS: o probă pe secundă, ținută în memorie pentru ultimele ore. La închiderea
@@ -216,7 +217,7 @@ export function trackInfo(clipPathOrUri: string): TrackInfo {
       return { track: null, state: 'corrupt', path, size, detail: (e as Error).message }
     }
     if (t?.v !== 1 || !Array.isArray(t.samples)) {
-      return { track: null, state: 'corrupt', path, size, detail: `format necunoscut (v=${String(t?.v)})` }
+      return { track: null, state: 'corrupt', path, size, detail: tr('format necunoscut (v={0})', { 0: String(t?.v) }) }
     }
     return { track: t, state: 'ok', path, size }
   } catch (e) {

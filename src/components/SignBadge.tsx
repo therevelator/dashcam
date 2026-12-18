@@ -4,6 +4,7 @@ import type { EdgeInsets } from 'react-native-safe-area-context'
 import type { RecognizedSign, SignDiag, SignStats } from '../hooks/useSignRecognizer'
 import { SIGNS } from '../lib/signs'
 import { GENERIC_ICONS, SIGN_ICONS } from '../lib/signIcons'
+import { t as tr, useLang } from '../i18n'
 
 export interface SignStatus {
   /** ok = rulează, warn = pornit dar nu rulează (model lipsă, dual, cald), error = a picat */
@@ -261,6 +262,7 @@ interface DiagProps {
  * Preview-ul e „contain”, deci cutiile se pun în dreptunghiul imaginii centrate.
  */
 export function SignDiagLayer({ diag, stats, insets, portrait }: DiagProps) {
+  useLang()
   const [box, setBox] = useState({ w: 0, h: 0 })
   const fresh = diag && Date.now() - diag.at < 1500 ? diag : null
   let iw = box.w
@@ -298,8 +300,7 @@ export function SignDiagLayer({ diag, stats, insets, portrait }: DiagProps) {
           ]}
         >
           <Text style={[styles.dlabel, { backgroundColor: b.ok ? '#2ee66b' : '#ffd400' }]} numberOfLines={1}>
-            {b.classId === 43 ? 'nu e semn' : (SIGNS[b.classId]?.label ?? `#${b.classId}`)} {Math.round(b.prob * 100)}%
-            · det {Math.round(b.det * 100)}%
+            {b.classId === 43 ? tr('nu e semn') : (SIGNS[b.classId]?.label ?? `#${b.classId}`)} {Math.round(b.prob * 100)}{tr('% · det')}{' '}{Math.round(b.det * 100)}%
           </Text>
         </View>
       ))}
@@ -307,14 +308,14 @@ export function SignDiagLayer({ diag, stats, insets, portrait }: DiagProps) {
         <Text style={styles.dtext}>DIAGNOSTIC SEMNE</Text>
         <Text style={styles.dtext}>
           {stats && !stale
-            ? `${stats.rate.toFixed(1)} analize/s · ${Math.round(stats.ms)} ms`
-            : 'nu vin cadre de la cameră'}
+            ? tr('{0} analize/s · {1} ms', { 0: stats.rate.toFixed(1), 1: Math.round(stats.ms) })
+            : tr('nu vin cadre de la cameră')}
         </Text>
-        {stats?.frame ? <Text style={styles.dtext}>cadru {stats.frame}</Text> : null}
-        <Text style={styles.dtext}>detecții acum: {fresh ? fresh.boxes.length : 0}</Text>
+        {stats?.frame ? <Text style={styles.dtext}>{tr('cadru')}{' '}{stats.frame}</Text> : null}
+        <Text style={styles.dtext}>{tr('detecții acum:')}{' '}{fresh ? fresh.boxes.length : 0}</Text>
         {stats?.lastError ? (
           <Text style={[styles.dtext, { color: '#ff7b7b' }]} numberOfLines={3}>
-            eroare ({stats.errors}/s): {stats.lastError}
+            {tr('eroare (')}{stats.errors}/s): {stats.lastError}
           </Text>
         ) : null}
       </View>

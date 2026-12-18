@@ -3,8 +3,9 @@ import { StyleSheet, Text, View } from 'react-native'
 import { accelProfile, type RoutePoint } from '../lib/routeStats'
 import { Signed } from './GForce'
 import { colors } from './ui'
+import { locale, t, useLang } from '../i18n'
 
-const clock = (ms: number) => new Date(ms).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const clock = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 const f2 = (v: number) => v.toFixed(2).replace('.', ',')
 
 /**
@@ -14,7 +15,7 @@ const f2 = (v: number) => v.toFixed(2).replace('.', ',')
 export const AccelChart = memo(function AccelChart({
   route,
   start,
-  title = 'Accelerare și frânare',
+  title = t('Accelerare și frânare'),
   cols = 80,
 }: {
   route: readonly RoutePoint[]
@@ -23,6 +24,7 @@ export const AccelChart = memo(function AccelChart({
   title?: string
   cols?: number
 }) {
+  useLang()
   const p = useMemo(() => accelProfile(route, cols), [route, cols])
   if (!p.maxAccel && !p.maxBrake) return null
   const end = route.length ? start + (route[route.length - 1][0] as number) : start
@@ -30,11 +32,11 @@ export const AccelChart = memo(function AccelChart({
     <>
       <Text style={styles.section}>{title}</Text>
       <View style={styles.grid}>
-        <Stat label="Accelerare maximă" value={`${f2(p.maxAccel?.g ?? 0)} g`} hint={p.maxAccel ? clock(start + p.maxAccel.t) : undefined} />
-        <Stat label="Frânare maximă" value={`${f2(p.maxBrake?.g ?? 0)} g`} hint={p.maxBrake ? clock(start + p.maxBrake.t) : undefined} />
-        <Stat label="Secunde peste 0,25 g" value={`${p.hardAccelS} acc · ${p.hardBrakeS} frână`} />
+        <Stat label={t('Accelerare maximă')} value={`${f2(p.maxAccel?.g ?? 0)} g`} hint={p.maxAccel ? clock(start + p.maxAccel.t) : undefined} />
+        <Stat label={t('Frânare maximă')} value={`${f2(p.maxBrake?.g ?? 0)} g`} hint={p.maxBrake ? clock(start + p.maxBrake.t) : undefined} />
+        <Stat label={t('Secunde peste 0,25 g')} value={t('{hardAccelS} acc · {hardBrakeS} frână', { hardAccelS: p.hardAccelS, hardBrakeS: p.hardBrakeS })} />
       </View>
-      <Text style={styles.sub}>Sus accelerare (verde), jos frânare (roșu), din viteza GPS</Text>
+      <Text style={styles.sub}>{t('Sus accelerare (verde), jos frânare (roșu), din viteza GPS')}</Text>
       <Signed values={p.cols.map(([a, b]) => (a >= -b ? a : b))} pos="#34c759" neg="#ff3b30" />
       <View style={styles.axis}>
         <Text style={styles.muted}>{clock(start).slice(0, 5)}</Text>

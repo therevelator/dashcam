@@ -4,6 +4,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { notify } from '../../lib/events'
 import { vehicleFrame } from '../../lib/telemetry'
 import { tilt, type Vec } from '../../lib/vehicleFrame'
+import { t as tr, useLang } from '../../i18n'
 
 /** sub atâtea grade orizontul e „drept” */
 const OK_ROLL = 1.5
@@ -17,6 +18,7 @@ const PITCH_MAX = 12
  * pentru telemetrie (gravitația de referință); se face cu mașina oprită, pe loc drept.
  */
 export const HorizonLevel = memo(function HorizonLevel({ onClose }: { onClose: () => void }) {
+  useLang()
   const [t, setT] = useState<{ roll: number; pitch: number } | null>(null)
   const last = useRef<Vec | null>(null)
   useEffect(() => {
@@ -50,7 +52,7 @@ export const HorizonLevel = memo(function HorizonLevel({ onClose }: { onClose: (
   const color = rollOk && pitchOk ? '#34c759' : rollOk || pitchOk ? '#ffcc00' : '#ff3b30'
   const save = () => {
     const g = vehicleFrame.saveLevel()
-    notify(g ? 'Nivel salvat: telemetria folosește această poziție ca referință' : 'Lipsesc datele de la accelerometru', g ? 'info' : 'error')
+    notify(g ? tr('Nivel salvat: telemetria folosește această poziție ca referință') : tr('Lipsesc datele de la accelerometru'), g ? 'info' : 'error')
     onClose()
   }
   return (
@@ -62,18 +64,18 @@ export const HorizonLevel = memo(function HorizonLevel({ onClose }: { onClose: (
       </View>
       <View style={st.panel}>
         <Text style={[st.big, { color }]}>
-          {rollOk ? 'Orizont drept' : `Rotit ${Math.abs(t.roll).toFixed(1)}° ${t.roll > 0 ? 'spre dreapta' : 'spre stânga'}`}
+          {rollOk ? tr('Orizont drept') : tr('Rotit {0}° {1}', { 0: Math.abs(t.roll).toFixed(1), 1: t.roll > 0 ? tr('spre dreapta') : tr('spre stânga') })}
         </Text>
         <Text style={st.small}>
-          Camera privește {Math.abs(t.pitch) < 0.5 ? 'drept înainte' : `${Math.abs(t.pitch).toFixed(0)}° în ${t.pitch > 0 ? 'jos' : 'sus'}`}
-          {pitchOk ? '' : t.pitch > PITCH_MAX ? ' (prea înclinată spre drum)' : ' (prea înclinată spre cer)'}
+          {tr('Camera privește')}{' '}{Math.abs(t.pitch) < 0.5 ? tr('drept înainte') : `${Math.abs(t.pitch).toFixed(0)}° în ${t.pitch > 0 ? 'jos' : 'sus'}`}
+          {pitchOk ? '' : t.pitch > PITCH_MAX ? tr(' (prea înclinată spre drum)') : tr(' (prea înclinată spre cer)')}
         </Text>
         <View style={st.row}>
           <Pressable style={st.btn} onPress={save}>
-            <Text style={st.btnText}>Salvează nivelul</Text>
+            <Text style={st.btnText}>{tr('Salvează nivelul')}</Text>
           </Pressable>
           <Pressable style={[st.btn, st.btnGhost]} onPress={onClose}>
-            <Text style={st.btnText}>Închide</Text>
+            <Text style={st.btnText}>{tr('Închide')}</Text>
           </Pressable>
         </View>
       </View>
