@@ -85,7 +85,7 @@ export function useSkyGuard(enabled: boolean, previewRef: RefObject<PreviewView 
         try {
           const r = await previewLuma(SAMPLE_W)
           if (r) onSample(measureSky(r.luma, r.width, r.height, r.width, 1, [0, 0, 0]))
-          else onFail('preview indisponibil')
+          else onFail(t('preview indisponibil'))
         } catch (e) {
           onFail(String((e as Error)?.message ?? e))
         }

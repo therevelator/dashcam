@@ -1851,4 +1851,5 @@ export const en: Record<string, string> = {
   "Slovenia": "Slovenia",
   "Estonia": "Estonia",
   "Malta": "Malta",
+  "preview indisponibil": "preview unavailable",
 }
