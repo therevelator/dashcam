@@ -1,0 +1,93 @@
+# Recording
+
+## Loop recording ✅
+
+- The camera records continuously in segments (1, 3 or 5 minutes, per mode) into the app's own `Loop` folder (`LOOP_…mp4`).
+- When the loop goes over its size limit, or free space drops under the minimum (default 2 GB), the oldest segments are deleted. Suggested loop size: 8 GB at 1080p, 16 or 32 GB at 4K.
+- **Android**: CameraX allows one recorder at a time, so the next segment starts right after the previous one closes (a few frames can be lost at the joint). **iPhone**: segments overlap by 1 s (persistent recorder).
+- A watchdog detects a stuck recorder (start timeout 8 s, or 3 segments shorter than 3 s in a row). It retries with a new video output, then a full camera session reset, with growing pauses (2 → 60 s). After 6 rounds it stops and sends a Telegram alert. 🧪
+- Recording only runs with the app in the foreground. iOS never allows the camera in the background; on Android there is no camera foreground service yet.
+
+Code: `src/hooks/useLoopRecorder.ts`, `src/hooks/useCameraEngine.ts`, `src/lib/storage.ts`.
+
+## Saving clips ✅
+
+- **Save** button, **triple tap** on the image, or an event (impact, hard brake, parking) saves the previous + current segment and keeps recording for 5–60 s after the event (`postEventSec`).
+- Saved clips go to `Saved`, impacts and parking events to `Impact` (`IMPACT_…`, `PARCARE_…`). Impact clips are locked: nothing deletes them automatically, and manual delete asks twice. Any clip can be locked or unlocked with the padlock.
+- Copy to the phone gallery (album *DashCam*) is optional. On iPhone it is off by default and the Photos permission is only asked when you turn it on. iPhone clips are also visible in *Files → On My iPhone → DashCam*. 🧪 on iPhone
+
+## Tap gestures ✅
+
+| Gesture | Action |
+|---|---|
+| Single tap | Nothing (no accidental saves) |
+| Double tap | Screenshot of the screen with the whole overlay (`doubleTapShot`) |
+| Triple tap | Save the clip (`tapToSave`) |
+| Two-finger pinch | Zoom (never saves) |
+
+The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some phones the first tap is sometimes ignored; cause not found yet.
+
+## Impact and hard braking 🧪
+
+- `src/lib/impactDetector.ts`: gravity is filtered out, then the **horizontal** force over a 300 ms window is compared with the threshold: 2.2 / 1.5 / 1.0 g (low / medium / high sensitivity, per mode). A single-sample spike is not enough. Mostly-vertical shocks (potholes, stiff suspension) need twice the threshold. Anything ≥ 5 g counts anyway.
+- Same thresholds on Android and iPhone (decision: no per-platform tuning).
+- Hard braking (`useHardBrake`, 0.45–0.75 g) saves the clip with reason *Impact: hard brake*.
+- Possible accident (`useDrivingSensors`): ≥ 2.5 g above 25 km/h followed by a stop within 10 s → saved and sent on Telegram.
+- Test: `node --experimental-strip-types tools/impact/check_impact.mts`.
+
+## Photos
+
+- Photo button while recording, at the sensor's maximum resolution (`photoMaxResolution`). In Rear + Front mode the photo is a snapshot of the preview.
+- Each photo gets a `.json` sidecar (location, speed, OBD values) so the overlay can be chosen at export, see [overlay-export.md](overlay-export.md).
+
+## Cameras ✅
+
+- Every lens the phone exposes (ultra wide, wide, tele, virtual cameras) plus front. Ultra wide via zoom below 1x on Androids that do not expose it separately.
+- Camera chip on the main screen: tap = next camera (rear → other lenses → front → rear + front).
+- **Rear + Front** (multi-cam): road full screen, cabin in a small window you can drag (`pipPos`, separate for portrait and landscape). Two clips (`…_FATA.mp4` for the front). Only on phones that support concurrent cameras; resolutions come from what the phone reports (`SCALER_MANDATORY_CONCURRENT_STREAM_COMBINATIONS`), with a safe fallback. If it is missing, the app says why.
+- If the app crashes on a chosen camera, the next start falls back to the default rear camera with a message (`src/lib/cameraBoot.ts`).
+
+## Resolution and bitrate
+
+- 720p / 1080p / 2K / 4K / 8K or *Native max*; only what the camera supports is selectable.
+- Bitrate (`videoBitrate`): Auto / Economy / Standard / High / Max (0.05 / 0.09 / 0.14 / 0.22 bits per pixel, minimum 2 / 6 / 10 / 16 Mbps, cap 100 Mbps). Old Android above 1080p is capped at 35 Mbps. 🧪
+- Old Android (API < 29) at more than 1080p uses a lighter pipeline (photo 2160×2880, signs from preview, no stabilization) to avoid stutter.
+
+## Zoom 🧪
+
+- Buttons on the right (`zoomButtons`) and pinch with two fingers, up to 10x or the camera's max. Applied directly on the camera controller, so recording does not restart. Saved per camera (`zoom`). Rear camera only in Rear + Front. Hidden in Parking.
+
+## Exposure 🧪
+
+- Metering on the road area (lower half of the image), not the sky (`exposureCtl.roadMetering`).
+- **Auto**: a loop samples the preview every 2 s. Day range −1…+1 EV (lowers when the sky is burnt, raises in tunnels), night range +1…+2 EV (starts at +1.7). Night = Night mode or sun below −3°.
+- Manual compensation −2…+2 EV in 1/3 steps: slider in *Settings → Exposure* and the ☀ pill on the camera screen (long press = Auto).
+- HDR video (`hdrVideo`) is experimental, single camera only.
+
+## Storage
+
+- Internal memory or SD card (*Settings → Storage*). Any non-primary writable volume counts as a card, checked with a real write; *Search the card again* button. The camera screen says *Internal (no SD)* when the card is chosen but missing. 🧪
+
+## Graceful stop and auto start
+
+- **Auto start** on charger and/or when the car's Bluetooth connects (pick the car from the list). Stops 20 s after disconnect, never in Parking.
+- **Graceful stop**: when power is lost, it keeps recording 5–30 s (default 10) and closes the segment cleanly. If power comes back in that window, recording continues and the interruption goes into the journal.
+
+## Thermal protection 🧪
+
+Based on battery temperature (iPhone: system thermal state). Steps relative to *First step* (43 / 45 / 47 / 50 °C, default 45):
+
+| Step | Default | What happens |
+|---|---|---|
+| Warm | 45 °C | max 1080p, no stabilization, signs 1/s, screen 30 %, Live 1 frame/s |
+| Hot | 48 °C | signs off, screen 15 %, Live without video |
+| Critical | 52 °C | Telegram warning |
+| Emergency | 55 °C | safe stop, restart below 50 °C |
+
+2 °C hysteresis. The system thermal status only matters at emergency and above 48 °C. Touching the screen cancels the dimming for 1 minute.
+
+## Screen and battery
+
+- *Screen during the trip* (`keepScreenOn`): always on, or dims/blacks out per mode.
+- Battery saver: after 30 s without touch the brightness drops to 30 % (both adjustable).
+- Startup check: warns about low space or battery.

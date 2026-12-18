@@ -1,0 +1,49 @@
+# Driving
+
+## Modes ✅
+
+Day / Night / Parking plus any modes you create. Each mode has: screen brightness, black screen after X s, camera, resolution, segment length, sound, exposure, low light boost, impact sensitivity.
+
+- Day and Night share the recording settings (camera, resolution etc.); Night adds +1 EV.
+- **Auto night** (`autoNight`): switches Day ↔ Night by the sun position.
+- Driving off from Parking (≥ 15 km/h for 5 s) always switches to Day/Night and starts recording.
+
+## Speed limit
+
+Priority order: **explicit map limit > sign read by the camera > estimated map limit > fixed value**.
+
+- **Offline speed map** 🧪: built from OpenStreetMap by `tools/speed-map/` (workflow `speed-map.yml`, monthly), published in release `speed-map-ro-v1` (Romania, ~18.6 MB). Downloaded automatically on first need. Roads without `maxspeed` get the legal Romanian limit, marked with `~`. *Settings → Speed limits from map → Check here* shows the limit at your position.
+- **Traffic sign recognition** (Android 8+ and iPhone): local model (YOLOv8n detector + classifier, 212 classes incl. Mapillary). Model downloaded once from release `signs-model-v3` (falls back to v2/v1). Current limit shown as a round sign; last sign next to it. Off in Parking. *Settings → Signs → Test the model* runs a self test. Status pill appears when something is wrong. Worked offline on the test clip; on the phones it has had problems in the past.
+- **Traffic rules per country** (`src/lib/trafficRules.ts`): legal limits for town / outside / expressway / motorway / residential zone; country from reverse geocoding (default RO). Town entry/exit signs change the road type. A sign limit expires after 1 km in town / 5 km outside, or when the road type changes.
+
+## Alerts while driving
+
+- **Speed alert**: beep only (no voice) above the limit + tolerance (default 5 km/h), max 5 beeps per overspeed.
+- **Speed colour**: speed digits white up to the limit, then yellow → orange → red at +50 km/h, in all themes.
+- **Fatigue** (`fatigue`): one toast + beep after 120 min without a break. *Agitated driving*: discreet sign after 1 h if harsh events in the last 30 min are ≥ 4 and twice the first 30 min.
+- **Alerts** button: mutes speed beeps, fatigue and Telegram until restart. Serious engine beeps still play (see [obd.md](obd.md)).
+- No Telegram messages while driving, only in Parking (see [telegram.md](telegram.md)).
+
+## Trips ✅ / 🧪
+
+- A trip starts when you drive and ends after 3 min stopped (5 min to resume; traffic lights and charging do not end it).
+- *Recordings → Trips*: map with event markers, speed/altitude profile, speed bands, departure → arrival addresses, acceleration chart, traffic jams (average under 15 km/h for ≥ 2 min and 150 m, red stripes on the map).
+- Average speed = distance / total duration; *Moving average* separately.
+- Trip summary on screen and on Telegram at the end.
+- PDF report and CSV per second from the trip (`src/lib/tripReport.ts`), including OBD charts if the adapter was connected.
+
+## Journal
+
+Every trip, everything except video: events with time to the second and place, stops with duration and Google Maps link, signs, Stop/Yield checks, temperatures, battery, power, plates, clips, OBD values. Export as text / GPX / JSON. Stored in `Documents/journal/`.
+
+## Driver score
+
+0–100 with fixed weights: speed vs limit 30 %, braking 20 %, acceleration 10 %, cornering 10 %, impacts 10 %, Stop/Yield 10 %, fatigue and night 10 %. Harsh events are counted from telemetry (≥ 0.3 g front/back, ≥ 0.4 g lateral, ignored under 7 km/h). Unmeasured components are left out of the average. Trend over trips and 7/30 days, explanation of every deduction. Rules: `src/lib/score.ts`, and in the app (*How it is calculated*).
+
+## Potholes 🧪
+
+Detected from the accelerometer (sensitivity 1–3), stored in `potholes.json`, shown on a map (*Recordings → Potholes*). Tapping one opens a card: g, m/s², speed, address, coordinates, number of passes, Maps / Waze / Share / Delete.
+
+## Daily report 🧪
+
+*Trips → Day report*: pick a day, get a PDF (each clip = thumbnail + time + ID + QR code to Google Drive if backup is on) or a ZIP (PDF + clips). Also sent on Telegram as a PDF at the chosen hour (never while driving). The last 14 reports are kept in `Documents/reports`.
