@@ -9,6 +9,42 @@ package expo.modules.dashcamstorage
  * Discret: telefonul din mașină nu arată nimic când cineva se uită.
  */
 object LivePage {
+  /** limba aplicației ("en" / "ro"), trimisă din JS la pornirea Live */
+  @Volatile var lang = "en"
+
+  fun html(): String = if (lang == "ro") HTML else EN.fold(HTML.replace("<html lang=\"ro\">", "<html lang=\"en\">")) { acc, (ro, en) -> acc.replace(ro, en) }
+
+  /** textele paginii în engleză (înlocuiri exacte în HTML-ul românesc) */
+  private val EN = listOf(
+    ">conectare…<" to ">connecting…<",
+    "Se încarcă imaginea…" to "Loading image…",
+    "Video doar cu aplicația deschisă (în Parcare, sau la condus cu video pornit)." to "Video only while the app is open (in Parking, or while driving with video on).",
+    ">Spate<" to ">Rear<",
+    ">Față<" to ">Front<",
+    "'Bliț pornit':'Bliț'" to "'Flash on':'Flash'",
+    ">Bliț<" to ">Flash<",
+    ">Rezoluție<" to ">Resolution<",
+    "360p (bandă mică)" to "360p (low bandwidth)",
+    "1080p (clar)" to "1080p (sharp)",
+    ">Cadre/s<" to ">Frames/s<",
+    "Auto (adaptiv)" to "Auto (adaptive)",
+    ">Forță g<" to ">G-force<",
+    ">Accel/frână<" to ">Accel/brake<",
+    ">Orizont<" to ">Horizon<",
+    ">Km traseu<" to ">Trip km<",
+    ">Medie<" to ">Average<",
+    "Nu da linkul mai departe." to "Don't share this link.",
+    "Harta nu s-a încărcat (fără internet pe acest telefon)." to "The map didn't load (no internet on this phone).",
+    "'Nu se pot trimite '+req+' cadre/s (telefon sau rețea). Am trecut pe Auto — alege manual dacă vrei.'" to "'Cannot send '+req+' frames/s (phone or network). Switched to Auto — pick manually if you want.'",
+    "s.parking?'Parcare':''" to "s.parking?'Parking':''",
+    "'fără poziție':age<5?'poziție live':'poziție de acum '+age+' s'" to "'no location':age<5?'live location':'location '+age+' s ago'",
+    "'Accelerare (g)':'Frânare (g)'" to "'Acceleration (g)':'Braking (g)'",
+    "el('accelk').textContent='Forță g'" to "el('accelk').textContent='G-force'",
+    "ok?'Orizont drept':'Rotit '" to "ok?'Level horizon':'Tilted '",
+    "(s.tilt.roll>0?'dreapta':'stânga')" to "(s.tilt.roll>0?'right':'left')",
+    "'telefonul din mașină nu răspunde'" to "'the phone in the car is not responding'",
+  )
+
   val HTML = """<!doctype html>
 <html lang="ro"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">

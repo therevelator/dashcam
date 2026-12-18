@@ -104,7 +104,7 @@ import { useDriveBackup } from '../hooks/useDriveBackup'
 import { useEngineDetect } from '../hooks/useEngineDetect'
 import { matchesCar } from '../hooks/useAutoRecord'
 import { getObd, obdStart, obdStop, setObdAlertHandler, useObdLine } from '../lib/obd/obd'
-import { t as tr, useLang } from '../i18n'
+import { t as tr, useLang, N_ } from '../i18n'
 
 interface Props {
   /** ecranul de cameră e vizibil (nu suntem în setări / clipuri) */
@@ -420,7 +420,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       parkingTrigger.current(
         kind === 'near'
           ? tr('Parcare: {0} lângă mașină ({sec} s)', { 0: DETECTION_KIND === 'persoană' ? tr('persoană') : tr('mișcare'), sec })
-          : tr('Parcare: {DETECTION_KIND} la distanță', { DETECTION_KIND }),
+          : tr('Parcare: {DETECTION_KIND} la distanță', { DETECTION_KIND: tr(DETECTION_KIND) }),
         kind,
       ),
     onActivity: () => parkingActivity.current(),
@@ -675,7 +675,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     postEventSec: settings.postEventSec,
     maxLoopBytes: loopBytes,
     overlapSec: OVERLAP_SEC,
-    onClipKept: onClipKept(isDual ? 'Spate' : 'Clip'),
+    onClipKept: onClipKept(isDual ? N_('Spate') : N_('Clip')),
     onStuck,
     onGaveUp,
   })
@@ -787,11 +787,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   setTelegramLive({
     speedKmh: speed != null ? speed * 3.6 : null,
     heading: gps?.heading ?? null,
-    modeName: mode.name,
+    modeName: tr(mode.name),
     recording: loop.isRecording,
     parking,
   })
-  useTelegramWatch({ gps, recording: loop.isRecording, parking, thermalLevel: thermal.level, thermalC: thermal.tempC, modeName: mode.name })
+  useTelegramWatch({ gps, recording: loop.isRecording, parking, thermalLevel: thermal.level, thermalC: thermal.tempC, modeName: tr(mode.name) })
   useDriveBackup({ recording: loop.isRecording, parking })
   // ---- Live: pagină cu video + hartă + viteză servită de telefon; poziția și pe Telegram ----
   // serverul și tunelul rămân active cât e pornit Live-ul, chiar dacă aplicația trece în fundal
@@ -811,7 +811,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     onWantCam: (cam) => setLiveCam((c) => (c === cam ? c : cam)),
     previewView: backPreviewView,
     gps,
-    modeName: mode.name,
+    modeName: tr(mode.name),
     recording: loop.isRecording,
     parking,
     // zoom din pagina Live: aplicat pe cameră fără reconfigurare (REC continuă)
@@ -886,7 +886,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     loggedMap.current = key
     journalEvent(
       'info',
-      tr('Hartă: {0}{1}, ', { 0: ROAD_CLASS_RO[mapLimit.cls] ?? mapLimit.cls, 1: mapLimit.urban ? ' (localitate)' : '' }) +
+      tr('Hartă: {0}{1}, ', { 0: tr(ROAD_CLASS_RO[mapLimit.cls] ?? mapLimit.cls), 1: mapLimit.urban ? tr(' (localitate)') : '' }) +
         (mapLimit.limit ? tr('limită {limit} km/h {0}', { limit: mapLimit.limit, 0: mapLimit.explicit ? tr('din hartă') : tr('estimată') }) : tr('limită necunoscută')),
     )
   }, [mapLimit])
@@ -1010,7 +1010,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         const lvl = potholeLevel(g)
         tripEvent('pothole')
         // în jurnal intră toate, dar doar cele mari apar ca eveniment de atenție (pe hartă)
-        journalEvent('pothole', tr('Groapă {0} ({1} g){2}', { 0: POTHOLE_LABELS[lvl], 1: g.toFixed(2), 2: p.n > 1 ? tr(', a {n}-a trecere', { n: p.n }) : '' }), lvl === 2 ? 1 : 0)
+        journalEvent('pothole', tr('Groapă {0} ({1} g){2}', { 0: tr(POTHOLE_LABELS[lvl]), 1: g.toFixed(2), 2: p.n > 1 ? tr(', a {n}-a trecere', { n: p.n }) : '' }), lvl === 2 ? 1 : 0)
       },
       onAccident: (g, kmh) => {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {})
@@ -1034,7 +1034,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
   // schimbarea de mod intră în jurnal
   const prevModeName = useRef(mode.name)
   useEffect(() => {
-    if (prevModeName.current !== mode.name) journalEvent('mode', tr('Mod schimbat: {current} → {name}', { current: prevModeName.current, name: mode.name }))
+    if (prevModeName.current !== mode.name) journalEvent('mode', tr('Mod schimbat: {current} → {name}', { current: tr(prevModeName.current), name: tr(mode.name) }))
     prevModeName.current = mode.name
   }, [mode.name])
   // ---- rezumat de călătorie: începe cu înregistrarea la condus, se închide la oprire / parcare ----
@@ -1263,7 +1263,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
     prevParking.current = parking
     if (parking) {
       if (loop.isRecording) stopAll()
-      const what = [settings.parking.detection && DETECTION_KIND, settings.parking.motion && tr('înclinare/zdruncinare'), 'impact']
+      const what = [settings.parking.detection && tr(DETECTION_KIND), settings.parking.motion && tr('înclinare/zdruncinare'), 'impact']
         .filter(Boolean)
         .join(' + ')
       notify(tr('Parcare: supraveghere activă ({what})', { what }))
@@ -1671,7 +1671,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       touch()
       setPicker(null)
       updateSettings((s) => ({ ...s, activeModeId: id }))
-      notify(tr('Mod: {0}', { 0: settings.modes.find((m) => m.id === id)?.name ?? '' }))
+      notify(tr('Mod: {0}', { 0: tr(settings.modes.find((m) => m.id === id)?.name ?? '') }))
     },
     [settings.modes, touch],
   )
@@ -1817,7 +1817,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
         speed={settings.showSpeed ? speedText : null}
         speedUnit={settings.speedUnit === 'kmh' ? 'km/h' : 'mph'}
         gThreshold={IMPACT_THRESHOLDS[mode.impactSensitivity] ?? 0}
-        sensitivityLabel={SENSITIVITY_LABELS[mode.impactSensitivity] ?? ''}
+        sensitivityLabel={tr(SENSITIVITY_LABELS[mode.impactSensitivity] ?? '')}
         onSensitivity={cycleSensitivity}
         gps={settings.showGps ? gps : undefined}
         onRecord={() => {
@@ -1845,8 +1845,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
               : !settings.parking.detection
                 ? tr('supraveghere: impact')
                 : detector.presentFor > 0
-                  ? `${DETECTION_KIND} ${detector.presentFor}s`
-                  : 'supraveghere'
+                  ? `${tr(DETECTION_KIND)} ${detector.presentFor}s`
+                  : tr('supraveghere')
         }
         signs={
           (mapSign || signs.active) && settings.showSpeed ? (
@@ -1948,7 +1948,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenClips, onOpenTrip,
       {picker && (
         <Pressable style={[StyleSheet.absoluteFill, styles.pickerBackdrop]} onPress={() => setPicker(null)}>
           <Pressable style={styles.pickerSheet} onPress={() => {}}>
-            <Text style={styles.pickerTitle}>{picker === 'mode' ? 'Mod' : tr('Rezoluție video')}</Text>
+            <Text style={styles.pickerTitle}>{picker === 'mode' ? tr('Mod') : tr('Rezoluție video')}</Text>
             {picker === 'mode' ? (
               <QuickPicker
                 options={settings.modes.map((m) => ({ value: m.id, label: m.name }))}

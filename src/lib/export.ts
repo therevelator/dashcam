@@ -327,10 +327,10 @@ export function buildEvidence(
     }
     const entries: { path: string; name: string }[] = []
     const main = backUri ? await describe(backUri, `spate.${ext(backUri)}`) : null
-    if (cancelled) throw new Error('Anulat')
+    if (cancelled) throw new Error(tr('Anulat'))
     onProgress(0.05, tr('Se calculează amprentele clipurilor'))
     const front = frontUri ? await describe(frontUri, `fata.${ext(frontUri)}`) : null
-    if (cancelled) throw new Error('Anulat')
+    if (cancelled) throw new Error(tr('Anulat'))
     if (backUri && main) entries.push({ path: toPath(backUri), name: main.name })
     if (frontUri && front) entries.push({ path: toPath(frontUri), name: front.name })
 

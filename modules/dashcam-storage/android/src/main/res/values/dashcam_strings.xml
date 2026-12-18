@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="dashcam_widget_description">Pornește / oprește înregistrarea și salvează clipul</string>
+  <string name="dashcam_widget_description">Start / stop recording and save the clip</string>
+  <string name="dashcam_widget_save">Save</string>
+  <string name="dashcam_shortcut_toggle">Start / stop</string>
+  <string name="dashcam_shortcut_save">Save clip</string>
+  <string name="dashcam_shortcut_parking">Parking mode</string>
 </resources>

@@ -12,7 +12,7 @@ import { getLive } from '../lib/telemetry'
 import { liveTrip } from '../lib/trip'
 import { tilt, type Vec } from '../lib/vehicleFrame'
 import type { GpsFix } from './useLocation'
-import { t as tr } from '../i18n'
+import { t as tr, lang } from '../i18n'
 
 interface Options {
   /** serverul pornit (parcare, sau condus cu „Live și la condus”) */
@@ -129,7 +129,11 @@ export function useLive(o: Options): LiveStatus {
     }
     const key = liveKey()
     if (!key) return
-    const real = live.start(port, key)
+    const real = live.start(port, key, {
+      lang: lang(),
+      title: tr('DashCam – Live activ'),
+      text: tr('Poziția și linkul rămân active cât aplicația e deschisă în fundal.'),
+    })
     if (real == null) return
     const tick = () => {
       const info = live.info()

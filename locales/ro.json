@@ -1,0 +1,13 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "DashCam folosește camera ca să înregistreze drumul.",
+    "NSMicrophoneUsageDescription": "DashCam înregistrează sunetul din mașină, dacă activezi asta în mod.",
+    "Start / stop": "Pornește / oprește",
+    "Save clip": "Salvează clipul",
+    "Parking mode": "Mod parcare",
+    "NSLocationWhenInUseUsageDescription": "DashCam folosește GPS-ul pentru viteză, traseul clipurilor și ștampila de pe video.",
+    "NSPhotoLibraryUsageDescription": "DashCam salvează clipurile și pozele în galerie.",
+    "NSPhotoLibraryAddUsageDescription": "DashCam salvează clipurile și pozele în galerie.",
+    "NSMotionUsageDescription": "DashCam folosește accelerometrul ca să detecteze impacturile."
+  }
+}

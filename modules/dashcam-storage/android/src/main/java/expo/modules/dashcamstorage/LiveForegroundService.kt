@@ -64,8 +64,8 @@ class LiveForegroundService : Service() {
       PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     else null
     val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
-    b.setContentTitle("DashCam – Live activ")
-      .setContentText("Poziția și linkul rămân active cât aplicația e deschisă în fundal.")
+    b.setContentTitle(title)
+      .setContentText(text)
       .setSmallIcon(applicationInfo.icon)
       .setOngoing(true)
     if (pi != null) b.setContentIntent(pi)
@@ -75,6 +75,10 @@ class LiveForegroundService : Service() {
   companion object {
     private const val CHANNEL = "dashcam-live"
     private const val NOTIF_ID = 4201
+
+    /** textele notificării, în limba aplicației (le trimite JS-ul înainte de pornire) */
+    @Volatile var title = "DashCam – Live"
+    @Volatile var text = "Location and link stay active while the app is open in the background."
 
     fun start(ctx: Context) {
       val i = Intent(ctx, LiveForegroundService::class.java)

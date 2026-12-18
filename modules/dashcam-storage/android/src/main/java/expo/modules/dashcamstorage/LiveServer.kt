@@ -246,7 +246,7 @@ object LiveServer {
     lastRequestAt = System.currentTimeMillis()
     val cookie = if (viaQuery) "Set-Cookie: dclive=$key; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400\r\n" else ""
     when (r.path) {
-      "/", "/index.html" -> send(out, 200, "text/html; charset=utf-8", LivePage.HTML.toByteArray(), cookie)
+      "/", "/index.html" -> send(out, 200, "text/html; charset=utf-8", LivePage.html().toByteArray(), cookie)
       "/state" -> send(out, 200, "application/json; charset=utf-8", state.toByteArray(), cookie)
       "/cam" -> {
         val to = r.query["to"]

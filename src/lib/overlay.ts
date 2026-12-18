@@ -202,6 +202,6 @@ export async function overlayOptions(track: ClipTrack, label: string): Promise<S
     label,
     ...frames,
     // semnele din Mapillary (74+) n-au pictogramă: nativul desenează forma după tip + textul
-    extraSigns: SIGNS.slice(BUILTIN_CLASSES).map((x) => `${x.kind ?? 'info'}\t${x.label}`),
+    extraSigns: SIGNS.slice(BUILTIN_CLASSES).map((x) => `${x.kind ?? 'info'}\t${t(x.label)}`),
   }
 }

@@ -3,7 +3,7 @@ import type { GForce } from '../hooks/useGForce'
 import type { GpsFix } from '../hooks/useLocation'
 import { N_, t, useLang } from '../i18n'
 
-export const SENSITIVITY_LABELS = [N_('Oprită'), N_('Mică'), 'Medie', 'Mare'] as const
+export const SENSITIVITY_LABELS = [N_('Oprită'), N_('Mică'), N_('Medie'), N_('Mare')] as const
 
 /** Forța g + pragul de impact. Tap = schimbă sensibilitatea modului activ. */
 export function GForceBox({
@@ -32,7 +32,7 @@ export function GForceBox({
       </View>
       <Text style={styles.small}>{t('max 5s')}{' '}{(value?.peak ?? 0).toFixed(2)}g</Text>
       <Text style={styles.small}>
-        {t('impact:')}{' '}{SENSITIVITY_LABELS[sensitivity] ?? '?'}
+        {t('impact:')}{' '}{t(SENSITIVITY_LABELS[sensitivity] ?? '?')}
         {threshold > 0 ? ` (≥${threshold.toFixed(1)}g)` : ''}
       </Text>
     </Pressable>
@@ -75,7 +75,7 @@ export function QuickPicker<T extends string>({
           onPress={() => onPick(o.value)}
           style={[styles.pick, o.value === value && styles.pickOn, o.disabled && styles.pickOff]}
         >
-          <Text style={[styles.pickText, o.disabled && { color: '#666' }]}>{o.label}</Text>
+          <Text style={[styles.pickText, o.disabled && { color: '#666' }]}>{t(o.label)}</Text>
         </Pressable>
       ))}
     </View>

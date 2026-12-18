@@ -13,6 +13,7 @@ import { CameraScreen } from './src/screens/CameraScreen'
 import { ClipsScreen, type ClipsTab } from './src/screens/ClipsScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
 import { SystemStatusScreen } from './src/screens/SystemStatusScreen'
+import { LanguageScreen } from './src/screens/LanguageScreen'
 import { DriveScreen, type NavTarget } from './src/screens/DriveScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
 import { ensureDirs } from './src/lib/storage'
@@ -32,9 +33,12 @@ export default function App() {
   const [clipsAt, setClipsAt] = useState<{ tab?: ClipsTab; trip?: number }>({})
   /** Stare sistem deschisă automat (prima pornire): „Continuă” duce la cameră, nu înapoi în Setări */
   const [statusFirstRun, setStatusFirstRun] = useState(false)
+  /** limba se alege o dată, la prima pornire (înaintea permisiunilor), apoi din Setări → Afișaj */
+  const [langChosen, setLangChosen] = useState(() => !!getSettings().language)
 
   useEffect(() => {
     ensureDirs()
+    if (!langChosen) return
     ;(async () => {
       // Toate permisiunile se cer o singură dată, la prima pornire, una după alta (pe Android
       // dialogurile suprapuse se pot pierde). După asta aplicația nu mai cere nimic.
@@ -55,7 +59,7 @@ export default function App() {
       setAsked(true)
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [langChosen])
 
   // orientarea aleasă în setări; clipurile o urmează, pentru că output-urile camerei folosesc orientarea interfeței
   const orientation = useSettings().orientation
@@ -95,6 +99,19 @@ export default function App() {
     })
     return () => sub.remove()
   }, [screen, statusFirstRun])
+
+  if (!langChosen)
+    return (
+      <SafeAreaProvider>
+        <StatusBar hidden />
+        <LanguageScreen
+          onDone={(language) => {
+            updateSettings((s) => ({ ...s, language }))
+            setLangChosen(true)
+          }}
+        />
+      </SafeAreaProvider>
+    )
 
   return (
     <SafeAreaProvider>

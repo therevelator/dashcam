@@ -37,7 +37,7 @@ export function supportedPresets(device: CameraDevice | undefined): ResolutionPr
 }
 
 export const presetLabel = (value: string) =>
-  value === 'max' ? 'Max' : RESOLUTION_PRESETS.find((p) => p.key === value)?.label ?? value.replace('x', '×')
+  value === 'max' ? t('Max') : RESOLUTION_PRESETS.find((p) => p.key === value)?.label ?? value.replace('x', '×')
 
 /**
  * Transformă valoarea din mod ('max', cheie de presetare sau `${w}x${h}` din versiunea veche)
@@ -77,7 +77,7 @@ const typeLabel: Record<string, string> = {
 }
 
 const positionLabel = (d: CameraDevice) =>
-  d.position === 'front' ? t('Față') : d.position === 'back' ? 'Spate' : t('Externă')
+  d.position === 'front' ? t('Față') : d.position === 'back' ? t('Spate') : t('Externă')
 
 export const megapixels = (s: Size) => (s.width * s.height) / 1e6
 
@@ -153,7 +153,7 @@ export function listCameraOptions(devices: CameraDevice[]): CameraOption[] {
     return order(a) - order(b)
   })
   for (const d of sorted) {
-    const base = typeLabel[d.type] ?? d.localizedName ?? t('Cameră')
+    const base = (typeLabel[d.type] ? t(typeLabel[d.type]) : null) ?? d.localizedName ?? t('Cameră')
     const photo = maxResolution(d, 'photo')
     const video = maxResolution(d, 'video')
     const detail = [
@@ -168,7 +168,7 @@ export function listCameraOptions(devices: CameraDevice[]): CameraOption[] {
       device: d,
       zoom: 1,
       label: `${positionLabel(d)} · ${base}`,
-      short: d.position === 'front' ? t('Față') : d.position === 'back' ? (d.type === 'wide-angle' ? 'Spate' : base) : t('Externă'),
+      short: d.position === 'front' ? t('Față') : d.position === 'back' ? (d.type === 'wide-angle' ? t('Spate') : base) : t('Externă'),
       detail,
     })
     if (d.minZoom < 0.99 && d.position !== 'front') {

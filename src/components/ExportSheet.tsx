@@ -32,7 +32,7 @@ async function share(uri: string, mimeType: string) {
   // pe iOS foaia de partajare nu se deschide cât timp modalul nostru încă se închide
   await wait(350)
   if (!(await Sharing.isAvailableAsync())) throw new Error(t('Partajarea nu e disponibilă pe telefon'))
-  await Sharing.shareAsync(uri, { mimeType, dialogTitle: 'Trimite' })
+  await Sharing.shareAsync(uri, { mimeType, dialogTitle: t('Trimite') })
 }
 
 const isCancel = (e: unknown) => /anulat|cancel/i.test(String((e as Error)?.message ?? e))
@@ -104,7 +104,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
           r.plates
             ? isVideo
               ? t('Finalizat: numerele găsite au fost pixelate{0}', { 0: took ? ` (${took})` : '' })
-              : t('Finalizat: au fost pixelate {plates} {0}', { plates: r.plates, 0: r.plates === 1 ? t('număr') : 'numere' })
+              : t('Finalizat: au fost pixelate {plates} {0}', { plates: r.plates, 0: r.plates === 1 ? t('număr') : t('numere') })
             : t('Nu s-au găsit numere lizibile; copia se trimite fără modificări'),
           'save',
         )

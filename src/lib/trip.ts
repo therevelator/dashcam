@@ -426,7 +426,7 @@ export function tripTelegramText(t: TripSummary, mph: boolean, o: TripStatsSetti
   const dist = mph ? `${(t.distance / 1609.34).toFixed(1)} mi` : `${(t.distance / 1000).toFixed(1)} km`
   const hm = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
   const events = [
-    t.impacts ? `${t.impacts} ${t.impacts === 1 ? 'impact' : 'impacturi'}` : '',
+    t.impacts ? `${t.impacts} ${t.impacts === 1 ? tr('impact') : tr('impacturi')}` : '',
     t.brakes ? `${t.brakes} ${t.brakes === 1 ? tr('frânare bruscă') : tr('frânări bruște')}` : '',
   ].filter(Boolean)
   return [
@@ -445,7 +445,7 @@ export function tripPausesText(t: Pick<TripSummary, 'pauses'>): string {
   const hm = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
   const total = ps.reduce((a, p) => a + p.end - p.start, 0)
   const when = ps.length <= 3 ? ` (${ps.map((p) => `${hm(p.start)}–${hm(p.end)}`).join(', ')})` : ''
-  return `☕ ${ps.length} ${ps.length === 1 ? tr('pauză') : 'pauze'} · ${formatDuration(total)}${when}`
+  return `☕ ${ps.length} ${ps.length === 1 ? tr('pauză') : tr('pauze')} · ${formatDuration(total)}${when}`
 }
 
 /** Rândurile cu date de la mașină (OBD), doar ce s-a citit efectiv. */

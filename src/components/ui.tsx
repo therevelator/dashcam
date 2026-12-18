@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps, ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
+import { t, useLang } from '../i18n'
 
 /** Tema „Drive”: gri-antracit, carduri puțin mai deschise, verde = bine, portocaliu = atenție, roșu = rău. */
 export const colors = {
@@ -36,6 +37,7 @@ export function RoundButton({
   iconColor?: string
   label?: string
 }) {
+  useLang()
   return (
     <View style={{ alignItems: 'center' }}>
       <Pressable
@@ -48,26 +50,28 @@ export function RoundButton({
       >
         <Ionicons name={icon} size={size * 0.45} color={iconColor} />
       </Pressable>
-      {label ? <Text style={styles.roundLabel}>{label}</Text> : null}
+      {label ? <Text style={styles.roundLabel}>{t(label)}</Text> : null}
     </View>
   )
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
+  useLang()
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text style={styles.sectionTitle}>{t(title)}</Text>
       <View style={styles.card}>{children}</View>
     </View>
   )
 }
 
 export function Row({ label, hint, children }: { label: string; hint?: string; children?: ReactNode }) {
+  useLang()
   return (
     <View style={styles.row}>
       <View style={{ flex: 1, paddingRight: 12 }}>
-        <Text style={styles.rowLabel}>{label}</Text>
-        {hint ? <Text style={styles.rowHint}>{hint}</Text> : null}
+        <Text style={styles.rowLabel}>{t(label)}</Text>
+        {hint ? <Text style={styles.rowHint}>{t(hint)}</Text> : null}
       </View>
       {children}
     </View>
@@ -81,10 +85,11 @@ export function Row({ label, hint, children }: { label: string; hint?: string; c
  * rămânea fără etichetă în mijlocul golului.
  */
 export function FieldRow({ label, hint, children }: { label: string; hint?: string; children?: ReactNode }) {
+  useLang()
   return (
     <View style={[styles.row, styles.fieldRow]}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      {hint ? <Text style={styles.rowHint}>{hint}</Text> : null}
+      <Text style={styles.rowLabel}>{t(label)}</Text>
+      {hint ? <Text style={styles.rowHint}>{t(hint)}</Text> : null}
       <View style={styles.fieldBody}>{children}</View>
     </View>
   )
@@ -124,6 +129,7 @@ export function ChoiceRow<T extends string | number | null>({
   onChange: (v: T) => void
   vertical?: boolean
 }) {
+  useLang()
   const chips = options.map((o) => {
     const active = o.value === value
     return (
@@ -132,15 +138,15 @@ export function ChoiceRow<T extends string | number | null>({
         onPress={() => onChange(o.value)}
         style={[styles.chip, active && styles.chipActive, vertical && styles.chipVertical]}
       >
-        <Text style={[styles.chipText, active && styles.chipTextActive]}>{o.label}</Text>
-        {o.detail ? <Text style={styles.chipDetail}>{o.detail}</Text> : null}
+        <Text style={[styles.chipText, active && styles.chipTextActive]}>{t(o.label)}</Text>
+        {o.detail ? <Text style={styles.chipDetail}>{t(o.detail)}</Text> : null}
       </Pressable>
     )
   })
   return (
     <View style={styles.choice}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      {hint ? <Text style={styles.rowHint}>{hint}</Text> : null}
+      <Text style={styles.rowLabel}>{t(label)}</Text>
+      {hint ? <Text style={styles.rowHint}>{t(hint)}</Text> : null}
       {vertical ? (
         <View style={{ marginTop: 8, gap: 6 }}>{chips}</View>
       ) : (
@@ -153,6 +159,7 @@ export function ChoiceRow<T extends string | number | null>({
 }
 
 export function Header({ title, onBack, right }: { title: string; onBack: () => void; right?: ReactNode }) {
+  useLang()
   return (
     <View style={styles.header}>
       {/*
@@ -162,7 +169,7 @@ export function Header({ title, onBack, right }: { title: string; onBack: () => 
       <Pressable onPressIn={onBack} hitSlop={16} style={styles.backBtn}>
         <Ionicons name="chevron-back" size={28} color={colors.text} />
       </Pressable>
-      <Text style={styles.headerTitle}>{title}</Text>
+      <Text style={styles.headerTitle}>{t(title)}</Text>
       <View style={{ flex: 1 }} />
       {right}
     </View>
@@ -170,9 +177,10 @@ export function Header({ title, onBack, right }: { title: string; onBack: () => 
 }
 
 export function TextButton({ title, onPress, danger }: { title: string; onPress: () => void; danger?: boolean }) {
+  useLang()
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.textBtn, { opacity: pressed ? 0.6 : 1 }]}>
-      <Text style={[styles.textBtnText, danger && { color: colors.accent }]}>{title}</Text>
+      <Text style={[styles.textBtnText, danger && { color: colors.accent }]}>{t(title)}</Text>
     </Pressable>
   )
 }

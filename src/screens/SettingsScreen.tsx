@@ -56,19 +56,19 @@ import { ROAD_CLASS_RO } from '../lib/speedMapCore'
 import * as Location from 'expo-location'
 import { checkSystem, countBad } from '../lib/systemStatus'
 import { deleteSignsModel, downloadSignsModel, MODEL_VERSION, signsModelSize, useSignsModelStatus } from '../lib/signs'
-import { locale, N_, t as tr, useLang } from '../i18n'
+import { locale, N_, t as tr, useLang, LANGS } from '../i18n'
 
 const mbps = (k: VideoBitrate, width: number, height: number) =>
   Math.round((videoBitRate(k, { width, height }) ?? 0) / 1_000_000)
 
 type SettingsCat = 'all' | 'rec' | 'drive' | 'park' | 'alerts' | 'adv'
 const SETTINGS_CATS: [SettingsCat, string][] = [
-  ['all', 'Toate'],
+  ['all', N_('Toate')],
   ['rec', N_('Înregistrare')],
-  ['drive', 'Condus'],
-  ['park', 'Parcare'],
-  ['alerts', 'Alerte'],
-  ['adv', 'Avansat'],
+  ['drive', N_('Condus')],
+  ['park', N_('Parcare')],
+  ['alerts', N_('Alerte')],
+  ['adv', N_('Avansat')],
 ]
 
 export function SettingsScreen({ onBack, onOpenStatus }: { onBack: () => void; onOpenStatus: () => void }) {
@@ -98,7 +98,7 @@ export function SettingsScreen({ onBack, onOpenStatus }: { onBack: () => void; o
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catBar} contentContainerStyle={styles.cats}>
         {SETTINGS_CATS.map(([k, label]) => (
           <Pressable key={k} onPress={() => setCat(k)} style={[styles.cat, cat === k && styles.catOn]}>
-            <Text style={[styles.catText, cat === k && styles.catTextOn]}>{label}</Text>
+            <Text style={[styles.catText, cat === k && styles.catTextOn]}>{tr(label)}</Text>
           </Pressable>
         ))}
       </ScrollView>
@@ -111,9 +111,9 @@ export function SettingsScreen({ onBack, onOpenStatus }: { onBack: () => void; o
                   !sysIssues
                     ? tr('Permisiuni, baterie, GPS, spațiu')
                     : sysIssues.bad
-                      ? tr('{bad} {0} de rezolvat', { bad: sysIssues.bad, 0: sysIssues.bad === 1 ? tr('problemă') : 'probleme' })
+                      ? tr('{bad} {0} de rezolvat', { bad: sysIssues.bad, 0: sysIssues.bad === 1 ? tr('problemă') : tr('probleme') })
                       : sysIssues.warn
-                        ? tr('Totul funcționează, {warn} {0}', { warn: sysIssues.warn, 0: sysIssues.warn === 1 ? 'recomandare' : tr('recomandări') })
+                        ? tr('Totul funcționează, {warn} {0}', { warn: sysIssues.warn, 0: sysIssues.warn === 1 ? tr('recomandare') : tr('recomandări') })
                         : tr('Totul este în regulă')
                 }
                 hint={tr('Optimizarea bateriei, permisiuni, GPS, economisire energie, spațiu liber, card SD')}
@@ -144,7 +144,7 @@ export function SettingsScreen({ onBack, onOpenStatus }: { onBack: () => void; o
                 onPress={() => updateSettings((x) => ({ ...x, activeModeId: m.id }))}
               >
                 <View style={[styles.radio, s.activeModeId === m.id && styles.radioOn]} />
-                <Text style={styles.modeName}>{m.name}</Text>
+                <Text style={styles.modeName}>{tr(m.name)}</Text>
                 <View style={{ flex: 1 }} />
                 <TextButton title={editing === m.id ? tr('Închide') : tr('Editează')} onPress={() => setEditing(editing === m.id ? null : m.id)} />
               </Pressable>
@@ -214,7 +214,7 @@ export function SettingsScreen({ onBack, onOpenStatus }: { onBack: () => void; o
             hint={tr('Mai mare = imagine mai curată (numere, detalii în mișcare), dar clipuri mai mari și bucla ține mai puține minute. Auto = cât alege telefonul. Se aplică la următorul clip (înregistrarea repornește). Pe Android 9 și mai vechi, peste 1080p, plafonul rămâne 35 Mbps.')}
             value={s.videoBitrate}
             options={[
-              { value: 'auto' as const, label: tr('Auto'), detail: 'telefonul' },
+              { value: 'auto' as const, label: tr('Auto'), detail: tr('telefonul') },
               ...(Object.keys(BITRATE_LEVELS) as Exclude<VideoBitrate, 'auto'>[]).map((k) => ({
                 value: k,
                 label: BITRATE_LEVELS[k].label,
@@ -255,6 +255,12 @@ export function SettingsScreen({ onBack, onOpenStatus }: { onBack: () => void; o
 
         {show('adv') && (
         <Section title={tr('Afișaj')}>
+          <ChoiceRow
+            label={tr('Limbă')}
+            value={s.language ?? 'en'}
+            options={LANGS.map((l) => ({ value: l.id, label: l.label }))}
+            onChange={(language) => updateSettings((x) => ({ ...x, language }))}
+          />
           <ChoiceRow
             label={tr('Temă')}
             hint={tr('Drive: viteza + limita jos în stânga, călătoria live, comenzile în bara din dreapta · Glass: pastile translucide · Cluster: bandă luminoasă jos · HUD: text direct pe imagine')}
@@ -303,7 +309,7 @@ export function SettingsScreen({ onBack, onOpenStatus }: { onBack: () => void; o
             onChange={(v) => updateSettings((x) => ({ ...x, showGForce: v }))}
           />
           <ChoiceRow
-            label={tr('Sensibilitate impact (mod {name})', { name: activeMode(s).name })}
+            label={tr('Sensibilitate impact (mod {name})', { name: tr(activeMode(s).name) })}
             hint={
               activeMode(s).impactSensitivity
                 ? tr('Salvează automat clipul peste {0}g', { 0: IMPACT_THRESHOLDS[activeMode(s).impactSensitivity] })
@@ -358,7 +364,7 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
     <View style={styles.editor}>
       <Row label={tr('Nume')}>
         <TextInput
-          value={mode.name}
+          value={tr(mode.name)}
           onChangeText={(name) => set({ name })}
           style={styles.input}
           placeholderTextColor={colors.muted}
@@ -480,7 +486,7 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
             title={tr('Șterge modul')}
             danger
             onPress={() =>
-              Alert.alert(tr('Ștergi modul?'), mode.name, [
+              Alert.alert(tr('Ștergi modul?'), tr(mode.name), [
                 { text: 'Nu', style: 'cancel' },
                 {
                   text: tr('Șterge'),
@@ -515,7 +521,7 @@ function DrivingSection() {
         value={s.hardBrakeSensitivity}
         options={([0, 1, 2, 3] as const).map((v) => ({
           value: v,
-          label: v ? ['', tr('Mică'), 'Medie', 'Mare'][v] : 'Oprit',
+          label: v ? ['', tr('Mică'), tr('Medie'), tr('Mare')][v] : tr('Oprit'),
           detail: v ? `${BRAKE_THRESHOLDS[v]}g` : undefined,
         }))}
         onChange={(hardBrakeSensitivity) => updateSettings((x) => ({ ...x, hardBrakeSensitivity }))}
@@ -596,7 +602,7 @@ function AlertsSection() {
         label={tr('Bip peste viteza')}
         hint={tr('Un bip scurt când treci de limită, repetat la câteva secunde cât timp rămâi peste. Fără voce.')}
         value={values.includes(current) ? current : 0}
-        options={values.map((v) => ({ value: v, label: v ? `${v} ${mph ? 'mph' : 'km/h'}` : 'Oprit' }))}
+        options={values.map((v) => ({ value: v, label: v ? `${v} ${mph ? 'mph' : 'km/h'}` : tr('Oprit') }))}
         onChange={(v) => updateSettings((x) => ({ ...x, speedAlertKmh: mph ? Math.round(v * 1.609) : v }))}
       />
       <View style={styles.modeActions}>
@@ -640,7 +646,7 @@ function OverlaySection() {
         label={tr('Cum funcționează')}
         hint={tr('La trimitere poți alege „Cu overlay” sau fără. Data și ora apar întotdeauna; celelalte elemente se aleg aici. Clipul original rămâne neschimbat, overlay-ul se aplică pe o copie.')}
       />
-      {row('speed', 'Viteza')}
+      {row('speed', tr('Viteza'))}
       {row('speedLimit', tr('Limita de pe semn'), tr('Semn rotund lângă ștampilă; fundalul devine roșu când ești peste limită.'))}
       {row('signs', tr('Semnele de circulație'), tr('Ultimul semn văzut rămâne până apare altul.'))}
       {row('position', tr('Poziția exactă (coordonate)'))}
@@ -852,12 +858,12 @@ function SpeedMapSection() {
 function matchText(m: LastMatch | null): string {
   if (!m) return tr('Încă nicio verificare.')
   const age = Math.round((Date.now() - m.at) / 1000)
-  const when = age < 5 ? 'acum' : age < 120 ? tr('acum {age} s', { age }) : tr('acum {0} min', { 0: Math.round(age / 60) })
+  const when = age < 5 ? tr('acum') : age < 120 ? tr('acum {age} s', { age }) : tr('acum {0} min', { 0: Math.round(age / 60) })
   const acc = m.accuracy != null ? `, GPS ±${Math.round(m.accuracy)} m` : ''
   if (!m.hit) return tr('Niciun drum din hartă la mai puțin de 45 m ({when}{acc}).', { when, acc })
   const h = m.hit
   const lim = h.limit ? `${h.limit} km/h ${h.explicit ? tr('(din hartă)') : tr('(estimată)')}` : tr('limită necunoscută')
-  return `${ROAD_CLASS_RO[h.cls] ?? h.cls}${h.urban ? tr(', în localitate') : ''}: ${lim}, la ${Math.round(h.dist)} m (${when}${acc}).`
+  return `${tr(ROAD_CLASS_RO[h.cls] ?? h.cls)}${h.urban ? tr(', în localitate') : ''}: ${lim}, la ${Math.round(h.dist)} m (${when}${acc}).`
 }
 
 /** Ce limită găsește harta la poziția curentă: din camera pornită sau verificată aici, la cerere. */
@@ -992,7 +998,7 @@ function ParkingSection() {
         onChange={(resumeMin) => set({ resumeMin })}
       />
       <ToggleRow
-        label={tr('Detecție {DETECTION_KIND}', { DETECTION_KIND })}
+        label={tr('Detecție {DETECTION_KIND}', { DETECTION_KIND: tr(DETECTION_KIND) })}
         hint={
           Platform.OS === 'ios'
             ? tr('Pornește înregistrarea (ambele camere, dacă se poate) când o persoană stă în fața camerei.')
@@ -1120,7 +1126,7 @@ function LiveSection() {
         onChange={(telegramLocation) => set({ telegramLocation })}
       />
       <Row
-        label={info?.running ? `Pornit${info.viewers ? ` · ${info.viewers} ${info.viewers === 1 ? 'conectat' : tr('conectați')}` : ''}` : tr('Oprit acum')}
+        label={info?.running ? tr('Pornit') + (info.viewers ? ` · ${info.viewers} ${info.viewers === 1 ? tr('conectat') : tr('conectați')}` : '') : tr('Oprit acum')}
         hint={
           info?.running
             ? urls.length
@@ -1549,10 +1555,10 @@ function SensorsSection() {
         <Row
           label={tr('Senzorii telefonului')}
           hint={[
-            ['accel', 'accelerometru'],
-            ['gyro', 'giroscop'],
+            ['accel', tr('accelerometru')],
+            ['gyro', tr('giroscop')],
             ['mag', tr('magnetometru (busolă)')],
-            ['baro', 'barometru'],
+            ['baro', tr('barometru')],
             ['light', tr('senzor de lumină')],
           ]
             .map(([k, l]) => `${has[k] ? '✓' : '✗'} ${l}`)
@@ -1577,7 +1583,7 @@ function SensorsSection() {
           value={n.potholeSensitivity}
           options={([1, 2, 3] as const).map((v) => ({
             value: v,
-            label: ['', tr('Mică'), 'Medie', 'Mare'][v],
+            label: ['', tr('Mică'), tr('Medie'), tr('Mare')][v],
             detail: `${POTHOLE_THRESHOLDS[v]}g`,
           }))}
           onChange={(potholeSensitivity) => set({ potholeSensitivity })}

@@ -6,13 +6,13 @@ import { buildDayReport, buildDayZip, dayRange } from '../lib/dailyReport'
 import { notify } from '../lib/events'
 import { toUri } from '../lib/storage-paths'
 import { colors } from './ui'
-import { locale, t as tr, useLang } from '../i18n'
+import { locale, t as tr, useLang, t } from '../i18n'
 
 const dayLabel = (d: Date) => {
   const today = new Date()
   const diff = Math.round((dayRange(today)[0] - dayRange(d)[0]) / 86_400_000)
-  if (diff === 0) return 'Azi'
-  if (diff === 1) return 'Ieri'
+  if (diff === 0) return t('Azi')
+  if (diff === 1) return t('Ieri')
   return d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })
 }
 

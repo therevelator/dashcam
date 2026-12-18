@@ -95,7 +95,10 @@ export function scoreJournal(j: Journal): DriverScore {
   const km = Math.max(5, (s?.distance ?? 0) / 1000)
   const per100 = (n: number) => (n / km) * 100
   const comps: ScoreComponent[] = []
-  const rule = (key: string) => SCORE_RULES.find((r) => r.key === key)!
+  const rule = (key: string) => {
+    const r = SCORE_RULES.find((x) => x.key === key)!
+    return { ...r, label: tr(r.label), rule: tr(r.rule) }
+  }
   const add = (key: string, score: number | null, why: string[], moments: number[] = []) => {
     const r = rule(key)
     comps.push({ ...r, score, why, moments })
@@ -128,7 +131,7 @@ export function scoreJournal(j: Journal): DriverScore {
   rate('accels', s?.accels ?? times(j, 'accel').length, hc.accels, hc.accelAt, 10, tr('accelerări bruște'), 'accel', '0,3 g')
   rate('turns', s?.turns ?? times(j, 'turn').length, hc.turns, hc.turnAt, 10, tr('viraje strânse'), 'turn', tr('0,4 g lateral'))
   const imp = s?.impacts ?? times(j, 'impact').length
-  add('impacts', clamp(100 - imp * 50), imp ? [`${imp} ${imp === 1 ? 'impact' : 'impacturi'} (−${imp * 50})`] : [], times(j, 'impact'))
+  add('impacts', clamp(100 - imp * 50), imp ? [`${imp} ${imp === 1 ? tr('impact') : tr('impacturi')} (−${imp * 50})`] : [], times(j, 'impact'))
 
   // stop / cedează
   if (j.signChecks.length) {
@@ -158,11 +161,11 @@ export function scoreJournal(j: Journal): DriverScore {
   return {
     total,
     components: comps,
-    notMeasured: NOT_MEASURED,
+    notMeasured: NOT_MEASURED.map((x) => tr(x)),
   }
 }
 
 setJournalScorer((j) => scoreJournal(j).total)
 
 export const scoreColor = (s: number) => (s >= 85 ? '#2e7d32' : s >= 70 ? '#f9a825' : '#c62828')
-export const scoreWord = (s: number) => (s >= 90 ? tr('Foarte prudent') : s >= 80 ? 'Prudent' : s >= 70 ? tr('Corect, cu scăpări') : s >= 50 ? 'Riscant' : 'Periculos')
+export const scoreWord = (s: number) => (s >= 90 ? tr('Foarte prudent') : s >= 80 ? tr('Prudent') : s >= 70 ? tr('Corect, cu scăpări') : s >= 50 ? tr('Riscant') : tr('Periculos'))

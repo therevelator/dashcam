@@ -121,7 +121,7 @@ export async function checkSystem(): Promise<SystemCheck[]> {
       id: 'gps',
       title: t('GPS'),
       why: t('Fără GPS pornit nu există viteză, traseu sau ștampilă cu poziția.'),
-      status: on ? 'Pornit' : 'Oprit',
+      status: on ? t('Pornit') : t('Oprit'),
       level: on ? 'ok' : 'bad',
       hint: !on && !isAndroid ? t('Setări → Confidențialitate și securitate → Servicii de localizare') : undefined,
       fix: on
@@ -195,7 +195,7 @@ export async function checkSystem(): Promise<SystemCheck[]> {
         id: 'notifications',
         title: t('Notificări'),
         why: t('Notificarea de prim-plan ține Live-ul pornit în fundal și arată că aplicația rulează.'),
-        status: ok ? 'Permise' : 'Oprite',
+        status: ok ? t('Permise') : t('Oprite'),
         level: ok ? 'ok' : 'warn',
         fix: ok
           ? undefined

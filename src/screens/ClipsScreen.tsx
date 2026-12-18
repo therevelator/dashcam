@@ -34,12 +34,12 @@ import { locale, N_, t as tr, useLang } from '../i18n'
 
 export type ClipsTab = 'impact' | 'saved' | 'loop' | 'journal' | 'score' | 'potholes'
 const TAB_LABELS: Record<ClipsTab, string> = {
-  impact: 'Impact',
-  saved: 'Salvate',
+  impact: N_('Impact'),
+  saved: N_('Salvate'),
   loop: N_('Buclă'),
   journal: N_('Călătorii'),
   score: N_('Scor șofer'),
-  potholes: 'Gropi',
+  potholes: N_('Gropi'),
 }
 
 /** „02:45 · 312 MB · LOOP_….mp4” pentru clipuri, „4.2 MB · poza.jpg” pentru poze */
@@ -128,7 +128,7 @@ export function ClipsScreen({
                 style={[styles.tab, tab === t && (t === 'impact' ? styles.tabImpact : styles.tabOn)]}
               >
                 <Text style={[styles.tabText, tab === t && t !== 'impact' && styles.tabTextOn]}>
-                  {TAB_LABELS[t]}
+                  {tr(TAB_LABELS[t])}
                   {t === 'impact' && impact.length ? ` ${impact.length}` : ''}
                 </Text>
               </Pressable>

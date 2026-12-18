@@ -72,7 +72,7 @@ map.fitBounds(L.latLngBounds(all),{padding:[40,40],maxZoom:16});
 
   const clear = () =>
     Alert.alert(t('Ștergi toate gropile?'), t('{length} gropi de pe hartă.', { length: list.length }), [
-      { text: 'Nu', style: 'cancel' },
+      { text: t('Nu'), style: 'cancel' },
       { text: t('Șterge'), style: 'destructive', onPress: clearPotholes },
     ])
 
@@ -178,7 +178,7 @@ function PotholeCard({
     <View style={[styles.card, { bottom }]}>
       <View style={styles.cardHead}>
         <View style={[styles.dot, { backgroundColor: LEVEL_COLOR[lvl] }]} />
-        <Text style={styles.cardTitle}>{t('Groapă')}{' '}{POTHOLE_LABELS[lvl]}</Text>
+        <Text style={styles.cardTitle}>{t('Groapă')}{' '}{t(POTHOLE_LABELS[lvl])}</Text>
         <Pressable onPress={onClose} hitSlop={12}>
           <Ionicons name="close" size={22} color={colors.muted} />
         </Pressable>
@@ -205,7 +205,7 @@ function PotholeCard({
           <View key={i} style={[styles.scaleSeg, { backgroundColor: i <= lvl ? LEVEL_COLOR[i] : colors.chip }]} />
         ))}
       </View>
-      <Text style={styles.label}>{t('Șoc')}{' '}{IMPACT_WORDS[lvl]}{t('. Praguri: mică sub 1 g, medie 1–1,6 g, mare peste 1,6 g.')}</Text>
+      <Text style={styles.label}>{t('Șoc')}{' '}{t(IMPACT_WORDS[lvl])}{t('. Praguri: mică sub 1 g, medie 1–1,6 g, mare peste 1,6 g.')}</Text>
 
       <Text style={styles.addr} selectable>
         {addr ?? t('Se caută adresa…')}
@@ -214,7 +214,7 @@ function PotholeCard({
         {coords}
       </Text>
       <Text style={styles.label}>
-        {p.n} {p.n === 1 ? 'trecere' : 'treceri'}{' '}{t('· prima')}{' '}{when(p.first)}
+        {p.n} {p.n === 1 ? t('trecere') : t('treceri')}{' '}{t('· prima')}{' '}{when(p.first)}
         {p.n > 1 ? t(' · ultima {0}', { 0: when(p.last) }) : ''}
       </Text>
       {hits.length > 1 && (
@@ -234,7 +234,7 @@ function PotholeCard({
           style={styles.btn}
           onPress={() =>
             void Share.share({
-              message: t('Groapă {0} ({1} g){2}: https://www.google.com/maps?q={lat},{lon}', { 0: POTHOLE_LABELS[lvl], 1: f2(p.g), 2: addr ? `, ${addr}` : '', lat: p.lat, lon: p.lon }),
+              message: t('Groapă {0} ({1} g){2}: https://www.google.com/maps?q={lat},{lon}', { 0: t(POTHOLE_LABELS[lvl]), 1: f2(p.g), 2: addr ? `, ${addr}` : '', lat: p.lat, lon: p.lon }),
             })
           }
         >

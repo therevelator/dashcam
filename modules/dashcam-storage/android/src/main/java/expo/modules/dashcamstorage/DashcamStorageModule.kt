@@ -121,9 +121,9 @@ class DashcamStorageModule : Module() {
         .build()
     try {
       sm.dynamicShortcuts = listOf(
-        shortcut("toggle", "Pornește / oprește", "toggle", android.R.drawable.ic_media_play),
-        shortcut("save", "Salvează clipul", "save", android.R.drawable.ic_menu_save),
-        shortcut("parking", "Mod parcare", "parking", android.R.drawable.ic_lock_idle_lock)
+        shortcut("toggle", ctx.getString(R.string.dashcam_shortcut_toggle), "toggle", android.R.drawable.ic_media_play),
+        shortcut("save", ctx.getString(R.string.dashcam_shortcut_save), "save", android.R.drawable.ic_menu_save),
+        shortcut("parking", ctx.getString(R.string.dashcam_shortcut_parking), "parking", android.R.drawable.ic_lock_idle_lock)
       )
     } catch (_: Exception) {
     }
@@ -364,6 +364,11 @@ class DashcamStorageModule : Module() {
     }
 
     // ---- Live: server HTTP local (video MJPEG + poziție / viteză) ----
+    Function("liveLocale") { lang: String, title: String, text: String ->
+      LivePage.lang = lang
+      LiveForegroundService.title = title
+      LiveForegroundService.text = text
+    }
     Function("liveStart") { port: Int, key: String ->
       val p = LiveServer.start(port, key)
       context?.let { LiveForegroundService.start(it) }

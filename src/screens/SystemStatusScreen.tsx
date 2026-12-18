@@ -48,7 +48,7 @@ export function SystemStatusScreen({ onBack, firstRun }: { onBack: () => void; f
     : bad
       ? t('{bad} {0} înregistrarea', { bad, 0: bad === 1 ? t('problemă afectează') : t('probleme afectează') })
       : warn
-        ? t('Totul funcționează; {warn} {0}', { warn, 0: warn === 1 ? 'recomandare' : t('recomandări') })
+        ? t('Totul funcționează; {warn} {0}', { warn, 0: warn === 1 ? t('recomandare') : t('recomandări') })
         : t('Totul este în regulă')
   const sumColor = !checks ? colors.muted : bad ? colors.red : warn ? colors.orange : colors.green
 

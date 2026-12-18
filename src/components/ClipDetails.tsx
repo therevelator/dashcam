@@ -85,7 +85,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
     setScanError(null)
     try {
       const n = await findPlates(uri, (p) => setScanning(p))
-      notify(n ? t('Am găsit {n} {0}', { n, 0: n === 1 ? t('număr') : 'numere' }) : t('Nu s-au găsit numere lizibile'), 'save')
+      notify(n ? t('Am găsit {n} {0}', { n, 0: n === 1 ? t('număr') : t('numere') }) : t('Nu s-au găsit numere lizibile'), 'save')
     } catch (e) {
       const msg = (e as Error).message || String(e)
       setScanError(msg)
@@ -174,7 +174,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
             {st.signs.length ? (
               st.signs.map((s, i) => (
                 <Text key={`${s.ms}_${i}`} style={styles.row}>
-                  {fmtIn(s.ms)}  ·  {fmtClock(track.start + s.ms)}  ·  {s.label}
+                  {fmtIn(s.ms)}  ·  {fmtClock(track.start + s.ms)}  ·  {t(s.label)}
                 </Text>
               ))
             ) : (

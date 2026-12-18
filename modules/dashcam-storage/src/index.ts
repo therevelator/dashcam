@@ -72,6 +72,7 @@ interface NativeModule {
   systemStatus?(): NativeSystemStatus | null
   openSystemSetting?(kind: SystemSettingKind): boolean
   liveStart?(port: number, key: string): number
+  liveLocale?(lang: string, title: string, text: string): void
   liveStop?(): void
   liveNewKey?(): string
   liveFrame?(jpeg: Uint8Array): void
@@ -387,8 +388,9 @@ export interface LiveInfo {
 /** Serverul Live (doar Android); `null` dacă modulul nativ nu-l are. */
 export const live = {
   available: () => typeof native?.liveStart === 'function',
-  start(port: number, key: string): number | null {
+  start(port: number, key: string, locale?: { lang: string; title: string; text: string }): number | null {
     try {
+      if (locale) native?.liveLocale?.(locale.lang, locale.title, locale.text)
       return native?.liveStart?.(port, key) ?? null
     } catch (e) {
       console.warn('Live: serverul nu a pornit', e)

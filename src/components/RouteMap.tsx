@@ -104,7 +104,7 @@ for(var i=1;i<d.length;i++){L.polyline([[d[i-1][0],d[i-1][1]],[d[i][0],d[i][1]]]
 seg.forEach(function(s){if(s[0].length<2)return;L.polyline(s[0],{color:s[1],weight:14,opacity:.45,lineCap:'round'}).addTo(map).bindPopup(s[2]);L.polyline(s[0],{color:s[1],weight:3,opacity:1,dashArray:'6,6'}).addTo(map).bindPopup(s[2])});
 var all=d.map(function(p){return [p[0],p[1]]});
 L.circleMarker(all[0],{radius:8,color:'#fff',weight:3,fillColor:'#3ccf6e',fillOpacity:1}).addTo(map).bindTooltip('Start');
-L.circleMarker(all[all.length-1],{radius:8,color:'#fff',weight:3,fillColor:'#202328',fillOpacity:1}).addTo(map).bindTooltip('Sfârșit');
+L.circleMarker(all[all.length-1],{radius:8,color:'#fff',weight:3,fillColor:'#202328',fillOpacity:1}).addTo(map).bindTooltip(${JSON.stringify(tr('Sfârșit'))});
 mk.forEach(function(m){L.circleMarker([m[0],m[1]],{radius:m[4]?9:6,color:'#fff',weight:2,fillColor:m[2],fillOpacity:1}).addTo(map).bindPopup(m[3])});
 map.fitBounds(L.latLngBounds(all),{padding:[${embedded ? 18 : 40},${embedded ? 18 : 40}],maxZoom:17});
 </script></body></html>`

@@ -173,7 +173,7 @@ export function journalHtml(j: Journal, mph: boolean): string {
     if (s.overLimitMs) stats.push(stat(tr('Peste limită'), `${formatDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)}`))
     stats.push(stat(tr('Urcare / coborâre'), `${Math.round(s.climb ?? 0)} / ${Math.round(s.descent ?? 0)} m`))
   }
-  stats.push(stat('Opriri', String(j.halts.length)))
+  stats.push(stat(tr('Opriri'), String(j.halts.length)))
   stats.push(stat(tr('Semne văzute'), String(j.signs.length)))
   if (g.axes) {
     stats.push(stat(tr('Frânare maximă'), `${g.maxBrake.toFixed(2)} g`))
@@ -187,8 +187,8 @@ export function journalHtml(j: Journal, mph: boolean): string {
     .filter((e) => e.kind !== 'sign' || j.events.length < 300)
     .map(
       (e) =>
-        `<tr class="s${e.sev ?? 0}"><td>${clock(e.t)}</td><td>${esc(e.text)}</td><td>${
-          e.lat != null ? `<a href="https://www.google.com/maps?q=${e.lat},${e.lon}">hartă</a>` : ''
+        `<tr class="s${e.sev ?? 0}"><td>${clock(e.t)}</td><td>${esc(tr(e.text))}</td><td>${
+          e.lat != null ? `<a href="https://www.google.com/maps?q=${e.lat},${e.lon}">${tr('hartă')}</a>` : ''
         }</td></tr>`,
     )
     .join('')
@@ -206,20 +206,20 @@ table{border-collapse:collapse;width:100%}td{padding:3px 6px;border-bottom:1px s
 tr.s1 td{background:#fff8e1}tr.s2 td{background:#ffebee}a{color:#1565c0}
 .muted{color:#888;font-size:10px}
 </style></head><body>
-<h1>Călătorie · ${esc(dateLong(j.start))}</h1>
-<div class="sub">${clock(j.start)} – ${clock(j.end)}${j.mode ? tr(' · mod {0}', { 0: esc(j.mode) }) : ''}${
+<h1>${tr('Călătorie')} · ${esc(dateLong(j.start))}</h1>
+<div class="sub">${clock(j.start)} – ${clock(j.end)}${j.mode ? tr(' · mod {0}', { 0: esc(tr(j.mode)) }) : ''}${
     j.places?.from || j.places?.to ? `<br>${esc(j.places?.from ?? '?')} → ${esc(j.places?.to ?? '?')}` : ''
   }</div>
 <span class="score" style="background:${sc.total >= 85 ? '#2e7d32' : sc.total >= 70 ? '#f9a825' : '#c62828'}">${sc.total}/100</span>
 <span style="margin-left:8px">${esc(scoreWord(sc.total))}</span>
 ${routeSvg(j, 540, 300)}
 <div class="grid">${stats.join('')}</div>
-${speedCols.some((x) => x) ? `<h2>Viteza</h2>${barsSvg(speedCols, 540, 70, '#1e88e5')}` : ''}
-${Number.isFinite(altMin) ? `<h2>Altitudine (min ${Math.round(altMin)} m)</h2>${barsSvg(altCols.map((a) => (a ? a - altMin + 1 : 0)), 540, 50, '#5c8ddb')}` : ''}
-${g.axes ? `<h2>Forța g față/spate (sus accelerare, jos frânare)</h2>${barsSvg(lonCols, 540, 60, '#34c759', true)}` : ''}
-<h2>Scor șofer</h2><table>${comps}</table>
-<h2>Cronologie</h2><table>${events}</table>
-<p class="muted">Generat de DashCam · ${esc(new Date().toLocaleString(locale()))}</p>
+${speedCols.some((x) => x) ? `<h2>${tr('Viteza')}</h2>${barsSvg(speedCols, 540, 70, '#1e88e5')}` : ''}
+${Number.isFinite(altMin) ? `<h2>${tr('Altitudine (min {0} m)', { 0: Math.round(altMin) })}</h2>${barsSvg(altCols.map((a) => (a ? a - altMin + 1 : 0)), 540, 50, '#5c8ddb')}` : ''}
+${g.axes ? `<h2>${tr('Forța g față/spate (sus accelerare, jos frânare)')}</h2>${barsSvg(lonCols, 540, 60, '#34c759', true)}` : ''}
+<h2>${tr('Scor șofer')}</h2><table>${comps}</table>
+<h2>${tr('Cronologie')}</h2><table>${events}</table>
+<p class="muted">${tr('Generat de DashCam')} · ${esc(new Date().toLocaleString(locale()))}</p>
 </body></html>`
 }
 
@@ -229,6 +229,6 @@ export function clipCsv(t: ClipTrack): string {
     start: t.start,
     route: t.samples.map((p) => [p[0], p[1], p[2], p[3], p[4] ?? -9999, p[5] ?? -1]),
     tele: t.tele,
-    events: (t.signs ?? []).map(([ms, label]) => ({ t: t.start + ms, kind: 'sign' as const, text: label })),
+    events: (t.signs ?? []).map(([ms, label]) => ({ t: t.start + ms, kind: 'sign' as const, text: tr(label) })),
   })
 }

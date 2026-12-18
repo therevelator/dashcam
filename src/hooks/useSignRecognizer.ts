@@ -775,7 +775,7 @@ export function useSignRecognizer(
       const x = totals.current
       journalEvent(
         'sign',
-        tr('Semne ({0}): {n} analize, {boxes} detecții, {hits} semne recunoscute în 10 min', { 0: src === 'frames' ? 'cadre' : 'preview', n: x.n, boxes: x.boxes, hits: x.hits }),
+        tr('Semne ({0}): {n} analize, {boxes} detecții, {hits} semne recunoscute în 10 min', { 0: src === 'frames' ? tr('cadre') : 'preview', n: x.n, boxes: x.boxes, hits: x.hits }),
       )
       totals.current = { n: 0, boxes: 0, hits: 0 }
     }, 10 * 60_000)

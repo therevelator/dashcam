@@ -98,7 +98,7 @@ function PopIcon({ classId, size, halo, pop = true }: { classId: number; size: n
   const info = SIGNS[classId]
   // clasele din Mapillary nu au desen propriu: forma după tip + textul semnului
   const src = own ?? GENERIC_ICONS[info?.kind ?? 'info']
-  const genericText = own ? null : info?.limit ? String(info.limit) : (info?.label ?? '')
+  const genericText = own ? null : info?.limit ? String(info.limit) : (info?.label ? tr(info.label) : '')
   if (!src) return null
   return (
     <View style={{ width: size, height: size }}>
@@ -223,7 +223,7 @@ export function SignBadge({ sign, limit, over, portrait, insets, status, onToggl
             <View style={styles.col}>
               <PopIcon classId={bigOther.classId} size={size} />
               <Text style={styles.label} numberOfLines={1}>
-                {SIGNS[bigOther.classId]?.label ?? bigOther.label}
+                {tr(SIGNS[bigOther.classId]?.label ?? bigOther.label)}
               </Text>
             </View>
           ) : null}
@@ -300,7 +300,7 @@ export function SignDiagLayer({ diag, stats, insets, portrait }: DiagProps) {
           ]}
         >
           <Text style={[styles.dlabel, { backgroundColor: b.ok ? '#2ee66b' : '#ffd400' }]} numberOfLines={1}>
-            {b.classId === 43 ? tr('nu e semn') : (SIGNS[b.classId]?.label ?? `#${b.classId}`)} {Math.round(b.prob * 100)}{tr('% · det')}{' '}{Math.round(b.det * 100)}%
+            {b.classId === 43 ? tr('nu e semn') : (SIGNS[b.classId] ? tr(SIGNS[b.classId].label) : `#${b.classId}`)} {Math.round(b.prob * 100)}{tr('% · det')}{' '}{Math.round(b.det * 100)}%
           </Text>
         </View>
       ))}

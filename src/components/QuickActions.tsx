@@ -40,7 +40,7 @@ export function QuickActions({
       )}
       <Btn
         icon={muted ? 'notifications-off' : 'notifications'}
-        label={muted ? t('Alerte oprite') : 'Alerte'}
+        label={muted ? t('Alerte oprite') : t('Alerte')}
         tone={muted ? 'warn' : undefined}
         onPress={onToggleAlerts}
       />

@@ -152,7 +152,7 @@ private class StampOverlay(
       typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
       textAlign = Paint.Align.CENTER
     }
-    val num = text.removePrefix("Limită ").toIntOrNull()
+    val num = text.removePrefix("Limită ").removePrefix("Limit ").toIntOrNull()
     if (num != null) {
       p.textSize = s * 0.32f
       c.drawText(num.toString(), s / 2f, s / 2f - (p.descent() + p.ascent()) / 2f, p)

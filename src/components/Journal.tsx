@@ -184,7 +184,7 @@ function Totals({ items, mph }: { items: TripItem[]; mph: boolean }) {
   const cols: [string, ReturnType<typeof sum>][] = [
     [tr('7 zile'), sum(7)],
     [tr('30 de zile'), sum(30)],
-    ['Total', sum(null)],
+    [tr('Total'), sum(null)],
   ]
   const u = mph ? 'mi' : 'km'
   return (
@@ -196,7 +196,7 @@ function Totals({ items, mph }: { items: TripItem[]; mph: boolean }) {
             {t.dist.toFixed(t.dist < 100 ? 1 : 0)} {u}
           </Text>
           <Text style={styles.muted}>
-            {t.n} {t.n === 1 ? 'drum' : 'drumuri'} · {formatDuration(t.ms)}
+            {t.n} {t.n === 1 ? tr('drum') : tr('drumuri')} · {formatDuration(t.ms)}
           </Text>
           <Text style={styles.muted}>max {Math.round(t.vmax * (mph ? 2.23694 : 3.6))} {mph ? 'mph' : 'km/h'}</Text>
         </View>
@@ -361,7 +361,7 @@ export function JournalDetail({
         <Text style={styles.h1}>{dateLong(j.start)}</Text>
         <Text style={styles.sub}>
           {clock(j.start)} – {clock(j.end)}
-          {j.mode ? tr(' · mod {mode}', { mode: j.mode }) : ''}
+          {j.mode ? tr(' · mod {mode}', { mode: tr(j.mode) }) : ''}
         </Text>
         {(j.places?.from || j.places?.to) && (
           <Text style={styles.cardRoute}>
@@ -468,7 +468,7 @@ export function JournalDetail({
               const tot = prof.bands.reduce((a, x) => a + x.ms, 0) || 1
               return (
                 <View key={b.label} style={styles.band}>
-                  <Text style={styles.bandLabel}>{mph ? b.labelMph : b.label}</Text>
+                  <Text style={styles.bandLabel}>{tr(mph ? b.labelMph : b.label)}</Text>
                   <View style={styles.bandBar}>
                     <View style={{ width: `${(100 * b.ms) / tot}%`, height: '100%', backgroundColor: b.color }} />
                   </View>
@@ -630,7 +630,7 @@ export function JournalDetail({
                 <Pressable key={i} style={styles.evRow} disabled={!exists || !onPlay} onPress={() => onPlay?.(uri)}>
                   <Ionicons name="film-outline" size={16} color={exists ? colors.text : colors.muted} style={{ marginTop: 2 }} />
                   <Text style={[styles.evText, !exists && { color: colors.muted }]}>
-                    <Text style={styles.time}>{clock(c.t)}</Text>  {c.label} · {c.reason}
+                    <Text style={styles.time}>{clock(c.t)}</Text>  {tr(c.label)} · {tr(c.reason)}
                     {exists ? '' : tr(' (șters)')}
                   </Text>
                 </Pressable>
@@ -667,7 +667,7 @@ function EventRow({
       <Ionicons name={KIND_ICON[e.kind] ?? 'ellipse-outline'} size={16} color={SEV_COLOR[e.sev ?? 0]} style={{ marginTop: 2 }} />
       <View style={{ flex: 1 }}>
         <Text style={styles.evText}>
-          <Text style={styles.time}>{clock(e.t)}</Text>  {e.text}
+          <Text style={styles.time}>{clock(e.t)}</Text>  {tr(e.text)}
         </Text>
         {clip && (
           <Text style={styles.link} onPress={() => onPlay?.(clip)}>
@@ -696,14 +696,14 @@ function clipFor(j: Journal, e: JournalEvent): string | null {
 }
 
 const MARK: Partial<Record<JournalKind, [string, string]>> = {
-  impact: ['#ff3b30', 'Impact'],
+  impact: ['#ff3b30', N_('Impact')],
   brake: ['#ff9500', N_('Frânare bruscă')],
-  accel: ['#ffd60a', 'Accelerare'],
+  accel: ['#ffd60a', N_('Accelerare')],
   turn: ['#bf5af2', N_('Viraj strâns')],
   overLimit: ['#ff2d92', N_('Peste limită')],
-  halt: ['#8e8e93', 'Oprire'],
-  clip: ['#0a84ff', 'Clip'],
-  save: ['#0a84ff', 'Salvare'],
+  halt: ['#8e8e93', N_('Oprire')],
+  clip: ['#0a84ff', N_('Clip')],
+  save: ['#0a84ff', N_('Salvare')],
 }
 
 function journalMarkers(j: Journal, mph: boolean): MapMarker[] {
@@ -711,7 +711,7 @@ function journalMarkers(j: Journal, mph: boolean): MapMarker[] {
   for (const e of j.events) {
     const m = MARK[e.kind]
     if (!m || e.lat == null || e.lon == null) continue
-    out.push({ lat: e.lat, lon: e.lon, color: m[0], label: `${clock(e.t)} · ${e.text}`, big: e.kind === 'impact' })
+    out.push({ lat: e.lat, lon: e.lon, color: m[0], label: `${clock(e.t)} · ${tr(e.text)}`, big: e.kind === 'impact' })
   }
   const p = routeProfile(j)
   if (p.maxAt)
@@ -748,14 +748,14 @@ function jamSegments(jams: Jam[], start: number, mph: boolean): MapSegment[] {
 function MapLegend() {
   useLang()
   const items: [string, string][] = [
-    ['#ff3b30', 'impact'],
+    ['#ff3b30', N_('impact')],
     ['#ff9500', tr('frânare')],
-    ['#ffd60a', 'accelerare'],
-    ['#bf5af2', 'viraj'],
+    ['#ffd60a', N_('accelerare')],
+    ['#bf5af2', N_('viraj')],
     ['#ff2d92', tr('peste limită')],
-    ['#8e8e93', 'oprire'],
-    [JAM_COLOR, 'aglomerat'],
-    ['#0a84ff', 'clip'],
+    ['#8e8e93', N_('oprire')],
+    [JAM_COLOR, N_('aglomerat')],
+    ['#0a84ff', N_('clip')],
     ['#ffffff', tr('viteza max')],
   ]
   return (
@@ -763,7 +763,7 @@ function MapLegend() {
       {items.map(([c, l]) => (
         <View key={l} style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: c }]} />
-          <Text style={styles.muted}>{l}</Text>
+          <Text style={styles.muted}>{tr(l)}</Text>
         </View>
       ))}
     </View>
@@ -1052,14 +1052,14 @@ export function DriverScoreView({ onPlay }: { onPlay: (uri: string) => void }) {
             {SCORE_RULES.map((r) => (
               <Text key={r.key} style={styles.why}>
                 <Text style={{ fontWeight: '700', color: colors.text }}>
-                  {r.label} ({r.weight}%):
+                  {tr(r.label)} ({r.weight}%):
                 </Text>{' '}
-                {r.rule}
+                {tr(r.rule)}
               </Text>
             ))}
             <Text style={[styles.why, { marginTop: 8 }]}>
               <Text style={{ fontWeight: '700', color: colors.text }}>{tr('Ce nu se poate măsura cu telefonul:')}</Text>{' '}
-              {NOT_MEASURED.join('; ')}
+              {NOT_MEASURED.map((x) => tr(x)).join('; ')}
               .
             </Text>
           </>
@@ -1127,7 +1127,7 @@ export function journalText(j: Journal, mph: boolean): string {
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
   const out: string[] = []
   out.push(tr('JURNAL DE CĂLĂTORIE · {0}', { 0: dateLong(j.start) }))
-  out.push(`${clock(j.start)} – ${clock(j.end)}${j.mode ? tr(' · mod {mode}', { mode: j.mode }) : ''}`)
+  out.push(`${clock(j.start)} – ${clock(j.end)}${j.mode ? tr(' · mod {mode}', { mode: tr(j.mode) }) : ''}`)
   out.push('')
   if (s) {
     out.push(tr('Distanță: {0}', { 0: mph ? `${(s.distance / 1609.34).toFixed(1)} mi` : `${(s.distance / 1000).toFixed(1)} km` }))
@@ -1146,7 +1146,7 @@ export function journalText(j: Journal, mph: boolean): string {
   out.push('')
   out.push('CRONOLOGIE')
   for (const e of j.events)
-    out.push(`${clock(e.t)}  ${e.text}${e.lat != null && e.lon != null ? `  ${gmaps(e.lat, e.lon)}` : ''}`)
+    out.push(`${clock(e.t)}  ${tr(e.text)}${e.lat != null && e.lon != null ? `  ${gmaps(e.lat, e.lon)}` : ''}`)
   if (j.halts.length) {
     out.push('')
     out.push('OPRIRI')

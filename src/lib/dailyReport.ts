@@ -87,14 +87,14 @@ export function collectDay(d: Date): DayData {
 // ---------------------------------------------------------------- bucăți de HTML
 
 const KIND_TEXT: Partial<Record<JournalEvent['kind'], string>> = {
-  impact: 'Impact',
+  impact: N_('Impact'),
   accident: N_('Posibil accident'),
   brake: N_('Frânare bruscă'),
   accel: N_('Accelerare bruscă'),
   turn: N_('Viraj strâns'),
   pothole: N_('Groapă'),
   overLimit: N_('Peste limită'),
-  save: 'Salvare',
+  save: N_('Salvare'),
 }
 
 /** toate traseele zilei pe aceeași hartă (proiecție plată pe cutia lor) */
@@ -234,7 +234,7 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
 
   const stat = (label: string, value: string) => `<div class="st"><b>${esc(value)}</b><span>${esc(label)}</span></div>`
   const stats = [
-    stat('Drumuri', String(trips.length)),
+    stat(tr('Drumuri'), String(trips.length)),
     stat(tr('Distanță'), dist(km)),
     stat(tr('La volan (în mișcare)'), formatDuration(moving)),
     stat(tr('Timp total pe drum'), formatDuration(total)),
@@ -242,7 +242,7 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
     stat(tr('Viteză maximă'), spd(maxV)),
     stat(tr('Impacturi / frânări'), `${sum('impacts')} / ${sum('brakes')}`),
     stat(tr('Accelerări / viraje'), `${sum('accels')} / ${sum('turns')}`),
-    stat('Gropi', String(potholes.length)),
+    stat(tr('Gropi'), String(potholes.length)),
     stat(tr('În aglomerat'), jams.length ? `${formatDuration(jamMs)} (${jams.length})` : '—'),
     stat(tr('Clipuri păstrate'), String(clips.length)),
   ]
@@ -262,8 +262,8 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
     .slice(0, 150)
     .map(
       (e) =>
-        `<tr class="s${e.sev ?? 0}"><td>${hms(e.t)}</td><td>${esc(KIND_TEXT[e.kind]!)}</td><td>${esc(e.text)}</td><td>${
-          e.lat != null ? `<a href="https://www.google.com/maps?q=${e.lat},${e.lon}">hartă</a>` : ''
+        `<tr class="s${e.sev ?? 0}"><td>${hms(e.t)}</td><td>${esc(tr(KIND_TEXT[e.kind]!))}</td><td>${esc(tr(e.text))}</td><td>${
+          e.lat != null ? `<a href="https://www.google.com/maps?q=${e.lat},${e.lon}">${tr('hartă')}</a>` : ''
         }</td></tr>`,
     )
     .join('')
@@ -272,12 +272,12 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
     .slice(0, 60)
     .map(
       (p) =>
-        `<tr><td>${hm(p.last)}</td><td>${POTHOLE_LABELS[potholeLevel(p.g)]}</td><td>${p.g.toFixed(2)} g</td><td>${p.kmh != null ? `${Math.round(p.kmh)} km/h` : ''}</td><td><a href="https://www.google.com/maps?q=${p.lat},${p.lon}">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</a></td></tr>`,
+        `<tr><td>${hm(p.last)}</td><td>${tr(POTHOLE_LABELS[potholeLevel(p.g)])}</td><td>${p.g.toFixed(2)} g</td><td>${p.kmh != null ? `${Math.round(p.kmh)} km/h` : ''}</td><td><a href="https://www.google.com/maps?q=${p.lat},${p.lon}">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</a></td></tr>`,
     )
     .join('')
 
   const jamRows = jams
-    .map((x) => `<tr><td>${hm(x.t0)}–${hm(x.t1)}</td><td>${formatDuration(x.t1 - x.t0)}</td><td>${dist(x.distance)}</td><td>medie ${spd(x.avg)}</td><td><a href="https://www.google.com/maps?q=${x.lat},${x.lon}">început</a></td></tr>`)
+    .map((x) => `<tr><td>${hm(x.t0)}–${hm(x.t1)}</td><td>${formatDuration(x.t1 - x.t0)}</td><td>${dist(x.distance)}</td><td>${tr('medie {0}', { 0: spd(x.avg) })}</td><td><a href="https://www.google.com/maps?q=${x.lat},${x.lon}">${tr('început')}</a></td></tr>`)
     .join('')
 
   const clipCards = clips
@@ -287,8 +287,8 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
       const link = drive ? driveLinkFor(c.name) : null
       const e = driveEntry(c.name)
       const state = !link ? '' : e?.uploadedAt ? tr('pe Google Drive') : tr('urcă pe Drive la primul Wi-Fi')
-      return `<div class="clip"><div class="th">${th ? `<img src="${th}">` : `<div class="noth">${c.isVideo ? 'clip' : tr('poză')}</div>`}</div>
-<div class="ci"><b>${hms(c.t)}</b> · ${c.impact ? tr('<span class="imp">eveniment</span>') : 'salvat'}${c.reason ? `<br>${esc(c.reason)}` : ''}<br><span class="id">ID: ${esc(c.name)}</span>${state ? `<br><span class="muted">${state}</span>` : ''}</div>
+      return `<div class="clip"><div class="th">${th ? `<img src="${th}">` : `<div class="noth">${c.isVideo ? tr('clip') : tr('poză')}</div>`}</div>
+<div class="ci"><b>${hms(c.t)}</b> · ${c.impact ? tr('<span class="imp">eveniment</span>') : tr('salvat')}${c.reason ? `<br>${esc(tr(c.reason))}` : ''}<br><span class="id">ID: ${esc(c.name)}</span>${state ? `<br><span class="muted">${state}</span>` : ''}</div>
 ${link ? `<a class="qr" href="${link}">${qrSvg(link)}</a>` : ''}</div>`
     })
     .join('')
@@ -306,29 +306,29 @@ tr.s1 td{background:#fff8e1}tr.s2 td{background:#ffebee}a{color:#1565c0}
 .th img{width:150px;height:84px;object-fit:cover;border-radius:4px;display:block}.noth{width:150px;height:84px;background:#eee;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#888}
 .ci{flex:1}.id{font-family:monospace;font-size:10px;color:#444}.imp{color:#c62828;font-weight:700}.qr{display:block}
 </style></head><body>
-<h1>Rezumatul zilei · ${esc(dateLong(from))}</h1>
+<h1>${tr('Rezumatul zilei')} · ${esc(dateLong(from))}</h1>
 <div class="sub">${trips.length ? `${hm(Math.min(...trips.map((t) => t.start)))} – ${hm(Math.max(...trips.map((t) => t.end)))}` : tr('Niciun drum în această zi')}</div>
 ${score != null ? `<span class="score" style="background:${score >= 85 ? '#2e7d32' : score >= 70 ? '#f9a825' : '#c62828'}">${score}/100</span><span style="margin-left:8px">${esc(scoreWord(score))}</span>` : ''}
 ${dayMapSvg(journals, potholes, 540, 320)}
 ${journals.some((j) => (j.route?.length ?? 0) > 1) ? tr('<div class="legend">Traseul colorat după viteză · roșu închis = aglomerat · puncte galbene/roșii = evenimente · pătrate maro = gropi · verde = plecare, negru = sosire</div>') : ''}
 <div class="grid">${stats.join('')}</div>
-${tripRows ? `<h2>Drumurile zilei</h2><table>${tripRows}</table>` : ''}
-${clipCards ? `<h2>Clipuri păstrate</h2>${drive ? tr('<div class="muted">Scanează codul QR ca să deschizi clipul de pe Google Drive.</div>') : tr('<div class="muted">Clipurile sunt pe telefon (Clipuri → Salvate / Impact), după ID. Cu Google Drive conectat, fiecare clip primește un cod QR.</div>')}${clipCards}${clips.length > 60 ? `<div class="muted">… încă ${clips.length - 60} clipuri</div>` : ''}` : ''}
-${events ? `<h2>Evenimente</h2><table>${events}</table>` : ''}
-${potRows ? `<h2>Gropi</h2><table>${potRows}</table>` : ''}
-${jamRows ? `<h2>Aglomerat</h2><table>${jamRows}</table>` : ''}
-<p class="muted">Generat de DashCam · ${esc(new Date().toLocaleString(locale()))}</p>
+${tripRows ? `<h2>${tr('Drumurile zilei')}</h2><table>${tripRows}</table>` : ''}
+${clipCards ? `<h2>${tr('Clipuri păstrate')}</h2>${drive ? tr('<div class="muted">Scanează codul QR ca să deschizi clipul de pe Google Drive.</div>') : tr('<div class="muted">Clipurile sunt pe telefon (Clipuri → Salvate / Impact), după ID. Cu Google Drive conectat, fiecare clip primește un cod QR.</div>')}${clipCards}${clips.length > 60 ? `<div class="muted">${tr('… încă {0} clipuri', { 0: clips.length - 60 })}</div>` : ''}` : ''}
+${events ? `<h2>${tr('Evenimente')}</h2><table>${events}</table>` : ''}
+${potRows ? `<h2>${tr('Gropi')}</h2><table>${potRows}</table>` : ''}
+${jamRows ? `<h2>${tr('Aglomerat')}</h2><table>${jamRows}</table>` : ''}
+<p class="muted">${tr('Generat de DashCam')} · ${esc(new Date().toLocaleString(locale()))}</p>
 </body></html>`
 
   const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 })
-  const name = `Rezumat_${dayStamp(new Date(from))}.pdf`
+  const name = `${tr('Rezumat')}_${dayStamp(new Date(from))}.pdf`
   const dest = new File(Paths.cache, name)
   if (dest.exists) dest.delete()
   new File(uri).move(dest)
 
   const evCount = sum('impacts') + sum('brakes') + sum('accels') + sum('turns')
   const caption = trips.length
-    ? tr('{length} {0} · {1} · la volan {2}{3}\n{4} · {length2} gropi · {length3} clipuri păstrate', { length: trips.length, 0: trips.length === 1 ? 'drum' : 'drumuri', 1: dist(km), 2: formatDuration(moving), 3: score != null ? tr(' · scor {score}', { score }) : '', 4: evCount ? tr('{evCount} evenimente', { evCount }) : tr('Fără evenimente'), length2: potholes.length, length3: clips.length })
+    ? tr('{length} {0} · {1} · la volan {2}{3}\n{4} · {length2} gropi · {length3} clipuri păstrate', { length: trips.length, 0: trips.length === 1 ? tr('drum') : tr('drumuri'), 1: dist(km), 2: formatDuration(moving), 3: score != null ? tr(' · scor {score}', { score }) : '', 4: evCount ? tr('{evCount} evenimente', { evCount }) : tr('Fără evenimente'), length2: potholes.length, length3: clips.length })
     : tr('Niciun drum · {length} clipuri păstrate', { length: clips.length })
   return { path: toPath(dest.uri), name, data, caption }
 }

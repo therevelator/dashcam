@@ -18,12 +18,12 @@ import { ChoiceRow, colors, FieldRow, Row, Section, TextButton, ToggleRow } from
 import { locale, N_, t, useLang } from '../i18n'
 
 const STATUS_TEXT = {
-  off: 'Oprit',
+  off: N_('Oprit'),
   connecting: 'Conectare…',
   init: N_('Inițializez adaptorul…'),
   ready: N_('Conectat, citesc date'),
   ecuOff: N_('Adaptor conectat, mașina nu răspunde (contact oprit?)'),
-  error: 'Eroare',
+  error: N_('Eroare'),
 } as const
 
 const FUEL = [
@@ -108,7 +108,7 @@ export function ObdSection() {
             {!!o.address && <TextButton title={t('Reconectează')} onPress={() => void obdRestart()} />}
           </View>
           <Row
-            label={t('Stare: {0}', { 0: STATUS_TEXT[st.status] })}
+            label={t('Stare: {0}', { 0: t(STATUS_TEXT[st.status]) })}
             hint={[
               st.message,
               st.device && t('Adaptor: {device}{0}', { device: st.device, 0: st.elm ? ` (${st.elm})` : '' }),
@@ -126,7 +126,7 @@ export function ObdSection() {
                   <Text style={styles.cellValue}>
                     {fmt(v!, p.digits ?? 0)} <Text style={styles.cellUnit}>{p.unit}</Text>
                   </Text>
-                  <Text style={styles.cellLabel}>{p.label}</Text>
+                  <Text style={styles.cellLabel}>{t(p.label)}</Text>
                 </View>
               ))}
             </View>
@@ -226,7 +226,7 @@ export function ObdSection() {
             label={t('Alertă baterie mașină sub')}
             hint={t('Cu motorul oprit (parcare). Adaptorul și modulul de parcare trag din baterie; clonele ELM327 nu intră în repaus, așa că la staționări lungi se recomandă deconectarea lui.')}
             value={o.lowVoltage}
-            options={[0, 11.6, 11.8, 11.9, 12.0, 12.2].map((v) => ({ value: v, label: v ? `${fmt(v, 1)} V` : 'Oprit' }))}
+            options={[0, 11.6, 11.8, 11.9, 12.0, 12.2].map((v) => ({ value: v, label: v ? `${fmt(v, 1)} V` : t('Oprit') }))}
             onChange={(lowVoltage) => set({ lowVoltage })}
           />
         </>
@@ -258,10 +258,10 @@ export function EngineSection() {
     setMeasuring(which)
     const v = await measureVibe(15_000)
     setMeasuring(null)
-    if (v == null) return Alert.alert('Calibrare', t('Accelerometrul nu a dat valori.'))
+    if (v == null) return Alert.alert(t('Calibrare'), t('Accelerometrul nu a dat valori.'))
     set(which === 'on' ? { vibOn: v } : { vibOff: v })
   }
-  const stateText = info.state === 'running' ? 'pornit' : info.state === 'off' ? 'oprit' : 'nedeterminat'
+  const stateText = info.state === 'running' ? t('pornit') : info.state === 'off' ? t('oprit') : t('nedeterminat')
 
   return (
     <Section title={t('Motor și Parcare automată')}>
@@ -309,7 +309,7 @@ export function EngineSection() {
           <Row
             label={t('Vibrații acum: {0} mg', { 0: liveVibe != null ? fmt(liveVibe, 1) : '…' })}
             hint={[
-              t('Pornit: {0} · Oprit: {1}', { 0: e.vibOn != null ? `${fmt(e.vibOn, 1)} mg` : 'necalibrat', 1: e.vibOff != null ? `${fmt(e.vibOff, 1)} mg` : 'necalibrat' }),
+              t('Pornit: {0} · Oprit: {1}', { 0: e.vibOn != null ? `${fmt(e.vibOn, 1)} mg` : t('necalibrat'), 1: e.vibOff != null ? `${fmt(e.vibOff, 1)} mg` : t('necalibrat') }),
               e.vibOn != null && e.vibOff != null
                 ? thr != null
                   ? t('Prag: {0} mg. Merge.', { 0: fmt(thr, 1) })

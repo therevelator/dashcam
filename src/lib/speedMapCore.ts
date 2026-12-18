@@ -33,11 +33,11 @@ export const ROAD_CLASS_RO: Record<string, string> = {
   residential: N_('stradă'),
   living_street: N_('zonă rezidențială'),
   motorway_link: N_('bretea autostradă'),
-  trunk_link: 'bretea',
-  primary_link: 'bretea',
-  secondary_link: 'bretea',
-  tertiary_link: 'bretea',
-  road: 'drum',
+  trunk_link: N_('bretea'),
+  primary_link: N_('bretea'),
+  secondary_link: N_('bretea'),
+  tertiary_link: N_('bretea'),
+  road: N_('drum'),
   service: N_('drum de serviciu'),
 }
 

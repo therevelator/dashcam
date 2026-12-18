@@ -17,7 +17,7 @@ import {
   type ElmReply,
 } from './elm'
 import { decodeDtc, DTC_TEXT, fuelFromPid51, litersPerHour, type ObdKey, PIDS } from './pids'
-import { t as tr } from '../../i18n'
+import { t as tr, t } from '../../i18n'
 
 /**
  * Managerul OBD-II: o singură sesiune cu adaptorul, cereri una câte una (clonele ELM327 nu
@@ -160,7 +160,7 @@ export function obdSummaryLine(): string | null {
     const spd = obdValue('speed') ?? 0
     parts.push(spd > 5 ? `${((lph / spd) * 100).toFixed(1)} l/100` : `${lph.toFixed(1)} L/h`)
   }
-  if (state.dtcs.length) parts.push(`⚠️ ${state.dtcs.length} ${state.dtcs.length === 1 ? 'eroare' : 'erori'}`)
+  if (state.dtcs.length) parts.push(`⚠️ ${state.dtcs.length} ${state.dtcs.length === 1 ? tr('eroare') : tr('erori')}`)
   if (!parts.length) return state.status === 'ecuOff' ? tr('🔧 OBD: contact oprit') : null
   return `🔧 ${parts.join(' · ')}`
 }

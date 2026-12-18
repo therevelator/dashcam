@@ -55,7 +55,7 @@ export function dailySummaryText(now = new Date()): string {
   const lines = [tr('📊 Rezumatul zilei · {0}', { 0: now.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }) })]
   if (trips.length) {
     lines.push(
-      tr('{length} {0} · {1} · la volan {2}', { length: trips.length, 0: trips.length === 1 ? 'drum' : 'drumuri', 1: mph ? `${(dist / 1609.34).toFixed(1)} mi` : `${(dist / 1000).toFixed(1)} km`, 2: formatDuration(moving) }),
+      tr('{length} {0} · {1} · la volan {2}', { length: trips.length, 0: trips.length === 1 ? tr('drum') : tr('drumuri'), 1: mph ? `${(dist / 1609.34).toFixed(1)} mi` : `${(dist / 1000).toFixed(1)} km`, 2: formatDuration(moving) }),
       tr('Viteză maximă: {0} {1}', { 0: Math.round(mph ? maxV * 2.23694 : maxV * 3.6), 1: mph ? 'mph' : 'km/h' }),
     )
     const ev = [
@@ -169,7 +169,7 @@ export function useTelegramWatch(o: {
     prevThermal.current = o.thermalLevel
     if (o.thermalLevel === 3 && prev < 3) {
       const t = o.thermalC != null ? ` (${o.thermalC.toFixed(1)} °C)` : ''
-      alertAsync(tr('🔥 Telefonul e {0}{1}\nÎnregistrarea continuă la 1080p, fără semne. La nivelul „urgență” se oprește controlat și repornește după răcire.', { 0: THERMAL_LABELS[3], 1: t }), undefined, {
+      alertAsync(tr('🔥 Telefonul e {0}{1}\nÎnregistrarea continuă la 1080p, fără semne. La nivelul „urgență” se oprește controlat și repornește după răcire.', { 0: tr(THERMAL_LABELS[3]), 1: t }), undefined, {
         event: 'thermal',
       })
     }

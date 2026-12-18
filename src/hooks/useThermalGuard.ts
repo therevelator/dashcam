@@ -17,7 +17,7 @@ import { N_, t as tr } from '../i18n'
  */
 export type ThermalLevel = 0 | 1 | 2 | 3 | 4
 
-export const THERMAL_LABELS = ['normal', 'cald', 'fierbinte', 'critic', N_('urgență')] as const
+export const THERMAL_LABELS = [N_('normal'), N_('cald'), N_('fierbinte'), N_('critic'), N_('urgență')] as const
 
 /** ce face aplicația pe fiecare treaptă (pentru Setări și jurnal) */
 export const THERMAL_ACTIONS = [
@@ -167,8 +167,8 @@ export function useThermalGuard(s: ThermalSettings) {
         const tc = batteryTempC != null ? ` (${batteryTempC.toFixed(1)} °C)` : ''
         const text =
           next > prev
-            ? tr('Telefonul: {0}{tc} → {1}', { 0: THERMAL_LABELS[next], tc, 1: THERMAL_ACTIONS[next] })
-            : tr('Telefonul s-a răcit: {0}{tc}', { 0: THERMAL_LABELS[next], tc })
+            ? tr('Telefonul: {0}{tc} → {1}', { 0: tr(THERMAL_LABELS[next]), tc, 1: tr(THERMAL_ACTIONS[next]) })
+            : tr('Telefonul s-a răcit: {0}{tc}', { 0: tr(THERMAL_LABELS[next]), tc })
         journalEvent('thermal', text, next >= 3 ? 2 : next >= 1 ? 1 : 0)
         if (next > prev) notify(text, 'info')
       }

@@ -12,8 +12,8 @@
       "supportsTablet": true,
       "requireFullScreen": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "DashCam folosește camera ca să înregistreze drumul.",
-        "NSMicrophoneUsageDescription": "DashCam înregistrează sunetul din mașină, dacă activezi asta în mod.",
+        "NSCameraUsageDescription": "DashCam uses the camera to record the road.",
+        "NSMicrophoneUsageDescription": "DashCam records sound in the car, if you turn it on in a mode.",
         "UIFileSharingEnabled": true,
         "LSSupportsOpeningDocumentsInPlace": true,
         "UIStatusBarHidden": true,
@@ -21,17 +21,17 @@
         "UIApplicationShortcutItems": [
           {
             "UIApplicationShortcutItemType": "dashcam.toggle",
-            "UIApplicationShortcutItemTitle": "Pornește / oprește",
+            "UIApplicationShortcutItemTitle": "Start / stop",
             "UIApplicationShortcutItemIconType": "UIApplicationShortcutIconTypePlay"
           },
           {
             "UIApplicationShortcutItemType": "dashcam.save",
-            "UIApplicationShortcutItemTitle": "Salvează clipul",
+            "UIApplicationShortcutItemTitle": "Save clip",
             "UIApplicationShortcutItemIconType": "UIApplicationShortcutIconTypeBookmark"
           },
           {
             "UIApplicationShortcutItemType": "dashcam.parking",
-            "UIApplicationShortcutItemTitle": "Mod parcare",
+            "UIApplicationShortcutItemTitle": "Parking mode",
             "UIApplicationShortcutItemIconType": "UIApplicationShortcutIconTypeHome"
           }
         ]
@@ -60,14 +60,14 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "DashCam folosește GPS-ul pentru viteză, traseul clipurilor și ștampila de pe video."
+          "locationWhenInUsePermission": "DashCam uses GPS for speed, the clip route and the stamp on the video."
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "DashCam salvează clipurile și pozele în galerie.",
-          "savePhotosPermission": "DashCam salvează clipurile și pozele în galerie.",
+          "photosPermission": "DashCam saves clips and photos to the gallery.",
+          "savePhotosPermission": "DashCam saves clips and photos to the gallery.",
           "granularPermissions": [
             "photo",
             "video"
@@ -77,7 +77,7 @@
       [
         "expo-sensors",
         {
-          "motionPermission": "DashCam folosește accelerometrul ca să detecteze impacturile."
+          "motionPermission": "DashCam uses the accelerometer to detect impacts."
         }
       ],
       "expo-video",
@@ -104,6 +104,9 @@
         }
       ]
     ],
-    "scheme": "dashcam"
+    "scheme": "dashcam",
+    "locales": {
+      "ro": "./locales/ro.json"
+    }
   }
 }

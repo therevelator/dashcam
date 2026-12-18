@@ -155,7 +155,7 @@ export function ensureSpeedMap() {
     if (ok) notify(t('Harta limitelor de viteză e pe telefon'))
     else {
       const st = getStatus()
-      notify(t('Harta limitelor nu s-a descărcat: {0}', { 0: st.state === 'error' ? st.message : 'eroare' }), 'error')
+      notify(t('Harta limitelor nu s-a descărcat: {0}', { 0: st.state === 'error' ? st.message : t('eroare') }), 'error')
     }
   })
 }

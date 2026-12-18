@@ -18,11 +18,11 @@ export type ParkSignal = 'impact' | 'shock' | 'tilt' | 'near' | 'shake' | 'far'
 export const SIGNAL_LEVEL: Record<ParkSignal, 1 | 2 | 3> = { impact: 3, shock: 3, tilt: 2, near: 2, shake: 1, far: 1 }
 
 const SIGNAL_NAME: Record<ParkSignal, string> = {
-  impact: 'impact',
+  impact: N_('impact'),
   shock: N_('șoc'),
   tilt: N_('înclinare'),
   near: N_('persoană aproape'),
-  shake: 'zdruncinare',
+  shake: N_('zdruncinare'),
   far: N_('mișcare la distanță'),
 }
 
@@ -59,7 +59,7 @@ export function inQuietHours(q: ParkAlertConfig['quietHours'], d: Date) {
 function countText(list: ParkSignal[]) {
   const n = new Map<ParkSignal, number>()
   for (const k of list) n.set(k, (n.get(k) ?? 0) + 1)
-  return [...n.entries()].map(([k, c]) => (c > 1 ? `${SIGNAL_NAME[k]} ×${c}` : SIGNAL_NAME[k])).join(', ')
+  return [...n.entries()].map(([k, c]) => (c > 1 ? `${t(SIGNAL_NAME[k])} ×${c}` : t(SIGNAL_NAME[k]))).join(', ')
 }
 
 export class ParkingAlertPolicy {

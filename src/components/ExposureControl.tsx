@@ -74,7 +74,7 @@ export function EvSlider({
       <View style={s.labels} pointerEvents="none">
         <Text style={[s.end, { color: fg }]}>−2</Text>
         <Text style={[s.cur, { color: idx === CENTER ? '#7cd992' : '#ffd60a' }]}>
-          {idx === CENTER ? 'Auto' : `${evLabel(EV_STEPS[idx])} EV`}
+          {idx === CENTER ? t('Auto') : `${evLabel(EV_STEPS[idx])} EV`}
         </Text>
         <Text style={[s.end, { color: fg }]}>+2</Text>
       </View>

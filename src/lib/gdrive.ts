@@ -130,7 +130,7 @@ export async function startDriveLogin(): Promise<DeviceCode> {
       if (err === 'expired_token') break
       throw new DriveError(t('Google: {0}', { 0: r.json.error_description ?? err ?? r.status }), r.status)
     }
-    throw new DriveError(cancelled ? 'Anulat' : t('Codul a expirat; încearcă din nou'), null)
+    throw new DriveError(cancelled ? t('Anulat') : t('Codul a expirat; încearcă din nou'), null)
   })()
   return {
     userCode: String(json.user_code),

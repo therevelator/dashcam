@@ -37,7 +37,7 @@ const hms = () => new Date().toLocaleTimeString(locale(), { hour: '2-digit', min
 function speedText(p: LivePoint) {
   const mph = getSettings().speedUnit === 'mph'
   const v = p.speedKmh == null ? '–' : String(Math.round(mph ? p.speedKmh / 1.609 : p.speedKmh))
-  return `🚗 <b>${v} ${mph ? 'mph' : 'km/h'}</b> · ${p.label}\n📍 <a href="${mapsUrl(p)}">${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}</a>\n🕒 actualizat ${hms()}`
+  return `🚗 <b>${v} ${mph ? 'mph' : 'km/h'}</b> · ${p.label}\n📍 <a href="${mapsUrl(p)}">${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}</a>\n🕒 ${tr('actualizat')} ${hms()}`
 }
 
 const mapsUrl = (p: LivePoint) => `https://maps.google.com/?q=${p.latitude.toFixed(6)},${p.longitude.toFixed(6)}`

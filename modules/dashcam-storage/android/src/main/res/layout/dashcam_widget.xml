@@ -28,7 +28,7 @@
     android:layout_weight="1"
     android:background="@drawable/dashcam_widget_save"
     android:gravity="center"
-    android:text="Salvează"
+    android:text="@string/dashcam_widget_save"
     android:textColor="#FFFFFF"
     android:textSize="15sp"
     android:textStyle="bold" />

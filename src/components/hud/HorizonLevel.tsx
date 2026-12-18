@@ -67,7 +67,7 @@ export const HorizonLevel = memo(function HorizonLevel({ onClose }: { onClose: (
           {rollOk ? tr('Orizont drept') : tr('Rotit {0}° {1}', { 0: Math.abs(t.roll).toFixed(1), 1: t.roll > 0 ? tr('spre dreapta') : tr('spre stânga') })}
         </Text>
         <Text style={st.small}>
-          {tr('Camera privește')}{' '}{Math.abs(t.pitch) < 0.5 ? tr('drept înainte') : `${Math.abs(t.pitch).toFixed(0)}° în ${t.pitch > 0 ? 'jos' : 'sus'}`}
+          {tr('Camera privește')}{' '}{Math.abs(t.pitch) < 0.5 ? tr('drept înainte') : tr('{0}° în {1}', { 0: Math.abs(t.pitch).toFixed(0), 1: t.pitch > 0 ? tr('jos') : tr('sus') })}
           {pitchOk ? '' : t.pitch > PITCH_MAX ? tr(' (prea înclinată spre drum)') : tr(' (prea înclinată spre cer)')}
         </Text>
         <View style={st.row}>

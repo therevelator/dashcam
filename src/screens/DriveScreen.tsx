@@ -71,7 +71,7 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
       ? `Conectat${obd.car?.name ? ` · ${obd.car.name}` : ''}`
       : obd.status === 'off'
         ? obdOn
-          ? 'pornire…'
+          ? tr('pornire…')
           : tr('oprit (Setări → OBD-II)')
         : obd.message || obd.status
   const gNow = tele ? (tele.learned ? Math.hypot(tele.lon, tele.lat) : tele.horiz) : null
@@ -290,9 +290,9 @@ export function BottomNav({ at, onNav, bottom }: { at: NavTarget; onNav: (t: Nav
   useLang()
   const items: [NavTarget, Icon, string][] = [
     ['camera', 'videocam-outline', tr('Cameră')],
-    ['drive', 'speedometer-outline', 'Condus'],
+    ['drive', 'speedometer-outline', tr('Condus')],
     ['trips', 'map-outline', tr('Călătorii')],
-    ['clips', 'film-outline', 'Clipuri'],
+    ['clips', 'film-outline', tr('Clipuri')],
     ['settings', 'settings-outline', tr('Setări')],
   ]
   return (

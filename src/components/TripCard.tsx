@@ -39,7 +39,7 @@ export function TripCard({
           {events === 0
             ? t('Fără impacturi sau frânări bruște')
             : [
-                trip.impacts ? `${trip.impacts} ${trip.impacts === 1 ? 'impact' : 'impacturi'}` : '',
+                trip.impacts ? `${trip.impacts} ${trip.impacts === 1 ? t('impact') : t('impacturi')}` : '',
                 trip.brakes ? `${trip.brakes} ${trip.brakes === 1 ? t('frânare bruscă') : t('frânări bruște')}` : '',
               ]
                 .filter(Boolean)
