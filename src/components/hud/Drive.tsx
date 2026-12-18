@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { type ComponentProps, memo, useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { getLive, type LiveTele, onLive } from '../../lib/telemetry'
 import { liveTrip } from '../../lib/trip'
 import { gColor, gRatio, type HudProps } from './types'
@@ -23,6 +23,11 @@ export function DriveHud(p: HudProps) {
   useLang()
   const { insets: i, portrait } = p
   const obdPos = useSettings().obd.widgetPos ?? 'top'
+  const win = useWindowDimensions()
+  // lățimea rândului de sus și înălțimea coloanei laterale: widgeturile OBD nu ies peste viteză / bara de jos
+  const topW = win.width - i.left - 14 - (i.right + (portrait ? 14 : 100))
+  const sideTop = portrait ? i.top + 120 : i.top + 100
+  const sideH = win.height - sideTop - (portrait ? i.bottom + 250 : i.bottom + 120)
   const rail = [
     <Btn key="set" icon="menu" onPress={p.onSettings} />,
     <Btn key="quick" icon="options-outline" onPress={p.onQuick} />,
@@ -76,7 +81,7 @@ export function DriveHud(p: HudProps) {
         </View>
         {obdPos === 'top' && !!p.obdKeys?.length && (
           <View style={{ marginTop: 7 }}>
-            <ObdWidgets keys={p.obdKeys} layout="row" onPress={p.onObd} />
+            <ObdWidgets keys={p.obdKeys} layout="row" onPress={p.onObd} maxW={topW} />
           </View>
         )}
       </View>
@@ -89,14 +94,14 @@ export function DriveHud(p: HudProps) {
             { position: 'absolute' },
             obdPos === 'left'
               ? portrait
-                ? { left: 14, top: i.top + 120 }
-                : { left: i.left + 14, top: i.top + 100 }
+                ? { left: 14, top: sideTop }
+                : { left: i.left + 14, top: sideTop }
               : portrait
-                ? { right: 14, top: i.top + 120 }
-                : { right: i.right + 102, top: i.top + 100 },
+                ? { right: 14, top: sideTop }
+                : { right: i.right + 102, top: sideTop },
           ]}
         >
-          <ObdWidgets keys={p.obdKeys} layout="column" onPress={p.onObd} dense={!portrait} />
+          <ObdWidgets keys={p.obdKeys} layout="column" onPress={p.onObd} dense={!portrait} maxH={sideH} />
         </View>
       )}
 

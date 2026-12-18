@@ -11,10 +11,12 @@ import {
   obdRestart,
   obdScanBle,
   obdTransport,
+  obdFmt,
+  obdUnit,
   obdValue,
   useObd,
 } from '../lib/obd/obd'
-import { PIDS } from '../lib/obd/pids'
+import { metricLabel, PIDS } from '../lib/obd/pids'
 import { dtcTitle } from '../lib/obd/engineHealth'
 import { type ObdCarProfile, updateSettings, useSettings } from '../lib/settings'
 import { ChoiceRow, colors, FieldRow, Row, Section, TextButton, ToggleRow } from './ui'
@@ -197,9 +199,9 @@ export function ObdSection({ onOpenObd }: { onOpenObd?: () => void } = {}) {
               {live.map(({ p, v }) => (
                 <View key={p.key} style={styles.cell}>
                   <Text style={styles.cellValue}>
-                    {fmt(v!, p.digits ?? 0)} <Text style={styles.cellUnit}>{p.unit}</Text>
+                    {obdFmt(p.key, v!)} <Text style={styles.cellUnit}>{obdUnit(p.key)}</Text>
                   </Text>
-                  <Text style={styles.cellLabel}>{t(p.label)}</Text>
+                  <Text style={styles.cellLabel}>{metricLabel(p)}</Text>
                 </View>
               ))}
             </View>

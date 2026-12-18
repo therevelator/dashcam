@@ -16,13 +16,19 @@ export const ObdWidgets = memo(function ObdWidgets({
   layout,
   onPress,
   dense,
+  maxH,
+  maxW,
 }: {
   keys: readonly ObdKey[]
   /** rând (sus) sau coloană (lateral) */
   layout: 'row' | 'column'
   onPress?: () => void
-  /** landscape, pe lateral: indicatoare mai mici, câte două pe rând */
+  /** landscape, pe lateral: indicatoare mai mici */
   dense?: boolean
+  /** coloană: înălțimea disponibilă (px); peste ea, valorile trec pe coloane alăturate, nu peste viteză */
+  maxH?: number
+  /** rând: lățimea disponibilă (px); peste ea, valorile trec pe rândul următor */
+  maxW?: number
 }) {
   useLang()
   const o = useSettings().obd
@@ -30,7 +36,20 @@ export const ObdWidgets = memo(function ObdWidgets({
   if (!items?.length) return null
   const th = themeOf(o.gaugeTheme)
   const style = o.widgetStyle ?? 'gauges'
-  const wrap = layout === 'column' && dense && items.length > 2
+  const n = items.length
+  // multe valori: indicatoare mai mici
+  const size = dense || n > 6 ? 54 : 64
+  const GAP = style === 'gauges' ? 8 : 12
+  const itemW = style === 'gauges' ? size : style === 'bars' ? 86 : 78
+  const itemH = style === 'gauges' ? size + 13 : style === 'bars' ? 42 : 36
+  const padH = style === 'gauges' ? 6 : 12
+  const padV = style === 'gauges' ? 4 : 7
+  // coloană: câte încap una sub alta, restul pe coloane alăturate
+  const perCol = layout === 'column' ? Math.max(1, Math.floor(((maxH ?? 9999) - padV * 2 + GAP) / (itemH + GAP))) : n
+  const colsN = layout === 'column' ? Math.ceil(n / perCol) : 1
+  const wrap = colsN > 1
+  // rând: câte încap unul lângă altul, restul pe rândul următor
+  const perRow = layout === 'row' && maxW ? Math.max(1, Math.floor((maxW - padH * 2 + GAP) / (itemW + GAP))) : n
 
   return (
     <Pressable
@@ -39,17 +58,19 @@ export const ObdWidgets = memo(function ObdWidgets({
       style={[
         s.box,
         layout === 'row' ? s.row : s.column,
-        wrap && { flexDirection: 'row', flexWrap: 'wrap', width: style === 'gauges' ? 128 : 190 },
-        style === 'gauges' && { paddingHorizontal: 6, paddingVertical: 4 },
+        { gap: GAP, paddingHorizontal: padH, paddingVertical: padV },
+        layout === 'row' && perRow < n && { flexWrap: 'wrap', width: Math.min(perRow, n) * (itemW + GAP) - GAP + padH * 2 },
+        // pe coloane: rânduri de câte `colsN`, ordinea se citește pe rând
+        wrap && { flexDirection: 'row', flexWrap: 'wrap', width: colsN * (itemW + GAP) - GAP + padH * 2 },
       ]}
     >
       {items.map((it) =>
         style === 'gauges' ? (
-          <GaugeItem key={it.key} it={it} size={dense ? 56 : 64} theme={o.gaugeTheme} />
+          <GaugeItem key={it.key} it={it} size={size} theme={o.gaugeTheme} />
         ) : style === 'bars' ? (
           <BarItem key={it.key} it={it} color={th.from} warn={th.warn} alarm={th.alarm} />
         ) : (
-          <NumItem key={it.key} it={it} warn={th.warn} alarm={th.alarm} />
+          <NumItem key={it.key} it={it} warn={th.warn} alarm={th.alarm} width={wrap || perRow < n ? itemW : undefined} />
         ),
       )}
     </Pressable>
@@ -65,6 +86,18 @@ function scaleOf(it: ObdHudItem): [number, number] {
 
 function GaugeItem({ it, size, theme }: { it: ObdHudItem; size: number; theme: Parameters<typeof themeOf>[0] }) {
   const th = themeOf(theme)
+  // valorile-text (treapta, bucla de combustibil): fără arc, doar textul
+  if (PID_BY_KEY[it.key]?.fmt)
+    return (
+      <View style={{ width: size, height: size + 13, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={[s.v, { fontSize: it.text.length > 3 ? 11 : 20, textAlign: 'center' }]} numberOfLines={2}>
+          {it.text}
+        </Text>
+        <Text style={s.k} numberOfLines={1}>
+          {it.short}
+        </Text>
+      </View>
+    )
   const [lo, hi] = scaleOf(it)
   const txt = it.key === 'rpm' && it.value != null && it.value >= 1000 ? `${(it.value / 1000).toFixed(1)}k` : it.text
   return (
@@ -98,10 +131,10 @@ function BarItem({ it, color, warn, alarm }: { it: ObdHudItem; color: string; wa
   )
 }
 
-function NumItem({ it, warn, alarm }: { it: ObdHudItem; warn: string; alarm: string }) {
+function NumItem({ it, warn, alarm, width }: { it: ObdHudItem; warn: string; alarm: string; width?: number }) {
   const c = it.level === 2 ? alarm : it.level === 1 ? warn : '#fff'
   return (
-    <View>
+    <View style={width ? { width } : null}>
       <Text style={[s.v, { color: c }]} numberOfLines={1}>
         {it.text}
         <Text style={s.u}> {it.unit}</Text>
@@ -132,9 +165,6 @@ const s = StyleSheet.create({
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.12)',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    gap: 12,
   },
   row: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start' },
   column: { flexDirection: 'column', alignItems: 'flex-start' },

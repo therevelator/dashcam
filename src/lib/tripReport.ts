@@ -4,7 +4,7 @@ import type { Journal } from './journal'
 import type { ClipTrack } from './track'
 import { scoreJournal, scoreWord } from './score'
 import { formatDuration, tripAvg, tripObdLines } from './trip'
-import { PID_BY_KEY } from './obd/pids'
+import { metricLabel, PID_BY_KEY } from './obd/pids'
 import type { ObdTripLog } from './obd/history'
 import { lang, locale, t as tr } from '../i18n'
 
@@ -216,7 +216,7 @@ function obdSection(j: Journal): string {
       m++
     }
     if (!m) return
-    const label = def ? tr(def.label) : k
+    const label = def ? metricLabel(def) : k
     const unit = def?.unit ?? ''
     rowsHtml.push(`<tr><td>${esc(label)}</td><td>${fmt(min)}</td><td>${fmt(tot / m)}</td><td>${fmt(max)}</td><td>${esc(unit)}</td><td>${m}</td></tr>`)
     if (def?.kind !== 'number' && m >= 3)

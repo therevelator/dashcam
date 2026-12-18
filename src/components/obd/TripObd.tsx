@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react'
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import type { ObdTripLog } from '../../lib/obd/history'
-import { PID_BY_KEY } from '../../lib/obd/pids'
+import { metricLabel, PID_BY_KEY } from '../../lib/obd/pids'
 import { useSettings } from '../../lib/settings'
 import { colors } from '../ui'
 import { LineChart, themeOf } from './Gauges'
@@ -63,7 +63,7 @@ export const TripObdSection = memo(function TripObdSection({ log, span }: { log?
           return (
             <View key={d.k} style={[s.card, { width: w, backgroundColor: th.card, borderColor: th.border }]}>
               <Text style={[s.label, { color: th.sub }]} numberOfLines={1}>
-                {(def ? t(def.label) : d.k).toUpperCase()}
+                {(def ? metricLabel(def) : d.k).toUpperCase()}
               </Text>
               <Text style={[s.mm, { color: th.text }]}>
                 {`min ${f(d.min)} · ${t('medie')} ${f(d.mean)} · max ${f(d.max)} ${def?.unit ?? ''}`}

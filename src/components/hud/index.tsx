@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useGForce } from '../../hooks/useGForce'
 import { ClusterHud } from './Cluster'
 import { DriveHud } from './Drive'
@@ -102,6 +102,7 @@ export function LiveHud({
 function SideToggles(p: HudProps) {
   useLang()
   const { insets: i, portrait } = p
+  const win = useWindowDimensions()
   return (
     <View
       pointerEvents="box-none"
@@ -123,7 +124,9 @@ function SideToggles(p: HudProps) {
         </View>
       )}
       {p.telemetry}
-      {!!p.obdKeys?.length && <ObdWidgets keys={p.obdKeys} layout="column" onPress={p.onObd} dense={!p.portrait} />}
+      {!!p.obdKeys?.length && (
+        <ObdWidgets keys={p.obdKeys} layout="column" onPress={p.onObd} dense={!p.portrait} maxH={p.portrait ? win.height * 0.4 : win.height - i.top - i.bottom - 140} />
+      )}
       {p.speedLimit > 0 && (
         <View style={[st.pill, p.speedOver ? st.over : st.limit]}>
           <Text style={st.pillText}>{p.speedLimit}</Text>

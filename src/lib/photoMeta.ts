@@ -1,6 +1,6 @@
 import { File } from 'expo-file-system'
 import * as Location from 'expo-location'
-import { getObd, obdFmt, obdValue } from './obd/obd'
+import { getObd, obdOverlayLines, obdValue } from './obd/obd'
 import { METRICS, PID_BY_KEY, type ObdKey } from './obd/pids'
 import { getSettings, type PhotoOverlaySettings } from './settings'
 import { SIGNS, isLimitSign } from './signs'
@@ -57,7 +57,7 @@ export function savePhotoMeta(photoPath: string, at = Date.now()) {
       const vals: [ObdKey, number][] = []
       for (const k of keys) {
         const v = obdValue(k, 15_000)
-        if (v != null) vals.push([k, Math.round(v * 10) / 10])
+        if (v != null) vals.push([k, Math.round(v * 100) / 100])
       }
       if (vals.length) meta.obd = vals
     }
@@ -103,11 +103,10 @@ export async function photoOverlayLines(m: PhotoMeta, o: PhotoOverlaySettings): 
   }
   if (o.signs && m.sign) lines.push(t('Semn: {lastSign}', { lastSign: t(m.sign) }))
   if (o.obd && m.obd?.length) {
-    const parts = m.obd.slice(0, 6).map(([k, v]) => {
-      const def = PID_BY_KEY[k]
-      return `${obdFmt(k, v)} ${def?.unit === 'rpm' ? 'rpm' : def?.unit ?? ''}`.trim()
-    })
-    lines.push(parts.join('   '))
+    // valorile bifate în ecranul OBD (lista pentru overlay); poze vechi / nimic bifat: primele 6
+    const sel = getSettings().obd.hudKeys ?? []
+    const picked = m.obd.filter(([k]) => sel.includes(k) && PID_BY_KEY[k])
+    lines.push(...obdOverlayLines(picked.length ? picked : m.obd.filter(([k]) => PID_BY_KEY[k]).slice(0, 6)))
   }
   return { lines, limit: o.signs && m.limit ? Math.round(mph ? m.limit / 1.609 : m.limit) : 0 }
 }

@@ -1006,7 +1006,7 @@ function OverlaySection() {
       {row('heading', tr('Direcția de mers (N, NE…)'))}
       {row('gforce', tr('Forța g'))}
       {row('street', tr('Strada și localitatea'), tr('Din GPS, cu geocodarea telefonului; la export cere internet.'))}
-      {row('obd', tr('Datele OBD-II'), tr('Valorile alese pentru ecranul principal (ecranul OBD → Pe ecranul principal), cum au fost citite în timpul clipului.'))}
+      {row('obd', tr('Datele OBD-II'), tr('Valorile bifate pe ecranul OBD (În overlay), cum au fost citite în timpul clipului. Rândurile se rup singure, ca să nu iasă din imagine.'))}
       {row('telegram', tr('Clipurile de pe Telegram cu overlay'))}
       <Row label={tr('Poze')} hint={tr('Ce se scrie pe poze la export (din datele din clipa pozei). Se schimbă și din meniul de export; ultima alegere rămâne salvată.')} />
       {prow('enabled', tr('Overlay pe poze'), tr('Oprit = poza se trimite simplă.'))}

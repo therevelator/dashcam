@@ -18,7 +18,7 @@ import {
 } from './elm'
 import { clearLive, dtcTitle, evaluateLive, setDtcIssues, setMil } from './engineHealth'
 import { clearHistory, logValues, pushHistory } from './history'
-import { decodeDtc, fuelFromPid51, litersPerHour, type ObdKey, PID_BY_KEY, PIDS } from './pids'
+import { decodeDtc, defsOfPid, fuelFromPid51, litersPerHour, type ObdKey, PID_BY_KEY, PID_CODES, SKIP_RAW } from './pids'
 import { t as tr, t } from '../../i18n'
 
 /**
@@ -46,6 +46,8 @@ export interface ObdState {
   supported: string[]
   /** PID-urile pe care chiar le citim (fără cele care dau mereu NO DATA) */
   polling: string[]
+  /** PID-uri declarate de mașină fără formulă standard: octeții bruți (hex), citiți doar pe ecranul OBD */
+  raw: Record<string, string>
   values: Partial<Record<ObdKey, number>>
   /** momentul ultimei valori pentru fiecare cheie */
   at: Partial<Record<ObdKey, number>>
@@ -66,6 +68,7 @@ const empty = (): ObdState => ({
   isCan: true,
   supported: [],
   polling: [],
+  raw: {},
   values: {},
   at: {},
   dtcs: [],
@@ -168,9 +171,41 @@ export function obdEngineRunning(): boolean | null {
 
 /** Cifra unei valori OBD, cu zecimalele potrivite (virgulă în română). */
 export function obdFmt(key: ObdKey, v: number): string {
-  const d = PID_BY_KEY[key]?.digits ?? 0
+  const def = PID_BY_KEY[key]
+  if (def?.fmt) return tr(def.fmt(v))
+  const d = def?.digits ?? 0
   const txt = Math.abs(v) >= 1000 && d === 0 ? String(Math.round(v)) : v.toFixed(d)
   return getSettings().language === 'ro' ? txt.replace('.', ',') : txt
+}
+
+/** Unitatea afișată lângă cifră (nimic la valorile-text, ex. treapta). */
+export function obdUnit(key: ObdKey): string {
+  const def = PID_BY_KEY[key]
+  return def?.fmt ? '' : def?.unit ?? ''
+}
+
+/**
+ * Valorile OBD pentru overlay-ul clipurilor / pozelor: „RPM 2150 · MOTOR 89 °C”, împărțite pe
+ * rânduri de cel mult `maxChars` caractere, ca să nu iasă din imagine (ștampila nu se rupe singură).
+ * 34 de caractere încap și pe un clip filmat în portret.
+ */
+export function obdOverlayLines(items: readonly (readonly [ObdKey, number])[], maxChars = 34): string[] {
+  const parts = items.map(([k, v]) => {
+    const def = PID_BY_KEY[k]
+    const unit = obdUnit(k)
+    return `${tr(def?.short ?? k)} ${obdFmt(k, v)}${unit ? (unit === '%' || unit === '°' ? unit : ` ${unit}`) : ''}`
+  })
+  const lines: string[] = []
+  let cur = ''
+  for (const p of parts) {
+    const next = cur ? `${cur} · ${p}` : p
+    if (cur && next.length > maxChars) {
+      lines.push(cur)
+      cur = p
+    } else cur = next
+  }
+  if (cur) lines.push(cur)
+  return lines
 }
 
 export interface ObdHudItem {
@@ -200,7 +235,7 @@ function hudItems(keys: readonly ObdKey[]): ObdHudItem[] {
       key,
       value: v,
       text: v == null ? '--' : obdFmt(key, v),
-      unit: def?.unit ?? '',
+      unit: obdUnit(key),
       short: tr(def?.short ?? key),
       level: obdLevel(key, v),
     }
@@ -405,7 +440,7 @@ async function discover(first: number[]) {
   const supported = [...all].filter((p) => p % 0x20 !== 0).map(hex)
   const pr = protocolInfo((await send('ATDPN', 1500)).lines)
   const protocol = pr.num != null ? PROTOCOL_NAMES[pr.num] ?? tr('protocol {num}', { num: pr.num }) : ''
-  set({ supported, protocol, isCan: pr.isCan })
+  set({ supported, protocol, isCan: pr.isCan, raw: {} })
   // VIN (mod 09 PID 02): opțional, multe mașini mai vechi nu-l dau
   let vin: string | null = null
   const v = await send('0902', 5000)
@@ -419,7 +454,7 @@ async function discover(first: number[]) {
   // fără turație dar cu baterie de tracțiune: aproape sigur electrică
   if (fuel === 'unknown' && !supported.includes('0C') && supported.includes('5B')) fuel = 'ev'
   const car = resolveCar(supported, vin, protocol, fuel)
-  const polling = PIDS.filter((p) => supported.includes(p.pid)).map((p) => p.pid)
+  const polling = PID_CODES.filter((p) => supported.includes(p))
   set({ car, polling })
   journalEvent(
     'obd',
@@ -476,8 +511,8 @@ let lastVoltAt = 0
 let lastCycleAt = 0
 
 async function readPid(pid: string): Promise<'ok' | 'nodata' | 'noecu' | 'other'> {
-  const def = PIDS.find((p) => p.pid === pid)
-  if (!def) return 'other'
+  const defs = defsOfPid(pid)
+  if (!defs.length) return 'other'
   lastRead.set(pid, Date.now())
   const r = await send(`01${pid}`, 2500)
   if (r.kind === 'timeout') {
@@ -495,14 +530,48 @@ async function readPid(pid: string): Promise<'ok' | 'nodata' | 'noecu' | 'other'
   }
   if (r.kind !== 'ok') return 'other'
   const d = mode01Data(r.lines, parseInt(pid, 16))
-  if (!d || d.length < def.bytes) return 'other'
+  if (!d) return 'other'
   nodataCount.set(pid, 0)
   const now = Date.now()
   lastRead.set(pid, now)
-  const value = def.decode(d)
-  pushHistory(def.key, value, now)
-  set({ values: { ...state.values, [def.key]: value }, at: { ...state.at, [def.key]: now }, ecuAt: now })
+  const values = { ...state.values }
+  const at = { ...state.at }
+  for (const def of defs) {
+    if (d.length < def.bytes) continue
+    const value = def.decode(d)
+    // NaN = senzorul nu există / valoarea nu e folosită de mașina asta
+    if (!Number.isFinite(value)) continue
+    pushHistory(def.key, value, now)
+    values[def.key] = value
+    at[def.key] = now
+  }
+  set({ values, at, ecuAt: now })
   return 'ok'
+}
+
+/** PID-urile declarate de mașină pentru care nu avem formulă: le arătăm brute pe ecranul OBD. */
+const rawDead = new Set<string>()
+function rawPids(): string[] {
+  return state.supported.filter((p) => !PID_CODES.includes(p) && !SKIP_RAW.has(p) && !rawDead.has(p))
+}
+
+async function readRaw(pid: string) {
+  lastRead.set(`raw${pid}`, Date.now())
+  const r = await send(`01${pid}`, 2500)
+  if (r.kind === 'timeout') {
+    consecutiveTimeouts++
+    return
+  }
+  consecutiveTimeouts = 0
+  const d = r.kind === 'ok' ? mode01Data(r.lines, parseInt(pid, 16)) : null
+  if (!d) {
+    const n = (nodataCount.get(`raw${pid}`) ?? 0) + 1
+    nodataCount.set(`raw${pid}`, n)
+    if (n >= 3) rawDead.add(pid)
+    return
+  }
+  nodataCount.set(`raw${pid}`, 0)
+  set({ raw: { ...state.raw, [pid]: d.map((x) => x.toString(16).toUpperCase().padStart(2, '0')).join(' ') } })
 }
 
 async function readVoltage() {
@@ -534,12 +603,13 @@ function duePids(now: number): string[] {
   const tripOn = !!liveTrip()
   const out: string[] = []
   for (const pid of state.polling) {
-    const def = PIDS.find((d) => d.pid === pid)
-    if (!def) continue
-    const vis = shown === 'all' || shown.has(def.key)
-    const bg = BACKGROUND.includes(def.key)
+    const defs = defsOfPid(pid)
+    if (!defs.length) continue
+    const vis = shown === 'all' || defs.some((d) => shown.has(d.key))
+    const bg = defs.some((d) => BACKGROUND.includes(d.key))
+    const fast = defs.some((d) => d.fast && (shown === 'all' || shown.has(d.key)))
     // în timpul unei călătorii se citesc rar și celelalte valori, pentru raportul călătoriei
-    const every = vis ? (def.fast ? 0 : 2000) : bg ? 5000 : tripOn ? 10_000 : -1
+    const every = vis ? (fast ? 0 : 2000) : bg ? 5000 : tripOn ? 10_000 : -1
     if (every < 0) continue
     if (now - (lastRead.get(pid) ?? 0) >= every) out.push(pid)
   }
@@ -559,6 +629,15 @@ async function cycle(): Promise<'ok' | 'noecu'> {
   let noecu = 0
   for (const p of due) if ((await readPid(p)) === 'noecu') noecu++
   lastCycleReads = due.length
+  // ecranul OBD deschis: și PID-urile fără formulă standard, brute, câte unul pe ciclu, la 5 s
+  if (screenUsers > 0) {
+    const now0 = Date.now()
+    const rawPid = rawPids().find((p) => now0 - (lastRead.get(`raw${p}`) ?? 0) >= 5000)
+    if (rawPid) {
+      await readRaw(rawPid)
+      lastCycleReads++
+    }
+  }
   if (Date.now() - lastVoltAt > voltageEvery()) {
     await readVoltage()
     lastCycleReads++
@@ -828,6 +907,7 @@ export async function obdStop() {
     await obdNative?.disconnect()
   } catch {}
   nodataCount.clear()
+  rawDead.clear()
   lastRead.clear()
   clearHistory()
   clearLive(true)

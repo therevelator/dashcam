@@ -127,7 +127,7 @@ export function trackData(keys: readonly ObdKey[], start: number, end: number): 
   if (!used.length) return null
   const secs = Math.max(...usedCols.map((c) => c.length))
   const rows: (number | null)[][] = []
-  for (let s = 0; s < secs; s++) rows.push(usedCols.map((c) => (c[s] == null ? null : Math.round((c[s] as number) * 10) / 10)))
+  for (let s = 0; s < secs; s++) rows.push(usedCols.map((c) => (c[s] == null ? null : Math.round((c[s] as number) * 100) / 100)))
   return { keys: used, rows }
 }
 

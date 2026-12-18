@@ -1,19 +1,20 @@
 import { Ionicons } from '@expo/vector-icons'
-import { memo, useState } from 'react'
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { memo, useMemo, useState } from 'react'
+import { Alert, FlatList, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArcGauge, GAUGE_THEMES, type GTheme, LineChart, SignedBars, themeOf, ZoneBar, zonesFor } from '../components/obd/Gauges'
 import { colors } from '../components/ui'
 import { series } from '../lib/obd/history'
-import { obdClearDtc, obdFmt, obdLevel, obdReadDtc, obdRestart, obdValue, useObd, useObdScreen } from '../lib/obd/obd'
+import { obdClearDtc, obdFmt, obdLevel, obdReadDtc, obdRestart, obdUnit, obdValue, useObd, useObdScreen } from '../lib/obd/obd'
 import { clearIssueHistory, useEngineIssues, useIssueHistory, verdict } from '../lib/obd/engineHealth'
 import { issueTag, SEV_COLOR } from '../components/obd/EngineAlert'
-import { METRICS, type ObdKey, type PidDef } from '../lib/obd/pids'
+import { defsOfPid, METRICS, metricLabel, OBD_GROUPS, type ObdKey, PID_BY_KEY, type PidDef } from '../lib/obd/pids'
 import { type GaugeTheme, updateSettings, useSettings } from '../lib/settings'
 import { locale, t as tr, useLang } from '../i18n'
 import { BottomNav, type NavTarget } from './DriveScreen'
 
-const MAX_HUD = 4
+/** peste atâtea valori bifate, fiecare se citește mai rar (adaptorul răspunde la ~100 ms pe cerere) */
+const MANY = 10
 const COLS = 90
 
 /**
@@ -35,19 +36,32 @@ export function ObdScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
   const now = Date.now()
   const set = (patch: Partial<typeof o>) => updateSettings((x) => ({ ...x, obd: { ...x.obd, ...patch } }))
 
-  const avail = METRICS.filter((m) => (m.key === 'adapterVoltage' ? obdValue('adapterVoltage', 120_000) != null : st.polling.includes(m.pid)))
+  const avail = METRICS.filter((m) =>
+    m.key === 'adapterVoltage' ? obdValue('adapterVoltage', 120_000) != null : st.polling.includes(m.pid) && (st.values[m.key] != null || defsOfPid(m.pid).length === 1),
+  )
   const has = (k: ObdKey) => avail.some((m) => m.key === k)
+  // lista cu bife: ce are mașina acum; neconectat, ce a declarat ultima dată (sau tot)
+  const known = st.car?.pids ?? (o.cars.find((c) => c.id === o.activeCarId)?.pids ?? [])
+  const candidates =
+    st.status === 'ready'
+      ? avail
+      : known.length
+        ? METRICS.filter((m) => m.key === 'adapterVoltage' || known.includes(m.pid))
+        : METRICS
   const inner = width - insets.left - insets.right - 28
   const cols = inner >= 1000 ? 3 : inner >= 560 ? 2 : 1
   const cardW = (inner - (cols - 1) * 12) / cols
   const diesel = st.car?.fuel === 'diesel'
   const hero = (['rpm', 'speed'] as ObdKey[]).filter(has)
+  // cardurile, pe rânduri de câte `cols` (lista se randează doar cât se vede: pot fi 60+ valori)
+  const byGroup = OBD_GROUPS.flatMap(([g]) => avail.filter((m) => m.group === g && !hero.includes(m.key)))
+  const rows: PidDef[][] = []
+  for (let i = 0; i < byGroup.length; i += cols) rows.push(byGroup.slice(i, i + cols))
   const heroSize = Math.min(240, (inner - 12) / Math.max(1, hero.length), hero.length === 1 ? 260 : 999)
 
   const toggleHud = (k: ObdKey) => {
     const cur = o.hudKeys ?? []
     if (cur.includes(k)) set({ hudKeys: cur.filter((x) => x !== k) })
-    else if (cur.length >= MAX_HUD) Alert.alert('OBD', tr('Pe ecranul principal încap cel mult {n} valori. Scoate una întâi.', { n: MAX_HUD }))
     else set({ hudKeys: [...cur, k], showInHud: true })
   }
   const move = (k: ObdKey, d: -1 | 1) => {
@@ -89,135 +103,237 @@ export function ObdScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
-        {(st.status !== 'ready' || !o.enabled) && (
-          <View style={[s.card, { backgroundColor: th.card, borderColor: th.border, marginBottom: 14 }]}>
-            <Text style={[s.cardTitle, { color: th.text }]}>{o.enabled ? tr('Fără date de la mașină acum') : tr('OBD-II nu e pornit')}</Text>
-            <Text style={[s.hint, { color: th.sub }]}>
-              {tr('1. Adaptorul în priza OBD (sub volan), contactul pus.\n2. Setări → OBD-II → Folosește adaptorul → Caută adaptoare BLE → alege-l.\n3. Revino aici: graficele pornesc singure.')}
-            </Text>
-            <View style={s.row}>
-              <Chip text={tr('Setări OBD-II')} on onPress={() => onNav('settings')} th={th} />
-              {o.enabled && !!o.address && <Chip text={tr('Reconectează')} onPress={() => void obdRestart()} th={th} />}
+      <FlatList
+        data={rows}
+        keyExtractor={(r) => r.map((m) => m.key).join('|')}
+        contentContainerStyle={{ padding: 14, paddingBottom: 30 }}
+        initialNumToRender={4}
+        windowSize={5}
+        ListHeaderComponent={
+          <>
+            {(st.status !== 'ready' || !o.enabled) && (
+              <View style={[s.card, { backgroundColor: th.card, borderColor: th.border, marginBottom: 14 }]}>
+                <Text style={[s.cardTitle, { color: th.text }]}>{o.enabled ? tr('Fără date de la mașină acum') : tr('OBD-II nu e pornit')}</Text>
+                <Text style={[s.hint, { color: th.sub }]}>
+                  {tr('1. Adaptorul în priza OBD (sub volan), contactul pus.\n2. Setări → OBD-II → Folosește adaptorul → Caută adaptoare BLE → alege-l.\n3. Revino aici: graficele pornesc singure.')}
+                </Text>
+                <View style={s.row}>
+                  <Chip text={tr('Setări OBD-II')} on onPress={() => onNav('settings')} th={th} />
+                  {o.enabled && !!o.address && <Chip text={tr('Reconectează')} onPress={() => void obdRestart()} th={th} />}
+                </View>
+              </View>
+            )}
+
+            {o.enabled && <EngineCard th={th} ready={st.status === 'ready'} codes={[...st.dtcs, ...st.pendingDtcs]} readAt={st.dtcReadAt} />}
+
+            {hero.length > 0 && (
+              <View style={[s.heroRow, { justifyContent: hero.length === 1 ? 'center' : 'space-around' }]}>
+                {hero.map((k) => {
+                  const def = METRICS.find((m) => m.key === k)!
+                  const v = obdValue(k, 5000)
+                  const tach = k === 'rpm'
+                  const sr = series(k, windowMs, 1, now)
+                  const max = tach ? Math.max(diesel ? 5000 : 7000, Math.ceil((sr.max ?? 0) / 1000) * 1000) : Math.max(160, Math.ceil(((sr.max ?? 0) + 10) / 20) * 20)
+                  return (
+                    <View key={k} style={{ alignItems: 'center' }}>
+                      <ArcGauge
+                        value={v}
+                        min={0}
+                        max={max}
+                        size={heroSize}
+                        theme={th}
+                        text={v == null ? '--' : tach ? String(Math.round(v)) : String(Math.round(v))}
+                        unit={tach ? 'RPM' : 'KM/H'}
+                        redFrom={tach ? (diesel ? 4500 : 6500) : undefined}
+                        ticks={tach ? max / 1000 : max / 20}
+                        tickLabel={(x) => (tach ? String(Math.round(x / 1000)) : String(Math.round(x)))}
+                        label={metricLabel(def).toUpperCase()}
+                      />
+                    </View>
+                  )
+                })}
+              </View>
+            )}
+
+            {/* tema + fereastra graficelor */}
+            <View style={[s.row, { marginTop: 6 }]}>
+              {(Object.keys(GAUGE_THEMES) as GaugeTheme[]).map((id) => (
+                <Chip key={id} text={tr(GAUGE_THEMES[id].label)} on={o.gaugeTheme === id} onPress={() => set({ gaugeTheme: id })} th={th} />
+              ))}
+              <View style={{ width: 10 }} />
+              {[1, 2, 5, 10].map((m) => (
+                <Chip key={m} text={`${m} min`} on={(o.chartMin || 2) === m} onPress={() => set({ chartMin: m })} th={th} />
+              ))}
             </View>
+
+            <OverlayPicker
+              th={th}
+              candidates={candidates}
+              connected={st.status === 'ready'}
+              onToggle={toggleHud}
+              onMove={move}
+              onSet={(hudKeys) => set({ hudKeys, showInHud: hudKeys.length ? true : o.showInHud })}
+            />
+            <View style={{ height: 12 }} />
+          </>
+        }
+        renderItem={({ item }) => (
+          <View style={[s.grid, { gap: 12, marginBottom: 12 }]}>
+            {item.map((m) => (
+              <MetricCard
+                key={m.key}
+                def={m}
+                width={cardW}
+                th={th}
+                windowMs={windowMs}
+                now={now}
+                pinned={(o.hudKeys ?? []).includes(m.key)}
+                onPin={() => toggleHud(m.key)}
+              />
+            ))}
           </View>
         )}
+        ListFooterComponent={
+          <>
+            {o.enabled && st.status === 'ready' && avail.length === 0 && (
+              <Text style={[s.hint, { color: colors.muted, marginTop: 12 }]}>{tr('Mașina nu a declarat încă nicio valoare citibilă.')}</Text>
+            )}
+            {Object.keys(st.raw).length > 0 && (
+              <View style={[s.card, { backgroundColor: th.card, borderColor: th.border }]}>
+                <Text style={[s.cardTitle, { color: th.text }]}>{tr('Alte date declarate de mașină')}</Text>
+                <Text style={[s.hint, { color: th.sub }]}>
+                  {tr('PID-uri fără formulă standard (specifice producătorului sau rare): octeții bruți, ca să vezi că vin.')}
+                </Text>
+                {Object.entries(st.raw)
+                  .sort(([a], [b]) => a.localeCompare(b))
+                  .map(([pid, hex]) => (
+                    <Text key={pid} style={[s.mm, { color: th.text }]}>{`PID ${pid}: ${hex}`}</Text>
+                  ))}
+              </View>
+            )}
+          </>
+        }
+      />
+      <BottomNav at="obd" onNav={onNav} bottom={insets.bottom} />
+    </View>
+  )
+}
 
-        {o.enabled && <EngineCard th={th} ready={st.status === 'ready'} codes={[...st.dtcs, ...st.pendingDtcs]} readAt={st.dtcReadAt} />}
+/**
+ * Ce apare în overlay (pe ecranul camerei și pe clipurile / pozele exportate): lista tuturor
+ * valorilor mașinii, pe grupuri, cu bifă. Cele bifate, în ordinea de sus, cu săgeți de mutat.
+ * Nicio limită de număr: widgeturile se așază pe coloane, iar pe video rândurile se rup singure.
+ */
+function OverlayPicker({
+  th,
+  candidates,
+  connected,
+  onToggle,
+  onMove,
+  onSet,
+}: {
+  th: GTheme
+  candidates: PidDef[]
+  connected: boolean
+  onToggle: (k: ObdKey) => void
+  onMove: (k: ObdKey, d: -1 | 1) => void
+  onSet: (keys: ObdKey[]) => void
+}) {
+  useLang()
+  const o = useSettings().obd
+  const sel = o.hudKeys ?? []
+  const [open, setOpen] = useState(true)
+  const set = (patch: Partial<typeof o>) => updateSettings((x) => ({ ...x, obd: { ...x.obd, ...patch } }))
+  const groups = useMemo(
+    () => OBD_GROUPS.map(([g, name]) => [name, candidates.filter((m) => m.group === g)] as const).filter(([, l]) => l.length),
+    [candidates],
+  )
 
-        {hero.length > 0 && (
-          <View style={[s.heroRow, { justifyContent: hero.length === 1 ? 'center' : 'space-around' }]}>
-            {hero.map((k) => {
-              const def = METRICS.find((m) => m.key === k)!
-              const v = obdValue(k, 5000)
-              const tach = k === 'rpm'
-              const sr = series(k, windowMs, 1, now)
-              const max = tach ? Math.max(diesel ? 5000 : 7000, Math.ceil((sr.max ?? 0) / 1000) * 1000) : Math.max(160, Math.ceil(((sr.max ?? 0) + 10) / 20) * 20)
+  return (
+    <View style={[s.card, { backgroundColor: th.card, borderColor: th.border, marginTop: 12 }]}>
+      <Text style={[s.cardTitle, { color: th.text }]}>
+        {tr('În overlay')} <Text style={{ color: th.sub, fontWeight: '500' }}>{tr('{n} bifate', { n: sel.length })}</Text>
+      </Text>
+      <Text style={[s.hint, { color: th.sub }]}>
+        {tr('Bifează ce vrei să vezi peste imaginea camerei și pe clipurile și pozele exportate. Valorile bifate se citesc continuu în timpul condusului; cu cât sunt mai multe, cu atât fiecare se actualizează mai rar.')}
+      </Text>
+      {sel.length > MANY && <Text style={[s.hint, { color: th.warn }]}>{tr('Ai bifat {n} valori: fiecare se actualizează cam o dată la {s} s.', { n: sel.length, s: Math.max(1, Math.round(sel.length * 0.12)) })}</Text>}
+
+      {sel.map((k, i) => {
+        const def = PID_BY_KEY[k]
+        return (
+          <View key={k} style={s.hudItem}>
+            <Pressable hitSlop={8} onPress={() => onToggle(k)}>
+              <Ionicons name="checkbox" size={22} color={th.from} />
+            </Pressable>
+            <Text style={[s.hudItemText, { color: th.text }]} numberOfLines={1}>
+              {i + 1}. {def ? metricLabel(def) : k}
+            </Text>
+            <Pressable hitSlop={8} onPress={() => onMove(k, -1)} disabled={i === 0}>
+              <Ionicons name="chevron-up" size={20} color={i === 0 ? th.tick : th.text} />
+            </Pressable>
+            <Pressable hitSlop={8} onPress={() => onMove(k, 1)} disabled={i === sel.length - 1}>
+              <Ionicons name="chevron-down" size={20} color={i === sel.length - 1 ? th.tick : th.text} />
+            </Pressable>
+          </View>
+        )
+      })}
+
+      <View style={[s.row, { marginTop: 4 }]}>
+        <Chip text={open ? tr('Ascunde lista') : tr('Toți parametrii ({n})', { n: candidates.length })} on={open} onPress={() => setOpen(!open)} th={th} />
+        {sel.length > 0 && <Chip text={tr('Debifează tot')} onPress={() => onSet([])} th={th} />}
+      </View>
+      {open && !connected && candidates.length > 0 && (
+        <Text style={[s.hint, { color: th.sub }]}>{tr('Mașina nu e conectată acum: lista arată ce a declarat ultima dată (sau toate valorile standard).')}</Text>
+      )}
+      {open &&
+        groups.map(([name, list]) => (
+          <View key={name}>
+            <Text style={[s.label, { color: th.sub }]}>{tr(name)}</Text>
+            {list.map((m) => {
+              const on = sel.includes(m.key)
+              const v = obdValue(m.key, 30_000)
+              const unit = obdUnit(m.key)
               return (
-                <View key={k} style={{ alignItems: 'center' }}>
-                  <ArcGauge
-                    value={v}
-                    min={0}
-                    max={max}
-                    size={heroSize}
-                    theme={th}
-                    text={v == null ? '--' : tach ? String(Math.round(v)) : String(Math.round(v))}
-                    unit={tach ? 'RPM' : 'KM/H'}
-                    redFrom={tach ? (diesel ? 4500 : 6500) : undefined}
-                    ticks={tach ? max / 1000 : max / 20}
-                    tickLabel={(x) => (tach ? String(Math.round(x / 1000)) : String(Math.round(x)))}
-                    label={tr(def.label).toUpperCase()}
-                  />
-                </View>
+                <Pressable key={m.key} onPress={() => onToggle(m.key)} style={({ pressed }) => [s.pickRow, pressed && { opacity: 0.6 }]}>
+                  <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? th.from : th.sub} />
+                  <Text style={[s.hudItemText, { color: th.text }]} numberOfLines={1}>
+                    {metricLabel(m)}
+                  </Text>
+                  <Text style={[s.mm, { color: th.sub }]} numberOfLines={1}>
+                    {v == null ? '' : `${obdFmt(m.key, v)}${unit ? ` ${unit}` : ''}`}
+                  </Text>
+                </Pressable>
               )
             })}
           </View>
-        )}
+        ))}
 
-        {/* tema + fereastra graficelor */}
-        <View style={[s.row, { marginTop: 6 }]}>
-          {(Object.keys(GAUGE_THEMES) as GaugeTheme[]).map((id) => (
-            <Chip key={id} text={tr(GAUGE_THEMES[id].label)} on={o.gaugeTheme === id} onPress={() => set({ gaugeTheme: id })} th={th} />
-          ))}
-          <View style={{ width: 10 }} />
-          {[1, 2, 5, 10].map((m) => (
-            <Chip key={m} text={`${m} min`} on={(o.chartMin || 2) === m} onPress={() => set({ chartMin: m })} th={th} />
-          ))}
-        </View>
-
-        {/* widgeturile de pe ecranul principal */}
-        <View style={[s.card, { backgroundColor: th.card, borderColor: th.border, marginTop: 12 }]}>
-          <Text style={[s.cardTitle, { color: th.text }]}>
-            {tr('Pe ecranul principal')} <Text style={{ color: th.sub, fontWeight: '500' }}>{`${(o.hudKeys ?? []).length}/${MAX_HUD}`}</Text>
-          </Text>
-          <Text style={[s.hint, { color: th.sub }]}>
-            {tr('Apasă pe pioneza unei valori ca s-o adaugi. Doar valorile alese se citesc în timpul condusului, deci se actualizează mai des. Tot ele pot intra în overlay-ul clipurilor.')}
-          </Text>
-          {(o.hudKeys ?? []).map((k, i) => {
-            const def = METRICS.find((m) => m.key === k)
-            return (
-              <View key={k} style={s.hudItem}>
-                <Text style={[s.hudItemText, { color: th.text }]}>
-                  {i + 1}. {def ? tr(def.label) : k}
-                </Text>
-                <Pressable hitSlop={8} onPress={() => move(k, -1)} disabled={i === 0}>
-                  <Ionicons name="chevron-up" size={20} color={i === 0 ? th.tick : th.text} />
-                </Pressable>
-                <Pressable hitSlop={8} onPress={() => move(k, 1)} disabled={i === (o.hudKeys ?? []).length - 1}>
-                  <Ionicons name="chevron-down" size={20} color={i === (o.hudKeys ?? []).length - 1 ? th.tick : th.text} />
-                </Pressable>
-                <Pressable hitSlop={8} onPress={() => toggleHud(k)}>
-                  <Ionicons name="close" size={20} color={th.alarm} />
-                </Pressable>
-              </View>
-            )
-          })}
-          <Text style={[s.label, { color: th.sub }]}>{tr('Aspect')}</Text>
-          <View style={s.row}>
-            {(
-              [
-                ['gauges', tr('Indicatoare')],
-                ['bars', tr('Bare')],
-                ['numbers', tr('Cifre')],
-              ] as const
-            ).map(([v, l]) => (
-              <Chip key={v} text={l} on={o.widgetStyle === v} onPress={() => set({ widgetStyle: v })} th={th} />
-            ))}
-          </View>
-          <Text style={[s.label, { color: th.sub }]}>{tr('Poziție')}</Text>
-          <View style={s.row}>
-            {(
-              [
-                ['top', tr('Sus, sub stare')],
-                ['left', tr('Coloană stânga')],
-                ['right', tr('Coloană dreapta')],
-              ] as const
-            ).map(([v, l]) => (
-              <Chip key={v} text={l} on={o.widgetPos === v} onPress={() => set({ widgetPos: v })} th={th} />
-            ))}
-            <Chip text={o.showInHud ? tr('Afișate') : tr('Ascunse')} on={o.showInHud} onPress={() => set({ showInHud: !o.showInHud })} th={th} />
-          </View>
-        </View>
-
-        <View style={[s.grid, { gap: 12, marginTop: 12 }]}>
-          {avail.map((m) => (
-            <MetricCard
-              key={m.key}
-              def={m}
-              width={cardW}
-              th={th}
-              windowMs={windowMs}
-              now={now}
-              pinned={(o.hudKeys ?? []).includes(m.key)}
-              onPin={() => toggleHud(m.key)}
-            />
-          ))}
-        </View>
-        {o.enabled && st.status === 'ready' && avail.length === 0 && (
-          <Text style={[s.hint, { color: colors.muted, marginTop: 12 }]}>{tr('Mașina nu a declarat încă nicio valoare citibilă.')}</Text>
-        )}
-      </ScrollView>
-      <BottomNav at="obd" onNav={onNav} bottom={insets.bottom} />
+      <Text style={[s.label, { color: th.sub }]}>{tr('Aspect pe ecran')}</Text>
+      <View style={s.row}>
+        {(
+          [
+            ['gauges', tr('Indicatoare')],
+            ['bars', tr('Bare')],
+            ['numbers', tr('Cifre')],
+          ] as const
+        ).map(([v, l]) => (
+          <Chip key={v} text={l} on={o.widgetStyle === v} onPress={() => set({ widgetStyle: v })} th={th} />
+        ))}
+      </View>
+      <Text style={[s.label, { color: th.sub }]}>{tr('Poziție')}</Text>
+      <View style={s.row}>
+        {(
+          [
+            ['top', tr('Sus, sub stare')],
+            ['left', tr('Coloană stânga')],
+            ['right', tr('Coloană dreapta')],
+          ] as const
+        ).map(([v, l]) => (
+          <Chip key={v} text={l} on={o.widgetPos === v} onPress={() => set({ widgetPos: v })} th={th} />
+        ))}
+        <Chip text={o.showInHud ? tr('Afișate') : tr('Ascunse')} on={o.showInHud} onPress={() => set({ showInHud: !o.showInHud })} th={th} />
+      </View>
     </View>
   )
 }
@@ -381,9 +497,9 @@ const MetricCard = memo(function MetricCard({
     <View style={[s.card, { width, backgroundColor: th.card, borderColor: pinned ? th.from : th.border }]}>
       <View style={s.cardHead}>
         <Text style={[s.cardLabel, { color: th.sub }]} numberOfLines={1}>
-          {tr(def.label).toUpperCase()}
+          {metricLabel(def).toUpperCase()}
         </Text>
-        <Pressable hitSlop={10} onPress={onPin} accessibilityLabel={tr('Pe ecranul principal')}>
+        <Pressable hitSlop={10} onPress={onPin} accessibilityLabel={tr('În overlay')}>
           <Ionicons name={pinned ? 'pin' : 'pin-outline'} size={18} color={pinned ? th.from : th.sub} />
         </Pressable>
       </View>
@@ -392,7 +508,7 @@ const MetricCard = memo(function MetricCard({
         <View style={{ flex: 1 }}>
           <Text style={[s.big, { color: lvlColor }]} numberOfLines={1}>
             {text}
-            {def.key !== 'runtime' && <Text style={[s.unit, { color: th.sub }]}> {def.unit}</Text>}
+            {def.key !== 'runtime' && <Text style={[s.unit, { color: th.sub }]}> {obdUnit(k)}</Text>}
           </Text>
           {def.kind !== 'number' && (
             <Text style={[s.mm, { color: th.sub }]}>
@@ -451,5 +567,6 @@ const s = StyleSheet.create({
   histDot: { width: 8, height: 8, borderRadius: 4, marginTop: 5 },
   histTitle: { fontSize: 13, fontWeight: '600' },
   hudItem: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 4 },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7 },
   hudItemText: { flex: 1, fontSize: 14, fontWeight: '600' },
 })
