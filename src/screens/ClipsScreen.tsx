@@ -353,7 +353,7 @@ function KeptList({
         <Text style={styles.empty}>
           {impact
             ? tr('Niciun clip de impact. Aici apar clipurile de la impact și din parcare. Sunt protejate și nu se șterg automat.')
-            : tr('Niciun clip salvat. Atinge ecranul în timpul înregistrării pentru a salva un clip.')}
+            : tr('Niciun clip salvat. Atinge de trei ori imaginea în timpul înregistrării (sau butonul de salvare) pentru a salva un clip.')}
         </Text>
       }
       ListHeaderComponent={

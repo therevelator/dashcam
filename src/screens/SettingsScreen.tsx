@@ -414,11 +414,30 @@ function RecordingSection() {
         onChange={(v) => updateSettings((x) => ({ ...x, autoStartRecording: v }))}
       />
       <ToggleRow
-        label={tr('Atingerea ecranului salvează clipul')}
-        hint={tr('Salvează clipul anterior și pe cel curent, inclusiv câteva secunde de după')}
+        label={tr('Triplu tap pe imagine salvează clipul')}
+        hint={tr('Salvează clipul anterior și pe cel curent, inclusiv câteva secunde de după. O singură atingere nu mai salvează nimic.')}
         value={s.tapToSave}
         onChange={(v) => updateSettings((x) => ({ ...x, tapToSave: v }))}
       />
+      <ToggleRow
+        label={tr('Dublu tap pe imagine face captură de ecran')}
+        hint={tr('Imaginea camerei cu tot ce se vede peste ea (viteză, semne, OBD), salvată la Clipuri, ca poză.')}
+        value={s.doubleTapShot}
+        onChange={(v) => updateSettings((x) => ({ ...x, doubleTapShot: v }))}
+      />
+      {(s.tapToSave || s.doubleTapShot) && (
+        <ChoiceRow
+          label={tr('Timp între atingeri')}
+          hint={tr('Cât poate dura pauza dintre atingerile unui dublu / triplu tap.')}
+          value={s.tapWindowMs}
+          options={[
+            { value: 250, label: tr('Rapid') },
+            { value: 350, label: tr('Normal') },
+            { value: 500, label: tr('Lent') },
+          ]}
+          onChange={(v) => updateSettings((x) => ({ ...x, tapWindowMs: v }))}
+        />
+      )}
       <ChoiceRow
         label={tr('Durata înregistrării după eveniment')}
         value={s.postEventSec}

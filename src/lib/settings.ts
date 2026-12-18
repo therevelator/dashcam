@@ -74,7 +74,12 @@ export interface AppSettings {
   /** câte secunde mai înregistrăm după un eveniment înainte să închidem clipul salvat */
   postEventSec: number
   autoStartRecording: boolean
+  /** triplu tap pe imagine = salvează clipul (numele vechi: înainte era o singură atingere) */
   tapToSave: boolean
+  /** dublu tap pe imagine = captură de ecran cu tot overlay-ul */
+  doubleTapShot: boolean
+  /** fereastra dintre atingerile unui gest (ms) */
+  tapWindowMs: number
   showSpeed: boolean
   /** overlay cu forța g din accelerometru */
   showGForce: boolean
@@ -577,6 +582,8 @@ export const defaultSettings = (): AppSettings => ({
   postEventSec: 15,
   autoStartRecording: true,
   tapToSave: true,
+  doubleTapShot: true,
+  tapWindowMs: 350,
   showSpeed: true,
   showGForce: true,
   zoomButtons: true,

@@ -81,7 +81,8 @@ import { roadTypeOfMap, type RoadType } from '../lib/trafficRules'
 import { SignBadge, SignChips, SignDiagLayer, type SignStatus } from '../components/SignBadge'
 import { DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { limitClassOf, SIGNS, updateSignsModelIfOld } from '../lib/signs'
-import { onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
+import { captureScreen, onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
+import { File, Paths } from 'expo-file-system'
 import { lastSample, pushSample, pushSign } from '../lib/track'
 import {
   cameraCycle,
@@ -1670,10 +1671,77 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     [saveAll],
   )
 
+  // captură de ecran cu tot overlay-ul (dublu tap): ce se vede pe ecran, cu imaginea camerei
+  const shotBusy = useRef(false)
+  const takeScreenshot = useCallback(async () => {
+    if (shotBusy.current) return
+    shotBusy.current = true
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {})
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '_').slice(0, 15)
+    const out = new File(Paths.cache, `SCREEN_${stamp}.jpg`) // i18n-ignore
+    let photoPath: string | null = null
+    try {
+      // iPhone: stratul camerei nu se poate citi din interfață; o poză făcută acum ține locul preview-ului
+      if (Platform.OS === 'ios' && !detect && !signs.output && !isDual) {
+        try {
+          const ph = await photoOutput.capturePhotoToFile({ flashMode: 'off', enableShutterSound: false }, {})
+          photoPath = ph.filePath
+        } catch {}
+      }
+      const r = await captureScreen(out.uri, 92, photoPath)
+      if (!r) throw new Error(tr('captura ecranului cere versiunea nouă a aplicației'))
+      // blițul vine după captură, ca să nu iasă alb în imagine
+      setFlash(true)
+      setTimeout(() => setFlash(false), 90)
+      await keepFile(r.path)
+      notify(
+        Platform.OS === 'ios' && !photoPath
+          ? tr('Captură de ecran salvată (fără imaginea camerei în modul acesta)')
+          : tr('Captură de ecran salvată ({width}×{height})', { width: r.width, height: r.height }),
+        'save',
+      )
+    } catch (e) {
+      notify(tr('Captura de ecran nu a putut fi salvată: {message}', { message: (e as Error).message }), 'error')
+    } finally {
+      shotBusy.current = false
+      if (photoPath) {
+        try {
+          new File(photoPath.startsWith('file://') ? photoPath : `file://${photoPath}`).delete()
+        } catch {}
+      }
+    }
+  }, [photoOutput, detect, signs.output, isDual])
+
+  // atingeri pe imagine: 1 = doar trezește ecranul, 2 = captură de ecran, 3 = salvează clipul.
+  // Așteptăm fereastra de timp după fiecare atingere ca dublul să nu pornească înaintea triplului.
+  const taps = useRef<{ n: number; timer: ReturnType<typeof setTimeout> | null }>({ n: 0, timer: null })
+  const tapCfg = useRef({ save: settings.tapToSave, shot: settings.doubleTapShot, ms: settings.tapWindowMs })
+  tapCfg.current = { save: settings.tapToSave, shot: settings.doubleTapShot, ms: settings.tapWindowMs }
+  const gestureActions = useRef({ save, takeScreenshot })
+  gestureActions.current = { save, takeScreenshot }
+  useEffect(() => () => {
+    if (taps.current.timer) clearTimeout(taps.current.timer)
+  }, [])
   const onTapScreen = useCallback(() => {
     touch()
-    if (settings.tapToSave) save('Tap')
-  }, [save, settings.tapToSave, touch])
+    const t = taps.current
+    const cfg = tapCfg.current
+    if (t.timer) clearTimeout(t.timer)
+    t.timer = null
+    t.n += 1
+    const fire = (n: number) => {
+      t.n = 0
+      t.timer = null
+      if (n >= 3 && cfg.save) gestureActions.current.save('Tap')
+      else if (n === 2 && cfg.shot) void gestureActions.current.takeScreenshot()
+    }
+    if (t.n >= 3) return fire(3)
+    // fără triplu tap, dublul pornește imediat
+    if (t.n === 2 && !cfg.save) return fire(2)
+    if (!cfg.save && !cfg.shot) return fire(0)
+    const n = t.n
+    t.timer = setTimeout(() => fire(n), Math.max(200, Math.min(800, cfg.ms || 350)))
+  }, [touch])
 
   // ---- selecție rapidă de pe ecranul principal ----
   const [picker, setPicker] = useState<'mode' | 'res' | null>(null)
@@ -1795,7 +1863,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         </Animated.View>
       )}
 
-      {/* tap oriunde pe imagine = salvează; două degete = zoom (fără salvare, fără oprirea înregistrării) */}
+      {/* pe imagine: dublu tap = captură de ecran, triplu tap = salvează clipul; două degete = zoom */}
       <ZoomTapLayer
         range={zoomRange}
         value={zoom}

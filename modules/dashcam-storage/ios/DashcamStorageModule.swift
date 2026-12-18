@@ -172,6 +172,17 @@ public class DashcamStorageModule: Module {
       self.actionObserver = nil
     }
 
+    // captura ecranului cu tot overlay-ul (dublu tap); vezi ScreenCapture.swift
+    AsyncFunction("captureScreen") { (output: String, quality: Int, cameraImage: String?, promise: Promise) in
+      DispatchQueue.main.async {
+        do {
+          promise.resolve(try ScreenCapture.capture(output: output, quality: quality, cameraImage: cameraImage))
+        } catch {
+          promise.reject("ERR_SCREENSHOT", error.localizedDescription)
+        }
+      }
+    }
+
     Function("blurVideoSupported") { () -> Bool in
       return true
     }

@@ -73,6 +73,7 @@ interface NativeModule {
   videoThumbnail?(input: string, output: string, atMs: number): boolean
   isPlugged?(): boolean | null
   systemStatus?(): NativeSystemStatus | null
+  captureScreen?(output: string, quality: number, cameraImage: string | null): Promise<{ path: string; width: number; height: number }>
   previewLuma?(maxW: number): Promise<{ width: number; height: number; luma: string } | null>
   openSystemSetting?(kind: SystemSettingKind): boolean
   liveStart?(port: number, key: string): number
@@ -99,6 +100,20 @@ interface NativeModule {
 const native = requireOptionalNativeModule<NativeModule>('DashcamStorage')
 
 /** Volumele externe pe care putem scrie (doar Android; pe iOS lista e goală). */
+/**
+ * Captura ecranului cu tot overlay-ul (camera + HUD). Android: PixelCopy pe fereastră.
+ * iOS: stratul camerei nu se poate citi, deci `cameraImage` (o poză făcută chiar înainte) se
+ * pune în locul preview-ului și peste ea se desenează interfața. null = modul nativ vechi.
+ */
+export async function captureScreen(
+  output: string,
+  quality = 92,
+  cameraImage: string | null = null,
+): Promise<{ path: string; width: number; height: number } | null> {
+  if (!native?.captureScreen) return null
+  return native.captureScreen(output, quality, cameraImage)
+}
+
 /** Limba mesajelor native (erori din Kotlin/Swift). */
 export function setNativeLanguage(lang: 'en' | 'ro') {
   try {

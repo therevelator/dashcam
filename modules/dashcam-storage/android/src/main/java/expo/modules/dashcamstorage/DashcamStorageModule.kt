@@ -450,6 +450,19 @@ class DashcamStorageModule : Module() {
       }
     }
 
+    // captura ecranului cu tot overlay-ul (dublu tap pe imagine); vezi ScreenCapture
+    AsyncFunction("captureScreen") { output: String, quality: Int, _cameraImage: String?, promise: Promise ->
+      Handler(Looper.getMainLooper()).post {
+        try {
+          ScreenCapture.capture(appContext.currentActivity, output, quality) { r ->
+            r.fold({ promise.resolve(it) }, { promise.reject("ERR_SCREENSHOT", it.message ?: it.toString(), it) })
+          }
+        } catch (e: Throwable) {
+          promise.reject("ERR_SCREENSHOT", e.message ?: e.toString(), e)
+        }
+      }
+    }
+
     // Live: cadrul preview-ului micșorat de GPU și trimis direct serverului (fără takeSnapshot pe tot ecranul)
     AsyncFunction("livePushPreview") { maxW: Int, quality: Int, front: Boolean, promise: Promise ->
       Handler(Looper.getMainLooper()).post {

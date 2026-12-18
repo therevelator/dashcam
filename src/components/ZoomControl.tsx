@@ -34,7 +34,8 @@ const dist = (e: GestureResponderEvent) => {
 }
 
 /**
- * Zona de sub HUD, peste imagine: o atingere = onTap (salvare clip, ca înainte), două degete =
+ * Zona de sub HUD, peste imagine: o atingere = onTap (CameraScreen numără atingerile: dublu tap =
+ * captură de ecran, triplu = salvare clip), două degete =
  * zoom. O ciupire nu salvează niciodată clipul. Zoom-ul merge direct pe cameră (onLive), fără
  * reconfigurarea sesiunii, deci înregistrarea continuă; valoarea finală se salvează la ridicarea
  * degetelor (onCommit).
