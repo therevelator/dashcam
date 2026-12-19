@@ -25,13 +25,15 @@ export function GForceBox({
 }) {
   useLang()
   const g = value?.g ?? 0
+  // Fix: Show "—" below 0.04g threshold per senior requirement
+  const displayG = g < 0.04 ? '—' : g.toFixed(2)
   const ratio = threshold > 0 ? Math.min(1, g / threshold) : Math.min(1, g / 3)
   const color = ratio > 0.8 ? '#ff3b30' : ratio > 0.5 ? '#ffcc00' : '#34c759'
   return (
     <Pressable onPress={onPress} style={styles.box} hitSlop={6}>
       <View style={styles.rowBetween}>
-        <Text style={styles.big}>{g.toFixed(2)}</Text>
-        <Text style={styles.unit}>g</Text>
+        <Text style={styles.big}>{displayG}</Text>
+        <Text style={styles.unit}>{displayG === '—' ? '' : 'g'}</Text>
       </View>
       <View style={styles.bar}>
         <View style={[styles.barFill, { width: `${ratio * 100}%`, backgroundColor: color }]} />

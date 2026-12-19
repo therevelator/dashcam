@@ -164,6 +164,9 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
                 {t('Clipul nu are telemetrie pe axe (înregistrat înainte de funcție sau cu telemetria oprită): CSV-ul are doar GPS-ul.')}
               </Text>
             )}
+            <Text style={[styles.muted, { marginTop: 4 }]}>
+              {t('Securitate: Fiecare clip are o amprentă SHA-256 locală pentru integritatea Pachetului de probă.')}
+            </Text>
             {!track.samples.length && (
               <Text style={[styles.muted, { marginTop: 8 }]}>
                 {t('Fără puncte GPS în clip (locație oprită sau fără semnal), de-aia distanța și vitezele sunt zero.')}
