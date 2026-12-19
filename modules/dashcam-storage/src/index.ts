@@ -77,6 +77,9 @@ interface NativeModule {
   interfaceOrientation?(): Promise<'portrait' | 'portraitUpsideDown' | 'landscapeLeft' | 'landscapeRight' | 'unknown'>
   previewLuma?(maxW: number): Promise<{ width: number; height: number; luma: string } | null>
   openSystemSetting?(kind: SystemSettingKind): boolean
+  setSecureValue?(key: string, value: string): boolean
+  getSecureValue?(key: string): string | null
+  deleteSecureValue?(key: string): boolean
   liveStart?(port: number, key: string): number
   liveLocale?(lang: string, title: string, text: string): void
   setLanguage?(lang: string): void
@@ -584,4 +587,29 @@ export function googleAuthorize(interactive: boolean): Promise<{ accessToken: st
 export async function interfaceOrientation() {
   if (!native?.interfaceOrientation) return null
   return native.interfaceOrientation()
+}
+
+/** Stocare securizată (Android Keystore + AES-GCM / iOS Keychain). */
+export function setSecureValue(key: string, value: string): boolean {
+  try {
+    return native?.setSecureValue?.(key, value) ?? false
+  } catch {
+    return false
+  }
+}
+
+export function getSecureValue(key: string): string | null {
+  try {
+    return native?.getSecureValue?.(key) ?? null
+  } catch {
+    return null
+  }
+}
+
+export function deleteSecureValue(key: string): boolean {
+  try {
+    return native?.deleteSecureValue?.(key) ?? false
+  } catch {
+    return false
+  }
 }

@@ -12,9 +12,10 @@ All exports go through one native pipeline (`ShareFormat.kt` / `VideoStamper.kt`
 
 ## Plate blur 🧪
 
-- At export: *Blur plates* / *No blur*.
-- Android: YOLOv8n plate detector on every frame (INT8 model from release `plates-model-v2`, falls back to v1), tracker, pixelation. Analysis runs in parallel with re-encoding. Blurred output is max 1080p (~16 Mbps); without blur you get the 4K original.
-- Android 7: OCR only (no model). Known false positive: burned-in overlay text can be pixelated.
+- **Pipeline**: Zero-copy GPU/MediaCodec surface pipeline on export (`PlateBlur.kt` / `PlateBlurEffect.kt` on Android, `PlateBlur.swift` Core Image / Metal on iOS) — avoids full-resolution CPU frame readbacks.
+- **Detect-and-track**: Quantized INT8 YOLOv8n detector (`plates-model-v2` on LiteRT, Core ML on iOS) runs at 5–10 Hz on downscaled frames, paired with an IoU/Kalman tracker (`PlateTracker.kt`) using 15–25% bounding-box padding and Dual-Kawase / GPU mosaic blur.
+- **`live-fast` vs `export-strict`**: `DeviceCapabilities` (`src/lib/device.ts`) separates `live-fast` (disabled on Android < 10 / iOS < 15 / low-RAM to protect loop recording) from `export-strict` (full-frame export-time blur up to 1080p ~16 Mbps; without blur you get the 4K original).
+- Android 7: OCR only (no LiteRT). Known false positive: burned-in overlay text can be pixelated if stamped before blur.
 
 ## Plates in clip details
 

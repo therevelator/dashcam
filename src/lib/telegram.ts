@@ -213,6 +213,37 @@ export async function sendDocument(path: string, mime: string, caption: string, 
   await uploadFile(t, 'sendDocument', file.uri, 'document', mime, p)
 }
 
+/** Trimite o fotografie JPEG (ex. snapshot la alertă / fallback pe semnal slab). */
+export async function sendPhoto(path: string, caption: string, t = getSettings().telegram, extra?: SendExtra) {
+  const file = new File(toUri(path))
+  if (!file.exists) {
+    await sendMessage(caption, t, extra)
+    return
+  }
+  const p: Record<string, string> = { chat_id: t.chatId.trim(), caption: caption.slice(0, 1024) }
+  if (extra?.html) p.parse_mode = 'HTML'
+  if (extra?.silent) p.disable_notification = 'true'
+  const m = markup(extra)
+  if (m) p.reply_markup = JSON.stringify(m)
+  await uploadFile(t, 'sendPhoto', file.uri, 'photo', 'image/jpeg', p)
+}
+
+/** Verifică token-ul cu `getMe` fără a-l loga. */
+export async function verifyBotToken(token: string): Promise<{ username: string; firstName: string }> {
+  const clean = token.trim()
+  if (!clean) throw new Error(tr('Token lipsă'))
+  const res = await fetch(`https://api.telegram.org/bot${clean}/getMe`)
+  const json = (await res.json().catch(() => null)) as {
+    ok: boolean
+    description?: string
+    result?: { username?: string; first_name?: string }
+  } | null
+  if (!json?.ok || !json.result?.username) {
+    throw new Error(json?.description ?? tr('Token invalid'))
+  }
+  return { username: `@${json.result.username}`, firstName: json.result.first_name ?? json.result.username }
+}
+
 /**
  * Chat ID-ul îl aflăm din ultimul mesaj primit de bot: trimite-i /start din Telegram
  * de pe telefonul care trebuie să primească alertele, apoi apasă „Detectează”.
@@ -252,6 +283,8 @@ export interface AlertClipOptions {
   force?: boolean
   /** un fișier atașat (ex. raportul PDF al zilei), trimis ca document cu textul ca legendă */
   document?: { path: string; mime: string }
+  /** snapshot JPEG opțional (folosit la alertă sau ca fallback când semnalul e prea slab pentru video) */
+  photoPath?: string
 }
 
 /** cât din bucata tăiată e înainte de eveniment */

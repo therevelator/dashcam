@@ -40,6 +40,26 @@ const hav = (lat1: number, lon1: number, lat2: number, lon2: number) => {
 export const potholeLevel = (g: number): 0 | 1 | 2 => (g >= 1.6 ? 2 : g >= 1 ? 1 : 0)
 export const POTHOLE_LABELS = [N_('mică'), N_('medie'), N_('mare')] as const
 
+/**
+ * Filtru anti-fals-pozitiv pentru gropi:
+ * - ignoră sub 15 km/h (uși trântite, borduri la parcare);
+ * - ignoră dacă accelerația laterală e mare (>= 0.35 g) sau componenta orizontală domină (viraj/bordură).
+ */
+export function shouldAcceptPotholeCandidate(opts: {
+  vertG: number
+  latG?: number
+  horizG?: number
+  speedKmh?: number | null
+  minVertG?: number
+}): boolean {
+  const minG = opts.minVertG ?? 0.65
+  if (opts.vertG < minG) return false
+  if (opts.speedKmh != null && opts.speedKmh < 15) return false
+  if (opts.latG != null && Math.abs(opts.latG) >= 0.35) return false
+  if (opts.horizG != null && opts.horizG > opts.vertG * 1.2) return false
+  return true
+}
+
 export function listPotholes(): Pothole[] {
   if (cache) return cache
   try {

@@ -17,6 +17,10 @@ Watch the car's camera and telemetry in any browser. Android only for video (iPh
 - Flash button (blinking torch).
 - Endpoints: `/`, `/state`, `/stream`, `/snap.jpg`, `/cam`, `/flash`, `/quality`, `/fps`, `/zoom`.
 
+## Static Netlify page (`#hash` fragment, €0 server)
+
+`src/lib/liveHash.ts` (`buildLiveHashUrl`) generates an optional `https://.../live.html#p=<base64url>` link carrying only the user-selected telemetry snapshot (`ts`, `lat`, `lon`, `speedKmh`, `heading`, `mode`, `recording`, `parking`, `tempC`, `batteryPct`, `event`) in the URL `#hash` fragment. Because browsers never send URL fragments to HTTP servers, the static page renders everything client-side with zero video relay and zero data stored on any server.
+
 ## Tunnel (link from anywhere)
 
 `live.tunnel` (default on): an SSH reverse tunnel from the app (JSch, no extra binary), rotating between services when one fails: serveo.net:443, pinggy (free.pinggy.io:443), then localhost.run:22 and serveo:22 as backup. On mobile data port 22 is often blocked. These links change on every connection and the free services are not reliable; that is why the Cloudflare relay below is being built.

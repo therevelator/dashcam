@@ -2,7 +2,10 @@ import type { ObdKey } from './obd/pids'
 import { File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
+import { deleteSecureValue, getSecureValue, setSecureValue } from '../../modules/dashcam-storage/src'
 import { IS_OLD_ANDROID } from './device'
+
+const TELEGRAM_TOKEN_KEY = 'telegram_bot_token'
 
 export type VideoBitrate = 'auto' | 'low' | 'medium' | 'high' | 'max'
 
@@ -908,6 +911,14 @@ function load(): AppSettings {
     const merged: AppSettings = { ...defaultSettings(), ...parsed }
     const d = defaultSettings()
     merged.telegram = { ...d.telegram, ...(parsed.telegram ?? {}) }
+    const legacyToken = (merged.telegram.token ?? '').trim()
+    const secureToken = (getSecureValue(TELEGRAM_TOKEN_KEY) ?? '').trim()
+    if (legacyToken && !secureToken) {
+      setSecureValue(TELEGRAM_TOKEN_KEY, legacyToken)
+      merged.telegram.token = legacyToken
+    } else {
+      merged.telegram.token = secureToken
+    }
     merged.telegram.events = { ...d.telegram.events, ...(parsed.telegram?.events ?? {}) }
     merged.engine = { ...d.engine, ...(parsed.engine ?? {}) }
     merged.obd = { ...d.obd, ...(parsed.obd ?? {}) }
@@ -1009,8 +1020,14 @@ export function updateSettings(fn: (s: AppSettings) => AppSettings) {
   if (next.hudPreset !== 'custom' && next.hudPreset === prev.hudPreset && !matchesPreset(next, next.hudPreset)) {
     next = { ...next, hudPreset: 'custom' }
   }
+  if (next.telegram.token !== prev.telegram.token) {
+    const tok = next.telegram.token.trim()
+    if (tok) setSecureValue(TELEGRAM_TOKEN_KEY, tok)
+    else deleteSecureValue(TELEGRAM_TOKEN_KEY)
+  }
   state = next
-  const json = JSON.stringify(state)
+  const persisted = { ...state, telegram: { ...state.telegram, token: '' } }
+  const json = JSON.stringify(persisted)
   try {
     // întâi copia, apoi fișierul principal: oricând s-ar opri aplicația, unul din ele e întreg
     backup.write(json)

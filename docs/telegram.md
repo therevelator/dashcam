@@ -1,14 +1,22 @@
-# Telegram alerts
+# Telegram alerts (Bring Your Own Bot)
 
-The car phone talks to the Telegram Bot API over HTTP. The Telegram app does not need to be installed on the car phone. Token and chat ID live only on the phone (the repo is public).
+The car phone talks directly to the official Telegram Bot API (`https://api.telegram.org`) over HTTPS. **Telegram does not need to be installed on the DashCam phone** — it typically runs on the user's second/personal phone. No `tg://` deep links are used.
 
-## Setup
+## Secure token storage
 
-1. In Telegram, send `/newbot` to @BotFather and copy the token.
-2. Open your bot and send it `/start` from the account that should receive alerts.
-3. In DashCam: *Settings → Telegram alerts* → paste the token, tap *Detect* (fills the chat ID), enable, then *Send a test*.
+- **Android**: stored in `SharedPreferences` encrypted with an **Android Keystore** (`AES/GCM/NoPadding`, 256-bit key) via `DashcamStorageModule.setSecureValue`.
+- **iOS**: stored in **iOS Keychain** (`kSecClassGenericPassword`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`) via `DashcamStorageModule.setSecureValue`.
+- Never written to `settings.json` on disk, never logged, and never sent to any developer server.
+- **Disconnect** calls `deleteSecureValue('telegram_bot_token')` to wipe the token completely and clears `chatId` and `telegramStatus`.
 
-As long as no token is saved, the app reminds you at start and when entering Parking. After that, no more reminders.
+## Cross-device pairing flow
+
+1. On your **personal phone**, open Telegram and send `/newbot` to `@BotFather`, then copy the `bot_token`.
+2. In DashCam on the **car phone**: *Settings → Telegram alerts* → paste `bot_token` and tap **Verify** (`getMe`, displays `@username_bot` and saves the token in Keystore/Keychain).
+3. On your **personal phone**, open your new bot and tap **Start** (`/start`).
+4. In DashCam, tap **Detect** (`getUpdates` auto-fills `chat_id`; manual `chat_id` input is also available as fallback).
+5. Tap **Send a test** (`✅ DashCam connected`).
+6. Security note: if a token is ever exposed, use `/revoke` in `@BotFather` and **Disconnect** in DashCam.
 
 ## When messages are sent
 
@@ -20,22 +28,20 @@ As long as no token is saved, the app reminds you at start and when entering Par
 
 | Event | Content |
 |---|---|
-| Enter Parking | location (address, pin, Maps / Waze buttons) + Live link (or why it is missing) |
-| Parking alert / impact | text right away, then a 15 s 720p clip + Live link |
+| Enter Parking / Trip start | location (address, pin, Maps / Waze buttons) + optional Live `#hash` link |
+| Parking alert / impact | text right away, then a 15–30 s 720p clip (or JPEG snapshot fallback on weak signal) |
 | Possible accident | message + clip, also while driving |
 | Power, battery, GPS, space, thermal, engine | info messages (silent if `silentInfo`) |
 | End of trip | trip summary |
 | Daily summary | PDF report at `dailyHour` (waits until you stop) |
 | Recorder stuck | after 6 failed recovery rounds |
 
-`richDetails` adds address, speed, battery, temperature and free space to each alert. Every event type can be toggled (`telegram.events`).
+## Offline queue & isolation
 
-Clips: only the rear camera, converted to H.264 High@L4.0, ≤ 30 fps, 720p, with size and duration so Telegram plays it inline. Uploaded with `uploadAsync` (multipart).
+`src/lib/telegramQueue.ts`: persistent queue (`telegram-queue.json`), survives restarts, max 120 jobs / 60 videos, 1.1 s rate-limit gap, exponential backoff (15 s up to 30 min; max 1 min when offline). Completely isolated from the loop recorder and CSV telemetry writers — network or Telegram failures never stop or delay recording. On weak signal (after 2 failed video attempts), it automatically falls back to text + JPEG snapshot (`sendPhoto`) while keeping the full video on the phone.
 
-## Offline queue
+## App Store / Google Play review notes
 
-`src/lib/telegramQueue.ts`: persistent queue, survives restarts, max 60 videos (stores only the path; conversion happens when sending). Under pressure it drops the Telegram copy of less important clips first and says so ("clip saved on the phone"). Late messages are marked *sent with delay*. Local saving never depends on the queue.
-
-## Live location
-
-`live.telegramLocation`: a moving map in the chat (updated every 2 s) plus a speed message edited every 10 s. Bypasses the queue, no notification sound, works while driving too.
+- **Optional integration**: Bring Your Own Telegram Bot is strictly optional and disabled by default; core dashcam recording, telemetry, and exports work without it.
+- **No local Telegram dependency**: The app communicates solely with `api.telegram.org` over HTTPS using user-provided credentials and does not require or launch the Telegram app on the same device.
+- **Zero developer backend**: Credentials and alerts never pass through developer servers.

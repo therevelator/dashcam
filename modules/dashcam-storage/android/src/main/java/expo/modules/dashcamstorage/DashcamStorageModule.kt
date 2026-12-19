@@ -16,6 +16,14 @@ import android.os.Looper
 import android.os.StatFs
 import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -535,6 +543,72 @@ class DashcamStorageModule : Module() {
     Function("takePendingAction") {
       null as String?
     }
+
+    Function("setSecureValue") { key: String, value: String ->
+      val ctx = context ?: return@Function false
+      try {
+        val secretKey = getOrCreateKeystoreKey()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+        val iv = cipher.iv
+        val enc = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val packed = Base64.encodeToString(iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(enc, Base64.NO_WRAP)
+        ctx.getSharedPreferences("dashcam_secure_store", Context.MODE_PRIVATE)
+          .edit()
+          .putString(key, packed)
+          .apply()
+        true
+      } catch (_: Exception) {
+        false
+      }
+    }
+
+    Function("getSecureValue") { key: String ->
+      val ctx = context ?: return@Function null
+      try {
+        val packed = ctx.getSharedPreferences("dashcam_secure_store", Context.MODE_PRIVATE)
+          .getString(key, null) ?: return@Function null
+        val parts = packed.split(":", limit = 2)
+        if (parts.size != 2) return@Function null
+        val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+        val enc = Base64.decode(parts[1], Base64.NO_WRAP)
+        val secretKey = getOrCreateKeystoreKey()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
+        String(cipher.doFinal(enc), Charsets.UTF_8)
+      } catch (_: Exception) {
+        null
+      }
+    }
+
+    Function("deleteSecureValue") { key: String ->
+      val ctx = context ?: return@Function false
+      try {
+        ctx.getSharedPreferences("dashcam_secure_store", Context.MODE_PRIVATE)
+          .edit()
+          .remove(key)
+          .apply()
+        true
+      } catch (_: Exception) {
+        false
+      }
+    }
+  }
+
+  private fun getOrCreateKeystoreKey(): SecretKey {
+    val alias = "dashcam_secure_prefs_v1"
+    val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    val existing = ks.getKey(alias, null) as? SecretKey
+    if (existing != null) return existing
+    val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+    gen.init(
+      KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+        .setKeySize(256)
+        .build()
+    )
+    return gen.generateKey()
   }
 
   /**

@@ -49,8 +49,8 @@ import {
   videoBitRate,
 } from '../lib/settings'
 import { formatBytes, listLoopClips, requestGalleryPermission, sdProblem, sdVolume } from '../lib/storage'
-import { detectChatId, sendMessage } from '../lib/telegram'
-import { alertAsync, clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
+import { TelegramClient } from '../lib/telegramClient'
+import { clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
 import { queueDailySummary } from '../hooks/useTelegramWatch'
 import { EngineSection, ObdSection } from '../components/ObdSettings'
 import { DriveSection } from '../components/DriveSettings'
@@ -1778,20 +1778,44 @@ function TelegramSection() {
         value={t.enabled}
         onChange={(enabled) => set({ enabled })}
       />
-      <FieldRow label={tr('Token bot')} hint={tr('De la @BotFather (/newbot). Stă doar pe telefon.')}>
-        <TextInput
-          value={t.token}
-          onChangeText={(token) => set({ token })}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="123456:ABC…"
-          placeholderTextColor={colors.muted}
-          numberOfLines={1}
-          style={[styles.input, styles.inputBlock]}
-        />
+      <Text style={styles.note}>
+        {tr('Configurare de pe al doilea telefon: deschide @BotFather în Telegram pe telefonul tău personal, trimite /newbot, copiază token-ul aici și apasă Verifică. Apoi trimite /start botului de pe telefonul personal și apasă Detectează. Nu este nevoie de aplicația Telegram pe telefonul DashCam.')}
+      </Text>
+      <FieldRow
+        label={tr('Token bot')}
+        hint={
+          s.telegramStatus?.username
+            ? tr('Verificat: {username} · Păstrat exclusiv în Keystore/Keychain.', { username: s.telegramStatus.username })
+            : tr('De la @BotFather (/newbot). Păstrat exclusiv în Keystore/Keychain.')
+        }
+      >
+        <View style={styles.fieldLine}>
+          <TextInput
+            value={t.token}
+            onChangeText={(token) => set({ token })}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="123456:ABC…"
+            placeholderTextColor={colors.muted}
+            numberOfLines={1}
+            style={[styles.input, styles.inputFull]}
+          />
+          <TextButton
+            title={s.telegramStatus?.verifying ? tr('Se verifică…') : tr('Verifică')}
+            onPress={async () => {
+              if (!t.token.trim()) return say(tr('Pune întâi token-ul botului'), 'error')
+              try {
+                const username = await TelegramClient.verify(t.token)
+                say(tr('Bot verificat: {username}', { username }), 'save')
+              } catch (e) {
+                say(tr('Telegram: {message}', { message: (e as Error).message }), 'error')
+              }
+            }}
+          />
+        </View>
       </FieldRow>
-      <FieldRow label={tr('Chat ID')} hint={tr('Trimite /start botului de pe telefonul care primește alertele, apoi apasă Detectează.')}>
+      <FieldRow label={tr('Chat ID')} hint={tr('Trimite /start botului de pe telefonul care primește alertele, apoi apasă Detectează (sau introdu manual).')}>
         <View style={styles.fieldLine}>
           <TextInput
             value={t.chatId}
@@ -1808,9 +1832,8 @@ function TelegramSection() {
               if (!t.token.trim()) return say(tr('Pune întâi token-ul botului'), 'error')
               setBusy(true)
               try {
-                const chat = await detectChatId(t.token)
+                const chat = await TelegramClient.detectChatId(t.token)
                 if (chat) {
-                  set({ chatId: chat.id })
                   say(tr('Chat găsit: {name}', { name: chat.name }), 'save')
                 } else say(tr('Niciun mesaj: trimite /start botului și încearcă din nou'), 'error')
               } catch (e) {
@@ -1822,6 +1845,9 @@ function TelegramSection() {
           />
         </View>
       </FieldRow>
+      <Text style={styles.note}>
+        {tr('Securitate: dacă token-ul a fost compromis, folosește /revoke în @BotFather. Deconectarea șterge complet token-ul din Keystore/Keychain.')}
+      </Text>
       <ToggleRow label={tr('Trimite și clipul')} hint={tr('Maxim 50 MB pe clip (limita Telegram); peste, trimite doar mesajul. În parcare trimite o copie de ~30 s la 720p în jurul evenimentului (clipul întreg rămâne pe telefon).')} value={t.sendVideo} onChange={(sendVideo) => set({ sendVideo })} />
       <Text style={styles.note}>
         {tr('Alertele pleacă doar în modul Parcare. La condus nu pleacă nimic pe Telegram (evenimentele rămân în Jurnal), în afară de rezumatul călătoriei și al zilei.')}
@@ -1863,9 +1889,7 @@ function TelegramSection() {
           title={tr('Trimite un test')}
           onPress={async () => {
             try {
-              await sendMessage(tr('<b>DashCam: test de alertă ✅</b>\nAșa arată o alertă; impactul vine și cu clipul, adresa și butoane de hartă.'), t, {
-                html: true,
-              })
+              await TelegramClient.sendTestMessage()
               say(tr('Mesaj de test trimis'), 'save')
             } catch (e) {
               say(tr('Telegram: {message}', { message: (e as Error).message }), 'error')
@@ -1879,6 +1903,15 @@ function TelegramSection() {
             void queueDailySummary(new Date(), undefined, true)
           }}
         />
+        {(!!t.token || !!t.chatId || t.enabled) && (
+          <TextButton
+            title={tr('Deconectează')}
+            onPress={() => {
+              TelegramClient.disconnect()
+              say(tr('Botul a fost deconectat și token-ul șters din Keystore/Keychain.'), 'save')
+            }}
+          />
+        )}
       </View>
     </Section>
   )

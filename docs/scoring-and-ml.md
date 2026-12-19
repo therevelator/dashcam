@@ -1,20 +1,51 @@
-# Scoring and Machine Learning
+# Scoring & On-Device Driver Intelligence
 
-## Driver Score (Local)
-Weights:
-- Speed vs Limit: 30%
-- Braking (≥0.3g): 20%
-- Acceleration (≥0.3g): 10%
-- Lateral G (≥0.4g): 10%
-- Impact/Harsh: 10%
-- Stop/Yield: 10%
-- Fatigue/Night: 10%
+All sensor fusion, calibration, event detection, and scoring run **100% on-device** with zero cloud ML.
 
-## Vehicle Axis Learning
-- Filter: EWMA on GPS delta-V vs IMU.
-- Re-learn: Triggered if static gravity vector shifts > 12°.
+## 1. Vehicle Axis Learning (`src/lib/vehicleFrame.ts`)
 
-## Pothole Detection
-- Input: Vertical Z-axis peak (high-pass filtered).
-- Threshold: Dynamic based on current speed (ignored < 15 km/h).
-- False Positive: Correlated with steering input (lateral G) to filter out manholes/curves.
+Phone mounts vary in orientation. `VehicleFrame` learns the car's axes `(forward, right, up)` in phone coordinates:
+- **Up (`up`)**: Low-pass filtered static gravity vector (or user-calibrated level).
+- **Forward (`fwd`)**: Learned from straight-line GNSS acceleration/braking (`speed >= 3 m/s`, `|dV/dt| >= 0.8 m/s²`, `yaw <= 4°/s`). Requires `LEARN_NEEDED = 12` clean samples.
+- **Re-learn trigger**: If the phone shifts in its mount (static gravity rotates by `> 12°` for `5 s`), the learned forward axis is reset and re-learned automatically.
+
+## 2. Horizon Level (`src/components/hud/HorizonLevel.tsx`)
+
+- **Auto mode**: Uses the low-pass gravity vector from `VehicleFrame` to compute pitch and roll relative to the mount.
+- **Calibrated mode**: Locks the reference gravity vector when the car is parked on level ground.
+
+## 3. Harsh Driving & Kinematics (`src/lib/harshEvents.ts`, `src/lib/impactDetector.ts`)
+
+- **Hard Braking**: Longitudinal deceleration `<= -0.30 g` sustained, or clip-locking brake event (ignored `< 7 km/h`).
+- **Hard Acceleration**: Longitudinal acceleration `>= +0.30 g` confirmed by GNSS speed rise (`+9 km/h`), or GNSS `+3 m/s` in `1 s` when IMU is absent.
+- **Sharp Cornering (Lateral G)**: `|lat_g| >= 0.40 g` from gyroscope yaw-rate × GNSS speed (or GNSS heading rate fallback).
+- **Impact Detection (`src/lib/impactDetector.ts`)**: High-rate accelerometer peak + duration + delta-V classification (`low` / `medium` / `high`).
+
+## 4. Pothole Detection & False-Positive Filtering (`src/lib/potholes.ts`)
+
+- **Input**: High-pass filtered vertical Z-axis peak (`vert_g`) paired with GNSS coordinates.
+- **False-positive filtering (`shouldAcceptPotholeCandidate`)**:
+  - Speed gate: ignored below `15 km/h` (avoids door slams, speed bumps at crawl, or parking curbs).
+  - Steering / lateral-G gate: events with `|lat_g| >= 0.35 g` (sharp cornering / curb strike) or `horiz_g > vert_g * 1.2` are rejected.
+- **Deduplication**: Hits within `15 m` (`MERGE_M`) are merged; hits within `20 s` (`sameRun`) are not double-counted for front + rear axles.
+
+## 5. Fatigue Proxy (`src/lib/score.ts`, `src/hooks/useDrivingSensors.ts`)
+
+- Continuous driving `> 120 min` without a `>= 15 min` break triggers a fatigue toast + beep.
+- **Agitation proxy**: Triggers after `1 h` if harsh events in the last `30 min` are `>= 4` and at least `2x` the first `30 min`.
+
+## 6. Explainable Driver Score (`src/lib/score.ts`)
+
+Starts at 100 per component; unmeasured components (e.g., no recognized speed limits on a trip) are excluded (`score: null`) rather than skewing the average.
+
+| Component | Weight | Rule |
+|---|---|---|
+| Speed vs. Limit | 30% | `-2` pts per 1% time over limit (max `-60`), `-2` pts per km/h over `limit + 10` at peak (max `-40`) |
+| Braking | 20% | `-15` pts per hard brake (`>= 0.3 g`) per 100 km (min 5 km) |
+| Acceleration | 10% | `-10` pts per hard accel (`>= 0.3 g`) per 100 km |
+| Lateral G | 10% | `-10` pts per sharp turn (`>= 0.4 g`) per 100 km |
+| Impacts | 10% | `-50` pts per accelerometer impact |
+| Stop / Yield | 10% | % complied (`< 5 km/h` within 20 s after Stop; `< 30 km/h` for Yield) |
+| Fatigue & Night | 10% | `-10` pts per 30 min over 2 h continuous (max `-60`); `-0.4` pts per 1% night driving 22:00–06:00 (max `-40`) |
+
+Every deduction includes human-readable `why[]` reasons and `moments[]` timestamps.

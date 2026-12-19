@@ -59,6 +59,25 @@ Gettext style: the key is the **Romanian** text, `src/i18n/en.ts` maps it to Eng
 
 LiteRT needs API 26. Before adding a native library, check the APK: `readelf -V --wide lib/arm64-v8a/*.so | grep LIBC_[O-Z]`; any hit breaks Android 7.
 
+## Feature-gating matrix (`src/lib/device.ts`)
+
+Core loop recording, telemetry CSV, and Telegram alerts stay active on all supported devices. Heavy features are gated by `getDeviceCapabilities()` with explicit UI reasons:
+
+| Feature | Modern Android (API 29+) & iOS 15+ | Android 8–9 (e.g. Note 8) | Android 7 (API 24–25) | Legacy iOS (< 15) / Low RAM |
+|---|---|---|---|---|
+| `scope` | `full` | `core+export` | `core+ocr` | `core+export` |
+| Loop recording + Telemetry + Telegram | ✅ | ✅ | ✅ | ✅ |
+| Live Blur (`live-fast`) | 🧪 | Disabled (export fallback) | Disabled | Disabled (export fallback) |
+| Export Blur (`export-strict`) | 🧪 (`litert-gpu` / `coreml-metal`) | 🧪 (`litert-gpu`) | 🧪 (`ocr-fallback`) | Disabled (`< iOS 15`) |
+| Live TSR | 🧪 (`330 ms`) | 🧪 (`600 ms` thermal guard) | Disabled (`LIBC` / API 26) | Disabled |
+| Multi-camera | ✅ / 🧪 (HW dependent) | Disabled | Disabled | Disabled |
+
+## Status legend
+
+- ✅ Used on a phone
+- 🧪 Not yet confirmed on a phone
+- 🚧 Work in progress
+
 ## Known limitations
 
 - Recording only with the app in the foreground (no camera foreground service). iOS never allows the camera in the background.

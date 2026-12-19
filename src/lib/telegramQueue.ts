@@ -13,6 +13,7 @@ import {
   sendLocation,
   sendDocument,
   sendMessage,
+  sendPhoto,
   sendVideo,
   type SendExtra,
   telegramCopy,
@@ -64,6 +65,8 @@ interface Job {
   /** buton „Vezi live” (doar linkuri https: Telegram respinge adrese locale în butoane) */
   liveUrl?: string
   video?: { path: string; trimToSec?: number; eventAt?: number }
+  /** snapshot JPEG pentru alerte rapide sau fallback pe semnal slab */
+  photoPath?: string
   /** copia convertită pentru Telegram, păstrată între încercări */
   converted?: { path: string; temp: boolean; error?: string }
   /** pașii deja trimiși: „main”, „pin” */
@@ -249,6 +252,7 @@ export function alertAsync(text: string, videoPath?: string, opts: AlertClipOpti
       silent: opts.silent ?? (t.silentInfo && !IMPORTANT.has(event)),
       liveUrl: opts.liveUrl && /^https:\/\//.test(opts.liveUrl) ? opts.liveUrl : undefined,
       video: videoPath && t.sendVideo ? { path: videoPath, trimToSec: opts.trimToSec, eventAt: opts.eventAt } : undefined,
+      photoPath: opts.photoPath,
       document: opts.document,
       done: [],
       tries: 0,
@@ -317,17 +321,30 @@ async function sendJob(j: Job) {
         await sendDocument(j.document.path, j.document.mime, `<b>${esc(j.title)}</b>`, t, { ...extra, buttons: undefined, silent: true })
       } else await sendDocument(j.document.path, j.document.mime, text, t, extra)
     } else if (j.video) {
-      if (!j.converted) {
-        j.converted = await telegramCopy(j.video.path, j.video.trimToSec, j.video.eventAt)
-        save()
-        if (j.converted.error) notify(tr('Telegram: clipul nu a putut fi convertit ({error}); se trimite ca fișier', { error: j.converted.error }), 'error')
+      // Pe semnal slab (după 2 încercări eșuate cu video), cădem automat pe snapshot + text
+      // ca alerta să ajungă rapid; clipul complet rămâne salvat pe telefon.
+      if (j.tries >= 2) {
+        const fallbackCaption = tr('{text}\n(semnal slab: clipul rămâne pe telefon)', { text }).slice(0, 1024)
+        if (j.photoPath) await sendPhoto(j.photoPath, fallbackCaption, t, extra)
+        else await sendMessage(fallbackCaption, t, extra)
+      } else {
+        if (!j.converted) {
+          j.converted = await telegramCopy(j.video.path, j.video.trimToSec, j.video.eventAt)
+          save()
+          if (j.converted.error) notify(tr('Telegram: clipul nu a putut fi convertit ({error}); se trimite ca fișier', { error: j.converted.error }), 'error')
+        }
+        const c = j.converted
+        // legenda unui clip are maxim 1024 de caractere: textul lung pleacă separat, înainte
+        if (text.length > 1000) {
+          await sendMessage(text, t, extra)
+          await sendVideo(c.path, `<b>${esc(j.title)}</b>`, t, !!c.error, { ...extra, buttons: undefined, silent: true })
+        } else await sendVideo(c.path, c.error ? tr('{text}\n(original, ca fișier: {0})', { text, 0: esc(c.error) }).slice(0, 1024) : text, t, !!c.error, extra)
       }
-      const c = j.converted
-      // legenda unui clip are maxim 1024 de caractere: textul lung pleacă separat, înainte
+    } else if (j.photoPath) {
       if (text.length > 1000) {
         await sendMessage(text, t, extra)
-        await sendVideo(c.path, `<b>${esc(j.title)}</b>`, t, !!c.error, { ...extra, buttons: undefined, silent: true })
-      } else await sendVideo(c.path, c.error ? tr('{text}\n(original, ca fișier: {0})', { text, 0: esc(c.error) }).slice(0, 1024) : text, t, !!c.error, extra)
+        await sendPhoto(j.photoPath, `<b>${esc(j.title)}</b>`, t, { ...extra, buttons: undefined, silent: true })
+      } else await sendPhoto(j.photoPath, text, t, extra)
     } else await sendMessage(text, t, extra)
     j.done.push('main')
     dropTemp(j)
@@ -421,83 +438,4 @@ export function startTelegramQueue() {
     if (!running && jobs.some((j) => j.nextAt <= Date.now())) kick()
   }, 30_000)
   return () => clearInterval(id)
-}
-import { File, Paths } from 'expo-file-system'
-import { getSettings } from './settings'
-
-interface QueuedMessage {
-  id: string
-  t: number
-  text: string
-  videoPath?: string
-  retries: number
-}
-
-const QUEUE_FILE = new File(Paths.document, 'telegram_queue.jsonl')
-let queue: QueuedMessage[] = []
-
-/**
- * Coada offline pentru Telegram: asigură că alertele pleacă chiar dacă internetul pică.
- * Complet izolat de thread-ul de înregistrare.
- */
-export const TelegramQueue = {
-  async push(text: string, videoPath?: string) {
-    const msg: QueuedMessage = {
-      id: Math.random().toString(36).slice(2),
-      t: Date.now(),
-      text,
-      videoPath,
-      retries: 0
-    }
-    queue.push(msg)
-    await this.persist()
-    this.process()
-  },
-
-  async persist() {
-    try {
-      const data = queue.map(m => JSON.stringify(m)).join('\n')
-      QUEUE_FILE.write(data)
-    } catch (e) {
-      console.warn('Eroare salvare coadă Telegram', e)
-    }
-  },
-
-  async process() {
-    const { telegram } = getSettings()
-    if (!telegram.enabled || !telegram.token || !telegram.chatId || queue.length === 0) return
-
-    const msg = queue[0]
-    if (msg.retries > 10) {
-      // Renunțăm după prea multe încercări (backoff-ul s-a epuizat)
-      queue.shift()
-      await this.persist()
-      return
-    }
-
-    try {
-      const url = `https://api.telegram.org/bot${telegram.token}/sendMessage`
-      const resp = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: telegram.chatId,
-          text: msg.text,
-          disable_notification: telegram.silentInfo
-        })
-      })
-
-      if (resp.ok) {
-        queue.shift()
-        await this.persist()
-        if (queue.length > 0) setTimeout(() => this.process(), 1000)
-      } else {
-        throw new Error('Server error')
-      }
-    } catch {
-      msg.retries++
-      const delay = Math.min(1000 * Math.pow(2, msg.retries), 60000)
-      setTimeout(() => this.process(), delay)
-    }
-  }
 }

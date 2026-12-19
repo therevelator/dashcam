@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreImage
 import ExpoModulesCore
+import Security
 import UIKit
 
 struct TrimOptions: Record {
@@ -265,6 +266,45 @@ public class DashcamStorageModule: Module {
 
     Function("cancelExport") { (jobId: String) in
       ExportJobs.shared.cancel(jobId)
+    }
+
+    Function("setSecureValue") { (key: String, value: String) -> Bool in
+      guard let data = value.data(using: .utf8) else { return false }
+      let service = "ro.irongate.dashcam.secure"
+      let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: service,
+        kSecAttrAccount as String: key,
+      ]
+      SecItemDelete(query as CFDictionary)
+      var add = query
+      add[kSecValueData as String] = data
+      add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+
+    Function("getSecureValue") { (key: String) -> String? in
+      let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "ro.irongate.dashcam.secure",
+        kSecAttrAccount as String: key,
+        kSecReturnData as String: true,
+        kSecMatchLimit as String: kSecMatchLimitOne,
+      ]
+      var item: CFTypeRef?
+      let status = SecItemCopyMatching(query as CFDictionary, &item)
+      guard status == errSecSuccess, let data = item as? Data else { return nil }
+      return String(data: data, encoding: .utf8)
+    }
+
+    Function("deleteSecureValue") { (key: String) -> Bool in
+      let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "ro.irongate.dashcam.secure",
+        kSecAttrAccount as String: key,
+      ]
+      let status = SecItemDelete(query as CFDictionary)
+      return status == errSecSuccess || status == errSecItemNotFound
     }
 
     AsyncFunction("stampVideo") { (input: String, output: String, opts: StampOptions, promise: Promise) in

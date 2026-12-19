@@ -2338,5 +2338,25 @@ export const en: Record<string, string> = {
 export default {
   ...en,
   "Securitate: Fiecare clip are o amprentă SHA-256 locală pentru integritatea Pachetului de probă.": "Security: Each clip has a local SHA-256 fingerprint for Evidence Pack integrity.",
-  "Token invalid": "Invalid token"
+  "Token invalid": "Invalid token",
+  "Token lipsă": "Missing token",
+  "Configurare de pe al doilea telefon: deschide @BotFather în Telegram pe telefonul tău personal, trimite /newbot, copiază token-ul aici și apasă Verifică. Apoi trimite /start botului de pe telefonul personal și apasă Detectează. Nu este nevoie de aplicația Telegram pe telefonul DashCam.": "Second-phone setup: open @BotFather in Telegram on your personal phone, send /newbot, paste the token here and tap Verify. Then send /start to your bot from your personal phone and tap Detect. Telegram does not need to be installed on the DashCam phone.",
+  "Verificat: {username} · Păstrat exclusiv în Keystore/Keychain.": "Verified: {username} · Stored exclusively in Keystore/Keychain.",
+  "De la @BotFather (/newbot). Păstrat exclusiv în Keystore/Keychain.": "From @BotFather (/newbot). Stored exclusively in Keystore/Keychain.",
+  "Se verifică…": "Verifying…",
+  "Verifică": "Verify",
+  "Bot verificat: {username}": "Bot verified: {username}",
+  "Trimite /start botului de pe telefonul care primește alertele, apoi apasă Detectează (sau introdu manual).": "Send /start to your bot from the phone receiving alerts, then tap Detect (or enter manually).",
+  "Securitate: dacă token-ul a fost compromis, folosește /revoke în @BotFather. Deconectarea șterge complet token-ul din Keystore/Keychain.": "Security: if the token is ever compromised, use /revoke in @BotFather. Disconnecting wipes the token from Keystore/Keychain.",
+  "Deconectează": "Disconnect",
+  "Botul a fost deconectat și token-ul șters din Keystore/Keychain.": "Bot disconnected and token wiped from Keystore/Keychain.",
+  "<b>✅ DashCam conectat</b>\nAlertele și instantaneele de parcare vor ajunge aici.": "<b>✅ DashCam connected</b>\nParking alerts and snapshots will arrive here.",
+  "{text}\n(semnal slab: clipul rămâne pe telefon)": "{text}\n(weak signal: clip stays on the phone)",
+  "Dezactivat pe Android sub 10 pentru stabilitatea înregistrării; disponibil la export.": "Disabled on Android below 10 for recording stability; available at export.",
+  "Dezactivat pe dispozitive vechi / RAM redus; disponibil la export.": "Disabled on legacy devices / low RAM; available at export.",
+  "Blur-ul video necesită iOS 15+ cu Metal / Core ML.": "Video blur requires iOS 15+ with Metal / Core ML.",
+  "Pe Android 7 blur-ul folosește doar OCR (fără model TFLite).": "On Android 7 blur uses OCR only (no TFLite model).",
+  "Recunoașterea semnelor live cere iOS 15+.": "Live sign recognition requires iOS 15+.",
+  "Ritm redus pe dispozitiv vechi pentru protecție termică.": "Reduced rate on legacy device for thermal protection.",
+  "Multi-camera necesită Android 10+ și suport hardware.": "Multi-camera requires Android 10+ and hardware support."
 }

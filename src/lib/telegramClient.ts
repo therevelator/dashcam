@@ -1,58 +1,61 @@
+import { deleteSecureValue } from '../../modules/dashcam-storage/src'
 import { t } from '../i18n'
 import { getSettings, updateSettings } from './settings'
+import { detectChatId as detectBotChatId, sendMessage, verifyBotToken } from './telegram'
 
 /**
- * Client local pentru "Bring Your Own Telegram Bot".
- * Token-ul este citit direct din stocarea securizată a telefonului (Keychain/Keystore).
+ * Client local pentru „Bring Your Own Telegram Bot” (cross-device: Telegram nu rulează pe telefonul
+ * DashCam, ci pe al doilea telefon al utilizatorului). Token-ul este păstrat exclusiv în
+ * Android Keystore (AES-GCM) / iOS Keychain și nu este scris în settings.json sau în loguri.
  */
 export const TelegramClient = {
-  /** Verifică token-ul și află username-ul botului */
+  /** Verifică token-ul cu `getMe`, afișează `@username_bot` și îl salvează securizat. */
   async verify(token: string): Promise<string> {
-    updateSettings(s => ({ ...s, telegramStatus: { verifying: true } }))
+    const clean = token.trim()
+    updateSettings((s) => ({ ...s, telegramStatus: { ...s.telegramStatus, verifying: true, error: undefined } }))
     try {
-      const resp = await fetch(`https://api.telegram.org/bot${token}/getMe`)
-      const data = await resp.json()
-      if (!data.ok) throw new Error(data.description || t('Token invalid'))
-      
-      const username = `@${data.result.username}`
-      updateSettings(s => ({ 
-        ...s, 
-        telegramStatus: { username, verifying: false },
-        telegram: { ...s.telegram, enabled: true }
+      const info = await verifyBotToken(clean)
+      updateSettings((s) => ({
+        ...s,
+        telegramStatus: { username: info.username, verifying: false },
+        telegram: { ...s.telegram, token: clean, enabled: true },
       }))
-      return username
+      return info.username
     } catch (e) {
       const error = (e as Error).message
-      updateSettings(s => ({ ...s, telegramStatus: { error, verifying: false } }))
+      updateSettings((s) => ({ ...s, telegramStatus: { ...s.telegramStatus, error, verifying: false } }))
       throw e
     }
   },
 
-  /** Detectează chatId prin getUpdates (userul trebuie să apese Start) */
-  async detectChatId(token: string): Promise<string | null> {
-    try {
-      const resp = await fetch(`https://api.telegram.org/bot${token}/getUpdates?limit=1&offset=-1`)
-      const data = await resp.json()
-      if (data.ok && data.result.length > 0) {
-        const chatId = String(data.result[0].message?.chat?.id || '')
-        if (chatId) {
-          updateSettings(s => ({ ...s, telegram: { ...s.telegram, chatId } }))
-          return chatId
-        }
-      }
-      return null
-    } catch {
-      return null
+  /** Detectează `chat_id` prin `getUpdates` după ce utilizatorul apasă Start pe celălalt telefon. */
+  async detectChatId(token?: string): Promise<{ id: string; name: string } | null> {
+    const clean = (token ?? getSettings().telegram.token).trim()
+    if (!clean) return null
+    const chat = await detectBotChatId(clean)
+    if (chat) {
+      updateSettings((s) => ({ ...s, telegram: { ...s.telegram, chatId: chat.id } }))
     }
+    return chat
   },
 
-  /** Șterge complet configurația (Wipe) */
-  async disconnect() {
-    updateSettings(s => ({ 
-      ...s, 
+  /** Trimite mesajul de test (`✅ DashCam conectat`). */
+  async sendTestMessage() {
+    const s = getSettings().telegram
+    await sendMessage(
+      t('<b>✅ DashCam conectat</b>\nAlertele și instantaneele de parcare vor ajunge aici.'),
+      s,
+      { html: true },
+    )
+  },
+
+  /** Șterge complet token-ul din Keychain/Keystore și resetează configurarea Telegram. */
+  disconnect() {
+    deleteSecureValue('telegram_bot_token')
+    updateSettings((s) => ({
+      ...s,
       telegramStatus: undefined,
-      telegram: { ...s.telegram, enabled: false, chatId: '' }
+      telegram: { ...s.telegram, enabled: false, token: '', chatId: '' },
     }))
-    // Notă: Token-ul trebuie șters din Keychain/Keystore prin modulul nativ aici
-  }
+  },
 }
