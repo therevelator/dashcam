@@ -422,3 +422,82 @@ export function startTelegramQueue() {
   }, 30_000)
   return () => clearInterval(id)
 }
+import { File, Paths } from 'expo-file-system'
+import { getSettings } from './settings'
+
+interface QueuedMessage {
+  id: string
+  t: number
+  text: string
+  videoPath?: string
+  retries: number
+}
+
+const QUEUE_FILE = new File(Paths.document, 'telegram_queue.jsonl')
+let queue: QueuedMessage[] = []
+
+/**
+ * Coada offline pentru Telegram: asigură că alertele pleacă chiar dacă internetul pică.
+ * Complet izolat de thread-ul de înregistrare.
+ */
+export const TelegramQueue = {
+  async push(text: string, videoPath?: string) {
+    const msg: QueuedMessage = {
+      id: Math.random().toString(36).slice(2),
+      t: Date.now(),
+      text,
+      videoPath,
+      retries: 0
+    }
+    queue.push(msg)
+    await this.persist()
+    this.process()
+  },
+
+  async persist() {
+    try {
+      const data = queue.map(m => JSON.stringify(m)).join('\n')
+      QUEUE_FILE.write(data)
+    } catch (e) {
+      console.warn('Eroare salvare coadă Telegram', e)
+    }
+  },
+
+  async process() {
+    const { telegram } = getSettings()
+    if (!telegram.enabled || !telegram.token || !telegram.chatId || queue.length === 0) return
+
+    const msg = queue[0]
+    if (msg.retries > 10) {
+      // Renunțăm după prea multe încercări (backoff-ul s-a epuizat)
+      queue.shift()
+      await this.persist()
+      return
+    }
+
+    try {
+      const url = `https://api.telegram.org/bot${telegram.token}/sendMessage`
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: telegram.chatId,
+          text: msg.text,
+          disable_notification: telegram.silentInfo
+        })
+      })
+
+      if (resp.ok) {
+        queue.shift()
+        await this.persist()
+        if (queue.length > 0) setTimeout(() => this.process(), 1000)
+      } else {
+        throw new Error('Server error')
+      }
+    } catch {
+      msg.retries++
+      const delay = Math.min(1000 * Math.pow(2, msg.retries), 60000)
+      setTimeout(() => this.process(), delay)
+    }
+  }
+}
