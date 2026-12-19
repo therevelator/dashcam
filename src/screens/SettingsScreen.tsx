@@ -1160,7 +1160,7 @@ function JournalSection() {
             options={[
               { value: 30, label: tr('30 zile') },
               { value: 90, label: tr('90 zile') },
-              { value: 365, label: '1 an' },
+              { value: 365, label: tr('1 an') },
               { value: 0, label: tr('Mereu') },
             ]}
             onChange={(keepDays) => set({ keepDays })}
