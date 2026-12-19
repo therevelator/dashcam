@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { gpsText, gRatio, type HudProps } from './types'
+import { gpsText, gRatio, gText, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
 import { FitBox, useSlot } from './layout'
 
@@ -45,15 +45,15 @@ export function HudTheme(p: HudProps) {
             <Text style={[s.txt, { color: AMBER }]}>{p.modeName} ▾</Text>
           </Pressable>
           {!portrait && <CamRes {...p} />}
-          {p.savingLeft != null && <Text style={[s.txt, { color: '#34c759' }]}>SALVEZ {p.savingLeft}s</Text>}
+          {p.savingLeft != null && <Text style={[s.txt, { color: '#34c759' }]}>{t('SALVEZ {n}s', { n: p.savingLeft })}</Text>}
         </View>
         {portrait && (
           <View pointerEvents="box-none" style={[s.row, { marginTop: 4 }]}>
             <CamRes {...p} />
           </View>
         )}
-        <Text style={[s.txt, s.dim, { marginTop: 4 }]}>
-          {p.storageLabel} · TELEGRAM {p.telegramOn ? 'ON' : 'OFF'}
+        <Text style={[s.txt, s.dim, { marginTop: 4, textTransform: 'uppercase' }]}>
+          {`${p.storageLabel} · ${t('Telegram')} ${p.telegramOn ? t('pornit') : t('oprit')}`}
         </Text>
       </View>
 
@@ -78,9 +78,9 @@ export function HudTheme(p: HudProps) {
         >
           {p.gforce !== undefined && (
             <>
-              <Text style={[s.txt, s.dim]}>{t('G · max')}{' '}{(p.gforce?.peak ?? 0).toFixed(2)} · {p.sensitivityLabel}</Text>
+              <Text style={[s.txt, s.dim]}>{t('G · max')}{' '}{gText(p.gforce?.peak)} · {p.sensitivityLabel}</Text>
               <Text style={s.gval}>
-                {(p.gforce?.g ?? 0).toFixed(2)}
+                {gText(p.gforce?.g)}
                 <Text style={{ fontSize: 13 }}> g</Text>
               </Text>
               <View style={s.gbar}>
@@ -88,7 +88,7 @@ export function HudTheme(p: HudProps) {
               </View>
             </>
           )}
-          {p.gps !== undefined && <Text style={[s.txt, { marginTop: 8, fontSize: 11 }]}>{gpsText(p.gps, ' · ')}</Text>}
+          {p.gps !== undefined && <Text style={[s.txt, { marginTop: 8, fontSize: 11 }]}>{gpsText(p.gps, ' · ', p.gpsStale)}</Text>}
         </Pressable>
       )}
 

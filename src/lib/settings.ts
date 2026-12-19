@@ -164,6 +164,54 @@ export interface AppSettings {
   nightSynced?: boolean
   /** limba interfeței; lipsă = încă nealeasă (ecranul de alegere la prima pornire), se folosește engleza */
   language?: 'en' | 'ro'
+  /**
+   * presetul HUD: Drive (puțin pe ecran, la condus) / Telemetry (tot) / Custom (ales de mână).
+   * Presetul doar setează toggle-urile de mai jos; orice toggle schimbat după => 'custom'.
+   */
+  hudPreset: HudPreset
+  /** stare compactă: linia de stare devine puncte colorate (text doar la probleme), zoom-ul o pastilă */
+  hudCompact: boolean
+  /** câte widgeturi OBD pe ecranul camerei (null = toate cele bifate) */
+  obdHudMax: number | null
+  /** Parcare / Alerte strânse într-un singur buton cu meniu */
+  quickCollapsed: boolean
+}
+
+export type HudPreset = 'drive' | 'telemetry' | 'custom'
+
+type HudPresetValues = Pick<AppSettings, 'showSpeed' | 'showGForce' | 'showGps' | 'zoomButtons' | 'hudCompact' | 'obdHudMax' | 'quickCollapsed'> & {
+  liveTelemetry: boolean
+}
+
+/** Valorile fiecărui preset HUD (toggle-urile individuale rămân unde sunt, presetul doar le setează). */
+export const HUD_PRESETS: Record<Exclude<HudPreset, 'custom'>, HudPresetValues> = {
+  // zoom-ul rămâne, dar ca pastilă (hudCompact); ciupirea pe imagine merge oricum
+  drive: { showSpeed: true, showGForce: false, showGps: false, zoomButtons: true, liveTelemetry: false, hudCompact: true, obdHudMax: 2, quickCollapsed: true },
+  telemetry: { showSpeed: true, showGForce: true, showGps: true, zoomButtons: true, liveTelemetry: true, hudCompact: false, obdHudMax: null, quickCollapsed: false },
+}
+
+function withPreset(s: AppSettings, preset: Exclude<HudPreset, 'custom'>): AppSettings {
+  const { liveTelemetry, ...rest } = HUD_PRESETS[preset]
+  return { ...s, ...rest, sensors: { ...s.sensors, liveTelemetry, telemetry: liveTelemetry ? true : s.sensors.telemetry }, hudPreset: preset }
+}
+
+function matchesPreset(s: AppSettings, preset: Exclude<HudPreset, 'custom'>) {
+  const v = HUD_PRESETS[preset]
+  return (
+    s.showSpeed === v.showSpeed &&
+    s.showGForce === v.showGForce &&
+    s.showGps === v.showGps &&
+    s.zoomButtons === v.zoomButtons &&
+    s.hudCompact === v.hudCompact &&
+    s.obdHudMax === v.obdHudMax &&
+    s.quickCollapsed === v.quickCollapsed &&
+    s.sensors.liveTelemetry === v.liveTelemetry
+  )
+}
+
+/** Aplică un preset HUD (Setări → Afișaj, Acces rapid). 'custom' lasă toggle-urile cum sunt. */
+export function applyHudPreset(preset: HudPreset) {
+  updateSettings((s) => (preset === 'custom' ? { ...s, hudPreset: 'custom' } : withPreset(s, preset)))
 }
 
 /** Alerta de oboseală și semnul de condus agitat (fără insistență: o dată, apoi liniște). */
@@ -646,10 +694,11 @@ export const defaultSettings = (): AppSettings => ({
   doubleTapShot: true,
   tapWindowMs: 350,
   showSpeed: true,
-  showGForce: true,
+  // presetul Drive: fără forța g și coordonate pe ecran (le aduce presetul Telemetry)
+  showGForce: false,
   zoomButtons: true,
   zoom: {},
-  showGps: true,
+  showGps: false,
   speedUnit: 'kmh',
   photoMaxResolution: true,
   highResCodecs: false,
@@ -660,6 +709,11 @@ export const defaultSettings = (): AppSettings => ({
   copyToGallery: Platform.OS !== 'ios',
   orientation: 'auto',
   uiTheme: 'drive',
+  // instalare nouă: presetul Drive (aplicat peste valorile de mai sus în defaultSettings)
+  hudPreset: 'drive',
+  hudCompact: true,
+  obdHudMax: 2,
+  quickCollapsed: true,
   telegram: {
     enabled: false,
     token: '',
@@ -897,6 +951,16 @@ function load(): AppSettings {
       delete (merged.thermal as unknown as Record<string, unknown>).criticalC
       merged.thermalMigrated = true
     }
+    // presetul HUD a apărut după: cine avea deja aplicația rămâne pe ce își alesese (Custom),
+    // cu afișajul de până acum (stare completă, toate widgeturile OBD, Parcare / Alerte separate)
+    if (parsed.hudPreset == null) {
+      merged.hudPreset = 'custom'
+      merged.hudCompact = false
+      merged.obdHudMax = null
+      merged.quickCollapsed = false
+      merged.showGForce = parsed.showGForce ?? true
+      merged.showGps = parsed.showGps ?? true
+    }
     if (!parsed.overlayMigrated) {
       merged.stampVideo = false
       merged.overlayMigrated = true
@@ -932,7 +996,13 @@ export function getSettings(): AppSettings {
 }
 
 export function updateSettings(fn: (s: AppSettings) => AppSettings) {
-  state = fn(state)
+  const prev = state
+  let next = fn(state)
+  // un toggle din preset schimbat de mână (presetul în sine neschimbat) => Custom
+  if (next.hudPreset !== 'custom' && next.hudPreset === prev.hudPreset && !matchesPreset(next, next.hudPreset)) {
+    next = { ...next, hudPreset: 'custom' }
+  }
+  state = next
   const json = JSON.stringify(state)
   try {
     // întâi copia, apoi fișierul principal: oricând s-ar opri aplicația, unul din ele e întreg

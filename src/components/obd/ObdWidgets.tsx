@@ -150,14 +150,25 @@ function NumItem({ it, warn, alarm, width }: { it: ObdHudItem; warn: string; ala
 }
 
 /** Punctul „OBD” din linia de stare: verde = citește, portocaliu = contact oprit / erori, gri = neconectat. */
-export const ObdStatusDot = memo(function ObdStatusDot({ textStyle }: { textStyle: object }) {
+/**
+ * Punctul de stare OBD. dotOnly (starea compactă): doar punctul, cu text numai la probleme
+ * (deconectat / eroare / coduri de eroare). Deconectat = roșu, widgeturile rămân cu „—”.
+ */
+export const ObdStatusDot = memo(function ObdStatusDot({ textStyle, dotOnly }: { textStyle: object; dotOnly?: boolean }) {
   const st = useObd()
   const color =
-    st.status === 'ready' ? (st.dtcs.length ? '#f5a524' : '#3ccf6e') : st.status === 'ecuOff' ? '#f5a524' : st.status === 'error' ? '#ff5a4f' : '#777'
+    st.status === 'ready'
+      ? st.dtcs.length
+        ? '#f5a524'
+        : '#3ccf6e'
+      : st.status === 'ecuOff' || st.status === 'connecting' || st.status === 'init'
+        ? '#f5a524'
+        : '#ff5a4f'
+  const bad = st.status === 'error' || st.status === 'off' || st.dtcs.length > 0
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
       <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
-      <Text style={textStyle}>{st.dtcs.length ? `OBD ⚠ ${st.dtcs.length}` : 'OBD'}</Text>
+      {(!dotOnly || bad) && <Text style={textStyle}>{st.dtcs.length ? `OBD ⚠ ${st.dtcs.length}` : 'OBD' /* i18n-ignore */}</Text>}
     </View>
   )
 })

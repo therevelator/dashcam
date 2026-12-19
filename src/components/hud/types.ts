@@ -31,9 +31,17 @@ export interface HudProps {
   /** undefined = ascuns din setări; null = încă nu avem date */
   gforce: GForce | null | undefined
   gThreshold: number
+  /**
+   * starea salvării automate în repaus („Salvare auto ≥1,5 g” / „Salvare auto oprită”), sau, timp de
+   * 10 s după un impact real, severitatea lui („Impact · Mediu · 2.6 g”). NU e o severitate în repaus.
+   */
   sensitivityLabel: string
   onSensitivity: () => void
   gps: GpsFix | null | undefined
+  /** fără fix GPS de cel puțin 30 s (la pornire e normal să caute, nu alarmăm) */
+  gpsStale?: boolean
+  /** presetul Drive: stare compactă (puncte, text doar la probleme), zoom ca pastilă */
+  compact?: boolean
   onRecord: () => void
   onSave: () => void
   onPhoto: () => void
@@ -64,10 +72,18 @@ export interface HudProps {
   /** treptele de zoom și expunerea (coloana din dreapta) */
   zoom?: ReactNode
   exposure?: ReactNode
+  /** cardul problemei de motor, desenat în slotul de alertă când e rândul lui */
+  engineAlert?: ReactNode
 }
 
-export const gpsText = (g: GpsFix | null, sep = '\n') =>
-  g ? `${g.latitude.toFixed(5)}° N${sep}${g.longitude.toFixed(5)}° E` : t('GPS: se caută semnal…')
+/** valoare care lipsește (fără măsurătoare): niciodată 0 */
+export const NA = '—' // i18n-ignore
+
+export const gpsText = (g: GpsFix | null, sep = '\n', stale = false) =>
+  g ? `${g.latitude.toFixed(5)}° N${sep}${g.longitude.toFixed(5)}° E` : stale ? t('Fără GPS') : NA
+
+/** forța g afișată: „—” până la primul eșantion */
+export const gText = (v: number | null | undefined) => (v == null ? NA : v.toFixed(2))
 
 export const gRatio = (p: HudProps) => {
   const g = p.gforce?.g ?? 0

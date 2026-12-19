@@ -370,7 +370,7 @@ function hudItems(keys: readonly ObdKey[]): ObdHudItem[] {
     return {
       key,
       value: v,
-      text: v == null ? '--' : obdFmt(key, v),
+      text: v == null ? '—' : obdFmt(key, v), // i18n-ignore: fără valoare
       unit: obdUnit(key),
       short: tr(def?.short ?? key),
       level: obdLevel(key, v),

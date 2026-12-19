@@ -97,6 +97,7 @@ export function FitBox({
   origin,
   onWidth,
   onLayout,
+  onScale,
   children,
 }: {
   style?: StyleProp<ViewStyle>
@@ -109,6 +110,8 @@ export function FitBox({
   /** lățimea cutiei (pentru cine vrea să știe cât loc ocupă) */
   onWidth?: (w: number) => void
   onLayout?: (e: LayoutChangeEvent) => void
+  /** scara la care a ajuns conținutul (1 = încape); cine o primește poate ascunde ceva sub MIN_SCALE */
+  onScale?: (k: number) => void
   children: ReactNode
 }) {
   const [box, setBox] = useState({ w: 0, h: 0 })
@@ -116,6 +119,10 @@ export function FitBox({
   const fit = (b: number, n: number) => (b > 0 && n > b + 0.5 ? b / n : 1)
   const k = both ? Math.min(fit(box.w, nat.w), fit(box.h, nat.h)) : horizontal ? fit(box.w, nat.w) : fit(box.h, nat.h)
   const main = horizontal ? box.w : box.h
+  const ready = box.w > 0 && nat.w > 0
+  useEffect(() => {
+    if (ready) onScale?.(k)
+  }, [k, ready, onScale])
   return (
     <View
       pointerEvents="box-none"
@@ -143,4 +150,25 @@ export function FitBox({
       </View>
     </View>
   )
+}
+
+/**
+ * Ascunderea pe priorități: cât timp conținutul unei coloane ar trebui micșorat sub MIN_SCALE,
+ * se mai ascunde câte un element (hide = câte; ordinea o decide coloana). La orice schimbare a
+ * spațiului sau a elementelor (resetKey) se pornește iar de la zero.
+ */
+export function useHideOnOverflow(steps: number, resetKey: string, minScale: number) {
+  const [state, setState] = useState({ key: resetKey, hide: 0 })
+  const hide = state.key === resetKey ? state.hide : 0
+  const onScale = useCallback(
+    (k: number) => {
+      setState((s) => {
+        const cur = s.key === resetKey ? s.hide : 0
+        if (k < minScale - 0.005 && cur < steps) return { key: resetKey, hide: cur + 1 }
+        return s.key === resetKey ? s : { key: resetKey, hide: 0 }
+      })
+    },
+    [steps, resetKey, minScale],
+  )
+  return { hide, onScale }
 }

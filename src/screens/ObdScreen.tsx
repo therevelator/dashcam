@@ -170,7 +170,7 @@ export function ObdScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
                         max={max}
                         size={heroSize}
                         theme={th}
-                        text={v == null ? '--' : tach ? String(Math.round(v)) : String(Math.round(v))}
+                        text={v == null ? '—' : tach ? String(Math.round(v)) : String(Math.round(v))}
                         unit={tach ? 'RPM' : 'KM/H'}
                         redFrom={tach ? (diesel ? 4500 : 6500) : undefined}
                         ticks={tach ? max / 1000 : max / 20}
@@ -519,7 +519,7 @@ const MetricCard = memo(function MetricCard({
     if (sr.max != null) hi = Math.max(hi, sr.max)
   }
   const chartW = width - 28
-  const text = v == null ? '--' : def.key === 'runtime' ? fmtRuntime(v) : obdFmt(k, v)
+  const text = v == null ? '—' : def.key === 'runtime' ? fmtRuntime(v) : obdFmt(k, v)
   const zones = zonesFor(def.kind, def.key, th)
   const showArc = def.kind === 'percent' && width >= 200
 
@@ -540,7 +540,7 @@ const MetricCard = memo(function MetricCard({
         </Pressable>
       </View>
       <View style={[s.row, { alignItems: 'center', gap: 12, marginTop: 2 }]}>
-        {showArc && <ArcGauge value={v} min={0} max={100} size={74} theme={th} text={v == null ? '--' : String(Math.round(v))} />}
+        {showArc && <ArcGauge value={v} min={0} max={100} size={74} theme={th} text={v == null ? '—' : String(Math.round(v))} />}
         <View style={{ flex: 1 }}>
           <Text style={[s.big, { color: lvlColor }, stale && { opacity: 0.45 }]} numberOfLines={1}>
             {text}
@@ -548,7 +548,7 @@ const MetricCard = memo(function MetricCard({
           </Text>
           {def.kind !== 'number' && (
             <Text style={[s.mm, { color: th.sub }]}>
-              {`min ${sr.min != null ? obdFmt(k, sr.min) : '--'} · ${tr('medie')} ${sr.mean != null ? obdFmt(k, sr.mean) : '--'} · max ${sr.max != null ? obdFmt(k, sr.max) : '--'}`}
+              {`min ${sr.min != null ? obdFmt(k, sr.min) : '—'} · ${tr('medie')} ${sr.mean != null ? obdFmt(k, sr.mean) : '—'} · max ${sr.max != null ? obdFmt(k, sr.max) : '—'}`}
             </Text>
           )}
         </View>

@@ -9,7 +9,9 @@ import { HudTheme } from './Hud'
 import { obdTopInStatus, type HudProps } from './types'
 import { ObdWidgets } from '../obd/ObdWidgets'
 import { getSettings, useSettings } from '../../lib/settings'
-import { FitBox, SlotsProvider, useHudSlots } from './layout'
+import { FitBox, SlotsProvider, useHideOnOverflow, useHudSlots } from './layout'
+import { AlertSlot } from './AlertSlot'
+import { computeZones, MIN_SCALE, RAIL_RIGHT, SAFE_PAD } from './zones'
 import { useLang } from '../../i18n'
 
 export type UiTheme = 'drive' | 'glass' | 'cluster' | 'hud'
@@ -40,29 +42,35 @@ export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; ri
     : { right: i.right + 136, top: i.top + 110, width: 190, height: 107, borderRadius: 14, borderColor: 'rgba(255,255,255,0.7)' }
 }
 
-/** cât loc ocupă bara de comenzi din dreapta în landscape (zoom-ul / OBD-ul stau la stânga ei) */
-export const RAIL_RIGHT: Record<UiTheme, number> = { drive: 102, glass: 124, hud: 110, cluster: 14 }
+export { RAIL_RIGHT } from './zones'
 
-export function HudLayer({ theme, ...p }: HudProps & { theme: UiTheme }) {
+export function HudLayer({ theme, alertsOn, ...p }: HudProps & { theme: UiTheme; alertsOn?: boolean }) {
   const { insets: i, portrait } = p
   const { slots, bandFor } = useHudSlots()
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [rightW, setRightW] = useState(60)
   const Theme = theme === 'drive' ? DriveHud : theme === 'cluster' ? ClusterHud : theme === 'hud' ? HudTheme : GlassHud
-  const right = portrait ? i.right + 10 : i.right + RAIL_RIGHT[theme]
-  // coloana din stânga se oprește înainte de cea din dreapta (în landscape cel mult la jumătate)
-  const rightX = size.w - right - (hasRight(p) ? rightW + 10 : 0)
-  const leftEnd = Math.max(i.left + 160, portrait ? rightX : Math.min(size.w * 0.52, rightX))
+  const right = portrait ? i.right + SAFE_PAD + 2 : i.right + RAIL_RIGHT[theme]
   const band = (x0: number, x1: number) => {
     const b = bandFor(x0, x1)
-    const top = (b.top ?? i.top + 110) + 8
-    let bottom = (size.h <= 0 ? i.bottom + 130 : b.bottom != null ? Math.max(0, size.h - b.bottom) : i.bottom + 4) + 8
+    const top = (b.top ?? i.top + 110) + SAFE_PAD
+    let bottom = (size.h <= 0 ? i.bottom + 130 : b.bottom != null ? Math.max(0, size.h - b.bottom) : i.bottom + 4) + SAFE_PAD
     // ecran foarte mic: măcar 64 de puncte, conținutul se micșorează în ele
     if (size.h > 0 && size.h - top - bottom < 64) bottom = Math.max(0, size.h - top - 64)
     return { top, bottom }
   }
-  const lb = band(i.left + 14, leftEnd)
+  // zonele fixe: coloana din stânga nu trece de left rail, centrul rămâne liber pentru alertă
+  const L = i.left + SAFE_PAD + 6
+  const cb = band(size.w * 0.3, size.w * 0.7)
+  const zones = computeZones(size.w, size.h, i, theme, { top: Math.max(0, cb.top - SAFE_PAD - i.top - SAFE_PAD), bottom: cb.bottom })
+  const rightX = size.w - right - (hasRight(p) ? rightW + 10 : 0)
+  const leftEnd = Math.max(L + 150, Math.min(zones.left.x + zones.left.w, rightX))
+  const lb = band(L, leftEnd)
   const rb = band(size.w - right - rightW, size.w - right)
+  // alerta: în centru, sub tot ce e sus pe porțiunea ei (banda temei + coloanele, dacă urcă acolo)
+  const ab = band(Math.max(leftEnd, zones.alert.x), Math.min(zones.alert.x + zones.alert.w, rightX))
+  const alertX = Math.max(leftEnd + SAFE_PAD, zones.alert.x)
+  const alertW = Math.min(zones.alert.x + zones.alert.w, (hasRight(p) ? rightX : size.w - right) - SAFE_PAD) - alertX
   return (
     <SlotsProvider slots={slots}>
       <Theme {...p} />
@@ -71,8 +79,9 @@ export function HudLayer({ theme, ...p }: HudProps & { theme: UiTheme }) {
         style={StyleSheet.absoluteFill}
         onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
       >
-        <LeftStack {...p} theme={theme} band={lb} bandH={size.h - lb.top - lb.bottom} width={leftEnd - i.left - 14} right={size.w > 0 ? size.w - leftEnd : '48%'} />
+        <LeftStack {...p} theme={theme} band={lb} bandH={size.h - lb.top - lb.bottom} left={L} width={leftEnd - L} right={size.w > 0 ? size.w - leftEnd : '48%'} />
         <RightStack {...p} theme={theme} band={rb} bandH={size.h - rb.top - rb.bottom} right={right} onWidth={setRightW} />
+        {alertsOn && size.w > 0 && <AlertSlot x={alertX} y={ab.top} w={alertW} engine={p.engineAlert} />}
       </View>
     </SlotsProvider>
   )
@@ -99,6 +108,8 @@ export function LiveHud({
   savingUntil: number
   /** forța g pe ecran (setarea + ecranul vizibil) */
   gforceOn: boolean
+  /** slotul de alertă pe ecran (camera vizibilă) */
+  alertsOn?: boolean
 }) {
   const [now, setNow] = useState(Date.now)
   const ticking = p.isRecording || savingUntil > Date.now()
@@ -129,33 +140,41 @@ function LeftStack({
   theme,
   band,
   bandH,
+  left,
   width,
   right,
   ...p
-}: HudProps & { theme: UiTheme; band: { top: number; bottom: number }; bandH: number; width: number; right: number | `${number}%` }) {
+}: HudProps & { theme: UiTheme; band: { top: number; bottom: number }; bandH: number; left: number; width: number; right: number | `${number}%` }) {
   useLang()
-  const { insets: i } = p
   const obdPos = useSettings().obd.widgetPos ?? 'top'
   const drive = theme === 'drive'
   const { height: winH } = useWindowDimensions()
   const topHere = obdPos === 'top' && !(drive && obdTopInStatus(p.portrait, winH))
-  const obd = !!p.obdKeys?.length && (obdPos === 'left' || topHere) ? p.obdKeys : null
+  const obdAll = !!p.obdKeys?.length && (obdPos === 'left' || topHere) ? p.obdKeys : null
+  // ce nu încape (sub MIN_SCALE) se ascunde în ordinea: busolă → forța g → OBD peste 2 → Parcare / Alerte
+  const hasCompass = !drive && !!p.compass
+  const resetKey = [Math.round(bandH), Math.round(width), hasCompass, !!p.telemetry, obdAll?.length ?? 0, !!p.quick, p.portrait].join('|')
+  const { hide, onScale } = useHideOnOverflow(4, resetKey, MIN_SCALE)
+  const compass = hasCompass && hide < 1 ? p.compass : null
+  const telemetry = hide < 2 ? p.telemetry : null
+  const obd = obdAll && hide >= 3 ? obdAll.slice(0, 2) : obdAll
+  const quick = hide < 4 ? p.quick : null
   // a doua coloană: OBD-ul pus „în stânga” și forța g; restul în prima
-  const second = (obd && obdPos === 'left') || !!p.telemetry
+  const second = (obd && obdPos === 'left') || !!telemetry
   return (
-    <FitBox both style={{ position: 'absolute', left: i.left + 14, top: band.top, bottom: band.bottom, right }} contentStyle={st.row} origin="top left">
+    <FitBox both onScale={onScale} style={{ position: 'absolute', left, top: band.top, bottom: band.bottom, right }} contentStyle={st.row} origin="top left">
       <View pointerEvents="box-none" style={st.col}>
-        {p.quick}
+        {quick}
         {!drive && p.parkingState != null && (
           <View style={[st.pill, st.parking]}>
             <Ionicons name="car" size={14} color="#fff" />
             <Text style={st.pillText}>{p.parkingState}</Text>
           </View>
         )}
-        {!drive && !!p.compass && (
+        {!!compass && (
           <View style={[st.pill, st.compass]}>
             <Ionicons name="compass-outline" size={14} color="#fff" />
-            <Text style={st.pillText}>{p.compass}</Text>
+            <Text style={st.pillText}>{compass}</Text>
           </View>
         )}
         {obd && obdPos === 'top' && <ObdWidgets keys={obd} layout="row" onPress={p.onObd} maxW={width > 0 ? width : undefined} />}
@@ -168,7 +187,7 @@ function LeftStack({
       {second && (
         <View pointerEvents="box-none" style={st.col}>
           {obd && obdPos === 'left' && <ObdWidgets keys={obd} layout="column" onPress={p.onObd} dense={!p.portrait} maxH={bandH > 0 ? bandH : undefined} />}
-          {p.telemetry}
+          {telemetry}
         </View>
       )}
     </FitBox>
@@ -186,17 +205,23 @@ function RightStack({
   ...p
 }: HudProps & { theme: UiTheme; band: { top: number; bottom: number }; bandH: number; right: number; onWidth: (w: number) => void }) {
   const obdPos = useSettings().obd.widgetPos ?? 'top'
-  const obd = !!p.obdKeys?.length && obdPos === 'right'
-  if (!obd && !p.zoom && !p.exposure) return null
+  const obdOn = !!p.obdKeys?.length && obdPos === 'right'
+  // ascundere sub MIN_SCALE: OBD peste 2 → expunerea (zoom-ul rămâne, pinch merge oricum)
+  const resetKey = [Math.round(bandH), obdOn ? p.obdKeys?.length : 0, !!p.exposure, !!p.zoom, p.portrait].join('|')
+  const { hide, onScale } = useHideOnOverflow(2, resetKey, MIN_SCALE)
+  const keys = obdOn && p.obdKeys ? (hide >= 1 ? p.obdKeys.slice(0, 2) : p.obdKeys) : null
+  const exposure = hide < 2 ? p.exposure : null
+  if (!keys && !p.zoom && !exposure) return null
   return (
     <FitBox
       style={{ position: 'absolute', right, top: band.top, bottom: band.bottom, alignItems: 'flex-end' }}
       contentStyle={st.rightRow}
       origin="top right"
       onWidth={onWidth}
+      onScale={onScale}
     >
-      {obd && p.obdKeys && <ObdWidgets keys={p.obdKeys} layout="column" onPress={p.onObd} dense={!p.portrait} maxH={bandH > 0 ? bandH : undefined} />}
-      {p.exposure}
+      {keys && <ObdWidgets keys={keys} layout="column" onPress={p.onObd} dense={!p.portrait} maxH={bandH > 0 ? bandH : undefined} />}
+      {exposure}
       {p.zoom}
     </FitBox>
   )

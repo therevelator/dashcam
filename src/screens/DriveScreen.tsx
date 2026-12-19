@@ -87,7 +87,7 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
           <Ionicons name="videocam-outline" size={22} color={colors.text} />
         </Pressable>
         <Text style={st.brand}>
-          Dash<Text style={{ color: colors.green }}>{tr('.cam')}</Text>
+          Dash<Text style={{ color: colors.green }}>{'.cam' /* i18n-ignore: marcă */}</Text>
         </Text>
         <View style={st.headSide} />
       </View>
@@ -114,12 +114,12 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
           {tr('Acum')}{' '}<Text style={st.hSmall}>{obd.status === 'ready' ? tr('telefon + mașină') : tr('telemetrie live')}</Text>
         </Text>
         <View style={st.row}>
-          <BigNum label={tr('Viteză')} value={fresh && fresh.spd >= 0 ? String(Math.round(fresh.spd * k)) : '--'} unit={su} color={colors.green} />
-          <BigNum label={tr('Forță g')} value={gNow != null ? gNow.toFixed(2) : '--'} color={gNow != null && gNow > 0.4 ? colors.red : colors.text} />
-          <BigNum label={tr('Altitudine')} value={fresh && Number.isFinite(fresh.alt) ? String(Math.round(fresh.alt)) : '--'} unit="m" />
+          <BigNum label={tr('Viteză')} value={fresh && fresh.spd >= 0 ? String(Math.round(fresh.spd * k)) : '—'} unit={su} color={colors.green} />
+          <BigNum label={tr('Forță g')} value={gNow != null ? gNow.toFixed(2) : '—'} color={gNow != null && gNow > 0.4 ? colors.red : colors.text} />
+          <BigNum label={tr('Altitudine')} value={fresh && Number.isFinite(fresh.alt) ? String(Math.round(fresh.alt)) : '—'} unit="m" />
           <BigNum
             label={tr('Telefon')}
-            value={th.batteryTempC != null ? String(Math.round(th.batteryTempC)) : '--'}
+            value={th.batteryTempC != null ? String(Math.round(th.batteryTempC)) : '—'}
             unit="°"
             color={th.batteryTempC != null && th.batteryTempC >= settings.thermal.warmC ? colors.orange : colors.text}
           />
@@ -189,7 +189,7 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
         <View style={st.row}>
           <BigNum label={tr('Distanță')} value={String(Math.round(mph ? week.dist / 1609.34 : week.dist / 1000))} unit={mph ? 'mi' : 'km'} />
           <BigNum label={tr('Drumuri')} value={String(week.n)} />
-          <BigNum label={tr('Scor mediu')} value={week.score != null ? String(week.score) : '--'} color={week.score != null ? scoreColor(week.score) : colors.text} />
+          <BigNum label={tr('Scor mediu')} value={week.score != null ? String(week.score) : '—'} color={week.score != null ? scoreColor(week.score) : colors.text} />
         </View>
         <View style={st.week}>
           {week.days.map((d, i) => (

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { type ComponentProps, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { gColor, gpsText, gRatio, type HudProps } from './types'
+import { gColor, gpsText, gRatio, gText, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
 import { FitBox, useSlot } from './layout'
 
@@ -91,20 +91,20 @@ export function GlassHud(p: HudProps) {
             <Pressable onPress={p.onSensitivity}>
               <Text style={s.k}>{t('Forță g')}</Text>
               <Text style={s.v}>
-                {(p.gforce?.g ?? 0).toFixed(2)}
-                <Text style={s.small}>{' '}{t('g · max')}{' '}{(p.gforce?.peak ?? 0).toFixed(2)}</Text>
+                {gText(p.gforce?.g)}
+                <Text style={s.small}>{' '}{t('g · max')}{' '}{gText(p.gforce?.peak)}</Text>
               </Text>
               <View style={s.bar}>
                 <View style={[s.barFill, { width: `${ratio * 100}%`, backgroundColor: gColor(ratio) }]} />
               </View>
-              <Text style={s.small}>{t('impact:')}{' '}{p.sensitivityLabel}</Text>
+              <Text style={s.small}>{p.sensitivityLabel}</Text>
             </Pressable>
           )}
           {p.gforce !== undefined && p.gps !== undefined && <View style={s.sep} />}
           {p.gps !== undefined && (
             <View>
               <Text style={s.k}>GPS{p.gps?.accuracy != null ? ` ±${Math.round(p.gps.accuracy)} m` : ''}</Text>
-              <Text style={s.coords}>{gpsText(p.gps)}</Text>
+              <Text style={s.coords}>{gpsText(p.gps, '\n', p.gpsStale)}</Text>
             </View>
           )}
         </View>
@@ -146,7 +146,7 @@ function Chips(p: HudProps) {
       <Chip text={p.resLabel} mark="▾" onPress={p.onRes} />
       {p.savingLeft != null && (
         <View style={[s.pill, { backgroundColor: 'rgba(20,140,70,0.92)' }]}>
-          <Text style={s.pillText}>SALVEZ {p.savingLeft}s</Text>
+          <Text style={s.pillText}>{t('SALVEZ {n}s', { n: p.savingLeft })}</Text>
         </View>
       )}
     </>

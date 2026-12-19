@@ -59,7 +59,7 @@ const looksCode = (s) =>
   // nume de fișiere / tag-uri cu golurile lăsate de ${}: „clipuri/ ”, „Ziua_ .zip”, „<ele> </ele>”
   (/[\/_]|\.\w{2,4}\s*$|<\/?\w+>/.test(s) && !/[a-zăâîșț]{3,} [a-zăâîșț]{3,}/i.test(s.replace(/<[^>]*>/g, ' ')))
 
-const issues = { untranslated: [], missingEn: [], native: [] }
+const issues = { untranslated: [], missingEn: [], native: [], upperCase: [] }
 // `i18n-ignore: tradus la afișare` = literal românesc păstrat în date, tradus cu t() când se afișează: trebuie să fie în en.ts
 const rel = (f) => path.relative(ROOT, f)
 
@@ -92,6 +92,19 @@ for (const f of [...walk(path.join(ROOT, 'src'), ['.ts', '.tsx']), path.join(ROO
     }
     if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && /i18n-ignore: tradus la afișare/.test(lines[lineOf(n)] || '') && ts.isPropertyAssignment(n.parent) && n.parent.initializer === n && /^(name|label)$/.test(n.parent.name.getText(sf)) && EN.get(n.text) == null)
       issues.missingEn.push(`${rel(f)}:${lineOf(n) + 1}: ${JSON.stringify(n.text)}`)
+    // text JSX amestecat cu valori: <Text>SALVEZ {n}s</Text> (bucățile luate separat erau prea scurte)
+    if (ts.isJsxElement(n) && n.children.some((c) => ts.isJsxExpression(c)) && n.children.some((c) => ts.isJsxText(c) && c.text.trim())) {
+      const joined = n.children.map((c) => (ts.isJsxText(c) ? c.text : ts.isJsxExpression(c) ? ' {x} ' : ' ')).join('').replace(/\s+/g, ' ').trim()
+      const words = joined.replace(/\{x\}/g, ' ').trim()
+      if (/[A-Za-zăâîșțĂÂÎȘȚ]{3,}/.test(words) && (looksRo(words) || /^[A-ZĂÂÎȘȚ ]{4,}$/.test(words.replace(/[^A-Za-zĂÂÎȘȚăâîșț ]/g, '').trim())) && !ignored(n))
+        issues.untranslated.push(`${rel(f)}:${lineOf(n) + 1}: ${JSON.stringify(joined.slice(0, 100))}`)
+    }
+    // .toUpperCase() pe text tradus: traducerea trebuie să rămână o cheie; se folosește textTransform
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && /^to(Locale)?UpperCase$/.test(n.expression.name.text)) {
+      const o = n.expression.expression
+      if (ts.isCallExpression(o) && /^(t|tr|tIn)$/.test(o.expression.getText(sf)) && !ignored(n))
+        issues.upperCase.push(`${rel(f)}:${lineOf(n) + 1}: ${o.getText(sf).slice(0, 80)} (textTransform: 'uppercase')`)
+    }
     let text = null
     if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) text = n.text
     else if (ts.isJsxText(n)) text = n.text.replace(/\s+/g, ' ').trim()

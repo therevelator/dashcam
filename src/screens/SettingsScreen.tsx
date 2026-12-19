@@ -18,6 +18,7 @@ import { GAUGE_THEMES } from '../components/obd/Gauges'
 import { EvSlider } from '../components/ExposureControl'
 import { UI_THEMES } from '../components/hud'
 import { SENSITIVITY_LABELS } from '../components/Overlay'
+import { num } from '../i18n/hud'
 import { useDualPair } from '../hooks/useDualCamera'
 import { IMPACT_THRESHOLDS } from '../hooks/useImpact'
 import { BRAKE_THRESHOLDS } from '../hooks/useHardBrake'
@@ -34,6 +35,7 @@ import {
 } from '../lib/cameras'
 import {
   activeMode,
+  applyHudPreset,
   isDayNight,
   BITRATE_LEVELS,
   type Mode,
@@ -566,11 +568,45 @@ function ScreenSection() {
   )
 }
 
+const HUD_PRESET_OPTIONS = [
+  { value: 'drive' as const, label: 'Drive' },
+  { value: 'telemetry' as const, label: 'Telemetry' },
+  { value: 'custom' as const, label: 'Custom' },
+]
+
 function HudSection() {
   useLang()
   const s = useSettings()
   return (
     <Section title={tr('Pe ecranul camerei')}>
+      <ChoiceRow
+        label={tr('HUD')}
+        hint={tr('Drive: doar ce contează la condus (viteză, limită, max 2 widgeturi OBD, stare compactă, zoom ca pastilă) · Telemetry: tot (forța g, coordonate, telemetrie, toate widgeturile) · Custom: alegi tu mai jos. Orice opțiune schimbată de mână trece pe Custom.')}
+        value={s.hudPreset}
+        options={HUD_PRESET_OPTIONS}
+        onChange={applyHudPreset}
+      />
+      <ToggleRow
+        label={tr('Stare compactă')}
+        hint={tr('Linia de stare devine puncte colorate (text doar când ceva nu e în regulă, tap = detalii), iar zoom-ul o pastilă care se deschide la atingere')}
+        value={s.hudCompact}
+        onChange={(v) => updateSettings((x) => ({ ...x, hudCompact: v }))}
+      />
+      <ToggleRow
+        label={tr('Parcare / Alerte într-un singur buton')}
+        value={s.quickCollapsed}
+        onChange={(v) => updateSettings((x) => ({ ...x, quickCollapsed: v }))}
+      />
+      <ChoiceRow
+        label={tr('Widgeturi OBD pe ecran')}
+        value={s.obdHudMax ?? 0}
+        options={[
+          { value: 2, label: '2' },
+          { value: 4, label: '4' },
+          { value: 0, label: tr('Toate') },
+        ]}
+        onChange={(v) => updateSettings((x) => ({ ...x, obdHudMax: v || null }))}
+      />
       <ToggleRow label={tr('Viteza GPS pe ecran')} value={s.showSpeed} onChange={(v) => updateSettings((x) => ({ ...x, showSpeed: v }))} />
       <ChoiceRow
         label={tr('Unitate viteză')}
@@ -607,7 +643,10 @@ function HudSection() {
             : tr('Detecția de impact e oprită')
         }
         value={activeMode(s).impactSensitivity}
-        options={([0, 1, 2, 3] as const).map((v) => ({ value: v, label: SENSITIVITY_LABELS[v] }))}
+        options={([0, 1, 2, 3] as const).map((v) => ({
+          value: v,
+          label: v ? `${tr(SENSITIVITY_LABELS[v])} (≥${num(IMPACT_THRESHOLDS[v])} g)` : SENSITIVITY_LABELS[v],
+        }))}
         onChange={(impactSensitivity) => updateMode(activeMode(s).id, { impactSensitivity })}
       />
       <Row

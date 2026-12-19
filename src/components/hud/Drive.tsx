@@ -3,7 +3,7 @@ import { type ComponentProps, memo, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { getLive, type LiveTele, onLive } from '../../lib/telemetry'
 import { liveTrip } from '../../lib/trip'
-import { gColor, gRatio, obdTopInStatus, type HudProps } from './types'
+import { gColor, gRatio, gText, NA, obdTopInStatus, type HudProps } from './types'
 import { ObdStatusDot, ObdWidgets } from '../obd/ObdWidgets'
 import { useSettings } from '../../lib/settings'
 import { FitBox, useSlot } from './layout'
@@ -65,7 +65,7 @@ export function DriveHud(p: HudProps) {
           <Chip text={p.resLabel} mark="▾" onPress={p.onRes} />
           {p.savingLeft != null && (
             <View style={[s.chip, { backgroundColor: 'rgba(60,207,110,0.95)' }]}>
-              <Text style={[s.chipText, { color: '#10140f' }]}>SALVEZ {p.savingLeft}s</Text>
+              <Text style={[s.chipText, { color: '#10140f' }]}>{tr('SALVEZ {n}s', { n: p.savingLeft })}</Text>
             </View>
           )}
           {p.parkingState != null && (
@@ -75,16 +75,10 @@ export function DriveHud(p: HudProps) {
             </View>
           )}
         </View>
-        {/* linia de stare pe fundal închis propriu: pe cer luminos textul alb nu se mai pierde */}
-        <View pointerEvents="none" style={[s.row, s.status, s.glass]}>
-          {p.gps !== undefined && (
-            <Stat color={p.gps ? GREEN : '#777'} text={p.gps?.accuracy != null ? `GPS ±${Math.round(p.gps.accuracy)} m` : p.gps ? 'GPS' : tr('GPS: se caută…')} />
-          )}
-          <Stat color={GREEN} text={p.storageLabel} />
-          <Stat color={p.telegramOn ? '#2aa7ff' : '#777'} text={tr('Telegram')} />
-          {p.obdKeys != null && <ObdStatusDot textStyle={s.statusText} />}
-          {!!p.compass && <Text style={s.statusText}>{p.compass}</Text>}
-        </View>
+        {/* linia de stare pe fundal închis propriu: pe cer luminos textul alb nu se mai pierde.
+            Compact (presetul Drive): doar puncte colorate, text doar când ceva nu e în regulă;
+            tap = se desface cu tot textul. */}
+        <StatusLine p={p} />
         {obdPos === 'top' && obdTopInStatus(portrait, winH) && !!p.obdKeys?.length && (
           <View style={{ marginTop: 7 }}>
             <ObdWidgets keys={p.obdKeys} layout="row" onPress={p.onObd} maxW={topW} />
@@ -107,7 +101,7 @@ export function DriveHud(p: HudProps) {
         >
           <View style={[s.speedBox, p.speedColor ? [s.speedOver, { borderColor: p.speedColor }] : p.speedOver && s.speedOver]}>
             <Text style={[s.speed, portrait && { fontSize: 46, lineHeight: 50 }, p.speedColor ? { color: p.speedColor } : null]}>{p.speed}</Text>
-            <Text style={s.unit}>{p.speedUnit.toUpperCase()}</Text>
+            <Text style={[s.unit, s.upper]}>{p.speedUnit}</Text>
           </View>
           {p.speedLimit > 0 && (
             <View style={[s.limit, p.speedOver && { backgroundColor: RED }]}>
@@ -180,8 +174,8 @@ const TripStrip = memo(function TripStrip({ p, leftX }: { p: HudProps; leftX: nu
         </Pressable>
       ) : g !== undefined ? (
         <Pressable onPress={p.onSensitivity}>
-          <Text style={[s.v, { color: gColor(ratio, '#fff') }]}>{(g?.g ?? 0).toFixed(2)} g</Text>
-          <Text style={s.k}>IMPACT {p.sensitivityLabel.toUpperCase()}</Text>
+          <Text style={[s.v, { color: gColor(ratio, '#fff') }]}>{g ? `${gText(g.g)} g` : NA}</Text>
+          <Text style={[s.k, s.upper]}>{p.sensitivityLabel}</Text>
         </Pressable>
       ) : null}
       {tele && !tele.learned && (
@@ -202,12 +196,12 @@ const TripStrip = memo(function TripStrip({ p, leftX }: { p: HudProps; leftX: nu
         <>
           <View>
             <Text style={s.v}>{mph ? (trip.distance / 1609.34).toFixed(1) : (trip.distance / 1000).toFixed(1)}</Text>
-            <Text style={s.k}>{mph ? 'MI' : 'KM'}</Text>
+            <Text style={[s.k, s.upper]}>{mph ? 'mi' : 'km' /* i18n-ignore: unitate */}</Text>
           </View>
           {!portrait && (
             <View>
               <Text style={s.v}>{min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60}`}</Text>
-              <Text style={s.k}>{tr('Durată').toUpperCase()}</Text>
+              <Text style={[s.k, s.upper]}>{tr('Durată')}</Text>
             </View>
           )}
           <View>
@@ -246,6 +240,45 @@ function GG({ lon, lat, horiz, learned }: { lon: number; lat: number; horiz: num
         />
       )}
     </View>
+  )
+}
+
+/** GPS fără fix: la pornire (< 30 s) doar punct gri, apoi „Fără GPS” */
+function gpsStat(p: HudProps): { color: string; text: string | null; bad: boolean } {
+  if (p.gps) return { color: GREEN, text: p.gps.accuracy != null ? tr('GPS ±{m} m', { m: Math.round(p.gps.accuracy) }) : 'GPS' /* i18n-ignore */, bad: false }
+  return p.gpsStale ? { color: ORANGE, text: tr('Fără GPS'), bad: true } : { color: '#777', text: null, bad: false }
+}
+
+function StatusLine({ p }: { p: HudProps }) {
+  useLang()
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const t = setTimeout(() => setOpen(false), 6000)
+    return () => clearTimeout(t)
+  }, [open])
+  const gps = p.gps !== undefined ? gpsStat(p) : null
+  const obdBad = p.obdKeys != null
+  if (p.compact && !open) {
+    // puncte: GPS, stocare, Telegram, OBD; textul apare doar la GPS lipsă (după 30 s)
+    return (
+      <Pressable onPress={() => setOpen(true)} hitSlop={8} style={[s.row, s.status, s.glass, s.dots]} accessibilityLabel={tr('Stare')}>
+        {gps && <View style={[s.sdot, s.dotC, { backgroundColor: gps.color }]} />}
+        {gps?.bad && !!gps.text && <Text style={s.statusText}>{gps.text}</Text>}
+        <View style={[s.sdot, s.dotC, { backgroundColor: GREEN }]} />
+        <View style={[s.sdot, s.dotC, { backgroundColor: p.telegramOn ? '#2aa7ff' : '#777' }]} />
+        {obdBad && <ObdStatusDot textStyle={s.statusText} dotOnly />}
+      </Pressable>
+    )
+  }
+  return (
+    <Pressable onPress={() => p.compact && setOpen(false)} disabled={!p.compact} style={[s.row, s.status, s.glass]}>
+      {gps && (gps.text ? <Stat color={gps.color} text={gps.text} /> : <View style={[s.sdot, s.dotC, { backgroundColor: gps.color }]} />)}
+      <Stat color={GREEN} text={p.storageLabel} />
+      <Stat color={p.telegramOn ? '#2aa7ff' : '#777'} text={tr('Telegram')} />
+      {p.obdKeys != null && <ObdStatusDot textStyle={s.statusText} />}
+      {!!p.compass && <Text style={s.statusText}>{p.compass}</Text>}
+    </Pressable>
   )
 }
 
@@ -289,6 +322,9 @@ const s = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4 },
   status: { marginTop: 7, flexWrap: 'wrap', gap: 12, alignSelf: 'flex-start', borderRadius: 14, paddingHorizontal: 11, paddingVertical: 5, backgroundColor: 'rgba(20,22,26,0.82)' },
   sdot: { width: 8, height: 8, borderRadius: 4, marginRight: -3 },
+  dotC: { marginRight: 0 },
+  dots: { gap: 8, paddingVertical: 8 },
+  upper: { textTransform: 'uppercase' },
   statusText: { color: '#fff', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'], ...shadow },
   speedWrap: { position: 'absolute', flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
   speedBox: { backgroundColor: 'rgba(32,35,40,0.82)', borderRadius: 18, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },

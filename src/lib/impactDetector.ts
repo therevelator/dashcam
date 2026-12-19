@@ -51,6 +51,27 @@ export function isImpact(s: ImpactShape, threshold: number): boolean {
   return n >= 2 || s.h >= need * 1.5
 }
 
+export type ImpactSeverity = 'low' | 'medium' | 'high'
+
+/**
+ * Gravitatea unui impact DEJA detectat (a trecut de isImpact), din vârful orizontal. Repere cu
+ * telefonul în suport: frână de urgență ~1 g, atingere în parcare 1,5–3 g, coliziune urbană 3–10+ g.
+ * Nu are nicio legătură cu sensibilitatea (pragul de salvare automată).
+ */
+export function impactSeverity(s: { h: number; total: number }): ImpactSeverity {
+  if (s.total >= ALWAYS_G || s.h >= 4) return 'high'
+  if (s.h >= 2.5) return 'medium'
+  return 'low'
+}
+
+export interface ImpactEvent {
+  /** vârful șocului total, g */
+  g: number
+  h: number
+  v: number
+  severity: ImpactSeverity
+}
+
 export class ImpactDetector {
   private g: [number, number, number] | null = null
   private startedAt = -1
@@ -58,6 +79,8 @@ export class ImpactDetector {
   private ev: (ImpactShape & { at: number }) | null = null
 
   threshold: number
+  /** forma ultimului impact detectat (după ce push a întors g-ul lui) */
+  lastEvent: ImpactEvent | null = null
 
   constructor(threshold: number) {
     this.threshold = threshold
@@ -91,6 +114,7 @@ export class ImpactDetector {
       this.ev = null
       if (isImpact(e, this.threshold)) {
         this.last = t
+        this.lastEvent = { g: e.total, h: e.h, v: e.v, severity: impactSeverity(e) }
         return e.total
       }
       return null

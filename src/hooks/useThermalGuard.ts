@@ -2,6 +2,8 @@ import * as Battery from 'expo-battery'
 import { useEffect, useRef, useState } from 'react'
 import { getThermal } from '../../modules/dashcam-storage/src'
 import { notify } from '../lib/events'
+import { hudAlert } from '../lib/hudAlerts'
+import { HUD, num } from '../i18n/hud'
 import { journalEvent, journalTemp } from '../lib/journal'
 import type { ThermalSettings } from '../lib/settings'
 import { N_, t as tr } from '../i18n'
@@ -143,7 +145,11 @@ export function useThermalGuard(s: ThermalSettings) {
           const min = Math.max(1, Math.round(eta / 60))
           const text = tr('Telefonul se încălzește ({0} °C): în acest ritm, în ~{min} min ajunge la {t1} °C, unde trece pe 1080p și citește semnele mai rar. Mută-l din soare sau îndreaptă ventilația spre el.', { 0: batteryTempC?.toFixed(1), min, t1 })
           journalEvent('thermal', text, 1)
-          notify(text, 'info')
+          // pe ecran varianta scurtă (textul lung rămâne în jurnal și la tap)
+          hudAlert('thermal_warn', tr(HUD.thermalWarn, { t: num(batteryTempC ?? t1, 0), min }), {
+            detail: text,
+            fallback: () => notify(text, 'info'),
+          })
         }
       }
       // urcă imediat; coboară o treaptă abia după două citiri la rând cu COOL_HYST_C sub prag
@@ -170,7 +176,8 @@ export function useThermalGuard(s: ThermalSettings) {
             ? tr('Telefonul: {0}{tc} → {1}', { 0: tr(THERMAL_LABELS[next]), tc, 1: tr(THERMAL_ACTIONS[next]) })
             : tr('Telefonul s-a răcit: {0}{tc}', { 0: tr(THERMAL_LABELS[next]), tc })
         journalEvent('thermal', text, next >= 3 ? 2 : next >= 1 ? 1 : 0)
-        if (next > prev) notify(text, 'info')
+        const short = tr('Telefon {0}{tc}', { 0: tr(THERMAL_LABELS[next]), tc })
+        if (next > prev) hudAlert(next >= 4 ? 'thermal_critical' : 'thermal_warn', short, { detail: text, ttlMs: next >= 4 ? 8000 : undefined, fallback: () => notify(text, 'info') })
       }
     }
     void read()

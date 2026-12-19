@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native'
 
 export interface ZoomRange {
@@ -131,15 +131,31 @@ export function ZoomButtons({
   value,
   style,
   onPick,
+  variant = 'column',
 }: {
   range: ZoomRange
   value: number
   style: object
   onPick: (z: number) => void
+  /** pill (presetul Drive): doar valoarea curentă; tap = coloana completă, se închide singură după 4 s */
+  variant?: 'column' | 'pill'
 }) {
   const shown = value * range.scale
   const presets = zoomPresets(range)
+  const [open, setOpen] = useState(false)
+  const [touchedAt, setTouchedAt] = useState(0)
+  useEffect(() => {
+    if (!open) return
+    const t = setTimeout(() => setOpen(false), 4000)
+    return () => clearTimeout(t)
+  }, [open, touchedAt])
   if (presets.length < 2) return null
+  if (variant === 'pill' && !open)
+    return (
+      <Pressable hitSlop={8} onPress={() => (setOpen(true), setTouchedAt(Date.now()))} style={[s.pill, style]}>
+        <Text style={[s.txt, s.txtOn]}>{zoomLabel(shown)}</Text>
+      </Pressable>
+    )
   // treapta „activă” = cea mai apropiată; dacă zoom-ul e între trepte, ea arată valoarea exactă
   const near = presets.reduce((a, b) => (Math.abs(b - shown) < Math.abs(a - shown) ? b : a))
   const exact = Math.abs(near - shown) < 0.05
@@ -151,7 +167,10 @@ export function ZoomButtons({
           <Pressable
             key={p}
             hitSlop={6}
-            onPress={() => onPick(clampZoom(p / range.scale, range))}
+            onPress={() => {
+              setTouchedAt(Date.now())
+              onPick(clampZoom(p / range.scale, range))
+            }}
             style={[s.btn, on && s.btnOn]}
           >
             <Text style={[s.txt, on && s.txtOn]}>{on && !exact ? zoomLabel(shown) : zoomLabel(p)}</Text>
@@ -167,6 +186,7 @@ const s = StyleSheet.create({
   bubble: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.6)' },
   bubbleText: { color: '#ffd60a', fontSize: 26, fontWeight: '800', fontVariant: ['tabular-nums'] },
   col: { position: 'absolute', gap: 8, alignItems: 'center', padding: 4, borderRadius: 24, backgroundColor: 'rgba(0,0,0,0.35)' },
+  pill: { minWidth: 48, height: 34, paddingHorizontal: 10, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' },
   btn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },
   btnOn: { backgroundColor: 'rgba(0,0,0,0.7)' },
   txt: { color: '#fff', fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },

@@ -26,6 +26,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
+      - name: Teste HUD (zone, coada de alerte) și impact
+        run: |
+          node --experimental-strip-types tools/hud/check_hud.mts
+          node --experimental-strip-types tools/impact/check_impact.mts
       - name: Texte românești netraduse (avertisment, nu oprește build-ul)
         run: node scripts/check-i18n.js
         continue-on-error: true

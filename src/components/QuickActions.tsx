@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import type { ComponentProps } from 'react'
+import { type ComponentProps, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { t, useLang } from '../i18n'
 
@@ -19,6 +19,7 @@ export function QuickActions({
   onPark,
   onResume,
   onToggleAlerts,
+  collapsed,
   style,
 }: {
   parking: boolean
@@ -31,21 +32,52 @@ export function QuickActions({
   onPark: () => void
   onResume: () => void
   onToggleAlerts: () => void
+  /** presetul Drive: Parcare / Alerte strânse într-un singur buton cu meniu (în Parcare „Reia condusul” rămâne la vedere) */
+  collapsed?: boolean
   style: ViewStyle
 }) {
   useLang()
+  const [open, setOpen] = useState(false)
+  // meniul se închide singur după câteva secunde fără atingere
+  useEffect(() => {
+    if (!open) return
+    const t = setTimeout(() => setOpen(false), 5000)
+    return () => clearTimeout(t)
+  }, [open])
+  if (collapsed && !parking && !open)
+    return (
+      <View style={[s.wrap, style]} pointerEvents="box-none">
+        <Pressable
+          onPress={() => setOpen(true)}
+          hitSlop={6}
+          accessibilityLabel={t('Parcare')}
+          style={({ pressed }) => [s.round, muted && s.warn, pressed && { opacity: 0.7 }]}
+        >
+          <Ionicons name={muted ? 'notifications-off' : 'ellipsis-horizontal'} size={20} color={muted ? '#202328' : '#fff'} />
+        </Pressable>
+        {surveillance && (
+          <View style={s.agit} pointerEvents="none">
+            <Ionicons name="eye" size={12} color="#9fd0ff" />
+          </View>
+        )}
+      </View>
+    )
+  const act = (fn: () => void) => () => {
+    setOpen(false)
+    fn()
+  }
   return (
     <View style={[s.wrap, style]} pointerEvents="box-none">
       {parking ? (
         <Btn icon="car-sport" label={t('Reia condusul')} sub={resumeLeftMin != null ? t('drumul continuă {resumeLeftMin} min', { resumeLeftMin }) : undefined} tone="go" onPress={onResume} />
       ) : (
-        <Btn icon="pause-circle" label={t('Parcare')} onPress={onPark} />
+        <Btn icon="pause-circle" label={t('Parcare')} onPress={act(onPark)} />
       )}
       <Btn
         icon={muted ? 'notifications-off' : 'notifications'}
         label={muted ? t('Alerte oprite') : t('Alerte')}
         tone={muted ? 'warn' : undefined}
-        onPress={onToggleAlerts}
+        onPress={act(onToggleAlerts)}
       />
       {surveillance && (
         <View style={s.agit} pointerEvents="none">
@@ -88,6 +120,16 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
+    backgroundColor: 'rgba(32,35,40,0.82)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.14)',
+  },
+  round: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: 'rgba(32,35,40,0.82)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.14)',

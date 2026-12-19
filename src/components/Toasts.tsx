@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { onNotify } from '../lib/events'
+import { alertSlotActive } from '../lib/hudAlerts'
 
 /**
  * Toast-urile stau deasupra tuturor ecranelor (cameră, setări, clipuri). Înainte erau
@@ -10,7 +11,8 @@ import { onNotify } from '../lib/events'
 export function Toasts() {
   const insets = useSafeAreaInsets()
   const [toast, setToast] = useState<{ msg: string; kind: string; id: number } | null>(null)
-  useEffect(() => onNotify((msg, kind) => setToast({ msg, kind, id: Date.now() })), [])
+  // pe ecranul camerei mesajele merg în slotul de alertă al HUD-ului (hud/AlertSlot.tsx)
+  useEffect(() => onNotify((msg, kind) => !alertSlotActive() && setToast({ msg, kind, id: Date.now() })), [])
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(null), Math.max(toast.kind === 'error' ? 4000 : 2500, toast.msg.length * 60))

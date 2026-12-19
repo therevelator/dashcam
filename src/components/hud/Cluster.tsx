@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
-import { gpsText, type HudProps } from './types'
+import { gpsText, gText as fmtG, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
 import { FitBox, useSlot } from './layout'
 
@@ -16,8 +16,8 @@ export function ClusterHud(p: HudProps) {
   const narrow = winW - i.left - i.right < 940
   // foarte înguste (ex. iPhone SE): și forța g iese din bandă, ca butoanele să rămână mari
   const tiny = winW - i.left - i.right < 680
-  const gps = p.gps !== undefined ? gpsText(p.gps, ', ').replace(/° [NE]/g, '') : null
-  const gText = p.gforce !== undefined ? `${(p.gforce?.g ?? 0).toFixed(2)} g` : null
+  const gps = p.gps !== undefined ? gpsText(p.gps, ', ', p.gpsStale).replace(/° [NE]/g, '') : null
+  const gText = p.gforce !== undefined ? (p.gforce ? `${fmtG(p.gforce.g)} g` : fmtG(null)) : null
   const topSlot = useSlot('top')
   const barSlot = useSlot('bottom')
   const buttons = (
@@ -47,7 +47,7 @@ export function ClusterHud(p: HudProps) {
         <Chip text={p.resLabel} mark="▾" onPress={p.onRes} />
         {p.savingLeft != null && (
           <View style={[s.chip, { backgroundColor: '#1a9b46' }]}>
-            <Text style={[s.chipText, { color: '#fff' }]}>SALVEZ {p.savingLeft}s</Text>
+            <Text style={[s.chipText, { color: '#fff' }]}>{t('SALVEZ {n}s', { n: p.savingLeft })}</Text>
           </View>
         )}
         {!portrait && <View style={{ flex: 1 }} />}
@@ -96,9 +96,9 @@ export function ClusterHud(p: HudProps) {
           {gText && !tiny && (
             <>
               <Pressable onPress={p.onSensitivity}>
-                <Text style={s.mini}>{t('Forță g ·')}{' '}{p.sensitivityLabel}</Text>
+                <Text style={s.mini}>{p.sensitivityLabel}</Text>
                 <Text style={s.val}>
-                  {gText} <Text style={{ opacity: 0.5 }}>{t('· max')}{' '}{(p.gforce?.peak ?? 0).toFixed(2)}</Text>
+                  {gText} <Text style={{ opacity: 0.5 }}>{t('· max')}{' '}{fmtG(p.gforce?.peak)}</Text>
                 </Text>
               </Pressable>
               <View style={s.vs} />

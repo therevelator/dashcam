@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { EdgeInsets } from 'react-native-safe-area-context'
 import { t as tr, useLang } from '../i18n'
-import { type AppSettings, updateSettings, useSettings } from '../lib/settings'
+import { type AppSettings, applyHudPreset, updateSettings, useSettings } from '../lib/settings'
 import { UI_THEMES } from './hud'
 import { colors } from './ui'
 
@@ -39,6 +39,7 @@ export function QuickPanel({
   const obd = s.obd.enabled
 
   const tiles: { key: string; icon: Icon; label: string; on: boolean; press: () => void }[] = [
+    // i18n-ignore: nume de pictogramă
     { key: 'audio', icon: micOn ? 'mic' : 'mic-off', label: tr('Microfon'), on: micOn, press: onMic },
     {
       key: 'alerts',
@@ -102,6 +103,16 @@ export function QuickPanel({
             ))}
           </View>
 
+          <Chips
+            label={tr('HUD')}
+            value={s.hudPreset}
+            options={[
+              { value: 'drive' as const, label: 'Drive' },
+              { value: 'telemetry' as const, label: 'Telemetry' },
+              ...(s.hudPreset === 'custom' ? [{ value: 'custom' as const, label: 'Custom' }] : []),
+            ]}
+            onChange={(p) => applyHudPreset(p)}
+          />
           <Chips
             label={tr('Temă')}
             value={s.uiTheme}

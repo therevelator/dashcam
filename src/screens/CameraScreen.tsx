@@ -53,7 +53,7 @@ import {
 } from '../lib/trip'
 import { QuickActions } from '../components/QuickActions'
 import { QuickPanel } from '../components/QuickPanel'
-import { QuickPicker, SENSITIVITY_LABELS } from '../components/Overlay'
+import { QuickPicker } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
 import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine'
 import { usePipDrag } from '../hooks/usePipDrag'
@@ -79,7 +79,7 @@ import { DETECTION_KIND, isParkingReason, useParkingDetector } from '../hooks/us
 import { ParkingAlertPolicy, type ParkSignal } from '../lib/parkingAlerts'
 import { beepSequence, softBeep, useSpeedAlert } from '../hooks/useSpeedAlert'
 import { setEngineCriticalHandler } from '../lib/obd/engineHealth'
-import { EngineAlert } from '../components/obd/EngineAlert'
+import { EngineAlert, useEngineAlertQueue } from '../components/obd/EngineAlert'
 import { speedColor } from '../lib/speedColor'
 import { useSignRecognizer, type RecognizedSign, type RoadContext } from '../hooks/useSignRecognizer'
 import { useCountry } from '../hooks/useCountry'
@@ -100,6 +100,8 @@ import {
   supportedPresets,
 } from '../lib/cameras'
 import { notify } from '../lib/events'
+import { clearAlert, hudAlert, parkingNote as parkingAlert } from '../lib/hudAlerts'
+import { autoSaveLabel, HUD, num } from '../i18n/hud'
 import { armCameraBoot, clearCameraBoot, takeRecoveredCamera } from '../lib/cameraBoot'
 import { concurrentStreamLimit, dualUnsupportedReason, live } from '../../modules/dashcam-storage/src'
 import { activeMode, getSettings, updateMode, updateSettings, useSettings, videoBitRate } from '../lib/settings'
@@ -159,6 +161,9 @@ const INCIDENT_TELEGRAM_SEC = 15
 const PARK_LINK_WAIT_MS = 40_000
 /** după o oprire automată, călătoria rămâne deschisă atât: dacă repornim în interval, continuă același drum */
 const TRIP_RESUME_MS = 5 * 60_000
+
+/** mesajele de Parcare / Alerte trec prin slotul de alertă (prioritate 40); fără el, toast */
+const parkingNote = (m: string, k: 'info' | 'error' = 'info') => parkingAlert(m, k, notify)
 
 export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive, onOpenObd }: Props) {
   useLang()
@@ -805,6 +810,24 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   if (gps) lastFix.current = gps
   const speedRef = useRef<number | null>(null)
   speedRef.current = speed
+  // GPS fără fix: la pornire < 30 s e normal (punct gri, fără text); după 30 s „Fără GPS”;
+  // pierdut după ce a avut fix peste 30 s = alertă scurtă (4 s)
+  const gpsHasFix = !!gps
+  const [gpsStale, setGpsStale] = useState(false)
+  const fixSince = useRef<number | null>(null)
+  useEffect(() => {
+    if (gpsHasFix) {
+      fixSince.current ??= Date.now()
+      setGpsStale(false)
+      clearAlert('gps')
+      return
+    }
+    const hadFix = fixSince.current != null && Date.now() - fixSince.current > 30_000
+    fixSince.current = null
+    if (hadFix) hudAlert('gps', tr(HUD.gpsLost))
+    const id = setTimeout(() => setGpsStale(true), 30_000)
+    return () => clearTimeout(id)
+  }, [gpsHasFix])
   stoppedRef.current = speed != null && speed * 3.6 < 5
   // ---- reguli de circulație: țara + odometru ----
   const country = useCountry(gps)
@@ -980,23 +1003,36 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     // „auto”: dispare singură când pleacă mașina
     if (horizon && horizonMode === 'auto' && (speed ?? 0) > 3) setHorizon(false)
   }, [horizon, horizonMode, speed])
+  // ultimul impact real: 10 s severitatea lui în locul etichetei „Salvare auto ≥…”
+  const [lastImpact, setLastImpact] = useState<{ text: string; at: number } | null>(null)
+  useEffect(() => {
+    if (!lastImpact) return
+    const id = setTimeout(() => setLastImpact(null), Math.max(0, lastImpact.at + 10_000 - Date.now()))
+    return () => clearTimeout(id)
+  }, [lastImpact])
   // în parcare accelerometrul ascultă și cu înregistrarea oprită: un impact trezește camera
   // impactul se simte și cu înregistrarea oprită (în orice mod): alertă + pornim camera și blocăm clipul
   // în parcare accelerometrul merge și fără cameră (sesiunea poate să nu pornească): impactul tot alertează
-  useImpact(mode.impactSensitivity, loop.isRecording || ready || (parking && appActive), (g) => {
+  useImpact(mode.impactSensitivity, loop.isRecording || ready || (parking && appActive), (g, ev) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
     if (parking) parkingTrigger.current(tr('Parcare: impact {0}g', { 0: g.toFixed(1) }), 'impact')
     else {
       const reason = tr('Impact {0}g', { 0: g.toFixed(1) })
       tripEvent('impact')
       journalEvent('impact', loop.isRecording ? reason : tr('{reason} (înregistrarea era oprită)', { reason }), 2)
-      if (loop.isRecording || loop.wantsRecording.current) {
+      // severitatea apare doar acum, după un impact real (10 s), în slotul de alertă și lângă forța g
+      const sev = tr(HUD.sev[ev?.severity ?? 'low'])
+      const recOn = loop.isRecording || loop.wantsRecording.current
+      setLastImpact({ text: tr(HUD.impact, { sev, g: num(g) }), at: Date.now() })
+      hudAlert('impact', tr(recOn ? HUD.impactSaved : HUD.impactStarting, { sev, g: num(g) }), {
+        fallback: (m) => notify(m, 'save'),
+      })
+      if (recOn) {
         saveAll(reason)
         return
       }
       // fără REC: pornim și salvăm imediat ce merge (alerta pleacă atunci, cu clipul); dacă nu
       // pornește în câteva secunde, alerta pleacă oricum, doar cu textul și locul
-      notify(tr('{reason}: pornesc înregistrarea', { reason }), 'save')
       pendingParkingEvent.current = tr('{reason} (REC era oprit)', { reason })
       startAll()
       setTimeout(() => {
@@ -1171,7 +1207,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const toggleAlerts = useCallback(() => {
     const next = !getSettings().alertsMuted
     updateSettings((x) => ({ ...x, alertsMuted: next }))
-    notify(next ? tr('Alerte oprite: fără bipuri, oboseală și Telegram până le repornești') : tr('Alerte pornite'))
+    parkingNote(next ? tr('Alerte oprite: fără bipuri, oboseală și Telegram până le repornești') : tr('Alerte pornite'))
     journalEvent('info', next ? tr('Alerte oprite din ecranul principal') : tr('Alerte repornite'))
   }, [])
 
@@ -1304,7 +1340,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       if (idle < 5000) relock(tr('Parcare: activitate'))
       else if (idle > settings.parking.recordSec * 1000 && Date.now() > loop.savingUntil) {
         stopAll()
-        notify(tr('Parcare: nicio activitate, înregistrarea s-a oprit'))
+        parkingNote(tr('Parcare: nicio activitate, înregistrarea s-a oprit'))
       }
     }, 5000)
     return () => clearInterval(t)
@@ -1323,12 +1359,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       const what = [settings.parking.detection && tr(DETECTION_KIND), settings.parking.motion && tr('înclinare/zdruncinare'), 'impact']
         .filter(Boolean)
         .join(' + ')
-      notify(tr('Parcare: supraveghere activă ({what})', { what }))
+      parkingNote(tr('Parcare: supraveghere activă ({what})', { what }))
       journalEvent('mode', tr('Parcare: supraveghere pornită ({what})', { what }))
       const t = getSettings().telegram
       if (!t.token.trim()) {
         // setările sunt pe fiecare telefon; după ce există un token nu mai avertizăm (cerința lui Ionut)
-        notify(tr('Parcare: niciun token Telegram pe acest telefon, alertele nu pleacă. Setări → Alerte Telegram'), 'error')
+        parkingNote(tr('Parcare: niciun token Telegram pe acest telefon, alertele nu pleacă. Setări → Alerte Telegram'), 'error')
         journalEvent('telegram', tr('Parcare fără alerte Telegram: niciun token'), 1)
       } else if (telegramReady(t) && t.onImpact && t.events.parking !== false) {
         // Primul mesaj din Parcare (la fiecare intrare, și prin butonul „Parcare”): locația (adresă,
@@ -1404,7 +1440,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       if (camWarned.current) return
       camWarned.current = true
       journalEvent('mode', tr('Parcare: camera nu a pornit în 30 s; supraveghere doar cu accelerometrul'), 1)
-      notify(tr('Parcare: camera nu a pornit; supravegherea merge doar cu accelerometrul'), 'error')
+      parkingNote(tr('Parcare: camera nu a pornit; supravegherea merge doar cu accelerometrul'), 'error')
       alertAsync(tr('⚠️ Parcare: camera nu a pornit\nSupravegherea merge doar cu accelerometrul (impact, înclinare); fără clip.'), undefined, {
         event: 'parking',
       })
@@ -1542,7 +1578,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           ? tr('Telefonul a ajuns la {0} °C (supraîncălzire)', { 0: thermal.tempC.toFixed(1) })
           : tr('Sistemul raportează supraîncălzire de urgență')
       journalEvent('thermal', tr('{why}: înregistrarea oprită în siguranță', { why }), 2)
-      notify(tr('{why}: înregistrarea se oprește pentru răcire', { why }), 'info')
+      // sticky până la răcire (nivel <= 2); textul lung la tap
+      hudAlert('thermal_critical', tr(HUD.thermalCritical), {
+        detail: tr('{why}: înregistrarea se oprește pentru răcire', { why }),
+        fallback: () => notify(tr('{why}: înregistrarea se oprește pentru răcire', { why }), 'info'),
+      })
       void whereNow().then((g) =>
         alertAsync(tr('🌡️ Înregistrarea oprită: supraîncălzire\n{why}. Segmentul a fost salvat; înregistrarea repornește automat după răcire.', { why }), undefined, {
           event: 'recStopped',
@@ -1554,6 +1594,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       stopAll()
     } else if (thermal.level <= 2 && thermalStopped.current) {
       thermalStopped.current = false
+      clearAlert('thermal_critical')
       if (t.resumeWhenCool && ready && !parking && !loop.isRecording) {
         journalEvent('thermal', tr('Telefonul s-a răcit: înregistrarea repornește'))
         notify(tr('Telefonul s-a răcit, înregistrarea repornește'))
@@ -1900,6 +1941,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   }, [mode.id, mode.impactSensitivity, touch])
 
   const isRecording = loop.isRecording || frontLoop.isRecording
+  // problemele motorului (OBD) trec prin slotul de alertă, cu prioritate (Oprește acum = 90)
+  const engineOn = visible && !parking && settings.obd.enabled && settings.obd.engineAlerts !== false
+  useEngineAlertQueue(engineOn)
   // eticheta de stocare se recalculează rar (la fiecare minut / schimbare de setare)
   const storageLabel = useMemo(() => {
     const st = storageStatus()
@@ -1922,7 +1966,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     [zoomKey, engine.setZoomNow],
   )
   const speedText =
-    speed == null ? '--' : String(Math.round(settings.speedUnit === 'kmh' ? speed * 3.6 : speed * 2.23694))
+    speed == null ? '—' : String(Math.round(settings.speedUnit === 'kmh' ? speed * 3.6 : speed * 2.23694))
 
   if (!device) {
     return (
@@ -1987,7 +2031,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         portrait={portrait}
         insets={insets}
         isRecording={isRecording}
-        modeName={mode.name}
+        modeName={tr(mode.name)}
         camLabel={camLabel}
         resLabel={currentResLabel}
         onMode={() => (touch(), setPicker(picker === 'mode' ? null : 'mode'))}
@@ -1998,9 +2042,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         speed={settings.showSpeed ? speedText : null}
         speedUnit={settings.speedUnit === 'kmh' ? 'km/h' : 'mph'}
         gThreshold={IMPACT_THRESHOLDS[mode.impactSensitivity] ?? 0}
-        sensitivityLabel={tr(SENSITIVITY_LABELS[mode.impactSensitivity] ?? '')}
+        sensitivityLabel={lastImpact ? lastImpact.text : autoSaveLabel(IMPACT_THRESHOLDS[mode.impactSensitivity] ?? 0)}
         onSensitivity={cycleSensitivity}
         gps={settings.showGps ? gps : undefined}
+        gpsStale={gpsStale}
+        compact={settings.hudCompact}
+        alertsOn={visible && !black}
         onRecord={() => {
           touch()
           // „vreau să înregistrez” contează ca pornit: un al doilea tap oprește, nu se pierde
@@ -2010,7 +2057,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
             startAll()
           }
         }}
-        onSave={() => (touch(), save('Buton'))}
+        onSave={() => (touch(), save('Buton'))} // i18n-ignore: motivul salvat în date
         onPhoto={takePhoto}
         onSettings={() => (touch(), onOpenSettings())}
         onQuick={() => (touch(), setQuick(true))}
@@ -2056,7 +2103,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         }
         speedOver={speedOver}
         speedColor={speedTint}
-        obdKeys={settings.obd.enabled && settings.obd.showInHud && !parking ? settings.obd.hudKeys ?? [] : null}
+        obdKeys={
+          settings.obd.enabled && settings.obd.showInHud && !parking
+            ? (settings.obd.hudKeys ?? []).slice(0, settings.obdHudMax ?? undefined)
+            : null
+        }
         onObd={onOpenObd ? () => (touch(), onOpenObd()) : undefined}
         compass={(() => {
           if (!settings.sensors.compass || parking) return null
@@ -2078,6 +2129,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
               onPark={() => (touch(), goParking())}
               onResume={() => (touch(), resumeDriving())}
               onToggleAlerts={() => (touch(), toggleAlerts())}
+              collapsed={settings.quickCollapsed}
               style={{ position: 'relative' }}
             />
           ) : null
@@ -2091,6 +2143,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
                 touch()
                 commitZoom(z)
               }}
+              variant={settings.hudCompact ? 'pill' : 'column'}
               style={{ position: 'relative' }}
             />
           ) : null
@@ -2104,6 +2157,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
               onChange={(comp) => updateSettings((x) => ({ ...x, exposureCtl: { ...x.exposureCtl, comp } }))}
               style={{ position: 'relative' }}
             />
+          ) : null
+        }
+        engineAlert={
+          engineOn ? (
+            <EngineAlert inline portrait={portrait} onOpen={onOpenObd ? () => (touch(), onOpenObd()) : undefined} onTouch={touch} />
           ) : null
         }
         telemetry={settings.sensors.liveTelemetry && settings.sensors.telemetry && visible && !parking ? <TelemetryWidget /> : null}
@@ -2188,14 +2246,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         <Pressable style={[StyleSheet.absoluteFill, styles.black]} onPress={touch}>
           {isRecording && <View style={styles.blackDot} />}
         </Pressable>
-      )}
-      {visible && !parking && settings.obd.enabled && settings.obd.engineAlerts !== false && (
-        <EngineAlert
-          portrait={portrait}
-          top={portrait ? insets.top + 58 : insets.top + 10}
-          onOpen={onOpenObd ? () => (touch(), onOpenObd()) : undefined}
-          onTouch={touch}
-        />
       )}
     </View>
   )

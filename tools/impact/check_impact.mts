@@ -1,7 +1,7 @@
 // @ts-nocheck (rulat doar cu Node, nu face parte din aplicație)
 // Verifică detecția de impact pe șocuri simulate (20 Hz, telefon vertical în suport).
 // node --experimental-strip-types tools/impact/check_impact.mts
-import { ImpactDetector, IMPACT_THRESHOLDS } from '../../src/lib/impactDetector.ts'
+import { ImpactDetector, IMPACT_THRESHOLDS, impactSeverity } from '../../src/lib/impactDetector.ts'
 
 type Shock = (t: number) => [number, number, number]
 function run(sens: number, shock: Shock): number | null {
@@ -34,4 +34,24 @@ for (const [name, shock, exp] of cases)
     if (!ok) bad++
     console.log(ok ? 'ok ' : 'RĂU', `sens ${sens}`, name, r?.toFixed(2) ?? '-')
   }
+// severitatea (doar pentru impacturi detectate), din vârful orizontal
+const sev: [string, { h: number; total: number }, string][] = [
+  ['atingere 1,6g', { h: 1.6, total: 1.7 }, 'low'],
+  ['tamponare 2,8g', { h: 2.8, total: 3 }, 'medium'],
+  ['coliziune 4,2g', { h: 4.2, total: 4.5 }, 'high'],
+  ['șoc total 5,5g', { h: 2, total: 5.5 }, 'high'],
+]
+for (const [name, shape, exp] of sev) {
+  const r = impactSeverity(shape)
+  if (r !== exp) bad++
+  console.log(r === exp ? 'ok ' : 'RĂU', 'severitate', name, r)
+}
+// detectorul ține forma ultimului impact
+{
+  const d = new ImpactDetector(IMPACT_THRESHOLDS[2])
+  for (let t = 0; t < 8000; t += 50) d.push(t, t >= 5000 && t < 5150 ? 0.3 : 0, -1 + (t >= 5000 && t < 5150 ? 0.6 : 0), t >= 5000 && t < 5150 ? -2.6 : 0)
+  const ok = d.lastEvent?.severity === 'medium'
+  if (!ok) bad++
+  console.log(ok ? 'ok ' : 'RĂU', 'lastEvent frontal 2,6g', d.lastEvent?.severity)
+}
 process.exit(bad ? 1 : 0)

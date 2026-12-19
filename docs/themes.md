@@ -19,3 +19,13 @@ Rules for new UI:
 
 - Every `Modal` uses `ALL_ORIENTATIONS` (`src/lib/orientations.ts`); a portrait-only modal crashes iOS when the app is locked in landscape.
 - iPhone orientation comes from the native `DashcamStorage.interfaceOrientation` (scene geometry), not from the device sensor.
+
+## Safe zones, alert slot, presets 🧪
+
+- **Zones** (`src/components/hud/zones.ts`, `computeZones`): top strip, bottom strip, left rail (max 42 % in portrait, 24 % in landscape / square), right action rail, center. Everything starts from the safe-area insets + 8 dp. The center gets nothing persistent: only the alert slot and the traffic-sign flash (which stays above everything, on purpose).
+- **Hide by priority**: a side column is not scaled below 0.8 (`MIN_SCALE`); below that the least important item disappears. Left: compass → g-force widget → OBD widgets above 2 → Parking / Alerts. Right: OBD widgets above 2 → exposure. Speed, REC and the record button never hide.
+- **Alert slot** (`src/lib/hudAlerts.ts` + `hud/AlertSlot.tsx`): one alert at a time, top center, max 2 lines, tap = long text. Priorities: thermal critical 100 (sticky until cool) · engine "Stop now" 90 (sticky until it clears or you tap Hide) · impact 80 (10 s) · thermal warning 60 (8 s) · engine "You can continue" 50 (8 s) · parking / alerts / Telegram 40 (4 s) · GPS lost 20 (4 s) · info toasts 10 (2.5 s, dropped after waiting 5 s). A higher priority takes the slot at once; the interrupted alert comes back with its remaining time. On the other screens `notify()` stays a normal toast.
+- **Presets** (*Settings → On the camera screen → HUD*, also in Quick access): **Drive** (speed, limit, max 2 OBD widgets, compact status = colored dots with text only when something is wrong, zoom as a pill that opens on tap and closes after 4 s, Parking / Alerts in one button) · **Telemetry** (g-force, coordinates, live telemetry, all widgets, full status) · **Custom**. A preset only sets the individual toggles; changing any of them by hand switches to Custom. New installs start on Drive, existing installs on Custom.
+- **No data**: missing values show `—` (never 0). GPS: grey dot for the first 30 s, then "No fix"; losing a fix after more than 30 s with one shows a short alert.
+- **Impact label**: at rest the HUD shows the auto-save threshold ("Auto-save ≥1.5 g"), not a severity. Severity (Low / Medium / High from the horizontal peak: < 2.5 g / 2.5–4 g / ≥ 4 g or ≥ 5 g total) appears only for 10 s after a real impact. Sensitivity in Settings: Low (≥2.2 g) · Normal (≥1.5 g) · High (≥1.0 g).
+- Tests: `node --experimental-strip-types tools/hud/check_hud.mts` (zones on the device matrix, alert queue), also in CI.

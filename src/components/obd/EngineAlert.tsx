@@ -3,6 +3,7 @@ import { memo, useEffect, useRef, useState } from 'react'
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native'
 import { type EngineIssue, type Severity, useEngineIssues, verdict } from '../../lib/obd/engineHealth'
 import { t as tr, useLang } from '../../i18n'
+import { clearAlert, hudAlert } from '../../lib/hudAlerts'
 
 export const SEV_COLOR: Record<Severity, string> = { stop: '#ff3b30', service: '#f5a524', minor: '#e8d44d' }
 
@@ -15,13 +16,44 @@ export const issueTag = (i: EngineIssue) => [i.code, i.value].filter(Boolean).jo
  * deschide singură 15 s cu descrierea și ce ai de făcut; apăsarea o deschide / închide.
  * Nu se abonează la valorile OBD, doar la lista de probleme (se re-randează rar).
  */
+/**
+ * Problemele motorului intră în coada de alerte a ecranului camerei: „Oprește acum” = sticky
+ * (prioritate 90) până dispare problema sau o confirmi (Ascunde); restul = 8 s la o problemă nouă.
+ * Cât e vizibilă, slotul de alertă desenează EngineAlert (inline) în locul textului.
+ */
+export function useEngineAlertQueue(enabled: boolean) {
+  const issues = useEngineIssues()
+  const seen = useRef(new Set<string>())
+  useEffect(() => {
+    if (!enabled) {
+      // la revenirea pe cameră problemele încă active se anunță din nou
+      seen.current = new Set()
+      clearAlert('engine_stop')
+      clearAlert('engine_warn')
+      return
+    }
+    const ids = new Set(issues.map((i) => i.id))
+    const fresh = issues.filter((i) => !seen.current.has(i.id))
+    seen.current = ids
+    const stop = issues.find((i) => i.severity === 'stop')
+    if (!stop) clearAlert('engine_stop')
+    else if (fresh.some((i) => i.severity === 'stop')) hudAlert('engine_stop', `${issueTag(stop)} · ${verdict('stop')}`)
+    const warn = fresh.find((i) => i.severity !== 'stop')
+    if (warn) hudAlert('engine_warn', `${issueTag(warn)} · ${verdict(warn.severity)}`)
+    if (!issues.length) clearAlert('engine_warn')
+  }, [issues, enabled])
+}
+
 export const EngineAlert = memo(function EngineAlert({
   top,
   portrait,
   onOpen,
   onTouch,
+  inline,
 }: {
-  top: number
+  top?: number
+  /** în slotul de alertă al HUD-ului (poziția o dă slotul) */
+  inline?: boolean
   portrait: boolean
   onOpen?: () => void
   onTouch?: () => void
@@ -66,7 +98,7 @@ export const EngineAlert = memo(function EngineAlert({
   const more = issues.length - 1
 
   return (
-    <View pointerEvents="box-none" style={[s.wrap, { top }]}>
+    <View pointerEvents="box-none" style={inline ? s.inline : [s.wrap, { top }]}>
       <Pressable
         onPress={() => {
           onTouch?.()
@@ -112,6 +144,11 @@ export const EngineAlert = memo(function EngineAlert({
               onPress={() => {
                 onTouch?.()
                 setOpen(false)
+                // confirmat: alerta din slot se închide (problema rămâne în ecranul OBD și în stare)
+                if (inline) {
+                  clearAlert('engine_stop')
+                  clearAlert('engine_warn')
+                }
               }}
               hitSlop={8}
             >
@@ -126,6 +163,7 @@ export const EngineAlert = memo(function EngineAlert({
 
 const s = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 6 },
+  inline: { alignItems: 'center', gap: 6, maxWidth: '100%' },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

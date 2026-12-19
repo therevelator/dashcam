@@ -2,8 +2,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { GForce } from '../hooks/useGForce'
 import type { GpsFix } from '../hooks/useLocation'
 import { N_, t, useLang } from '../i18n'
+import { autoSaveLabel } from '../i18n/hud'
 
-export const SENSITIVITY_LABELS = [N_('Oprită'), N_('Mică'), N_('Medie'), N_('Mare')] as const
+/**
+ * Sensibilitatea salvării automate (pragul pe forța orizontală), NU gravitatea unui impact:
+ * Mică = prag mare (2,2 g, greu de declanșat), Mare = prag mic (1,0 g). „Normală” în loc de „Medie”,
+ * ca să nu se mai citească drept nivel de gravitate.
+ */
+export const SENSITIVITY_LABELS = [N_('Oprită'), N_('Mică'), N_('Normală'), N_('Mare')] as const
 
 /** Forța g + pragul de impact. Tap = schimbă sensibilitatea modului activ. */
 export function GForceBox({
@@ -32,8 +38,7 @@ export function GForceBox({
       </View>
       <Text style={styles.small}>{t('max 5s')}{' '}{(value?.peak ?? 0).toFixed(2)}g</Text>
       <Text style={styles.small}>
-        {t('impact:')}{' '}{t(SENSITIVITY_LABELS[sensitivity] ?? '?')}
-        {threshold > 0 ? ` (≥${threshold.toFixed(1)}g)` : ''}
+        {autoSaveLabel(threshold)}
       </Text>
     </Pressable>
   )
