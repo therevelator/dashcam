@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { getSettings, updateSettings } from './settings'
 
 /**
