@@ -513,6 +513,7 @@ export interface ParkingSettings {
 export interface TelegramSettings {
   enabled: boolean
   /** token-ul botului de la @BotFather; stă doar pe telefon */
+  token: string
   /** chatId detectat automat sau pus de mână */
   chatId: string
   /** trimite și clipul, nu doar mesajul */

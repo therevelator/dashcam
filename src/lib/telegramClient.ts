@@ -11,7 +11,7 @@ export const TelegramClient = {
     try {
       const resp = await fetch(`https://api.telegram.org/bot${token}/getMe`)
       const data = await resp.json()
-      if (!data.ok) throw new Error(data.description || 'Token invalid')
+      if (!data.ok) throw new Error(data.description || t('Token invalid'))
       
       const username = `@${data.result.username}`
       updateSettings(s => ({ 
