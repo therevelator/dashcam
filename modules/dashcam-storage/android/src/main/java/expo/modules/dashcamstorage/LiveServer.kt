@@ -241,7 +241,7 @@ object LiveServer {
     val pathKeyMatch = Regex("^/k/([^/]+)(/.*)?$").matchEntire(r0.path)
     val pathKey = pathKeyMatch?.groupValues?.getOrNull(1)
     val cleanPath = if (pathKeyMatch != null) (pathKeyMatch.groupValues.getOrNull(2)?.ifEmpty { "/" } ?: "/") else r0.path
-    val r = if (cleanPath != r0.path) r0.copy(path = cleanPath) else r0
+val r = if (cleanPath != r0.path) Req(r0.method, cleanPath, r0.query, r0.headers) else r0
     val viaQuery = same(r.query["k"], key) || same(pathKey, key)
     if (!viaQuery && !same(cookieKey(r), key)) {
       Thread.sleep(400) // fără ghicit cheia în buclă
