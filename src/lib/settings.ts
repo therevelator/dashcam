@@ -102,6 +102,12 @@ export interface AppSettings {
   /** clipurile salvate se copiază și în galeria telefonului, dacă avem permisiune */
   copyToGallery: boolean
   telegram: TelegramSettings
+  /** Starea verificării botului (token-ul nu se ține aici, ci în stocarea securizată) */
+  telegramStatus?: {
+    username?: string
+    error?: string
+    verifying?: boolean
+  }
   drive: DriveSettings
   /** orientarea ecranului (și a clipurilor): automat după telefon, portret sau landscape blocat */
   orientation: 'auto' | 'portrait' | 'landscape'
@@ -507,7 +513,7 @@ export interface ParkingSettings {
 export interface TelegramSettings {
   enabled: boolean
   /** token-ul botului de la @BotFather; stă doar pe telefon */
-  token: string
+  /** chatId detectat automat sau pus de mână */
   chatId: string
   /** trimite și clipul, nu doar mesajul */
   sendVideo: boolean
