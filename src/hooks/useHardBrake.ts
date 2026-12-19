@@ -1,4 +1,4 @@
-import { Accelerometer } from 'expo-sensors'
+import { sensorHub } from '../lib/sensorHub'
 import { useEffect, useRef } from 'react'
 
 /** Praguri de decelerare orizontală, în g, pentru sensibilitate mică / medie / mare (0 = oprit). */
@@ -49,8 +49,7 @@ export function useHardBrake(
     /** viteza de acum ~2 s, ca reper pentru scădere */
     const speeds: { t: number; v: number }[] = []
 
-    Accelerometer.setUpdateInterval(50)
-    const sub = Accelerometer.addListener(({ x, y, z }) => {
+    const sub = sensorHub.accelerometer.addListener(50, ({ x, y, z }) => {
       const now = Date.now()
       if (!primed) {
         gx = x

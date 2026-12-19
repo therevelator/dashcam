@@ -1,4 +1,5 @@
 import { Accelerometer } from 'expo-sensors'
+import { sensorHub } from '../lib/sensorHub'
 import { useEffect, useRef } from 'react'
 import { t } from '../i18n'
 
@@ -50,8 +51,7 @@ export function useParkingMotion(
       let primed = false
       let last = 0
       const hits: number[] = []
-      Accelerometer.setUpdateInterval(50)
-      sub = Accelerometer.addListener(({ x, y, z }) => {
+      sub = sensorHub.accelerometer.addListener(50, ({ x, y, z }) => {
         const now = Date.now()
         if (!primed) {
           fx = bx = x

@@ -62,6 +62,7 @@ interface NativeModule {
   concurrentStreamLimit?(cameraId: string): { width: number; height: number } | null
   setWidgetRecording(recording: boolean): void
   takePendingAction(): string | null
+  clockNow?(): number[]
   blurVideoSupported?(): boolean
   blurPlatesImage?(input: string, output: string, modelPath: string | null): Promise<number>
   stampPhoto?(input: string, output: string, lines: string[], limit: number): Promise<string>
@@ -245,6 +246,16 @@ export function setWidgetRecording(recording: boolean) {
   try {
     native?.setWidgetRecording(recording)
   } catch {}
+}
+
+/** Ceasul monoton nativ (ns) și ora de perete (ms) citite în același moment; null = modul nativ vechi. */
+export function nativeClock(): { monoNs: number; wallMs: number } | null {
+  try {
+    const r = native?.clockNow?.()
+    return r && r.length >= 2 && r[0] > 0 ? { monoNs: r[0], wallMs: r[1] } : null
+  } catch {
+    return null
+  }
 }
 
 /** iOS: scurtătura apăsată (apăsare lungă pe iconiță), dacă aplicația a pornit din ea. */

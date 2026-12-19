@@ -1,4 +1,4 @@
-import { Accelerometer } from 'expo-sensors'
+import { sensorHub } from '../../lib/sensorHub'
 import { memo, useEffect, useRef, useState } from 'react'
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { notify } from '../../lib/events'
@@ -27,8 +27,7 @@ export const HorizonLevel = memo(function HorizonLevel({ onClose }: { onClose: (
     let sy = 0
     let sz = 0
     let primed = false
-    Accelerometer.setUpdateInterval(50)
-    const sub = Accelerometer.addListener(({ x, y, z }) => {
+    const sub = sensorHub.accelerometer.addListener(50, ({ x, y, z }) => {
       const a: Vec = [x * sign, y * sign, z * sign]
       if (!primed) {
         ;[sx, sy, sz] = a

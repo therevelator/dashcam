@@ -21,6 +21,7 @@ import { clipDurationSec, listImpactClips, listLoopClips, listSavedClips, toPath
 import { gradesOf } from './overlay'
 import { SIGNS } from './signs'
 import { readTrack, type ClipTrack } from './track'
+import { clipDataFiles } from './dataPack'
 import { locale, t as tr } from '../i18n'
 import Constants from 'expo-constants'
 import { chainHead, entriesAround, findEntries, type ChainEntry } from './integrity'
@@ -294,6 +295,7 @@ function report(
     L.push(tr('  traseu.json — datele brute ale aplicației'))
     if (track.end > track.start && obdRowsBetween(track.start, track.end).length)
       L.push(tr('  obd.csv — fiecare răspuns OBD: timpul cererii și al răspunsului (ceas monoton, ns), latența, valoarea brută și cea decodată (câmp gol = lipsă)'))
+    L.push(tr('  data/ — datele în format versionat, pentru programe (manifest.json, gnss.csv, vehicle.csv, events.jsonl; valorile lipsă sunt goale)'))
   }
   const status = (sha: string) =>
     chain.get(sha)
@@ -441,7 +443,8 @@ export function buildEvidence(
     const stamp = nameOf(uri).replace(/\.(mp4|mov)$/i, '').replace(/_FATA$/, '')
     const hashes: ManifestFile[] = []
     const text = (name: string, body: string, role = 'data') => {
-      const f = cacheFile(`${id}_${name}`)
+      // numele din ZIP poate avea foldere (data/…); în cache fișierul stă plat
+      const f = cacheFile(`${id}_${name.replace(/\//g, '__')}`)
       f.write(body)
       entries.push({ path: toPath(f.uri), name })
       hashes.push({ path: name, sha256: sha256Hex(body), size: utf8Len(body), role })
@@ -462,6 +465,12 @@ export function buildEvidence(
       // răspunsurile OBD brute din intervalul clipului (doar cât mai sunt în memorie: ~30–60 min)
       const obdRows = track.end > track.start ? obdRowsBetween(track.start, track.end) : []
       if (obdRows.length) text('obd.csv', obdCsv(obdRows))
+      // contractul de date versionat (docs/schema.md): folderul data/, pentru programe, nu pentru Excel
+      try {
+        for (const f of clipDataFiles(track, nameOf(backUri ?? frontUri ?? uri))) text(f.name, f.body)
+      } catch (e) {
+        console.warn('data/ nu a putut fi scris', e)
+      }
     }
     const clipFiles: ManifestFile[] = []
     for (const [c, role] of [

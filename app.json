@@ -103,6 +103,12 @@
           "enforceContrast": false,
           "style": "dark"
         }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": true
+        }
       ]
     ],
     "scheme": "dashcam",

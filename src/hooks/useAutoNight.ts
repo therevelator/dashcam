@@ -1,4 +1,5 @@
 import { LightSensor } from 'expo-sensors'
+import { sensorHub } from '../lib/sensorHub'
 import { useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { notify } from '../lib/events'
@@ -116,8 +117,7 @@ export function useAutoNight(enabled: boolean, gpsRef: { current: { latitude: nu
       timer = setInterval(dayCheck, 60_000)
       let state: 'dark' | 'light' | null = null
       let since = 0
-      LightSensor.setUpdateInterval(1000)
-      sub = LightSensor.addListener(({ illuminance }) => {
+      sub = sensorHub.light.addListener(1000, ({ illuminance }) => {
         const now = Date.now()
         const s = illuminance < DARK_LUX ? 'dark' : illuminance > LIGHT_LUX ? 'light' : null
         if (s !== state) {

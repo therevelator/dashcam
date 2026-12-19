@@ -6,12 +6,7 @@
  * obișnuit), din el se scrie obd.csv în pachetul de probă al clipului.
  */
 
-const perf: { now?: () => number } | undefined = (globalThis as { performance?: { now?: () => number } }).performance
-
-/** Ceasul monoton, în nanosecunde (de la pornirea aplicației). Nu se dă înapoi și nu sare. */
-export function monoNs(): number {
-  return Math.round((perf?.now ? perf.now() : Date.now()) * 1e6)
-}
+// Timpii (tReq / tResp) vin din ceasul monoton comun, monoNs() din src/lib/clock.ts (baza de timp unică).
 
 export type ObdRowQ = '' | 'invalid' | 'stale'
 

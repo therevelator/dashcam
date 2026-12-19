@@ -535,6 +535,14 @@ class DashcamStorageModule : Module() {
     Function("takePendingAction") {
       null as String?
     }
+
+    /**
+     * Ceasul monoton pentru baza de timp unică (src/lib/clock.ts): elapsedRealtimeNanos, aceeași bază
+     * ca SensorEvent.timestamp pe telefoanele moderne, plus ora de perete citită în același moment.
+     */
+    Function("clockNow") {
+      listOf(android.os.SystemClock.elapsedRealtimeNanos().toDouble(), System.currentTimeMillis().toDouble())
+    }
   }
 
   /**

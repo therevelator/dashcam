@@ -145,6 +145,12 @@ public class DashcamStorageModule: Module {
       return a
     }
 
+    // Ceasul monoton pentru baza de timp unică (src/lib/clock.ts): systemUptime, aceeași bază ca
+    // CMLogItem.timestamp (CoreMotion), plus ora de perete citită în același moment.
+    Function("clockNow") { () -> [Double] in
+      return [ProcessInfo.processInfo.systemUptime * 1_000_000_000, Date().timeIntervalSince1970 * 1000]
+    }
+
     OnStartObserving {
       if self.routeObserver == nil {
         self.routeObserver = NotificationCenter.default.addObserver(

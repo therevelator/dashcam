@@ -1,4 +1,4 @@
-import { Accelerometer } from 'expo-sensors'
+import { sensorHub } from '../lib/sensorHub'
 import { useEffect } from 'react'
 import { Platform } from 'react-native'
 import { emitLive, pushTele, vehicleFrame } from '../lib/telemetry'
@@ -26,8 +26,7 @@ export function useGLog(recording: boolean, telemetry = true, live = false) {
     // vârful cu semn pe fereastra de telemetrie
     let pk = { lon: 0, lat: 0, vert: 0, horiz: 0 }
     let pkN = 0
-    Accelerometer.setUpdateInterval(50)
-    const sub = Accelerometer.addListener(({ x, y, z }) => {
+    const sub = sensorHub.accelerometer.addListener(50, ({ x, y, z }) => {
       windowMax = Math.max(windowMax, Math.abs(Math.sqrt(x * x + y * y + z * z) - 1))
       has = true
       if (!telemetry) return

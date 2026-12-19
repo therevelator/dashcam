@@ -1,4 +1,5 @@
 import { Accelerometer, Gyroscope } from 'expo-sensors'
+import { sensorHub } from '../lib/sensorHub'
 import { useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 
@@ -105,9 +106,8 @@ export function useDrivingSensors(o: DrivingSensorOptions, cbs: DrivingSensorCal
 
     const subs: { remove: () => void }[] = []
     if (has.gyro && motionEvents) {
-      Gyroscope.setUpdateInterval(50)
       subs.push(
-        Gyroscope.addListener(({ x, y, z }) => {
+        sensorHub.gyroscope.addListener(50, ({ x, y, z }) => {
           if (!primed) return
           const gl = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1
           // rotirea în jurul verticalei (semnul nu contează, ne trebuie doar mărimea)
@@ -118,9 +118,8 @@ export function useDrivingSensors(o: DrivingSensorOptions, cbs: DrivingSensorCal
       )
     }
 
-    Accelerometer.setUpdateInterval(50)
     subs.push(
-      Accelerometer.addListener((m) => {
+      sensorHub.accelerometer.addListener(50, (m) => {
         const x = m.x * sign
         const y = m.y * sign
         const z = m.z * sign

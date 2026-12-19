@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import * as Location from 'expo-location'
-import { Accelerometer } from 'expo-sensors'
+import { sensorHub } from '../lib/sensorHub'
 import { Platform } from 'react-native'
 import type { PreviewView } from 'react-native-vision-camera'
 import { live } from '../../modules/dashcam-storage/src'
@@ -156,8 +156,7 @@ export function useLive(o: Options): LiveStatus {
     if (!supported || !o.active) return
     const sign = Platform.OS === 'ios' ? -1 : 1
     let s: Vec | null = null
-    Accelerometer.setUpdateInterval(100)
-    const sub = Accelerometer.addListener(({ x, y, z }) => {
+    const sub = sensorHub.accelerometer.addListener(100, ({ x, y, z }) => {
       const a: Vec = [x * sign, y * sign, z * sign]
       if (!s) s = a
       // netezit (vibrațiile motorului)

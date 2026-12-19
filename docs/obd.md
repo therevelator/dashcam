@@ -29,7 +29,7 @@ Status: 🧪 not yet confirmed with a real adapter. Native Kotlin/Swift is compi
 ## Timestamps and quality
 
 - Every value keeps the wall time (`at`, for charts) and a **separate OBD sample time on the monotonic clock** (`atMono`, ns): the midpoint between request and response, so it can be aligned with GPS / sensors and doesn't jump with clock changes.
-- Raw response log (`src/lib/obd/obdLog.ts`, last ~40 000 rows in memory): one row per value with `t_req_mono_ns`, `t_resp_mono_ns`, `latency_ms` (half the round trip), PID, raw hex, decoded value (speed in m/s), and `q`. Format as in [schema.md](schema.md) `raw/obd.csv`: empty field = missing, never `NaN`. The evidence ZIP of a clip includes `obd.csv` when the rows for its interval are still in memory.
+- Raw response log (`src/lib/obd/obdLog.ts`, last ~40 000 rows in memory): one row per value with `t_req_mono_ns`, `t_resp_mono_ns` (on the app's common monotonic clock, `src/lib/clock.ts`), `latency_ms` (half the round trip), PID, raw hex, decoded value (speed in m/s), and `q`. Format as in [schema.md](schema.md) `raw/obd.csv`: empty field = missing, never `NaN`. The evidence ZIP of a clip includes `obd.csv` when the rows for its interval are still in memory.
 - **Quality** (`obdQuality`): `ok` while younger than 2× the period it's read at (min 1.5 s), then `stale`: shown dimmed in widgets and tagged *STALE* on the OBD screen.
 - **Source** (`obdSource`): `ecu` (read from the car, standard formula), `adapter` (battery voltage measured by the adapter on pin 16, tagged *ADAPTER*), `calc` (computed by the app: fuel consumption from MAF, shown with `≈`).
 - `obdManifest()` gives the trip manifest block (transport, adapter, protocol, gateway, tier rates, latency, multi-PID, disconnects).

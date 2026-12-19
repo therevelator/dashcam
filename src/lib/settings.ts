@@ -3,6 +3,7 @@ import { File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
 import { IS_OLD_ANDROID } from './device'
+import { extractSecrets, injectSecrets, mergeSecrets, readSecureSecrets, sameSecrets, secureStoreAvailable, stripSecrets, writeSecureSecrets, type SecretMap } from './secrets'
 
 export type VideoBitrate = 'auto' | 'low' | 'medium' | 'high' | 'max'
 
@@ -924,7 +925,43 @@ function load(): AppSettings {
   }
 }
 
-let state: AppSettings = load()
+/**
+ * Secretele (token Telegram, tokenurile Google, secretul și cheia Live) stau în SecureStore, nu în
+ * settings.json (vezi secrets.ts). În memorie rămân la locul lor în AppSettings. La prima pornire
+ * după actualizare, cele găsite în fișier se mută în SecureStore și fișierul se rescrie fără ele.
+ * Fără SecureStore (build fără modulul nativ) totul merge ca înainte, cu secretele în fișier.
+ */
+let secureOk = false
+let savedSecrets: SecretMap = {}
+
+function writeFiles(json: string) {
+  // întâi copia, apoi fișierul principal: oricând s-ar opri aplicația, unul din ele e întreg
+  backup.write(json)
+  file.write(json)
+}
+
+function loadWithSecrets(): AppSettings {
+  const base = load()
+  if (!secureStoreAvailable()) return base
+  const fromFile = extractSecrets(base as unknown as Record<string, unknown>)
+  const { merged, migrated } = mergeSecrets(fromFile, readSecureSecrets())
+  const full = injectSecrets(base as unknown as Record<string, unknown>, merged) as unknown as AppSettings
+  if (migrated || !sameSecrets(merged, readSecureSecrets())) {
+    if (!writeSecureSecrets(merged)) return full // rămân în fișier, încercăm la următoarea pornire
+  }
+  secureOk = true
+  savedSecrets = merged
+  if (migrated) {
+    try {
+      writeFiles(JSON.stringify(stripSecrets(full as unknown as Record<string, unknown>)))
+    } catch (e) {
+      console.warn('Setările nu au putut fi rescrise fără secrete', e)
+    }
+  }
+  return full
+}
+
+let state: AppSettings = loadWithSecrets()
 const listeners = new Set<() => void>()
 
 export function getSettings(): AppSettings {
@@ -933,11 +970,17 @@ export function getSettings(): AppSettings {
 
 export function updateSettings(fn: (s: AppSettings) => AppSettings) {
   state = fn(state)
-  const json = JSON.stringify(state)
+  const raw = state as unknown as Record<string, unknown>
+  if (secureOk) {
+    const secrets = extractSecrets(raw)
+    if (!sameSecrets(secrets, savedSecrets)) {
+      if (writeSecureSecrets(secrets)) savedSecrets = secrets
+      else secureOk = false // SecureStore a cedat: mai bine în fișier decât pierdute
+    }
+  }
+  const json = JSON.stringify(secureOk ? stripSecrets(raw) : raw)
   try {
-    // întâi copia, apoi fișierul principal: oricând s-ar opri aplicația, unul din ele e întreg
-    backup.write(json)
-    file.write(json)
+    writeFiles(json)
   } catch (e) {
     console.warn('Setările nu au putut fi salvate', e)
   }

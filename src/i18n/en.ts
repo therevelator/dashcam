@@ -1053,6 +1053,7 @@ export const en: Record<string, string> = {
   '  traseu.gpx — traseul GPS (se deschide în Google Earth, Strava etc.)': '  traseu.gpx — the GPS route (opens in Google Earth, Strava etc.)',
   '  date.csv — câte un rând pe secundă: oră, poziție, viteză ({unit}), g maxim': '  date.csv — one row per second: time, position, speed ({unit}), max g',
   '  forta_g.csv — forța g de 4 ori pe secundă': '  forta_g.csv — g-force 4 times per second',
+  '  data/ — datele în format versionat, pentru programe (manifest.json, gnss.csv, vehicle.csv, events.jsonl; valorile lipsă sunt goale)': '  data/ — versioned data for software (manifest.json, gnss.csv, vehicle.csv, events.jsonl; missing values are left empty)',
   '  traseu.json — datele brute ale aplicației': '  traseu.json — the app\'s raw data',
   'Clipurile sunt originalele salvate de aplicație (fără overlay), ca amprentele să se potrivească.': 'The clips are the originals saved by the app (no overlay), so the fingerprints match.',
   'Forța g e abaterea accelerației față de 1 g (telefon în repaus = 0), măsurată de accelerometrul telefonului.': 'G-force is the deviation of acceleration from 1 g (phone at rest = 0), measured by the phone\'s accelerometer.',

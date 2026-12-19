@@ -1,4 +1,5 @@
 import { LightSensor } from 'expo-sensors'
+import { sensorHub } from '../lib/sensorHub'
 import { useEffect, useState } from 'react'
 import { Platform } from 'react-native'
 
@@ -32,8 +33,7 @@ export function useLightExposure(enabled: boolean): number {
       let cur = 0
       let want = 0
       let since = 0
-      LightSensor.setUpdateInterval(1000)
-      sub = LightSensor.addListener(({ illuminance: lux }) => {
+      sub = sensorHub.light.addListener(1000, ({ illuminance: lux }) => {
         const now = Date.now()
         // histerezis: ieșim dintr-o treaptă doar după ce trecem clar de pragul de revenire
         let w = cur

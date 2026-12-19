@@ -1,4 +1,5 @@
 import { Accelerometer, Barometer, Magnetometer } from 'expo-sensors'
+import { sensorHub } from '../lib/sensorHub'
 import { useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import type { GpsFix } from './useLocation'
@@ -92,9 +93,8 @@ export function useOrientationSensors(
     const hist: { d: number; a: number }[] = []
 
     if (useMag) {
-      Accelerometer.setUpdateInterval(50)
       subs.push(
-        Accelerometer.addListener((m) => {
+        sensorHub.accelerometer.addListener(50, (m) => {
           const k = aOk ? 0.1 : 1
           ax += (m.x * sign - ax) * k
           ay += (m.y * sign - ay) * k
@@ -102,9 +102,8 @@ export function useOrientationSensors(
           aOk = true
         }),
       )
-      Magnetometer.setUpdateInterval(200)
       subs.push(
-        Magnetometer.addListener(({ x: ex, y: ey, z: ez }) => {
+        sensorHub.magnetometer.addListener(200, ({ x: ex, y: ey, z: ez }) => {
           if (!aOk) return
           const al = Math.sqrt(ax * ax + ay * ay + az * az)
           if (al < 0.5) return
@@ -133,9 +132,8 @@ export function useOrientationSensors(
       )
     }
     if (useBaro) {
-      Barometer.setUpdateInterval(200)
       subs.push(
-        Barometer.addListener(({ pressure: p }) => {
+        sensorHub.barometer.addListener(200, ({ pressure: p }) => {
           if (!(p > 300 && p < 1200)) return
           pressure = pressure == null ? p : pressure + (p - pressure) * 0.1
         }),

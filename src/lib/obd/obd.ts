@@ -38,7 +38,8 @@ import {
 } from './elm'
 import { clearLive, dtcTitle, evaluateLive, setDtcIssues, setMil } from './engineHealth'
 import { clearHistory, logValues, pushHistory } from './history'
-import { clearObdRows, logObdRow, monoNs, toStorage } from './obdLog'
+import { clearObdRows, logObdRow, toStorage } from './obdLog'
+import { monoNs } from '../clock'
 import { decodeDtc, defsOfPid, fuelFromPid51, litersPerHour, type ObdKey, PID_BY_KEY, PID_CODES, SKIP_RAW } from './pids'
 import { t as tr, t } from '../../i18n'
 

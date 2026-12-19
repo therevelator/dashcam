@@ -26,7 +26,7 @@
 
 `hash = SHA-256(prev + canonical_json(entry without hash))` (sorted keys, `src/lib/sha256.ts`). `integrity/head.json` keeps the last `seq`/`hash` so the chain continues across days. Saving a clip into Saved / Impact waits for its hash first (`whenHashed`), so the chain always has the original. Toggle: *SHA-256 hash chain* (on by default).
 
-Not done yet: **signing** the chain (ECDSA P-256 in Android Keystore / Secure Enclave). It needs a native key store; planned once secrets move to SecureStore. Until then the pack says `"signed": false`.
+Not done yet: **signing** the chain (ECDSA P-256 in Android Keystore / Secure Enclave). It needs a native signing key; secrets are already in SecureStore (see below). Until then the pack says `"signed": false`.
 
 ## Evidence pack additions 🧪
 
@@ -38,6 +38,15 @@ On top of the clips, GPX and CSVs (see [overlay-export.md](overlay-export.md#evi
 - `raport.txt` says per clip whether it is unchanged since recording.
 
 Verify on a computer: `node tools/evidence/verify.js <unzipped folder>` (no dependencies). Test: `npm run test:integrity` (app SHA-256 vs Node crypto, chain building, tampered file and tampered entry are caught).
+
+## Secrets in SecureStore 🧪
+
+The Telegram bot token, the Google refresh token and client secret, the Live relay secret and the Live key are no longer written to `Documents/settings.json` (which is visible in the iPhone Files app and included in Android auto-backup). They live in `expo-secure-store`: Keychain on iPhone (`AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`, not copied to iCloud), Android Keystore on Android, excluded from auto-backup by the plugin's backup rules.
+
+- In memory the settings object still holds them, so the rest of the code didn't change; only the write to disk splits them out (`src/lib/secrets.ts`).
+- **Migration**: on the first start after the update the secrets found in `settings.json` move to SecureStore, are read back to check, and only then the file (and `settings.bak.json`) is rewritten without them. A non-empty value in the file always wins (it can only come from an older version).
+- If SecureStore fails, the app keeps the secrets in the file as before instead of losing them.
+- After restoring a backup or moving to a new phone, the tokens have to be entered again (by design: they are bound to the device).
 
 ## What leaves the phone 🧪
 

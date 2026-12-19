@@ -1,4 +1,4 @@
-import { Accelerometer } from 'expo-sensors'
+import { sensorHub } from '../lib/sensorHub'
 import { useEffect, useState } from 'react'
 
 export interface GForce {
@@ -26,8 +26,7 @@ export function useGForce(enabled: boolean): GForce | null {
     let smooth = 0
     let windowMax = 0
     const peaks: { t: number; g: number }[] = []
-    Accelerometer.setUpdateInterval(50)
-    const sub = Accelerometer.addListener(({ x, y, z }) => {
+    const sub = sensorHub.accelerometer.addListener(50, ({ x, y, z }) => {
       const g = Math.abs(Math.sqrt(x * x + y * y + z * z) - 1)
       smooth = smooth * 0.6 + g * 0.4
       windowMax = Math.max(windowMax, g)

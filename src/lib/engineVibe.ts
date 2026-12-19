@@ -1,4 +1,5 @@
 import { Accelerometer } from 'expo-sensors'
+import { sensorHub } from './sensorHub'
 
 /**
  * Vibrațiile motorului, din accelerometru: cu motorul pornit (chiar la ralanti, pe loc) telefonul
@@ -42,8 +43,7 @@ export function startVibe(): () => void {
       .then((ok) => {
         if (!ok || sub || users === 0) return
         // aceeași rată ca restul aplicației (impact, g-uri): rata e comună pentru tot accelerometrul
-        Accelerometer.setUpdateInterval(50)
-        sub = Accelerometer.addListener(({ x, y, z }) => onSample(x, y, z))
+        sub = sensorHub.accelerometer.addListener(50, ({ x, y, z }) => onSample(x, y, z))
       })
       .catch(() => {})
   }

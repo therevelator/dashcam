@@ -5,6 +5,8 @@ import { type TeleTuple, teleBetween } from './telemetry'
 import { toUri } from './storage-paths'
 import { trackData } from './obd/history'
 import { chainSegment } from './integrity'
+import { anchorsForWall } from './clock'
+import type { ClockAnchor } from './clockCore'
 import type { ObdKey } from './obd/pids'
 import { t as tr } from '../i18n'
 
@@ -45,6 +47,8 @@ export interface ClipTrack {
   plates?: [number, string][]
   /** overlay-ul e deja arș în clipul ăsta (ștampila la salvare) */
   stamped?: boolean
+  /** ancorele ceasului (mono ↔ wall ↔ gps) din timpul clipului: timpii monotoni pentru datele exportate */
+  clock?: ClockAnchor[]
   /**
    * fișier creat după, fără date GPS/senzori (ex. doar pentru numerele găsite într-un clip
    * care nu avea traseul salvat): start = ora din numele clipului, end = start
@@ -189,6 +193,7 @@ export function writeTrack(clipPath: string, start: number, end: number) {
     const tele = getSettings().sensors.telemetry ? teleBetween(start, end) : []
     const ob = getSettings().obd
     const obd = ob.enabled ? trackData(ob.hudKeys ?? [], start, end) : null
+    const clock = anchorsForWall(start, end)
     const track: ClipTrack = {
       v: 1,
       start,
@@ -198,6 +203,7 @@ export function writeTrack(clipPath: string, start: number, end: number) {
       ...(tele.length ? { tele } : {}),
       ...(signs.length ? { signs } : {}),
       ...(obd ? { obd } : {}),
+      ...(clock.length ? { clock } : {}),
     }
     writeJson(clipPath, track)
   } catch (e) {

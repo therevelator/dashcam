@@ -8,11 +8,11 @@ Detailed docs for every feature of the app, one page per topic. The top-level [R
 | [driving.md](driving.md) | Modes (Day/Night/Parking), speed limits (signs + offline map + traffic rules), alerts, fatigue, trips, journal, driver score, potholes, daily report |
 | [parking.md](parking.md) | Parking mode: detection, smart alert filter, Parking / Resume driving button, automatic parking |
 | [obd.md](obd.md) | OBD-II over Bluetooth (classic + BLE), OBD screen, gauges, widgets, engine problem alerts |
-| [telemetry.md](telemetry.md) | g-meter, vehicle axis learning, horizon level, extra sensors, telemetry CSV |
+| [telemetry.md](telemetry.md) | g-meter, one time base (monotonic clock), single sensor hub, data contract v1, vehicle axis learning, horizon level, extra sensors, telemetry CSV |
 | [overlay-export.md](overlay-export.md) | Overlay at export, plate blur, evidence pack, photo stamp, screenshots, sharing, Google Drive backup |
 | [telegram.md](telegram.md) | Telegram bot setup, which events are sent and when, offline queue |
 | [live.md](live.md) | Live page (video + telemetry in a browser), tunnels, remote controls, Cloudflare relay (fixed link), full overlay with OBD, Supervision mode |
-| [privacy.md](privacy.md) | Retention of personal data, SHA-256 hash chain and evidence manifest, what Live / Telegram / Drive send, blur limits |
+| [privacy.md](privacy.md) | Secrets in SecureStore, retention of personal data, SHA-256 hash chain and evidence manifest, what Live / Telegram / Drive send, blur limits |
 | [settings.md](settings.md) | Settings menu and search, main screen, quick panel, language, system status, widget and shortcuts, developer build |
 | [themes.md](themes.md) | Drive, Glass, Cluster, HUD themes and the responsive layout |
 | [build.md](build.md) | Building and installing on Android and iPhone, CI, model workflows, patches, known limitations |
