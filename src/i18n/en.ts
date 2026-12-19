@@ -2336,6 +2336,7 @@ export const en: Record<string, string> = {
   "Semnal GPS pierdut": "GPS signal lost",
 }
 export default {
+  ...en,
   "Securitate: Fiecare clip are o amprentă SHA-256 locală pentru integritatea Pachetului de probă.": "Security: Each clip has a local SHA-256 fingerprint for Evidence Pack integrity.",
   "Token invalid": "Invalid token"
 }
