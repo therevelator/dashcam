@@ -125,6 +125,8 @@ object LivePreviewFrames {
     }
     worker.execute {
       try {
+        // numerele de înmatriculare pixelate înainte să plece cadrul (dacă e pornit)
+        try { LivePlateBlur.process(bmp) } catch (_: Throwable) {}
         val bos = java.io.ByteArrayOutputStream(64 * 1024)
         bmp.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(30, 95), bos)
         LiveServer.pushFrame(bos.toByteArray())

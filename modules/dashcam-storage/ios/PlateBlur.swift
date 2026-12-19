@@ -93,43 +93,36 @@ enum PlateBlur {
   }
 
   /// Poză: blur și JPEG nou (fără metadate, deci și fără GPS-ul din EXIF).
-  static func photo(input: String, output: String) throws -> Int {
-    guard let src = CIImage(contentsOf: URL(fileURLWithPath: input), options: [.applyOrientationProperty: true]) else {
+  /// Cu detectorul Core ML (dacă e descărcat): mozaic 6×2; fără el, recunoașterea de text ca înainte.
+  static func photo(input: String, output: String, modelPath: String? = nil) throws -> Int {
+    guard let raw = CIImage(contentsOf: URL(fileURLWithPath: input), options: [.applyOrientationProperty: true]) else {
       throw NSError(domain: "PlateBlur", code: 1, userInfo: [NSLocalizedDescriptionKey: L.tr("Nu pot citi poza", "Can't read the photo")])
     }
-    let boxes = detect(src)
-    let result = pixelate(src, boxes: boxes)
-    let ctx = CIContext()
+    let src = raw.transformed(by: CGAffineTransform(translationX: -raw.extent.minX, y: -raw.extent.minY))
+    var result: CIImage
+    var count: Int
+    if let modelPath, FileManager.default.fileExists(atPath: modelPath), let m = try? PlateCoreML.load(path: modelPath) {
+      let found = m.detect(src, threshold: 0.25)
+      // aceeași margine ca la clipuri (detectorul taie uneori rama plăcuței)
+      let grown = found.map { d -> PlateBox in
+        let mx = d.w * 0.15, my = d.h * 0.30
+        return PlateBox(x1: max(0, d.x1 - mx), y1: max(0, d.y1 - my), x2: min(1, d.x2 + mx), y2: min(1, d.y2 + my), score: d.score)
+      }
+      result = Mosaic.apply(src, rects: Mosaic.rects(grown, in: src.extent))
+      count = found.count
+    } else {
+      let boxes = detect(src)
+      result = pixelate(src, boxes: boxes)
+      count = boxes.count
+    }
+    let ctx = GPU.ci
     let outURL = URL(fileURLWithPath: output)
     try? FileManager.default.removeItem(at: outURL)
     let cs = CGColorSpace(name: CGColorSpace.sRGB)!
     try ctx.writeJPEGRepresentation(
       of: result, to: outURL, colorSpace: cs,
       options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.92])
-    return boxes.count
-  }
-}
-
-/// Numerele găsite până acum în clip; handler-ul Core Image poate rula pe alt thread.
-final class PlateTracker: @unchecked Sendable {
-  private let lock = NSLock()
-  private var lastDetect = -Double.infinity
-  private var current: [CGRect] = []
-  private var previous: [CGRect] = []
-  private(set) var found = 0
-  /// ~4 analize pe secundă; între ele ținem și numerele din analiza de dinainte (acoperă mișcarea)
-  private let interval = 0.25
-
-  func boxes(at t: Double, image: CIImage) -> [CGRect] {
-    lock.lock()
-    defer { lock.unlock() }
-    if t - lastDetect >= interval || t < lastDetect {
-      lastDetect = t
-      previous = current
-      current = PlateBlur.detect(image)
-      found += current.count
-    }
-    return current + previous
+    return count
   }
 }
 
@@ -199,47 +192,6 @@ enum PlateScan {
       }
       onProgress(1)
       promise.resolve(out)
-    }
-  }
-}
-
-enum VideoPlateBlur {
-  static func run(input: String, output: String, jobId: String,
-                  onProgress: @escaping (Double) -> Void, promise: Promise) {
-    let asset = AVURLAsset(url: URL(fileURLWithPath: input))
-    let tracker = PlateTracker()
-    let composition = AVMutableVideoComposition(asset: asset) { request in
-      let src = request.sourceImage
-      let t = CMTimeGetSeconds(request.compositionTime)
-      let boxes = tracker.boxes(at: t, image: src)
-      request.finish(with: boxes.isEmpty ? src : PlateBlur.pixelate(src, boxes: boxes), context: nil)
-    }
-    let outURL = URL(fileURLWithPath: output)
-    try? FileManager.default.removeItem(at: outURL)
-    guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else {
-      promise.reject("ERR_BLUR", L.tr("Nu pot crea exportul", "Can't create the export"))
-      return
-    }
-    export.videoComposition = composition
-    export.outputURL = outURL
-    export.outputFileType = .mp4
-    ExportJobs.shared.add(jobId) { export.cancelExport() }
-    let timer = DispatchSource.makeTimerSource(queue: .main)
-    timer.schedule(deadline: .now() + 0.4, repeating: 0.4)
-    timer.setEventHandler { onProgress(Double(export.progress)) }
-    timer.resume()
-    export.exportAsynchronously {
-      timer.cancel()
-      ExportJobs.shared.remove(jobId)
-      switch export.status {
-      case .completed:
-        onProgress(1)
-        promise.resolve(tracker.found)
-      case .cancelled:
-        promise.reject("ERR_CANCELLED", "Anulat")
-      default:
-        promise.reject("ERR_BLUR", export.error?.localizedDescription ?? L.tr("Blur-ul a eșuat", "Blurring failed"))
-      }
     }
   }
 }

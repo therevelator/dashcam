@@ -44,6 +44,8 @@ object LivePage {
     "(s.tilt.roll>0?'dreapta':'stânga')" to "(s.tilt.roll>0?'right':'left')",
     "'telefonul din mașină nu răspunde'" to "'the phone in the car is not responding'",
     ">👁 Supraveghere<" to ">👁 Monitoring<",
+    "'🔒 Numere ascunse'" to "'🔒 Plates hidden'",
+    "'Numerele nu sunt ascunse pe acest telefon'" to "'Plates are not hidden on this phone'",
     ">Maximă<" to ">Max<",
     ">Altitudine<" to ">Altitude<",
     ">Telefon °C<" to ">Phone °C<",
@@ -115,7 +117,7 @@ object LivePage {
 </style></head><body>
 <header>
  <div class="spd"><b id="spd" class="num">–</b><span id="unit">km/h</span><span id="lim" class="lim num" style="display:none"></span></div>
- <div class="hr"><span id="mode" class="chip"><i class="dot"></i><span id="modet">—</span></span><span id="sv" class="chip sv" style="display:none">👁 Supraveghere</span><span id="age" class="mut">conectare…</span></div>
+ <div class="hr"><span id="mode" class="chip"><i class="dot"></i><span id="modet">—</span></span><span id="sv" class="chip sv" style="display:none">👁 Supraveghere</span><span id="bl" class="chip" style="display:none"></span><span id="age" class="mut">conectare…</span></div>
 </header>
 <div class="wrap">
  <div class="vid">
@@ -228,6 +230,7 @@ function tick(){fetch('state',{cache:'no-store'}).then(function(r){return r.json
  el('spd').style.color=s.speedTint||'';
  var lm=el('lim');if(s.limit){lm.style.display='inline-flex';lm.textContent=s.limit}else lm.style.display='none';
  el('sv').style.display=s.surv?'inline-flex':'none';
+ var bl=el('bl'),bt=s.blur==='on'?'🔒 Numere ascunse':(s.blur==='unsupported'||s.blur==='nomodel')?'Numerele nu sunt ascunse pe acest telefon':'';bl.textContent=bt;bl.style.display=bt?'inline-flex':'none';
  var en=el('eng');if(s.engine){en.style.display='block';en.style.background=s.engine.sev==='stop'?'rgba(255,90,79,.18)':'rgba(245,165,36,.14)';en.style.border='1px solid '+(s.engine.sev==='stop'?RED:ORG);
   en.textContent=(s.engine.sev==='stop'?'⛔ Oprește motorul: ':'⚠️ Motor: ')+s.engine.text+(s.engine.n>1?' (+'+(s.engine.n-1)+')':'')}else en.style.display='none';
  el('alt').textContent=s.alt==null?'–':Math.round(s.alt)+' m';

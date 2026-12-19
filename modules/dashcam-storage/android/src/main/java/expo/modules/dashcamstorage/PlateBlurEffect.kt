@@ -90,7 +90,7 @@ class LivePlateBoxes : BoxSource {
 /**
  * Pixelarea numerelor direct pe GPU, în lanțul de efecte Media3: fiecare cadru primește
  * cutiile lui (fără bitmap-uri pe CPU, fără încărcări de texturi). În interiorul unei cutii,
- * imaginea devine un mozaic de ~10×3 pătrate, fiecare cu media culorilor din el.
+ * imaginea devine un mozaic de 6×2 pătrate, fiecare cu media culorilor din el și puțin zgomot.
  */
 @UnstableApi
 class PlateBlurEffect(private val plates: BoxSource) : GlEffect {
@@ -187,16 +187,20 @@ void main() {
     if (float(i) >= uCount) break;
     vec4 b = uBoxes[i];
     if (uv.x >= b.x && uv.x <= b.z && uv.y >= b.y && uv.y <= b.w) {
-      // mozaic: 10 coloane, 3 rânduri pe cutie; fiecare pătrat = media a 9 puncte din el
-      vec2 cell = vec2((b.z - b.x) / 10.0, (b.w - b.y) / 3.0);
-      vec2 origin = b.xy + (floor((uv - b.xy) / cell) + 0.5) * cell;
+      // mozaic puternic: 6 coloane × 2 rânduri pe cutie (~1 pătrat la 1,5 caractere, nu se poate
+      // „de-pixela”), fiecare pătrat = media a 16 puncte din el + un zgomot mic de luminozitate pe pătrat
+      vec2 cell = vec2((b.z - b.x) / 6.0, (b.w - b.y) / 2.0);
+      vec2 idx = floor((uv - b.xy) / cell);
+      vec2 origin = b.xy + (idx + 0.5) * cell;
       vec4 sum = vec4(0.0);
-      for (int dy = -1; dy <= 1; dy++) {
-        for (int dx = -1; dx <= 1; dx++) {
-          sum += texture2D(uTexSampler, origin + vec2(float(dx), float(dy)) * cell * 0.33);
+      for (int dy = 0; dy < 4; dy++) {
+        for (int dx = 0; dx < 4; dx++) {
+          sum += texture2D(uTexSampler, origin + (vec2(float(dx), float(dy)) - 1.5) * cell * 0.25);
         }
       }
-      gl_FragColor = sum / 9.0;
+      float n = fract(sin(dot(idx + vec2(float(i) * 7.0, 3.0), vec2(12.9898, 78.233))) * 43758.5453);
+      vec4 c = sum / 16.0;
+      gl_FragColor = vec4(clamp(c.rgb * (0.9 + 0.2 * n), 0.0, 1.0), c.a);
       return;
     }
   }

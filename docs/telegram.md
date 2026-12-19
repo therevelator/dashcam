@@ -10,6 +10,8 @@ The car phone talks to the Telegram Bot API over HTTP. The Telegram app does not
 
 As long as no token is saved, the app reminds you at start and when entering Parking. After that, no more reminders.
 
+Clips sent to Telegram have other cars' plates pixelated (setting *Blur plates on Live and Telegram*, on by default, 🧪). See [overlay-export.md](overlay-export.md#plate-blur-).
+
 ## When messages are sent
 
 - **Only in Parking** (central gate `telegramAllowed()` in `src/lib/telegramQueue.ts`). Exceptions: trip summary, daily summary, the tests in Settings, a probable accident.

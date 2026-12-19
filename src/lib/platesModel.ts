@@ -48,8 +48,83 @@ async function download(url: string, name: string): Promise<string | null> {
   }
 }
 
-/** Calea modelului pe telefon (îl descarcă la nevoie) sau null dacă nu se poate. Doar Android. */
+/**
+ * iPhone: același detector în Core ML (release plates-model-coreml-v1, făcut de .github/workflows/plates-coreml.yml).
+ * Pachetul .mlpackage e un folder; în release fișierele lui sunt puse plat, cu lista în coreml-manifest.json.
+ * Aici refacem folderul; nativul îl compilează o dată (lângă el, .mlmodelc).
+ */
+const COREML_BASE = 'https://github.com/therevelator/dashcam/releases/download/plates-model-coreml-v1'
+const COREML_VERSION = 1
+interface CoreMlManifest {
+  version: number
+  package: string
+  files: { path: string; asset: string; size: number }[]
+}
+const coremlDir = new Directory(Paths.document, 'plates-model', `coreml-v${COREML_VERSION}`)
+let coremlPending: Promise<string | null> | null = null
+
+function coremlReady(): string | null {
+  try {
+    const done = new File(coremlDir, 'ready.json')
+    if (!done.exists) return null
+    const m = JSON.parse(done.textSync()) as CoreMlManifest
+    const pkg = new Directory(coremlDir, m.package)
+    return pkg.exists ? toPath(pkg.uri) : null
+  } catch {
+    return null
+  }
+}
+
+async function downloadCoreMl(): Promise<string | null> {
+  const tmp = new File(Paths.cache, `coreml-manifest-${Date.now()}.json`)
+  try {
+    const got = await File.downloadFileAsync(`${COREML_BASE}/coreml-manifest.json`, tmp)
+    const m = JSON.parse(got.textSync()) as CoreMlManifest
+    try {
+      got.delete()
+    } catch {}
+    if (!m.files?.length) throw new Error(t('modelul descărcat e gol'))
+    if (coremlDir.exists) coremlDir.delete()
+    coremlDir.create({ intermediates: true })
+    const pkg = new Directory(coremlDir, m.package)
+    for (const f of m.files) {
+      const parts = f.path.split('/')
+      const name = parts.pop()!
+      let dir = pkg
+      for (const p of parts) {
+        dir = new Directory(dir, p)
+      }
+      if (!dir.exists) dir.create({ intermediates: true })
+      const part = new File(Paths.cache, `coreml-${Date.now()}-${name}`)
+      const dl = await File.downloadFileAsync(`${COREML_BASE}/${f.asset}`, part)
+      if ((dl.size ?? 0) !== f.size) throw new Error(t('modelul descărcat e gol'))
+      dl.move(new File(dir, name))
+    }
+    new File(coremlDir, 'ready.json').write(JSON.stringify(m))
+    return toPath(pkg.uri)
+  } catch (e) {
+    console.warn('Modelul Core ML pentru numere nu s-a descărcat; blur-ul merge cu recunoaștere de text', e)
+    try {
+      if (tmp.exists) tmp.delete()
+    } catch {}
+    try {
+      if (coremlDir.exists) coremlDir.delete()
+    } catch {}
+    return null
+  }
+}
+
+/**
+ * Calea modelului pe telefon (îl descarcă la nevoie) sau null dacă nu se poate.
+ * Android: .tflite; iPhone: folderul .mlpackage (Core ML).
+ */
 export function ensurePlatesModel(): Promise<string | null> {
+  if (Platform.OS === 'ios') {
+    const ready = coremlReady()
+    if (ready) return Promise.resolve(ready)
+    if (!coremlPending) coremlPending = downloadCoreMl().finally(() => (coremlPending = null))
+    return coremlPending
+  }
   if (Platform.OS !== 'android') return Promise.resolve(null)
   const newest = present(MODELS[0].file)
   if (newest) return Promise.resolve(newest)

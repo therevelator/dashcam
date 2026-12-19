@@ -7,6 +7,7 @@ Watch the car's camera and telemetry in any browser. Android only for video (iPh
 - `LiveServer.kt` serves a page (`LivePage.kt`, Drive theme), an MJPEG stream (`/stream`) and the state (`/state`) on the phone. The link carries a random key that becomes a cookie.
 - Frames come from the preview (rear, or front on request) and are only produced while someone is watching. There is no sign on the car phone that someone is watching.
 - A foreground service (`LiveForegroundService.kt`) keeps the server and the tunnel alive when you leave the app. Video only while the screen shows the app. 🧪
+- Other cars' plates are pixelated in the frames before they leave the phone (Android 10+, 🧪), see [overlay-export.md](overlay-export.md#plate-blur-).
 - In Parking the Live link is in every Telegram message (see [parking.md](parking.md)). While driving the link is not sent on Telegram.
 
 ## The page

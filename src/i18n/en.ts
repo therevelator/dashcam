@@ -2244,4 +2244,7 @@ export const en: Record<string, string> = {
   "Raza zonei": "Zone radius",
   "Relay propriu (link fix)": "Own relay (fixed link)",
   "Impact / posibil accident": "Impact / possible accident",
+  "Blur pe numere în Live și Telegram": "Blur plates on Live and Telegram",
+  "Numerele altor mașini sunt pixelate pe telefon în imaginile din pagina Live și în clipurile trimise pe Telegram. Clipurile din buclă rămân neatinse (sunt proba). Pe Android 9 și mai vechi, Live-ul nu are blur.": "Other cars' plates are pixelated on the phone in the Live page images and in clips sent to Telegram. Loop clips stay untouched (they are the evidence). On Android 9 and older, Live has no blur.",
+  "Numerele altor mașini sunt pixelate pe telefon în clipurile trimise pe Telegram. Clipurile din buclă rămân neatinse (sunt proba).": "Other cars' plates are pixelated on the phone in clips sent to Telegram. Loop clips stay untouched (they are the evidence).",
 }

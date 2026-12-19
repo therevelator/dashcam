@@ -66,6 +66,8 @@ interface NativeModule {
   blurPlatesImage?(input: string, output: string, modelPath: string | null): Promise<number>
   stampPhoto?(input: string, output: string, lines: string[], limit: number): Promise<string>
   blurPlatesVideo?(input: string, output: string, jobId: string, modelPath: string | null): Promise<number>
+  blurPlatesVideoMode?(input: string, output: string, jobId: string, modelPath: string | null, fast: boolean, bitrate: number): Promise<number>
+  liveBlurConfig?(enabled: boolean, modelPath: string | null): LiveBlurStatus
   lastBlurStats?(): string
   shareFile?(path: string, mimeType: string | null, title: string | null): Promise<boolean>
   probeVideo?(input: string): VideoProbe | null
@@ -304,6 +306,33 @@ export function lastBlurStats(): string {
 export function blurPlatesVideo(input: string, output: string, jobId: string, modelPath: string | null = null): Promise<number> {
   if (!native?.blurPlatesVideo) return Promise.reject(new Error(t('Modulul nativ lipsește')))
   return native.blurPlatesVideo(input, output, jobId, modelPath)
+}
+
+/**
+ * Ca blurPlatesVideo, cu modul: `fast` = detectorul la fiecare al 3-lea cadru (copiile pentru Telegram),
+ * altfel pe fiecare cadru (Trimite → Blur). `bitrate` 0 = după original. Lipsește pe build-uri vechi.
+ */
+export const blurVideoModeAvailable = () => !!native?.blurPlatesVideoMode
+export function blurPlatesVideoMode(
+  input: string,
+  output: string,
+  jobId: string,
+  modelPath: string | null,
+  fast: boolean,
+  bitrate = 0,
+): Promise<number> {
+  if (!native?.blurPlatesVideoMode) return blurPlatesVideo(input, output, jobId, modelPath)
+  return native.blurPlatesVideoMode(input, output, jobId, modelPath, fast, Math.round(bitrate))
+}
+
+/** starea blur-ului pe cadrele Live: on, off, unsupported (telefon vechi), nomodel (detectorul nu e descărcat) */
+export type LiveBlurStatus = 'on' | 'off' | 'unsupported' | 'nomodel'
+export function liveBlurConfig(enabled: boolean, modelPath: string | null): LiveBlurStatus {
+  try {
+    return native?.liveBlurConfig?.(enabled, modelPath) ?? (enabled ? 'unsupported' : 'off')
+  } catch {
+    return enabled ? 'unsupported' : 'off'
+  }
 }
 
 /** ZIP fără compresie pe clipuri (sunt deja comprimate). */

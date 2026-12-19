@@ -258,7 +258,27 @@ class DashcamStorageModule : Module() {
       job.start()
     }
 
+    /** ca blurPlatesVideo, cu modul („fast” = detector la fiecare al 3-lea cadru, pentru Telegram) și bitrate-ul copiei */
+    AsyncFunction("blurPlatesVideoMode") { input: String, output: String, jobId: String, modelPath: String?, fast: Boolean, bitrate: Int, promise: Promise ->
+      val ctx = context
+      if (ctx == null) {
+        promise.reject("ERR_NO_CONTEXT", L.tr("Aplicația nu este pornită", "The app is not running"), null)
+        return@AsyncFunction
+      }
+      val job = VideoPlateBlur(ctx, input, output, modelPath, { p -> progress(jobId, p) }, { count, error ->
+        jobs.remove(jobId)
+        if (error == null) promise.resolve(count)
+        else if (error is InterruptedException) promise.reject("ERR_CANCELLED", "Anulat", error)
+        else promise.reject("ERR_BLUR", exportError(error), error)
+      }, fast, bitrate)
+      jobs[jobId] = { job.cancel() }
+      job.start()
+    }
+
     Function("lastBlurStats") { VideoPlateBlur.lastStats }
+
+    /** Blur pe cadrele Live: pornit/oprit + modelul; întoarce on / off / unsupported / nomodel. */
+    Function("liveBlurConfig") { enabled: Boolean, modelPath: String? -> LivePlateBlur.configure(enabled, modelPath) }
 
     /** Foaia de partajare pentru un fișier local (clipuri de sute de MB, inclusiv de pe cardul SD). */
     AsyncFunction("shareFile") { path: String, mimeType: String?, title: String?, promise: Promise ->

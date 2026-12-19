@@ -1138,6 +1138,16 @@ function PlatesSection() {
   return (
     <Section title={tr('Numere de înmatriculare')}>
       <ToggleRow
+        label={tr('Blur pe numere în Live și Telegram')}
+        hint={
+          Platform.OS === 'android'
+            ? tr('Numerele altor mașini sunt pixelate pe telefon în imaginile din pagina Live și în clipurile trimise pe Telegram. Clipurile din buclă rămân neatinse (sunt proba). Pe Android 9 și mai vechi, Live-ul nu are blur.')
+            : tr('Numerele altor mașini sunt pixelate pe telefon în clipurile trimise pe Telegram. Clipurile din buclă rămân neatinse (sunt proba).')
+        }
+        value={p.blurOutgoing !== false}
+        onChange={(blurOutgoing) => set({ blurOutgoing })}
+      />
+      <ToggleRow
         label={tr('Salvează numerele găsite')}
         hint={tr('Numerele din clip sunt citite local (OCR) și salvate lângă clip, cu momentul apariției. Rămân doar pe telefon și se văd în Clipuri → ⓘ și în pachetul de probă. Sunt date personale: folosește-le doar pentru incidente.')}
         value={p.save}

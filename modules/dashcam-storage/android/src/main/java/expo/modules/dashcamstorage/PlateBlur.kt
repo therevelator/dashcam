@@ -310,7 +310,14 @@ class VideoPlateBlur(
   /** detectorul de numere (plates-model); null / lipsă = varianta veche cu OCR */
   private val modelPath: String?,
   private val onProgress: (Double) -> Unit,
-  onDoneOnce: (Int, Throwable?) -> Unit
+  onDoneOnce: (Int, Throwable?) -> Unit,
+  /**
+   * „strict” (Trimite → Blur): detectorul pe fiecare cadru. „fast” (clipurile pentru Telegram): la
+   * fiecare al 3-lea cadru, urmărirea umple cadrele dintre ele (cutiile sunt oricum mărite).
+   */
+  private val fast: Boolean = false,
+  /** bitrate-ul copiei; 0 = după original (cel mult 16 Mbit/s) */
+  private val targetBitrate: Int = 0
 ) {
   @Volatile private var cancelled = false
   private val doneFlag = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -331,6 +338,7 @@ class VideoPlateBlur(
 
     /** durata ultimului blur pe clip, pentru mesajul de la final (citit din JS) */
     @Volatile var lastStats: String = ""
+    @Volatile var lastMethod: String = ""
   }
 
   /** rezultatul se raportează o singură dată (anularea Transformer-ului nu cheamă listener-ul) */
@@ -390,7 +398,7 @@ class VideoPlateBlur(
         L.tr("%d cadre în %.0f s: căutare %.0f s (%s, %.0f ms/cadru), re-encodare în paralel", "%d frames in %.0f s: search %.0f s (%s, %.0f ms/frame), re-encoding in parallel"),
         frameCount, total / 1000.0, analyzeMs / 1000.0, backend,
         if (frameCount > 0) analyzeMs.toDouble() / frameCount else 0.0
-      )
+      ) + (if (lastMethod.startsWith("GPU")) L.tr(", cadre micșorate pe GPU", ", frames downscaled on GPU") else "")
       android.util.Log.i("DashcamPlateBlur", lastStats)
       onProgress(1.0)
       onDone(found, null)
@@ -399,10 +407,12 @@ class VideoPlateBlur(
       model = PlateModel(path)
       val m = model
       backend = m.backend
+      lastMethod = ""
       val bitrate = try { probeVideo(input).bitrate } catch (_: Exception) { 0 }
       // modelul lat (v2) vede cadrul la lățimea lui (960): citim cadrele direct la mărimea asta
-      val frames = VideoFrames(input, if (m.wide) m.inW else 1280)
+      val longSide = if (m.wide) m.inW else 1280
       val fps = VideoFrames.probeFps(input)
+      val stride = if (fast) 3 else 1
       // re-encodarea pornește acum și ia cutiile pe măsură ce analiza le face
       main.post { encodeLive(live, bitrate, { p -> encodeP = p; onProgress(0.5 * analysisP + 0.5 * p) }) { err ->
         encodeDone = true
@@ -412,39 +422,71 @@ class VideoPlateBlur(
       } }
       var idx = 0
       var lastProgress = 0L
+      var durationUs = 0L
       fun publish(done: Boolean) {
         val n = times.size
         val res = tracker.result(n)
         val ready = n - 1 - PlateTracker.STABLE_LAG
         live.publish(PlateBoxes(times.toLongArray(), res), if (ready >= 0) times[ready] else Long.MIN_VALUE, done)
       }
-      frames.read { tUs, frame ->
+      fun onFrame(tUs: Long, frame: RgbFrame?): Boolean {
         if (cancelled || encodeError != null) throw InterruptedException("Anulat")
-        // v1 (pătrat): bucăți la rezoluție întreagă la fiecare al doilea cadru; v2 nu are nevoie
-        val dets = m.detectFrame(frame, tiles = idx % 2 == 0, threshold = 0.12f)
-        tracker.add(idx, dets)
+        if (frame != null) {
+          // v1 (pătrat): bucăți la rezoluție întreagă la fiecare al doilea cadru; v2 nu are nevoie
+          val dets = m.detectFrame(frame, tiles = !fast && idx % 2 == 0, threshold = 0.12f)
+          tracker.add(idx, dets)
+        }
         times.add(tUs)
         idx++
         if (idx % 24 == 0) publish(false)
         val now = System.currentTimeMillis()
         if (now - lastProgress > 300) {
           lastProgress = now
-          val dur = frames.durationUs
-          val p = if (dur > 0) tUs.toDouble() / dur else idx / (fps * 60.0)
+          val p = if (durationUs > 0) tUs.toDouble() / durationUs else idx / (fps * 60.0)
           analysisP = p.coerceIn(0.0, 1.0)
           onProgress(0.5 * analysisP + 0.5 * encodeP)
         }
-        true
+        return true
       }
-      if (times.isEmpty()) throw IllegalStateException(L.tr("Nu pot citi cadrele clipului (${frames.method})", "Can't read the clip's frames (${frames.method})"))
+      // calea rapidă: decodare direct în textură, micșorare pe GPU, doar imaginea mică ajunge pe CPU
+      var method = ""
+      try {
+        // detectorul pe delegatul GPU (modelul float v1) își ține propriul context GL pe firul ăsta:
+        // atunci nu-l înlocuim cu al nostru, mergem pe calea veche
+        if (m.backend == "GPU") throw IllegalStateException("detector pe GPU")
+        val g = GpuFrames(input, longSide)
+        try {
+          g.read({ i -> i % stride == 0 }) { tUs, f ->
+            durationUs = g.durationUs
+            onFrame(tUs, f)
+          }
+        } finally {
+          method = g.method
+        }
+        if (g.frameCount == 0) throw IllegalStateException("0 cadre")
+      } catch (e: InterruptedException) {
+        throw e
+      } catch (e: Throwable) {
+        // doar dacă n-a ajuns niciun cadru: altfel am amesteca cadrele a două decodări
+        if (times.isNotEmpty()) throw e
+        android.util.Log.w("DashcamPlateBlur", "decodarea pe GPU a eșuat, trec pe conversia pe CPU", e)
+        val frames = VideoFrames(input, longSide)
+        frames.read { tUs, f ->
+          durationUs = frames.durationUs
+          onFrame(tUs, if (idx % stride == 0) f else null)
+        }
+        method = frames.method
+      }
+      if (times.isEmpty()) throw IllegalStateException(L.tr("Nu pot citi cadrele clipului ($method)", "Can't read the clip's frames ($method)"))
       analyzeMs = System.currentTimeMillis() - t0
       frameCount = times.size
       publish(true)
       found = tracker.trackCount()
       analysisP = 1.0
+      lastMethod = method
       android.util.Log.i(
         "DashcamPlateBlur",
-        L.tr("analiză: ${times.size} cadre (${frames.method}, ${m.inW}×${m.inH}, ${m.backend}), $found numere, $analyzeMs ms", "analysis: ${times.size} frames (${frames.method}, ${m.inW}×${m.inH}, ${m.backend}), $found plates, $analyzeMs ms")
+        L.tr("analiză: ${times.size} cadre ($method, ${m.inW}×${m.inH}, ${m.backend}), $found numere, $analyzeMs ms", "analysis: ${times.size} frames ($method, ${m.inW}×${m.inH}, ${m.backend}), $found plates, $analyzeMs ms")
       )
     } catch (e: Throwable) {
       try { model?.close() } catch (_: Exception) {}
@@ -477,7 +519,7 @@ class VideoPlateBlur(
         .build()
       val holder = ProgressHolder()
       var finished = false
-      val br = if (bitrate > 0) minOf(bitrate * 7 / 5, BLUR_MAX_BITRATE) else BLUR_MAX_BITRATE
+      val br = if (targetBitrate > 0) targetBitrate else if (bitrate > 0) minOf(bitrate * 7 / 5, BLUR_MAX_BITRATE) else BLUR_MAX_BITRATE
       ShareExport(context, input, output, br, noMuxerTimeout = true, buildItem = { item }, onTransformer = { transformer = it }) { error ->
         finished = true
         onEnd(error)
