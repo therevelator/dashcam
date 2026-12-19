@@ -1274,12 +1274,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       quietHours: p.quietHours,
     })
     const what = d.escalated ? tr('{reason} (+ alt semnal în ultimul minut)', { reason }) : reason
-    if (d.alert && wantsAlert(reason)) {
+    // În Parcare nu mai trimitem alerte la mișcare/trecători: doar la atingerea/impactul mașinii.
+    if (kind === 'impact' && d.alert && wantsAlert(reason)) {
       journalEvent('impact', what, 2)
       parkAlertAt.current = Date.now()
       sendAlert(what, { silent: d.silent, note: d.note })
     } else if (fresh || d.level >= 2) {
-      journalEvent('impact', tr('{what} · fără alertă: {0}', { what, 0: d.why ?? tr('alertele de parcare sunt oprite') }), d.level >= 2 ? 2 : 1)
+      journalEvent('impact', tr('{what} · fără alertă: {0}', { what, 0: kind !== 'impact' ? tr('doar la atingerea mașinii') : (d.why ?? tr('alertele de parcare sunt oprite')) }), d.level >= 2 ? 2 : 1)
     }
     if (isRecRef.current) {
       relock(reason)
@@ -1366,7 +1367,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         // setările sunt pe fiecare telefon; după ce există un token nu mai avertizăm (cerința lui Ionut)
         parkingNote(tr('Parcare: niciun token Telegram pe acest telefon, alertele nu pleacă. Setări → Alerte Telegram'), 'error')
         journalEvent('telegram', tr('Parcare fără alerte Telegram: niciun token'), 1)
-      } else if (telegramReady(t) && t.onImpact && t.events.parking !== false) {
+      } else if (telegramReady(t) && t.events.parking !== false) {
         // Primul mesaj din Parcare (la fiecare intrare, și prin butonul „Parcare”): locația (adresă,
         // Maps/Waze, pin) și linkul Live. Tunelul public se ridică în câteva secunde: îl așteptăm
         // până la PARK_LINK_WAIT_MS; dacă tot nu e, mesajul spune asta, iar linkul vine separat
@@ -1402,6 +1403,45 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parking])
+
+  // Când începem să conducem pe mod Zi sau Noapte, trimitem pe Telegram linkul către video live
+  const driveStartLiveSent = useRef(false)
+  useEffect(() => {
+    if (parking || !loop.isRecording) {
+      if (parking) driveStartLiveSent.current = false
+      return
+    }
+    if (driveStartLiveSent.current) return
+    const t = getSettings().telegram
+    if (!telegramReady(t)) return
+    let cancelled = false
+    const started = Date.now()
+    const sendDriveLive = () => {
+      if (cancelled || parkingRef.current || !isRecRef.current || driveStartLiveSent.current) return
+      const url = publicLiveUrl()
+      const waitMore = liveOnRef.current && (getSettings().live.tunnel || !!relayBase()) && !tunnelErrRef.current
+      if (!url && waitMore && Date.now() - started < PARK_LINK_WAIT_MS) {
+        setTimeout(sendDriveLive, 2000)
+        return
+      }
+      if (!url) return
+      driveStartLiveSent.current = true
+      markLiveLinkSent(url)
+      void whereNow().then((g) =>
+        alertAsync(
+          tr('🚗 Condus pornit ({mode})\n{0}', { mode: modeNameRef.current, 0: liveText() }),
+          undefined,
+          { event: 'trip', force: true, silent: true, liveUrl: url, location: g, pin: false },
+        ),
+      )
+    }
+    const timer = setTimeout(sendDriveLive, 2500)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parking, loop.isRecording])
   // Parcare și aplicația iese din prim-plan (ecran blocat cu butonul, altă aplicație peste ea):
   // Android oprește camera și accelerometrul, deci supravegherea se oprește. Anunțăm asta pe
   // Telegram cât încă avem câteva secunde, ca să nu pară că „nu face nimic”, și la revenire.
@@ -1691,11 +1731,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
 
   // ---- ecran negru + luminozitate ----
   const [lastTouch, setLastTouch] = useState(Date.now())
-  const [black, setBlack] = useState(false)
+  const [black, setBlack] = useState(parking)
+  const [parkingWoken, setParkingWoken] = useState(false)
   const touch = useCallback(() => {
     touchedAt.current = Date.now()
     setLastTouch(Date.now())
     setBlack(false)
+    if (parkingRef.current) setParkingWoken(true)
   }, [])
   // problemă gravă la motor (supraîncălzire, ulei, rateuri…): 5 bipuri lipite și tari, o singură secvență pe problemă
   useEffect(() => {
@@ -1710,12 +1752,30 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   }, [touch])
   // „Ține ecranul aprins”: în modurile de condus fără ecran negru și fără economisire (parcarea rămâne cum e)
   const keepOn = settings.keepScreenOn && !parking
+  // La intrarea în modul Parcare, ecranul se stinge imediat (negru)
   useEffect(() => {
+    if (parking && visible) {
+      setBlack(true)
+      setParkingWoken(false)
+    } else if (!parking) {
+      setParkingWoken(false)
+    }
+  }, [parking, visible])
+  useEffect(() => {
+    if (parking) {
+      if (!visible || !parkingWoken) return
+      const delayMs = (mode.blackScreenAfterSec > 0 ? mode.blackScreenAfterSec : 15) * 1000
+      const t = setTimeout(() => {
+        setBlack(true)
+        setParkingWoken(false)
+      }, delayMs)
+      return () => clearTimeout(t)
+    }
     setBlack(false)
     if (!visible || keepOn || mode.blackScreenAfterSec <= 0) return
     const t = setTimeout(() => setBlack(true), mode.blackScreenAfterSec * 1000)
     return () => clearTimeout(t)
-  }, [lastTouch, mode.blackScreenAfterSec, visible, keepOn])
+  }, [lastTouch, mode.blackScreenAfterSec, visible, keepOn, parking, parkingWoken])
   // economisire baterie: după afterSec fără atingere luminozitatea coboară la procentul setat (implicit 30%)
   const [dimmed, setDimmed] = useState(false)
   const bs = settings.batterySaver
@@ -1735,6 +1795,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const t = setTimeout(() => setTouchedRecently(false), 60_000)
     return () => clearTimeout(t)
   }, [lastTouch])
+  if (parking && parkingWoken && !black) dimTarget = 1
   if (!touchedRecently && thermalOn && thermal.level >= 2) dimTarget = Math.min(dimTarget ?? 1, 0.15)
   else if (!touchedRecently && thermalOn && thermal.level >= 1) dimTarget = Math.min(dimTarget ?? 1, 0.3)
   useScreenBrightness(!visible ? null : black ? 0.01 : dimTarget)
@@ -1862,6 +1923,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   }, [])
   const onTapScreen = useCallback(() => {
     touch()
+    // În modul Parcare, un tap doar aprinde ecranul (nu pornește înregistrarea, nu salvează, nu face captură)
+    if (parkingRef.current) return
     const t = taps.current
     const cfg = tapCfg.current
     if (t.timer) clearTimeout(t.timer)
@@ -2164,7 +2227,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
             <EngineAlert inline portrait={portrait} onOpen={onOpenObd ? () => (touch(), onOpenObd()) : undefined} onTouch={touch} />
           ) : null
         }
-        telemetry={settings.sensors.liveTelemetry && settings.sensors.telemetry && visible && !parking ? <TelemetryWidget /> : null}
+        telemetry={(settings.showGForce || settings.sensors.liveTelemetry) && visible ? <TelemetryWidget /> : null}
       />
       {liveStatus.viewers > 0 && (
         // cine e în mașină trebuie să vadă că cineva urmărește Live (și cu ecranul stins)

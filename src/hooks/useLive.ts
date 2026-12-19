@@ -108,7 +108,7 @@ export function publicLink(key: string): { enabled: boolean; url: string | null;
   }
   if (!lv.tunnel) return { enabled: false, url: null, error: null }
   const t = live.tunnelInfo()
-  return { enabled: true, url: t.url ? `${t.url}/?k=${key}` : null, error: t.error }
+  return { enabled: true, url: t.url ? `${t.url}/k/${key}/` : null, error: t.error }
 }
 
 /** cheie nouă: linkurile vechi nu mai merg */
@@ -246,7 +246,7 @@ export function useLive(o: Options): LiveStatus {
           : lv.tunnel
             ? live.tunnelInfo()
             : { url: null, error: null }
-        const tunnelUrl = rel ? (rel.connected ? relayLink(key) : null) : tun.url ? `${tun.url}/?k=${key}` : null
+        const tunnelUrl = rel ? (rel.connected ? relayLink(key) : null) : tun.url ? `${tun.url}/k/${key}/` : null
         setStatus((s) => {
           const urls = liveUrls(info.port, key, info.addresses)
           return s.running && s.viewers === info.viewers && s.urls.join() === urls.join() && s.tunnelUrl === tunnelUrl && s.tunnelError === tun.error

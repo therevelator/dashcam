@@ -86,6 +86,10 @@ export interface AppSettings {
   showSpeed: boolean
   /** overlay cu forța g din accelerometru */
   showGForce: boolean
+  /** Poziția widgetului G-force (cercuri) pe ecran */
+  gForcePos: 'left' | 'right' | 'top' | 'bottom'
+  /** Mod doar text (păstrează cercul cu limita de viteză) */
+  hudTextOnly: boolean
   /** overlay cu coordonatele GPS */
   showGps: boolean
   /** butoanele de zoom (0,6x / 1x / 2x…) pe ecranul camerei; ciupirea merge oricum */
@@ -706,6 +710,8 @@ export const defaultSettings = (): AppSettings => ({
   showSpeed: true,
   // presetul Drive: fără forța g și coordonate pe ecran (le aduce presetul Telemetry)
   showGForce: false,
+  gForcePos: 'left',
+  hudTextOnly: false,
   zoomButtons: true,
   zoom: {},
   showGps: false,

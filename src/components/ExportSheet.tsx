@@ -56,6 +56,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
   const [withOverlay, setWithOverlayState] = useState(() => getSettings().exportOverlay ?? true)
   const setWithOverlay = (v: boolean) => {
     setWithOverlayState(v)
+    if (v) setElsOpen(true)
     updateSettings((x) => ({ ...x, exportOverlay: v }))
   }
   const overlayState = (() => {
@@ -83,13 +84,14 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
     updateSettings((st) => ({ ...st, photoOverlay: n }))
   }
   const photoOverlay = !!photoMeta && pEls.enabled
-  const [elsOpen, setElsOpen] = useState(false)
+  const [elsOpen, setElsOpen] = useState(true)
   useEffect(() => {
     if (target) {
       setElsState(getSettings().overlay)
       setPElsState(getSettings().photoOverlay)
-      setWithOverlayState(getSettings().exportOverlay ?? true)
-      setElsOpen(false)
+      const ov = getSettings().exportOverlay ?? true
+      setWithOverlayState(ov)
+      setElsOpen(ov)
     }
   }, [target?.uri])
   const hasObd = !!(target?.isVideo && readTrack(target.uri)?.obd)
@@ -98,12 +100,12 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
     ['speedLimit', t('Limita')],
     ['signs', t('Semne')],
     ['position', t('Coordonate')],
+    ['street', t('Adresa / Strada')],
     ['altitude', t('Altitudine')],
     ['grade', t('Pantă')],
     ['heading', t('Direcție')],
     ['gforce', t('Forța g')],
-    ['street', t('Strada')],
-    ...(hasObd ? ([['obd', 'OBD-II']] as [keyof OverlaySettings, string][]) : []),
+    ['obd', hasObd ? 'OBD-II' : t('OBD-II (fără date)')],
   ]
 
   useEffect(() => () => job.current?.cancel(), [])
@@ -251,7 +253,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
           <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]} onPress={() => {}}>
             <Text style={styles.title}>{t('Trimite')}</Text>
             {overlayState !== 'none' && (
-              <View style={styles.overlayRow}>
+              <Pressable style={styles.overlayRow} onPress={() => overlayState === 'ok' && setWithOverlay(!withOverlay)}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.optionTitle}>{t('Cu overlay')}</Text>
                   <Text style={styles.optionHint}>
@@ -261,7 +263,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
                   </Text>
                 </View>
                 {overlayState === 'ok' && <Switch value={withOverlay} onValueChange={setWithOverlay} />}
-              </View>
+              </Pressable>
             )}
             {addOverlay && (
               <>

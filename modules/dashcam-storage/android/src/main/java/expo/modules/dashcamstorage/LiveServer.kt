@@ -234,17 +234,22 @@ object LiveServer {
     a != null && b.isNotEmpty() && MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
 
   private fun handle(c: Socket) {
-    val r = readReq(c) ?: return
+    val r0 = readReq(c) ?: return
     val out = c.getOutputStream()
     val key = token
-    val viaQuery = same(r.query["k"], key)
+    // Suportăm atât ?k=<key> cât și /k/<key>/... (unele proxy-uri/tuneluri taie query string-ul la redirect)
+    val pathKeyMatch = Regex("^/k/([^/]+)(/.*)?$").matchEntire(r0.path)
+    val pathKey = pathKeyMatch?.groupValues?.getOrNull(1)
+    val cleanPath = if (pathKeyMatch != null) (pathKeyMatch.groupValues.getOrNull(2)?.ifEmpty { "/" } ?: "/") else r0.path
+    val r = if (cleanPath != r0.path) r0.copy(path = cleanPath) else r0
+    val viaQuery = same(r.query["k"], key) || same(pathKey, key)
     if (!viaQuery && !same(cookieKey(r), key)) {
       Thread.sleep(400) // fără ghicit cheia în buclă
       send(out, 403, "text/plain; charset=utf-8", L.tr("Acces refuzat: deschide linkul complet primit pe Telegram / din aplicație.", "Access denied: open the full link you got on Telegram / in the app.").toByteArray())
       return
     }
     lastRequestAt = System.currentTimeMillis()
-    val cookie = if (viaQuery) "Set-Cookie: dclive=$key; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400\r\n" else ""
+    val cookie = if (viaQuery) "Set-Cookie: dclive=$key; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400\r\n" else ""
     when (r.path) {
       "/", "/index.html" -> send(out, 200, "text/html; charset=utf-8", LivePage.html().toByteArray(), cookie)
       "/state" -> send(out, 200, "application/json; charset=utf-8", state.toByteArray(), cookie)

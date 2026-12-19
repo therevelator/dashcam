@@ -49,6 +49,9 @@ export function HudLayer({ theme, alertsOn, ...p }: HudProps & { theme: UiTheme;
   const { slots, bandFor } = useHudSlots()
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [rightW, setRightW] = useState(60)
+  const stSettings = useSettings()
+  const gPos = stSettings.gForcePos ?? 'left'
+  const textOnly = stSettings.hudTextOnly
   const Theme = theme === 'drive' ? DriveHud : theme === 'cluster' ? ClusterHud : theme === 'hud' ? HudTheme : GlassHud
   const right = portrait ? i.right + SAFE_PAD + 2 : i.right + RAIL_RIGHT[theme]
   const band = (x0: number, x1: number) => {
@@ -73,14 +76,30 @@ export function HudLayer({ theme, alertsOn, ...p }: HudProps & { theme: UiTheme;
   const alertW = Math.min(zones.alert.x + zones.alert.w, (hasRight(p) ? rightX : size.w - right) - SAFE_PAD) - alertX
   return (
     <SlotsProvider slots={slots}>
-      <Theme {...p} />
+      {!textOnly && <Theme {...p} />}
       <View
         pointerEvents="box-none"
         style={StyleSheet.absoluteFill}
         onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
       >
-        <LeftStack {...p} theme={theme} band={lb} bandH={size.h - lb.top - lb.bottom} left={L} width={leftEnd - L} right={size.w > 0 ? size.w - leftEnd : '48%'} />
-        <RightStack {...p} theme={theme} band={rb} bandH={size.h - rb.top - rb.bottom} right={right} onWidth={setRightW} />
+        {textOnly ? (
+          <TextOnlyHud {...p} theme={theme} top={i.top + SAFE_PAD} bottom={i.bottom + SAFE_PAD} left={L} right={right} />
+        ) : (
+          <>
+            <LeftStack {...p} theme={theme} band={lb} bandH={size.h - lb.top - lb.bottom} left={L} width={leftEnd - L} right={size.w > 0 ? size.w - leftEnd : '48%'} gPos={gPos} />
+            <RightStack {...p} theme={theme} band={rb} bandH={size.h - rb.top - rb.bottom} right={right} onWidth={setRightW} gPos={gPos} />
+            {gPos === 'top' && !!p.telemetry && (
+              <View pointerEvents="none" style={{ position: 'absolute', top: lb.top, alignSelf: 'center' }}>
+                {p.telemetry}
+              </View>
+            )}
+            {gPos === 'bottom' && !!p.telemetry && (
+              <View pointerEvents="none" style={{ position: 'absolute', bottom: lb.bottom, alignSelf: 'center' }}>
+                {p.telemetry}
+              </View>
+            )}
+          </>
+        )}
         {alertsOn && size.w > 0 && <AlertSlot x={alertX} y={ab.top} w={alertW} engine={p.engineAlert} />}
       </View>
     </SlotsProvider>
@@ -143,8 +162,9 @@ function LeftStack({
   left,
   width,
   right,
+  gPos,
   ...p
-}: HudProps & { theme: UiTheme; band: { top: number; bottom: number }; bandH: number; left: number; width: number; right: number | `${number}%` }) {
+}: HudProps & { theme: UiTheme; band: { top: number; bottom: number }; bandH: number; left: number; width: number; right: number | `${number}%`; gPos: 'left' | 'right' | 'top' | 'bottom' }) {
   useLang()
   const obdPos = useSettings().obd.widgetPos ?? 'top'
   const drive = theme === 'drive'
@@ -153,10 +173,11 @@ function LeftStack({
   const obdAll = !!p.obdKeys?.length && (obdPos === 'left' || topHere) ? p.obdKeys : null
   // ce nu încape (sub MIN_SCALE) se ascunde în ordinea: busolă → forța g → OBD peste 2 → Parcare / Alerte
   const hasCompass = !drive && !!p.compass
-  const resetKey = [Math.round(bandH), Math.round(width), hasCompass, !!p.telemetry, obdAll?.length ?? 0, !!p.quick, p.portrait].join('|')
+  const hasLeftTele = gPos === 'left' && !!p.telemetry
+  const resetKey = [Math.round(bandH), Math.round(width), hasCompass, hasLeftTele, obdAll?.length ?? 0, !!p.quick, p.portrait].join('|')
   const { hide, onScale } = useHideOnOverflow(4, resetKey, MIN_SCALE)
   const compass = hasCompass && hide < 1 ? p.compass : null
-  const telemetry = hide < 2 ? p.telemetry : null
+  const telemetry = hasLeftTele && hide < 2 ? p.telemetry : null
   const obd = obdAll && hide >= 3 ? obdAll.slice(0, 2) : obdAll
   const quick = hide < 4 ? p.quick : null
   // a doua coloană: OBD-ul pus „în stânga” și forța g; restul în prima
@@ -194,24 +215,29 @@ function LeftStack({
   )
 }
 
-const hasRight = (p: HudProps) => !!p.zoom || !!p.exposure || (!!p.obdKeys?.length && getSettings().obd.widgetPos === 'right')
+const hasRight = (p: HudProps) => {
+  const s = getSettings()
+  return !!p.zoom || !!p.exposure || (!!p.obdKeys?.length && s.obd.widgetPos === 'right') || ((s.gForcePos ?? 'left') === 'right' && !!p.telemetry)
+}
 
-/** Coloana din dreapta (lângă bara de comenzi): OBD-ul pus „în dreapta”, expunerea și zoom-ul. */
+/** Coloana din dreapta (lângă bara de comenzi): OBD-ul pus „în dreapta”, forța g, expunerea și zoom-ul. */
 function RightStack({
   band,
   right,
   onWidth,
   bandH,
+  gPos,
   ...p
-}: HudProps & { theme: UiTheme; band: { top: number; bottom: number }; bandH: number; right: number; onWidth: (w: number) => void }) {
+}: HudProps & { theme: UiTheme; band: { top: number; bottom: number }; bandH: number; right: number; onWidth: (w: number) => void; gPos: 'left' | 'right' | 'top' | 'bottom' }) {
   const obdPos = useSettings().obd.widgetPos ?? 'top'
   const obdOn = !!p.obdKeys?.length && obdPos === 'right'
+  const rightTele = gPos === 'right' ? p.telemetry : null
   // ascundere sub MIN_SCALE: OBD peste 2 → expunerea (zoom-ul rămâne, pinch merge oricum)
-  const resetKey = [Math.round(bandH), obdOn ? p.obdKeys?.length : 0, !!p.exposure, !!p.zoom, p.portrait].join('|')
+  const resetKey = [Math.round(bandH), obdOn ? p.obdKeys?.length : 0, !!rightTele, !!p.exposure, !!p.zoom, p.portrait].join('|')
   const { hide, onScale } = useHideOnOverflow(2, resetKey, MIN_SCALE)
   const keys = obdOn && p.obdKeys ? (hide >= 1 ? p.obdKeys.slice(0, 2) : p.obdKeys) : null
   const exposure = hide < 2 ? p.exposure : null
-  if (!keys && !p.zoom && !exposure) return null
+  if (!keys && !rightTele && !p.zoom && !exposure) return null
   return (
     <FitBox
       style={{ position: 'absolute', right, top: band.top, bottom: band.bottom, alignItems: 'flex-end' }}
@@ -220,10 +246,80 @@ function RightStack({
       onWidth={onWidth}
       onScale={onScale}
     >
+      {rightTele}
       {keys && <ObdWidgets keys={keys} layout="column" onPress={p.onObd} dense={!p.portrait} maxH={bandH > 0 ? bandH : undefined} />}
       {exposure}
       {p.zoom}
     </FitBox>
+  )
+}
+
+/** Mod doar text pentru toate temele: păstrează limita de viteză ca cerc, restul informațiilor sunt text simplu. */
+function TextOnlyHud({
+  theme,
+  top,
+  bottom,
+  left,
+  right,
+  ...p
+}: HudProps & { theme: UiTheme; top: number; bottom: number; left: number; right: number }) {
+  const gPos = useSettings().gForcePos ?? 'left'
+  const gVal = p.gforce ? `${p.gforce.g.toFixed(2)}g` : null
+  return (
+    <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+      <View pointerEvents="box-none" style={{ position: 'absolute', top, left, right, gap: 4 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <View style={st.textBox}>
+            <Text style={st.textLine}>
+              {p.isRecording ? `REC ${p.elapsed}` : 'STOP'} · {p.modeName}
+              {p.savingLeft != null ? ` · SAVE ${p.savingLeft}s` : ''}
+            </Text>
+            {p.speed != null && (
+              <Text style={st.textBig}>
+                {p.speed} {p.speedUnit}
+                {p.compass ? ` · ${p.compass}` : ''}
+              </Text>
+            )}
+            {p.gps && (
+              <Text style={st.textLine}>
+                {p.gps.latitude.toFixed(5)}°, {p.gps.longitude.toFixed(5)}°
+                {p.gps.altitude != null ? ` · ${Math.round(p.gps.altitude)}m` : ''}
+              </Text>
+            )}
+            {gVal && <Text style={st.textLine}>G: {gVal} (max {(p.gforce?.peak ?? 0).toFixed(2)}g)</Text>}
+            {!!p.obdKeys?.length && <ObdWidgets keys={p.obdKeys} layout="row" onPress={p.onObd} />}
+            {!!p.parkingState && <Text style={st.textLine}>{p.parkingState}</Text>}
+          </View>
+          {p.speedLimit > 0 && (
+            <View style={[st.limitCircle, p.speedOver && st.overCircle]}>
+              <Text style={st.limitCircleText}>{p.speedLimit}</Text>
+            </View>
+          )}
+        </View>
+        {p.quick}
+      </View>
+      {!!p.telemetry && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            ...(gPos === 'top' ? { top: top + 90, alignSelf: 'center' } : gPos === 'bottom' ? { bottom: bottom + 64, alignSelf: 'center' } : gPos === 'right' ? { right, bottom: bottom + 64 } : { left, bottom: bottom + 64 }),
+          }}
+        >
+          {p.telemetry}
+        </View>
+      )}
+      <View pointerEvents="box-none" style={{ position: 'absolute', bottom, left, right, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <View style={st.textBox}>
+          <Text style={st.textLine}>
+            {p.storageLabel} · {p.telegramOn ? 'TG ON' : 'TG OFF'}
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+          {p.zoom}
+        </View>
+      </View>
+    </View>
   )
 }
 
@@ -237,4 +333,10 @@ const st = StyleSheet.create({
   limit: { backgroundColor: 'rgba(12,14,18,0.6)', borderWidth: 2, borderColor: '#ff3b30', minWidth: 46, justifyContent: 'center' },
   over: { backgroundColor: '#ff3b30', minWidth: 46, justifyContent: 'center' },
   pillText: { color: '#fff', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  textBox: { backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, gap: 2 },
+  textLine: { color: '#fff', fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  textBig: { color: '#fff', fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  limitCircle: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', borderWidth: 4, borderColor: '#d0021b', alignItems: 'center', justifyContent: 'center' },
+  overCircle: { backgroundColor: '#d0021b' },
+  limitCircleText: { color: '#000', fontSize: 18, fontWeight: '900', fontVariant: ['tabular-nums'] },
 })
