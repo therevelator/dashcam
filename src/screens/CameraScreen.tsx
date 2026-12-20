@@ -941,9 +941,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     if (signs.road !== mapRoad) signs.resetRoad()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapRoad])
-  // prioritatea: limita pusă explicit în hartă > semnul citit de cameră > limita legală estimată din hartă
+  // prioritatea: indicatorul citit de cameră (inclusiv cel galben, temporar) > limita pusă explicit
+  // în hartă > limita legală după panoul văzut (localitate, autostradă) > limita estimată din hartă.
+  // Unde nu e niciun semn valabil (a expirat după distanță / tip de drum) rămâne harta.
   const signKmh = signs.active ? signs.limit?.limit ?? 0 : 0
-  const useMapLimit = mapKmh > 0 && (!!mapLimit?.explicit || !signKmh)
+  const signExplicit = signKmh > 0 && !signs.limit?.implied
+  const useMapLimit = mapKmh > 0 && !signExplicit && (!!mapLimit?.explicit || !signKmh)
   limitRef.current = useMapLimit ? mapKmh : signKmh
   // în Jurnal: fiecare limită nouă din hartă, cu drumul și sursa (ca să se poată verifica după drum)
   const loggedMap = useRef('')
@@ -972,7 +975,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const o = orientRef.current
     const altitude = o.altitude ?? gps.altitude
     const heading = gps.heading ?? (o.headingSrc === 'mag' ? o.heading : null)
-    pushSample(gps.latitude, gps.longitude, gps.speed, altitude, heading)
+    pushSample(gps.latitude, gps.longitude, gps.speed, altitude, heading, limitRef.current)
     // variația vitezei din GPS învață axa „înainte” a telefonului (telemetria pe axele mașinii)
     vehicleFrame.gps(gps.speed, gps.heading ?? -1, Date.now())
     tripSample(gps.latitude, gps.longitude, gps.speed, gps.accuracy, {

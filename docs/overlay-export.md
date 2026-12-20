@@ -4,7 +4,7 @@
 
 Saved clips stay clean. The overlay is chosen when you export (**Send** → *With overlay* / without), and the choice is remembered (`settings.overlay`, `exportOverlay`). Optional: burn the overlay right at save time (`stampVideo`, off by default).
 
-Overlay elements (each can be checked in Settings and per export): speed, sign limit (round sign, red background over the limit), signs (stay until the next one), position, altitude, grade, heading, g-force, street, OBD values. The text is computed in JS per second (`src/lib/overlay.ts`); native code only draws it (Media3 on Android, AVFoundation on iPhone).
+Overlay elements (each can be checked in Settings and per export): speed, sign limit (round sign, red background over the limit), signs (stay until the next one), position, altitude, grade, heading, g-force, street, OBD values. The limit circle follows the limit that was on screen at each second (stored in every GPS sample of the clip's track, 7th value; older clips rebuild it from the signs). The text is computed in JS per second (`src/lib/overlay.ts`); native code only draws it (Media3 on Android, AVFoundation on iPhone).
 
 ## Re-encoding for sharing 🧪
 

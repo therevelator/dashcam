@@ -135,10 +135,15 @@ export async function buildOverlayFrames(
   let sgi = -1
   let limit = 0
   let lastSign = ''
+  // clipurile noi au limita aplicată (semn sau hartă, ca pe ecran) în fiecare probă GPS: o luăm de
+  // acolo, ca overlay-ul să arate exact ce arăta ecranul în secunda aia. Clipurile vechi: din semne.
+  const perSample = samples.some((x) => x[6] != null)
+  let sampleLimit = 0
   for (let sec = 0; sec < secs; sec++) {
     const ms = sec * 1000
     while (si + 1 < samples.length && samples[si + 1][0] <= ms + 500) si++
     const s = si >= 0 && ms - samples[si][0] < 10_000 ? samples[si] : null
+    if (perSample && si >= 0) sampleLimit = samples[si][6] ?? sampleLimit
     while (sti + 1 < streets.length && streets[sti + 1].ms <= ms + 500) sti++
     // semnele: limita rămâne până la altă limită / sfârșit; celelalte până apare alt semn
     while (sgi + 1 < signs.length && signs[sgi + 1][0] <= ms + 500) {
@@ -198,7 +203,7 @@ export async function buildOverlayFrames(
     if (o.street && sti >= 0) lines.push(streets[sti].text)
     if (o.signs && lastSign) lines.push(t('Semn: {lastSign}', { lastSign }))
     frameLines.push(lines.filter(Boolean).join('\n'))
-    const lim = o.speedLimit ? limit : 0
+    const lim = o.speedLimit ? (perSample ? sampleLimit : limit) : 0
     frameLimits.push(lim)
     frameOver.push(lim > 0 && kmh != null && kmh > lim + tolerance)
     frameSigns.push(o.signs && lastSign ? SIGNS.findIndex((x) => x.label === lastSign) : -1)
