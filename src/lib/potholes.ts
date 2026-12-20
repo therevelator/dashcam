@@ -60,6 +60,20 @@ export function shouldAcceptPotholeCandidate(opts: {
   return true
 }
 
+/** gropile prin care s-a trecut între from și to (ms epoch): după trecerile salvate sau prima/ultima trecere */
+export function potholesIn(list: readonly Pothole[], from: number, to: number): Pothole[] {
+  return list.filter(
+    (p) =>
+      (p.hits?.some((h) => h[2] >= from && h[2] <= to) ?? false) ||
+      (p.first >= from && p.first <= to) ||
+      (p.last >= from && p.last <= to),
+  )
+}
+
+export function potholesBetween(from: number, to: number): Pothole[] {
+  return potholesIn(listPotholes(), from, to)
+}
+
 export function listPotholes(): Pothole[] {
   if (cache) return cache
   try {

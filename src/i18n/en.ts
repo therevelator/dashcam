@@ -1025,7 +1025,7 @@ export const en: Record<string, string> = {
   'salvat': 'saved',
   'Rezumatul zilei': 'Day summary',
   'Niciun drum în această zi': 'No trips this day',
-  '<div class="legend">Traseul colorat după viteză · roșu închis = aglomerat · puncte galbene/roșii = evenimente · pătrate maro = gropi · verde = plecare, negru = sosire</div>': '<div class="legend">Route colored by speed · dark red = traffic · yellow/red dots = events · brown squares = potholes · green = start, black = finish</div>',
+  '<div class="legend">Traseul colorat după viteză · roșu închis = aglomerat · puncte galbene/roșii = evenimente · romburi maro = gropi (închis = mare) · verde = plecare, negru = sosire</div>': '<div class="legend">Route colored by speed · dark red = traffic · yellow/red dots = events · brown diamonds = potholes (dark = large) · green = start, black = finish</div>',
   'Drumurile zilei': 'The day\'s trips',
   '<div class="muted">Scanează codul QR ca să deschizi clipul de pe Google Drive.</div>': '<div class="muted">Scan the QR code to open the clip on Google Drive.</div>',
   '<div class="muted">Clipurile sunt pe telefon (Clipuri → Salvate / Impact), după ID. Cu Google Drive conectat, fiecare clip primește un cod QR.</div>': '<div class="muted">The clips are on the phone (Clips → Saved / Impact), by ID. With Google Drive connected, every clip gets a QR code.</div>',
@@ -2377,5 +2377,13 @@ export default {
   "Configurează": "Configure",
   "Pune întâi API Token-ul Cloudflare": "Enter the Cloudflare API Token first",
   "Relay configurat: {url}": "Relay configured: {url}",
-  "Șterge configurarea Cloudflare": "Clear Cloudflare setup"
+  "Șterge configurarea Cloudflare": "Clear Cloudflare setup",
+  '{0} · groapă {1}, {2} g{3}{4}': '{0} · {1} pothole, {2} g{3}{4}',
+  ' · {n} treceri': ' · {n} passes',
+  'groapă': 'pothole',
+  'închis = mare': 'dark = large',
+  'Mărime': 'Size',
+  'Treceri': 'Passes',
+  'Loc': 'Location',
+  'Ora': 'Time',
 }

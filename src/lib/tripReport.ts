@@ -1,6 +1,8 @@
 import { harshCounts } from './harshEvents'
 import { gStats } from './gstats'
 import type { Journal } from './journal'
+import { potholeLevel, POTHOLE_LABELS, potholesBetween, type Pothole } from './potholes'
+import { cleanRoute } from './routeStats'
 import type { ClipTrack } from './track'
 import { scoreJournal, scoreWord } from './score'
 import { formatDuration, tripAvg, tripObdLines } from './trip'
@@ -81,8 +83,8 @@ export function journalCsv(j: Pick<Journal, 'start' | 'route' | 'tele' | 'events
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /** Traseul ca SVG (proiecție plată pe cutia traseului, suficientă pentru un oraș / o țară). */
-function routeSvg(j: Journal, w: number, h: number): string {
-  const r = j.route ?? []
+function routeSvg(j: Journal, w: number, h: number, holes: readonly Pothole[] = []): string {
+  const r = cleanRoute(j.route ?? [])
   if (r.length < 2) return ''
   let minLat = Infinity
   let maxLat = -Infinity
@@ -114,10 +116,24 @@ function routeSvg(j: Journal, w: number, h: number): string {
   const ev = j.events
     .filter((e) => e.lat != null && (e.sev ?? 0) >= 1)
     .map((e) => `<circle cx="${X(e.lon!).toFixed(1)}" cy="${Y(e.lat!).toFixed(1)}" r="4" fill="${e.sev === 2 ? '#c62828' : '#f9a825'}"/>`)
+  // gropile: romburi maro (închis = mare), lângă traseu
+  const near = (lat: number, lon: number) => {
+    const x = X(lon)
+    const y = Y(lat)
+    return x >= -6 && x <= w + 6 && y >= -6 && y <= h + 6
+  }
+  const ph = holes
+    .filter((p) => near(p.lat, p.lon))
+    .map((p) => {
+      const z = potholeLevel(p.g) === 2 ? 6 : 4.5
+      const x = X(p.lon)
+      const y = Y(p.lat)
+      return `<polygon points="${x.toFixed(1)},${(y - z).toFixed(1)} ${(x + z).toFixed(1)},${y.toFixed(1)} ${x.toFixed(1)},${(y + z).toFixed(1)} ${(x - z).toFixed(1)},${y.toFixed(1)}" fill="${potholeLevel(p.g) === 2 ? '#7a3b0c' : '#b5651d'}" stroke="#fff" stroke-width="1.2"/>`
+    })
   const a = r[0]
   const b = r[r.length - 1]
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="background:#f4f4f6;border-radius:8px">
-<g stroke-width="3" stroke-linecap="round">${segs.join('')}</g>${ev.join('')}
+<g stroke-width="3" stroke-linecap="round">${segs.join('')}</g>${ph.join('')}${ev.join('')}
 <circle cx="${X(a[2])}" cy="${Y(a[1])}" r="6" fill="#2e7d32"/><circle cx="${X(b[2])}" cy="${Y(b[1])}" r="6" fill="#111"/></svg>`
 }
 
@@ -286,6 +302,17 @@ export function journalHtml(j: Journal, mph: boolean): string {
         }</td></tr>`,
     )
     .join('')
+  const holes = potholesBetween(j.start, j.end)
+  stats.push(stat(tr('Gropi'), String(holes.length)))
+  const holeRows = holes
+    .map((p) => {
+      const at = p.hits?.filter((x) => x[2] >= j.start && x[2] <= j.end).pop()
+      const kmh = at && at[0] >= 0 ? at[0] : p.kmh
+      return `<tr><td>${clock(at?.[2] ?? p.last)}</td><td>${esc(tr(POTHOLE_LABELS[potholeLevel(p.g)]))}</td><td>${(at?.[1] ?? p.g).toFixed(2)} g</td><td>${
+        kmh != null ? spd(kmh / 3.6) : ''
+      }</td><td>${p.n}</td><td><a href="https://www.google.com/maps?q=${p.lat},${p.lon}">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</a></td></tr>`
+    })
+    .join('')
   const comps = sc.components
     .map((c) => `<tr><td>${esc(c.label)}</td><td>${c.score ?? '—'}</td><td>${esc(c.why.join('; '))}</td></tr>`)
     .join('')
@@ -307,12 +334,14 @@ tr.s1 td{background:#fff8e1}tr.s2 td{background:#ffebee}a{color:#1565c0}
   }</div>
 <span class="score" style="background:${sc.total >= 85 ? '#2e7d32' : sc.total >= 70 ? '#f9a825' : '#c62828'}">${sc.total}/100</span>
 <span style="margin-left:8px">${esc(scoreWord(sc.total))}</span>
-${routeSvg(j, 540, 300)}
+${routeSvg(j, 540, 300, holes)}
+${holes.length ? `<div class="muted">◆ ${tr('groapă')} (${tr('închis = mare')})</div>` : ''}
 <div class="grid">${stats.join('')}</div>
 ${speedCols.some((x) => x) ? `<h2>${tr('Viteza')}</h2>${barsSvg(speedCols, 540, 70, '#1e88e5')}` : ''}
 ${Number.isFinite(altMin) ? `<h2>${tr('Altitudine (min {0} m)', { 0: Math.round(altMin) })}</h2>${barsSvg(altCols.map((a) => (a ? a - altMin + 1 : 0)), 540, 50, '#5c8ddb')}` : ''}
 ${g.axes ? `<h2>${tr('Forța g față/spate (sus accelerare, jos frânare)')}</h2>${barsSvg(lonCols, 540, 60, '#34c759', true)}` : ''}
 ${obdSection(j)}
+${holes.length ? `<h2>${tr('Gropi')}</h2><table><tr><th>${tr('Ora')}</th><th>${tr('Mărime')}</th><th>${tr('Șoc')}</th><th>${tr('Viteză')}</th><th>${tr('Treceri')}</th><th>${tr('Loc')}</th></tr>${holeRows}</table>` : ''}
 <h2>${tr('Scor șofer')}</h2><table>${comps}</table>
 <h2>${tr('Cronologie')}</h2><table>${events}</table>
 <p class="muted">${tr('Generat de DashCam')} · ${esc(new Date().toLocaleString(locale()))}</p>

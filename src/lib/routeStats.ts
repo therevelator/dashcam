@@ -180,3 +180,49 @@ export function accelProfile(r: readonly RoutePoint[], ncols = 80): AccelProfile
   res.hardBrakeS = Math.round(res.hardBrakeS)
   return res
 }
+
+/** peste atât (m/s, ~330 km/h) între două puncte e un salt de GPS, nu mers */
+const JUMP_MS = 92
+
+/**
+ * Traseul fără punctele stricate: coordonate lipsă / NaN / 0,0 și salturile de GPS (un punct la
+ * zeci de km de restul). Un singur salt de-ăsta face harta să încadreze o zonă goală, cu drumul
+ * cât un punct. Dacă după un „salt” vin mai multe puncte la rând tot acolo, ancora era greșită:
+ * o mutăm acolo.
+ */
+export function cleanRoute<T extends RoutePoint>(r: readonly T[]): T[] {
+  const out: T[] = []
+  let rejected: T[] = []
+  for (const p of r) {
+    const t = p[0]
+    const lat = p[1]
+    const lon = p[2]
+    if (t == null || lat == null || lon == null) continue
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue
+    if (Math.abs(lat) < 1e-6 && Math.abs(lon) < 1e-6) continue
+    const last = out[out.length - 1]
+    if (!last) {
+      out.push(p)
+      continue
+    }
+    const d = hav(last[1] as number, last[2] as number, lat, lon)
+    const dt = Math.max(1, (t - (last[0] as number)) / 1000)
+    if (d > 500 && d / dt > JUMP_MS) {
+      rejected.push(p)
+      // 5 puncte la rând „departe” dar apropiate între ele: greșit era ce aveam înainte
+      if (rejected.length >= 5) {
+        const a = rejected[0]
+        const coherent = rejected.every((q) => hav(a[1] as number, a[2] as number, q[1] as number, q[2] as number) < 5000)
+        if (coherent && out.length < rejected.length) {
+          out.length = 0
+          out.push(...rejected)
+        }
+        rejected = []
+      }
+      continue
+    }
+    rejected = []
+    out.push(p)
+  }
+  return out
+}
