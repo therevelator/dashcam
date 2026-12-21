@@ -4,8 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
 import { deleteSecureValue, getSecureValue, setSecureValue } from '../../modules/dashcam-storage/src'
 import { IS_OLD_ANDROID } from './device'
-
-const TELEGRAM_TOKEN_KEY = 'telegram_bot_token'
+import { createVault, hasSecrets } from './secrets'
 
 export type VideoBitrate = 'auto' | 'low' | 'medium' | 'high' | 'max'
 
@@ -944,14 +943,6 @@ function load(): AppSettings {
     const merged: AppSettings = { ...defaultSettings(), ...parsed }
     const d = defaultSettings()
     merged.telegram = { ...d.telegram, ...(parsed.telegram ?? {}) }
-    const legacyToken = (merged.telegram.token ?? '').trim()
-    const secureToken = (getSecureValue(TELEGRAM_TOKEN_KEY) ?? '').trim()
-    if (legacyToken && !secureToken) {
-      setSecureValue(TELEGRAM_TOKEN_KEY, legacyToken)
-      merged.telegram.token = legacyToken
-    } else {
-      merged.telegram.token = secureToken
-    }
     merged.telegram.events = { ...d.telegram.events, ...(parsed.telegram?.events ?? {}) }
     merged.engine = { ...d.engine, ...(parsed.engine ?? {}) }
     merged.obd = { ...d.obd, ...(parsed.obd ?? {}) }
@@ -1047,7 +1038,43 @@ function load(): AppSettings {
   }
 }
 
-let state: AppSettings = load()
+// secretele stau în Keychain / Keystore, nu în settings.json (vezi secrets.ts)
+const vault = createVault({ get: getSecureValue, set: setSecureValue, remove: deleteSecureValue })
+
+function writeFiles(json: string) {
+  // întâi copia, apoi fișierul principal: oricând s-ar opri aplicația, unul din ele e întreg
+  backup.write(json)
+  file.write(json)
+}
+
+/** true dacă fișierul are secrete în clar (sau e stricat și nu putem ști) */
+function exposesSecrets(f: File): boolean {
+  if (!f.exists) return false
+  try {
+    return hasSecrets(JSON.parse(f.textSync()))
+  } catch {
+    return true
+  }
+}
+
+function loadWithSecrets(): AppSettings {
+  try {
+    if (!file.exists && !backup.exists) vault.clear()
+  } catch {}
+  const full = vault.load(load())
+  try {
+    // versiunile vechi le scriau în clar: rescriem ambele fișiere fără ele, restul rămâne neatins
+    if (exposesSecrets(file) || exposesSecrets(backup)) {
+      const parsed = readParsed()
+      if (parsed) writeFiles(JSON.stringify(vault.strip(parsed)))
+    }
+  } catch (e) {
+    console.warn('Secretele nu au putut fi scoase din settings.json', e)
+  }
+  return full
+}
+
+let state: AppSettings = loadWithSecrets()
 const listeners = new Set<() => void>()
 
 export function getSettings(): AppSettings {
@@ -1061,18 +1088,10 @@ export function updateSettings(fn: (s: AppSettings) => AppSettings) {
   if (next.hudPreset !== 'custom' && next.hudPreset === prev.hudPreset && !matchesPreset(next, next.hudPreset)) {
     next = { ...next, hudPreset: 'custom' }
   }
-  if (next.telegram.token !== prev.telegram.token) {
-    const tok = next.telegram.token.trim()
-    if (tok) setSecureValue(TELEGRAM_TOKEN_KEY, tok)
-    else deleteSecureValue(TELEGRAM_TOKEN_KEY)
-  }
   state = next
-  const persisted = { ...state, telegram: { ...state.telegram, token: '' } }
-  const json = JSON.stringify(persisted)
+  const json = JSON.stringify(vault.save(state))
   try {
-    // întâi copia, apoi fișierul principal: oricând s-ar opri aplicația, unul din ele e întreg
-    backup.write(json)
-    file.write(json)
+    writeFiles(json)
   } catch (e) {
     console.warn('Setările nu au putut fi salvate', e)
   }
