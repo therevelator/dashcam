@@ -36,7 +36,6 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme
   const [sideW, setSideW] = useState(0)
   const [deckH, setDeckH] = useState(0)
   const shown = p.speed != null && p.speed !== '—' ? Number(p.speed) : null
-  const kmh = shown == null ? null : p.speedUnit === 'mph' ? shown * 1.609 : shown
   const obd = useSettings().obd
   const hasSide = !!p.zoom || !!p.exposure
 
@@ -70,7 +69,7 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme
     <View pointerEvents="box-none" style={{ flex: 1, minWidth: 0, gap }}>
       <View pointerEvents="box-none" style={portrait ? { gap } : { flexDirection: 'row', gap: 10 * u }}>
         <View pointerEvents="box-none" style={portrait ? null : { flex: 1, minWidth: 0 }}>
-          <TopBar p={p} skin={skin} u={u} kmh={kmh} />
+          <TopBar p={p} skin={skin} u={u} />
         </View>
         {speedBox}
       </View>

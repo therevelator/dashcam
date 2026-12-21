@@ -558,7 +558,7 @@ function ScreenSection() {
       {isDeckTheme(s.uiTheme) && (
         <ChoiceRow
           label={tr('Banda de sus')}
-          hint={tr('Compactă: REC, camera și pictogramele de stare; atingerea desface tot pentru câteva secunde, iar ce nu e în regulă apare singur')}
+          hint={tr('Collapsed: REC, camera și pictogramele de stare; atingerea desface tot pentru câteva secunde, iar ce nu e în regulă apare singur · Permanent: toate butoanele rămân pe ecran')}
           value={s.topBar}
           options={TOP_BAR_OPTIONS.map((o) => ({ value: o.value, label: tr(o.label) }))}
           onChange={(topBar) => updateSettings((x) => ({ ...x, topBar }))}

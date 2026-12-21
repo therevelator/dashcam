@@ -11,36 +11,20 @@ import type { Skin } from './skins'
 const BAD = '#ffb340'
 const OPEN_MS = 7000
 
-/** în mers = peste 8 km/h; pe loc = sub 3 km/h timp de 5 s (semaforul scurt nu desface bara) */
-function useMoving(kmh: number | null) {
-  const [moving, setMoving] = useState(false)
-  const fast = kmh != null && kmh >= 8
-  const slow = kmh == null || kmh < 3
-  useEffect(() => {
-    if (fast) setMoving(true)
-    if (!slow) return
-    const id = setTimeout(() => setMoving(false), 5000)
-    return () => clearTimeout(id)
-  }, [fast, slow])
-  return moving
-}
-
 /**
- * Banda de sus. Compact: REC, camera (mod · obiectiv · rezoluție) și pictogramele de stare; ce nu e în
- * regulă apare singur, cu text. O atingere desface tot, 7 s. Complet: toate butoanele, ca în schițe.
+ * Banda de sus. Collapsed: REC, camera (mod · obiectiv · rezoluție) și pictogramele de stare; ce nu e în
+ * regulă apare singur, cu text. O atingere desface tot, 7 s. Permanent: toate butoanele, ca în schițe.
  */
-export function TopBar({ p, skin, u, kmh }: { p: HudProps; skin: Skin; u: number; kmh: number | null }) {
+export function TopBar({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
   useLang()
-  const mode = useSettings().topBar
+  const always = useSettings().topBar === 'permanent'
   const obd = useObd()
-  const moving = useMoving(kmh)
   const [openAt, setOpenAt] = useState(0)
   useEffect(() => {
     if (!openAt) return
     const id = setTimeout(() => setOpenAt(0), OPEN_MS)
     return () => clearTimeout(id)
   }, [openAt])
-  const always = mode === 'full' || (mode === 'auto' && !moving)
   const full = always || openAt > 0
   const d = p.deck
   const f = 13 * u

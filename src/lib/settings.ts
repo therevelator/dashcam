@@ -121,10 +121,10 @@ export interface AppSettings {
   /** tema interfeței de pe ecranul camerei */
   uiTheme: 'frost' | 'neon' | 'cockpit' | 'drive' | 'glass' | 'cluster' | 'hud'
   /**
-   * ce se vede sus în temele Frost / Neon / Cockpit: compact (REC, camera și pictograme, restul la
-   * atingere), auto (complet pe loc, compact în mers) sau full (tot, mereu)
+   * ce se vede sus în temele Frost / Neon / Cockpit: collapsed (REC, camera și pictograme, restul la
+   * atingere) sau permanent (toate butoanele, mereu)
    */
-  topBar: 'compact' | 'auto' | 'full'
+  topBar: 'permanent' | 'collapsed'
   /** poziția chenarului cu camera din față (mod dual), mutat cu degetul: fracții 0..1 din spațiul liber */
   pipPos?: { portrait?: { x: number; y: number }; landscape?: { x: number; y: number } }
   /** ștampila (dată, oră, viteză, coordonate) arsă în clipurile salvate și de impact */
@@ -199,9 +199,8 @@ export interface AppSettings {
 
 /** opțiunile temelor Frost / Neon / Cockpit (Setări și Acces rapid); textele se traduc la afișare */
 export const TOP_BAR_OPTIONS: { value: AppSettings['topBar']; label: string }[] = [
-  { value: 'compact', label: 'Compactă' },
-  { value: 'auto', label: 'Compactă doar în mers' },
-  { value: 'full', label: 'Completă' },
+  { value: 'permanent', label: 'Permanent' },
+  { value: 'collapsed', label: 'Collapsed' },
 ]
 export const DECK_OBD_OPTIONS: { value: ObdSettings['deck']; label: string }[] = [
   { value: 'auto', label: 'Date OBD' },
@@ -749,7 +748,7 @@ export const defaultSettings = (): AppSettings => ({
   copyToGallery: Platform.OS !== 'ios',
   orientation: 'auto',
   uiTheme: 'frost',
-  topBar: 'compact',
+  topBar: 'collapsed',
   // instalare nouă: tot ce au panourile de jos (presetul Telemetry)
   hudPreset: 'telemetry',
   hudCompact: false,
