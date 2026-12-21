@@ -19,7 +19,7 @@ The repository is **public**. Never write keys, tokens, passwords, Live links, e
 
 - **Work on a branch.** Push to `main` only when the owner says "push". That approval covers the work ready at that moment, not later work.
 - **A push to `main` builds the APK and IPA** and publishes a public `build-N` release. A newer push cancels a build still running, so check the Actions tab first.
-- **The owner tests on the phone himself.** Tell him when something is ready and say plainly what was not tested. Never report a feature as working on a phone unless he confirmed it.
+- **The owner does the phone testing.** Say when something is ready and what was not tested. Never report a feature as working on a phone unless the owner confirmed it.
 - **Reply in Romanian.** Commit messages and code comments are mostly Romanian; `docs/` is in English.
 - When a feature changes, update its page in `docs/`, with ✅ / 🧪 / 🚧 as explained in [docs/README.md](docs/README.md).
 
