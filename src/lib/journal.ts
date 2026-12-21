@@ -5,6 +5,7 @@ import { gMax, gPeaks, lastSample, readTrack, samplesBetween, signsIn } from './
 import { type TeleTuple, teleBetween } from './telemetry'
 import type { TripSummary } from './trip'
 import { obdLogBetween, type ObdTripLog } from './obd/history'
+import { cleanRoute } from './routeStats'
 import { t as tr } from '../i18n'
 
 /**
@@ -457,9 +458,10 @@ const placeName = (r: Location.LocationGeocodedAddress) =>
  */
 export async function fillPlaces(j: Journal): Promise<Journal | null> {
   if (j.places?.from && j.places?.to) return null
-  const r = j.route
-  const first = r?.[0] ?? j.events.find((e) => e.lat != null)
-  const last = r?.[r.length - 1] ?? [...j.events].reverse().find((e) => e.lat != null)
+  // prima poziție poate fi una veche, din alt loc
+  const r = cleanRoute(j.route ?? [])
+  const first = r.length ? r[0] : j.events.find((e) => e.lat != null)
+  const last = r.length ? r[r.length - 1] : [...j.events].reverse().find((e) => e.lat != null)
   if (!first || !last) return null
   const ll = (p: typeof first) => (Array.isArray(p) ? { latitude: p[1], longitude: p[2] } : { latitude: p.lat!, longitude: p.lon! })
   try {
@@ -490,6 +492,14 @@ export function listJournals(): JournalIndexItem[] {
   } catch {
     return []
   }
+}
+
+/** Evenimentele din jurnal dintre două momente: din drumul în curs sau din cel salvat care le conține. */
+export function journalEventsBetween(start: number, end: number): JournalEvent[] {
+  const inside = (e: JournalEvent) => e.t >= start && e.t <= end
+  if (live && live.start < end) return live.events.filter(inside)
+  const it = listJournals().find((x) => x.start < end && x.end > start)
+  return (it && readJournal(it.id)?.events.filter(inside)) ?? []
 }
 
 export function readJournal(id: string): Journal | null {

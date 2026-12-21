@@ -53,6 +53,8 @@ Every trip, everything except video: events with time to the second and place, s
 
 Detected from the accelerometer (sensitivity 1–3), stored in `potholes.json`, shown on a map (*Recordings → Potholes*). Tapping one opens a card: g, m/s², speed, address, coordinates, number of passes, Maps / Waze / Share / Delete.
 
+The potholes passed on a trip also appear on the trip map (*Trips → trip details*, brown diamonds, dark = large) and in the trip PDF (map + table); the daily report PDF shows the day's potholes the same way (`potholesIn` / `potholesBetween` in `src/lib/potholes.ts`). Route maps drop broken GPS points (0,0, NaN, jumps faster than ~330 km/h, a stale position at the start) with `cleanRoute` (`src/lib/routeStats.ts`): the longest plausible run of points is kept. Without internet the map still draws the route. They re-fit when the WebView gets its real size.
+
 ## Daily report 🧪
 
 *Trips → Day report*: pick a day, get a PDF (each clip = thumbnail + time + ID + QR code to Google Drive if backup is on) or a ZIP (PDF + clips). Also sent on Telegram as a PDF at the chosen hour (never while driving). The last 14 reports are kept in `Documents/reports`.

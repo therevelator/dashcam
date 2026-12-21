@@ -1,6 +1,8 @@
 import { harshCounts } from './harshEvents'
 import { gStats } from './gstats'
 import type { Journal } from './journal'
+import { potholeLevel, POTHOLE_LABELS, potholesBetween, type Pothole } from './potholes'
+import { cleanRoute } from './routeStats'
 import type { ClipTrack } from './track'
 import { scoreJournal, scoreWord } from './score'
 import { formatDuration, tripAvg, tripObdLines } from './trip'
@@ -78,11 +80,11 @@ export function journalCsv(j: Pick<Journal, 'start' | 'route' | 'tele' | 'events
   return out.join('\n')
 }
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /** Traseul ca SVG (proiecție plată pe cutia traseului, suficientă pentru un oraș / o țară). */
-function routeSvg(j: Journal, w: number, h: number): string {
-  const r = j.route ?? []
+export function routeSvg(j: Journal, w: number, h: number, holes: readonly Pothole[] = []): string {
+  const r = cleanRoute(j.route ?? [])
   if (r.length < 2) return ''
   let minLat = Infinity
   let maxLat = -Infinity
@@ -114,15 +116,29 @@ function routeSvg(j: Journal, w: number, h: number): string {
   const ev = j.events
     .filter((e) => e.lat != null && (e.sev ?? 0) >= 1)
     .map((e) => `<circle cx="${X(e.lon!).toFixed(1)}" cy="${Y(e.lat!).toFixed(1)}" r="4" fill="${e.sev === 2 ? '#c62828' : '#f9a825'}"/>`)
+  // gropile: romburi maro (închis = mare), lângă traseu
+  const near = (lat: number, lon: number) => {
+    const x = X(lon)
+    const y = Y(lat)
+    return x >= -6 && x <= w + 6 && y >= -6 && y <= h + 6
+  }
+  const ph = holes
+    .filter((p) => near(p.lat, p.lon))
+    .map((p) => {
+      const z = potholeLevel(p.g) === 2 ? 6 : 4.5
+      const x = X(p.lon)
+      const y = Y(p.lat)
+      return `<polygon points="${x.toFixed(1)},${(y - z).toFixed(1)} ${(x + z).toFixed(1)},${y.toFixed(1)} ${x.toFixed(1)},${(y + z).toFixed(1)} ${(x - z).toFixed(1)},${y.toFixed(1)}" fill="${potholeLevel(p.g) === 2 ? '#7a3b0c' : '#b5651d'}" stroke="#fff" stroke-width="1.2"/>`
+    })
   const a = r[0]
   const b = r[r.length - 1]
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="background:#f4f4f6;border-radius:8px">
-<g stroke-width="3" stroke-linecap="round">${segs.join('')}</g>${ev.join('')}
+<g stroke-width="3" stroke-linecap="round">${segs.join('')}</g>${ph.join('')}${ev.join('')}
 <circle cx="${X(a[2])}" cy="${Y(a[1])}" r="6" fill="#2e7d32"/><circle cx="${X(b[2])}" cy="${Y(b[1])}" r="6" fill="#111"/></svg>`
 }
 
 /** Grafic de bare SVG (valori pe coloane). */
-function barsSvg(values: number[], w: number, h: number, color: string, signed = false): string {
+export function barsSvg(values: number[], w: number, h: number, color: string, signed = false): string {
   if (!values.length) return ''
   const m = Math.max(signed ? 0.3 : 1, ...values.map(Math.abs))
   const bw = w / values.length
@@ -138,7 +154,7 @@ function barsSvg(values: number[], w: number, h: number, color: string, signed =
   return `<svg width="${w}" height="${h}" style="background:#f4f4f6;border-radius:6px">${bars}${signed ? `<line x1="0" x2="${w}" y1="${mid}" y2="${mid}" stroke="#999"/>` : ''}</svg>`
 }
 
-function cols(values: [number, number][], span: number, n = 120): number[] {
+export function cols(values: [number, number][], span: number, n = 120): number[] {
   const out = new Array<number>(n).fill(0)
   for (const [t, v] of values) {
     const c = Math.min(n - 1, Math.floor((t / Math.max(1, span)) * n))
@@ -186,12 +202,13 @@ function lineSvg(values: (number | null)[], w: number, h: number, color: string)
 const OBD_COLORS = ['#1e88e5', '#e53935', '#43a047', '#fb8c00', '#8e24aa', '#00897b', '#6d4c41', '#3949ab']
 
 /** Secțiunea OBD-II a raportului: rezumatul, tabelul min/medie/max și câte un grafic pe valoare. */
-function obdSection(j: Journal): string {
+export function obdSection(j: Journal): string {
   const log = j.obd
   if (!log || !log.rows.length)
     return `<h2>OBD-II</h2><p style="color:#888">${esc(tr('OBD indisponibil: adaptorul nu a fost conectat în această călătorie.'))}</p>`
   const span = Math.max(1, j.end - j.start)
-  const n = 120
+  // la clipuri / drumuri scurte: mai puține coloane, altfel cele goale rup linia
+  const n = Math.max(2, Math.min(120, Math.ceil(log.rows.length / 2)))
   const lines = j.summary ? tripObdLines(j.summary) : []
   const rowsHtml: string[] = []
   const charts: string[] = []
@@ -236,6 +253,17 @@ ${lines.length ? `<p>${lines.map(esc).join('<br>')}</p>` : ''}
 <div class="og">${charts.join('')}</div>
 <p class="muted">${esc(tr('Valorile citite de la mașină prin adaptorul OBD-II, la circa 2 s. Tabelul complet, pe secundă, e în CSV.'))}</p>`
 }
+
+/** stilul comun al rapoartelor PDF (călătorie, pachet de probă) */
+export const REPORT_CSS = `body{font-family:-apple-system,Roboto,sans-serif;color:#111;margin:28px;font-size:12px}
+h1{font-size:20px;margin:0;text-transform:capitalize}h2{font-size:14px;margin:18px 0 6px}
+.sub{color:#666;margin:2px 0 10px}.grid{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0}
+.st{width:150px}.st b{display:block;font-size:15px}.st span{color:#666;font-size:11px}
+.score{display:inline-block;padding:6px 12px;border-radius:12px;color:#fff;font-weight:800;font-size:18px}
+table{border-collapse:collapse;width:100%}td{padding:3px 6px;border-bottom:1px solid #eee;vertical-align:top}
+tr.s1 td{background:#fff8e1}tr.s2 td{background:#ffebee}a{color:#1565c0}
+.muted{color:#888;font-size:10px}th{text-align:left;padding:3px 6px;border-bottom:1px solid #ccc;font-size:11px}
+.og{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:10px}.oc{width:260px;page-break-inside:avoid}.ol{font-size:11px;font-weight:600;margin-bottom:2px}`
 
 /** Raportul călătoriei ca pagină HTML (A4), transformat în PDF de expo-print. */
 export function journalHtml(j: Journal, mph: boolean): string {
@@ -286,33 +314,37 @@ export function journalHtml(j: Journal, mph: boolean): string {
         }</td></tr>`,
     )
     .join('')
+  const holes = potholesBetween(j.start, j.end)
+  stats.push(stat(tr('Gropi'), String(holes.length)))
+  const holeRows = holes
+    .map((p) => {
+      const at = p.hits?.filter((x) => x[2] >= j.start && x[2] <= j.end).pop()
+      const kmh = at && at[0] >= 0 ? at[0] : p.kmh
+      return `<tr><td>${clock(at?.[2] ?? p.last)}</td><td>${esc(tr(POTHOLE_LABELS[potholeLevel(p.g)]))}</td><td>${(at?.[1] ?? p.g).toFixed(2)} g</td><td>${
+        kmh != null ? spd(kmh / 3.6) : ''
+      }</td><td>${p.n}</td><td><a href="https://www.google.com/maps?q=${p.lat},${p.lon}">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</a></td></tr>`
+    })
+    .join('')
   const comps = sc.components
     .map((c) => `<tr><td>${esc(c.label)}</td><td>${c.score ?? '—'}</td><td>${esc(c.why.join('; '))}</td></tr>`)
     .join('')
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-body{font-family:-apple-system,Roboto,sans-serif;color:#111;margin:28px;font-size:12px}
-h1{font-size:20px;margin:0;text-transform:capitalize}h2{font-size:14px;margin:18px 0 6px}
-.sub{color:#666;margin:2px 0 10px}.grid{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0}
-.st{width:150px}.st b{display:block;font-size:15px}.st span{color:#666;font-size:11px}
-.score{display:inline-block;padding:6px 12px;border-radius:12px;color:#fff;font-weight:800;font-size:18px}
-table{border-collapse:collapse;width:100%}td{padding:3px 6px;border-bottom:1px solid #eee;vertical-align:top}
-tr.s1 td{background:#fff8e1}tr.s2 td{background:#ffebee}a{color:#1565c0}
-.muted{color:#888;font-size:10px}th{text-align:left;padding:3px 6px;border-bottom:1px solid #ccc;font-size:11px}
-.og{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:10px}.oc{width:260px;page-break-inside:avoid}.ol{font-size:11px;font-weight:600;margin-bottom:2px}
-</style></head><body>
+${REPORT_CSS}</style></head><body>
 <h1>${tr('Călătorie')} · ${esc(dateLong(j.start))}</h1>
 <div class="sub">${clock(j.start)} – ${clock(j.end)}${j.mode ? tr(' · mod {0}', { 0: esc(tr(j.mode)) }) : ''}${
     j.places?.from || j.places?.to ? `<br>${esc(j.places?.from ?? '?')} → ${esc(j.places?.to ?? '?')}` : ''
   }</div>
 <span class="score" style="background:${sc.total >= 85 ? '#2e7d32' : sc.total >= 70 ? '#f9a825' : '#c62828'}">${sc.total}/100</span>
 <span style="margin-left:8px">${esc(scoreWord(sc.total))}</span>
-${routeSvg(j, 540, 300)}
+${routeSvg(j, 540, 300, holes)}
+${holes.length ? `<div class="muted">◆ ${tr('groapă')} (${tr('închis = mare')})</div>` : ''}
 <div class="grid">${stats.join('')}</div>
 ${speedCols.some((x) => x) ? `<h2>${tr('Viteza')}</h2>${barsSvg(speedCols, 540, 70, '#1e88e5')}` : ''}
 ${Number.isFinite(altMin) ? `<h2>${tr('Altitudine (min {0} m)', { 0: Math.round(altMin) })}</h2>${barsSvg(altCols.map((a) => (a ? a - altMin + 1 : 0)), 540, 50, '#5c8ddb')}` : ''}
 ${g.axes ? `<h2>${tr('Forța g față/spate (sus accelerare, jos frânare)')}</h2>${barsSvg(lonCols, 540, 60, '#34c759', true)}` : ''}
 ${obdSection(j)}
+${holes.length ? `<h2>${tr('Gropi')}</h2><table><tr><th>${tr('Ora')}</th><th>${tr('Mărime')}</th><th>${tr('Șoc')}</th><th>${tr('Viteză')}</th><th>${tr('Treceri')}</th><th>${tr('Loc')}</th></tr>${holeRows}</table>` : ''}
 <h2>${tr('Scor șofer')}</h2><table>${comps}</table>
 <h2>${tr('Cronologie')}</h2><table>${events}</table>
 <p class="muted">${tr('Generat de DashCam')} · ${esc(new Date().toLocaleString(locale()))}</p>

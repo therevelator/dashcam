@@ -25,7 +25,8 @@ import { toUri } from '../lib/storage-paths'
 import type { ClipTrack } from '../lib/track'
 import { formatDuration, listTrips, tripAvg, tripPausesText, tripScore, type TripSummary } from '../lib/trip'
 import { journalCsv, journalHtml } from '../lib/tripReport'
-import { findJams, type Jam } from '../lib/routeStats'
+import { cleanRoute, findJams, type Jam } from '../lib/routeStats'
+import { potholeLevel, POTHOLE_LABELS, potholesBetween } from '../lib/potholes'
 import { AccelChart } from './AccelChart'
 import { TripObdSection } from './obd/TripObd'
 import { DayReportBar } from './DayReport'
@@ -319,6 +320,14 @@ export function JournalDetail({
   const jamSegs = useMemo(() => jamSegments(jams, j?.start ?? 0, settings.speedUnit === 'mph'), [jams, j, settings.speedUnit])
   const score = useMemo(() => (j ? scoreJournal(j) : null), [j])
   const plates = useMemo(() => (j ? journalPlates(j) : []), [j])
+  // același obiect între randări, ca harta să nu se refacă
+  const track = useMemo<ClipTrack | null>(
+    () => {
+      const samples = cleanRoute(j?.route ?? [])
+      return j && samples.length >= 2 ? { v: 1, start: j.start, end: j.end, samples } : null
+    },
+    [j],
+  )
   const [map, setMap] = useState(false)
   const [showScore, setShowScore] = useState(false)
   const [allEvents, setAllEvents] = useState(false)
@@ -340,8 +349,6 @@ export function JournalDetail({
   const tMin = temps.length ? Math.min(...temps.map((x) => x[1] as number)) : null
   const tMax = temps.length ? Math.max(...temps.map((x) => x[1] as number)) : null
   const batt = j.temps?.filter((x) => x[3] != null) ?? []
-  const track: ClipTrack | null =
-    j.route && j.route.length >= 2 ? { v: 1, start: j.start, end: j.end, samples: j.route } : null
 
   const del = () =>
     Alert.alert(tr('Ștergi jurnalul drumului?'), tr('Clipurile nu se șterg.'), [
@@ -699,6 +706,8 @@ function clipFor(j: Journal, e: JournalEvent): string | null {
   return null
 }
 
+const POTHOLE_COLOR = '#b5651d'
+
 const MARK: Partial<Record<JournalKind, [string, string]>> = {
   impact: ['#ff3b30', N_('Impact')],
   brake: ['#ff9500', N_('Frânare bruscă')],
@@ -716,6 +725,26 @@ function journalMarkers(j: Journal, mph: boolean): MapMarker[] {
     const m = MARK[e.kind]
     if (!m || e.lat == null || e.lon == null) continue
     out.push({ lat: e.lat, lon: e.lon, color: m[0], label: `${clock(e.t)} · ${tr(e.text)}`, big: e.kind === 'impact' })
+  }
+  // gropile prin care am trecut în drumul ăsta, din harta gropilor (locul proiectat pe direcție,
+  // mai exact decât poziția evenimentului din jurnal)
+  for (const h of potholesBetween(j.start, j.end)) {
+    const lvl = potholeLevel(h.g)
+    const at = h.hits?.filter((x) => x[2] >= j.start && x[2] <= j.end).pop()
+    out.push({
+      lat: h.lat,
+      lon: h.lon,
+      color: POTHOLE_COLOR,
+      label: tr('{0} · groapă {1}, {2} g{3}{4}', {
+        0: clock(at?.[2] ?? h.last),
+        1: tr(POTHOLE_LABELS[lvl]),
+        2: (at?.[1] ?? h.g).toFixed(2),
+        3: at && at[0] >= 0 ? ` · ${Math.round(mph ? at[0] / 1.609 : at[0])} ${mph ? 'mph' : 'km/h'}` : '',
+        4: h.n > 1 ? tr(' · {n} treceri', { n: h.n }) : '',
+      }),
+      big: lvl === 2,
+      diamond: true,
+    })
   }
   const p = routeProfile(j)
   if (p.maxAt)
@@ -759,6 +788,7 @@ function MapLegend() {
     ['#ff2d92', tr('peste limită')],
     ['#8e8e93', N_('oprire')],
     [JAM_COLOR, N_('aglomerat')],
+    [POTHOLE_COLOR, N_('groapă')],
     ['#0a84ff', N_('clip')],
     ['#ffffff', tr('viteza max')],
   ]
@@ -766,7 +796,7 @@ function MapLegend() {
     <View style={styles.legend}>
       {items.map(([c, l]) => (
         <View key={l} style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: c }]} />
+          <View style={[styles.legendDot, { backgroundColor: c }, c === POTHOLE_COLOR && styles.legendDiamond]} />
           <Text style={styles.muted}>{tr(l)}</Text>
         </View>
       ))}
@@ -1264,6 +1294,7 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
+  legendDiamond: { width: 9, height: 9, borderRadius: 1.5, transform: [{ rotate: '45deg' }] },
   prof: { flexDirection: 'row', alignItems: 'flex-end', height: 90, gap: 1, backgroundColor: colors.card, borderRadius: 8, padding: 6 },
   band: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 3 },
   bandLabel: { color: colors.text, fontSize: 13, width: 92, fontVariant: ['tabular-nums'] },

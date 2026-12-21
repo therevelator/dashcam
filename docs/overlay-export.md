@@ -27,7 +27,7 @@ Distance, speeds (average over the whole duration and moving average), altitude,
 
 ## Evidence pack
 
-ZIP with the clip(s) (rear + front), route, `date.csv` (speed / g per second), `semne.csv`, `numere.csv`.
+ZIP with the clip(s) (rear + front), a full PDF report (`raport.pdf`), route, `date.csv` (speed / g per second), `semne.csv`, `numere.csv`.
 
 🧪 Also `manifest.json` (SHA-256 of every file, whether each clip is unchanged since recording), `lant_amprente.jsonl` (hash chain excerpt) and `VERIFICARE.txt`. Details and the verify script: [privacy.md](privacy.md).
 

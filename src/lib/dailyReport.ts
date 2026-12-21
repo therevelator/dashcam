@@ -5,8 +5,8 @@ import { videoThumbnail, zipFiles } from '../../modules/dashcam-storage/src'
 import { driveEntry, driveLinkFor, reserveClips } from './driveBackup'
 import { driveConnected } from './gdrive'
 import { type Journal, type JournalEvent, listJournals, readJournal } from './journal'
-import { listPotholes, POTHOLE_LABELS, potholeLevel } from './potholes'
-import { findJams } from './routeStats'
+import { listPotholes, POTHOLE_LABELS, potholeLevel, potholesIn } from './potholes'
+import { cleanRoute, findJams } from './routeStats'
 import { scoreJournal, scoreWord } from './score'
 import { getSettings } from './settings'
 import { listImpactClips, listSavedClips } from './storage'
@@ -99,7 +99,7 @@ const KIND_TEXT: Partial<Record<JournalEvent['kind'], string>> = {
 
 /** toate traseele zilei pe aceeași hartă (proiecție plată pe cutia lor) */
 function dayMapSvg(js: Journal[], potholes: { lat: number; lon: number; g: number }[], w: number, h: number): string {
-  const routes = js.map((j) => j.route ?? []).filter((r) => r.length > 1)
+  const routes = js.map((j) => cleanRoute(j.route ?? [])).filter((r) => r.length > 1)
   if (!routes.length) return ''
   let minLat = Infinity
   let maxLat = -Infinity
@@ -120,7 +120,12 @@ function dayMapSvg(js: Journal[], potholes: { lat: number; lon: number; g: numbe
   const oy = (h - dy * sc) / 2
   const X = (lon: number) => (ox + (lon - minLon) * k * sc).toFixed(1)
   const Y = (lat: number) => (h - oy - (lat - minLat) * sc).toFixed(1)
-  const inBox = (lat: number, lon: number) => lat >= minLat && lat <= maxLat && lon >= minLon && lon <= maxLon
+  // groapa e proiectată puțin înainte pe direcție: poate ieși cu câțiva metri din cutia traseului
+  const inBox = (lat: number, lon: number) => {
+    const x = +X(lon)
+    const y = +Y(lat)
+    return x >= -6 && x <= w + 6 && y >= -6 && y <= h + 6
+  }
   const total = routes.reduce((a, r) => a + r.length, 0)
   const step = Math.max(1, Math.ceil(total / 2500))
   const out: string[] = []
@@ -149,7 +154,12 @@ function dayMapSvg(js: Journal[], potholes: { lat: number; lon: number; g: numbe
     .map((e) => `<circle cx="${X(e.lon!)}" cy="${Y(e.lat!)}" r="4.5" fill="${e.sev === 2 ? '#c62828' : '#f9a825'}" stroke="#fff"/>`)
   const ph = potholes
     .filter((p) => inBox(p.lat, p.lon))
-    .map((p) => `<rect x="${(+X(p.lon) - 3).toFixed(1)}" y="${(+Y(p.lat) - 3).toFixed(1)}" width="6" height="6" fill="#6d4c41" stroke="#fff"/>`)
+    .map((p) => {
+      const z = potholeLevel(p.g) === 2 ? 6 : 4.5
+      const x = +X(p.lon)
+      const y = +Y(p.lat)
+      return `<polygon points="${x.toFixed(1)},${(y - z).toFixed(1)} ${(x + z).toFixed(1)},${y.toFixed(1)} ${x.toFixed(1)},${(y + z).toFixed(1)} ${(x - z).toFixed(1)},${y.toFixed(1)}" fill="${potholeLevel(p.g) === 2 ? '#7a3b0c' : '#b5651d'}" stroke="#fff" stroke-width="1.2"/>`
+    })
   const ends = routes.map((r) => {
     const a = r[0]
     const b = r[r.length - 1]
@@ -228,7 +238,7 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
   const scored = journals.map((j) => ({ sc: scoreJournal(j).total, w: Math.max(100, j.summary?.distance ?? 0) }))
   const score = scored.length ? Math.round(scored.reduce((a, x) => a + x.sc * x.w, 0) / scored.reduce((a, x) => a + x.w, 0)) : null
 
-  const potholes = listPotholes().filter((p) => (p.hits?.some((h) => h[2] >= from && h[2] < to) ?? false) || (p.last >= from && p.last < to))
+  const potholes = potholesIn(listPotholes(), from, to - 1)
   const jams = journals.flatMap((j) => findJams(j.route ?? []).map((x) => ({ ...x, t0: j.start + x.from, t1: j.start + x.to })))
   const jamMs = jams.reduce((a, x) => a + (x.t1 - x.t0), 0)
 
@@ -310,7 +320,7 @@ tr.s1 td{background:#fff8e1}tr.s2 td{background:#ffebee}a{color:#1565c0}
 <div class="sub">${trips.length ? `${hm(Math.min(...trips.map((t) => t.start)))} – ${hm(Math.max(...trips.map((t) => t.end)))}` : tr('Niciun drum în această zi')}</div>
 ${score != null ? `<span class="score" style="background:${score >= 85 ? '#2e7d32' : score >= 70 ? '#f9a825' : '#c62828'}">${score}/100</span><span style="margin-left:8px">${esc(scoreWord(score))}</span>` : ''}
 ${dayMapSvg(journals, potholes, 540, 320)}
-${journals.some((j) => (j.route?.length ?? 0) > 1) ? tr('<div class="legend">Traseul colorat după viteză · roșu închis = aglomerat · puncte galbene/roșii = evenimente · pătrate maro = gropi · verde = plecare, negru = sosire</div>') : ''}
+${journals.some((j) => (j.route?.length ?? 0) > 1) ? tr('<div class="legend">Traseul colorat după viteză · roșu închis = aglomerat · puncte galbene/roșii = evenimente · romburi maro = gropi (închis = mare) · verde = plecare, negru = sosire</div>') : ''}
 <div class="grid">${stats.join('')}</div>
 ${tripRows ? `<h2>${tr('Drumurile zilei')}</h2><table>${tripRows}</table>` : ''}
 ${clipCards ? `<h2>${tr('Clipuri păstrate')}</h2>${drive ? tr('<div class="muted">Scanează codul QR ca să deschizi clipul de pe Google Drive.</div>') : tr('<div class="muted">Clipurile sunt pe telefon (Clipuri → Salvate / Impact), după ID. Cu Google Drive conectat, fiecare clip primește un cod QR.</div>')}${clipCards}${clips.length > 60 ? `<div class="muted">${tr('… încă {0} clipuri', { 0: clips.length - 60 })}</div>` : ''}` : ''}

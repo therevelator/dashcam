@@ -180,3 +180,45 @@ export function accelProfile(r: readonly RoutePoint[], ncols = 80): AccelProfile
   res.hardBrakeS = Math.round(res.hardBrakeS)
   return res
 }
+
+/** peste atât (m/s, ~330 km/h) între două puncte e un salt de GPS, nu mers */
+const JUMP_MS = 92
+/** sub atât nu e salt, oricât de scurt e timpul (GPS care se recalează) */
+const JUMP_M = 500
+/** câte bucăți recente comparăm cu un punct nou */
+const MAX_CHAINS = 8
+
+/**
+ * Traseul fără punctele stricate: coordonate lipsă / NaN / 0,0 și salturile de GPS. Un singur salt
+ * făcea harta să încadreze o zonă goală, cu drumul cât un punct.
+ *
+ * Punctele se leagă în bucăți în care s-a putut ajunge din aproape în aproape; rămâne cea mai lungă.
+ * Așa nu contează unde e greșeala: și o poziție veche raportată minute în șir la pornire cade.
+ */
+export function cleanRoute<T extends RoutePoint>(r: readonly T[]): T[] {
+  // ultima folosită e prima
+  const chains: T[][] = []
+  let best: T[] = []
+  for (const p of r) {
+    const t = p[0]
+    const lat = p[1]
+    const lon = p[2]
+    if (t == null || lat == null || lon == null) continue
+    if (!Number.isFinite(t) || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue
+    if (Math.abs(lat) < 1e-6 && Math.abs(lon) < 1e-6) continue
+    const i = chains.findIndex((c) => {
+      const q = c[c.length - 1]
+      const d = hav(LAT(q), LON(q), lat, lon)
+      return d <= JUMP_M || d / Math.max(1, (t - T(q)) / 1000) <= JUMP_MS
+    })
+    const chain = i >= 0 ? chains[i] : []
+    chain.push(p)
+    if (i !== 0) {
+      if (i > 0) chains.splice(i, 1)
+      chains.unshift(chain)
+      if (chains.length > MAX_CHAINS) chains.pop()
+    }
+    if (chain.length > best.length) best = chain
+  }
+  return best
+}

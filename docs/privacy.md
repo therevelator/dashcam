@@ -35,7 +35,7 @@ On top of the clips, GPX and CSVs (see [overlay-export.md](overlay-export.md#evi
 - `manifest.json` (`dashcam.evidence/1.0`): app version, platform, device model, chain head, and every file in the ZIP with SHA-256, size and role. Clips have `recorded_as`, `original` (hash found in the chain) and `chain_seq`.
 - `lant_amprente.jsonl`: the chain entries for these clips plus the next entry (shows the link onwards).
 - `VERIFICARE.txt`: how to check the hashes by hand and what it proves / doesn't prove.
-- `raport.txt` says per clip whether it is unchanged since recording.
+- `raport.pdf` (`src/lib/clipReport.ts`): the full report: frames (Android), route map, speeds, g-force, events, potholes, signs, plates, OBD, per-second table, and every file with its SHA-256, saying per clip whether it is unchanged since recording. If the phone cannot print a PDF, a shorter `raport.txt` takes its place.
 
 Verify on a computer: `node tools/evidence/verify.js <unzipped folder>` (no dependencies). Test: `npm run test:integrity` (app SHA-256 vs Node crypto, chain building, tampered file and tampered entry are caught).
 
