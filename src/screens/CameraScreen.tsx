@@ -17,7 +17,7 @@ import {
   usePhotoOutput,
   VisionCamera,
 } from 'react-native-vision-camera'
-import { isDeckTheme, LiveHud, pipFrame } from '../components/hud'
+import { isDeckTheme, isDialTheme, LiveHud, pipFrame } from '../components/hud'
 import { SKINS } from '../components/hud/deck/skins'
 import { TripCard, WarningBanner } from '../components/TripCard'
 import { hasZoom, ZoomButtons, ZoomTapLayer, type ZoomRange } from '../components/ZoomControl'
@@ -2240,7 +2240,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
                 commitZoom(z)
               }}
               variant={settings.hudCompact ? 'pill' : 'column'}
-              accent={isDeckTheme(settings.uiTheme) ? SKINS[settings.uiTheme].accent : undefined}
+              accent={isDeckTheme(settings.uiTheme) ? (SKINS[settings.uiTheme].zoom ?? SKINS[settings.uiTheme].accent) : undefined}
               style={{ position: 'relative' }}
             />
           ) : null
@@ -2299,7 +2299,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         status={signsStatus}
         diagOn={signsDiag}
         chipsInHud={settings.showSpeed}
-        topOffset={isDeckTheme(settings.uiTheme) ? (portrait ? 150 : 72) : undefined}
+        topOffset={isDeckTheme(settings.uiTheme) ? (portrait ? (isDialTheme(settings.uiTheme) ? 220 : 150) : 72) : undefined}
         onToggleDiag={() => {
           touch()
           updateSettings((x) => ({ ...x, signs: { ...x.signs, debug: !x.signs.debug } }))

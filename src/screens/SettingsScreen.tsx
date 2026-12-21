@@ -557,10 +557,19 @@ function ScreenSection() {
     <Section title={tr('Ecran și temă')}>
       <ChoiceRow
         label={tr('Temă')}
-        hint={tr('Frost, Neon, Cockpit: panouri jos (forța g, GPS, busolă, călătorie, sistem sau OBD) · Drive: viteza + limita jos în stânga, călătoria live, comenzile în bara din dreapta · Glass: pastile translucide · Cluster: bandă luminoasă jos · HUD: text direct pe imagine')}
+        hint={tr('Frost, Neon: panouri jos (forța g, GPS, busolă, călătorie, sistem sau OBD) · Crystal, Military, Carbon, Retro: bord cu două ceasuri, viteza și turația (OBD) sau forța g · Drive: viteza + limita jos în stânga, călătoria live, comenzile în bara din dreapta · Glass: pastile translucide · Cluster: bandă luminoasă jos · HUD: text direct pe imagine')}
         value={s.uiTheme}
         options={UI_THEMES}
         onChange={(uiTheme) => updateSettings((x) => ({ ...x, uiTheme }))}
+      />
+      <ChoiceRow
+        label={tr('Afișaj HUD')}
+        value={s.hudTextOnly ? 'text' : 'normal'}
+        options={[
+          { value: 'normal' as const, label: tr('Normal') },
+          { value: 'text' as const, label: tr('Doar text') },
+        ]}
+        onChange={(v) => updateSettings((x) => ({ ...x, hudTextOnly: v === 'text' }))}
       />
       {isDeckTheme(s.uiTheme) && (
         <ChoiceRow
@@ -699,7 +708,7 @@ function ObdLayoutSection() {
         <>
           <ChoiceRow
             label={tr('Zona de jos cu OBD conectat')}
-            hint={tr('Cât vin date de la mașină, valorile OBD iau locul busolei, călătoriei și sistemului. Butonul INFO / OBD din panou le schimbă pe loc.')}
+            hint={tr('Cât vin date de la mașină, valorile OBD iau locul busolei, călătoriei și sistemului. Butonul INFO / OBD din panou le schimbă pe loc. La temele cu ceasuri, turația trece pe ceasul din dreapta, iar restul valorilor apar pe rânduri în plus.')}
             value={o.deck}
             options={DECK_OBD_OPTIONS.map((x) => ({ value: x.value, label: tr(x.label) }))}
             onChange={(deck) => set({ deck })}

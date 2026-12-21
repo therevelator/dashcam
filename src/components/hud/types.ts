@@ -74,7 +74,7 @@ export interface HudProps {
   exposure?: ReactNode
   /** cardul problemei de motor, desenat în slotul de alertă când e rândul lui */
   engineAlert?: ReactNode
-  /** datele brute pentru temele cu panouri jos (Frost / Neon / Cockpit), care își desenează singure butoanele */
+  /** datele brute pentru temele cu panouri jos și cu ceasuri, care își desenează singure butoanele */
   deck?: DeckData
 }
 

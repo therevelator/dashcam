@@ -17,7 +17,13 @@ const WARN = '#ffc247'
 const BAD = '#ff6a5e'
 const dec = (v: number, n = 1) => v.toFixed(n).replace('.', decSep())
 
-type CardProps = { p: HudProps; skin: Skin; u: number; h: number; index: number; swap?: () => void }
+export type CardProps = {
+  p: HudProps
+  skin: Skin
+  u: number
+  h: number
+  swap?: () => void
+}
 
 /**
  * Un panou: chenarul temei + conținut măsurat la mărimea lui firească. Dacă nu încape (ecran îngust,
@@ -27,7 +33,6 @@ function Card({
   skin,
   u,
   h,
-  index,
   flex = 1,
   icon,
   title,
@@ -45,7 +50,7 @@ function Card({
   children: (innerW: number) => ReactNode
 }) {
   const [w, setW] = useState(0)
-  const padH = (skin.id === 'cockpit' ? 11 : 10) * u
+  const padH = 10 * u
   const padV = 7 * u
   const inner = Math.max(0, w - 2 * padH)
   return (
@@ -56,7 +61,7 @@ function Card({
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
       style={{ flex, minWidth: 0, height: h }}
     >
-      <Frame skin={skin} u={u} index={index} />
+      <Frame skin={skin} u={u} />
       {inner > 0 && (
         <FitBox
           both
@@ -109,7 +114,7 @@ export function GCard({ p, ...c }: CardProps) {
             <T size={20 * u} color={skin.text} weight="800">
               {gText(p.gforce?.g)}
             </T>
-            <T size={10.5 * u} color={skin.id === 'cockpit' ? skin.accent : skin.text}>
+            <T size={10.5 * u} color={skin.text}>
               {t('g · max')} {gText(p.gforce?.peak)}
             </T>
           </View>
@@ -122,7 +127,7 @@ export function GCard({ p, ...c }: CardProps) {
               ? `${tele.lon >= 0 ? '▲' : '▼'} ${Math.abs(tele.lon).toFixed(2)}  ${tele.lat >= 0 ? '▶' : '◀'} ${Math.abs(tele.lat).toFixed(2)}`
               : t('învăț axa…')}
           </T>
-          <T size={10 * u} color={skin.id === 'cockpit' ? skin.accent : skin.ok}>
+          <T size={10 * u} color={skin.ok}>
             {p.sensitivityLabel}
           </T>
         </>
@@ -241,7 +246,7 @@ export function TripCardDeck({ p, ...c }: CardProps) {
             )}
           </View>
           <T size={10.5 * u} color={skin.text}>
-            {t('Medie')} {trip ? Math.round(trip.avgSpeed * (mph ? 2.23694 : 3.6)) : NA} {p.speedUnit}
+            {t('Medie {v}', { v: `${trip ? Math.round(trip.avgSpeed * (mph ? 2.23694 : 3.6)) : NA} ${p.speedUnit}` })}
           </T>
           <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.16)', marginVertical: 1.5 * u }} />
           {extra.length > 0 && (
@@ -258,7 +263,7 @@ export function TripCardDeck({ p, ...c }: CardProps) {
   )
 }
 
-function Spark({ data, w, h, color }: { data: readonly number[]; w: number; h: number; color: string }) {
+export function Spark({ data, w, h, color }: { data: readonly number[]; w: number; h: number; color: string }) {
   if (data.length < 2) return <View style={{ width: w, height: h }} />
   const max = Math.max(30, ...data)
   const pt = data.map((v, i) => `${((i / (data.length - 1)) * w).toFixed(1)},${(h - 1.5 - (v / max) * (h - 3)).toFixed(1)}`)

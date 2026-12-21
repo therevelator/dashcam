@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
-import { useEffect, useState } from 'react'
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { type ComponentProps, useEffect, useState } from 'react'
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useGForce } from '../../hooks/useGForce'
 import { ClusterHud } from './Cluster'
 import { DriveHud } from './Drive'
@@ -12,17 +12,21 @@ import { getSettings, useSettings } from '../../lib/settings'
 import { FitBox, SlotsProvider, useHideOnOverflow, useHudSlots } from './layout'
 import { AlertSlot } from './AlertSlot'
 import { computeZones, MIN_SCALE, RAIL_RIGHT, SAFE_PAD } from './zones'
-import { useLang } from '../../i18n'
+import { t, useLang } from '../../i18n'
 import { DeckHud } from './deck'
-import { isDeckTheme } from './deck/skins'
+import { DialHud } from './dials'
+import { isDeckTheme, isDialTheme } from './deck/skins'
 
-export type UiTheme = 'frost' | 'neon' | 'cockpit' | 'drive' | 'glass' | 'cluster' | 'hud'
+export type UiTheme = 'frost' | 'neon' | 'crystal' | 'military' | 'carbon' | 'retro' | 'drive' | 'glass' | 'cluster' | 'hud'
 export type { HudProps } from './types'
 
 export const UI_THEMES: { value: UiTheme; label: string }[] = [
   { value: 'frost', label: 'Frost' },
   { value: 'neon', label: 'Neon' },
-  { value: 'cockpit', label: 'Cockpit' },
+  { value: 'crystal', label: 'Crystal' },
+  { value: 'military', label: 'Military' },
+  { value: 'carbon', label: 'Carbon' },
+  { value: 'retro', label: 'Retro' },
   { value: 'drive', label: 'Drive' },
   { value: 'glass', label: 'Glass' },
   { value: 'cluster', label: 'Cluster' },
@@ -37,7 +41,7 @@ export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; ri
   // temele cu panouri jos: în stânga, sub banda de stare (în dreapta stau viteza, expunerea și zoom-ul)
   if (isDeckTheme(theme)) {
     const size = portrait ? { width: 96, height: 128 } : { width: 150, height: 84 }
-    return { ...size, right: winW - i.left - 12 - size.width, top: i.top + (portrait ? 100 : 56), borderRadius: 12, borderColor: 'rgba(255,255,255,0.7)' }
+    return { ...size, right: winW - i.left - 12 - size.width, top: i.top + (portrait ? (isDialTheme(theme) ? 170 : 100) : 56), borderRadius: 12, borderColor: 'rgba(255,255,255,0.7)' }
   }
   if (theme === 'cluster')
     return portrait
@@ -53,12 +57,13 @@ export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; ri
 }
 
 export { RAIL_RIGHT } from './zones'
-export { isDeckTheme } from './deck/skins'
+export { isDeckTheme, isDialTheme } from './deck/skins'
 
 export function HudLayer(p: HudProps & { theme: UiTheme; alertsOn?: boolean }) {
   const textOnly = useSettings().hudTextOnly
   const { theme } = p
-  if (isDeckTheme(theme) && !textOnly) return <DeckHud {...p} theme={theme} />
+  if (isDialTheme(theme) && !textOnly) return <DialHud {...p} theme={theme} />
+  if ((theme === 'frost' || theme === 'neon') && !textOnly) return <DeckHud {...p} theme={theme} />
   return <ClassicHud {...p} />
 }
 
@@ -101,7 +106,7 @@ function ClassicHud({ theme, alertsOn, ...p }: HudProps & { theme: UiTheme; aler
         onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
       >
         {textOnly ? (
-          <TextOnlyHud {...p} theme={theme} top={i.top + SAFE_PAD} bottom={i.bottom + SAFE_PAD} left={L} right={right} />
+          <TextOnlyHud {...p} top={i.top + SAFE_PAD} bottom={i.bottom + SAFE_PAD} left={L} right={i.right + SAFE_PAD} />
         ) : (
           <>
             <LeftStack {...p} theme={theme} band={lb} bandH={size.h - lb.top - lb.bottom} left={L} width={leftEnd - L} right={size.w > 0 ? size.w - leftEnd : '48%'} gPos={gPos} />
@@ -272,15 +277,62 @@ function RightStack({
   )
 }
 
-/** Mod doar text pentru toate temele: păstrează limita de viteză ca cerc, restul informațiilor sunt text simplu. */
+/** grosimea barei de butoane din modul doar text */
+const TEXT_RAIL = 60
+
+/**
+ * Butoanele din modul doar text: fără ele nu se mai poate înregistra și nici ieși din mod.
+ * Jos în portret, în dreapta în landscape; pe ecrane mici se micșorează, nu se taie.
+ */
+function TextRail(p: HudProps) {
+  useLang()
+  const btn = (key: string, name: ComponentProps<typeof Ionicons>['name'], onPress: () => void, label: string, color = '#fff') => (
+    <Pressable key={key} onPress={onPress} hitSlop={4} accessibilityLabel={label} accessibilityRole="button" style={({ pressed }) => [st.railBtn, pressed && { opacity: 0.6 }]}>
+      <Ionicons name={name} size={22} color={color} />
+    </Pressable>
+  )
+  const items = [
+    btn('set', 'menu', p.onSettings, t('Setări')),
+    btn('quick', 'options-outline', p.onQuick, t('Acces rapid')),
+    p.obdOn != null ? btn('obd', 'hardware-chip-outline', p.onObdToggle, t('Widgeturi OBD'), p.obdOn ? '#6ff0a4' : 'rgba(255,255,255,0.5)') : null,
+    btn('save', 'bookmark-outline', p.onSave, t('Salvează clipul')),
+    <Pressable
+      key="rec"
+      onPress={p.onRecord}
+      hitSlop={4}
+      accessibilityLabel={p.isRecording ? t('Oprește') : t('Pornește')}
+      accessibilityRole="button"
+      style={({ pressed }) => [st.railRec, pressed && { opacity: 0.7 }]}
+    >
+      {/* pătrat = filmează (atingerea oprește), cerc = oprit */}
+      <View style={p.isRecording ? st.railStop : st.railStart} />
+    </Pressable>,
+    btn('photo', 'camera-outline', p.onPhoto, t('Fotografie')),
+  ].filter(Boolean)
+  return (
+    <FitBox
+      horizontal={p.portrait}
+      fill
+      origin="center"
+      style={{ flex: 1, alignItems: 'center' }}
+      contentStyle={{ flexDirection: p.portrait ? 'row' : 'column', alignItems: 'center', justifyContent: 'space-evenly', gap: 6 }}
+    >
+      {p.portrait ? [...items].reverse() : items}
+    </FitBox>
+  )
+}
+
+/** Mod doar text pentru toate temele: limita de viteză ca cerc, informațiile ca text simplu și butoanele. */
 function TextOnlyHud({
-  theme,
   top,
-  bottom,
+  bottom: edge,
   left,
-  right,
+  right: rightEdge,
   ...p
-}: HudProps & { theme: UiTheme; top: number; bottom: number; left: number; right: number }) {
+}: HudProps & { top: number; bottom: number; left: number; right: number }) {
+  // textele se opresc înaintea barei de butoane
+  const bottom = p.portrait ? edge + TEXT_RAIL + 8 : edge
+  const right = p.portrait ? rightEdge : rightEdge + TEXT_RAIL + 8
   const gPos = useSettings().gForcePos ?? 'left'
   const gVal = p.gforce ? `${p.gforce.g.toFixed(2)}g` : null
   return (
@@ -289,9 +341,23 @@ function TextOnlyHud({
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <View style={st.textBox}>
             <Text style={st.textLine}>
-              {p.isRecording ? `REC ${p.elapsed}` : 'STOP'} · {p.modeName}
+              {p.isRecording ? `REC ${p.elapsed}` : 'STOP'}
               {p.savingLeft != null ? ` · SAVE ${p.savingLeft}s` : ''}
             </Text>
+            {/* modul, camera și rezoluția se schimbă prin atingere, ca în celelalte teme */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14 }}>
+              {(
+                [
+                  [p.modeName, p.onMode],
+                  [p.camLabel, p.onCamera],
+                  [p.resLabel, p.onRes],
+                ] as const
+              ).map(([label, onPress], k) => (
+                <Pressable key={k} onPress={onPress} hitSlop={6} accessibilityRole="button" style={{ paddingVertical: 5 }}>
+                  <Text style={[st.textLine, { textDecorationLine: 'underline' }]}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
             {p.speed != null && (
               <Text style={st.textBig}>
                 {p.speed} {p.speedUnit}
@@ -337,6 +403,16 @@ function TextOnlyHud({
           {p.zoom}
         </View>
       </View>
+      <View
+        pointerEvents="box-none"
+        style={
+          p.portrait
+            ? { position: 'absolute', left, right: rightEdge, bottom: edge, height: TEXT_RAIL, flexDirection: 'row' }
+            : { position: 'absolute', right: rightEdge, top, bottom: edge, width: TEXT_RAIL, flexDirection: 'column' }
+        }
+      >
+        <TextRail {...p} />
+      </View>
     </View>
   )
 }
@@ -354,6 +430,10 @@ const st = StyleSheet.create({
   textBox: { backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, gap: 2 },
   textLine: { color: '#fff', fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
   textBig: { color: '#fff', fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  railBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' },
+  railRec: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: '#fff', backgroundColor: 'rgba(0,0,0,0.45)' },
+  railStop: { width: 22, height: 22, borderRadius: 5, backgroundColor: '#ff3b30' },
+  railStart: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#ff3b30' },
   limitCircle: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', borderWidth: 4, borderColor: '#d0021b', alignItems: 'center', justifyContent: 'center' },
   overCircle: { backgroundColor: '#d0021b' },
   limitCircleText: { color: '#000', fontSize: 18, fontWeight: '900', fontVariant: ['tabular-nums'] },

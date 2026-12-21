@@ -16,7 +16,7 @@
  * din insets + SAFE_PAD; ce nu încape se ascunde după prioritate, nu se micșorează sub MIN_SCALE.
  */
 
-export type UiThemeName = 'frost' | 'neon' | 'cockpit' | 'drive' | 'glass' | 'cluster' | 'hud'
+export type UiThemeName = 'frost' | 'neon' | 'crystal' | 'military' | 'carbon' | 'retro' | 'drive' | 'glass' | 'cluster' | 'hud'
 export type Zone = { x: number; y: number; w: number; h: number }
 export type Insets = { top: number; right: number; bottom: number; left: number }
 export type HudZones = {
@@ -41,7 +41,7 @@ export const ALERT_MAX_W = 440
 export const ALERT_MAX_H = 88
 
 /** cât loc ocupă bara de comenzi din dreapta în landscape */
-export const RAIL_RIGHT: Record<UiThemeName, number> = { frost: 78, neon: 78, cockpit: 78, drive: 102, glass: 124, hud: 110, cluster: 14 }
+export const RAIL_RIGHT: Record<UiThemeName, number> = { frost: 78, neon: 78, crystal: 78, military: 78, carbon: 78, retro: 78, drive: 102, glass: 124, hud: 110, cluster: 14 }
 
 /** z-index, un singur tabel */
 export const Z = { camera: 0, signDiag: 5, rails: 10, strips: 12, alert: 20, sign: 30, picker: 40, modal: 50 } as const

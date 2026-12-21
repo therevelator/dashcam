@@ -1,22 +1,21 @@
-import { Ionicons } from '@expo/vector-icons'
-import { type ReactNode, useEffect, useState } from 'react'
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
-import { t, useLang } from '../../../i18n'
+import { type ReactElement, useEffect, useState } from 'react'
+import { StyleSheet, useWindowDimensions, View } from 'react-native'
+import { useLang } from '../../../i18n'
 import { useSettings } from '../../../lib/settings'
 import { ObdWidgets } from '../../obd/ObdWidgets'
 import { AlertSlot } from '../AlertSlot'
 import { FitBox } from '../layout'
 import type { HudProps } from '../types'
 import { ALERT_MAX_W } from '../zones'
-import { CompassCard, GCard, GpsCard, ObdCard, SystemCard, TripCardDeck } from './cards'
+import { type CardProps, CompassCard, GCard, GpsCard, ObdCard, SystemCard, TripCardDeck } from './cards'
 import { useDeckObd } from './data'
-import { Dashboard, Frame } from './Frame'
-import { type Icon, T } from './parts'
-import { type DeckSize, deckSize, type DeckTheme, type Skin, SKINS } from './skins'
+import { T } from './parts'
+import { Limit, Rail } from './Rail'
+import { type DeckSize, deckSize, type Skin, SKINS } from './skins'
 import { TopBar } from './TopBar'
 
 /**
- * Temele Frost, Neon și Cockpit. Totul e așezat cu flex din marginile sigure, fără poziții fixe:
+ * Temele Frost și Neon. Totul e așezat cu flex din marginile sigure, fără poziții fixe:
  *
  * landscape: [ sus: stare │ semne + viteză ]          portret: [ stare ]
  *            [ mijloc liber │ expunere, zoom ] [bară]          [ semne + viteză ]
@@ -25,7 +24,7 @@ import { TopBar } from './TopBar'
  *
  * Cât OBD-ul trimite date, ultimele trei panouri devin valorile mașinii (Setări → Widgeturi OBD).
  */
-export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme; alertsOn?: boolean }) {
+export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: 'frost' | 'neon'; alertsOn?: boolean }) {
   useLang()
   const win = useWindowDimensions()
   const skin = SKINS[theme]
@@ -34,7 +33,6 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme
   const { u, pad, gap } = z
   const [mid, setMid] = useState({ w: 0, h: 0 })
   const [sideW, setSideW] = useState(0)
-  const [deckH, setDeckH] = useState(0)
   const shown = p.speed != null && p.speed !== '—' ? Number(p.speed) : null
   const obd = useSettings().obd
   const hasSide = !!p.zoom || !!p.exposure
@@ -54,7 +52,7 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme
         </T>
         <T
           size={13 * u}
-          color={skin.id === 'frost' ? '#ffffff' : skin.accent2}
+          color={skin.id === 'frost' ? '#ffffff' : skin.accent}
           weight="700"
           style={{ marginTop: -4 * u, textShadowColor: 'rgba(0,0,0,0.85)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } }}
         >
@@ -92,35 +90,27 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme
         )}
         {alertsOn && mid.w > 0 && <AlertSlot x={(mid.w - (hasSide ? sideW + pad : 0) - alertW) / 2} y={2} w={alertW} engine={p.engineAlert} />}
       </View>
-      <View pointerEvents="box-none" onLayout={(e) => setDeckH(e.nativeEvent.layout.height)}>
-        <Panels p={p} skin={skin} z={z} speed={shown} />
-      </View>
+      <Panels p={p} skin={skin} z={z} speed={shown} />
     </View>
   )
 
-  const under = i.bottom + pad + deckH + (portrait ? z.rail + gap : 0) + 9 * u
   return (
-    <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      {theme === 'cockpit' && deckH > 0 && (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: under }}>
-          <Dashboard w={win.width} h={under} u={u} />
-        </View>
-      )}
-      <View
-        pointerEvents="box-none"
-        style={{
-          flex: 1,
+    <View
+      pointerEvents="box-none"
+      style={[
+        StyleSheet.absoluteFill,
+        {
           flexDirection: portrait ? 'column' : 'row',
           gap,
           paddingTop: i.top + pad,
           paddingBottom: i.bottom + pad,
           paddingLeft: i.left + pad,
           paddingRight: i.right + pad,
-        }}
-      >
-        {main}
-        <Rail p={p} skin={skin} z={z} />
-      </View>
+        },
+      ]}
+    >
+      {main}
+      <Rail p={p} skin={skin} z={z} />
     </View>
   )
 }
@@ -136,16 +126,16 @@ function Panels({ p, skin, z, speed }: { p: HudProps; skin: Skin; z: DeckSize; s
   }, [live])
   const { u, gap, row: h } = z
   const c = { p, skin, u, h }
-  const left: ReactNode[] = []
-  if (p.gforce !== undefined) left.push(<GCard key="g" {...c} index={0} />)
-  if (p.gps !== undefined) left.push(<GpsCard key="gps" {...c} index={1} />)
+  const left: ReactElement<CardProps>[] = []
+  if (p.gforce !== undefined) left.push(<GCard key="g" {...c} />)
+  if (p.gps !== undefined) left.push(<GpsCard key="gps" {...c} />)
   const obdView = live && !info
   const rest = obdView
-    ? [<ObdCard key="obd" {...c} index={2} items={items} flex={z.oneRow ? 3 : 1} swap={() => setInfo(true)} />]
+    ? [<ObdCard key="obd" {...c} items={items} flex={z.oneRow ? 3 : 1} swap={() => setInfo(true)} />]
     : [
-        <CompassCard key="compass" {...c} index={2} swap={live ? () => setInfo(false) : undefined} />,
-        <TripCardDeck key="trip" {...c} index={3} />,
-        <SystemCard key="sys" {...c} index={4} speed={speed} />,
+        <CompassCard key="compass" {...c} swap={live ? () => setInfo(false) : undefined} />,
+        <TripCardDeck key="trip" {...c} />,
+        <SystemCard key="sys" {...c} speed={speed} />,
       ]
   const all = [...left, ...rest]
   // portret: cel mult 3 pe rând; panoul OBD ia un rând întreg
@@ -157,94 +147,6 @@ function Panels({ p, skin, z, speed }: { p: HudProps; skin: Skin; z: DeckSize; s
           {r}
         </View>
       ))}
-    </View>
-  )
-}
-
-function Limit({ value, over, u }: { value: number; over: boolean; u: number }) {
-  const d = 46 * u
-  return (
-    <View style={{ width: d, height: d, borderRadius: d / 2, borderWidth: 5.5 * u, borderColor: '#e3241b', backgroundColor: over ? '#e3241b' : '#fff', alignItems: 'center', justifyContent: 'center' }}>
-      <T size={(value >= 100 ? 14 : 18) * u} color={over ? '#fff' : '#111'} weight="800">
-        {value}
-      </T>
-    </View>
-  )
-}
-
-function Rail({ p, skin, z }: { p: HudProps; skin: Skin; z: DeckSize }) {
-  const { u, rail } = z
-  const btn = (key: string, icon: Icon, onPress: () => void, label: string, color = skin.icon) => (
-    <Pressable
-      key={key}
-      onPress={onPress}
-      hitSlop={5}
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      style={({ pressed }) => ({ width: 40 * u, height: 40 * u, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
-    >
-      <Ionicons name={icon} size={24 * u} color={color} />
-    </Pressable>
-  )
-  const items = [
-    btn('set', 'menu', p.onSettings, t('Setări')),
-    btn('quick', 'options-outline', p.onQuick, t('Acces rapid')),
-    p.obdOn != null ? btn('obd', 'hardware-chip-outline', p.onObdToggle, t('Widgeturi OBD'), p.obdOn ? skin.ok : 'rgba(255,255,255,0.5)') : null,
-    p.obdOn != null && p.onObd ? btn('stats', 'stats-chart', p.onObd, t('Ecranul OBD')) : null,
-    <Pressable
-      key="save"
-      onPress={p.onSave}
-      hitSlop={5}
-      accessibilityLabel={t('Salvează clipul')}
-      accessibilityRole="button"
-      style={({ pressed }) => ({
-        width: 46 * u,
-        height: 46 * u,
-        borderRadius: 23 * u,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: pressed ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.14)',
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.32)',
-      })}
-    >
-      <Ionicons name="bookmark-outline" size={23 * u} color={skin.icon} />
-    </Pressable>,
-    <Pressable
-      key="rec"
-      onPress={p.onRecord}
-      hitSlop={5}
-      accessibilityLabel={p.isRecording ? t('Oprește') : t('Pornește')}
-      accessibilityRole="button"
-      style={({ pressed }) => ({
-        width: 56 * u,
-        height: 56 * u,
-        borderRadius: 28 * u,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderWidth: 3 * u,
-        borderColor: skin.id === 'frost' ? '#ffffff' : '#ff4a4a',
-        backgroundColor: 'rgba(255,40,40,0.22)',
-        opacity: pressed ? 0.7 : 1,
-      })}
-    >
-      {/* pătrat = filmează (atingerea oprește), cerc = oprit */}
-      <View style={{ width: (p.isRecording ? 23 : 42) * u, height: (p.isRecording ? 23 : 42) * u, borderRadius: (p.isRecording ? 6 : 21) * u, backgroundColor: '#ff3b3b' }} />
-    </Pressable>,
-    btn('photo', 'camera-outline', p.onPhoto, t('Fotografie')),
-  ].filter(Boolean)
-  return (
-    <View pointerEvents="box-none" style={p.portrait ? { height: rail } : { width: rail }}>
-      <Frame skin={skin} kind="rail" u={u} />
-      <FitBox
-        horizontal={p.portrait}
-        fill
-        origin="center"
-        style={[StyleSheet.absoluteFill, { alignItems: 'center' }]}
-        contentStyle={{ flexDirection: p.portrait ? 'row' : 'column', alignItems: 'center', justifyContent: 'space-evenly', gap: 4 * u, padding: 6 * u }}
-      >
-        {p.portrait ? [...items].reverse() : items}
-      </FitBox>
     </View>
   )
 }

@@ -15,7 +15,7 @@ const OPEN_MS = 7000
  * Banda de sus. Collapsed: REC, camera (mod · obiectiv · rezoluție) și pictogramele de stare; ce nu e în
  * regulă apare singur, cu text. O atingere desface tot, 7 s. Permanent: toate butoanele, ca în schițe.
  */
-export function TopBar({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
+export function TopBar({ p, skin, u, tells }: { p: HudProps; skin: Skin; u: number; /** pictogramele de stare sunt deja între ceasuri */ tells?: boolean }) {
   useLang()
   const always = useSettings().topBar === 'permanent'
   const obd = useObd()
@@ -47,8 +47,8 @@ export function TopBar({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
 
   const rec = (
     <Pill skin={skin} u={u} bg={p.isRecording ? skin.recBg : undefined} border={p.isRecording ? '#ff6b6b' : undefined}>
-      <Dot size={8 * u} color={p.isRecording ? '#ffffff' : '#9aa4ae'} />
-      {text(p.isRecording ? `REC ${p.elapsed}` : t('OPRIT'))}
+      <Dot size={8 * u} color={p.isRecording ? (skin.recText ?? '#ffffff') : '#9aa4ae'} />
+      {text(p.isRecording ? `REC ${p.elapsed}` : t('OPRIT'), p.isRecording ? (skin.recText ?? skin.text) : skin.text)}
     </Pill>
   )
   // apar singure, în orice variantă: salvarea, parcarea, supravegherea și ce nu e în regulă
@@ -56,19 +56,19 @@ export function TopBar({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
     <>
       {p.savingLeft != null && (
         <Pill skin={skin} u={u} bg="rgba(20,140,70,0.94)" border="#6ff0a4">
-          {text(t('SALVEZ {n}s', { n: p.savingLeft }))}
+          {text(t('SALVEZ {n}s', { n: p.savingLeft }), '#fff')}
         </Pill>
       )}
       {p.parkingState != null && (
         <Pill skin={skin} u={u} bg="rgba(30,90,200,0.92)" border="#8db8ff">
           {icon('car', '#fff')}
-          {text(p.parkingState)}
+          {text(p.parkingState, '#fff')}
         </Pill>
       )}
       {d?.parking && (
         <Pill skin={skin} u={u} bg="rgba(30,140,80,0.94)" border="#6ff0a4" onPress={d.onResume}>
           {icon('car-sport', '#fff')}
-          {text(d.resumeLeftMin != null ? `${t('Reia condusul')} · ${d.resumeLeftMin} min` : t('Reia condusul'))}
+          {text(d.resumeLeftMin != null ? `${t('Reia condusul')} · ${d.resumeLeftMin} min` : t('Reia condusul'), '#fff')}
         </Pill>
       )}
       {d?.surveillance && (
@@ -101,13 +101,21 @@ export function TopBar({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
           {text(`${p.modeName} · ${p.camLabel} · ${p.resLabel}`)}
           {chev()}
         </Pill>
-        <Pill skin={skin} u={u} onPress={() => setOpenAt(Date.now())} label={t('Stare')}>
-          {icon('save', skin.ok)}
-          {icon('paper-plane', p.telegramOn ? skin.accent : 'rgba(255,255,255,0.4)')}
-          {!!d && icon(d.muted ? 'notifications-off' : 'notifications', d.muted ? BAD : skin.accent)}
-          {p.obdOn != null && icon('hardware-chip', obdColor)}
-          {obdBad && text(obdText, BAD)}
-        </Pill>
+        {!tells && (
+          <Pill skin={skin} u={u} onPress={() => setOpenAt(Date.now())} label={t('Stare')}>
+            {icon('save', skin.ok)}
+            {icon('paper-plane', p.telegramOn ? skin.accent : skin.off)}
+            {!!d && icon(d.muted ? 'notifications-off' : 'notifications', d.muted ? BAD : skin.accent)}
+            {p.obdOn != null && icon('hardware-chip', obdColor)}
+            {obdBad && text(obdText, BAD)}
+          </Pill>
+        )}
+        {tells && obdBad && (
+          <Pill skin={skin} u={u} border={BAD} onPress={p.onObd}>
+            {icon('hardware-chip', BAD)}
+            {text(obdText)}
+          </Pill>
+        )}
         {events}
       </View>
     )
@@ -143,7 +151,7 @@ export function TopBar({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
         {text(p.storageLabel)}
       </Pill>
       <Pill skin={skin} u={u}>
-        {icon('paper-plane', p.telegramOn ? skin.accent : 'rgba(255,255,255,0.4)')}
+        {icon('paper-plane', p.telegramOn ? skin.accent : skin.off)}
         {text(t('Telegram'), p.telegramOn ? skin.text : skin.muted)}
       </Pill>
       {p.obdOn != null && (
