@@ -149,6 +149,8 @@ export async function buildOverlayFrames(
     while (sgi + 1 < signs.length && signs[sgi + 1][0] <= ms + 500) {
       sgi++
       const info = signInfo(signs[sgi][1])
+      // fără GPS (tunel) nu mai vin probe: limita citită între timp o luăm din semn
+      if (!s && isLimitSign(info)) sampleLimit = info?.limit ?? 0
       if (isLimitSign(info)) limit = info?.limit ?? 0
       else {
         if (info?.endsLimit) limit = 0

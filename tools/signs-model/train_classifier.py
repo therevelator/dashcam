@@ -39,6 +39,25 @@ def load_gtsrb(root: Path, rnd: random.Random):
     return xs, ys
 
 
+# semnele care în România apar și pe fond galben (lucrări, limite temporare): limite și avertizări
+YELLOW_CLASSES = {0, 1, 2, 3, 4, 5, 7, 8, 9, 44, 45, 54, 55, 46} | set(range(18, 32))
+
+
+def yellowed(im: np.ndarray, rnd: random.Random) -> np.ndarray:
+    """Același decupaj cu albul semnului făcut galben / portocaliu, păstrând umbrele."""
+    a = im.astype(np.float32)
+    hi, lo = a.max(-1), a.min(-1)
+    # alb = luminos față de restul decupajului și fără culoare (inelul roșu și simbolul rămân)
+    m = (hi > np.percentile(hi, 55)) & (hi - lo < 0.25 * np.maximum(hi, 1))
+    # doar în jurul centrului: cerul alb din colțuri nu face parte din semn
+    yy, xx = np.mgrid[0:im.shape[0], 0:im.shape[1]]
+    c = (im.shape[0] - 1) / 2
+    m &= (yy - c) ** 2 + (xx - c) ** 2 < (im.shape[0] * 0.46) ** 2
+    tint = np.array([1.0, rnd.uniform(0.62, 0.88), rnd.uniform(0.02, 0.3)], dtype=np.float32)
+    a[m] = hi[m][:, None] * tint
+    return np.clip(a, 0, 255).astype(np.uint8)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('gtsrb', type=Path, help='GTSRB/Final_Training/Images')
@@ -50,6 +69,7 @@ def main():
     ap.add_argument('--mtsd', type=Path, help='decupajele MTSD (prepare_mtsd.py: <out>/crops/<etichetă>/)')
     ap.add_argument('--mtsd-min', type=int, default=60, help='minim de decupaje ca o etichetă nouă să devină clasă')
     ap.add_argument('--mtsd-max-new', type=int, default=250)
+    ap.add_argument('--yellow', type=float, default=0.25, help='ce parte din limite și avertizări primește o copie pe galben')
     a = ap.parse_args()
 
     import tensorflow as tf
@@ -111,6 +131,13 @@ def main():
                 seen[k] = 1
         n_classes = N_CLASSES + len(extra)
         print(f'MTSD: {mapped_n} poze reale pe clasele existente, {len(extra)} clase noi')
+    # copii galbene ale pozelor reale și sintetice (GTSRB nu are niciun semn temporar)
+    pool = [i for i, c in enumerate(ys) if c in YELLOW_CLASSES]
+    picked = rnd.sample(pool, min(len(pool), int(len(pool) * a.yellow)))
+    for i in picked:
+        xs.append(yellowed(xs[i], rnd))
+        ys.append(ys[i])
+    print(f'galbene: {len(picked)} copii')
     import json as _json
 
     a.out.mkdir(parents=True, exist_ok=True)

@@ -2,15 +2,9 @@ name: Model semne de circulație
 
 # Antrenează modelul local de recunoaștere a semnelor (detector YOLOv8n + clasificator GTSRB)
 # și îl publică în release-ul `signs-model-v1`. Aplicația îl descarcă o singură dată, când
-# pornești recunoașterea semnelor din Setări. Rulează doar când se schimbă scripturile de
-# antrenare (sau la cerere), nu la fiecare build.
+# pornești recunoașterea semnelor din Setări. Rulează doar la cerere: aplicația folosește v3 / v4,
+# iar scripturile de antrenare sunt comune, deci o schimbare a lor nu mai reface și modelul vechi.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'tools/signs-model/**'
-      - 'tools/sign-icons/**'
-      - '.github/workflows/signs-model.yml'
   workflow_dispatch:
     inputs:
       epochs:

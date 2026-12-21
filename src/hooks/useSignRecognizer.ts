@@ -18,6 +18,7 @@ import {
   type SignInfo,
   useSignsModelStatus,
 } from '../lib/signs'
+import { aliasLimit, fitsMotion, LEFT_ROAD_DEG, type Motion, type SignGroup, STOP_CLASS, YIELD_CLASS } from '../lib/signFilter'
 
 /**
  * react-native-fast-tflite creează obiectele native chiar la import, iar biblioteca nativă (LiteRT)
@@ -84,7 +85,7 @@ const LIMIT_MIN_ASPECT = 0.6
 const SIGN_MIN_ASPECT = 0.68
 const STOP_MIN_ASPECT = 0.8
 /** cedează trecerea, stop */
-const STOP_LIKE = new Set([13, 14])
+const STOP_LIKE = new Set([YIELD_CLASS, STOP_CLASS])
 /**
  * ocolire prin dreapta / stânga (GTSRB) și „circulație în ambele sensuri” (73): apar pe insulele
  * din giratorii și la intersecții, unde nu ne privesc, și ieșeau des din nimic
@@ -102,6 +103,8 @@ const CROP = 32
 /** semnele rămân pe ecran până apare altul; după atât fără niciun semn nou presupunem alt drum */
 const SHOW_MS = 30 * 60_000
 const LIMIT_MS = 30 * 60_000
+/** stop, cedează și semnele mărunte țin doar de locul lor: după atât nu mai au ce căuta pe ecran */
+const LOCAL_SHOW_MS = 12_000
 /** altfel trebuie văzut de două ori în intervalul ăsta */
 const CONFIRM_MS = 4_000
 /** cât de des trimite worklet-ul statistici (diagnostic, indicator) */
@@ -125,6 +128,8 @@ export interface RoadContext {
   country: string
   /** metri parcurși de la pornire (din GPS) */
   odoM: number
+  /** viteza și virajul din ultimele secunde: semnele altor străzi se taie după ele */
+  motion?: Motion
 }
 
 interface Boxed<T> {
@@ -593,8 +598,12 @@ export function useSignRecognizer(
   /** ultima intrare în ștampilă, pe clasă */
   const lastPushed = useRef(new Map<number, number>())
 
-  const onSign = useCallback((classId: number, sure: boolean, aspect: number) => {
+  const onSign = useCallback((rawId: number, sure: boolean, aspect: number) => {
     const now = Date.now()
+    // panoul luminos și limita temporară pe galben sunt tot limite: aceeași clasă, aceleași voturi
+    const alias = aliasLimit(SIGNS[rawId]?.mtsd)
+    const aliasId = alias ? limitClassOf(alias) : -1
+    const classId = aliasId >= 0 ? aliasId : rawId
     const info = SIGNS[classId]
     if (!info) return
     // semn văzut din lateral (cutie îngustă): e pentru altă stradă / ieșirea din benzinărie /
@@ -603,6 +612,10 @@ export function useSignRecognizer(
     const minor = isMinorSign(classId, info)
     const minAspect = isLimitSign(info) ? LIMIT_MIN_ASPECT : stopLike || minor ? STOP_MIN_ASPECT : SIGN_MIN_ASPECT
     if (info.kind !== 'info' && !info.road && aspect < minAspect) return
+    // în giratoriu / viraj sau la viteză mare, stop, cedează și ocolirile sunt ale altui drum
+    const group: SignGroup = isLimitSign(info) ? 'limit' : stopLike ? 'stop' : minor ? 'minor' : 'other'
+    const motion = ctxRef?.current?.motion
+    if (motion && !fitsMotion(classId, group, motion)) return
     // confirmare: un semn clar din prima, altfel același semn de mai multe ori în 4 s
     const map = pending.current
     const p = map.get(classId)
@@ -674,7 +687,9 @@ export function useSignRecognizer(
     if (!current && !limit) return
     const t = setInterval(() => {
       const now = Date.now()
-      setCurrent((c) => (c && now - c.at > SHOW_MS ? null : c))
+      setCurrent((c) =>
+        c && now - c.at > (STOP_LIKE.has(c.classId) || isMinorSign(c.classId, c) ? LOCAL_SHOW_MS : SHOW_MS) ? null : c,
+      )
       setLimit((l) => (l && now - l.at > LIMIT_MS ? null : l))
       // limita de pe indicator ține până la prima intersecție; nu le vedem, așa că o încheiem după
       // o distanță fără să o mai vedem (aproximativ: 1 km în localitate, 5 km în afara ei)
@@ -924,7 +939,17 @@ export function useSignRecognizer(
     setLimit(null)
   }, [])
 
-  return { output, current, limit, road: road?.type ?? null, resetRoad, active, modelStatus, loadError, stats, diag: diagData, source: src }
+  /**
+   * Harta spune că am trecut pe alt drum: dacă am și virat, limita citită a rămas pe drumul vechi
+   * (se încheie la intersecție) și se arată cea din hartă. Fără viraj e același drum, împărțit în bucăți.
+   */
+  const leftRoad = useCallback(() => {
+    if ((ctxRef?.current?.motion?.turnDeg ?? 0) < LEFT_ROAD_DEG) return
+    // o limită văzută chiar acum e deja a drumului nou
+    setLimit((l) => (l && Date.now() - l.at > CONFIRM_MS ? null : l))
+  }, [ctxRef])
+
+  return { output, current, limit, road: road?.type ?? null, resetRoad, leftRoad, active, modelStatus, loadError, stats, diag: diagData, source: src }
 }
 
 /**

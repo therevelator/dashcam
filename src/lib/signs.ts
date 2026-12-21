@@ -15,7 +15,8 @@ import { N_, t } from '../i18n'
  */
 
 /** versiunea modelului cerută de aplicație: un model mai vechi de pe telefon se înlocuiește singur */
-export const MODEL_VERSION = 3
+// v4 = antrenat pe setul Roboflow „Traffic Signs Detection Europe”; cât nu e publicat, se ia v3
+export const MODEL_VERSION = 4
 const releaseUrl = (v: number) => `https://github.com/therevelator/dashcam/releases/download/signs-model-v${v}`
 const FILES = ['sign-detector.tflite', 'sign-classifier.tflite', 'signs-model.json'] as const
 
