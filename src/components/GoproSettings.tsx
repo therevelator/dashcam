@@ -5,6 +5,7 @@ import { t, useLang } from '../i18n'
 import { goproAvailable, goproForget, goproPair, goproRetry, goproScan, goproTest, goproVideoChanged, useGoproState } from '../lib/gopro/gopro'
 import { obdEnsurePermission } from '../lib/obd/obd'
 import { updateSettings, useSettings } from '../lib/settings'
+import { GoproCard } from './GoproCard'
 import { ChoiceRow, Row, Section, TextButton, ToggleRow } from './ui'
 
 /** Setări → GoPro: împerecherea, starea camerei, imaginea live, internetul. */
@@ -67,7 +68,7 @@ export function GoproSection() {
     }
   }
 
-  const setVideo = (patch: Partial<Pick<typeof g, 'res' | 'fps' | 'loop'>>) => {
+  const setVideo = (patch: Partial<Pick<typeof g, 'res' | 'fps' | 'loop' | 'copy'>>) => {
     set(patch)
     goproVideoChanged()
   }
@@ -170,23 +171,32 @@ export function GoproSection() {
             />
             <ChoiceRow
               label={t('Buclă pe cardul GoPro')}
-              hint={t('Camera păstrează ultimele minute alese și scrie peste cele mai vechi. La impact sau salvare, aplicația închide bucla după 20 s, ca să rămână pe card, și pornește alta. La fel, ultima buclă rămâne la fiecare oprire. „Tot cardul” scrie peste vechi abia când cardul e plin, dar acolo impactul doar se marchează. „Fără” filmează normal, până se umple cardul. Pe buclă camera nu stabilizează imaginea.')}
+              hint={t('Aplicația filmează în fișiere de 3 minute și, când se umple cardul, le șterge pe cele mai vechi pornite de ea. Impactul și salvările necopiate, filmările făcute de tine și pozele nu se ating. Între fișiere lipsesc câteva secunde. Are nevoie de Wi-Fi-ul camerei. Bucla camerei (Looping) merge și fără Wi-Fi: ea ține ultimele minute alese și scrie peste restul, fără stabilizare; la impact aplicația o oprește după 20 s, ca să rămână pe card, și pornește alta. La „Camera, tot cardul” impactul doar se marchează.')}
               value={g.loop}
               options={[
+                { value: 'app' as const, label: t('Făcută de aplicație') },
+                { value: 5 as const, label: t('Camera, {0} min', { 0: 5 }) },
+                { value: 20 as const, label: t('Camera, {0} min', { 0: 20 }) },
+                { value: 60 as const, label: t('Camera, {0} min', { 0: 60 }) },
+                { value: 120 as const, label: t('Camera, {0} min', { 0: 120 }) },
+                { value: 'max' as const, label: t('Camera, tot cardul') },
+                { value: 'off' as const, label: t('Fără, până se umple') },
                 { value: 'camera' as const, label: t('Ca pe cameră') },
-                { value: 'off' as const, label: t('Fără') },
-                { value: 5 as const, label: '5 min' },
-                { value: 20 as const, label: '20 min' },
-                { value: 60 as const, label: '60 min' },
-                { value: 120 as const, label: '120 min' },
-                { value: 'max' as const, label: t('Tot cardul') },
               ]}
               onChange={(loop) => setVideo({ loop })}
             />
-            <Row
-              label={t('Unde sunt filmările GoPro')}
-              hint={t('Pe cardul microSD din cameră, în folderul DCIM/100GOPRO (sau 101GOPRO…). Nu ocupă loc pe telefon și nu apar în Clipuri. Le copiezi cu un cititor de carduri, prin cablu USB sau cu aplicația GoPro. Filmările telefonului rămân separat, în Clipuri.')}
+            <ChoiceRow
+              label={t('Copiază pe telefon după cursă')}
+              hint={t('La rezoluția camerei, prin Wi-Fi-ul ei, după ce oprești filmarea; ține aplicația deschisă. Impactul și salvările ajung la Clipuri → Impact. Un fișier de 3 minute are cam 0,75 GB la 1080p și 1,5 GB la 4K.')}
+              value={g.copy}
+              options={[
+                { value: 'saved' as const, label: t('Impactul și salvările') },
+                { value: 'all' as const, label: t('Tot drumul') },
+                { value: 'none' as const, label: t('Nimic') },
+              ]}
+              onChange={(copy) => setVideo({ copy })}
             />
+            <GoproCard />
             <TextButton title={t('Uită camera')} danger onPress={goproForget} />
           </>
         ) : (
@@ -222,7 +232,7 @@ export function GoproSection() {
         />
         <Row
           label={t('Alimentare și card')}
-          hint={t('Ține camera pe un încărcător USB de mașină. Când cardul se umple, filmarea se oprește; pentru filmare fără sfârșit alege mai sus o buclă.')}
+          hint={t('Ține camera pe un încărcător USB de mașină. Folosește un card rapid, de 64 GB sau mai mare.')}
         />
       </Section>
     </>

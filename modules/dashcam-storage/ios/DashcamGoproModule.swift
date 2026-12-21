@@ -7,6 +7,7 @@ public class DashcamGoproModule: Module {
   // Bluetooth și HTTP pe cozi separate: o cerere HTTP blocată nu întârzie comanda de înregistrare
   private let bleIo = DispatchQueue(label: "dashcam.gopro.ble")
   private let httpIo = DispatchQueue(label: "dashcam.gopro.http")
+  private let fileIo = DispatchQueue(label: "dashcam.gopro.file", qos: .utility)
 
   private func run(_ q: DispatchQueue, _ promise: Promise, _ work: @escaping () throws -> Any?) {
     q.async {
@@ -16,7 +17,7 @@ public class DashcamGoproModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("DashcamGopro")
-    Events("onGoproDisconnected", "onGoproWifi")
+    Events("onGoproDisconnected", "onGoproWifi", "onGoproDownload")
 
     OnCreate {
       self.ble.onLost = { [weak self] why in self?.sendEvent("onGoproDisconnected", ["reason": why]) }
@@ -49,12 +50,25 @@ public class DashcamGoproModule: Module {
     AsyncFunction("httpGet") { (path: String, timeoutMs: Int, promise: Promise) in
       self.run(self.httpIo, promise) { try GoproNet.get(path, timeoutMs: timeoutMs) }
     }
+    AsyncFunction("download") { (path: String, dest: String, promise: Promise) in
+      GoproNet.cancelled = false
+      self.run(self.fileIo, promise) {
+        let size = try GoproNet.download(path, to: dest) { [weak self] done, total in
+          self?.sendEvent("onGoproDownload", ["done": Double(done), "total": Double(total)])
+        }
+        return Double(size)
+      }
+    }
+    Function("cancelDownload") { () -> Void in GoproNet.cancelled = true }
 
     View(GoproPreviewView.self) {
       Events("onPreviewState")
       Prop("running") { (view: GoproPreviewView, on: Bool) in view.setRunning(on) }
     }
 
-    OnDestroy { self.ble.close() }
+    OnDestroy {
+      GoproNet.cancelled = true
+      self.ble.close()
+    }
   }
 }

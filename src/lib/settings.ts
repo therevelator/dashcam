@@ -1,5 +1,5 @@
 import type { ObdKey } from './obd/pids'
-import type { GoproFps, GoproLoop, GoproRes } from './gopro/protocol'
+import type { GoproCopy, GoproFps, GoproLoop, GoproRes } from './gopro/protocol'
 import { File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
@@ -438,6 +438,8 @@ export interface GoproSettings {
   res: GoproRes
   fps: GoproFps
   loop: GoproLoop
+  /** ce filmări se copiază de pe cameră pe telefon după cursă */
+  copy: GoproCopy
   /** poziția chenarului pe ecran, ca la pipPos */
   pos?: { portrait?: { x: number; y: number }; landscape?: { x: number; y: number } }
 }
@@ -917,7 +919,7 @@ export const defaultSettings = (): AppSettings => ({
     deckCount: 6,
     chartMin: 2,
   },
-  gopro: { enabled: false, address: '', name: '', ssid: '', password: '', preview: true, res: 'camera', fps: 'camera', loop: 'camera' },
+  gopro: { enabled: false, address: '', name: '', ssid: '', password: '', preview: true, res: 'camera', fps: 'camera', loop: 'app', copy: 'saved' },
   keepScreenOn: false,
   overlayMigrated: true,
   thermalMigrated: true,

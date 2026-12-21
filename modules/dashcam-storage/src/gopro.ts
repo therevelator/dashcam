@@ -14,6 +14,7 @@ export type GoproChannel = 'command' | 'setting' | 'query' | 'network'
 type Events = {
   onGoproDisconnected: (e: { reason: string }) => void
   onGoproWifi: (e: { connected: boolean }) => void
+  onGoproDownload: (e: { done: number; total: number }) => void
 }
 
 interface NativeModule {
@@ -27,7 +28,11 @@ interface NativeModule {
   wifiReady(): boolean
   joinWifi(ssid: string, password: string, timeoutMs: number): Promise<boolean>
   leaveWifi(): void
+  /** GET pe portul 80; „:8080/cale” pentru alt port */
   httpGet(path: string, timeoutMs: number): Promise<string>
+  /** copiază un fișier de pe cameră; continuă un `.part` rămas. Întoarce mărimea fișierului. */
+  download(path: string, dest: string): Promise<number>
+  cancelDownload(): void
   addListener<K extends keyof Events>(name: K, l: Events[K]): EventSubscription
 }
 

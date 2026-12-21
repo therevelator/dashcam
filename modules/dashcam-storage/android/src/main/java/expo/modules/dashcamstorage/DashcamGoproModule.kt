@@ -18,6 +18,7 @@ class DashcamGoproModule : Module() {
   // Bluetooth și HTTP pe fire separate: o cerere HTTP blocată nu întârzie comanda de înregistrare
   private val bleIo = Executors.newSingleThreadExecutor { r -> Thread(r, "gopro-ble").apply { isDaemon = true } }
   private val httpIo = Executors.newSingleThreadExecutor { r -> Thread(r, "gopro-http").apply { isDaemon = true } }
+  private val fileIo = Executors.newSingleThreadExecutor { r -> Thread(r, "gopro-file").apply { isDaemon = true } }
   private var bleLink: GoproBle? = null
 
   private fun ble(): GoproBle = bleLink ?: GoproBle(appContext.reactContext!!) { why ->
@@ -40,7 +41,7 @@ class DashcamGoproModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("DashcamGopro")
-    Events("onGoproDisconnected", "onGoproWifi")
+    Events("onGoproDisconnected", "onGoproWifi", "onGoproDownload")
 
     AsyncFunction("scan") { ms: Int, promise: Promise -> run(bleIo, promise) { ble().scan(ms.toLong().coerceIn(1000, 30_000)) } }
     AsyncFunction("connect") { address: String, promise: Promise -> run(bleIo, promise) { ble().connect(address) } }
@@ -63,6 +64,13 @@ class DashcamGoproModule : Module() {
     }
     Function("leaveWifi") { GoproLink.wifi?.leave() }
     AsyncFunction("httpGet") { path: String, timeoutMs: Int, promise: Promise -> run(httpIo, promise) { wifi().get(path, timeoutMs) } }
+    AsyncFunction("download") { path: String, dest: String, promise: Promise ->
+      wifi().cancelled = false
+      run(fileIo, promise) {
+        wifi().download(path, dest) { done, total -> sendEvent("onGoproDownload", mapOf("done" to done.toDouble(), "total" to total.toDouble())) }.toDouble()
+      }
+    }
+    Function("cancelDownload") { GoproLink.wifi?.cancelled = true }
 
     View(GoproPreviewView::class) {
       Events("onPreviewState")
@@ -72,10 +80,12 @@ class DashcamGoproModule : Module() {
 
     OnDestroy {
       bleLink?.close()
+      GoproLink.wifi?.cancelled = true
       GoproLink.wifi?.leave()
       GoproLink.wifi = null
       bleIo.shutdownNow()
       httpIo.shutdownNow()
+      fileIo.shutdownNow()
     }
   }
 }

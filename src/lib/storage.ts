@@ -83,6 +83,12 @@ function allImpactDirs(): Directory[] {
   return sd?.impactPath ? [internalImpactDir, new Directory(toUri(sd.impactPath))] : [internalImpactDir]
 }
 
+/** Unde ajung filmările copiate de pe GoPro: la Impact sau la Salvate. */
+export function goproCopyPath(name: string, impact: boolean): string {
+  ensureDirs()
+  return toPath(new File(impact ? currentImpactDir() : currentSavedDir(), name).uri)
+}
+
 /** Spațiul liber pe volumul unde scriem acum. */
 export function currentFreeBytes(): number {
   if (getSettings().storageLocation === 'sd') {

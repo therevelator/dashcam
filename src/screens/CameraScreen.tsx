@@ -768,7 +768,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       if (!/^Impact/.test(reason)) journalEvent('save', tr('Clip salvat: {reason}', { reason }))
       loop.saveEvent(reason)
       frontLoop.saveEvent(reason)
-      // frânele bruște doar se marchează; impactul și salvările de mână se și păstrează din bucla GoPro
+      // frânele bruște doar se marchează; impactul și salvările de mână se și copiază de pe GoPro
       goproMark(!/frână bruscă|hard brake|harsh brak/i.test(reason))
       // mesajul pleacă imediat, clipul după ce se închide segmentul (Parcare: alerta o decide parkingTrigger)
       if (!isParkingReason(reason) && wantsAlert(reason)) sendAlert(reason)

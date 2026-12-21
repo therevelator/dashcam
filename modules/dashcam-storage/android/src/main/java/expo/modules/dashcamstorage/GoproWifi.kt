@@ -7,7 +7,10 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
+import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.DatagramSocket
 import java.net.Inet4Address
@@ -97,11 +100,12 @@ class GoproWifi(private val ctx: Context, private val onChange: (Boolean) -> Uni
    */
   fun get(path: String, timeoutMs: Int): String {
     val n = network() ?: throw IOException(L.tr("Telefonul nu e pe Wi-Fi-ul camerei", "The phone is not on the camera's Wi-Fi"))
+    val (port, p) = target(path)
     n.socketFactory.createSocket().use { s ->
       s.soTimeout = timeoutMs
-      s.connect(InetSocketAddress(HOST, 80), timeoutMs)
+      s.connect(InetSocketAddress(HOST, port), timeoutMs)
       s.getOutputStream().apply {
-        write("GET $path HTTP/1.0\r\nHost: $HOST\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+        write("GET $p HTTP/1.0\r\nHost: $HOST\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
         flush()
       }
       val out = ByteArrayOutputStream()
@@ -136,6 +140,71 @@ class GoproWifi(private val ctx: Context, private val onChange: (Boolean) -> Uni
     val code = head.substringAfter(' ', "").take(3).toIntOrNull() ?: 0
     if (code !in 200..299) throw IOException("HTTP $code")
     return body
+  }
+
+  /** oprește copierea în curs (începe filmarea) */
+  @Volatile var cancelled = false
+
+  /** „:8080/cale” → (8080, „/cale”); fără port, 80 */
+  private fun target(path: String): Pair<Int, String> {
+    val m = Regex("^:(\\d+)(/.*)$").find(path) ?: return 80 to path
+    return m.groupValues[1].toInt() to m.groupValues[2]
+  }
+
+  /**
+   * Copiază un fișier de pe cardul camerei. Scrie întâi în `.part`, de unde poate continua data
+   * viitoare dacă serverul camerei acceptă (206); altfel o ia de la capăt.
+   */
+  fun download(path: String, dest: String, progress: (Long, Long) -> Unit): Long {
+    val n = network() ?: throw IOException(L.tr("Telefonul nu e pe Wi-Fi-ul camerei", "The phone is not on the camera's Wi-Fi"))
+    val (port, p) = target(path)
+    val part = File("$dest.part")
+    val had = if (part.exists()) part.length() else 0L
+    n.socketFactory.createSocket().use { s ->
+      s.soTimeout = 15_000
+      s.receiveBufferSize = 1024 * 1024
+      s.connect(InetSocketAddress(HOST, port), 8000)
+      val range = if (had > 0) "Range: bytes=$had-\r\n" else ""
+      s.getOutputStream().apply {
+        write("GET $p HTTP/1.0\r\nHost: $HOST\r\n${range}Connection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+        flush()
+      }
+      val input = BufferedInputStream(s.getInputStream(), 256 * 1024)
+      val head = StringBuilder()
+      while (!head.endsWith("\r\n\r\n")) {
+        val c = input.read()
+        if (c < 0 || head.length > 16_384) throw IOException(L.tr("Camera nu a răspuns", "The camera did not answer"))
+        head.append(c.toChar())
+      }
+      val code = head.substring(head.indexOf(" ") + 1).take(3).toIntOrNull() ?: 0
+      // .part e deja mai mare decât fișierul: nu e al lui
+      if (code == 416) part.delete()
+      if (code != 200 && code != 206) throw IOException("HTTP $code")
+      val len = Regex("(?im)^content-length:\\s*(\\d+)").find(head)?.groupValues?.get(1)?.toLongOrNull()
+        ?: throw IOException("Content-Length")
+      var done = if (code == 206) had else 0L
+      val total = done + len
+      var said = 0L
+      FileOutputStream(part, code == 206).use { out ->
+        val buf = ByteArray(256 * 1024)
+        while (done < total) {
+          if (cancelled) throw IOException(L.tr("Copierea a fost oprită", "The copy was stopped"))
+          val k = input.read(buf, 0, minOf(buf.size.toLong(), total - done).toInt())
+          if (k < 0) throw IOException(L.tr("Legătura s-a întrerupt", "The connection was interrupted"))
+          out.write(buf, 0, k)
+          done += k
+          val now = System.currentTimeMillis()
+          if (now - said > 500) {
+            said = now
+            progress(done, total)
+          }
+        }
+        out.fd.sync()
+      }
+      val file = File(dest)
+      if (!part.renameTo(file)) throw IOException("rename")
+      return total
+    }
   }
 
   /** Socketul pentru imagine: camera trimite pe portul 8554 al telefonului. */

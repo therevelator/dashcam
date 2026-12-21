@@ -4,28 +4,35 @@ import { t as tr } from '../../i18n'
 import { notify } from '../events'
 import { journalEvent } from '../journal'
 import { getSettings, updateSettings } from '../settings'
+import { currentFreeBytes, goproCopyPath, stamp } from '../storage'
+import { type CardClip, claim, claimLooping, deletePath, filePath, MEDIA_LIST, type OwnClip, parseMediaList, type Segment, stillThere, toDelete } from './card'
+import { loadOwn, saveOwn } from './clips'
 import {
   backoffMs,
   BLE,
+  cameraLoop,
   type GoproStatus,
   HTTP,
   loopIsMax,
-  LOOPING,
   pairDone,
   parseBleStatus,
   parseHttpStatus,
   toStatus,
   videoChanges,
   videoLabel,
-  wantedSub,
 } from './protocol'
 
 /**
  * GoPro ca a doua cameră. O singură buclă ține legătura și aduce camera în starea cerută:
  * filmează cât filmează telefonul, marchează momentele salvate (HiLight), se oprește odată cu el.
  *
+ * Filmările stau pe cardul camerei, la rezoluția ei. Bucla o face aplicația: închide fișierul la
+ * câteva minute și, când se umple cardul, le șterge pe cele mai vechi pornite de ea. După cursă
+ * copiază pe telefon ce are impact sau a fost salvat. Lista, ștergerea și copierea merg doar prin
+ * Wi-Fi-ul camerei și doar cât nu filmează.
+ *
  * Comenzile merg pe Bluetooth (trezește și camera adormită, iar internetul telefonului rămâne
- * neatins). Wi-Fi-ul camerei e doar pentru imaginea live și ca rezervă, dacă Bluetooth-ul nu merge.
+ * neatins). Wi-Fi-ul camerei e pentru imaginea live, pentru fișiere și ca rezervă, dacă Bluetooth-ul nu merge.
  */
 
 export type GoproLinkState = 'off' | 'connecting' | 'ready' | 'error'
@@ -37,11 +44,15 @@ export interface GoproState {
   camera: GoproStatus | null
   /** rezoluția și cadrele de pe cameră, ex. „4K 30” */
   video: string | null
+  /** copierea în curs pe telefon, 0–1 */
+  copying: { name: string; done: number } | null
+  /** filmări care așteaptă copierea */
+  waiting: number
   /** Wi-Fi-ul camerei: join = se leagă, manual = trebuie ales de utilizator din Setările telefonului */
   wifi: 'off' | 'join' | 'ready' | 'manual' | 'failed'
 }
 
-const IDLE: GoproState = { link: 'off', via: null, error: null, camera: null, video: null, wifi: 'off' }
+const IDLE: GoproState = { link: 'off', via: null, error: null, camera: null, video: null, copying: null, waiting: 0, wifi: 'off' }
 let state = IDLE
 const listeners = new Set<() => void>()
 function set(patch: Partial<GoproState>) {
@@ -67,8 +78,15 @@ const POLL_MS = 4000
 /** un moment marcat cât camera încă pornea se trimite dacă începe să filmeze în intervalul ăsta */
 const MARK_WAIT_MS = 30_000
 const MARK_GAP_MS = 3000
-/** pe buclă: cât mai filmăm după un impact înainte să închidem fișierul, ca să nu fie suprascris */
+/** bucla aplicației: lungimea unui fișier (scurt, ca impactul să se copieze repede) */
+const SEGMENT_MS = 3 * 60_000
+/** nu tăiem fișierul imediat după un impact, iar unul abia început ia și filmarea dinainte */
 const KEEP_AFTER_MS = 20_000
+const KEEP_BEFORE_MS = 10_000
+/** loc liber pe card, făcut înainte de fiecare fișier (3 min la 78 Mbps ≈ 1,8 GB) */
+const CARD_ROOM = 4e9
+/** loc care rămâne liber pe telefon după o copiere */
+const PHONE_ROOM = 2e9
 const JOIN_MS = 45_000
 /** după atâtea porniri nereușite la rând spunem o dată că nu filmează */
 const START_TRIES = 3
@@ -85,6 +103,21 @@ let nextStart = 0
 let markAt = 0
 let lastMark = 0
 let keepAt = 0
+/** fișierul în care filmează camera acum */
+let seg: Omit<Segment, 'end'> | null = null
+/** oprite, dar încă negăsite pe card (ține lista mică: cardul se citește la fiecare pauză) */
+let pending: Segment[] = []
+/** pe bucla camerei: oprirea de după un impact, de căutat pe card */
+let loopKeep: Segment | null = null
+/** un impact cât camera încă pornea: ține de fișierul care urmează */
+let keepNext = 0
+let own: OwnClip[] = loadOwn()
+let clips: CardClip[] = []
+/** ultima pornire a cerut-o aplicația, nu butonul camerei */
+let asked = false
+let nextTidy = 0
+let copyFails = 0
+let nextCopy = 0
 /** alegerea din Setări aplicată deja pe cameră (nu o rescriem la fiecare pas) */
 let applied = ''
 let wifiTries = 0
@@ -191,15 +224,14 @@ async function readSettings() {
  */
 async function applyVideo(cam: GoproStatus) {
   const { res, fps, loop } = getSettings().gopro
-  const sub = wantedSub(loop)
   const key = `${res}|${fps}|${loop}`
-  const modeOk = (cam.mode == null || cam.mode === 0) && (sub == null || (cam.mode === 0 && cam.looping === (sub === LOOPING)))
+  const modeOk = (cam.mode == null || cam.mode === 0) && (loop === 'camera' || (cam.mode === 0 && cam.looping === cameraLoop(loop)))
   if (modeOk && key === applied) return
   applied = key
   try {
     if (!modeOk) {
-      if (sub == null) await command(BLE.videoMode, HTTP.videoMode)
-      else await command(BLE.video(sub), HTTP.video(sub))
+      if (loop === 'camera') await command(BLE.videoMode, HTTP.videoMode)
+      else await command(BLE.video(cameraLoop(loop)), HTTP.video(cameraLoop(loop)))
       await pause(800)
     }
     let now = await readSettings()
@@ -217,24 +249,211 @@ async function applyVideo(cam: GoproStatus) {
   }
 }
 
-/** Pe buclă, un impact s-ar suprascrie: la 20 s după el închidem fișierul și filmăm mai departe. */
-async function keepLoop(cam: GoproStatus) {
-  if (!keepAt || !ours || Date.now() - keepAt < KEEP_AFTER_MS) return
-  keepAt = 0
-  if (!cam.recording || !cam.looping) return
+// ---- cardul: filmările noastre, bucla, copierea ----
+
+/** Fișierul s-a închis. `own` = l-am oprit noi, deci știm sigur care e. */
+function closeSegment(byUs: boolean) {
+  const s = seg && { ...seg, end: Date.now(), own: seg.own && byUs }
+  if (s && !state.camera?.looping) pending.push(s)
+  else if (s?.keep) loopKeep = s
+  seg = null
+  asked = false
+}
+
+const toCopy = () => {
+  const { copy } = getSettings().gopro
+  return copy === 'none' ? [] : own.filter((o) => !o.copied && (o.keep || copy === 'all'))
+}
+
+function setOwn(next: OwnClip[]) {
+  own = next
+  saveOwn(own)
+  set({ waiting: toCopy().length })
+}
+
+/** Citește cardul și își găsește filmările abia oprite. */
+async function readCard(): Promise<CardClip[]> {
+  if (!goproNative?.wifiReady()) throw new Error(tr('Telefonul nu e pe Wi-Fi-ul camerei'))
+  const list = parseMediaList(await goproNative.httpGet(MEDIA_LIST, 8000))
+  if (!list) throw new Error(tr('Lista de pe card nu a putut fi citită'))
+  clips = list
+  const found = claim(clips, pending, own)
+  pending = []
+  if (loopKeep) found.push(...claimLooping(clips, loopKeep, own))
+  loopKeep = null
+  setOwn([...stillThere(clips, own), ...found])
+  return clips
+}
+
+async function deleteClip(c: CardClip) {
+  for (const f of c.files) await goproNative!.httpGet(deletePath(c.dir, f.name), 5000)
+  clips = clips.filter((x) => x !== c)
+}
+
+/** După oprire camera mai scrie puțin; lista e bună abia când a terminat. */
+async function settled() {
+  for (let i = 0; i < 6; i++) {
+    await pause(700)
+    const s = await readStatus()
+    if (s && !s.camera.recording && !s.camera.busy) return s.camera
+  }
+  return null
+}
+
+/** Între două fișiere: găsește filmarea abia oprită și face loc pe card. */
+async function tidy(free: number | null) {
+  await readCard()
+  if (getSettings().gopro.loop !== 'app' || free == null) return
+  const old = toDelete(clips, own, free, CARD_ROOM)
+  for (const c of old) {
+    await deleteClip(c)
+    free += c.size
+  }
+  if (old.length) {
+    setOwn(stillThere(clips, own))
+    journalEvent('info', tr('GoPro: {0} filmări vechi șterse de pe card', { 0: old.length }))
+  }
+  if (free < CARD_ROOM)
+    warnOnce('room', tr('GoPro: cardul e aproape plin cu filmări pe care aplicația nu le șterge. Copiază-le sau șterge-le din Setări → GoPro.'))
+}
+
+/** Pe bucla camerei un impact s-ar suprascrie: la 20 s după el o oprim, ca să rămână, și pornim alta. */
+async function keepCameraLoop(cam: GoproStatus) {
+  if (!ours || !seg?.keep || !cam.recording || !cam.looping || !want.record || Date.now() - keepAt < KEEP_AFTER_MS) return
   const now = await readSettings()
   if (!now || loopIsMax(now)) return
   await command(BLE.shutter(false), HTTP.shutter(false))
+  closeSegment(true)
   journalEvent('info', tr('GoPro: bucla cu impactul a fost păstrată pe card'))
-  await pause(2000)
-  if (shouldRecord()) await command(BLE.shutter(true), HTTP.shutter(true))
+  if ((await settled()) && goproNative?.wifiReady()) await readCard().catch(() => {})
+  if (shouldRecord()) await shutterOn()
 }
+
+/** Bucla aplicației: închide fișierul la câteva minute, face loc și filmează mai departe. */
+async function rotate(cam: GoproStatus) {
+  if (getSettings().gopro.loop !== 'app' || !ours || !seg || !cam.recording || !want.record) return
+  const now = Date.now()
+  if (now - seg.start < SEGMENT_MS || now - keepAt < KEEP_AFTER_MS) return
+  if (!goproNative?.wifiReady()) {
+    warnOnce('loop-wifi', tr('GoPro: fără Wi-Fi-ul camerei bucla nu poate șterge; filmarea merge până se umple cardul.'))
+    return
+  }
+  await command(BLE.shutter(false), HTTP.shutter(false))
+  closeSegment(true)
+  try {
+    const c = await settled()
+    if (c) await tidy(c.free)
+  } catch (e) {
+    warnOnce('tidy', tr('GoPro: bucla nu a putut elibera cardul ({0})', { 0: errText(e) }))
+  }
+  if (shouldRecord()) await shutterOn()
+}
+
+async function shutterOn() {
+  await command(BLE.shutter(true), HTTP.shutter(true))
+  asked = true
+}
+
+/** Cu filmarea oprită: găsește ultima filmare și copiază ce așteaptă, câte una. */
+async function idle(cam: GoproStatus) {
+  if (state.waiting !== toCopy().length) set({ waiting: toCopy().length })
+  if (!goproNative?.wifiReady() || cam.busy || state.copying) return
+  const now = Date.now()
+  if (now >= nextTidy && (pending.length || loopKeep || (toCopy().length && !clips.length))) {
+    nextTidy = now + 15_000
+    await tidy(cam.free)
+  }
+  if (now < nextCopy || copyFails >= 3) return
+  const o = toCopy()[0]
+  const c = o && clips.find((x) => x.key === o.key && x.at === o.at)
+  // în paralel: starea și pornirea filmării nu așteaptă copierea
+  if (c)
+    void copyClip(c, o.start, o.keep).catch((e) => {
+      if (shouldRecord() || !want.active) return
+      copyFails++
+      nextCopy = Date.now() + 20_000
+      if (copyFails >= 3) warnOnce('copy', tr('GoPro: copierea pe telefon nu a mers ({0})', { 0: errText(e) }))
+    })
+}
+
+/** Copiază o filmare la rezoluția ei; o marchează copiată abia când e întreagă pe telefon. */
+async function copyClip(c: CardClip, start: number, impact: boolean) {
+  if (!goproNative) return
+  if (state.copying) throw new Error(tr('O copiere e deja în curs'))
+  if (currentFreeBytes() - c.size < PHONE_ROOM) throw new Error(tr('nu e loc pe telefon'))
+  const day = stamp(new Date(start)).replace('_', '-')
+  let before = 0
+  const sub = goproNative.addListener('onGoproDownload', ({ done }) => {
+    set({ copying: { name: c.key, done: Math.min(1, (before + done) / Math.max(1, c.size)) } })
+  })
+  set({ copying: { name: c.key, done: 0 } })
+  try {
+    for (const [i, f] of c.files.entries()) {
+      const name = `GOPRO-${day}-${c.key.slice(-4)}${i ? `-${i + 1}` : ''}.mp4`
+      const got = await goproNative.download(filePath(c.dir, f.name), goproCopyPath(name, impact))
+      if (f.size && got !== f.size) throw new Error(tr('fișierul copiat nu e întreg'))
+      before += f.size
+    }
+    setOwn(own.map((o) => (o.key === c.key && o.at === c.at ? { ...o, copied: true } : o)))
+    journalEvent('save', tr('GoPro: filmare copiată pe telefon'))
+    notify(tr('GoPro: filmare copiată pe telefon'), 'save')
+    copyFails = 0
+  } finally {
+    sub.remove()
+    set({ copying: null })
+    kick()
+  }
+}
+
+export interface GoproClip extends CardClip {
+  mine: boolean
+  keep: boolean
+  copied: boolean
+}
+
+/** Pentru Setări: cardul se poate citi, șterge și copia doar cât camera nu filmează. */
+async function cardFree() {
+  const s = await readStatus()
+  if (!s) throw new Error(tr('Camera nu răspunde. Verifică dacă e pornită și aproape.'))
+  if (s.camera.recording || shouldRecord()) throw new Error(tr('Oprește întâi filmarea.'))
+}
+
+export async function goproClips(): Promise<GoproClip[]> {
+  await cardFree()
+  return [...(await readCard())].reverse().map((c) => {
+    const o = own.find((x) => x.key === c.key && x.at === c.at)
+    return { ...c, mine: !!o?.own, keep: !!o?.keep, copied: !!o?.copied }
+  })
+}
+
+const current = (c: CardClip) => {
+  const x = clips.find((y) => y.key === c.key && y.at === c.at)
+  if (!x) throw new Error(tr('Filmarea nu mai e pe card'))
+  return x
+}
+
+export async function goproDelete(c: CardClip) {
+  await cardFree()
+  if (state.copying) throw new Error(tr('O copiere e deja în curs'))
+  await deleteClip(current(c))
+  setOwn(stillThere(clips, own))
+}
+
+export async function goproCopy(c: CardClip) {
+  await cardFree()
+  // ceasul camerei e scris ca oră locală, fără fus
+  const at = new Date(c.at * 1000)
+  const local = new Date(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate(), at.getUTCHours(), at.getUTCMinutes(), at.getUTCSeconds())
+  await copyClip(current(c), local.getTime(), false)
+}
+
+export const goproCopyStop = () => goproNative?.cancelDownload()
 
 /**
  * Bluetooth-ul merge, dar camera nu-și spune starea: lucrăm pe încredere, după ce am cerut noi
  * (fiecare comandă e oricum confirmată de cameră).
  */
-const blind = (): GoproStatus => ({ recording: ours, battery: null, sd: null, minutesLeft: null, mode: null, looping: false, hot: false })
+const blind = (): GoproStatus => ({ recording: ours, battery: null, sd: null, minutesLeft: null, free: null, busy: false, mode: null, looping: false, hot: false })
 
 /** Conectarea Bluetooth; ține minte numele și Wi-Fi-ul camerei. */
 async function connectBle(address: string) {
@@ -255,7 +474,8 @@ async function connectBle(address: string) {
 async function ensureWifi() {
   const g = getSettings().gopro
   if (!goproNative || joining) return
-  if (!g.preview) {
+  // imaginea, bucla și copierea au toate nevoie de Wi-Fi-ul camerei
+  if (!g.preview && g.loop !== 'app' && g.copy === 'none') {
     goproNative.leaveWifi()
     if (state.wifi !== 'off') set({ wifi: 'off' })
     return
@@ -304,6 +524,10 @@ async function ensureWifi() {
 /** Camera filmează pentru noi: de acum o oprim tot noi. */
 function started() {
   if (!ours) journalEvent('info', tr('GoPro: filmează'))
+  if (!seg) {
+    seg = { start: Date.now(), keep: Date.now() - keepNext < MARK_WAIT_MS, own: asked }
+    keepNext = 0
+  }
   ours = true
   startTries = 0
 }
@@ -318,6 +542,9 @@ async function control(cam: GoproStatus) {
       started()
       return
     }
+    // s-a oprit fără noi (buton, card plin): fișierul se poate copia, dar nu-l mai ștergem singuri
+    if (seg) closeSegment(false)
+    if (state.copying) goproNative?.cancelDownload()
     if (now < nextStart) return
     if (startTries >= START_TRIES)
       warnOnce(
@@ -331,14 +558,20 @@ async function control(cam: GoproStatus) {
     startTries++
     nextStart = now + (startTries > START_TRIES ? 30_000 : 3000)
     await applyVideo(cam)
+    if (getSettings().gopro.loop === 'app' && goproNative?.wifiReady() && (cam.sd === 'full' || (cam.free != null && cam.free < CARD_ROOM)))
+      await tidy(cam.free ?? 0).catch(() => {})
     if (!shouldRecord()) return
-    await command(BLE.shutter(true), HTTP.shutter(true))
+    await shutterOn()
     if (mute >= 2) started()
   } else if (ours) {
     if (cam.recording) await command(BLE.shutter(false), HTTP.shutter(false))
     ours = false
+    closeSegment(cam.recording)
     journalEvent('info', tr('GoPro: filmarea s-a oprit'))
-  } else if (!cam.recording && !testing) await applyVideo(cam)
+  } else if (!cam.recording && !testing) {
+    await applyVideo(cam)
+    await idle(cam)
+  }
 }
 
 async function sendMark(cam: GoproStatus) {
@@ -357,7 +590,7 @@ async function sendMark(cam: GoproStatus) {
 function warnings(cam: GoproStatus) {
   if (cam.sd === 'missing') warnOnce('sd', tr('GoPro: lipsește cardul de memorie'))
   else if (cam.sd === 'error') warnOnce('sd', tr('GoPro: cardul are o eroare; verifică-l în cameră'))
-  else if (cam.recording && cam.minutesLeft != null && cam.minutesLeft < 15 && !cam.looping)
+  else if (cam.recording && cam.minutesLeft != null && cam.minutesLeft < 15 && !cam.looping && getSettings().gopro.loop !== 'app')
     warnOnce('space', tr('GoPro: mai sunt {0} min de filmare pe card', { 0: cam.minutesLeft }))
   if (cam.hot) warnOnce('hot', tr('GoPro: camera e supraîncălzită'))
   if (cam.battery != null && cam.battery <= 10) warnOnce('battery', tr('GoPro: baterie {0}%', { 0: cam.battery }))
@@ -397,7 +630,8 @@ async function step() {
       if (shouldRecord() && s.camera.recording) started()
     }
     await sendMark(s.camera)
-    await keepLoop(s.camera)
+    await rotate(s.camera)
+    await keepCameraLoop(s.camera)
   } catch (e) {
     set({ error: errText(e) })
   }
@@ -409,12 +643,16 @@ async function shutdown() {
     ours = false
     try {
       await command(BLE.shutter(false), HTTP.shutter(false))
+      closeSegment(true)
       journalEvent('info', tr('GoPro: filmarea s-a oprit'))
+      // cât mai avem legătura: aflăm care e ultima filmare, ca să poată fi copiată data viitoare
+      if (goproNative?.wifiReady() && (await settled())) await readCard().catch(() => {})
     } catch (e) {
       journalEvent('info', tr('GoPro: oprirea nu a ajuns la cameră ({0}); oprește-o de pe buton', { 0: errText(e) }), 1)
     }
   }
   if (want.active) return
+  goproNative?.cancelDownload()
   if (ble && apOn) await goproNative?.request('command', [...BLE.wifiAp(false)], 3000).catch(() => {})
   goproNative?.leaveWifi()
   await goproNative?.disconnect().catch(() => {})
@@ -460,11 +698,22 @@ export function goproWant(active: boolean, record: boolean) {
     nextStart = 0
     markAt = 0
     keepAt = 0
+    seg = null
+    pending = []
+    loopKeep = null
+    keepNext = 0
+    clips = []
+    asked = false
+    nextTidy = 0
+    copyFails = 0
+    nextCopy = 0
+    set({ waiting: toCopy().length })
     warned.clear()
   }
   if (record && !want.record) {
     startTries = 0
     nextStart = 0
+    if (state.copying) goproNative?.cancelDownload()
   }
   want.active = on
   want.record = record
@@ -473,11 +722,23 @@ export function goproWant(active: boolean, record: boolean) {
 }
 
 /**
- * Marchează momentul de acum în filmarea GoPro (impact, frână bruscă, salvare de mână). Cu `keep`,
- * dacă GoPro filmează în buclă, fișierul se și închide după el, ca să nu fie suprascris.
+ * Marchează momentul de acum în filmarea GoPro (impact, frână bruscă, salvare de mână). Cu `keep`
+ * filmarea nu mai e ștearsă de buclă și se copiază pe telefon după cursă.
  */
 export function goproMark(keep: boolean) {
-  if (want.active && keep) keepAt = Date.now()
+  if (want.active && keep) {
+    keepAt = Date.now()
+    if (!seg) keepNext = keepAt
+    else {
+      seg.keep = true
+      // fișierul abia a început: ce a dus la impact e în cel dinainte
+      if (keepAt - seg.start < KEEP_BEFORE_MS) {
+        const near = (x: Segment) => seg!.start - x.end < 30_000
+        if (pending.length) pending = pending.map((x, i) => (i === pending.length - 1 && near(x) ? { ...x, keep: true } : x))
+        else if (own.length && near(own[own.length - 1])) setOwn(own.map((x, i) => (i === own.length - 1 ? { ...x, keep: true, copied: false } : x)))
+      }
+    }
+  }
   if (!want.active || Date.now() - lastMark < MARK_GAP_MS) return
   lastMark = Date.now()
   markAt = lastMark
