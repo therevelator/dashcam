@@ -18,7 +18,7 @@ The repository is **public**. Never write keys, tokens, passwords, Live links, e
 ## Working rules
 
 - **Work on a branch.** Push to `main` only when the owner says "push". That approval covers the work ready at that moment, not later work.
-- **A push to `main` builds the APK and IPA** and publishes a public `build-N` release. A newer push cancels a build still running, so check the Actions tab first.
+- **A push to `main` builds the APK and IPA** and publishes a public `build-N` release. A newer push cancels a build still running, so check the Actions tab first. If the owner asks for a push without a build, put `[skip ci]` in the message of the last commit pushed: no build starts and a running one is left alone.
 - **The owner does the phone testing.** Say when something is ready and what was not tested. Never report a feature as working on a phone unless the owner confirmed it.
 - **Reply in Romanian.** Commit messages and code comments are mostly Romanian; `docs/` is in English.
 - When a feature changes, update its page in `docs/`, with ✅ / 🧪 / 🚧 as explained in [docs/README.md](docs/README.md).
@@ -92,5 +92,6 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
+| 2026-12-21 | this file | none (`[skip ci]`) | `Handoff.md` added, and the rule in `AGENTS.md` to read and update it |
 | 2026-12-21 | `700b10c` | 113 | Live page: English version works again, video restarts after a network pause, CI check for the page script |
 | 2026-12-21 | `5da4bfe` | 112 (cancelled, included in 113) | New themes, traffic signs, secrets in Keychain / Keystore, trip map, potholes and PDF report |
