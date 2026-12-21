@@ -14,7 +14,8 @@ object LivePage {
 
   fun html(): String = if (lang == "ro") HTML else EN.fold(HTML.replace("<html lang=\"ro\">", "<html lang=\"en\">")) { acc, (ro, en) -> acc.replace(ro, en) }
 
-  /** textele paginii în engleză (înlocuiri exacte în HTML-ul românesc) */
+  /** textele paginii în engleză (înlocuiri exacte în HTML-ul românesc). Unele ajung în șiruri JS cu
+   * apostrof simplu: un „didn't” strică tot scriptul paginii (verificat de tools/live-page/check_live_page.mjs) */
   private val EN = listOf(
     ">conectare…<" to ">connecting…<",
     "Se încarcă imaginea…" to "Loading image…",
@@ -34,7 +35,7 @@ object LivePage {
     ">Km traseu<" to ">Trip km<",
     ">Medie<" to ">Average<",
     "Nu da linkul mai departe." to "Don't share this link.",
-    "Harta nu s-a încărcat (fără internet pe acest telefon)." to "The map didn't load (no internet on this phone).",
+    "Harta nu s-a încărcat (fără internet pe acest telefon)." to "The map did not load (no internet on this phone).",
     "'Nu se pot trimite '+req+' cadre/s (telefon sau rețea). Am trecut pe Auto — alege manual dacă vrei.'" to "'Cannot send '+req+' frames/s (phone or network). Switched to Auto — pick manually if you want.'",
     "s.parking?'Parcare':''" to "s.parking?'Parking':''",
     "'fără poziție':age<5?'poziție live':'poziție de acum '+age+' s'" to "'no location':age<5?'live location':'location '+age+' s ago'",
@@ -167,12 +168,12 @@ function snapLoop(){snapTimer=null;if(!vidOn)return;vid.src='snap.jpg?'+qs()}
 vid.onload=function(){snapGot++;el('vwait').style.display='none';if(snapMode&&vidOn)snapTimer=setTimeout(snapLoop,120)};
 function setVid(on){var was=vidOn;vidOn=on;vid.style.display=on?'block':'none';el('novid').style.display=on?'none':'block';
  el('vwait').style.display=on&&!vid.naturalWidth?'block':'none';
- if(!on){clearTimeout(checkTimer);clearTimeout(snapTimer);snapTimer=null;vid.src='';return}
+ if(!on){clearTimeout(checkTimer);clearTimeout(snapTimer);snapTimer=null;if(was!==false)vid.removeAttribute('src');return}
  if(was===true)return; // deja pornit: nu reporni fluxul în fiecare secundă
  clearTimeout(checkTimer);clearTimeout(snapTimer);snapTimer=null;
  if(snapMode){snapLoop();return}
  vid.src='stream?'+qs();checkTimer=setTimeout(function(){if(vidOn&&!vid.naturalWidth){snapMode=true;vid.removeAttribute('src');snapLoop()}},8000)}
-vid.onerror=function(){if(snapMode){if(vidOn)snapTimer=setTimeout(snapLoop,1200);return}vidOn=null;setTimeout(tick,3000)};
+vid.onerror=function(){if(!vidOn)return;if(snapMode){if(vidOn)snapTimer=setTimeout(snapLoop,1200);return}vidOn=null;setTimeout(tick,3000)};
 
 function paintCam(c){cam=c;el('tb').className=c==='back'?'on':'';el('tf').className=c==='front'?'on':''}
 function pick(c){if(cam===c)return;paintCam(c);fetch('cam?to='+c+kq('&'),{cache:'no-store'});if(vidOn){vidOn=null;setVid(true)}}
@@ -180,21 +181,27 @@ el('tb').onclick=function(){pick('back')};
 el('tf').onclick=function(){pick('front')};
 
 var flashOn=false;
-el('fl').onclick=function(){flashOn=!flashOn;var b=el('fl');b.className=flashOn?'flon':'';b.textContent=flashOn?'Bliț pornit':'Bliț';fetch('flash?to='+(flashOn?'blink':'off')+kq('&'),{cache:'no-store'})};
+function paintFlash(){var b=el('fl');b.className=flashOn?'flon':'';b.textContent=flashOn?'Bliț pornit':'Bliț'}
+el('fl').onclick=function(){flashOn=!flashOn;paintFlash();fetch('flash?to='+(flashOn?'blink':'off')+kq('&'),{cache:'no-store'})};
 
 var zoomNow=1,zoomMax=1;
 function buildZoom(){var steps=[1,2,3,5,10].filter(function(z){return z<=zoomMax+0.01});if(steps.length<2){el('zoom').innerHTML='';return}
  if(el('zoom').childElementCount===steps.length)return;
  el('zoom').innerHTML='';steps.forEach(function(z){var b=document.createElement('button');b.textContent=z+'x';b.onclick=function(){setZoom(z)};b._z=z;el('zoom').appendChild(b)});paintZoom()}
 function paintZoom(){Array.prototype.forEach.call(el('zoom').children,function(b){b.className=Math.abs(b._z-zoomNow)<0.01?'on':''})}
-function setZoom(z){zoomNow=z;paintZoom();fetch('zoom?to='+z,{cache:'no-store'})}
+function setZoom(z){zoomNow=z;paintZoom();fetch('zoom?to='+z+kq('&'),{cache:'no-store'})}
 
 // rezoluție + cadre
-el('qsel').onchange=function(){fetch('quality?to='+this.value,{cache:'no-store'});restartVid()};
-el('fsel').onchange=function(){userFps=this.value;lag=0;el('fpsmsg').style.display='none';fetch('fps?to='+this.value,{cache:'no-store'})};
+el('qsel').onchange=function(){fetch('quality?to='+this.value+kq('&'),{cache:'no-store'});restartVid()};
+el('fsel').onchange=function(){userFps=this.value;lag=0;el('fpsmsg').style.display='none';fetch('fps?to='+this.value+kq('&'),{cache:'no-store'})};
 function restartVid(){if(vidOn){vidOn=null;setVid(true)}}
-fetch('quality',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){el('qsel').value=d.quality}).catch(function(){});
-fetch('fps',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){el('fsel').value=d.fps?String(d.fps):'auto';userFps=el('fsel').value}).catch(function(){});
+fetch('quality'+kq('?'),{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){el('qsel').value=d.quality}).catch(function(){});
+fetch('fps'+kq('?'),{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){el('fsel').value=d.fps?String(d.fps):'auto';userFps=el('fsel').value}).catch(function(){});
+
+// ce e ales deja pe telefon (pagină reîncărcată sau alt vizitator)
+fetch('cam'+kq('?'),{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){if(d.cam)paintCam(d.cam)}).catch(function(){});
+fetch('flash'+kq('?'),{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){flashOn=d.flash==='blink';paintFlash()}).catch(function(){});
+fetch('zoom'+kq('?'),{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){if(d.zoom>0){zoomNow=d.zoom;paintZoom()}}).catch(function(){});
 
 // „Auto” adaptiv: dacă fps-ul cerut nu iese (telefon sau rețea), coborâm singuri pe Auto, cu mesaj
 var userFps='auto',lastSent=null,lastT=0,snapGot=0,lastSnap=0,lag=0;
@@ -206,7 +213,7 @@ function checkFps(sent){var now=Date.now();
  if(userFps==='auto'||!vidOn){lag=0;return}
  var req=parseInt(userFps,10);
  if(out<req*0.6){lag++;}else{lag=0}
- if(lag>=4){lag=0;userFps='auto';el('fsel').value='auto';fetch('fps?to=auto',{cache:'no-store'});
+ if(lag>=4){lag=0;userFps='auto';el('fsel').value='auto';fetch('fps?to=auto'+kq('&'),{cache:'no-store'});
   var m=el('fpsmsg');m.style.display='block';m.textContent='Nu se pot trimite '+req+' cadre/s (telefon sau rețea). Am trecut pe Auto — alege manual dacă vrei.'}}
 
 var ovOn=true;el('ovb').onclick=function(){ovOn=!ovOn;this.className=ovOn?'on':'';el('vov').style.display=ovOn?'flex':'none'};
@@ -225,7 +232,12 @@ function paintObd(list){var box=el('obd');el('obdh').style.display=list&&list.le
  if(!list||!list.length){box.innerHTML='';return}
  box.innerHTML=list.map(function(o){return '<div class="c'+(o.l===2?' a':o.l===1?' w':'')+'"><div class="v num">'+esc(o.v)+'<span class="u">'+esc(o.u)+'</span></div><div class="k">'+esc(o.s)+'</div></div>'}).join('')}
 function gcolor(g){return g>0.4?RED:g>0.25?ORG:GRN}
-function tick(){fetch('state'+kq('?'),{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
+// o singură cerere /state deodată: pe rețea slabă nu se adună și nu blochează butoanele
+var busy=false,fails=0;
+function tick(){if(busy)return;busy=true;var ac=new AbortController(),to=setTimeout(function(){ac.abort()},8000);
+ fetch('state'+kq('?'),{cache:'no-store',signal:ac.signal}).then(function(r){return r.json()}).then(function(s){
+ if(fails>1)vidOn=null; // telefonul a revenit: fluxul vechi e mort, îl pornim din nou
+ fails=0;
  el('spd').textContent=s.speed==null?'–':Math.round(s.speed);
  el('spd').style.color=s.speedTint||'';
  var lm=el('lim');if(s.limit){lm.style.display='inline-flex';lm.textContent=s.limit}else lm.style.display='none';
@@ -269,7 +281,7 @@ function tick(){fetch('state'+kq('?'),{cache:'no-store'}).then(function(r){retur
   if(first){map.setView(ll,16);first=false}else if(!map.getBounds().pad(-0.2).contains(ll))map.panTo(ll)}
  // adaptiv fps
  checkFps(s.sent||0);
-}).catch(function(){el('age').textContent='telefonul din mașină nu răspunde'})}
+}).catch(function(){fails++;el('age').textContent='telefonul din mașină nu răspunde'}).then(function(){clearTimeout(to);busy=false})}
 tick();setInterval(tick,1000);
 </script></body></html>"""
 }
