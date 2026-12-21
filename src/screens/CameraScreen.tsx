@@ -2293,7 +2293,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         status={signsStatus}
         diagOn={signsDiag}
         chipsInHud={settings.showSpeed}
-        topOffset={isDeckTheme(settings.uiTheme) ? (portrait ? 150 : 72) : undefined}
+        topOffset={isDeckTheme(settings.uiTheme) ? (portrait ? (settings.uiTheme === 'cockpit' ? 220 : 150) : 72) : undefined}
         onToggleDiag={() => {
           touch()
           updateSettings((x) => ({ ...x, signs: { ...x.signs, debug: !x.signs.debug } }))

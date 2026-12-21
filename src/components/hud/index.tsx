@@ -37,7 +37,7 @@ export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; ri
   // temele cu panouri jos: în stânga, sub banda de stare (în dreapta stau viteza, expunerea și zoom-ul)
   if (isDeckTheme(theme)) {
     const size = portrait ? { width: 96, height: 128 } : { width: 150, height: 84 }
-    return { ...size, right: winW - i.left - 12 - size.width, top: i.top + (portrait ? 100 : 56), borderRadius: 12, borderColor: 'rgba(255,255,255,0.7)' }
+    return { ...size, right: winW - i.left - 12 - size.width, top: i.top + (portrait ? (theme === 'cockpit' ? 170 : 100) : 56), borderRadius: 12, borderColor: 'rgba(255,255,255,0.7)' }
   }
   if (theme === 'cluster')
     return portrait

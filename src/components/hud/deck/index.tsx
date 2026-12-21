@@ -11,7 +11,7 @@ import { ALERT_MAX_W } from '../zones'
 import { type CardProps, CompassCard, GCard, GpsCard, ObdCard, SystemCard, TripCardDeck } from './cards'
 import { useDeckObd } from './data'
 import type { Side } from './cockpitShapes'
-import { Console, Dashboard, Frame } from './Frame'
+import { Console, Dashboard, Frame, Overhead } from './Frame'
 import { type Icon, T } from './parts'
 import { type DeckSize, deckSize, type DeckTheme, type Skin, SKINS } from './skins'
 import { TopBar } from './TopBar'
@@ -34,13 +34,12 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme
   const base = deckSize(win.width, win.height, i)
   const { u, pad } = base
   const cockpit = theme === 'cockpit'
-  // Cockpit în portret: butoanele stau direct pe bord, lipite de cadrane și cât mai jos, fără spațiu gol
-  const low = cockpit && portrait
-  const z = low ? { ...base, rail: Math.round(60 * u) } : base
+  // Cockpit în portret: butoanele stau sus, pe o consolă de plafon, iar cadranele coboară până jos
+  const railTop = cockpit && portrait
+  const z = railTop ? { ...base, rail: Math.round(60 * u) } : base
   const gap = base.gap
-  const railGap = low ? 0 : gap
-  // liniuța de jos a iPhone-ului e subțire: din marginea ei sigură păstrăm doar cât să n-o acopere butoanele
-  const bottom = low ? Math.max(Math.round(5 * u), i.bottom - 14) : i.bottom + pad
+  // liniuța de jos a iPhone-ului e subțire: din marginea ei sigură păstrăm doar cât să n-o acopere cadranele
+  const bottom = railTop ? Math.max(Math.round(5 * u), i.bottom - 14) : i.bottom + pad
   const [mid, setMid] = useState({ w: 0, h: 0 })
   const [sideW, setSideW] = useState(0)
   const [deck, setDeck] = useState({ w: 0, h: 0 })
@@ -112,14 +111,14 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme
     </View>
   )
 
-  // cât rămâne sub cadrane până la marginea ecranului (în portret, și bara de comenzi)
-  const under = bottom + (portrait ? z.rail + railGap : 0)
+  const top = railTop ? i.top + Math.round(2 * u) : i.top + pad
+  const overheadH = top + z.rail + 5 * u
   const consoleW = z.rail + pad + gap + i.right
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {cockpit && deck.h > 0 && (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: deck.h + under }}>
-          <Dashboard w={win.width} x={i.left + pad} cw={deck.w} ch={deck.h} low={under} u={u} wheel={!portrait} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: deck.h + bottom }}>
+          <Dashboard w={win.width} x={i.left + pad} cw={deck.w} ch={deck.h} low={bottom} u={u} />
         </View>
       )}
       {cockpit && !portrait && (
@@ -127,13 +126,19 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme
           <Console w={consoleW} h={win.height} u={u} skin={skin} />
         </View>
       )}
+      {railTop && (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: overheadH }}>
+          <Overhead w={win.width} h={overheadH} u={u} skin={skin} />
+        </View>
+      )}
       <View
         pointerEvents="box-none"
         style={{
           flex: 1,
-          flexDirection: portrait ? 'column' : 'row',
-          gap: portrait ? railGap : gap,
-          paddingTop: i.top + pad,
+          flexDirection: railTop ? 'column-reverse' : portrait ? 'column' : 'row',
+          // sub consola de plafon mai e nevoie de loc pentru muchia ei
+          gap: railTop ? gap + 5 * u : gap,
+          paddingTop: top,
           paddingBottom: bottom,
           paddingLeft: i.left + pad,
           paddingRight: i.right + pad,
@@ -276,7 +281,7 @@ function Rail({ p, skin, z }: { p: HudProps; skin: Skin; z: DeckSize }) {
   ].filter(Boolean)
   return (
     <View pointerEvents="box-none" style={p.portrait ? { height: rail } : { width: rail }}>
-      {/* Cockpit: butoanele stau direct pe consolă (landscape) sau pe bord (portret) */}
+      {/* Cockpit: butoanele stau direct pe consolă (landscape) sau pe cea de plafon (portret) */}
       {skin.id !== 'cockpit' && <Frame skin={skin} kind="rail" u={u} />}
       <FitBox
         horizontal={p.portrait}

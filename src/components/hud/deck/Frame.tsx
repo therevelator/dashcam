@@ -1,7 +1,7 @@
 import { memo, useId, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Svg, { Defs, G, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
-import { binnacle, column, consoleSide, dashBody, gauge, type Side } from './cockpitShapes'
+import { binnacle, column, consoleSide, dashBody, gauge, overhead, type Side } from './cockpitShapes'
 import type { Skin } from './skins'
 
 type Kind = 'card' | 'rail'
@@ -158,7 +158,7 @@ function Glow({ d, color, width = 1.8 }: { d: string; color: string; width?: num
  * Cockpit: bordul mașinii, de la umerii planșei până la marginea de jos a ecranului. `x`, `cw`, `ch`
  * = locul căștii cu cadrane (sus, în desen); `low` = cât rămâne sub ea.
  */
-export const Dashboard = memo(function Dashboard({ w, x, cw, ch, low, u, wheel }: { w: number; x: number; cw: number; ch: number; low: number; u: number; wheel: boolean }) {
+export const Dashboard = memo(function Dashboard({ w, x, cw, ch, low, u }: { w: number; x: number; cw: number; ch: number; low: number; u: number }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '')
   if (w <= 0 || cw <= 0 || ch <= 0) return null
   const h = ch + low
@@ -187,11 +187,9 @@ export const Dashboard = memo(function Dashboard({ w, x, cw, ch, low, u, wheel }
         <Path d={hood.topEdge} fill="none" stroke="#c4d6df" strokeOpacity={0.75} strokeWidth={1.6} />
         <Path d={well.outline} fill="#070d12" stroke="#3d525e" strokeWidth={1} />
       </G>
-      {wheel && (
-        <G transform={`translate(0, ${h - colH})`}>
-          <Path d={column(x + cw * 0.3, cw * 0.36, colH, u)} fill={`url(#${id}h)`} stroke="#a9bfca" strokeOpacity={0.5} strokeWidth={1} />
-        </G>
-      )}
+      <G transform={`translate(0, ${h - colH})`}>
+        <Path d={column(x + cw * 0.3, cw * 0.36, colH, u)} fill={`url(#${id}h)`} stroke="#a9bfca" strokeOpacity={0.5} strokeWidth={1} />
+      </G>
     </Svg>
   )
 })
@@ -216,6 +214,25 @@ export const Console = memo(function Console({ w, h, u, skin }: { w: number; h: 
       <G transform="translate(2.5, 0)">
         <Path d={c.strip} stroke={skin.accent2} strokeWidth={1.8} />
       </G>
+    </Svg>
+  )
+})
+
+/** Cockpit, portret: consola de plafon cu butoanele, de la marginea de sus a ecranului. */
+export const Overhead = memo(function Overhead({ w, h, u, skin }: { w: number; h: number; u: number; skin: Skin }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '')
+  const c = overhead(w, h, u)
+  return (
+    <Svg width={w} height={h} pointerEvents="none">
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#0b1217" stopOpacity="0.98" />
+          <Stop offset="1" stopColor="#22313c" stopOpacity="0.97" />
+        </LinearGradient>
+      </Defs>
+      <Path d={c.outline} fill={`url(#${id})`} />
+      <Path d={c.edge} fill="none" stroke="#6d95a3" strokeWidth={1.6} />
+      <Glow d={c.strip} color={skin.accent} />
     </Svg>
   )
 })

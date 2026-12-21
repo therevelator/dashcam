@@ -104,3 +104,11 @@ export function consoleSide(w: number, h: number, u: number) {
   const edge = `M${n(c + d)},0 L${n(d * 0.9)},${n(c * 0.75)} Q${n(d * 0.45)},${n(c)} ${n(d * 0.4)},${n(c * 1.5)} L0.8,${n(a - 6 * u)} Q0.8,${n(a)} ${n(d * 0.35)},${n(a + 7 * u)} L${n(d * 0.8)},${n(a + 18 * u)} V${n(b - 18 * u)} L${n(d * 0.35)},${n(b - 7 * u)} Q0.8,${n(b)} 0.8,${n(b + 6 * u)} L${n(d * 0.4)},${n(h - c * 1.5)} Q${n(d * 0.5)},${n(h - c)} ${n(d)},${n(h - c * 0.7)} L${n(c + d)},${h}`
   return { edge, outline: `${edge} H${w} V0 Z`, strip: `M${n(d * 0.8)},${n(a + 18 * u)} V${n(b - 18 * u)}` }
 }
+
+/** Consola de plafon (portret): lipită de marginea de sus, cu muchia de jos boltită. */
+export function overhead(w: number, h: number, u: number) {
+  const k = 13 * u
+  const b = h - 1.5
+  const edge = `M0,${n(b - k)} C${n(w * 0.05)},${n(b - k * 0.35)} ${n(w * 0.1)},${n(b)} ${n(w * 0.18)},${n(b)} H${n(w * 0.82)} C${n(w * 0.9)},${n(b)} ${n(w * 0.95)},${n(b - k * 0.35)} ${n(w)},${n(b - k)}`
+  return { edge, outline: `${edge} V0 H0 Z`, strip: `M${n(w * 0.34)},${n(b)} H${n(w * 0.66)}` }
+}
