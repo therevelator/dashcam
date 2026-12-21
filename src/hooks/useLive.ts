@@ -301,6 +301,8 @@ export function useLive(o: Options): LiveStatus {
     // video doar cu aplicația pe ecran: în fundal preview-ul nu mai produce cadre
     if (!supported || !o.active || !o.video || !watching || !o.foreground) return
     let stop = false
+    /** cadre native ratate la rând (preview negăsit) */
+    let missed = 0
     const grab = async (view: PreviewView | null, push: (b: Uint8Array) => void) => {
       if (!view) return
       const q = QUALITY[live.info()?.quality ?? '720'] ?? QUALITY['720']
@@ -324,7 +326,9 @@ export function useLive(o: Options): LiveStatus {
           // ori pe secundă și scăpa cadre din înregistrare cât se uita cineva)
           const q = QUALITY[live.info()?.quality ?? '720'] ?? QUALITY['720']
           const pushed = Platform.OS === 'android' ? await live.pushPreview(q.width, q.jpeg, front) : null
-          if (pushed == null) await grab(src, live.frame)
+          missed = pushed === false ? missed + 1 : 0
+          // rezervă: calea nativă nu există sau nu găsește preview-ul de câteva ori la rând
+          if (pushed == null || missed >= 5) await grab(src, live.frame)
         } catch (e) {
           // preview oprit / în reconfigurare: încercăm la următorul pas
           console.warn('Live: cadru', (e as Error)?.message)
@@ -333,7 +337,9 @@ export function useLive(o: Options): LiveStatus {
         // oricum limitați de timpul de snapshot+encodare, iar pagina coboară singură pe Auto dacă
         // rețeaua nu ține (vezi LivePage). req schimbat din pagină se aplică imediat (citit în buclă).
         const req = live.info()?.fps ?? 0
-        const fps = ref.current.slow ? 1 : req > 0 ? req : AUTO_FPS_CAP
+        const want = ref.current.slow ? 1 : req > 0 ? req : AUTO_FPS_CAP
+        // takeSnapshot citește tot ecranul pe firul UI: pe Android rar, să nu piardă cadre înregistrarea
+        const fps = missed >= 5 ? Math.min(want, 2) : want
         await new Promise((r) => setTimeout(r, Math.max(10, 1000 / fps - (Date.now() - t0))))
       }
     })()

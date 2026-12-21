@@ -31,3 +31,7 @@
 -dontwarn org.slf4j.**
 -dontwarn org.apache.logging.**
 -dontwarn org.ietf.jgss.**
+
+# PreviewSampler caută preview-ul camerei după numele clasei. Redenumită de R8, nu o mai găsea:
+# fără imagine pe pagina Live și fără măsurarea cerului, doar în release (verificat și în build.yml)
+-keep class androidx.camera.view.PreviewView
