@@ -15,7 +15,7 @@ import { TopBar } from '../deck/TopBar'
 import { FitBox } from '../layout'
 import { gText, type HudProps, NA } from '../types'
 import { ALERT_MAX_W } from '../zones'
-import { Art, DialArt } from './Art'
+import { Art, DialArt } from './SvgArt'
 import { dashArt, dialBox, type DialTheme, LINE, type Look, lookOf, plan, railArt, type Rect, type Scale } from './art'
 import { dec, headingOf, type Line, useInfo, windOf } from './info'
 

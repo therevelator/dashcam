@@ -30,7 +30,7 @@ One layout (`src/components/hud/deck/`), two skins (`skins.ts`). Sizes come from
 
 ## Crystal, Military, Carbon, Retro 🧪
 
-One layout (`src/components/hud/dials/`), four looks. `art.ts` has no React: `plan()` computes every position from the screen size and safe areas, `dialFace()` / `dialLive()` / `dashArt()` / `railArt()` return plain SVG shapes that `Art.tsx` draws.
+One layout (`src/components/hud/dials/`), four looks. `art.ts` has no React: `plan()` computes every position from the screen size and safe areas, `dialFace()` / `dialLive()` / `dashArt()` / `railArt()` return plain SVG shapes that `SvgArt.tsx` draws.
 
 - **Left dial**: speed, with the limit marked on the scale. Speed hidden in the menu: compass.
 - **Right dial**: engine rpm and coolant while OBD sends data, otherwise g-force. G-force hidden: altitude.

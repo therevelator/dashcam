@@ -1,6 +1,6 @@
 /**
  * Desenul temelor cu ceasuri (Crystal, Military, Carbon, Retro): culori, așezare și forme, fără React.
- * Fiecare funcție întoarce o listă de forme SVG simple (căi, culori, degradeuri), iar Art.tsx le pune
+ * Fiecare funcție întoarce o listă de forme SVG simple (căi, culori, degradeuri), iar SvgArt.tsx le pune
  * pe ecran. Totul se calculează din mărimea ecranului, fără imagini.
  */
 export type DialTheme = 'crystal' | 'military' | 'carbon' | 'retro'
