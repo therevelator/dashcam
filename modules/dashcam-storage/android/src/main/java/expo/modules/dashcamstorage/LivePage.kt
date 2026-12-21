@@ -176,7 +176,8 @@ function setVid(on){var was=vidOn;vidOn=on;vid.style.display=on?'block':'none';e
 vid.onerror=function(){if(!vidOn)return;if(snapMode){if(vidOn)snapTimer=setTimeout(snapLoop,1200);return}vidOn=null;setTimeout(tick,3000)};
 
 function paintCam(c){cam=c;el('tb').className=c==='back'?'on':'';el('tf').className=c==='front'?'on':''}
-function pick(c){if(cam===c)return;paintCam(c);fetch('cam?to='+c+kq('&'),{cache:'no-store'});if(vidOn){vidOn=null;setVid(true)}}
+// fluxul continuă cu cadrele noi: reluat la fiecare apăsare, relay-ul îl refuza (prea multe deodată)
+function pick(c){if(cam===c)return;paintCam(c);fetch('cam?to='+c+kq('&'),{cache:'no-store'})}
 el('tb').onclick=function(){pick('back')};
 el('tf').onclick=function(){pick('front')};
 
@@ -192,9 +193,8 @@ function paintZoom(){Array.prototype.forEach.call(el('zoom').children,function(b
 function setZoom(z){zoomNow=z;paintZoom();fetch('zoom?to='+z+kq('&'),{cache:'no-store'})}
 
 // rezoluție + cadre
-el('qsel').onchange=function(){fetch('quality?to='+this.value+kq('&'),{cache:'no-store'});restartVid()};
+el('qsel').onchange=function(){fetch('quality?to='+this.value+kq('&'),{cache:'no-store'})};
 el('fsel').onchange=function(){userFps=this.value;lag=0;el('fpsmsg').style.display='none';fetch('fps?to='+this.value+kq('&'),{cache:'no-store'})};
-function restartVid(){if(vidOn){vidOn=null;setVid(true)}}
 fetch('quality'+kq('?'),{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){el('qsel').value=d.quality}).catch(function(){});
 fetch('fps'+kq('?'),{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){el('fsel').value=d.fps?String(d.fps):'auto';userFps=el('fsel').value}).catch(function(){});
 
