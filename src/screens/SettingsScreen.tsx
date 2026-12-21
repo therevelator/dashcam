@@ -58,6 +58,7 @@ import { queueDailySummary } from '../hooks/useTelegramWatch'
 import { EngineSection, ObdSection } from '../components/ObdSettings'
 import { DriveSection } from '../components/DriveSettings'
 import { SurveillanceSection } from '../components/SurveillanceSettings'
+import { OffroadSection } from '../components/offroad/OffroadSettings'
 import { PrivacySection } from '../components/PrivacySettings'
 import { Paths } from 'expo-file-system'
 import { androidVersionLabel, DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
@@ -93,6 +94,7 @@ export type SettingsNav = {
   onOpenStatus: () => void
   onOpenObd?: () => void
   onOpenDrive?: () => void
+  onOpenOffroad?: () => void
   onOpenClips?: (tab: ClipsTab) => void
   /** App întreabă meniul la „înapoi” (butonul de sistem): true = l-a consumat meniul */
   backRef?: { current: (() => boolean) | null }
@@ -100,12 +102,16 @@ export type SettingsNav = {
 
 /** ultima pagină deschisă (rămâne la ieșire și revenire în meniu, cât trăiește aplicația) */
 let lastPage: string | null = null
+/** alt ecran trimite direct la pagina lui de setări */
+export const openSettingsPage = (id: string) => {
+  lastPage = id
+}
 
 /**
  * Meniul (hamburger) cu toate setările, pe zone și pagini. Portret: lista, apoi pagina cu „înapoi”.
  * Landscape: lista în stânga, pagina în dreapta. Căutarea filtrează rândurile din toate paginile.
  */
-export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, onOpenClips, backRef }: SettingsNav) {
+export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, onOpenOffroad, onOpenClips, backRef }: SettingsNav) {
   useLang()
   const insets = useSafeAreaInsets()
   const { width, height } = useWindowDimensions()
@@ -147,6 +153,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       title: N_('Condus'),
       pages: [
         ...(onOpenDrive ? [{ id: 'dash', title: N_('Panou de bord'), icon: 'speedometer-outline' as IconName, hint: N_('Călătoria live, viteza, forța g, pe tot ecranul'), go: onOpenDrive }] : []),
+        { id: 'offroad', title: N_('Offroad'), icon: 'compass-outline', hint: N_('Busolă mare, înclinometru, întoarcere pe traseu, obstacole'), render: () => <OffroadSection onOpen={onOpenOffroad} /> },
         { id: 'driving', title: N_('Condus'), icon: 'car-outline', hint: N_('Frână bruscă, mod noapte automat, scor, rezumatul drumului'), render: () => <DrivingSection /> },
         { id: 'alerts', title: N_('Alerte la condus'), icon: 'notifications-outline', hint: N_('Bip peste viteză, oboseală, condus agitat'), render: () => <AlertsSection /> },
         { id: 'speedmap', title: N_('Limite de viteză din hartă'), icon: 'speedometer-outline', hint: N_('Harta offline cu limitele drumurilor'), render: () => <SpeedMapSection /> },

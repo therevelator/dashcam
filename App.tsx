@@ -11,11 +11,12 @@ import { colors } from './src/components/ui'
 import { Toasts } from './src/components/Toasts'
 import { CameraScreen } from './src/screens/CameraScreen'
 import { ClipsScreen, type ClipsTab } from './src/screens/ClipsScreen'
-import { SettingsScreen } from './src/screens/SettingsScreen'
+import { openSettingsPage, SettingsScreen } from './src/screens/SettingsScreen'
 import { SystemStatusScreen } from './src/screens/SystemStatusScreen'
 import { LanguageScreen } from './src/screens/LanguageScreen'
 import { DriveScreen, type NavTarget } from './src/screens/DriveScreen'
 import { ObdScreen } from './src/screens/ObdScreen'
+import { OffroadScreen } from './src/screens/OffroadScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
 import { ensureDirs } from './src/lib/storage'
 import { startRetention } from './src/lib/retention'
@@ -24,7 +25,7 @@ import { setNativeLanguage } from './modules/dashcam-storage/src'
 // înregistrează ștampila video (re-encodarea după salvare)
 import './src/lib/stamp'
 
-type Screen = 'camera' | 'settings' | 'clips' | 'drive' | 'obd' | 'status'
+type Screen = 'camera' | 'settings' | 'clips' | 'drive' | 'obd' | 'offroad' | 'status'
 
 export default function App() {
   useLang()
@@ -155,6 +156,7 @@ export default function App() {
               onOpenSettings={() => setScreen('settings')}
               onOpenDrive={() => setScreen('drive')}
               onOpenObd={() => setScreen('obd')}
+              onOpenOffroad={() => setScreen('offroad')}
               onOpenTrip={(start) => {
                 setClipsAt({ tab: 'journal', trip: start })
                 setScreen('clips')
@@ -166,12 +168,15 @@ export default function App() {
                   <DriveScreen onNav={nav} />
                 ) : screen === 'obd' ? (
                   <ObdScreen onNav={nav} />
+                ) : screen === 'offroad' ? (
+                  <OffroadScreen onBack={() => setScreen('camera')} onOpenSettings={() => (openSettingsPage('offroad'), setScreen('settings'))} />
                 ) : screen === 'settings' ? (
                   <SettingsScreen
                     onBack={() => setScreen('camera')}
                     onOpenStatus={() => setScreen('status')}
                     onOpenObd={() => setScreen('obd')}
                     onOpenDrive={() => setScreen('drive')}
+                    onOpenOffroad={() => setScreen('offroad')}
                     onOpenClips={(tab) => {
                       setClipsAt({ tab, fromMenu: true })
                       setScreen('clips')

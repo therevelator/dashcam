@@ -1,0 +1,430 @@
+import * as Haptics from 'expo-haptics'
+import { Directory, File, Paths } from 'expo-file-system'
+import { beepSequence, softBeep } from '../hooks/useSpeedAlert'
+import type { GpsFix } from '../hooks/useLocation'
+import { lang, N_, t as tr } from '../i18n'
+import { attitudeUp, watchAttitude } from './attitude'
+import { notify } from './events'
+import { hudAlert, type AlertTone } from './hudAlerts'
+import {
+  acceptPoint,
+  type CarTilt,
+  carTilt,
+  carZero,
+  distM,
+  type Guidance,
+  type LatLon,
+  MAX_POINTS,
+  type Obstacle,
+  type ObstacleKind,
+  ObstacleWatch,
+  PHONE_MOVED_DEG,
+  RouteGuide,
+  TiltAlarm,
+  type TiltLevel,
+  trailGpx,
+  TrailMeter,
+  type TrailPoint,
+  withoutLoops,
+} from './offroadCore'
+import { getSettings, updateSettings } from './settings'
+import { errorText, shareFile } from './share'
+import { vehicleFrame } from './telemetry'
+
+/**
+ * Starea modului Offroad, una singură în aplicație: traseul (scris pe disc din mers, ca să nu se
+ * piardă dacă aplicația e închisă), întoarcerea, obstacolele și înclinarea. Probele GPS vin din
+ * CameraScreen, care e mereu montat, deci merge și când te uiți la cameră.
+ */
+
+export const OBSTACLES: { kind: ObstacleKind; label: string; icon: string; color: string }[] = [
+  { kind: 'rock', label: N_('Bolovan'), icon: 'diamond', color: '#c9b79c' },
+  { kind: 'ditch', label: N_('Șanț / groapă'), icon: 'chevron-collapse', color: '#f5a524' },
+  { kind: 'water', label: N_('Apă / vad'), icon: 'water', color: '#4aa8ff' },
+  { kind: 'mud', label: N_('Noroi'), icon: 'footsteps', color: '#a9713c' },
+  { kind: 'tree', label: N_('Copac căzut'), icon: 'leaf', color: '#5fbf6a' },
+  { kind: 'steep', label: N_('Pantă abruptă'), icon: 'trending-down', color: '#ff5a4f' },
+  { kind: 'other', label: N_('Alt pericol'), icon: 'warning', color: '#ffd23f' },
+]
+export const obstacleInfo = (k: ObstacleKind) => OBSTACLES.find((o) => o.kind === k) ?? OBSTACLES[OBSTACLES.length - 1]
+
+/** un traseu salvat, fără puncte */
+export interface TrailInfo {
+  start: number
+  end: number
+  meters: number
+  climb: number
+  descent: number
+}
+
+// ---------------------------------------------------------------- fișiere
+
+const dir = new Directory(Paths.document, 'offroad')
+const currentFile = () => new File(dir, 'current.csv')
+const trailFile = (start: number) => new File(dir, `${start}.csv`)
+const indexFile = () => new File(dir, 'trails.json')
+const obstacleFile = () => new File(dir, 'obstacles.json')
+
+const ensureDir = () => {
+  if (!dir.exists) dir.create({ intermediates: true, idempotent: true })
+}
+const readJson = <T>(f: File, or: T): T => {
+  try {
+    return f.exists ? (JSON.parse(f.textSync()) as T) : or
+  } catch {
+    return or
+  }
+}
+const row = (p: TrailPoint) => `${p.lat.toFixed(6)},${p.lon.toFixed(6)},${p.alt == null ? '' : p.alt.toFixed(1)},${p.t}\n`
+const parseRows = (s: string): TrailPoint[] => {
+  const out: TrailPoint[] = []
+  for (const l of s.split('\n')) {
+    const c = l.split(',')
+    const [lat, lon, t] = [Number(c[0]), Number(c[1]), Number(c[3])]
+    // ultimul rând poate fi tăiat, dacă aplicația a fost oprită în timp ce scria
+    if (c.length !== 4 || !(t > 1e12) || !Number.isFinite(lat) || !Number.isFinite(lon)) continue
+    out.push({ lat, lon, alt: c[2] ? Number(c[2]) : null, t })
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- starea
+
+/** după o pauză mai lungă, traseul rămas deschis se închide singur */
+const RESUME_MS = 6 * 3600_000
+/** sub atât nu e un traseu */
+const MIN_TRAIL_M = 50
+
+interface Trail {
+  pts: TrailPoint[]
+  meter: TrailMeter
+}
+let trail: Trail | null = null
+let saved: TrailInfo[] = []
+let obstacles: Obstacle[] = []
+let guide: RouteGuide | null = null
+let guidance: Guidance | null = null
+let fix: (GpsFix & { t: number }) | null = null
+let loaded = false
+let pending = ''
+let lastFlush = 0
+let toldOff = false
+const watch = new ObstacleWatch()
+
+let rev = 0
+const listeners = new Set<() => void>()
+const emit = () => {
+  rev++
+  listeners.forEach((l) => l())
+}
+export const offroadRev = () => rev
+export function onOffroad(l: () => void) {
+  listeners.add(l)
+  return () => {
+    listeners.delete(l)
+  }
+}
+
+export const currentTrail = () => trail
+export const savedTrails = () => saved
+export const listObstacles = () => obstacles
+export const currentGuide = () => (guide ? { guide, guidance } : null)
+/** ultima poziție; `t` spune cât e de veche */
+export const offroadFix = () => fix
+
+export function loadOffroad() {
+  if (loaded) return
+  loaded = true
+  saved = readJson<TrailInfo[]>(indexFile(), [])
+  obstacles = readJson<Obstacle[]>(obstacleFile(), [])
+  try {
+    const f = currentFile()
+    if (!f.exists) return
+    const pts = parseRows(f.textSync())
+    if (!pts.length) return
+    const meter = new TrailMeter()
+    pts.forEach((p) => meter.add(p))
+    trail = { pts, meter }
+    if (Date.now() - pts[pts.length - 1].t > RESUME_MS) stopTrail()
+  } catch (e) {
+    console.warn('Traseul offroad nu a putut fi citit', e)
+  }
+}
+
+function flush() {
+  if (!pending) return
+  try {
+    ensureDir()
+    const f = currentFile()
+    if (!f.exists) f.create()
+    f.write(pending, { append: true })
+    pending = ''
+    lastFlush = Date.now()
+  } catch (e) {
+    console.warn('Traseul offroad nu a putut fi scris', e)
+  }
+}
+
+export function startTrail() {
+  loadOffroad()
+  if (trail) return
+  trail = { pts: [], meter: new TrailMeter() }
+  pending = ''
+  try {
+    const f = currentFile()
+    if (f.exists) f.delete()
+  } catch {}
+  if (fix && Date.now() - fix.t < 5000) addPoint(fix)
+  emit()
+}
+
+/** Închide traseul și îl trece la cele salvate. false = prea scurt, nu s-a păstrat, sau nu s-a putut salva. */
+export function stopTrail(): boolean {
+  const c = trail
+  if (!c) return false
+  const keep = c.meter.meters >= MIN_TRAIL_M
+  try {
+    ensureDir()
+    if (keep) {
+      const start = c.pts[0].t
+      trailFile(start).write(c.pts.map(row).join(''))
+      const { meters, climb, descent } = c.meter
+      const next = [{ start, end: c.pts[c.pts.length - 1].t, meters, climb, descent }, ...saved.filter((x) => x.start !== start)]
+      indexFile().write(JSON.stringify(next))
+      saved = next
+    }
+    const f = currentFile()
+    if (f.exists) f.delete()
+  } catch (e) {
+    // traseul rămâne deschis, ca să nu se piardă
+    notify(tr('Traseul nu a putut fi salvat: {0}', { 0: errorText(e) }), 'error')
+    return false
+  }
+  trail = null
+  pending = ''
+  emit()
+  return keep
+}
+
+export function readTrail(start: number): TrailPoint[] {
+  try {
+    const f = trailFile(start)
+    return f.exists ? parseRows(f.textSync()) : []
+  } catch {
+    return []
+  }
+}
+
+export function deleteTrail(start: number) {
+  try {
+    const next = saved.filter((x) => x.start !== start)
+    indexFile().write(JSON.stringify(next))
+    saved = next
+    const f = trailFile(start)
+    if (f.exists) f.delete()
+  } catch (e) {
+    notify(errorText(e), 'error')
+  }
+  emit()
+}
+
+function addPoint(g: GpsFix) {
+  if (!trail) return
+  const p: TrailPoint = { lat: g.latitude, lon: g.longitude, alt: g.altitude, t: Date.now() }
+  if (!acceptPoint(trail.pts[trail.pts.length - 1], p, g.accuracy, g.speed)) return
+  trail.pts.push(p)
+  trail.meter.add(p)
+  pending += row(p)
+  if (trail.pts.length > MAX_POINTS) {
+    trail.pts = trail.pts.filter((_, i) => i % 2 === 0 || i === trail!.pts.length - 1)
+    try {
+      ensureDir()
+      currentFile().write(trail.pts.map(row).join(''))
+      pending = ''
+    } catch {}
+  }
+}
+
+// ---------------------------------------------------------------- întoarcerea
+
+/** Înapoi pe drumul pe care ai venit: traseul curent sau unul salvat. false = nu ai de unde să te întorci. */
+export function startBacktrack(pts: readonly TrailPoint[] = trail?.pts ?? []): boolean {
+  const path = withoutLoops(pts).reverse()
+  if (path.length < 2) return false
+  guide = new RouteGuide(path)
+  toldOff = false
+  guidance = fix ? guide.update({ lat: fix.latitude, lon: fix.longitude }) : null
+  emit()
+  return true
+}
+
+export function stopBacktrack() {
+  guide = null
+  guidance = null
+  emit()
+}
+
+// ---------------------------------------------------------------- obstacolele
+
+const saveObstacles = (next: Obstacle[]): boolean => {
+  try {
+    ensureDir()
+    obstacleFile().write(JSON.stringify(next))
+    obstacles = next
+    emit()
+    return true
+  } catch (e) {
+    notify(tr('Obstacolul nu a putut fi salvat: {0}', { 0: errorText(e) }), 'error')
+    return false
+  }
+}
+
+/** Marchează un obstacol în locul în care e mașina acum. */
+export function markObstacle(kind: ObstacleKind) {
+  if (!fix || Date.now() - fix.t > 10_000) {
+    notify(tr('Fără semnal GPS: obstacolul nu are loc pe hartă'), 'error')
+    return
+  }
+  const t = Date.now()
+  const o: Obstacle = { id: String(t), kind, t, lat: +fix.latitude.toFixed(6), lon: +fix.longitude.toFixed(6), alt: fix.altitude }
+  watch.skip(o.id)
+  if (!saveObstacles([...obstacles, o])) return
+  void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
+  notify(tr('Obstacol marcat: {0}', { 0: tr(obstacleInfo(kind).label) }))
+}
+export const deleteObstacle = (id: string) => saveObstacles(obstacles.filter((o) => o.id !== id))
+
+// ---------------------------------------------------------------- avertizări
+
+function warn(text: string, tone: AlertTone, sound: () => void) {
+  hudAlert('offroad', text, { tone, fallback: (m) => notify(m, tone === 'error' ? 'error' : 'info') })
+  void Haptics.notificationAsync(tone === 'error' ? Haptics.NotificationFeedbackType.Error : Haptics.NotificationFeedbackType.Warning).catch(() => {})
+  if (!getSettings().alertsMuted) sound()
+}
+
+/** O probă GPS, cât modul Offroad e pornit. `altitude` = cea din barometru, dacă telefonul are. */
+export function offroadGps(g: GpsFix, altitude: number | null) {
+  loadOffroad()
+  const s = getSettings().offroad
+  fix = { ...g, altitude: altitude ?? g.altitude, t: Date.now() }
+  const here: LatLon = { lat: g.latitude, lon: g.longitude }
+  addPoint(fix)
+  if (Date.now() - lastFlush > 10_000) flush()
+  if (guide) {
+    guidance = guide.update(here)
+    if (guidance.arrived) {
+      guide = null
+      guidance = null
+      warn(tr('Ai ajuns la începutul traseului'), 'ok', softBeep)
+    } else if (guidance.offRoute && !toldOff) {
+      toldOff = true
+      warn(tr('Ai ieșit de pe traseu: săgeata arată spre el'), 'warn', softBeep)
+    } else if (!guidance.offRoute) toldOff = false
+  }
+  if (s.obstacleAlerts && obstacles.length) {
+    // la pas GPS-ul nu știe încotro mergi: anunțăm din orice direcție
+    const hdg = g.speed != null && g.speed > 1.5 ? g.heading : null
+    const hit = watch.update(here, hdg, obstacles, s.obstacleM)
+    if (hit) warn(tr('{0} la {1}', { 0: tr(obstacleInfo(hit.o.kind).label), 1: fmtDist(hit.d) }), 'warn', softBeep)
+  }
+  emit()
+}
+
+// ---------------------------------------------------------------- înclinarea
+
+export interface TiltState extends CarTilt {
+  level: TiltLevel
+  /** prea înclinat ca să fie mașina: telefonul a fost scos sau rotit din suport */
+  moved: boolean
+}
+let tiltState: TiltState | null = null
+const alarm = new TiltAlarm()
+let tiltUsers = 0
+let stopTilt: (() => void) | null = null
+export const currentCarTilt = () => tiltState
+
+function tiltTick() {
+  const up = attitudeUp()
+  const s = getSettings().offroad
+  if (!up || !s.zero) {
+    tiltState = null
+    alarm.reset()
+    return
+  }
+  const t = carTilt(up, s.zero)
+  const moved = Math.max(Math.abs(t.roll), Math.abs(t.pitch)) > PHONE_MOVED_DEG
+  if (moved) alarm.reset()
+  const say = moved ? 0 : alarm.feed(t, s.rollLimit, s.pitchLimit, Date.now())
+  tiltState = { ...t, moved, level: alarm.level }
+  if (!say || !s.enabled || !s.tiltAlerts) return
+  const side = Math.abs(t.roll) / s.rollLimit >= Math.abs(t.pitch) / s.pitchLimit
+  const deg = Math.round(Math.abs(side ? t.roll : t.pitch))
+  const what = side
+    ? t.roll > 0
+      ? tr('înclinat {0}° spre dreapta', { 0: deg })
+      : tr('înclinat {0}° spre stânga', { 0: deg })
+    : t.pitch > 0
+      ? tr('urcare de {0}°', { 0: deg })
+      : tr('coborâre de {0}°', { 0: deg })
+  if (say === 2) warn(tr('PERICOL DE RĂSTURNARE: {0}', { 0: what }), 'error', () => beepSequence(3))
+  else warn(tr('Atenție: {0}', { 0: what }), 'warn', softBeep)
+}
+
+/** Pornește urmărirea înclinării; funcția întoarsă o oprește. */
+export function watchTilt(): () => void {
+  if (!tiltUsers++) {
+    const unwatch = watchAttitude()
+    const id = setInterval(tiltTick, 100)
+    stopTilt = () => {
+      unwatch()
+      clearInterval(id)
+      tiltState = null
+      alarm.reset()
+    }
+  }
+  let done = false
+  return () => {
+    if (done) return
+    done = true
+    if (!--tiltUsers) {
+      stopTilt?.()
+      stopTilt = null
+    }
+  }
+}
+
+/** Mașina pe loc drept, telefonul în suport: de aici se măsoară înclinarea. */
+export function saveZero(): boolean {
+  const up = attitudeUp()
+  if (!up) return false
+  const zero = carZero(up, vehicleFrame.forward)
+  alarm.reset()
+  updateSettings((x) => ({ ...x, offroad: { ...x.offroad, zero } }))
+  return true
+}
+
+// ---------------------------------------------------------------- afișare și export
+
+export function fmtDist(m: number): string {
+  const mph = getSettings().speedUnit === 'mph'
+  if (mph) return m < 305 ? `${Math.round(m * 3.28084)} ft` : `${(m / 1609.34).toFixed(m < 16093 ? 1 : 0)} mi`
+  return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`
+}
+export const fmtAlt = (m: number) => (getSettings().speedUnit === 'mph' ? `${Math.round(m * 3.28084)} ft` : `${Math.round(m)} m`)
+
+/** Obstacolele de pe traseu (cel mult 60 m de el). */
+export const obstaclesOn = (pts: readonly TrailPoint[]) => obstacles.filter((o) => pts.some((p) => Math.abs(p.lat - o.lat) < 0.001 && distM(p, o) < 60))
+
+export async function shareTrail(pts: readonly TrailPoint[]) {
+  if (pts.length < 2) return notify(tr('Traseul e încă gol'), 'error')
+  try {
+    const d = new Date(pts[0].t)
+    const p2 = (n: number) => String(n).padStart(2, '0')
+    const stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${p2(d.getHours())}-${p2(d.getMinutes())}`
+    const f = new File(Paths.cache, `offroad_${stamp}.gpx`)
+    f.write(trailGpx(`Offroad ${d.toLocaleString(lang() === 'ro' ? 'ro-RO' : 'en-GB')}`, pts, obstaclesOn(pts).map((o) => ({ ...o, name: tr(obstacleInfo(o.kind).label) }))))
+    await shareFile(f.uri, { mimeType: 'application/gpx+xml', UTI: 'com.topografix.gpx', dialogTitle: tr('Trimite traseul') })
+  } catch (e) {
+    notify(tr('Exportul GPX a eșuat: {0}', { 0: errorText(e) }), 'error')
+  }
+}

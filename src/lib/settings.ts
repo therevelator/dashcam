@@ -151,6 +151,7 @@ export interface AppSettings {
   journal: JournalSettings
   privacy: PrivacySettings
   sensors: SensorSettings
+  offroad: OffroadSettings
   exposureCtl: ExposureSettings
   live: LiveSettings
   /** Mod Supraveghere (mașina dată altcuiva): Live + alerte Telegram și la condus, cu semn pe ecran */
@@ -357,6 +358,22 @@ export interface SensorSettings {
   horizon: 'auto' | 'always' | 'off'
 }
 
+
+/** Modul Offroad: busolă mare, înclinare, traseu cu întoarcere, obstacole marcate */
+export interface OffroadSettings {
+  enabled: boolean
+  /** la deschiderea ecranului Offroad traseul începe singur */
+  autoTrack: boolean
+  obstacleAlerts: boolean
+  /** de la câți metri anunță un obstacol */
+  obstacleM: number
+  tiltAlerts: boolean
+  /** grade de la care avertizează; „atenție” vine de la 70% din ele */
+  rollLimit: number
+  pitchLimit: number
+  /** poziția telefonului cu mașina pe loc drept; null = nepusă, avertizarea de răsturnare stă oprită */
+  zero: { up: [number, number, number]; fwd: [number, number, number] } | null
+}
 
 /** Jurnalul de călătorie: tot ce știm despre un drum, în afară de video. */
 export interface JournalSettings {
@@ -864,6 +881,7 @@ export const defaultSettings = (): AppSettings => ({
     liveTelemetry: true,
     horizon: 'auto',
   },
+  offroad: { enabled: false, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, rollLimit: 30, pitchLimit: 35, zero: null },
   devOverlay: true,
   engine: {
     autoParking: true,
@@ -966,6 +984,7 @@ function load(): AppSettings {
     merged.journal = { ...d.journal, ...(parsed.journal ?? {}) }
     merged.privacy = { ...d.privacy, ...(parsed.privacy ?? {}) }
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
+    merged.offroad = { ...d.offroad, ...(parsed.offroad ?? {}) }
     merged.exposureCtl = { ...d.exposureCtl, ...(parsed.exposureCtl ?? {}) }
     merged.live = { ...d.live, ...(parsed.live ?? {}) }
     merged.surveillance = { ...d.surveillance, ...(parsed.surveillance ?? {}) }

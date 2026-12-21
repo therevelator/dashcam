@@ -23,6 +23,7 @@ export function QuickPanel({
   onOpenMenu,
   onOpenDashboard,
   onOpenObd,
+  onOpenOffroad,
 }: {
   portrait: boolean
   insets: EdgeInsets
@@ -32,6 +33,8 @@ export function QuickPanel({
   onOpenMenu: () => void
   onOpenDashboard?: () => void
   onOpenObd?: () => void
+  /** doar cu modul Offroad pornit */
+  onOpenOffroad?: () => void
 }) {
   useLang()
   const s = useSettings()
@@ -94,6 +97,11 @@ export function QuickPanel({
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={{ paddingBottom: 8 }}>
+          {onOpenOffroad && (
+            <View style={[st.links, { marginTop: 6, marginBottom: 6 }]}>
+              <Link icon="compass-outline" label={tr('Offroad')} onPress={onOpenOffroad} />
+            </View>
+          )}
           <View style={st.grid}>
             {tiles.map((x) => (
               <Pressable key={x.key} onPress={x.press} style={({ pressed }) => [st.tile, x.on && st.tileOn, pressed && { opacity: 0.7 }]}>

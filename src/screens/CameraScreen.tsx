@@ -68,6 +68,7 @@ import { devSet } from '../lib/devMetrics'
 import { TelemetryWidget } from '../components/hud/TelemetryWidget'
 import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { useLocation } from '../hooks/useLocation'
+import { useOffroad } from '../hooks/useOffroad'
 import { useMapSpeedLimit } from '../hooks/useMapSpeedLimit'
 import { ensureSpeedMap } from '../lib/speedMap'
 import { ROAD_CLASS_RO } from '../lib/speedMapCore'
@@ -129,6 +130,7 @@ interface Props {
   /** ecranul Condus / Telemetrie */
   onOpenDrive?: () => void
   onOpenObd?: () => void
+  onOpenOffroad?: () => void
 }
 
 /**
@@ -168,7 +170,7 @@ const TRIP_RESUME_MS = 5 * 60_000
 /** mesajele de Parcare / Alerte trec prin slotul de alertă (prioritate 40); fără el, toast */
 const parkingNote = (m: string, k: 'info' | 'error' = 'info') => parkingAlert(m, k, notify)
 
-export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive, onOpenObd }: Props) {
+export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive, onOpenObd, onOpenOffroad }: Props) {
   useLang()
   useKeepAwake()
   const insets = useSafeAreaInsets()
@@ -934,6 +936,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   )
   const orientRef = useRef(orient)
   orientRef.current = orient
+  // modul Offroad: traseul, întoarcerea, obstacolele și avertizarea de răsturnare, pe orice ecran
+  useOffroad(gps, orientRef, parking)
   // limita drumului din harta descărcată (OSM), după GPS: nu depinde de cameră / lumină
   const mapLimit = useMapSpeedLimit(gps, settings.speedMap.enabled && !parking)
   // harta lipsește (funcția e pornită implicit, dar fișierul nu venea decât la apăsarea butonului)
@@ -2348,6 +2352,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           onOpenMenu={() => (setQuick(false), onOpenSettings())}
           onOpenDashboard={onOpenDrive ? () => (setQuick(false), onOpenDrive()) : undefined}
           onOpenObd={onOpenObd ? () => (setQuick(false), onOpenObd()) : undefined}
+          onOpenOffroad={settings.offroad.enabled && onOpenOffroad ? () => (setQuick(false), onOpenOffroad()) : undefined}
         />
       )}
       {flash && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#fff' }]} />}

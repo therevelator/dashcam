@@ -18,7 +18,7 @@ import { formatDuration, liveTrip } from '../lib/trip'
 import { locale, t as tr, useLang } from '../i18n'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
-export type NavTarget = 'camera' | 'drive' | 'obd' | 'trips' | 'clips' | 'settings'
+export type NavTarget = 'camera' | 'drive' | 'obd' | 'offroad' | 'trips' | 'clips' | 'settings'
 
 const fmt1 = (v: number) => v.toFixed(1)
 
@@ -292,11 +292,13 @@ function OutBtn({ icon, text, onPress }: { icon: Icon; text: string; onPress: ()
 /** Bara de jos a temei Drive: Condus, Călătorii, Clipuri, Setări (+ camera). */
 export function BottomNav({ at, onNav, bottom }: { at: NavTarget; onNav: (t: NavTarget) => void; bottom: number }) {
   useLang()
-  const obdOn = useSettings().obd.enabled
+  const s = useSettings()
+  const obdOn = s.obd.enabled
   const items: [NavTarget, Icon, string][] = [
     ['camera', 'videocam-outline', tr('Cameră')],
     ['drive', 'speedometer-outline', tr('Condus')],
     ...(obdOn || at === 'obd' ? ([['obd', 'pulse-outline', 'OBD']] as [NavTarget, Icon, string][]) : []),
+    ...(s.offroad.enabled ? ([['offroad', 'compass-outline', tr('Offroad')]] as [NavTarget, Icon, string][]) : []),
     ['trips', 'map-outline', tr('Călătorii')],
     ['clips', 'film-outline', tr('Clipuri')],
     ['settings', 'settings-outline', tr('Setări')],
