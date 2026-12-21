@@ -1,4 +1,8 @@
 import { Directory, File, Paths } from 'expo-file-system'
+import * as Print from 'expo-print'
+import { clipReportHtml, type ReportShot } from './clipReport'
+import { journalEventsBetween } from './journal'
+import { potholesBetween } from './potholes'
 import { obdCsv, obdRowsBetween } from './obd/obdLog'
 import { Platform } from 'react-native'
 import { TFLITE_SUPPORTED } from './device'
@@ -14,6 +18,7 @@ import {
   probeVideo,
   trimAvailable,
   trimVideo,
+  videoThumbnail,
   zipFiles,
 } from '../../modules/dashcam-storage/src'
 import { getSettings } from './settings'
@@ -397,6 +402,26 @@ function verifyReadme(): string {
   ].join('\n')
 }
 
+/** Cadre din clip pentru raport: începutul, vârful de forță g și finalul (doar Android are miniaturi). */
+function reportShots(clips: { uri: string; label: string }[], track: ClipTrack | null, id: string): ReportShot[] {
+  const span = track ? track.end - track.start : 0
+  const peak = (track?.g ?? []).reduce<[number, number] | null>((a, b) => (!a || b[1] > a[1] ? b : a), null)
+  const at: [number, string][] = [[Math.min(1000, span / 2), tr('început')]]
+  if (peak && peak[1] >= 0.3) at.push([peak[0], tr('forța g maximă')])
+  if (span > 4000) at.push([span - 1000, tr('final')])
+  const out: ReportShot[] = []
+  for (const c of clips)
+    for (const [ms, when] of at) {
+      const f = cacheFile(`${id}_cadru.jpg`)
+      try {
+        if (!videoThumbnail(toPath(c.uri), toPath(f.uri), ms)) continue
+        out.push({ src: `data:image/jpeg;base64,${f.base64Sync()}`, label: `${c.label}, ${when}` })
+        f.delete()
+      } catch {}
+    }
+  return out
+}
+
 /**
  * Pachetul de probă: ZIP cu clipul ales + perechea lui (față/spate), traseul, datele de
  * viteză și g și un raport. Progres: amprentele ~10%, arhiva restul.
@@ -449,7 +474,6 @@ export function buildEvidence(
     const first = (main ?? front)!
     // amprentele clipurilor, căutate în lanțul scris la înregistrare: „original” = neschimbat de atunci
     const chain = findEntries([main?.sha ?? '', front?.sha ?? ''], track?.start)
-    text('raport.txt', report(first, main && front ? front : null, track, mph, chain), 'report')
     if (track) {
       text('traseu.gpx', gpx(track, stamp))
       text('date.csv', dataCsv(track, mph))
@@ -475,6 +499,40 @@ export function buildEvidence(
     const excerpt = entriesAround([...chain.values()].map((e) => e.seq))
     if (excerpt.length) text('lant_amprente.jsonl', excerpt.map((e) => JSON.stringify(e)).join('\n') + '\n', 'chain') // i18n-ignore: nume de fișier
     text('VERIFICARE.txt', verifyReadme(), 'readme') // i18n-ignore: nume de fișier
+    // raportul PDF: după celelalte fișiere, ca să le aibă amprentele
+    onProgress(0.08, tr('Fac raportul PDF'))
+    const pc = Platform.constants as unknown as Record<string, unknown>
+    try {
+      const html = clipReportHtml({
+        title: stamp,
+        track,
+        files: [
+          ...clipFiles.map((c) => ({ name: c.path, sha: c.sha256, size: c.size, chainSeq: c.chain_seq ?? null })),
+          ...hashes.map((h) => ({ name: h.path, sha: h.sha256, size: h.size })),
+        ],
+        events: track ? journalEventsBetween(track.start, track.end) : [],
+        potholes: track && track.end > track.start ? potholesBetween(track.start, track.end) : [],
+        shots: reportShots(
+          [...(backUri ? [{ uri: backUri, label: tr('Spate') }] : []), ...(frontUri ? [{ uri: frontUri, label: tr('Față') }] : [])],
+          track,
+          id,
+        ),
+        mph,
+        device: [pc.Manufacturer, pc.Model ?? pc.model, `${Platform.OS} ${String(Platform.Version)}`].filter(Boolean).join(' '),
+        app: Constants.expoConfig?.version ?? '',
+      })
+      const { uri: made } = await Print.printToFileAsync({ html, width: 595, height: 842 })
+      const pdf = cacheFile(`${id}_raport.pdf`)
+      new File(made).move(pdf)
+      const f = new File(pdf.uri)
+      hashes.push({ path: 'raport.pdf', sha256: await f.digest('SHA-256'), size: f.size ?? 0, role: 'report' })
+      entries.push({ path: toPath(f.uri), name: 'raport.pdf' })
+    } catch (e) {
+      // fără PDF (motorul de tipărire lipsește / memorie): pachetul pleacă măcar cu raportul text
+      console.warn('Pachet de probă: PDF-ul nu a mers', e)
+      text('raport.txt', report(first, main && front ? front : null, track, mph, chain), 'report')
+    }
+    if (cancelled) throw new Error(tr('Anulat'))
     // manifestul vine ultimul: are amprentele tuturor celorlalte fișiere din arhivă
     text('manifest.json', JSON.stringify(manifest([...clipFiles, ...hashes]), null, 2), 'manifest') // i18n-ignore: nume de fișier
 

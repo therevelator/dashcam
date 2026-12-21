@@ -214,7 +214,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
         key: 'evidence',
         icon: 'document-attach-outline',
         title: t('Pachet probă (ZIP)'),
-        hint: t('Clipul din spate + față, traseul GPS, viteza și forța g, cu raport. Util pentru asigurator sau poliție.'),
+        hint: t('Clipul din spate + față, traseul GPS, viteza și forța g, cu raport PDF. Util pentru asigurator sau poliție.'),
       })
     }
   }

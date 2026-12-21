@@ -80,10 +80,10 @@ export function journalCsv(j: Pick<Journal, 'start' | 'route' | 'tele' | 'events
   return out.join('\n')
 }
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /** Traseul ca SVG (proiecție plată pe cutia traseului, suficientă pentru un oraș / o țară). */
-function routeSvg(j: Journal, w: number, h: number, holes: readonly Pothole[] = []): string {
+export function routeSvg(j: Journal, w: number, h: number, holes: readonly Pothole[] = []): string {
   const r = cleanRoute(j.route ?? [])
   if (r.length < 2) return ''
   let minLat = Infinity
@@ -138,7 +138,7 @@ function routeSvg(j: Journal, w: number, h: number, holes: readonly Pothole[] = 
 }
 
 /** Grafic de bare SVG (valori pe coloane). */
-function barsSvg(values: number[], w: number, h: number, color: string, signed = false): string {
+export function barsSvg(values: number[], w: number, h: number, color: string, signed = false): string {
   if (!values.length) return ''
   const m = Math.max(signed ? 0.3 : 1, ...values.map(Math.abs))
   const bw = w / values.length
@@ -154,7 +154,7 @@ function barsSvg(values: number[], w: number, h: number, color: string, signed =
   return `<svg width="${w}" height="${h}" style="background:#f4f4f6;border-radius:6px">${bars}${signed ? `<line x1="0" x2="${w}" y1="${mid}" y2="${mid}" stroke="#999"/>` : ''}</svg>`
 }
 
-function cols(values: [number, number][], span: number, n = 120): number[] {
+export function cols(values: [number, number][], span: number, n = 120): number[] {
   const out = new Array<number>(n).fill(0)
   for (const [t, v] of values) {
     const c = Math.min(n - 1, Math.floor((t / Math.max(1, span)) * n))
@@ -202,12 +202,13 @@ function lineSvg(values: (number | null)[], w: number, h: number, color: string)
 const OBD_COLORS = ['#1e88e5', '#e53935', '#43a047', '#fb8c00', '#8e24aa', '#00897b', '#6d4c41', '#3949ab']
 
 /** Secțiunea OBD-II a raportului: rezumatul, tabelul min/medie/max și câte un grafic pe valoare. */
-function obdSection(j: Journal): string {
+export function obdSection(j: Journal): string {
   const log = j.obd
   if (!log || !log.rows.length)
     return `<h2>OBD-II</h2><p style="color:#888">${esc(tr('OBD indisponibil: adaptorul nu a fost conectat în această călătorie.'))}</p>`
   const span = Math.max(1, j.end - j.start)
-  const n = 120
+  // la clipuri / drumuri scurte: mai puține coloane, altfel cele goale rup linia
+  const n = Math.max(2, Math.min(120, Math.ceil(log.rows.length / 2)))
   const lines = j.summary ? tripObdLines(j.summary) : []
   const rowsHtml: string[] = []
   const charts: string[] = []
@@ -252,6 +253,17 @@ ${lines.length ? `<p>${lines.map(esc).join('<br>')}</p>` : ''}
 <div class="og">${charts.join('')}</div>
 <p class="muted">${esc(tr('Valorile citite de la mașină prin adaptorul OBD-II, la circa 2 s. Tabelul complet, pe secundă, e în CSV.'))}</p>`
 }
+
+/** stilul comun al rapoartelor PDF (călătorie, pachet de probă) */
+export const REPORT_CSS = `body{font-family:-apple-system,Roboto,sans-serif;color:#111;margin:28px;font-size:12px}
+h1{font-size:20px;margin:0;text-transform:capitalize}h2{font-size:14px;margin:18px 0 6px}
+.sub{color:#666;margin:2px 0 10px}.grid{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0}
+.st{width:150px}.st b{display:block;font-size:15px}.st span{color:#666;font-size:11px}
+.score{display:inline-block;padding:6px 12px;border-radius:12px;color:#fff;font-weight:800;font-size:18px}
+table{border-collapse:collapse;width:100%}td{padding:3px 6px;border-bottom:1px solid #eee;vertical-align:top}
+tr.s1 td{background:#fff8e1}tr.s2 td{background:#ffebee}a{color:#1565c0}
+.muted{color:#888;font-size:10px}th{text-align:left;padding:3px 6px;border-bottom:1px solid #ccc;font-size:11px}
+.og{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:10px}.oc{width:260px;page-break-inside:avoid}.ol{font-size:11px;font-weight:600;margin-bottom:2px}`
 
 /** Raportul călătoriei ca pagină HTML (A4), transformat în PDF de expo-print. */
 export function journalHtml(j: Journal, mph: boolean): string {
@@ -318,16 +330,7 @@ export function journalHtml(j: Journal, mph: boolean): string {
     .join('')
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-body{font-family:-apple-system,Roboto,sans-serif;color:#111;margin:28px;font-size:12px}
-h1{font-size:20px;margin:0;text-transform:capitalize}h2{font-size:14px;margin:18px 0 6px}
-.sub{color:#666;margin:2px 0 10px}.grid{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0}
-.st{width:150px}.st b{display:block;font-size:15px}.st span{color:#666;font-size:11px}
-.score{display:inline-block;padding:6px 12px;border-radius:12px;color:#fff;font-weight:800;font-size:18px}
-table{border-collapse:collapse;width:100%}td{padding:3px 6px;border-bottom:1px solid #eee;vertical-align:top}
-tr.s1 td{background:#fff8e1}tr.s2 td{background:#ffebee}a{color:#1565c0}
-.muted{color:#888;font-size:10px}th{text-align:left;padding:3px 6px;border-bottom:1px solid #ccc;font-size:11px}
-.og{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:10px}.oc{width:260px;page-break-inside:avoid}.ol{font-size:11px;font-weight:600;margin-bottom:2px}
-</style></head><body>
+${REPORT_CSS}</style></head><body>
 <h1>${tr('Călătorie')} · ${esc(dateLong(j.start))}</h1>
 <div class="sub">${clock(j.start)} – ${clock(j.end)}${j.mode ? tr(' · mod {0}', { 0: esc(tr(j.mode)) }) : ''}${
     j.places?.from || j.places?.to ? `<br>${esc(j.places?.from ?? '?')} → ${esc(j.places?.to ?? '?')}` : ''

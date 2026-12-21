@@ -15,6 +15,7 @@ import {
 } from '../lib/potholes'
 import { useSettings } from '../lib/settings'
 import { wazeLink } from '../lib/telegram'
+import { MAP_USER_AGENT } from './RouteMap'
 import { colors } from './ui'
 import { locale, N_, t, useLang, decSep } from '../i18n'
 
@@ -49,6 +50,7 @@ export function PotholeMap() {
     if (!list.length) return ''
     const data = JSON.stringify(list.map((p) => [p.lat, p.lon, potholeLevel(p.g), p.n]))
     return `<!DOCTYPE html><html><head>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -84,6 +86,7 @@ map.fitBounds(L.latLngBounds(all),{padding:[40,40],maxZoom:16});
           source={{ html, baseUrl: 'https://localhost/' }}
           style={styles.fill}
           javaScriptEnabled
+          applicationNameForUserAgent={MAP_USER_AGENT}
           setSupportMultipleWindows={false}
           onMessage={(e) => {
             const i = Number(e.nativeEvent.data)

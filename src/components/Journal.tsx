@@ -25,7 +25,7 @@ import { toUri } from '../lib/storage-paths'
 import type { ClipTrack } from '../lib/track'
 import { formatDuration, listTrips, tripAvg, tripPausesText, tripScore, type TripSummary } from '../lib/trip'
 import { journalCsv, journalHtml } from '../lib/tripReport'
-import { findJams, type Jam } from '../lib/routeStats'
+import { cleanRoute, findJams, type Jam } from '../lib/routeStats'
 import { potholeLevel, POTHOLE_LABELS, potholesBetween } from '../lib/potholes'
 import { AccelChart } from './AccelChart'
 import { TripObdSection } from './obd/TripObd'
@@ -320,6 +320,14 @@ export function JournalDetail({
   const jamSegs = useMemo(() => jamSegments(jams, j?.start ?? 0, settings.speedUnit === 'mph'), [jams, j, settings.speedUnit])
   const score = useMemo(() => (j ? scoreJournal(j) : null), [j])
   const plates = useMemo(() => (j ? journalPlates(j) : []), [j])
+  // același obiect între randări, ca harta să nu se refacă
+  const track = useMemo<ClipTrack | null>(
+    () => {
+      const samples = cleanRoute(j?.route ?? [])
+      return j && samples.length >= 2 ? { v: 1, start: j.start, end: j.end, samples } : null
+    },
+    [j],
+  )
   const [map, setMap] = useState(false)
   const [showScore, setShowScore] = useState(false)
   const [allEvents, setAllEvents] = useState(false)
@@ -341,8 +349,6 @@ export function JournalDetail({
   const tMin = temps.length ? Math.min(...temps.map((x) => x[1] as number)) : null
   const tMax = temps.length ? Math.max(...temps.map((x) => x[1] as number)) : null
   const batt = j.temps?.filter((x) => x[3] != null) ?? []
-  const track: ClipTrack | null =
-    j.route && j.route.length >= 2 ? { v: 1, start: j.start, end: j.end, samples: j.route } : null
 
   const del = () =>
     Alert.alert(tr('Ștergi jurnalul drumului?'), tr('Clipurile nu se șterg.'), [

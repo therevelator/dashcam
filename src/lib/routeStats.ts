@@ -183,46 +183,42 @@ export function accelProfile(r: readonly RoutePoint[], ncols = 80): AccelProfile
 
 /** peste atât (m/s, ~330 km/h) între două puncte e un salt de GPS, nu mers */
 const JUMP_MS = 92
+/** sub atât nu e salt, oricât de scurt e timpul (GPS care se recalează) */
+const JUMP_M = 500
+/** câte bucăți recente comparăm cu un punct nou */
+const MAX_CHAINS = 8
 
 /**
- * Traseul fără punctele stricate: coordonate lipsă / NaN / 0,0 și salturile de GPS (un punct la
- * zeci de km de restul). Un singur salt de-ăsta face harta să încadreze o zonă goală, cu drumul
- * cât un punct. Dacă după un „salt” vin mai multe puncte la rând tot acolo, ancora era greșită:
- * o mutăm acolo.
+ * Traseul fără punctele stricate: coordonate lipsă / NaN / 0,0 și salturile de GPS. Un singur salt
+ * făcea harta să încadreze o zonă goală, cu drumul cât un punct.
+ *
+ * Punctele se leagă în bucăți în care s-a putut ajunge din aproape în aproape; rămâne cea mai lungă.
+ * Așa nu contează unde e greșeala: și o poziție veche raportată minute în șir la pornire cade.
  */
 export function cleanRoute<T extends RoutePoint>(r: readonly T[]): T[] {
-  const out: T[] = []
-  let rejected: T[] = []
+  // ultima folosită e prima
+  const chains: T[][] = []
+  let best: T[] = []
   for (const p of r) {
     const t = p[0]
     const lat = p[1]
     const lon = p[2]
     if (t == null || lat == null || lon == null) continue
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue
+    if (!Number.isFinite(t) || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue
     if (Math.abs(lat) < 1e-6 && Math.abs(lon) < 1e-6) continue
-    const last = out[out.length - 1]
-    if (!last) {
-      out.push(p)
-      continue
+    const i = chains.findIndex((c) => {
+      const q = c[c.length - 1]
+      const d = hav(LAT(q), LON(q), lat, lon)
+      return d <= JUMP_M || d / Math.max(1, (t - T(q)) / 1000) <= JUMP_MS
+    })
+    const chain = i >= 0 ? chains[i] : []
+    chain.push(p)
+    if (i !== 0) {
+      if (i > 0) chains.splice(i, 1)
+      chains.unshift(chain)
+      if (chains.length > MAX_CHAINS) chains.pop()
     }
-    const d = hav(last[1] as number, last[2] as number, lat, lon)
-    const dt = Math.max(1, (t - (last[0] as number)) / 1000)
-    if (d > 500 && d / dt > JUMP_MS) {
-      rejected.push(p)
-      // 5 puncte la rând „departe” dar apropiate între ele: greșit era ce aveam înainte
-      if (rejected.length >= 5) {
-        const a = rejected[0]
-        const coherent = rejected.every((q) => hav(a[1] as number, a[2] as number, q[1] as number, q[2] as number) < 5000)
-        if (coherent && out.length < rejected.length) {
-          out.length = 0
-          out.push(...rejected)
-        }
-        rejected = []
-      }
-      continue
-    }
-    rejected = []
-    out.push(p)
+    if (chain.length > best.length) best = chain
   }
-  return out
+  return best
 }
