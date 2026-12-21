@@ -7,6 +7,7 @@ Detailed docs for every feature of the app, one page per topic. The top-level [R
 | [recording.md](recording.md) | Loop recording, saving clips, gestures, impact detection, cameras, resolution, bitrate, zoom, exposure, storage, thermal protection |
 | [driving.md](driving.md) | Modes (Day/Night/Parking), speed limits (signs + offline map + traffic rules), alerts, fatigue, trips, journal, driver score, potholes, daily report |
 | [parking.md](parking.md) | Parking mode: detection, smart alert filter, Parking / Resume driving button, automatic parking |
+| [gopro.md](gopro.md) | GoPro HERO6 as a rear camera: pairing, start and stop with the phone, impact marks, live image, phone internet |
 | [obd.md](obd.md) | OBD-II over Bluetooth (classic + BLE), OBD screen, gauges, widgets, engine problem alerts |
 | [telemetry.md](telemetry.md) | g-meter, vehicle axis learning, horizon level, extra sensors, telemetry CSV |
 | [overlay-export.md](overlay-export.md) | Overlay at export, plate blur, evidence pack, photo stamp, screenshots, sharing, Google Drive backup |

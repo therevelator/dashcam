@@ -9,6 +9,7 @@
     "NSPhotoLibraryUsageDescription": "DashCam salvează clipurile și pozele în galerie.",
     "NSPhotoLibraryAddUsageDescription": "DashCam salvează clipurile și pozele în galerie.",
     "NSMotionUsageDescription": "DashCam folosește accelerometrul ca să detecteze impacturile.",
-    "NSBluetoothAlwaysUsageDescription": "DashCam se conectează la adaptorul OBD-II Bluetooth ca să afișeze datele motorului (turație, temperatură, tensiune)."
+    "NSBluetoothAlwaysUsageDescription": "DashCam se conectează la adaptorul OBD-II Bluetooth ca să afișeze datele motorului (turație, temperatură, tensiune) și la GoPro ca să filmeze odată cu telefonul.",
+    "NSLocalNetworkUsageDescription": "DashCam arată imaginea live de la GoPro prin Wi-Fi-ul camerei."
   }
 }

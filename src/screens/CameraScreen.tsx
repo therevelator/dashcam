@@ -58,6 +58,9 @@ import { QuickPicker } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
 import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine'
 import { usePipDrag } from '../hooks/usePipDrag'
+import { useGopro } from '../hooks/useGopro'
+import { goproMark } from '../lib/gopro/gopro'
+import { GoproPip } from '../components/GoproPip'
 import { useGLog } from '../hooks/useGLog'
 import { takeHorizonRequest, vehicleFrame } from '../lib/telemetry'
 import { HorizonLevel } from '../components/hud/HorizonLevel'
@@ -741,6 +744,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     onClipKept: onClipKept('Habitaclu'),
     onStuck,
   })
+  // GoPro (camera din spate, prin Bluetooth): filmează cât filmează telefonul
+  useGopro({ enabled: settings.gopro.enabled, parking, recording: loop.isRecording })
   const startAll = useCallback(() => {
     loop.start()
     frontLoop.start()
@@ -763,6 +768,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       if (!/^Impact/.test(reason)) journalEvent('save', tr('Clip salvat: {reason}', { reason }))
       loop.saveEvent(reason)
       frontLoop.saveEvent(reason)
+      goproMark()
       // mesajul pleacă imediat, clipul după ce se închide segmentul (Parcare: alerta o decide parkingTrigger)
       if (!isParkingReason(reason) && wantsAlert(reason)) sendAlert(reason)
       // fără multi-cam: după ce se închide clipul din spate, trecem scurt pe camera din față
@@ -2108,6 +2114,18 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         <Animated.View
           {...pipDrag.panHandlers}
           style={[styles.pipHandle, { left: pip.left, top: pip.top, width: pip.width, height: pip.height }, { transform: pipDrag.transform }]}
+        />
+      )}
+
+      {settings.gopro.enabled && !parking && (
+        <GoproPip
+          portrait={portrait}
+          winW={winW}
+          winH={winH}
+          // același loc cu camera din față, dedesubt dacă e și ea pe ecran
+          top={pip.top + (isDual ? pip.height + 10 : 0)}
+          right={isDeckTheme(settings.uiTheme) ? winW - insets.left - 12 - (portrait ? 150 : 170) : pipBase.right}
+          show={visible && !black && appActive}
         />
       )}
 

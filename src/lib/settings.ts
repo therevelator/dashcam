@@ -161,6 +161,7 @@ export interface AppSettings {
   exportOverlay?: boolean
   engine: EngineSettings
   obd: ObdSettings
+  gopro: GoproSettings
   /** ecranul rămâne aprins (fără ecran negru / economisire) în modurile de condus; parcarea nu e atinsă */
   keepScreenOn: boolean
   /** butonul „Alerte oprite” de pe ecranul principal: fără bipuri, oboseală și Telegram până la reactivare */
@@ -419,6 +420,21 @@ export interface DriveSettings {
   deleteLocal: boolean
   /** linkurile (codurile QR din raport) se deschid de oricine le are, fără cont Google */
   publicLinks: boolean
+}
+
+/** GoPro ca a doua cameră: comenzi pe Bluetooth, imagine pe Wi-Fi-ul camerei; filmarea rămâne pe cardul ei. */
+export interface GoproSettings {
+  enabled: boolean
+  /** adresa Bluetooth (Android) / identificatorul (iPhone) camerei împerecheate; gol = niciuna */
+  address: string
+  name: string
+  /** Wi-Fi-ul camerei, citit prin Bluetooth la împerechere (parola stă în stocarea securizată) */
+  ssid: string
+  password: string
+  /** imaginea live pe ecranul camerei (cere Wi-Fi-ul camerei) */
+  preview: boolean
+  /** poziția chenarului pe ecran, ca la pipPos */
+  pos?: { portrait?: { x: number; y: number }; landscape?: { x: number; y: number } }
 }
 
 /** Live: pagină cu video + hartă + viteză, servită chiar de telefon; poziția și pe Telegram. */
@@ -896,6 +912,7 @@ export const defaultSettings = (): AppSettings => ({
     deckCount: 6,
     chartMin: 2,
   },
+  gopro: { enabled: false, address: '', name: '', ssid: '', password: '', preview: true },
   keepScreenOn: false,
   overlayMigrated: true,
   thermalMigrated: true,
@@ -946,6 +963,7 @@ function load(): AppSettings {
     merged.telegram.events = { ...d.telegram.events, ...(parsed.telegram?.events ?? {}) }
     merged.engine = { ...d.engine, ...(parsed.engine ?? {}) }
     merged.obd = { ...d.obd, ...(parsed.obd ?? {}) }
+    merged.gopro = { ...d.gopro, ...(parsed.gopro ?? {}) }
     merged.batterySaver = { ...d.batterySaver, ...(parsed.batterySaver ?? {}) }
     merged.autoRecord = { ...d.autoRecord, ...(parsed.autoRecord ?? {}) }
     merged.parking = { ...d.parking, ...(parsed.parking ?? {}) }

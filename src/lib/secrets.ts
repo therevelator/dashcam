@@ -16,6 +16,7 @@ export const SECRET_FIELDS = [
   ['live', 'key', 'live_key'],
   // ultimul link trimis: conține cheia Live
   ['live', 'sentUrl', 'live_sent_url'],
+  ['gopro', 'password', 'gopro_wifi_password'],
 ] as const
 
 export interface SecretStore {
