@@ -80,6 +80,8 @@ interface NativeModule {
   setSecureValue?(key: string, value: string): boolean
   getSecureValue?(key: string): string | null
   deleteSecureValue?(key: string): boolean
+  satellitesWatch?(on: boolean): boolean
+  satellites?(): { used: number; inView: number } | null
   liveStart?(port: number, key: string): number
   liveLocale?(lang: string, title: string, text: string): void
   setLanguage?(lang: string): void
@@ -611,5 +613,23 @@ export function deleteSecureValue(key: string): boolean {
     return native?.deleteSecureValue?.(key) ?? false
   } catch {
     return false
+  }
+}
+
+/** telefonul poate spune câți sateliți folosește (doar Android; iOS nu dă numărul aplicațiilor) */
+export const satellitesSupported = () => !!native?.satellites
+
+export function satellitesWatch(on: boolean) {
+  try {
+    native?.satellitesWatch?.(on)
+  } catch {}
+}
+
+/** sateliții folosiți în poziție / văzuți; null = nu știm (iOS, fără semnal, build vechi) */
+export function satellites(): { used: number; inView: number } | null {
+  try {
+    return native?.satellites?.() ?? null
+  } catch {
+    return null
   }
 }

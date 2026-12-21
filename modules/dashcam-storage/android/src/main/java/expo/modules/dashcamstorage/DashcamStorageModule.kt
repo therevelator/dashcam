@@ -581,6 +581,14 @@ class DashcamStorageModule : Module() {
       }
     }
 
+    // numărul de sateliți pentru ecranul camerei (doar Android); vezi Satellites
+    Function("satellitesWatch") { on: Boolean ->
+      val ctx = context ?: return@Function false
+      if (on) Satellites.start(ctx) else Satellites.stop(ctx)
+      true
+    }
+    Function("satellites") { Satellites.get() }
+
     Function("deleteSecureValue") { key: String ->
       val ctx = context ?: return@Function false
       try {

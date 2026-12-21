@@ -17,13 +17,16 @@ export const clampZoom = (z: number, r: ZoomRange) => Math.max(r.min, Math.min(r
 export const zoomLabel = (shown: number) =>
   `${shown < 10 ? shown.toFixed(1).replace(/\.0$/, '') : Math.round(shown)}x`
 
-/** treptele de pe butoane, în valori afișate: ultra wide (dacă există), 1x, 2x, 3x, 5x, 10x */
+/** zoom-ul maxim afișat: peste 3x e doar imagine mărită digital */
+export const MAX_ZOOM = 3
+
+/** treptele de pe butoane, în valori afișate: ultra wide (dacă există), 1x, 2x, 3x, cât are camera */
 export function zoomPresets(r: ZoomRange): number[] {
   const minShown = r.min * r.scale
   const maxShown = r.max * r.scale
   const out: number[] = []
   if (minShown < 0.95) out.push(Math.round(minShown * 10) / 10)
-  for (const v of [1, 2, 3, 5, 10]) if (v <= maxShown + 0.01) out.push(v)
+  for (const v of [1, 2, MAX_ZOOM]) if (v <= maxShown + 0.01) out.push(v)
   return out
 }
 
@@ -132,6 +135,7 @@ export function ZoomButtons({
   style,
   onPick,
   variant = 'column',
+  accent = '#ffd60a',
 }: {
   range: ZoomRange
   value: number
@@ -139,6 +143,8 @@ export function ZoomButtons({
   onPick: (z: number) => void
   /** pill (presetul Drive): doar valoarea curentă; tap = coloana completă, se închide singură după 4 s */
   variant?: 'column' | 'pill'
+  /** culoarea treptei alese (a temei) */
+  accent?: string
 }) {
   const shown = value * range.scale
   const presets = zoomPresets(range)
@@ -153,7 +159,7 @@ export function ZoomButtons({
   if (variant === 'pill' && !open)
     return (
       <Pressable hitSlop={8} onPress={() => (setOpen(true), setTouchedAt(Date.now()))} style={[s.pill, style]}>
-        <Text style={[s.txt, s.txtOn]}>{zoomLabel(shown)}</Text>
+        <Text style={[s.txt, s.txtOn, { color: accent }]}>{zoomLabel(shown)}</Text>
       </Pressable>
     )
   // treapta „activă” = cea mai apropiată; dacă zoom-ul e între trepte, ea arată valoarea exactă
@@ -171,9 +177,9 @@ export function ZoomButtons({
               setTouchedAt(Date.now())
               onPick(clampZoom(p / range.scale, range))
             }}
-            style={[s.btn, on && s.btnOn]}
+            style={[s.btn, on && [s.btnOn, { borderColor: accent }]]}
           >
-            <Text style={[s.txt, on && s.txtOn]}>{on && !exact ? zoomLabel(shown) : zoomLabel(p)}</Text>
+            <Text style={[s.txt, on && [s.txtOn, { color: accent }]]}>{on && !exact ? zoomLabel(shown) : zoomLabel(p)}</Text>
           </Pressable>
         )
       })}
@@ -188,7 +194,7 @@ const s = StyleSheet.create({
   col: { position: 'absolute', gap: 8, alignItems: 'center', padding: 4, borderRadius: 24, backgroundColor: 'rgba(0,0,0,0.35)' },
   pill: { minWidth: 48, height: 34, paddingHorizontal: 10, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' },
   btn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },
-  btnOn: { backgroundColor: 'rgba(0,0,0,0.7)' },
+  btnOn: { backgroundColor: 'rgba(0,0,0,0.7)', borderWidth: 2 },
   txt: { color: '#fff', fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
   txtOn: { color: '#ffd60a', fontSize: 13 },
 })
