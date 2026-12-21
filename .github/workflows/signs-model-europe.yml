@@ -1,8 +1,8 @@
 name: Model semne v4 (Europa)
 
 # Modelul de semne antrenat pe setul Roboflow „Traffic Signs Detection Europe” (55 de clase
-# europene, CC BY 4.0), plus GTSDB / GTSRB și semne sintetice. Fără Mapillary. Cere secretul
-# ROBOFLOW_API_KEY (cheia gratuită din contul Roboflow). Publică release-ul signs-model-v4 doar dacă
+# europene, CC BY 4.0), plus GTSDB / GTSRB și semne sintetice. Fără Mapillary. Pozele (exportul
+# Roboflow „YOLOv8”, ZIP) stau într-un release ciornă cu tag-ul DATA_TAG, care nu e public. Publică release-ul signs-model-v4 doar dacă
 # modelul nou citește mai bine decât v3 pe pozele de validare.
 on:
   # pornește de pe branch-ul de lucru când se schimbă fișierul „run” (la fel ca la plates-model)
@@ -18,6 +18,9 @@ concurrency:
 
 env:
   TAG: signs-model-v4
+  DATA_TAG: signs-data-europe-v14
+  # exact arhiva verificată (v14, 4.381 de poze)
+  DATA_SHA256: 518163edf39002735ce9fc3ddd9db6113216f32828bd7a384cdf39a939cdfab1
   GTSDB_URL: https://sid.erda.dk/public/archives/ff17dc924eba88d5d01a807357d6614c/FullIJCNN2013.zip
   GTSRB_URL: https://sid.erda.dk/public/archives/daaeac0d7ce1152aea9b61d9f1e19370/GTSRB-Training_fixed.zip
 
@@ -25,19 +28,25 @@ jobs:
   data:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      # ciornele se văd doar cu drept de scriere
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
       - run: pip install pillow
-      - name: Descarcă setul europe
+      - name: Ia setul europe din release-ul ciornă
         env:
-          ROBOFLOW_API_KEY: ${{ secrets.ROBOFLOW_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "${ROBOFLOW_API_KEY:-}" ]; then echo "::error::Lipsește secretul ROBOFLOW_API_KEY"; exit 1; fi
-          python tools/signs-model/prepare_roboflow.py download rf
-          python tools/signs-model/prepare_roboflow.py convert rf europe
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$DATA_TAG\") | .assets[] | select(.name | endswith(\".zip\"))][0].id // empty")
+          if [ -z "$id" ]; then echo "::error::Nu găsesc arhiva în release-ul ciornă $DATA_TAG"; exit 1; fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$id" -H 'Accept: application/octet-stream' > europe.zip
+          echo "$DATA_SHA256  europe.zip" | sha256sum -c -
+          mkdir -p rf && unzip -q europe.zip -d rf && rm europe.zip
+          python tools/signs-model/prepare_roboflow.py rf europe
           tar -cf europe.tar europe
       - uses: actions/upload-artifact@v4
         with:

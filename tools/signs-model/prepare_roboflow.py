@@ -1,8 +1,7 @@
 """Setul Roboflow „Traffic Signs Detection Europe” (55 de clase, CC BY 4.0) -> aceleași ieșiri ca
 prepare_mtsd.py: decupaje pentru clasificator și poze cu o singură clasă pentru detector.
 
-  ROBOFLOW_API_KEY=... python prepare_roboflow.py download <folder>
-  python prepare_roboflow.py convert <folder> <out>
+  python prepare_roboflow.py <folderul dezarhivat (export „YOLOv8”)> <out>
 
 Ieșire: out/crops/<etichetă>/<n>.png, out/det/{images,labels}/{train,val}/rf_*, out/val.json
 (cutiile și clasele din validare, pentru evaluate.py).
@@ -10,21 +9,12 @@ Ieșire: out/crops/<etichetă>/<n>.png, out/det/{images,labels}/{train,val}/rf_*
 import argparse
 import ast
 import json
-import os
 import random
-import sys
-import time
-import urllib.error
-import urllib.request
-import zipfile
 from pathlib import Path
 
 from PIL import Image
 
 import mtsd_classes as mc
-
-WORKSPACE = 'radu-oprea-r4xnm'
-PROJECT = 'traffic-signs-detection-europe'
 
 # numele din set -> eticheta înțeleasă de mtsd_classes (clasa existentă sau una nouă, 74+)
 LABELS = {
@@ -78,40 +68,6 @@ def label_of(name: str):
     if name.startswith('forb_speed_over_'):
         return f"regulatory--maximum-speed-limit-{name.rsplit('_', 1)[1]}"
     return LABELS.get(name)
-
-
-def get_json(path: str, key: str):
-    """(cod HTTP, răspuns). Adresa conține cheia, deci nu apare niciodată în mesajele de eroare."""
-    try:
-        with urllib.request.urlopen(f'https://api.roboflow.com/{path}?api_key={key}', timeout=60) as r:
-            return r.status, json.load(r)
-    except urllib.error.HTTPError as e:
-        sys.exit(f'Roboflow a răspuns {e.code} la {path} (cheie greșită sau fără acces?)')
-
-
-def download(a):
-    key = os.environ.get('ROBOFLOW_API_KEY', '').strip()
-    if not key:
-        sys.exit('Lipsește ROBOFLOW_API_KEY')
-    _, info = get_json(f'{WORKSPACE}/{PROJECT}', key)
-    # id-ul versiunii e „spațiu/proiect/număr”; luăm versiunea cu cele mai multe poze
-    best = max(info['versions'], key=lambda v: v.get('images', 0))
-    number = str(best['id']).rsplit('/', 1)[-1]
-    print(f"versiunea {number}: {best.get('images')} poze, preprocesare {best.get('preprocessing')}")
-    for _ in range(60):
-        status, d = get_json(f'{WORKSPACE}/{PROJECT}/{number}/yolov8', key)
-        link = (d.get('export') or {}).get('link')
-        if status == 200 and link:
-            break
-        time.sleep(10)
-    else:
-        sys.exit('Exportul Roboflow nu s-a terminat în 10 minute')
-    a.src.mkdir(parents=True, exist_ok=True)
-    z = a.src / 'set.zip'
-    urllib.request.urlretrieve(link, z)
-    with zipfile.ZipFile(z) as f:
-        f.extractall(a.src)
-    z.unlink()
 
 
 def names_of(yaml: Path):
@@ -179,7 +135,8 @@ def convert(a):
                 d = a.out / 'crops' / label
                 d.mkdir(parents=True, exist_ok=True)
                 # ca în aplicație: cutia + margine 0–25%, la 32×32
-                for _ in range(3):
+                # 6 variante: pozele din România trebuie să cântărească față de cele ~78.000 din GTSRB
+                for _ in range(6):
                     m = rnd.uniform(0.0, 0.25)
                     dx, dy = (x2 - x1) * m / 2, (y2 - y1) * m / 2
                     box = (max(0, x1 - dx), max(0, y1 - dy), min(W, x2 + dx), min(H, y2 + dy))
@@ -194,14 +151,9 @@ def convert(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    sub = ap.add_subparsers(dest='cmd', required=True)
-    d = sub.add_parser('download')
-    d.add_argument('src', type=Path)
-    c = sub.add_parser('convert')
-    c.add_argument('src', type=Path)
-    c.add_argument('out', type=Path)
-    a = ap.parse_args()
-    (download if a.cmd == 'download' else convert)(a)
+    ap.add_argument('src', type=Path)
+    ap.add_argument('out', type=Path)
+    convert(ap.parse_args())
 
 
 if __name__ == '__main__':
