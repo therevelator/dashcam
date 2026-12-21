@@ -90,7 +90,7 @@ export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], com
         { k: t('SEMNAL GPS'), v: acc == null ? NA : acc <= 10 ? t('BUN') : acc <= 25 ? t('MEDIU') : t('SLAB'), c: acc == null ? look.soft : acc <= 10 ? look.ok : look.warn },
     { k: t('IMPACT'), v: d?.impactOn ? t('ACTIV') : t('OPRIT'), c: d?.impactOn ? look.ok : look.warn },
   ]
-  const lean: Seg[] = [{ v: tilt ? t('Tangaj {p}° · Ruliu {r}°', { p: sign(tilt.pitch), r: sign(tilt.roll) }) : NA }]
+  const lean: Seg[] = [{ v: tilt ? t('Tangaj {p}° · Ruliu {r}°', { p: sign(tilt.pitch), r: tilt.roll == null ? NA : sign(tilt.roll) }) : NA }]
   const h = headingOf(p)
   const compass: Seg[] = compassHere && h != null ? [{ v: `${h}° ${windOf(h)}`, c: look.hot }] : []
   const phone: Seg[] = [{ v: t('Tel. {n}%', { n: x.phone ?? NA }), c: x.phone != null && x.phone < 15 ? look.warn : undefined }]
