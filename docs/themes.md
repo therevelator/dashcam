@@ -6,7 +6,7 @@
 |---|---|
 | **Frost** (default) 🧪 | Frosted glass panels, cyan accent |
 | **Neon** 🧪 | Dark panels with cut corners and glowing cyan edges |
-| **Cockpit** 🧪 | Curved dashboard, amber and teal |
+| **Cockpit** 🧪 | Car dashboard: hooded instrument cluster with shaped gauges, side console, amber and teal (`cockpitShapes.ts`) |
 | **Drive** | Dark palette (`colors` in `src/components/ui.tsx`), big numbers, cards, *Driving / Telemetry* tabs with bottom navigation, g-g circle |
 | **Glass** | Translucent panels over the camera image |
 | **Cluster** | Instrument-cluster look |

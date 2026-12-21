@@ -1,6 +1,7 @@
 import { memo, useId, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Svg, { Defs, G, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
+import { binnacle, column, consoleSide, dashBody, gauge, type Side } from './cockpitShapes'
 import type { Skin } from './skins'
 
 type Kind = 'card' | 'rail'
@@ -10,7 +11,7 @@ const chamfer = (w: number, h: number, c: number, o = 1) =>
   `M${o + c},${o} H${w - o - c} L${w - o},${o + c} V${h - o - c} L${w - o - c},${h - o} H${o + c} L${o},${h - o - c} V${o + c} Z`
 
 /** Fundalul unui panou / al barei de comenzi, desenat după mărimea lui reală (fără imagini). */
-export const Frame = memo(function Frame({ skin, kind = 'card', u, index = 0 }: { skin: Skin; kind?: Kind; u: number; index?: number }) {
+export const Frame = memo(function Frame({ skin, kind = 'card', u, left = 'flat', right = 'flat' }: { skin: Skin; kind?: Kind; u: number; left?: Side; right?: Side }) {
   const [box, setBox] = useState({ w: 0, h: 0 })
   const id = useId().replace(/[^a-zA-Z0-9]/g, '')
   const { w, h } = box
@@ -25,7 +26,7 @@ export const Frame = memo(function Frame({ skin, kind = 'card', u, index = 0 }: 
           {skin.id === 'neon' ? (
             <Neon w={w} h={h} u={u} kind={kind} color={skin.accent} />
           ) : skin.id === 'cockpit' ? (
-            <Cockpit w={w} h={h} u={u} kind={kind} skin={skin} index={index} id={id} />
+            <Cockpit w={w} h={h} u={u} kind={kind} skin={skin} sides={[left, right]} id={id} />
           ) : (
             <Frost w={w} h={h} u={u} kind={kind} id={id} />
           )}
@@ -89,51 +90,141 @@ function Neon({ w, h, u, kind, color }: P & { color: string }) {
   )
 }
 
-function Cockpit({ w, h, u, kind, skin, index, id }: P & { skin: Skin; index: number; id: string }) {
-  const r = Math.min(kind === 'rail' ? 26 * u : 18 * u, w / 2, h / 2)
-  const o = 2.5
-  const s = Math.min(h * 0.42, w * 0.35)
-  // colțurile luminate alternează, ca muchiile cadranelor din schiță
-  const tl = `M${o},${o + r + s * 0.5} V${o + r} A${r},${r} 0 0 1 ${o + r},${o} H${o + r + s}`
-  const br = `M${w - o},${h - o - r - s * 0.5} V${h - o - r} A${r},${r} 0 0 1 ${w - o - r},${h - o} H${w - o - r - s}`
-  const [a, b] = index % 2 ? [skin.accent, skin.accent2] : [skin.accent2, skin.accent]
+/** Cadran de bord: forma vine din locul lui în cască (vezi cockpitShapes). */
+function Cockpit({ w, h, u, kind, skin, sides, id }: P & { skin: Skin; sides: [Side, Side]; id: string }) {
+  const { accent: amber, accent2: teal } = skin
+  const defs = (
+    <Defs>
+      <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+        <Stop offset="0" stopColor="#1b2a35" />
+        <Stop offset="0.5" stopColor="#0d171f" />
+        <Stop offset="1" stopColor="#091016" />
+      </LinearGradient>
+    </Defs>
+  )
+  // portret: comenzile stau pe o consolă joasă, sub cadrane
+  if (kind === 'rail')
+    return (
+      <G>
+        {defs}
+        <Rect x={1} y={1} width={w - 2} height={h - 2} rx={Math.min(18 * u, h / 2)} fill={`url(#${id})`} stroke="#6d95a3" strokeOpacity={0.7} strokeWidth={1.2} />
+        <Glow d={`M${w * 0.36},1.5 H${w * 0.64}`} color={amber} />
+      </G>
+    )
+  const [l, r] = sides
+  const g = gauge(w, h, u, l, r)
   return (
     <G>
-      <Defs>
-        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#1d2b36" stopOpacity="0.96" />
-          <Stop offset="0.5" stopColor="#0e1820" stopOpacity="0.96" />
-          <Stop offset="1" stopColor="#0a1218" stopOpacity="0.96" />
-        </LinearGradient>
-      </Defs>
-      <Rect x={o} y={o} width={w - 2 * o} height={h - 2 * o} rx={r} fill={`url(#${id})`} stroke="#5f8a96" strokeOpacity={0.55} strokeWidth={1} />
-      {[tl, br].map((d, i) => (
-        <G key={i}>
-          <Path d={d} fill="none" stroke={i ? b : a} strokeOpacity={0.25} strokeWidth={5} strokeLinecap="round" />
-          <Path d={d} fill="none" stroke={i ? b : a} strokeWidth={1.8} strokeLinecap="round" />
-        </G>
-      ))}
+      {defs}
+      <Path d={g.outline} fill={`url(#${id})`} stroke="#557b87" strokeOpacity={0.6} strokeWidth={1} />
+      {l === 'slant' && (
+        <>
+          <Glow d={g.topLeft} color={teal} />
+          <Glow d={g.bottomLeft} color={amber} />
+          <Path d={g.ticks('left', 9, 5 * u)} fill="none" stroke={amber} strokeOpacity={0.55} strokeWidth={1.5 * u} />
+        </>
+      )}
+      {r === 'slant' && (
+        <>
+          <Glow d={g.right} color={teal} />
+          <Glow d={g.bottomRight} color={teal} />
+        </>
+      )}
+      {l === 'bulge' && (
+        <>
+          <Glow d={g.left} color={teal} width={1.4} />
+          <Path d={g.ticks('left', 7, 3 * u)} fill="none" stroke={teal} strokeOpacity={0.5} strokeWidth={1} />
+        </>
+      )}
+      {r === 'bulge' && <Glow d={g.right} color={teal} width={1.4} />}
+      {l === 'bulge' && r === 'bulge' && (
+        <>
+          <Glow d={g.topRight} color={amber} />
+          <Glow d={g.bottomRight} color={amber} />
+        </>
+      )}
+      {(l === 'dent' || r === 'dent') && (
+        <>
+          <Glow d={`M${w * 0.25},1.5 H${w * 0.75}`} color={teal} width={1.2} />
+          <Glow d={`M${w * 0.25},${h - 1.5} H${w * 0.75}`} color={teal} width={1.2} />
+        </>
+      )}
     </G>
   )
 }
 
-/** Cockpit: planșa de bord din spatele panourilor, arcuită sus, până la marginile ecranului. */
-export const Dashboard = memo(function Dashboard({ w, h, u }: { w: number; h: number; u: number }) {
+/** linie luminoasă: un halou lat și transparent sub linia propriu-zisă */
+function Glow({ d, color, width = 1.8 }: { d: string; color: string; width?: number }) {
+  return (
+    <>
+      <Path d={d} fill="none" stroke={color} strokeOpacity={0.22} strokeWidth={width * 3.2} strokeLinecap="round" />
+      <Path d={d} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" />
+    </>
+  )
+}
+
+/**
+ * Cockpit: bordul mașinii, de la umerii planșei până la marginea de jos a ecranului. `x`, `cw`, `ch`
+ * = locul căștii cu cadrane (sus, în desen); `low` = cât rămâne sub ea.
+ */
+export const Dashboard = memo(function Dashboard({ w, x, cw, ch, low, u, wheel }: { w: number; x: number; cw: number; ch: number; low: number; u: number; wheel: boolean }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '')
-  if (w <= 0 || h <= 0) return null
-  const k = 12 * u
-  const top = `M0,${k} C${w * 0.05},${k * 0.3} ${w * 0.1},1 ${w * 0.18},1 H${w * 0.82} C${w * 0.9},1 ${w * 0.95},${k * 0.3} ${w},${k}`
+  if (w <= 0 || cw <= 0 || ch <= 0) return null
+  const h = ch + low
+  const body = dashBody(w, h, u)
+  const hood = binnacle(cw, ch, u, 0)
+  const well = binnacle(cw, ch, u, 6 * u)
+  const colH = low + 4 * u
   return (
     <Svg width={w} height={h} pointerEvents="none">
       <Defs>
-        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#40515d" stopOpacity="0.96" />
-          <Stop offset="0.12" stopColor="#1c2831" stopOpacity="0.95" />
-          <Stop offset="1" stopColor="#0b1116" stopOpacity="0.97" />
+        <LinearGradient id={`${id}b`} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#465864" />
+          <Stop offset="0.3" stopColor="#222f39" />
+          <Stop offset="1" stopColor="#0c1217" />
+        </LinearGradient>
+        <LinearGradient id={`${id}h`} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#5d717e" />
+          <Stop offset="0.12" stopColor="#33434e" />
+          <Stop offset="1" stopColor="#1a242c" />
         </LinearGradient>
       </Defs>
-      <Path d={`${top} V${h} H0 Z`} fill={`url(#${id})`} />
-      <Path d={top} fill="none" stroke="#9fb6c1" strokeOpacity={0.6} strokeWidth={1.4} />
+      <Path d={body.outline} fill={`url(#${id}b)`} />
+      <Path d={body.edge} fill="none" stroke="#a9bfca" strokeOpacity={0.5} strokeWidth={1.3} />
+      <G transform={`translate(${x}, 0)`}>
+        <Path d={hood.outline} fill={`url(#${id}h)`} />
+        <Path d={hood.topEdge} fill="none" stroke="#c4d6df" strokeOpacity={0.75} strokeWidth={1.6} />
+        <Path d={well.outline} fill="#070d12" stroke="#3d525e" strokeWidth={1} />
+      </G>
+      {wheel && (
+        <G transform={`translate(0, ${h - colH})`}>
+          <Path d={column(x + cw * 0.3, cw * 0.36, colH, u)} fill={`url(#${id}h)`} stroke="#a9bfca" strokeOpacity={0.5} strokeWidth={1} />
+        </G>
+      )}
+    </Svg>
+  )
+})
+
+/** Cockpit, landscape: consola cu butoane, lipită de marginea din dreapta a ecranului. */
+export const Console = memo(function Console({ w, h, u, skin }: { w: number; h: number; u: number; skin: Skin }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '')
+  const c = consoleSide(w, h, u)
+  return (
+    <Svg width={w} height={h} pointerEvents="none">
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor="#1d2c36" stopOpacity="0.97" />
+          <Stop offset="1" stopColor="#0b1217" stopOpacity="0.98" />
+        </LinearGradient>
+      </Defs>
+      <Path d={c.outline} fill={`url(#${id})`} />
+      <Path d={c.edge} fill="none" stroke="#6d95a3" strokeWidth={1.6} />
+      <G transform="translate(-2, 0)">
+        <Path d={c.strip} stroke={skin.accent} strokeWidth={3.4} />
+      </G>
+      <G transform="translate(2.5, 0)">
+        <Path d={c.strip} stroke={skin.accent2} strokeWidth={1.8} />
+      </G>
     </Svg>
   )
 })

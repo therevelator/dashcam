@@ -9,6 +9,7 @@ import { getLive, type LiveTele, onLive } from '../../../lib/telemetry'
 import { FitBox } from '../layout'
 import { gColor, gRatio, gText, type HudProps, NA } from '../types'
 import { useCarExtras, useLiveTrip, useSatellites, useSpeedHistory, useTilt } from './data'
+import { type Side, sidePad } from './cockpitShapes'
 import { Frame } from './Frame'
 import { type Icon, T } from './parts'
 import type { Skin } from './skins'
@@ -17,7 +18,15 @@ const WARN = '#ffc247'
 const BAD = '#ff6a5e'
 const dec = (v: number, n = 1) => v.toFixed(n).replace('.', decSep())
 
-type CardProps = { p: HudProps; skin: Skin; u: number; h: number; index: number; swap?: () => void }
+export type CardProps = {
+  p: HudProps
+  skin: Skin
+  u: number
+  h: number
+  swap?: () => void
+  /** Cockpit: forma laturilor, după locul cadranului în bord */
+  sides?: [Side, Side]
+}
 
 /**
  * Un panou: chenarul temei + conținut măsurat la mărimea lui firească. Dacă nu încape (ecran îngust,
@@ -27,7 +36,7 @@ function Card({
   skin,
   u,
   h,
-  index,
+  sides,
   flex = 1,
   icon,
   title,
@@ -45,9 +54,11 @@ function Card({
   children: (innerW: number) => ReactNode
 }) {
   const [w, setW] = useState(0)
-  const padH = (skin.id === 'cockpit' ? 11 : 10) * u
+  const [l, r] = sides ?? ['flat', 'flat']
+  const padL = skin.id === 'cockpit' ? sidePad(l, u, true) : 10 * u
+  const padR = skin.id === 'cockpit' ? sidePad(r, u, false) : 10 * u
   const padV = 7 * u
-  const inner = Math.max(0, w - 2 * padH)
+  const inner = Math.max(0, w - padL - padR)
   return (
     <Pressable
       onPress={onPress}
@@ -56,12 +67,12 @@ function Card({
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
       style={{ flex, minWidth: 0, height: h }}
     >
-      <Frame skin={skin} u={u} index={index} />
+      <Frame skin={skin} u={u} left={l} right={r} />
       {inner > 0 && (
         <FitBox
           both
           origin="left center"
-          style={{ position: 'absolute', left: padH, right: padH, top: padV, bottom: padV }}
+          style={{ position: 'absolute', left: padL, right: padR, top: padV, bottom: padV }}
           contentStyle={{ alignSelf: 'center', minWidth: inner, gap: 2 * u }}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 * u }}>

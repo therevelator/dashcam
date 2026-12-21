@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { type ReactNode, useEffect, useState } from 'react'
+import { cloneElement, type ReactElement, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { t, useLang } from '../../../i18n'
 import { useSettings } from '../../../lib/settings'
@@ -8,9 +8,10 @@ import { AlertSlot } from '../AlertSlot'
 import { FitBox } from '../layout'
 import type { HudProps } from '../types'
 import { ALERT_MAX_W } from '../zones'
-import { CompassCard, GCard, GpsCard, ObdCard, SystemCard, TripCardDeck } from './cards'
+import { type CardProps, CompassCard, GCard, GpsCard, ObdCard, SystemCard, TripCardDeck } from './cards'
 import { useDeckObd } from './data'
-import { Dashboard, Frame } from './Frame'
+import type { Side } from './cockpitShapes'
+import { Console, Dashboard, Frame } from './Frame'
 import { type Icon, T } from './parts'
 import { type DeckSize, deckSize, type DeckTheme, type Skin, SKINS } from './skins'
 import { TopBar } from './TopBar'
@@ -34,7 +35,8 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme
   const { u, pad, gap } = z
   const [mid, setMid] = useState({ w: 0, h: 0 })
   const [sideW, setSideW] = useState(0)
-  const [deckH, setDeckH] = useState(0)
+  const [deck, setDeck] = useState({ w: 0, h: 0 })
+  const cockpit = theme === 'cockpit'
   const shown = p.speed != null && p.speed !== '—' ? Number(p.speed) : null
   const obd = useSettings().obd
   const hasSide = !!p.zoom || !!p.exposure
@@ -92,18 +94,30 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme
         )}
         {alertsOn && mid.w > 0 && <AlertSlot x={(mid.w - (hasSide ? sideW + pad : 0) - alertW) / 2} y={2} w={alertW} engine={p.engineAlert} />}
       </View>
-      <View pointerEvents="box-none" onLayout={(e) => setDeckH(e.nativeEvent.layout.height)}>
+      {/* Cockpit: marginea din jurul cadranelor e casca bordului */}
+      <View
+        pointerEvents="box-none"
+        onLayout={(e) => setDeck({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+        style={cockpit ? { paddingHorizontal: 10 * u, paddingTop: 13 * u, paddingBottom: 9 * u } : null}
+      >
         <Panels p={p} skin={skin} z={z} speed={shown} />
       </View>
     </View>
   )
 
-  const under = i.bottom + pad + deckH + (portrait ? z.rail + gap : 0) + 9 * u
+  // cât rămâne sub cadrane până la marginea ecranului (în portret, și bara de comenzi)
+  const under = i.bottom + pad + (portrait ? z.rail + gap : 0)
+  const consoleW = z.rail + pad + gap + i.right
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      {theme === 'cockpit' && deckH > 0 && (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: under }}>
-          <Dashboard w={win.width} h={under} u={u} />
+      {cockpit && deck.h > 0 && (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: deck.h + under }}>
+          <Dashboard w={win.width} x={i.left + pad} cw={deck.w} ch={deck.h} low={under} u={u} wheel={!portrait} />
+        </View>
+      )}
+      {cockpit && !portrait && (
+        <View pointerEvents="none" style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: consoleW }}>
+          <Console w={consoleW} h={win.height} u={u} skin={skin} />
         </View>
       )}
       <View
@@ -136,29 +150,49 @@ function Panels({ p, skin, z, speed }: { p: HudProps; skin: Skin; z: DeckSize; s
   }, [live])
   const { u, gap, row: h } = z
   const c = { p, skin, u, h }
-  const left: ReactNode[] = []
-  if (p.gforce !== undefined) left.push(<GCard key="g" {...c} index={0} />)
-  if (p.gps !== undefined) left.push(<GpsCard key="gps" {...c} index={1} />)
+  const left: ReactElement<CardProps>[] = []
+  if (p.gforce !== undefined) left.push(<GCard key="g" {...c} />)
+  if (p.gps !== undefined) left.push(<GpsCard key="gps" {...c} />)
   const obdView = live && !info
   const rest = obdView
-    ? [<ObdCard key="obd" {...c} index={2} items={items} flex={z.oneRow ? 3 : 1} swap={() => setInfo(true)} />]
+    ? [<ObdCard key="obd" {...c} items={items} flex={z.oneRow ? 3 : 1} swap={() => setInfo(true)} />]
     : [
-        <CompassCard key="compass" {...c} index={2} swap={live ? () => setInfo(false) : undefined} />,
-        <TripCardDeck key="trip" {...c} index={3} />,
-        <SystemCard key="sys" {...c} index={4} speed={speed} />,
+        <CompassCard key="compass" {...c} swap={live ? () => setInfo(false) : undefined} />,
+        <TripCardDeck key="trip" {...c} />,
+        <SystemCard key="sys" {...c} speed={speed} />,
       ]
   const all = [...left, ...rest]
   // portret: cel mult 3 pe rând; panoul OBD ia un rând întreg
   const rows = z.oneRow || all.length <= (obdView ? 1 : 3) ? [all] : obdView ? [left, rest] : all.length === 4 ? [all.slice(0, 2), all.slice(2)] : [all.slice(0, 3), all.slice(3)]
+  const between = skin.id === 'cockpit' ? 3 * u : gap
   return (
-    <View pointerEvents="box-none" style={{ gap }}>
+    <View pointerEvents="box-none" style={{ gap: between }}>
       {rows.map((r, k) => (
-        <View key={k} pointerEvents="box-none" style={{ flexDirection: 'row', gap }}>
-          {r}
+        <View key={k} pointerEvents="box-none" style={{ flexDirection: 'row', gap: between }}>
+          {skin.id === 'cockpit' ? shaped(r) : r}
         </View>
       ))}
     </View>
   )
+}
+
+/**
+ * Cockpit: laturile cadranelor dintr-un rând. Capetele urmează casca (înclinate), forța g și busola
+ * sunt ceasuri bombate, iar GPS-ul dintre ele e scobit pe lângă ele.
+ */
+function shaped(row: ReactElement<CardProps>[]) {
+  const base: Record<string, [Side, Side]> = { g: ['flat', 'bulge'], compass: ['bulge', 'bulge'], obd: ['bulge', 'flat'] }
+  const sides = row.map((el, k): [Side, Side] => {
+    const [l, r] = base[String(el.key)] ?? ['flat', 'flat']
+    return [k === 0 ? 'slant' : l, k === row.length - 1 ? 'slant' : r]
+  })
+  return row.map((el, k) => {
+    const s = sides[k]
+    if (el.key !== 'gps') return cloneElement(el, { sides: s })
+    const l: Side = s[0] === 'flat' && sides[k - 1]?.[1] === 'bulge' ? 'dent' : s[0]
+    const r: Side = s[1] === 'flat' && sides[k + 1]?.[0] === 'bulge' ? 'dent' : s[1]
+    return cloneElement(el, { sides: [l, r] })
+  })
 }
 
 function Limit({ value, over, u }: { value: number; over: boolean; u: number }) {
@@ -235,7 +269,8 @@ function Rail({ p, skin, z }: { p: HudProps; skin: Skin; z: DeckSize }) {
   ].filter(Boolean)
   return (
     <View pointerEvents="box-none" style={p.portrait ? { height: rail } : { width: rail }}>
-      <Frame skin={skin} kind="rail" u={u} />
+      {/* Cockpit în landscape: consola e desenată pe toată înălțimea ecranului */}
+      {(skin.id !== 'cockpit' || p.portrait) && <Frame skin={skin} kind="rail" u={u} />}
       <FitBox
         horizontal={p.portrait}
         fill
