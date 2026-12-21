@@ -118,9 +118,9 @@ export interface AppSettings {
   /** orientarea ecranului (și a clipurilor): automat după telefon, portret sau landscape blocat */
   orientation: 'auto' | 'portrait' | 'landscape'
   /** tema interfeței de pe ecranul camerei */
-  uiTheme: 'frost' | 'neon' | 'cockpit' | 'drive' | 'glass' | 'cluster' | 'hud'
+  uiTheme: 'frost' | 'neon' | 'crystal' | 'military' | 'carbon' | 'retro' | 'drive' | 'glass' | 'cluster' | 'hud'
   /**
-   * ce se vede sus în temele Frost / Neon / Cockpit: collapsed (REC, camera și pictograme, restul la
+   * ce se vede sus în temele noi (cu panouri sau ceasuri jos): collapsed (REC, camera și pictograme, restul la
    * atingere) sau permanent (toate butoanele, mereu)
    */
   topBar: 'permanent' | 'collapsed'
@@ -196,7 +196,7 @@ export interface AppSettings {
   quickCollapsed: boolean
 }
 
-/** opțiunile temelor Frost / Neon / Cockpit (Setări și Acces rapid); textele se traduc la afișare */
+/** opțiunile temelor noi (Setări și Acces rapid); textele se traduc la afișare */
 export const TOP_BAR_OPTIONS: { value: AppSettings['topBar']; label: string }[] = [
   { value: 'permanent', label: 'Permanent' },
   { value: 'collapsed', label: 'Collapsed' },
@@ -625,7 +625,7 @@ export interface ObdSettings {
   /** tema indicatoarelor (ecranul OBD + widgeturi) */
   gaugeTheme: GaugeTheme
   /**
-   * temele Frost / Neon / Cockpit: ce arată zona de jos cât OBD-ul trimite date. auto = valorile OBD
+   * temele noi (cu panouri sau ceasuri jos): ce arată zona de jos cât OBD-ul trimite date. auto = valorile OBD
    * în locul busolei, călătoriei și stării; info = rămân panourile obișnuite
    */
   deck: 'auto' | 'info'
@@ -1011,6 +1011,8 @@ function load(): AppSettings {
       merged.hudPreset = 'custom'
       merged.deckMigrated = true
     }
+    // bordul Cockpit a fost înlocuit de Carbon
+    if ((merged.uiTheme as string) === 'cockpit') merged.uiTheme = 'carbon'
     if (!parsed.overlayMigrated) {
       merged.stampVideo = false
       merged.overlayMigrated = true

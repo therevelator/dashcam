@@ -1,11 +1,13 @@
-/** Cele trei teme cu panouri jos (Frost, Neon, Cockpit): aceeași așezare, alt aspect. */
-export type DeckTheme = 'frost' | 'neon' | 'cockpit'
+import type { DialTheme } from '../dials/art'
+
+/** Temele cu panouri jos (Frost, Neon) și cele cu ceasuri (Crystal, Military, Carbon, Retro). */
+export type DeckTheme = 'frost' | 'neon' | DialTheme
 
 export interface Skin {
   id: DeckTheme
   accent: string
-  /** a doua culoare (cadranul Cockpit) */
-  accent2: string
+  /** treapta aleasă de zoom, dacă accentul nu se vede pe butoanele închise */
+  zoom?: string
   /** pictogramele din bara de comenzi */
   icon: string
   text: string
@@ -17,13 +19,16 @@ export interface Skin {
   pillBorder: string
   pillBorderW: number
   recBg: string
+  /** scrisul din pastila REC, dacă nu e cel al temei */
+  recText?: string
+  /** pictogramă oprită */
+  off: string
 }
 
 export const SKINS: Record<DeckTheme, Skin> = {
   frost: {
     id: 'frost',
     accent: '#5ce6e0',
-    accent2: '#5ce6e0',
     icon: '#ffffff',
     text: '#ffffff',
     muted: 'rgba(255,255,255,0.74)',
@@ -34,11 +39,11 @@ export const SKINS: Record<DeckTheme, Skin> = {
     pillBorder: 'rgba(255,255,255,0.3)',
     pillBorderW: 1,
     recBg: 'rgba(240,72,72,0.92)',
+    off: 'rgba(255,255,255,0.4)',
   },
   neon: {
     id: 'neon',
     accent: '#35dcf5',
-    accent2: '#35dcf5',
     icon: '#35dcf5',
     text: '#f2fbff',
     muted: 'rgba(190,225,238,0.78)',
@@ -49,25 +54,75 @@ export const SKINS: Record<DeckTheme, Skin> = {
     pillBorder: '#35dcf5',
     pillBorderW: 1.5,
     recBg: 'rgba(150,26,42,0.94)',
+    off: 'rgba(255,255,255,0.4)',
   },
-  cockpit: {
-    id: 'cockpit',
-    accent: '#ffb04a',
-    accent2: '#4fd6de',
-    icon: '#8fdfe6',
-    text: '#f6f3ec',
+  crystal: {
+    id: 'crystal',
+    accent: '#17647f',
+    zoom: '#8ff5e2',
+    icon: '#22314f',
+    text: '#22314f',
+    muted: 'rgba(34,49,79,0.7)',
+    ok: '#12796c',
+    speed: '#22314f',
+    glow: 'rgba(255,255,255,0.7)',
+    pillBg: 'rgba(250,251,253,0.88)',
+    pillBorder: 'rgba(255,255,255,0.95)',
+    pillBorderW: 1.2,
+    recBg: 'rgba(255,240,240,0.94)',
+    recText: '#d9342b',
+    off: 'rgba(34,49,79,0.38)',
+  },
+  military: {
+    id: 'military',
+    accent: '#ffab3d',
+    icon: '#ded9b8',
+    text: '#f1ecd6',
+    muted: 'rgba(222,217,184,0.78)',
+    ok: '#6fe08a',
+    speed: '#f1ecd6',
+    glow: 'rgba(0,0,0,0.7)',
+    pillBg: 'rgba(66,70,50,0.94)',
+    pillBorder: '#8b8f6c',
+    pillBorderW: 1.2,
+    recBg: 'rgba(196,30,40,0.95)',
+    off: 'rgba(222,217,184,0.4)',
+  },
+  carbon: {
+    id: 'carbon',
+    accent: '#ffae42',
+    icon: '#a9e4ea',
+    text: '#f5f8f9',
     muted: 'rgba(205,220,226,0.76)',
     ok: '#6ce98f',
-    speed: '#ffbf5e',
-    glow: 'rgba(40,190,205,0.6)',
-    pillBg: 'rgba(30,42,52,0.86)',
-    pillBorder: 'rgba(120,165,178,0.5)',
+    speed: '#f5f8f9',
+    glow: 'rgba(0,0,0,0.7)',
+    pillBg: 'rgba(38,48,56,0.92)',
+    pillBorder: 'rgba(150,180,192,0.5)',
     pillBorderW: 1,
     recBg: 'rgba(196,28,36,0.95)',
+    off: 'rgba(255,255,255,0.4)',
+  },
+  retro: {
+    id: 'retro',
+    accent: '#ffae45',
+    icon: '#dcdedd',
+    text: '#fbeed3',
+    muted: 'rgba(235,220,196,0.76)',
+    ok: '#76df8e',
+    speed: '#fbeed3',
+    glow: 'rgba(0,0,0,0.7)',
+    pillBg: 'rgba(66,66,66,0.9)',
+    pillBorder: 'rgba(205,212,215,0.6)',
+    pillBorderW: 1.2,
+    recBg: 'rgba(172,24,26,0.95)',
+    off: 'rgba(255,255,255,0.4)',
   },
 }
 
 export const isDeckTheme = (t: string): t is DeckTheme => t in SKINS
+
+export const isDialTheme = (t: string): t is DialTheme => t === 'crystal' || t === 'military' || t === 'carbon' || t === 'retro'
 
 /** Mărimile, dintr-un singur loc: același calcul pe telefon, Fold și tabletă, portret și landscape. */
 export interface DeckSize {

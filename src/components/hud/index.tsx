@@ -14,15 +14,19 @@ import { AlertSlot } from './AlertSlot'
 import { computeZones, MIN_SCALE, RAIL_RIGHT, SAFE_PAD } from './zones'
 import { useLang } from '../../i18n'
 import { DeckHud } from './deck'
-import { isDeckTheme } from './deck/skins'
+import { DialHud } from './dials'
+import { isDeckTheme, isDialTheme } from './deck/skins'
 
-export type UiTheme = 'frost' | 'neon' | 'cockpit' | 'drive' | 'glass' | 'cluster' | 'hud'
+export type UiTheme = 'frost' | 'neon' | 'crystal' | 'military' | 'carbon' | 'retro' | 'drive' | 'glass' | 'cluster' | 'hud'
 export type { HudProps } from './types'
 
 export const UI_THEMES: { value: UiTheme; label: string }[] = [
   { value: 'frost', label: 'Frost' },
   { value: 'neon', label: 'Neon' },
-  { value: 'cockpit', label: 'Cockpit' },
+  { value: 'crystal', label: 'Crystal' },
+  { value: 'military', label: 'Military' },
+  { value: 'carbon', label: 'Carbon' },
+  { value: 'retro', label: 'Retro' },
   { value: 'drive', label: 'Drive' },
   { value: 'glass', label: 'Glass' },
   { value: 'cluster', label: 'Cluster' },
@@ -37,7 +41,7 @@ export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; ri
   // temele cu panouri jos: în stânga, sub banda de stare (în dreapta stau viteza, expunerea și zoom-ul)
   if (isDeckTheme(theme)) {
     const size = portrait ? { width: 96, height: 128 } : { width: 150, height: 84 }
-    return { ...size, right: winW - i.left - 12 - size.width, top: i.top + (portrait ? (theme === 'cockpit' ? 170 : 100) : 56), borderRadius: 12, borderColor: 'rgba(255,255,255,0.7)' }
+    return { ...size, right: winW - i.left - 12 - size.width, top: i.top + (portrait ? (isDialTheme(theme) ? 170 : 100) : 56), borderRadius: 12, borderColor: 'rgba(255,255,255,0.7)' }
   }
   if (theme === 'cluster')
     return portrait
@@ -53,12 +57,13 @@ export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; ri
 }
 
 export { RAIL_RIGHT } from './zones'
-export { isDeckTheme } from './deck/skins'
+export { isDeckTheme, isDialTheme } from './deck/skins'
 
 export function HudLayer(p: HudProps & { theme: UiTheme; alertsOn?: boolean }) {
   const textOnly = useSettings().hudTextOnly
   const { theme } = p
-  if (isDeckTheme(theme) && !textOnly) return <DeckHud {...p} theme={theme} />
+  if (isDialTheme(theme) && !textOnly) return <DialHud {...p} theme={theme} />
+  if ((theme === 'frost' || theme === 'neon') && !textOnly) return <DeckHud {...p} theme={theme} />
   return <ClassicHud {...p} />
 }
 
