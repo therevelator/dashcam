@@ -1,7 +1,7 @@
 // @ts-nocheck (rulat doar cu Node, nu face parte din aplicație)
 // Verifică protocolul GoPro fără cameră: octeții comenzilor și citirea stării pe ambele căi.
 // node --experimental-strip-types tools/gopro/check_gopro.mts
-import { backoffMs, BLE, pairDone, parseBleStatus, parseHttpStatus, toStatus } from '../../src/lib/gopro/protocol.ts'
+import { backoffMs, BLE, pairDone, parseBleStatus, parseHttpStatus, toStatus, videoChanges, videoLabel } from '../../src/lib/gopro/protocol.ts'
 
 let bad = 0
 const eq = (name: string, got: unknown, exp: unknown) => {
@@ -31,5 +31,14 @@ eq('card necunoscut (-1)', toStatus(parseBleStatus(tlv({ ...ble, 33: [255] }))).
 eq('răspuns de eroare', parseBleStatus([0x13, 1]), null)
 eq('alt cod', parseBleStatus([0x93, 0, 10, 1, 1]), null)
 eq('tăiat la mijloc', toStatus(parseBleStatus([0x13, 0, 10, 1, 1, 35, 4, 0])), { ...idle, recording: true, battery: null, minutesLeft: null, mode: null })
+// setările aceluiași Hero 6: 1080p, 30 de cadre
+const st = parseHttpStatus('{"status":{},"settings":{"2":9,"3":8,"6":1,"57":0}}', 'settings')
+eq('setări: etichetă', videoLabel(st), '1080p 30')
+eq('setări: ca pe cameră', videoChanges(st, { res: 'camera', fps: 'camera', loop: 'camera' }), [])
+eq('setări: doar ce diferă', videoChanges(st, { res: '1080', fps: 30, loop: 'off' }), [])
+eq('setări: 4K 60, buclă 60 min', videoChanges(st, { res: '4k', fps: 60, loop: 60 }), [[2, 1], [3, 5], [6, 3]])
+eq('setări: PAL', videoChanges(new Map([...st, [57, 1]]), { res: '2.7k', fps: 30, loop: 'max' }), [[2, 4], [3, 9], [6, 0]])
+eq('setări prin Bluetooth', videoLabel(parseBleStatus([0x12, 0, 2, 1, 1, 3, 1, 5], 0x12)), '4K 60')
+eq('comanda buclă', BLE.video(3), [5, 3, 1, 0, 1, 3])
 eq('pauze', [1, 2, 3, 4, 5, 9].map(backoffMs), [3000, 6000, 12000, 24000, 30000, 30000])
 process.exit(bad ? 1 : 0)

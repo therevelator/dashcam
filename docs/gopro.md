@@ -31,8 +31,20 @@ After that, opening DashCam in a driving mode connects to the camera, which also
 - If the link drops while recording, the camera keeps recording and the app reconnects (3 s to 30 s backoff). If the app is killed, stop the camera with its button.
 - Only a recording the app asked for, or found running while the phone records, is stopped by the app.
 - Warnings, once per session: no card, card full or faulty, under 15 min left, overheating, battery at 10 %.
-- With *Looping* set on the camera, old parts are overwritten even if tagged. The settings page says so.
 - The live frame can be dragged; the *GoPro* tile in the quick panel turns the feature on and off. The camera may stop sending an image in some recording modes; the frame then says so and the stream is requested again.
+
+## Video settings and loop
+
+*Settings → GoPro* has resolution (4K, 2.7K, 1440p, 1080p), frame rate (30 or 60; 25 or 50 on a camera set to PAL) and loop (none, 5, 20, 60, 120 min, whole card). The default for each is *As set on camera*, which changes nothing.
+
+- The app writes only the values that differ, while the camera is not recording, then reads them back. If the camera refused or changed one, the journal says so and recording starts anyway.
+- Loop uses the camera's own *Looping* mode, which has no stabilisation. The camera keeps the last chosen minutes and overwrites older footage; stopping keeps the last loop.
+- After an impact, accident or manual save, the app stops the camera 20 s later so that loop stays on the card, waits 2 s and starts a new one. Hard brakes are only tagged. With *whole card* the app does not restart, so old parts are overwritten even if tagged.
+- Kept loops take card space, and the camera does not delete them.
+
+## Where the footage is
+
+On the microSD card in the camera, in `DCIM/100GOPRO` (then `101GOPRO`, …). It is not in *Clips* and takes no phone storage. Copy it with a card reader, USB cable or the GoPro app.
 
 ## Code
 

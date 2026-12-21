@@ -4,7 +4,21 @@ import { t as tr } from '../../i18n'
 import { notify } from '../events'
 import { journalEvent } from '../journal'
 import { getSettings, updateSettings } from '../settings'
-import { backoffMs, BLE, type GoproStatus, HTTP, pairDone, parseBleStatus, parseHttpStatus, toStatus } from './protocol'
+import {
+  backoffMs,
+  BLE,
+  type GoproStatus,
+  HTTP,
+  loopIsMax,
+  LOOPING,
+  pairDone,
+  parseBleStatus,
+  parseHttpStatus,
+  toStatus,
+  videoChanges,
+  videoLabel,
+  wantedSub,
+} from './protocol'
 
 /**
  * GoPro ca a doua cameră. O singură buclă ține legătura și aduce camera în starea cerută:
@@ -21,11 +35,13 @@ export interface GoproState {
   via: 'ble' | 'wifi' | null
   error: string | null
   camera: GoproStatus | null
+  /** rezoluția și cadrele de pe cameră, ex. „4K 30” */
+  video: string | null
   /** Wi-Fi-ul camerei: join = se leagă, manual = trebuie ales de utilizator din Setările telefonului */
   wifi: 'off' | 'join' | 'ready' | 'manual' | 'failed'
 }
 
-const IDLE: GoproState = { link: 'off', via: null, error: null, camera: null, wifi: 'off' }
+const IDLE: GoproState = { link: 'off', via: null, error: null, camera: null, video: null, wifi: 'off' }
 let state = IDLE
 const listeners = new Set<() => void>()
 function set(patch: Partial<GoproState>) {
@@ -51,6 +67,8 @@ const POLL_MS = 4000
 /** un moment marcat cât camera încă pornea se trimite dacă începe să filmeze în intervalul ăsta */
 const MARK_WAIT_MS = 30_000
 const MARK_GAP_MS = 3000
+/** pe buclă: cât mai filmăm după un impact înainte să închidem fișierul, ca să nu fie suprascris */
+const KEEP_AFTER_MS = 20_000
 const JOIN_MS = 45_000
 /** după atâtea porniri nereușite la rând spunem o dată că nu filmează */
 const START_TRIES = 3
@@ -66,12 +84,16 @@ let startTries = 0
 let nextStart = 0
 let markAt = 0
 let lastMark = 0
+let keepAt = 0
+/** alegerea din Setări aplicată deja pe cameră (nu o rescriem la fiecare pas) */
+let applied = ''
 let wifiTries = 0
 let joining = false
 let nextJoin = 0
 let apOn = false
 /** de câte ori la rând camera e legată pe Bluetooth, dar nu-și spune starea */
 let mute = 0
+let testing = false
 const warned = new Set<string>()
 let wakeUp: (() => void) | null = null
 
@@ -114,11 +136,11 @@ goproNative?.addListener('onGoproWifi', ({ connected }) => {
 })
 
 /** Trimite o comandă pe Bluetooth; dacă nu merge și telefonul e pe Wi-Fi-ul camerei, prin HTTP. */
-async function command(bytes: readonly number[], path: string) {
+async function command(bytes: readonly number[], path: string, channel: 'command' | 'setting' = 'command') {
   if (!goproNative) return
   if (ble) {
     try {
-      const r = await goproNative.request('command', [...bytes], 5000)
+      const r = await goproNative.request(channel, [...bytes], 5000)
       if (r[1] === 0) return
       if (!goproNative.wifiReady()) throw new Error(tr('camera a refuzat comanda (cod {0})', { 0: r[1] ?? '?' }))
     } catch (e) {
@@ -147,6 +169,67 @@ async function readStatus(): Promise<{ via: 'ble' | 'wifi'; camera: GoproStatus 
   }
 }
 
+async function readSettings() {
+  if (!goproNative) return null
+  if (ble) {
+    const raw = await goproNative
+      .request('query', [...BLE.settings], 4000)
+      .then((r) => parseBleStatus(r, 0x12))
+      .catch(() => null)
+    if (raw) return raw
+  }
+  if (!goproNative.wifiReady()) return null
+  return goproNative
+    .httpGet(HTTP.status, 4000)
+    .then((x) => parseHttpStatus(x, 'settings'))
+    .catch(() => null)
+}
+
+/**
+ * Rezoluția, cadrele și bucla alese în aplicație, puse pe cameră cât nu filmează. Ce e „ca pe cameră”
+ * nu se atinge. Un refuz se spune o dată și nu ține filmarea pe loc.
+ */
+async function applyVideo(cam: GoproStatus) {
+  const { res, fps, loop } = getSettings().gopro
+  const sub = wantedSub(loop)
+  const key = `${res}|${fps}|${loop}`
+  const modeOk = (cam.mode == null || cam.mode === 0) && (sub == null || (cam.mode === 0 && cam.looping === (sub === LOOPING)))
+  if (modeOk && key === applied) return
+  applied = key
+  try {
+    if (!modeOk) {
+      if (sub == null) await command(BLE.videoMode, HTTP.videoMode)
+      else await command(BLE.video(sub), HTTP.video(sub))
+      await pause(800)
+    }
+    let now = await readSettings()
+    const todo = now ? videoChanges(now, { res, fps, loop }) : []
+    for (const [id, v] of todo) {
+      await command(BLE.set(id, v), HTTP.set(id, v), 'setting')
+      await pause(300)
+    }
+    if (todo.length) now = await readSettings()
+    if (now) set({ video: videoLabel(now) })
+    // unele combinații sunt acceptate, dar camera le schimbă la loc
+    if (now && videoChanges(now, { res, fps, loop }).length) throw new Error(tr('camera a păstrat alte valori'))
+  } catch (e) {
+    warnOnce(`video-${key}`, tr('GoPro: setările video nu au fost aplicate ({0})', { 0: errText(e) }))
+  }
+}
+
+/** Pe buclă, un impact s-ar suprascrie: la 20 s după el închidem fișierul și filmăm mai departe. */
+async function keepLoop(cam: GoproStatus) {
+  if (!keepAt || !ours || Date.now() - keepAt < KEEP_AFTER_MS) return
+  keepAt = 0
+  if (!cam.recording || !cam.looping) return
+  const now = await readSettings()
+  if (!now || loopIsMax(now)) return
+  await command(BLE.shutter(false), HTTP.shutter(false))
+  journalEvent('info', tr('GoPro: bucla cu impactul a fost păstrată pe card'))
+  await pause(2000)
+  if (shouldRecord()) await command(BLE.shutter(true), HTTP.shutter(true))
+}
+
 /**
  * Bluetooth-ul merge, dar camera nu-și spune starea: lucrăm pe încredere, după ce am cerut noi
  * (fiecare comandă e oricum confirmată de cameră).
@@ -161,6 +244,7 @@ async function connectBle(address: string) {
   apOn = false
   bleFails = 0
   mute = 0
+  applied = ''
   const g = getSettings().gopro
   const next = { address, name: r.name || g.name, ssid: r.ssid || g.ssid, password: r.password || g.password }
   if (next.address !== g.address || next.name !== g.name || next.ssid !== g.ssid || next.password !== g.password)
@@ -246,18 +330,15 @@ async function control(cam: GoproStatus) {
       )
     startTries++
     nextStart = now + (startTries > START_TRIES ? 30_000 : 3000)
-    if (cam.mode != null && cam.mode !== 0) {
-      await command(BLE.videoMode, HTTP.videoMode)
-      await pause(800)
-      if (!shouldRecord()) return
-    }
+    await applyVideo(cam)
+    if (!shouldRecord()) return
     await command(BLE.shutter(true), HTTP.shutter(true))
     if (mute >= 2) started()
   } else if (ours) {
     if (cam.recording) await command(BLE.shutter(false), HTTP.shutter(false))
     ours = false
     journalEvent('info', tr('GoPro: filmarea s-a oprit'))
-  }
+  } else if (!cam.recording && !testing) await applyVideo(cam)
 }
 
 async function sendMark(cam: GoproStatus) {
@@ -316,6 +397,7 @@ async function step() {
       if (shouldRecord() && s.camera.recording) started()
     }
     await sendMark(s.camera)
+    await keepLoop(s.camera)
   } catch (e) {
     set({ error: errText(e) })
   }
@@ -377,6 +459,7 @@ export function goproWant(active: boolean, record: boolean) {
     startTries = 0
     nextStart = 0
     markAt = 0
+    keepAt = 0
     warned.clear()
   }
   if (record && !want.record) {
@@ -389,13 +472,20 @@ export function goproWant(active: boolean, record: boolean) {
   else kick()
 }
 
-/** Marchează momentul de acum în filmarea GoPro (impact, frână bruscă, salvare de mână). */
-export function goproMark() {
+/**
+ * Marchează momentul de acum în filmarea GoPro (impact, frână bruscă, salvare de mână). Cu `keep`,
+ * dacă GoPro filmează în buclă, fișierul se și închide după el, ca să nu fie suprascris.
+ */
+export function goproMark(keep: boolean) {
+  if (want.active && keep) keepAt = Date.now()
   if (!want.active || Date.now() - lastMark < MARK_GAP_MS) return
   lastMark = Date.now()
   markAt = lastMark
   kick()
 }
+
+/** Rezoluția / bucla s-au schimbat în Setări: le punem pe cameră acum, dacă nu filmează. */
+export const goproVideoChanged = () => kick()
 
 /** Reia legăturile acum (butonul din Setări / atingerea chenarului). */
 export function goproRetry() {
@@ -430,6 +520,15 @@ export async function goproPair(address: string) {
  * pas. Aruncă o eroare cu pasul care nu a mers.
  */
 export async function goproTest() {
+  testing = true
+  try {
+    await runTest()
+  } finally {
+    testing = false
+  }
+}
+
+async function runTest() {
   const read = async () => {
     const s = await readStatus()
     if (!s) throw new Error(tr('Camera nu răspunde. Verifică dacă e pornită și aproape.'))
@@ -443,10 +542,7 @@ export async function goproTest() {
     await command(BLE.tag, HTTP.tag)
     return
   }
-  if (cam.mode != null && cam.mode !== 0) {
-    await command(BLE.videoMode, HTTP.videoMode)
-    await pause(1000)
-  }
+  await applyVideo(cam)
   await command(BLE.shutter(true), HTTP.shutter(true))
   try {
     await pause(2500)

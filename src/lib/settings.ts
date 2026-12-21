@@ -1,4 +1,5 @@
 import type { ObdKey } from './obd/pids'
+import type { GoproFps, GoproLoop, GoproRes } from './gopro/protocol'
 import { File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
@@ -433,6 +434,10 @@ export interface GoproSettings {
   password: string
   /** imaginea live pe ecranul camerei (cere Wi-Fi-ul camerei) */
   preview: boolean
+  /** ce punem pe cameră înainte să filmeze; „camera” = rămâne cum e setată ea */
+  res: GoproRes
+  fps: GoproFps
+  loop: GoproLoop
   /** poziția chenarului pe ecran, ca la pipPos */
   pos?: { portrait?: { x: number; y: number }; landscape?: { x: number; y: number } }
 }
@@ -912,7 +917,7 @@ export const defaultSettings = (): AppSettings => ({
     deckCount: 6,
     chartMin: 2,
   },
-  gopro: { enabled: false, address: '', name: '', ssid: '', password: '', preview: true },
+  gopro: { enabled: false, address: '', name: '', ssid: '', password: '', preview: true, res: 'camera', fps: 'camera', loop: 'camera' },
   keepScreenOn: false,
   overlayMigrated: true,
   thermalMigrated: true,

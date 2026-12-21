@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { Alert, Linking, Platform } from 'react-native'
 import type { GoproFound } from '../../modules/dashcam-storage/src/gopro'
 import { t, useLang } from '../i18n'
-import { goproAvailable, goproForget, goproPair, goproRetry, goproScan, goproTest, useGoproState } from '../lib/gopro/gopro'
+import { goproAvailable, goproForget, goproPair, goproRetry, goproScan, goproTest, goproVideoChanged, useGoproState } from '../lib/gopro/gopro'
 import { obdEnsurePermission } from '../lib/obd/obd'
 import { updateSettings, useSettings } from '../lib/settings'
-import { Row, Section, TextButton, ToggleRow } from './ui'
+import { ChoiceRow, Row, Section, TextButton, ToggleRow } from './ui'
 
 /** Setări → GoPro: împerecherea, starea camerei, imaginea live, internetul. */
 export function GoproSection() {
@@ -67,10 +67,17 @@ export function GoproSection() {
     }
   }
 
+  const setVideo = (patch: Partial<Pick<typeof g, 'res' | 'fps' | 'loop'>>) => {
+    set(patch)
+    goproVideoChanged()
+  }
+
   const cam = st.camera
   const camText = cam
     ? [
         cam.recording ? t('filmează') : t('pregătit'),
+        st.video,
+        cam.looping ? t('buclă') : null,
         cam.battery != null ? t('baterie {0}%', { 0: cam.battery }) : null,
         cam.minutesLeft != null ? t('{0} min libere pe card', { 0: cam.minutesLeft }) : null,
         st.via === 'ble' ? 'Bluetooth' : 'Wi-Fi',
@@ -113,12 +120,6 @@ export function GoproSection() {
                 <TextButton title={busy === 'test' ? t('Se testează…') : t('Testează')} onPress={() => !busy && void test()} />
               </Row>
             ) : null}
-            {g.enabled && cam?.looping ? (
-              <Row
-                label={t('Camera e pe Looping')}
-                hint={t('Bucla camerei șterge părțile vechi, chiar dacă au un moment marcat. După un impact, oprește filmarea ca să le păstrezi.')}
-              />
-            ) : null}
             <ToggleRow
               label={t('Imaginea live de la GoPro')}
               hint={
@@ -143,6 +144,49 @@ export function GoproSection() {
                 <TextButton title={t('Deschide setările telefonului')} onPress={() => (ios ? Linking.openSettings() : Linking.sendIntent('android.settings.WIFI_SETTINGS')).catch(() => {})} />
               </>
             ) : null}
+            <ChoiceRow
+              label={t('Rezoluție GoPro')}
+              hint={t('Se aplică pe cameră înainte să pornească filmarea; dacă filmează deja, la următoarea pornire.')}
+              value={g.res}
+              options={[
+                { value: 'camera' as const, label: t('Ca pe cameră') },
+                { value: '4k' as const, label: '4K' },
+                { value: '2.7k' as const, label: '2.7K' },
+                { value: '1440' as const, label: '1440p' },
+                { value: '1080' as const, label: '1080p' },
+              ]}
+              onChange={(res) => setVideo({ res })}
+            />
+            <ChoiceRow
+              label={t('Cadre pe secundă GoPro')}
+              hint={t('Pe o cameră setată PAL, 30 și 60 devin 25 și 50. La 4K cu 60 de cadre imaginea live poate lipsi cât filmează.')}
+              value={g.fps}
+              options={[
+                { value: 'camera' as const, label: t('Ca pe cameră') },
+                { value: 30 as const, label: '30' },
+                { value: 60 as const, label: '60' },
+              ]}
+              onChange={(fps) => setVideo({ fps })}
+            />
+            <ChoiceRow
+              label={t('Buclă pe cardul GoPro')}
+              hint={t('Camera păstrează ultimele minute alese și scrie peste cele mai vechi. La impact sau salvare, aplicația închide bucla după 20 s, ca să rămână pe card, și pornește alta. La fel, ultima buclă rămâne la fiecare oprire. „Tot cardul” scrie peste vechi abia când cardul e plin, dar acolo impactul doar se marchează. „Fără” filmează normal, până se umple cardul. Pe buclă camera nu stabilizează imaginea.')}
+              value={g.loop}
+              options={[
+                { value: 'camera' as const, label: t('Ca pe cameră') },
+                { value: 'off' as const, label: t('Fără') },
+                { value: 5 as const, label: '5 min' },
+                { value: 20 as const, label: '20 min' },
+                { value: 60 as const, label: '60 min' },
+                { value: 120 as const, label: '120 min' },
+                { value: 'max' as const, label: t('Tot cardul') },
+              ]}
+              onChange={(loop) => setVideo({ loop })}
+            />
+            <Row
+              label={t('Unde sunt filmările GoPro')}
+              hint={t('Pe cardul microSD din cameră, în folderul DCIM/100GOPRO (sau 101GOPRO…). Nu ocupă loc pe telefon și nu apar în Clipuri. Le copiezi cu un cititor de carduri, prin cablu USB sau cu aplicația GoPro. Filmările telefonului rămân separat, în Clipuri.')}
+            />
             <TextButton title={t('Uită camera')} danger onPress={goproForget} />
           </>
         ) : (
@@ -178,7 +222,7 @@ export function GoproSection() {
         />
         <Row
           label={t('Alimentare și card')}
-          hint={t('Ține camera pe un încărcător USB de mașină. Când cardul se umple, filmarea se oprește; pentru filmare fără sfârșit alege pe cameră Looping.')}
+          hint={t('Ține camera pe un încărcător USB de mașină. Când cardul se umple, filmarea se oprește; pentru filmare fără sfârșit alege mai sus o buclă.')}
         />
       </Section>
     </>
