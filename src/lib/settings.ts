@@ -119,7 +119,12 @@ export interface AppSettings {
   /** orientarea ecranului (și a clipurilor): automat după telefon, portret sau landscape blocat */
   orientation: 'auto' | 'portrait' | 'landscape'
   /** tema interfeței de pe ecranul camerei */
-  uiTheme: 'drive' | 'glass' | 'cluster' | 'hud'
+  uiTheme: 'frost' | 'neon' | 'cockpit' | 'drive' | 'glass' | 'cluster' | 'hud'
+  /**
+   * ce se vede sus în temele Frost / Neon / Cockpit: compact (REC, camera și pictograme, restul la
+   * atingere), auto (complet pe loc, compact în mers) sau full (tot, mereu)
+   */
+  topBar: 'compact' | 'auto' | 'full'
   /** poziția chenarului cu camera din față (mod dual), mutat cu degetul: fracții 0..1 din spațiul liber */
   pipPos?: { portrait?: { x: number; y: number }; landscape?: { x: number; y: number } }
   /** ștampila (dată, oră, viteză, coordonate) arsă în clipurile salvate și de impact */
@@ -171,6 +176,8 @@ export interface AppSettings {
   galleryMigrated?: boolean
   /** tema Drive pusă o dată ca implicită (temele vechi rămân de ales) */
   driveMigrated?: boolean
+  /** o dată: trecerea pe temele noi (Frost), cu forța g și coordonatele în panourile de jos */
+  deckMigrated?: boolean
   /** ecranul „Stare sistem” a fost arătat o dată (la prima pornire / prima pornire după actualizare) */
   systemStatusSeen?: boolean
   /** o dată: modul Noapte preia setările de înregistrare ale modului Zi și expunerea nouă (+1 EV) */
@@ -189,6 +196,17 @@ export interface AppSettings {
   /** Parcare / Alerte strânse într-un singur buton cu meniu */
   quickCollapsed: boolean
 }
+
+/** opțiunile temelor Frost / Neon / Cockpit (Setări și Acces rapid); textele se traduc la afișare */
+export const TOP_BAR_OPTIONS: { value: AppSettings['topBar']; label: string }[] = [
+  { value: 'compact', label: 'Compactă' },
+  { value: 'auto', label: 'Compactă doar în mers' },
+  { value: 'full', label: 'Completă' },
+]
+export const DECK_OBD_OPTIONS: { value: ObdSettings['deck']; label: string }[] = [
+  { value: 'auto', label: 'Date OBD' },
+  { value: 'info', label: 'Busolă, călătorie, sistem' },
+]
 
 export type HudPreset = 'drive' | 'telemetry' | 'custom'
 
@@ -608,6 +626,13 @@ export interface ObdSettings {
   widgetPos: 'top' | 'left' | 'right'
   /** tema indicatoarelor (ecranul OBD + widgeturi) */
   gaugeTheme: GaugeTheme
+  /**
+   * temele Frost / Neon / Cockpit: ce arată zona de jos cât OBD-ul trimite date. auto = valorile OBD
+   * în locul busolei, călătoriei și stării; info = rămân panourile obișnuite
+   */
+  deck: 'auto' | 'info'
+  /** câte valori OBD încap în zona de jos */
+  deckCount: 4 | 6 | 8
   /** fereastra graficelor de pe ecranul OBD, minute */
   chartMin: number
 }
@@ -708,13 +733,12 @@ export const defaultSettings = (): AppSettings => ({
   doubleTapShot: true,
   tapWindowMs: 350,
   showSpeed: true,
-  // presetul Drive: fără forța g și coordonate pe ecran (le aduce presetul Telemetry)
-  showGForce: false,
+  showGForce: true,
   gForcePos: 'left',
   hudTextOnly: false,
   zoomButtons: true,
   zoom: {},
-  showGps: false,
+  showGps: true,
   speedUnit: 'kmh',
   photoMaxResolution: true,
   highResCodecs: false,
@@ -724,12 +748,13 @@ export const defaultSettings = (): AppSettings => ({
   // pe iOS clipurile stau în aplicație (și în Fișiere → DashCam); galeria e doar la cerere
   copyToGallery: Platform.OS !== 'ios',
   orientation: 'auto',
-  uiTheme: 'drive',
-  // instalare nouă: presetul Drive (aplicat peste valorile de mai sus în defaultSettings)
-  hudPreset: 'drive',
-  hudCompact: true,
-  obdHudMax: 2,
-  quickCollapsed: true,
+  uiTheme: 'frost',
+  topBar: 'compact',
+  // instalare nouă: tot ce au panourile de jos (presetul Telemetry)
+  hudPreset: 'telemetry',
+  hudCompact: false,
+  obdHudMax: null,
+  quickCollapsed: false,
   telegram: {
     enabled: false,
     token: '',
@@ -838,7 +863,7 @@ export const defaultSettings = (): AppSettings => ({
     // pe telefoanele vechi stabilizarea mai adaugă o trecere prin GPU la 4K: pornită doar pe Android 10+
     stabilization: !IS_OLD_ANDROID,
     telemetry: true,
-    liveTelemetry: false,
+    liveTelemetry: true,
     horizon: 'auto',
   },
   devOverlay: true,
@@ -869,6 +894,8 @@ export const defaultSettings = (): AppSettings => ({
     widgetStyle: 'gauges',
     widgetPos: 'top',
     gaugeTheme: 'neon',
+    deck: 'auto',
+    deckCount: 6,
     chartMin: 2,
   },
   keepScreenOn: false,
@@ -877,6 +904,7 @@ export const defaultSettings = (): AppSettings => ({
   orientationMigrated: true,
   galleryMigrated: true,
   driveMigrated: true,
+  deckMigrated: true,
   nightSynced: true,
 })
 
@@ -984,6 +1012,14 @@ function load(): AppSettings {
       merged.quickCollapsed = false
       merged.showGForce = parsed.showGForce ?? true
       merged.showGps = parsed.showGps ?? true
+    }
+    // temele noi, o dată (cele vechi rămân de ales); panourile de jos au nevoie de forța g și coordonate
+    if (!parsed.deckMigrated) {
+      merged.uiTheme = 'frost'
+      merged.showGForce = true
+      merged.showGps = true
+      merged.hudPreset = 'custom'
+      merged.deckMigrated = true
     }
     if (!parsed.overlayMigrated) {
       merged.stampVideo = false

@@ -3,8 +3,8 @@ import type { ComponentProps } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { EdgeInsets } from 'react-native-safe-area-context'
 import { t as tr, useLang } from '../i18n'
-import { type AppSettings, applyHudPreset, updateSettings, useSettings } from '../lib/settings'
-import { UI_THEMES } from './hud'
+import { type AppSettings, applyHudPreset, DECK_OBD_OPTIONS, TOP_BAR_OPTIONS, updateSettings, useSettings } from '../lib/settings'
+import { isDeckTheme, UI_THEMES } from './hud'
 import { colors } from './ui'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
@@ -37,6 +37,8 @@ export function QuickPanel({
   const s = useSettings()
   const set = (fn: (x: AppSettings) => AppSettings) => updateSettings(fn)
   const obd = s.obd.enabled
+  // temele cu panouri jos au locuri fixe pentru forța g și OBD
+  const deck = isDeckTheme(s.uiTheme) && !s.hudTextOnly
 
   const tiles: { key: string; icon: Icon; label: string; on: boolean; press: () => void }[] = [
     // i18n-ignore: nume de pictogramă
@@ -96,7 +98,7 @@ export function QuickPanel({
             {tiles.map((x) => (
               <Pressable key={x.key} onPress={x.press} style={({ pressed }) => [st.tile, x.on && st.tileOn, pressed && { opacity: 0.7 }]}>
                 <Ionicons name={x.icon} size={22} color={x.on ? '#10140f' : colors.muted} />
-                <Text style={[st.tileText, x.on && st.tileTextOn]} numberOfLines={1}>
+                <Text style={[st.tileText, x.on && st.tileTextOn]} numberOfLines={2}>
                   {x.label}
                 </Text>
               </Pressable>
@@ -119,6 +121,22 @@ export function QuickPanel({
             options={UI_THEMES}
             onChange={(uiTheme) => set((x) => ({ ...x, uiTheme }))}
           />
+          {deck && (
+            <Chips
+              label={tr('Banda de sus')}
+              value={s.topBar}
+              options={TOP_BAR_OPTIONS.map((o) => ({ value: o.value, label: tr(o.label) }))}
+              onChange={(topBar) => set((x) => ({ ...x, topBar }))}
+            />
+          )}
+          {deck && obd && (
+            <Chips
+              label={tr('Zona de jos cu OBD conectat')}
+              value={s.obd.deck}
+              options={DECK_OBD_OPTIONS.map((o) => ({ value: o.value, label: tr(o.label) }))}
+              onChange={(v) => set((x) => ({ ...x, obd: { ...x.obd, deck: v } }))}
+            />
+          )}
           <Chips
             label={tr('Afișaj HUD')}
             value={s.hudTextOnly ? 'text' : 'normal'}
@@ -128,7 +146,7 @@ export function QuickPanel({
             ]}
             onChange={(v) => set((x) => ({ ...x, hudTextOnly: v === 'text' }))}
           />
-          {(s.showGForce || s.sensors.liveTelemetry) && (
+          {!deck && (s.showGForce || s.sensors.liveTelemetry) && (
             <Chips
               label={tr('Poziție G-force')}
               value={s.gForcePos ?? 'left'}
@@ -151,7 +169,7 @@ export function QuickPanel({
             ]}
             onChange={(orientation) => set((x) => ({ ...x, orientation }))}
           />
-          {obd && s.obd.showInHud && (
+          {!deck && obd && s.obd.showInHud && (
             <Chips
               label={tr('Widgeturi OBD')}
               value={s.obd.widgetPos ?? 'top'}
@@ -209,7 +227,7 @@ const st = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
   tile: { width: 80, height: 70, borderRadius: 12, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 4 },
   tileOn: { backgroundColor: colors.green },
-  tileText: { color: colors.muted, fontSize: 11, fontWeight: '600' },
+  tileText: { color: colors.muted, fontSize: 11, fontWeight: '600', textAlign: 'center' },
   tileTextOn: { color: '#10140f' },
   chipsBlock: { marginTop: 14 },
   chipsLabel: { color: colors.muted, fontSize: 12, fontWeight: '700', marginBottom: 6 },

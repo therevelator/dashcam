@@ -74,6 +74,28 @@ export interface HudProps {
   exposure?: ReactNode
   /** cardul problemei de motor, desenat în slotul de alertă când e rândul lui */
   engineAlert?: ReactNode
+  /** datele brute pentru temele cu panouri jos (Frost / Neon / Cockpit), care își desenează singure butoanele */
+  deck?: DeckData
+}
+
+export interface DeckData {
+  /** direcția (grade), altitudinea (m) și panta (%); null = nu știm */
+  heading: number | null
+  altitude: number | null
+  grade: number | null
+  micOn: boolean
+  onMic: () => void
+  /** detecția de impact e pornită în modul curent */
+  impactOn: boolean
+  parking: boolean
+  /** minute în care reluarea continuă aceeași călătorie; null = fără pauză */
+  resumeLeftMin: number | null
+  muted: boolean
+  agitated: boolean
+  surveillance: boolean
+  onPark: () => void
+  onResume: () => void
+  onToggleAlerts: () => void
 }
 
 /** valoare care lipsește (fără măsurătoare): niciodată 0 */

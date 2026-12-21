@@ -16,7 +16,7 @@ import { ChoiceRow, colors, FieldRow, Header, Row, SearchScope, Section, TextBut
 import type { ClipsTab } from './ClipsScreen'
 import { GAUGE_THEMES } from '../components/obd/Gauges'
 import { EvSlider } from '../components/ExposureControl'
-import { UI_THEMES } from '../components/hud'
+import { isDeckTheme, UI_THEMES } from '../components/hud'
 import { SENSITIVITY_LABELS } from '../components/Overlay'
 import { num } from '../i18n/hud'
 import { useDualPair } from '../hooks/useDualCamera'
@@ -40,7 +40,9 @@ import {
   BITRATE_LEVELS,
   type Mode,
   newMode,
+  DECK_OBD_OPTIONS,
   type GaugeTheme,
+  TOP_BAR_OPTIONS,
   type TelegramEvent,
   updateMode,
   updateSettings,
@@ -548,11 +550,20 @@ function ScreenSection() {
     <Section title={tr('Ecran și temă')}>
       <ChoiceRow
         label={tr('Temă')}
-        hint={tr('Drive: viteza + limita jos în stânga, călătoria live, comenzile în bara din dreapta · Glass: pastile translucide · Cluster: bandă luminoasă jos · HUD: text direct pe imagine')}
+        hint={tr('Frost, Neon, Cockpit: panouri jos (forța g, GPS, busolă, călătorie, sistem sau OBD) · Drive: viteza + limita jos în stânga, călătoria live, comenzile în bara din dreapta · Glass: pastile translucide · Cluster: bandă luminoasă jos · HUD: text direct pe imagine')}
         value={s.uiTheme}
         options={UI_THEMES}
         onChange={(uiTheme) => updateSettings((x) => ({ ...x, uiTheme }))}
       />
+      {isDeckTheme(s.uiTheme) && (
+        <ChoiceRow
+          label={tr('Banda de sus')}
+          hint={tr('Compactă: REC, camera și pictogramele de stare; atingerea desface tot pentru câteva secunde, iar ce nu e în regulă apare singur')}
+          value={s.topBar}
+          options={TOP_BAR_OPTIONS.map((o) => ({ value: o.value, label: tr(o.label) }))}
+          onChange={(topBar) => updateSettings((x) => ({ ...x, topBar }))}
+        />
+      )}
       <ChoiceRow
         label={tr('Orientare')}
         hint={tr('Clipurile se înregistrează în aceeași orientare ca ecranul')}
@@ -677,6 +688,24 @@ function ObdLayoutSection() {
         value={o.showInHud}
         onChange={(showInHud) => set({ showInHud })}
       />
+      {isDeckTheme(s.uiTheme) && (
+        <>
+          <ChoiceRow
+            label={tr('Zona de jos cu OBD conectat')}
+            hint={tr('Cât vin date de la mașină, valorile OBD iau locul busolei, călătoriei și sistemului. Butonul INFO / OBD din panou le schimbă pe loc.')}
+            value={o.deck}
+            options={DECK_OBD_OPTIONS.map((x) => ({ value: x.value, label: tr(x.label) }))}
+            onChange={(deck) => set({ deck })}
+          />
+          <ChoiceRow
+            label={tr('Câte valori OBD jos')}
+            hint={tr('Întâi cele alese pe ecranul OBD, apoi cele uzuale pe care le are mașina')}
+            value={o.deckCount}
+            options={([4, 6, 8] as const).map((v) => ({ value: v, label: String(v) }))}
+            onChange={(deckCount) => set({ deckCount })}
+          />
+        </>
+      )}
       <ChoiceRow
         label={tr('Poziție')}
         value={o.widgetPos ?? 'top'}

@@ -1,3 +1,4 @@
+import { MAX_ZOOM } from '../components/ZoomControl'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { type MeterZone, sensorRotation, toSensorPoint } from '../lib/exposure'
@@ -469,7 +470,9 @@ export function useCameraEngine(o: Options) {
       const max = c.maxZoom
       const scale = c.zoom > 0 && c.displayableZoomFactor > 0 ? c.displayableZoomFactor / c.zoom : 1
       if (!(min > 0) || !(max > 0)) return null
-      return { min, max, scale: Number.isFinite(scale) && scale > 0 ? scale : 1 }
+      const sc = Number.isFinite(scale) && scale > 0 ? scale : 1
+      // cel mult 3x afișat, peste tot (butoane, ciupire, pagina Live)
+      return { min, max: Math.max(min, Math.min(max, MAX_ZOOM / sc)), scale: sc }
     } catch {
       return null
     }

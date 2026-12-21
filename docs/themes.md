@@ -4,12 +4,26 @@
 
 | Theme | Description |
 |---|---|
-| **Drive** (default) | Dark palette (`colors` in `src/components/ui.tsx`), big numbers, cards, *Driving / Telemetry* tabs with bottom navigation, g-g circle |
+| **Frost** (default) 🧪 | Frosted glass panels, cyan accent |
+| **Neon** 🧪 | Dark panels with cut corners and glowing cyan edges |
+| **Cockpit** 🧪 | Curved dashboard, amber and teal |
+| **Drive** | Dark palette (`colors` in `src/components/ui.tsx`), big numbers, cards, *Driving / Telemetry* tabs with bottom navigation, g-g circle |
 | **Glass** | Translucent panels over the camera image |
 | **Cluster** | Instrument-cluster look |
 | **HUD** | Minimal head-up display |
 
 In Drive and Glass the status line sits on a dark pill so it stays readable against a bright sky.
+
+## Frost, Neon, Cockpit 🧪
+
+One layout (`src/components/hud/deck/`), three skins (`skins.ts`). Sizes come from `deckSize()`: one unit scaled by the short side of the screen, so phones, foldables and tablets share the same code. Panels never clip or ellipsize: content that does not fit is scaled down by `FitBox`.
+
+- **Bottom panels**: g-force, GPS, compass / altitude / tilt, trip, ADAS / system. One row in landscape and on tablets, two rows on phones in portrait.
+- **OBD**: while the car sends data, the last three panels become OBD values. *Settings → On the camera screen → OBD widgets*: OBD data or the usual panels, and 4 / 6 / 8 values. The INFO / OBD button swaps them in place.
+- **Satellites**: used / in view, Android only (`GnssStatus`). iOS does not expose the count, so iPhone shows signal quality from the GPS accuracy.
+- **Top bar**: compact (default), compact only while driving, or full. Problems (no GPS, alerts muted, OBD codes) stay visible in every variant.
+- **Zoom** is capped at 3x everywhere (`MAX_ZOOM`), or lower if the camera stops earlier.
+- Existing installs switch to Frost once (`deckMigrated`); the older themes stay in the list.
 
 ## Responsive layout 🧪 on iPhone
 

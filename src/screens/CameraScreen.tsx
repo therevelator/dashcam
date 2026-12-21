@@ -17,7 +17,8 @@ import {
   usePhotoOutput,
   VisionCamera,
 } from 'react-native-vision-camera'
-import { LiveHud, pipFrame } from '../components/hud'
+import { isDeckTheme, LiveHud, pipFrame } from '../components/hud'
+import { SKINS } from '../components/hud/deck/skins'
 import { TripCard, WarningBanner } from '../components/TripCard'
 import { hasZoom, ZoomButtons, ZoomTapLayer, type ZoomRange } from '../components/ZoomControl'
 import { useAutoNight, useSunDark } from '../hooks/useAutoNight'
@@ -173,7 +174,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const portrait = winH > winW
   const settings = useSettings()
   // chenarul camerei din față (dual): poziția temei, mutabil cu degetul
-  const pipBase = pipFrame(settings.uiTheme, portrait, insets)
+  const pipBase = pipFrame(settings.uiTheme, portrait, insets, winW)
   const pipDrag = usePipDrag(pipBase, winW, winH, portrait)
   const { right: _pipRight, ...pipRest } = pipBase
   const pip = { ...pipRest, left: winW - pipBase.right - pipBase.width }
@@ -2013,10 +2014,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     return `${st.label} · ${formatBytes(st.freeBytes)}`
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.storageLocation, minuteTick])
-  // intervalul real al sesiunii (după output-uri), plafonat la 10x afișat (peste e doar zgomot digital)
+  // intervalul real al sesiunii (după output-uri), plafonat la 3x afișat în useCameraEngine
   const zi = engine.zoomInfo
   const zoomRange = useMemo<ZoomRange | null>(
-    () => (zi ? { min: zi.min, max: Math.max(zi.min, Math.min(zi.max, 10 / zi.scale)), scale: zi.scale } : null),
+    () => (zi ? { min: zi.min, max: zi.max, scale: zi.scale } : null),
     [zi?.min, zi?.max, zi?.scale],
   )
   const commitZoom = useCallback(
@@ -2028,6 +2029,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [zoomKey, engine.setZoomNow],
   )
+  // un zoom salvat înainte de limita de 3x coboară la maxim
+  useEffect(() => {
+    if (zoomRange && zoom > zoomRange.max + 0.01) commitZoom(zoomRange.max)
+  }, [zoomRange, zoom, commitZoom])
   const speedText =
     speed == null ? '—' : String(Math.round(settings.speedUnit === 'kmh' ? speed * 3.6 : speed * 2.23694))
 
@@ -2207,6 +2212,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
                 commitZoom(z)
               }}
               variant={settings.hudCompact ? 'pill' : 'column'}
+              accent={isDeckTheme(settings.uiTheme) ? SKINS[settings.uiTheme].accent : undefined}
               style={{ position: 'relative' }}
             />
           ) : null
@@ -2222,6 +2228,22 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
             />
           ) : null
         }
+        deck={{
+          heading: settings.sensors.compass ? orient.heading : null,
+          altitude: orient.altitude ?? gps?.altitude ?? null,
+          grade: orient.grade,
+          micOn: audio,
+          onMic: toggleMic,
+          impactOn: mode.impactSensitivity > 0,
+          parking,
+          resumeLeftMin: resumeLeftMin != null && resumeLeftMin > 0 ? resumeLeftMin : null,
+          muted: settings.alertsMuted,
+          agitated,
+          surveillance: surv,
+          onPark: () => (touch(), goParking()),
+          onResume: () => (touch(), resumeDriving()),
+          onToggleAlerts: () => (touch(), toggleAlerts()),
+        }}
         engineAlert={
           engineOn ? (
             <EngineAlert inline portrait={portrait} onOpen={onOpenObd ? () => (touch(), onOpenObd()) : undefined} onTouch={touch} />
@@ -2249,6 +2271,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         status={signsStatus}
         diagOn={signsDiag}
         chipsInHud={settings.showSpeed}
+        topOffset={isDeckTheme(settings.uiTheme) ? (portrait ? 150 : 72) : undefined}
         onToggleDiag={() => {
           touch()
           updateSettings((x) => ({ ...x, signs: { ...x.signs, debug: !x.signs.debug } }))

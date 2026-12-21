@@ -13,11 +13,16 @@ import { FitBox, SlotsProvider, useHideOnOverflow, useHudSlots } from './layout'
 import { AlertSlot } from './AlertSlot'
 import { computeZones, MIN_SCALE, RAIL_RIGHT, SAFE_PAD } from './zones'
 import { useLang } from '../../i18n'
+import { DeckHud } from './deck'
+import { isDeckTheme } from './deck/skins'
 
-export type UiTheme = 'drive' | 'glass' | 'cluster' | 'hud'
+export type UiTheme = 'frost' | 'neon' | 'cockpit' | 'drive' | 'glass' | 'cluster' | 'hud'
 export type { HudProps } from './types'
 
 export const UI_THEMES: { value: UiTheme; label: string }[] = [
+  { value: 'frost', label: 'Frost' },
+  { value: 'neon', label: 'Neon' },
+  { value: 'cockpit', label: 'Cockpit' },
   { value: 'drive', label: 'Drive' },
   { value: 'glass', label: 'Glass' },
   { value: 'cluster', label: 'Cluster' },
@@ -28,7 +33,12 @@ export const UI_THEMES: { value: UiTheme; label: string }[] = [
  * Poziția camerei din față (PiP) pentru fiecare temă. Preview-ul e desenat de ecranul camerei,
  * nu de temă, ca la schimbarea temei / orientării să se mute doar chenarul, fără remontare.
  */
-export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; right: number }) {
+export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; right: number; left: number }, winW: number) {
+  // temele cu panouri jos: în stânga, sub banda de stare (în dreapta stau viteza, expunerea și zoom-ul)
+  if (isDeckTheme(theme)) {
+    const size = portrait ? { width: 96, height: 128 } : { width: 150, height: 84 }
+    return { ...size, right: winW - i.left - 12 - size.width, top: i.top + (portrait ? 100 : 56), borderRadius: 12, borderColor: 'rgba(255,255,255,0.7)' }
+  }
   if (theme === 'cluster')
     return portrait
       ? { right: 14, top: i.top + 110, width: 100, height: 134, borderRadius: 12, borderColor: 'rgba(255,255,255,0.85)' }
@@ -43,8 +53,16 @@ export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; ri
 }
 
 export { RAIL_RIGHT } from './zones'
+export { isDeckTheme } from './deck/skins'
 
-export function HudLayer({ theme, alertsOn, ...p }: HudProps & { theme: UiTheme; alertsOn?: boolean }) {
+export function HudLayer(p: HudProps & { theme: UiTheme; alertsOn?: boolean }) {
+  const textOnly = useSettings().hudTextOnly
+  const { theme } = p
+  if (isDeckTheme(theme) && !textOnly) return <DeckHud {...p} theme={theme} />
+  return <ClassicHud {...p} />
+}
+
+function ClassicHud({ theme, alertsOn, ...p }: HudProps & { theme: UiTheme; alertsOn?: boolean }) {
   const { insets: i, portrait } = p
   const { slots, bandFor } = useHudSlots()
   const [size, setSize] = useState({ w: 0, h: 0 })
