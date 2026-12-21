@@ -555,6 +555,15 @@ function ScreenSection() {
         options={UI_THEMES}
         onChange={(uiTheme) => updateSettings((x) => ({ ...x, uiTheme }))}
       />
+      <ChoiceRow
+        label={tr('Afișaj HUD')}
+        value={s.hudTextOnly ? 'text' : 'normal'}
+        options={[
+          { value: 'normal' as const, label: tr('Normal') },
+          { value: 'text' as const, label: tr('Doar text') },
+        ]}
+        onChange={(v) => updateSettings((x) => ({ ...x, hudTextOnly: v === 'text' }))}
+      />
       {isDeckTheme(s.uiTheme) && (
         <ChoiceRow
           label={tr('Banda de sus')}
