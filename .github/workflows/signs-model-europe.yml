@@ -2,7 +2,8 @@ name: Model semne v4 (Europa)
 
 # Modelul de semne antrenat pe setul Roboflow „Traffic Signs Detection Europe” (55 de clase
 # europene, CC BY 4.0), plus GTSDB / GTSRB și semne sintetice. Fără Mapillary. Pozele (exportul
-# Roboflow „YOLOv8”, ZIP) stau într-un release ciornă cu tag-ul DATA_TAG, care nu e public. Publică release-ul signs-model-v4 doar dacă
+# Roboflow „YOLOv8”, ZIP) vin de pe branch-ul DATA_BRANCH sau din release-ul ciornă DATA_TAG
+# (tools/signs-model/fetch_europe.sh). Publică release-ul signs-model-v4 doar dacă
 # modelul nou citește mai bine decât v3 pe pozele de validare.
 on:
   # pornește de pe branch-ul de lucru când se schimbă fișierul „run” (la fel ca la plates-model)
@@ -18,6 +19,7 @@ concurrency:
 
 env:
   TAG: signs-model-v4
+  DATA_BRANCH: signs-data
   DATA_TAG: signs-data-europe-v14
   # exact arhiva verificată (v14, 4.381 de poze)
   DATA_SHA256: 518163edf39002735ce9fc3ddd9db6113216f32828bd7a384cdf39a939cdfab1
