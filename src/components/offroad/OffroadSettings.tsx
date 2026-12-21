@@ -1,5 +1,5 @@
 import { stopBacktrack, stopTrail } from '../../lib/offroad'
-import { type OffroadSettings, updateSettings, useSettings } from '../../lib/settings'
+import { type OffroadSettings, offroadTilt, updateSettings, useSettings } from '../../lib/settings'
 import { t as tr, useLang } from '../../i18n'
 import { ChoiceRow, Section, TextButton, ToggleRow } from '../ui'
 
@@ -12,6 +12,8 @@ export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
   const o = s.offroad
   const mph = s.speedUnit === 'mph'
   const set = (patch: Partial<OffroadSettings>) => updateSettings((x) => ({ ...x, offroad: { ...x.offroad, ...patch } }))
+  const show = (patch: Partial<OffroadSettings['show']>) => set({ show: { ...o.show, ...patch } })
+  const mount = o.phoneIn === 'mount'
   return (
     <Section title={tr('Offroad')}>
       <ToggleRow
@@ -30,6 +32,27 @@ export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
       {o.enabled && (
         <>
           {onOpen && <TextButton title={tr('Deschide ecranul Offroad')} onPress={onOpen} />}
+          <ChoiceRow
+            label={tr('Unde stă telefonul')}
+            hint={tr('Ruliul, tangajul și busola telefonului sunt bune doar cu telefonul fix în suport. În buzunar, pe scaun sau în mână se opresc, cu tot cu avertizarea de răsturnare, iar direcția vine din GPS, cât te miști. Aplicația trebuie să rămână deschisă, cu ecranul aprins.')}
+            value={o.phoneIn}
+            options={[
+              { value: 'mount' as const, label: tr('În suport') },
+              { value: 'free' as const, label: tr('În buzunar sau altundeva') },
+            ]}
+            onChange={(phoneIn) => set({ phoneIn })}
+          />
+          {mount && <ToggleRow label={tr('Ruliu și tangaj')} hint={tr('Oprit: dispar de pe ecran, iar avertizarea de răsturnare nu mai merge.')} value={o.show.tilt} onChange={(tilt) => show({ tilt })} />}
+          <ToggleRow label={tr('Altitudine')} value={o.show.altitude} onChange={(altitude) => show({ altitude })} />
+          <ToggleRow label={tr('Viteză')} value={o.show.speed} onChange={(speed) => show({ speed })} />
+          <ToggleRow label={tr('Lungimea traseului')} value={o.show.distance} onChange={(distance) => show({ distance })} />
+          <ToggleRow label={tr('Cât ai urcat')} value={o.show.climb} onChange={(climb) => show({ climb })} />
+          <ToggleRow
+            label={tr('Date OBD')}
+            hint={s.obd.enabled ? tr('Valorile alese pe ecranul OBD și problemele motorului. Merg și cu telefonul în buzunar.') : tr('Pornește întâi OBD-II din Setări → OBD-II.')}
+            value={o.show.obd}
+            onChange={(obd) => show({ obd })}
+          />
           <ToggleRow
             label={tr('Traseul pornește singur')}
             hint={tr('La deschiderea ecranului Offroad. Îl închei tu, din același ecran.')}
@@ -50,20 +73,24 @@ export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
               onChange={(obstacleM) => set({ obstacleM })}
             />
           )}
-          <ToggleRow
-            label={tr('Avertizare de răsturnare')}
-            hint={tr('Merge cât înregistrezi un traseu sau ești pe ecranul Offroad, după ce pui înclinometrul la zero.')}
-            value={o.tiltAlerts}
-            onChange={(tiltAlerts) => set({ tiltAlerts })}
-          />
-          <ChoiceRow
-            label={tr('Înclinare laterală maximă')}
-            hint={tr('Atenție de la 70% din valoare, alarmă de la valoarea întreagă. Limita reală depinde de mașină, încărcătură, teren și viteză: alege una sub cea din manual.')}
-            value={o.rollLimit}
-            options={degrees([20, 25, 30, 35, 40])}
-            onChange={(rollLimit) => set({ rollLimit })}
-          />
-          <ChoiceRow label={tr('Urcare / coborâre maximă')} value={o.pitchLimit} options={degrees([25, 30, 35, 40, 45])} onChange={(pitchLimit) => set({ pitchLimit })} />
+          {offroadTilt(o) && (
+            <>
+              <ToggleRow
+                label={tr('Avertizare de răsturnare')}
+                hint={tr('Merge cât înregistrezi un traseu sau ești pe ecranul Offroad, după ce pui înclinometrul la zero.')}
+                value={o.tiltAlerts}
+                onChange={(tiltAlerts) => set({ tiltAlerts })}
+              />
+              <ChoiceRow
+                label={tr('Înclinare laterală maximă')}
+                hint={tr('Atenție de la 70% din valoare, alarmă de la valoarea întreagă. Limita reală depinde de mașină, încărcătură, teren și viteză: alege una sub cea din manual.')}
+                value={o.rollLimit}
+                options={degrees([20, 25, 30, 35, 40])}
+                onChange={(rollLimit) => set({ rollLimit })}
+              />
+              <ChoiceRow label={tr('Urcare / coborâre maximă')} value={o.pitchLimit} options={degrees([25, 30, 35, 40, 45])} onChange={(pitchLimit) => set({ pitchLimit })} />
+            </>
+          )}
         </>
       )}
     </Section>

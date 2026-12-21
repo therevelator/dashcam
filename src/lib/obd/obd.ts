@@ -843,7 +843,9 @@ const BACKGROUND_FAST: ObdKey[] = ['rpm', 'speed']
 function shownKeys(): Set<ObdKey> | 'all' {
   if (screenUsers > 0 || remoteUsers) return 'all'
   const o = getSettings().obd
-  return new Set(o.showInHud ? o.hudKeys ?? [] : [])
+  // ecranul Offroad arată aceleași valori, chiar dacă widgeturile de pe cameră sunt ascunse
+  const off = getSettings().offroad
+  return new Set(o.showInHud || (off.enabled && off.show.obd) ? o.hudKeys ?? [] : [])
 }
 
 /** Perioada de bază (factorul 1) a unui PID acum, și dacă se rar-ește când adaptorul e lent; null = nu se citește. */

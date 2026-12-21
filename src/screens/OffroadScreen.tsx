@@ -2,6 +2,8 @@ import { Ionicons } from '@expo/vector-icons'
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { EngineAlert } from '../components/obd/EngineAlert'
+import { ObdStatusDot, ObdWidgets } from '../components/obd/ObdWidgets'
 import { Compass } from '../components/offroad/Compass'
 import { Inclinometer } from '../components/offroad/Inclinometer'
 import { type MapMarker, RouteMap } from '../components/RouteMap'
@@ -37,7 +39,8 @@ import {
 } from '../lib/offroad'
 import { distM, type LatLon, type TrailPoint } from '../lib/offroadCore'
 import { notify } from '../lib/events'
-import { useSettings } from '../lib/settings'
+import { offroadTilt, updateSettings, useSettings } from '../lib/settings'
+import type { ObdKey } from '../lib/obd/pids'
 import type { ClipTrack } from '../lib/track'
 import { locale, N_, t as tr, useLang } from '../i18n'
 
@@ -48,9 +51,10 @@ const SCALES = [100, 250, 500, 1000, 2500]
 const FIX_STALE_MS = 6000
 
 /** ce se vede din înclinare: 10 citiri pe secundă, re-randare doar la schimbare de o jumătate de grad */
-function useCarTilt(): TiltState | null {
+function useCarTilt(on: boolean): TiltState | null {
   const [t, setT] = useState<TiltState | null>(null)
   useEffect(() => {
+    if (!on) return setT(null)
     const unwatch = watchTilt()
     const half = (v: number) => Math.round(v * 2)
     const id = setInterval(() => {
@@ -61,7 +65,7 @@ function useCarTilt(): TiltState | null {
       clearInterval(id)
       unwatch()
     }
-  }, [])
+  }, [on])
   return t
 }
 
@@ -81,13 +85,17 @@ const asTrack = (pts: readonly TrailPoint[]): ClipTrack => ({
  * Ecranul Offroad: busola mare cu traseul în mijloc, înclinarea mașinii cu avertizare, întoarcerea
  * pe același drum și marcarea obstacolelor. Camera rămâne montată dedesubt și înregistrează.
  */
-export function OffroadScreen({ onBack, onOpenSettings }: { onBack: () => void; onOpenSettings: () => void }) {
+export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: () => void; onOpenSettings: () => void; onOpenObd: () => void }) {
   useLang()
   useOffroadState()
   const insets = useSafeAreaInsets()
   const win = useWindowDimensions()
   const s = useSettings()
   const o = s.offroad
+  const free = o.phoneIn === 'free'
+  const tiltOn = offroadTilt(o)
+  // datele mașinii vin prin Bluetooth, deci sunt bune oriunde ar sta telefonul
+  const obdOn = s.obd.enabled && o.show.obd
   const mph = s.speedUnit === 'mph'
 
   useEffect(() => {
@@ -107,8 +115,8 @@ export function OffroadScreen({ onBack, onOpenSettings }: { onBack: () => void; 
   const fresh = !!fix && Math.max(now, fix.t) - fix.t < FIX_STALE_MS
   const gpsRef = useRef<GpsFix | null>(null)
   gpsRef.current = fresh ? fix : null
-  const orient = useOrientationSensors({ compass: true, barometer: s.sensors.barometer, fast: true }, gpsRef)
-  const tilt = useCarTilt()
+  const orient = useOrientationSensors({ compass: !free, barometer: s.sensors.barometer, fast: true }, gpsRef)
+  const tilt = useCarTilt(tiltOn)
 
   const [scale, setScale] = useState(1)
   const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | null>(null)
@@ -158,7 +166,12 @@ export function OffroadScreen({ onBack, onOpenSettings }: { onBack: () => void; 
       { text: tr('Da, pune la zero'), onPress: () => (saveZero() ? notify(tr('Înclinometru pus la zero')) : notify(tr('Lipsesc datele de la accelerometru'), 'error')) },
     ])
 
-  const hdg = orient.heading
+  // telefonul nu e fix (sau nu are magnetometru): direcția vine doar din mersul GPS și rămâne ultima când stai
+  const gpsHeading = free || orient.hasMag === false
+  const lastHdg = useRef<number | null>(null)
+  const moving = fresh && fix?.heading != null && (fix.speed ?? 0) > 1
+  if (moving) lastHdg.current = fix.heading
+  const hdg = gpsHeading ? lastHdg.current : orient.heading
   const alt = orient.altitude ?? (fresh ? fix?.altitude ?? null : null)
   const speed = fresh ? fix?.speed ?? null : null
 
@@ -172,7 +185,7 @@ export function OffroadScreen({ onBack, onOpenSettings }: { onBack: () => void; 
           ? { text: tr('Atenție la înclinare'), color: colors.orange }
           : !fresh
             ? { text: tr('Fără semnal GPS: traseul și întoarcerea așteaptă'), color: colors.orange }
-            : !o.zero
+            : tiltOn && !o.zero
               ? { text: tr('Pune înclinometrul la zero pe loc drept, ca să pornească avertizarea de răsturnare.'), color: colors.orange, onPress: zero }
               : null
 
@@ -193,7 +206,7 @@ export function OffroadScreen({ onBack, onOpenSettings }: { onBack: () => void; 
       <View style={st.hdgRow}>
         <Text style={st.hdg}>{hdg != null ? `${Math.round(hdg) % 360}° ${tr(POINTS[Math.round(hdg / 45) % 8])}` : '—'}</Text>
         <Text style={st.muted}>
-          {hdg == null ? tr('fără busolă') : orient.headingSrc === 'gps' ? tr('din GPS') : tr('din busolă')}
+          {gpsHeading ? (hdg == null ? tr('pornește, ca să aflu direcția') : moving ? tr('din GPS') : tr('ultima direcție din mers')) : hdg == null ? tr('fără busolă') : orient.headingSrc === 'gps' ? tr('din GPS') : tr('din busolă')}
           {' · '}
           {tr('raza {0}', { 0: fmtDist(SCALES[scale]) })}
         </Text>
@@ -224,32 +237,51 @@ export function OffroadScreen({ onBack, onOpenSettings }: { onBack: () => void; 
           </Pressable>
         </View>
       )}
-      <View style={st.gauges}>
-        <Inclinometer
-          kind="roll"
-          deg={tilt && !tilt.moved ? tilt.roll : null}
-          limit={o.rollLimit}
-          label={tr('Ruliu')}
-          note={!tilt || tilt.moved ? tr('nesetat') : Math.abs(tilt.roll) < 1 ? tr('drept') : tilt.roll > 0 ? tr('spre dreapta') : tr('spre stânga')}
-          width={gauge}
-        />
-        <Inclinometer
-          kind="pitch"
-          deg={tilt && !tilt.moved ? tilt.pitch : null}
-          limit={o.pitchLimit}
-          label={tr('Tangaj')}
-          note={!tilt || tilt.moved ? tr('nesetat') : Math.abs(tilt.pitch) < 1 ? tr('drept') : tilt.pitch > 0 ? tr('urci') : tr('cobori')}
-          width={gauge}
-        />
-      </View>
+      {tiltOn && (
+        <View style={st.gauges}>
+          <Inclinometer
+            kind="roll"
+            deg={tilt && !tilt.moved ? tilt.roll : null}
+            limit={o.rollLimit}
+            label={tr('Ruliu')}
+            note={!tilt || tilt.moved ? tr('nesetat') : Math.abs(tilt.roll) < 1 ? tr('drept') : tilt.roll > 0 ? tr('spre dreapta') : tr('spre stânga')}
+            width={gauge}
+          />
+          <Inclinometer
+            kind="pitch"
+            deg={tilt && !tilt.moved ? tilt.pitch : null}
+            limit={o.pitchLimit}
+            label={tr('Tangaj')}
+            note={!tilt || tilt.moved ? tr('nesetat') : Math.abs(tilt.pitch) < 1 ? tr('drept') : tilt.pitch > 0 ? tr('urci') : tr('cobori')}
+            width={gauge}
+          />
+        </View>
+      )}
       <View style={st.nums}>
-        <BigNum label={tr('Altitudine')} value={alt != null ? fmtAlt(alt).split(' ')[0] : '—'} unit={mph ? 'ft' : 'm'} size={34} />
-        <BigNum label={tr('Viteză')} value={speed != null ? String(Math.round(speed * (mph ? 2.23694 : 3.6))) : '—'} unit={mph ? 'mph' : 'km/h'} size={34} color={colors.green} />
-        <BigNum label={tr('Traseu')} value={trail ? fmtDist(trail.meter.meters).split(' ')[0] : '—'} unit={trail ? fmtDist(trail.meter.meters).split(' ')[1] : undefined} size={34} color="#ff9f1c" />
-        <BigNum label={tr('Urcat')} value={trail ? fmtAlt(trail.meter.climb).split(' ')[0] : '—'} unit={mph ? 'ft' : 'm'} size={34} />
+        {o.show.altitude && <BigNum label={tr('Altitudine')} value={alt != null ? fmtAlt(alt).split(' ')[0] : '—'} unit={mph ? 'ft' : 'm'} size={34} />}
+        {o.show.speed && <BigNum label={tr('Viteză')} value={speed != null ? String(Math.round(speed * (mph ? 2.23694 : 3.6))) : '—'} unit={mph ? 'mph' : 'km/h'} size={34} color={colors.green} />}
+        {o.show.distance && <BigNum label={tr('Traseu')} value={trail ? fmtDist(trail.meter.meters).split(' ')[0] : '—'} unit={trail ? fmtDist(trail.meter.meters).split(' ')[1] : undefined} size={34} color="#ff9f1c" />}
+        {o.show.climb && <BigNum label={tr('Urcat')} value={trail ? fmtAlt(trail.meter.climb).split(' ')[0] : '—'} unit={mph ? 'ft' : 'm'} size={34} />}
       </View>
+      {obdOn && (
+        <View style={st.obd}>
+          <Pressable hitSlop={8} onPress={onOpenObd}>
+            <ObdStatusDot textStyle={st.muted} />
+          </Pressable>
+          {s.obd.engineAlerts !== false && <EngineAlert inline portrait={portrait} onOpen={onOpenObd} />}
+          <ObdWidgets keys={s.obd.hudKeys ?? NO_KEYS} layout="row" maxW={side - 20} onPress={onOpenObd} />
+        </View>
+      )}
       <View style={st.row}>
-        <Btn icon="locate-outline" text={tr('Pune la zero')} onPress={zero} />
+        <Btn
+          icon="phone-portrait-outline"
+          text={free ? tr('Telefon liber') : tr('Telefon în suport')}
+          onPress={() => {
+            updateSettings((x) => ({ ...x, offroad: { ...x.offroad, phoneIn: free ? 'mount' : 'free' } }))
+            notify(free ? tr('Telefon în suport: ruliul, tangajul și busola sunt pornite') : tr('Telefon liber: fără ruliu, tangaj și avertizare de răsturnare; direcția vine din GPS'))
+          }}
+        />
+        {tiltOn && <Btn icon="locate-outline" text={tr('Pune la zero')} onPress={zero} />}
         <Btn icon="map-outline" text={tr('Hartă')} onPress={() => showMap(trail?.pts ?? [])} />
       </View>
       <View style={st.row}>
@@ -385,6 +417,7 @@ export function OffroadScreen({ onBack, onOpenSettings }: { onBack: () => void; 
 }
 
 const NONE: TrailPoint[] = []
+const NO_KEYS: ObdKey[] = []
 
 function Btn({ icon, text, onPress, color = colors.text, big }: { icon: Icon; text: string; onPress: () => void; color?: string; big?: boolean }) {
   return (
@@ -461,10 +494,11 @@ const st = StyleSheet.create({
   guideStop: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 8, backgroundColor: colors.chip },
   nums: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', gap: 10 },
   gauges: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
+  obd: { gap: 6, alignItems: 'center' },
   row: { flexDirection: 'row', gap: 8 },
   btn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, paddingVertical: 11, paddingHorizontal: 6 },
   btnBig: { flexDirection: 'column', gap: 3, minHeight: 64, paddingVertical: 8, backgroundColor: colors.chip },
-  btnText: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  btnText: { flexShrink: 1, color: colors.text, fontSize: 14, fontWeight: '700' },
   foot: { paddingHorizontal: 10, paddingTop: 10, backgroundColor: colors.header },
   sheet: { width: '100%', maxWidth: 620, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingHorizontal: 14 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },

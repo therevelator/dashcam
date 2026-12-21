@@ -4,6 +4,12 @@
 
 Code: `src/lib/offroadCore.ts` (calculations, runs in Node), `src/lib/offroad.ts` (state, files, warnings), `src/hooks/useOffroad.ts` (mounted in `CameraScreen`, so it works on every screen), `src/screens/OffroadScreen.tsx`, `src/components/offroad/`.
 
+## Where the phone is
+
+*Settings → Offroad → Where the phone is*, also a button on the Offroad screen. **In the mount** uses everything. **In a pocket or elsewhere** turns off roll, pitch, the rollover warning and the magnetometer, because they describe the phone and not the car; the heading then comes only from GPS above 1 m/s and keeps the last value when stopped. A phone without a magnetometer uses the same GPS heading. Track, backtrack and obstacles work in both.
+
+Roll and pitch, altitude, speed, track length, climb and OBD can each be switched off. With OBD-II on, the screen shows the values picked on the OBD screen, the connection state and engine problems; they come over Bluetooth, so they work wherever the phone is. The app still needs the screen on: a locked phone records no track.
+
 ## Compass
 
 - The top is always where the car points. Heading comes from GPS above 4 m/s, otherwise from the magnetometer with the correction learned from GPS. Until the car has driven faster than that once, metal nearby can throw it off.

@@ -169,7 +169,7 @@ export default function App() {
                 ) : screen === 'obd' ? (
                   <ObdScreen onNav={nav} />
                 ) : screen === 'offroad' ? (
-                  <OffroadScreen onBack={() => setScreen('camera')} onOpenSettings={() => (openSettingsPage('offroad'), setScreen('settings'))} />
+                  <OffroadScreen onBack={() => setScreen('camera')} onOpenObd={() => setScreen('obd')} onOpenSettings={() => (openSettingsPage('offroad'), setScreen('settings'))} />
                 ) : screen === 'settings' ? (
                   <SettingsScreen
                     onBack={() => setScreen('camera')}

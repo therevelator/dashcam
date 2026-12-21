@@ -27,7 +27,7 @@ import {
   type TrailPoint,
   withoutLoops,
 } from './offroadCore'
-import { getSettings, updateSettings } from './settings'
+import { getSettings, offroadTilt, updateSettings } from './settings'
 import { errorText, shareFile } from './share'
 import { vehicleFrame } from './telemetry'
 
@@ -346,7 +346,7 @@ export const currentCarTilt = () => tiltState
 function tiltTick() {
   const up = attitudeUp()
   const s = getSettings().offroad
-  if (!up || !s.zero) {
+  if (!up || !s.zero || !offroadTilt(s)) {
     tiltState = null
     alarm.reset()
     return

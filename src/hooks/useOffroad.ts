@@ -1,6 +1,6 @@
 import { useEffect, useReducer } from 'react'
 import { currentTrail, loadOffroad, offroadGps, onOffroad, watchTilt } from '../lib/offroad'
-import { useSettings } from '../lib/settings'
+import { offroadTilt, useSettings } from '../lib/settings'
 import type { GpsFix } from './useLocation'
 
 /** Re-randează componenta la fiecare schimbare din Offroad (poziție, traseu, obstacole). */
@@ -30,6 +30,6 @@ export function useOffroad(gps: GpsFix | null, altitude: { current: { altitude: 
     if (o.enabled && gps) offroadGps(gps, altitude.current.altitude)
   }, [gps, o.enabled, altitude])
   // senzorii de înclinare merg doar cât înregistrezi un traseu (ecranul Offroad îi pornește și el)
-  const tilt = o.enabled && o.tiltAlerts && !!o.zero && tracking && !parking
+  const tilt = o.enabled && offroadTilt(o) && o.tiltAlerts && !!o.zero && tracking && !parking
   useEffect(() => (tilt ? watchTilt() : undefined), [tilt])
 }

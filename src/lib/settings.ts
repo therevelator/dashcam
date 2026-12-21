@@ -362,6 +362,10 @@ export interface SensorSettings {
 /** Modul Offroad: busolă mare, înclinare, traseu cu întoarcere, obstacole marcate */
 export interface OffroadSettings {
   enabled: boolean
+  /** mount = în suport; free = în buzunar, pe scaun, în mână: înclinarea și busola telefonului nu spun nimic despre mașină */
+  phoneIn: 'mount' | 'free'
+  /** ce se vede pe ecranul Offroad */
+  show: { tilt: boolean; altitude: boolean; speed: boolean; distance: boolean; climb: boolean; obd: boolean }
   /** la deschiderea ecranului Offroad traseul începe singur */
   autoTrack: boolean
   obstacleAlerts: boolean
@@ -374,6 +378,9 @@ export interface OffroadSettings {
   /** poziția telefonului cu mașina pe loc drept; null = nepusă, avertizarea de răsturnare stă oprită */
   zero: { up: [number, number, number]; fwd: [number, number, number] } | null
 }
+
+/** Înclinarea mașinii se poate citi doar cu telefonul fix în suport */
+export const offroadTilt = (o: OffroadSettings) => o.phoneIn === 'mount' && o.show.tilt
 
 /** Jurnalul de călătorie: tot ce știm despre un drum, în afară de video. */
 export interface JournalSettings {
@@ -881,7 +888,7 @@ export const defaultSettings = (): AppSettings => ({
     liveTelemetry: true,
     horizon: 'auto',
   },
-  offroad: { enabled: false, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, rollLimit: 30, pitchLimit: 35, zero: null },
+  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, rollLimit: 30, pitchLimit: 35, zero: null },
   devOverlay: true,
   engine: {
     autoParking: true,
@@ -985,6 +992,7 @@ function load(): AppSettings {
     merged.privacy = { ...d.privacy, ...(parsed.privacy ?? {}) }
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
     merged.offroad = { ...d.offroad, ...(parsed.offroad ?? {}) }
+    merged.offroad.show = { ...d.offroad.show, ...(parsed.offroad?.show ?? {}) }
     merged.exposureCtl = { ...d.exposureCtl, ...(parsed.exposureCtl ?? {}) }
     merged.live = { ...d.live, ...(parsed.live ?? {}) }
     merged.surveillance = { ...d.surveillance, ...(parsed.surveillance ?? {}) }
