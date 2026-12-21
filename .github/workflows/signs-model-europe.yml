@@ -6,11 +6,7 @@ name: Model semne v4 (Europa)
 # (tools/signs-model/fetch_europe.sh). Publică release-ul signs-model-v4 doar dacă
 # modelul nou citește mai bine decât v3 pe pozele de validare.
 on:
-  # pornește de pe branch-ul de lucru când se schimbă fișierul „run” (la fel ca la plates-model)
-  push:
-    branches: ['claude/**']
-    paths:
-      - 'tools/signs-model/europe-run.txt'
+  # doar la cerere: pornirea după fișierul europe-run.txt se repeta la fiecare branch nou care îl conținea
   workflow_dispatch:
 
 concurrency:
