@@ -1,3 +1,10 @@
+## Read Handoff.md first
+
+Every AI working in this repository must:
+
+1. Read [Handoff.md](Handoff.md) before doing anything else. It holds the current state, the open items and the owner's working rules. Where it differs from this file, `Handoff.md` wins.
+2. Update `Handoff.md` with every push to `main`, in the same push. The steps are at the top of that file.
+
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
 ## Expo has changed — do not trust your training data
