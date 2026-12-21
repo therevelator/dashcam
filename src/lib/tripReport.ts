@@ -1,4 +1,5 @@
 import { harshCounts } from './harshEvents'
+import { angleChart, angleStats, deg, PITCH, ROLL } from './attitudeStats'
 import { gStats } from './gstats'
 import type { Journal } from './journal'
 import { potholeLevel, POTHOLE_LABELS, potholesBetween, type Pothole } from './potholes'
@@ -8,6 +9,7 @@ import { scoreJournal, scoreWord } from './score'
 import { formatDuration, tripAvg, tripObdLines } from './trip'
 import { metricLabel, PID_BY_KEY } from './obd/pids'
 import type { ObdTripLog } from './obd/history'
+import type { TeleTuple } from './telemetry'
 import { lang, locale, t as tr } from '../i18n'
 
 /** Exporturile unei călătorii: CSV pe secundă (GPS + telemetrie + evenimente) și raportul PDF (HTML). */
@@ -254,6 +256,39 @@ ${lines.length ? `<p>${lines.map(esc).join('<br>')}</p>` : ''}
 <p class="muted">${esc(tr('Valorile citite de la mașină prin adaptorul OBD-II, la circa 2 s. Tabelul complet, pe secundă, e în CSV.'))}</p>`
 }
 
+/** Tangajul și ruliul telefonului pe tot drumul: tabel + câte un grafic (linia = media, banda = min–max). */
+export function attitudeSection(tele: readonly TeleTuple[] | undefined, start: number, span: number): string {
+  const xs = tele ?? []
+  const w = 540
+  const h = 60
+  const parts = (
+    [
+      [tr('Tangaj'), tr('Tangaj (sus: camera spre cer, jos: spre drum)'), PITCH, '#1e88e5'],
+      [tr('Ruliu'), tr('Ruliu (sus: spre dreapta, jos: spre stânga)'), ROLL, '#fb8c00'],
+    ] as const
+  ).flatMap(([name, title, axis, color]) => {
+    const s = angleStats(xs, axis)
+    if (!s) return []
+    const c = angleChart(xs, axis, span, w, h)
+    const label = (y: number, v: number) => `<text x="${w - 4}" y="${y}" text-anchor="end" font-size="9" fill="#666">${v}°</text>`
+    return [
+      {
+        row: `<tr><td>${esc(name)}</td><td>${deg(s.avg)}</td><td>${deg(s.min)} (${clock(start + s.minAt)})</td><td>${deg(s.max)} (${clock(start + s.maxAt)})</td></tr>`,
+        chart: c
+          ? `<div style="page-break-inside:avoid;margin-top:8px"><div class="ol">${esc(title)}</div><svg width="${w}" height="${h}" style="background:#f4f4f6;border-radius:6px"><path d="${c.band}" fill="${color}" fill-opacity="0.22"/>${
+              c.zero != null ? `<line x1="0" x2="${w}" y1="${c.zero}" y2="${c.zero}" stroke="#999" stroke-dasharray="4 4"/>` : ''
+            }<path d="${c.line}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"/>${label(11, c.hi)}${label(h - 4, c.lo)}</svg></div>`
+          : '',
+      },
+    ]
+  })
+  const body = parts.length
+    ? `<table><tr><th></th><th>${esc(tr('Medie'))}</th><th>${esc(tr('Minim'))}</th><th>${esc(tr('Maxim'))}</th></tr>${parts.map((p) => p.row).join('')}</table>${parts.map((p) => p.chart).join('')}
+<p class="muted">${esc(tr('Unghiurile telefonului față de orizontală: includ și cum stă în suport, și panta drumului.'))}</p>`
+    : `<p style="color:#888">${esc(tr('Fără istoric de tangaj și ruliu: drum înregistrat înainte de această funcție sau cu telemetria oprită.'))}</p>`
+  return `<h2>${esc(tr('Tangaj și ruliu'))}</h2>${body}`
+}
+
 /** stilul comun al rapoartelor PDF (călătorie, pachet de probă) */
 export const REPORT_CSS = `body{font-family:-apple-system,Roboto,sans-serif;color:#111;margin:28px;font-size:12px}
 h1{font-size:20px;margin:0;text-transform:capitalize}h2{font-size:14px;margin:18px 0 6px}
@@ -343,6 +378,7 @@ ${holes.length ? `<div class="muted">◆ ${tr('groapă')} (${tr('închis = mare'
 ${speedCols.some((x) => x) ? `<h2>${tr('Viteza')}</h2>${barsSvg(speedCols, 540, 70, '#1e88e5')}` : ''}
 ${Number.isFinite(altMin) ? `<h2>${tr('Altitudine (min {0} m)', { 0: Math.round(altMin) })}</h2>${barsSvg(altCols.map((a) => (a ? a - altMin + 1 : 0)), 540, 50, '#5c8ddb')}` : ''}
 ${g.axes ? `<h2>${tr('Forța g față/spate (sus accelerare, jos frânare)')}</h2>${barsSvg(lonCols, 540, 60, '#34c759', true)}` : ''}
+${attitudeSection(j.tele, j.start, span)}
 ${obdSection(j)}
 ${holes.length ? `<h2>${tr('Gropi')}</h2><table><tr><th>${tr('Ora')}</th><th>${tr('Mărime')}</th><th>${tr('Șoc')}</th><th>${tr('Viteză')}</th><th>${tr('Treceri')}</th><th>${tr('Loc')}</th></tr>${holeRows}</table>` : ''}
 <h2>${tr('Scor șofer')}</h2><table>${comps}</table>

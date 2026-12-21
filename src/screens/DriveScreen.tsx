@@ -3,6 +3,7 @@ import { type ComponentProps, useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getThermal } from '../../modules/dashcam-storage/src'
+import { AttitudeSection } from '../components/AttitudeSection'
 import { GForceSection } from '../components/GForce'
 import { allTrips } from '../components/Journal'
 import { BigNum, Card, colors } from '../components/ui'
@@ -61,7 +62,7 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
       if (x.spd > sp[c]) sp[c] = x.spd
     }
     const tl = teleBetween(trip.start, now, 1000)
-    return { sp, tl, g: gStats(tl) }
+    return { sp, tl, g: gStats(tl), now }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip?.start, Math.floor(tick / 5)])
   const week = useMemo(() => weekStats(), [])
@@ -180,7 +181,10 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
         </Card>
 
         {trip && tripData && tripData.tl.length > 1 && (
-          <GForceSection j={{ start: trip.start, tele: tripData.tl } as unknown as Journal} />
+          <>
+            <GForceSection j={{ start: trip.start, tele: tripData.tl } as unknown as Journal} />
+            <AttitudeSection tele={tripData.tl} start={trip.start} end={tripData.now} />
+          </>
         )}
 
         <Text style={st.h}>

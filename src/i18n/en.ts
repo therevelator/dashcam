@@ -2430,4 +2430,13 @@ export default {
   'forța g maximă': 'peak g-force',
   'final': 'end',
   'Fac raportul PDF': 'Making the PDF report',
+  'Tangaj și ruliu': 'Pitch and roll',
+  'Tangaj': 'Pitch',
+  'Ruliu': 'Roll',
+  'Minim': 'Min',
+  'Telefonul stă culcat': 'The phone is lying flat',
+  'Tangaj (sus: camera spre cer, jos: spre drum)': 'Pitch (up: camera toward the sky, down: toward the road)',
+  'Ruliu (sus: spre dreapta, jos: spre stânga)': 'Roll (up: to the right, down: to the left)',
+  'Unghiurile telefonului față de orizontală: includ și cum stă în suport, și panta drumului.': 'Phone angles relative to horizontal: they include both how it sits in the mount and the road slope.',
+  'Fără istoric de tangaj și ruliu: drum înregistrat înainte de această funcție sau cu telemetria oprită.': 'No pitch and roll history: recorded before this feature existed, or with telemetry turned off.',
 }

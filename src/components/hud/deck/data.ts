@@ -1,12 +1,11 @@
 import { useBatteryLevel } from 'expo-battery'
 import { useEffect, useState } from 'react'
 import { satellites, satellitesSupported, satellitesWatch } from '../../../../modules/dashcam-storage/src'
+import { currentTilt, watchAttitude } from '../../../lib/attitude'
 import { type ObdHudItem, obdLevel, obdValue, useObd, useObdHudItems } from '../../../lib/obd/obd'
 import type { ObdKey } from '../../../lib/obd/pids'
 import { useSettings } from '../../../lib/settings'
-import { vehicleFrame } from '../../../lib/telemetry'
 import { liveTrip } from '../../../lib/trip'
-import { tilt } from '../../../lib/vehicleFrame'
 
 /** Se redesenează la fiecare `ms` (panourile citesc singure valorile lente). */
 function useTick(ms: number) {
@@ -42,13 +41,12 @@ export const useLiveTrip = () => {
   return liveTrip()
 }
 
-/** Înclinarea camerei: + în sus / + spre dreapta, grade; null până pornește accelerometrul. */
+/** Tangajul (+ în sus) și ruliul (+ spre dreapta) telefonului, grade; null până pornește accelerometrul. */
 export function useTilt() {
-  useTick(1000)
-  const up = vehicleFrame.up
-  if (!up) return null
-  const t = tilt(up)
-  return { pitch: Math.round(-t.pitch), roll: Math.round(t.roll) }
+  useEffect(watchAttitude, [])
+  useTick(500)
+  const t = currentTilt()
+  return t && { pitch: Math.round(t.pitch), roll: t.roll == null ? null : Math.round(t.roll) }
 }
 
 const HISTORY = 60

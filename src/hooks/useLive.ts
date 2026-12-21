@@ -11,7 +11,9 @@ import { alertAsync, telegramAllowed } from '../lib/telegramQueue'
 import { getSettings, updateSettings } from '../lib/settings'
 import { getLive } from '../lib/telemetry'
 import { liveTrip } from '../lib/trip'
-import { tilt, type Vec } from '../lib/vehicleFrame'
+import { currentTilt } from '../lib/attitude'
+import { tilt } from '../lib/attitudeCore'
+import type { Vec } from '../lib/vehicleFrame'
 import type { GpsFix } from './useLocation'
 import { t as tr, lang } from '../i18n'
 
@@ -146,7 +148,7 @@ export function useLive(o: Options): LiveStatus {
   // citite la fiecare randare (ecranul camerei se redesenează la orice schimbare de setări)
   const { port, key: savedKey } = getSettings().live
   // înclinarea (orizont) din accelerometru și ultimul zoom cerut din pagină
-  const tiltRef = useRef<{ roll: number; pitch: number } | null>(null)
+  const tiltRef = useRef<{ roll: number | null; pitch: number } | null>(null)
   const lastZoom = useRef(0)
   /** ultima dată când cineva se uita (pagina cere /state la 1 s; „viewers” numără doar fluxul video) */
   const lastViewAt = useRef(0)
@@ -190,6 +192,8 @@ export function useLive(o: Options): LiveStatus {
       const mph = getSettings().speedUnit === 'mph'
       const tele = getLive()
       const trip = liveTrip()
+      // aceeași valoare ca pe ecran; doar accelerometrul când restul senzorilor nu merg
+      const tl = currentTilt() ?? tiltRef.current
       const r2 = (x: number) => Math.round(x * 100) / 100
       const zr = ref.current.zoomRange
       const priv = getSettings().privacy
@@ -210,7 +214,7 @@ export function useLive(o: Options): LiveStatus {
         hasFront: ref.current.hasFront ?? false,
         // telemetrie: forța g (pe axe, dacă axa e învățată) + înclinarea (orizont)
         g: tele ? { lon: r2(tele.lon), lat: r2(tele.lat), horiz: r2(tele.horiz), learned: tele.learned } : null,
-        tilt: tiltRef.current,
+        tilt: tl?.roll != null ? { roll: tl.roll, pitch: tl.pitch } : null,
         // călătoria curentă (km + viteză medie), pentru cardul de jos ca în app
         trip: trip ? { km: r2(trip.distance / 1000), avg: Math.round((trip.avgSpeed * 3.6) / (mph ? 1.609 : 1)), max: Math.round((trip.maxSpeed * 3.6) / (mph ? 1.609 : 1)), min: Math.floor((Date.now() - trip.start) / 60000) } : null,
         // zoom: treapta maximă a camerei (pagina arată butoanele până acolo)

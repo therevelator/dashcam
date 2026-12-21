@@ -176,8 +176,12 @@ export class VehicleFrame {
     if (this.s.fwdN % 5 === 0 || this.s.fwdN === LEARN_NEEDED) this.onChange?.(this.s)
   }
 
-  /** Calibrare manuală: telefonul nemișcat, mașina pe loc drept. Axa „înainte” se păstrează dacă suportul n-a mișcat. */
-  saveLevel(): Vec | null {
+  /**
+   * Calibrare manuală: telefonul nemișcat, mașina pe loc drept. `now` = verticala măsurată acum;
+   * filtrul lent de aici ar da încă poziția de dinainte de a potrivi telefonul în suport. Axa „înainte” se păstrează dacă suportul n-a mișcat.
+   */
+  saveLevel(now?: Vec | null): Vec | null {
+    if (now) this.g = [...now] as Vec
     const up = this.up
     if (!up || !this.g) return null
     const keep = this.s.learnedUp && angleDeg(up, this.s.learnedUp) < MOVED_DEG
@@ -191,21 +195,4 @@ export class VehicleFrame {
     this.g = null
     this.onChange?.(this.s)
   }
-}
-
-/**
- * Înclinarea telefonului față de ecran, pentru nivela de pe cameră:
- * - roll: cât e rotit orizontul în imagine (față de cea mai apropiată poziție portret / landscape), grade;
- * - pitch: cât privește camera din spate în jos (+) sau în sus (−), grade.
- * a = accelerometrul în g, cu semnul Android (în repaus, telefonul în picioare: y = +1).
- */
-export function tilt(a: Vec): { roll: number; pitch: number } {
-  const [x, y, z] = a
-  const l = len(a) || 1
-  const ang = (Math.atan2(x, y) * 180) / Math.PI
-  // rest față de cel mai apropiat multiplu de 90° (portret, landscape stânga / dreapta, invers)
-  let roll = ang - 90 * Math.round(ang / 90)
-  if (roll === -0) roll = 0
-  const pitch = (Math.asin(Math.max(-1, Math.min(1, z / l))) * 180) / Math.PI
-  return { roll, pitch }
 }

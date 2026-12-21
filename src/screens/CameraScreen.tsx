@@ -59,6 +59,7 @@ import { useDualPair } from '../hooks/useDualCamera'
 import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine'
 import { usePipDrag } from '../hooks/usePipDrag'
 import { useGLog } from '../hooks/useGLog'
+import { attitudeGps } from '../lib/attitude'
 import { takeHorizonRequest, vehicleFrame } from '../lib/telemetry'
 import { HorizonLevel } from '../components/hud/HorizonLevel'
 import { DevPanel } from '../components/hud/DevPanel'
@@ -998,6 +999,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     pushSample(gps.latitude, gps.longitude, gps.speed, altitude, heading, limitRef.current)
     // variația vitezei din GPS învață axa „înainte” a telefonului (telemetria pe axele mașinii)
     vehicleFrame.gps(gps.speed, gps.heading ?? -1, Date.now())
+    attitudeGps(gps.speed)
     tripSample(gps.latitude, gps.longitude, gps.speed, gps.accuracy, {
       altitude,
       heading: gps.heading,

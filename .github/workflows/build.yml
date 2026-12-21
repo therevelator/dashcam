@@ -30,6 +30,7 @@ jobs:
         run: |
           node --experimental-strip-types tools/hud/check_hud.mts
           node --experimental-strip-types tools/impact/check_impact.mts
+          node --experimental-strip-types tools/attitude/check_attitude.mts
           node --experimental-strip-types tools/secrets/check_secrets.mts
       - name: Pagina Live (scriptul valid în ro și en)
         run: node tools/live-page/check_live_page.mjs
