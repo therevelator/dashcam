@@ -13,6 +13,7 @@ import { type ClipTrack, trackInfo, updateTrack, type TrackInfo } from '../lib/t
 import { clipCsv } from '../lib/tripReport'
 import type { Journal } from '../lib/journal'
 import { AccelChart } from './AccelChart'
+import { AttitudeSection } from './AttitudeSection'
 import { GForceSection } from './GForce'
 import { RouteMap } from './RouteMap'
 import { colors } from './ui'
@@ -153,6 +154,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
             {!!track.tele && track.tele.length > 1 && (
               <GForceSection j={{ start: track.start, tele: track.tele } as unknown as Journal} />
             )}
+            {!!track.tele && track.tele.length > 1 && <AttitudeSection tele={track.tele} start={track.start} end={track.end} />}
             {!!track.g && track.g.length > 0 && <GPeaks track={track} />}
             <View style={styles.actions}>
               <Pressable style={styles.btn} onPress={() => void shareCsv(uri, track)}>

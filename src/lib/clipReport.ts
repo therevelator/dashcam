@@ -4,7 +4,7 @@ import type { Journal, JournalEvent } from './journal'
 import { type Pothole, POTHOLE_LABELS, potholeLevel } from './potholes'
 import { cleanRoute } from './routeStats'
 import type { ClipTrack } from './track'
-import { barsSvg, cols, esc, obdSection, REPORT_CSS, routeSvg } from './tripReport'
+import { attitudeSection, barsSvg, cols, esc, obdSection, REPORT_CSS, routeSvg } from './tripReport'
 import { formatDuration } from './trip'
 import { locale, t as tr } from '../i18n'
 
@@ -119,6 +119,7 @@ export function clipReportHtml(o: ClipReportInput): string {
           barsSvg(bars((track.tele ?? []).map((p) => [p[0], p[1]] as [number, number]), span), 540, 60, '#34c759', true),
         ),
       )
+    body.push(attitudeSection(track.tele, track.start, span))
     if (track.obd) body.push(obdSection(j))
 
     // tabelul: g-ul fiecărui rând e maximul până la rândul următor, ca vârful să nu se piardă

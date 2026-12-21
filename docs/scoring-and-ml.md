@@ -11,7 +11,7 @@ Phone mounts vary in orientation. `VehicleFrame` learns the car's axes `(forward
 
 ## 2. Horizon Level (`src/components/hud/HorizonLevel.tsx`)
 
-- **Auto mode**: Uses the low-pass gravity vector from `VehicleFrame` to compute pitch and roll relative to the mount.
+- **Auto mode**: Uses the phone's pitch and roll from `src/lib/attitude.ts` (see [telemetry.md](telemetry.md#pitch-and-roll-)); saving stores the measured vertical as the `VehicleFrame` reference.
 - **Calibrated mode**: Locks the reference gravity vector when the car is parked on level ground.
 
 ## 3. Harsh Driving & Kinematics (`src/lib/harshEvents.ts`, `src/lib/impactDetector.ts`)

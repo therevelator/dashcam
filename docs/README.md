@@ -6,6 +6,7 @@ Detailed docs for every feature of the app, one page per topic. The top-level [R
 |---|---|
 | [recording.md](recording.md) | Loop recording, saving clips, gestures, impact detection, cameras, resolution, bitrate, zoom, exposure, storage, thermal protection |
 | [driving.md](driving.md) | Modes (Day/Night/Parking), speed limits (signs + offline map + traffic rules), alerts, fatigue, trips, journal, driver score, potholes, daily report |
+| [offroad.md](offroad.md) | Offroad mode: large compass, inclinometer and rollover warning, backtrack, obstacles, GPX |
 | [parking.md](parking.md) | Parking mode: detection, smart alert filter, Parking / Resume driving button, automatic parking |
 | [obd.md](obd.md) | OBD-II over Bluetooth (classic + BLE), OBD screen, gauges, widgets, engine problem alerts |
 | [telemetry.md](telemetry.md) | g-meter, vehicle axis learning, horizon level, extra sensors, telemetry CSV |

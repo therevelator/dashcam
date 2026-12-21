@@ -1,0 +1,408 @@
+import type { Vec } from './vehicleFrame'
+
+/**
+ * Calculele modului Offroad: traseul înregistrat, întoarcerea pe același drum, obstacolele din față,
+ * înclinarea mașinii și avertizarea de răsturnare. Fără dependențe de React Native: se poate testa în
+ * Node (node --experimental-strip-types tools/offroad/check_offroad.mts).
+ */
+
+export interface TrailPoint {
+  lat: number
+  lon: number
+  /** m; null = necunoscută */
+  alt: number | null
+  /** ms epoch */
+  t: number
+}
+export interface LatLon {
+  lat: number
+  lon: number
+}
+
+const R = 6371000
+const RAD = Math.PI / 180
+export const wrap360 = (d: number) => ((d % 360) + 360) % 360
+/** diferența b − a, în (−180, 180] */
+export const angDiff = (a: number, b: number) => {
+  const d = wrap360(b - a)
+  return d > 180 ? d - 360 : d
+}
+
+/** Metri spre est / nord față de `o` (exact pentru distanțele unui drum offroad). */
+export const toXY = (p: LatLon, o: LatLon): [number, number] => [
+  angDiff(o.lon, p.lon) * RAD * R * Math.cos(o.lat * RAD),
+  (p.lat - o.lat) * RAD * R,
+]
+export const distM = (a: LatLon, b: LatLon) => Math.hypot(...toXY(a, b))
+/** direcția de la a la b, grade față de nord */
+export const bearing = (a: LatLon, b: LatLon) => {
+  const [x, y] = toXY(b, a)
+  return wrap360(Math.atan2(x, y) / RAD)
+}
+
+// ---------------------------------------------------------------- traseul
+
+/** sub atât între două puncte e tremurul GPS-ului, nu drum */
+const MIN_STEP_M = 5
+const MAX_ACC_M = 30
+/** peste atât traseul se rărește la jumătate (~100 km cu un punct la 5 m) */
+export const MAX_POINTS = 20_000
+/** gol de GPS (aplicația închisă): în GPX începe altă bucată, distanța nu se adună */
+const GAP_MS = 120_000
+const GAP_M = 200
+export const isGap = (a: TrailPoint, b: TrailPoint) => b.t - a.t > GAP_MS && distM(a, b) > GAP_M
+
+/** Intră proba în traseu? (precizie bună și mișcare adevărată) */
+export function acceptPoint(last: TrailPoint | undefined, p: TrailPoint, accuracy: number | null, speed: number | null): boolean {
+  if (accuracy != null && accuracy > MAX_ACC_M) return false
+  if (!last) return true
+  if (speed != null && speed < 0.2) return false
+  return distM(last, p) >= Math.max(MIN_STEP_M, (accuracy ?? 0) / 2)
+}
+
+export interface TrailStats {
+  meters: number
+  climb: number
+  descent: number
+}
+/** urcarea se numără din 3 în 3 m, altfel zgomotul altitudinii ar aduna munți */
+const CLIMB_STEP = 3
+
+/** Lungimea și diferența de nivel, adunate punct cu punct. */
+export class TrailMeter implements TrailStats {
+  meters = 0
+  climb = 0
+  descent = 0
+  private last: TrailPoint | null = null
+  private ref: number | null = null
+  add(p: TrailPoint) {
+    if (this.last && !isGap(this.last, p)) this.meters += distM(this.last, p)
+    this.last = p
+    if (p.alt == null) return
+    if (this.ref == null) this.ref = p.alt
+    else if (Math.abs(p.alt - this.ref) >= CLIMB_STEP) {
+      if (p.alt > this.ref) this.climb += p.alt - this.ref
+      else this.descent += this.ref - p.alt
+      this.ref = p.alt
+    }
+  }
+}
+
+export const trailStats = (pts: readonly TrailPoint[]): TrailStats => {
+  const m = new TrailMeter()
+  for (const p of pts) m.add(p)
+  return m
+}
+
+// ---------------------------------------------------------------- întoarcerea
+
+const DENSE_M = 5
+const LOOP_JOIN_M = 8
+const LOOP_MIN_M = 60
+const LOOP_ALT_M = 5
+
+/**
+ * Traseul fără ocolișuri: unde ai trecut a doua oară prin același loc (fundătură din care te-ai
+ * întors, buclă), bucla dintre treceri iese. Rămâne un drum pe care ai mers deja. Două serpentine
+ * apropiate pe hartă, dar la altă înălțime, nu se leagă.
+ */
+export function withoutLoops(pts: readonly TrailPoint[]): TrailPoint[] {
+  if (pts.length < 2) return [...pts]
+  const o = pts[0]
+  const out: { p: TrailPoint; x: number; y: number; d: number }[] = []
+  const grid = new Map<string, number[]>()
+  const cell = (v: number) => Math.floor(v / LOOP_JOIN_M)
+  const push = (p: TrailPoint) => {
+    const [x, y] = toXY(p, o)
+    const last = out[out.length - 1]
+    const d = last ? last.d + Math.hypot(x - last.x, y - last.y) : 0
+    let join = -1
+    for (let i = cell(x) - 1; i <= cell(x) + 1; i++)
+      for (let j = cell(y) - 1; j <= cell(y) + 1; j++)
+        for (const k of grid.get(`${i},${j}`) ?? []) {
+          // intrările buclelor tăiate rămân în grilă: le recunoaștem după poziție
+          const q = out[k]
+          if (!q || cell(q.x) !== i || cell(q.y) !== j) continue
+          if (d - q.d < LOOP_MIN_M || Math.hypot(q.x - x, q.y - y) > LOOP_JOIN_M) continue
+          if (q.p.alt != null && p.alt != null && Math.abs(q.p.alt - p.alt) > LOOP_ALT_M) continue
+          if (join < 0 || k < join) join = k
+        }
+    if (join >= 0) {
+      out.length = join + 1
+      return
+    }
+    const key = `${cell(x)},${cell(y)}`
+    const g = grid.get(key)
+    if (g) g.push(out.length)
+    else grid.set(key, [out.length])
+    out.push({ p, x, y, d })
+  }
+  push(pts[0])
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]
+    const b = pts[i]
+    // la viteză punctele sunt rare: fără cele intermediare, două treceri prin același loc nu s-ar atinge
+    const n = isGap(a, b) ? 1 : Math.max(1, Math.ceil(distM(a, b) / DENSE_M))
+    for (let k = 1; k <= n; k++) {
+      const f = k / n
+      push(
+        k === n
+          ? b
+          : {
+              lat: a.lat + (b.lat - a.lat) * f,
+              lon: a.lon + (b.lon - a.lon) * f,
+              alt: a.alt != null && b.alt != null ? a.alt + (b.alt - a.alt) * f : null,
+              t: a.t + (b.t - a.t) * f,
+            },
+      )
+    }
+  }
+  return out.map((q) => q.p)
+}
+
+export interface Guidance {
+  /** încotro mergi acum, grade față de nord */
+  bearing: number
+  /** metri până la capăt, pe traseu */
+  remaining: number
+  /** cât de departe ești de traseu, m */
+  off: number
+  /** ești în afara traseului: săgeata arată spre el, nu de-a lungul lui */
+  offRoute: boolean
+  arrived: boolean
+}
+
+const LOOKAHEAD_M = 25
+const OFF_M = 30
+/** căutăm locul pe traseu în jurul celui de dinainte, ca la întretăieri să nu sară pe altă bucată */
+const BACK_M = 60
+const FWD_M = 200
+/** departe de bucata așteptată, dar chiar pe una mai din față: ai scurtat drumul */
+const REJOIN_M = 20
+const ARRIVE_M = 20
+
+/** Ghidarea pe un șir de puncte, de la primul la ultimul. */
+export class RouteGuide {
+  readonly pts: LatLon[]
+  private xy: [number, number][]
+  private cum: number[] = [0]
+  private at = 0
+  readonly total: number
+
+  constructor(pts: readonly LatLon[]) {
+    this.pts = pts.map(({ lat, lon }) => ({ lat, lon }))
+    this.xy = this.pts.map((p) => toXY(p, this.pts[0]))
+    for (let i = 1; i < this.xy.length; i++)
+      this.cum.push(this.cum[i - 1] + Math.hypot(this.xy[i][0] - this.xy[i - 1][0], this.xy[i][1] - this.xy[i - 1][1]))
+    this.total = this.cum[this.cum.length - 1]
+  }
+
+  private nearest(x: number, y: number, from: number, to: number) {
+    let best = { off: Infinity, at: this.at }
+    for (let i = 1; i < this.xy.length; i++) {
+      if (this.cum[i] < from) continue
+      if (this.cum[i - 1] > to) break
+      const [ax, ay] = this.xy[i - 1]
+      const dx = this.xy[i][0] - ax
+      const dy = this.xy[i][1] - ay
+      const l2 = dx * dx + dy * dy
+      const f = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0
+      const off = Math.hypot(x - ax - dx * f, y - ay - dy * f)
+      if (off < best.off) best = { off, at: this.cum[i - 1] + Math.sqrt(l2) * f }
+    }
+    return best
+  }
+
+  private pointAt(m: number): [number, number] {
+    let lo = 0
+    let hi = this.cum.length - 1
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1
+      if (this.cum[mid] <= m) lo = mid
+      else hi = mid
+    }
+    const d = this.cum[hi] - this.cum[lo]
+    const f = d > 0 ? Math.max(0, Math.min(1, (m - this.cum[lo]) / d)) : 0
+    return [this.xy[lo][0] + (this.xy[hi][0] - this.xy[lo][0]) * f, this.xy[lo][1] + (this.xy[hi][1] - this.xy[lo][1]) * f]
+  }
+
+  /** Restul drumului, de la locul curent. */
+  ahead(): LatLon[] {
+    return this.pts.filter((_, i) => this.cum[i] >= this.at)
+  }
+
+  update(p: LatLon): Guidance {
+    const [x, y] = toXY(p, this.pts[0])
+    let n = this.nearest(x, y, this.at - BACK_M, this.at + FWD_M)
+    if (n.off > OFF_M) {
+      const w = this.nearest(x, y, this.at, Infinity)
+      if (w.off < REJOIN_M) n = w
+    }
+    this.at = n.at
+    const offRoute = n.off > OFF_M
+    const [tx, ty] = this.pointAt(offRoute ? n.at : Math.min(this.total, n.at + LOOKAHEAD_M))
+    const [ex, ey] = this.xy[this.xy.length - 1]
+    const remaining = this.total - n.at
+    return {
+      bearing: wrap360(Math.atan2(tx - x, ty - y) / RAD),
+      remaining,
+      off: n.off,
+      offRoute,
+      arrived: remaining < ARRIVE_M && Math.hypot(ex - x, ey - y) < ARRIVE_M,
+    }
+  }
+}
+
+// ---------------------------------------------------------------- obstacolele
+
+export type ObstacleKind = 'rock' | 'ditch' | 'water' | 'mud' | 'tree' | 'steep' | 'other'
+export interface Obstacle extends LatLon {
+  id: string
+  kind: ObstacleKind
+  t: number
+  alt: number | null
+}
+
+const AHEAD_DEG = 60
+/** atât de aproape contează din orice direcție */
+const CLOSE_M = 15
+
+/** Spune o singură dată de fiecare obstacol la apropiere; se rearmează după ce te îndepărtezi. */
+export class ObstacleWatch {
+  private told = new Set<string>()
+  /** obstacolul marcat chiar acum nu trebuie anunțat */
+  skip(id: string) {
+    this.told.add(id)
+  }
+  update(p: LatLon, heading: number | null, list: readonly Obstacle[], within: number): { o: Obstacle; d: number } | null {
+    let best: { o: Obstacle; d: number } | null = null
+    for (const o of list) {
+      const d = distM(p, o)
+      if (d > within * 1.5) this.told.delete(o.id)
+      if (d > within || this.told.has(o.id)) continue
+      const ahead = heading == null || d < CLOSE_M || Math.abs(angDiff(heading, bearing(p, o))) <= AHEAD_DEG
+      if (ahead && (!best || d < best.d)) best = { o, d }
+    }
+    if (best) this.told.add(best.o.id)
+    return best
+  }
+}
+
+// ---------------------------------------------------------------- înclinarea mașinii
+
+const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const norm = (a: Vec): Vec => {
+  const l = Math.hypot(...a) || 1
+  return [a[0] / l, a[1] / l, a[2] / l]
+}
+const perp = (a: Vec, u: Vec): Vec => {
+  const k = dot(a, u)
+  return [a[0] - u[0] * k, a[1] - u[1] * k, a[2] - u[2] * k]
+}
+
+/** Poziția de zero: mașina pe loc drept. Axele sunt în coordonatele telefonului. */
+export interface CarZero {
+  up: Vec
+  fwd: Vec
+}
+
+/**
+ * Ține minte poziția telefonului cu mașina pe loc drept. `learned` = direcția „înainte” învățată din
+ * GPS (telefonul poate sta întors spre șofer); fără ea, înainte e încotro privește camera din spate.
+ */
+export function carZero(up: Vec, learned: Vec | null): CarZero {
+  const u = norm(up)
+  // camera spre cer / pământ (telefon culcat): înainte e marginea de sus
+  const f = learned ? perp(learned, u) : Math.abs(u[2]) > 0.8 ? perp([0, 1, 0], u) : perp([0, 0, -1], u)
+  return { up: u, fwd: norm(f) }
+}
+
+export interface CarTilt {
+  /** + botul în sus (urci), − în jos */
+  pitch: number
+  /** + înclinată spre dreapta, − spre stânga */
+  roll: number
+}
+
+export function carTilt(up: Vec, zero: CarZero): CarTilt {
+  const u = norm(up)
+  const f = dot(u, zero.fwd)
+  const r = dot(u, cross(zero.fwd, zero.up))
+  const v = dot(u, zero.up)
+  return {
+    pitch: Math.asin(Math.max(-1, Math.min(1, f))) / RAD,
+    roll: Math.atan2(-r, Math.hypot(f, v) * (v < 0 ? -1 : 1)) / RAD,
+  }
+}
+
+/** peste atât nu mai e mașina: telefonul a fost scos sau rotit în suport */
+export const PHONE_MOVED_DEG = 65
+/** atenție de la 70% din limită */
+export const CAUTION = 0.7
+const HOLD_MS = 400
+const HYST_DEG = 3
+const REPEAT_MS = 4000
+/** parcat pe o pantă mare nu sună la nesfârșit */
+const MAX_SOUNDS = 5
+
+export type TiltLevel = 0 | 1 | 2
+export const tiltLevel = (deg: number, limit: number): TiltLevel => (Math.abs(deg) >= limit ? 2 : Math.abs(deg) >= limit * CAUTION ? 1 : 0)
+
+/** Avertizarea de răsturnare: 0 = bine, 1 = atenție, 2 = pericol. */
+export class TiltAlarm {
+  level: TiltLevel = 0
+  private upSince = 0
+  private lastSound = -Infinity
+  private sounds = 0
+
+  /** Întoarce nivelul care trebuie anunțat acum (pericolul se repetă, de cel mult 5 ori), sau 0. */
+  feed(t: CarTilt, rollLimit: number, pitchLimit: number, now: number): TiltLevel {
+    const at = (slack: number) =>
+      Math.max(tiltLevel(Math.abs(t.roll) + slack, rollLimit), tiltLevel(Math.abs(t.pitch) + slack, pitchLimit)) as TiltLevel
+    const raw = at(0)
+    if (raw > this.level) {
+      // o hopă scurtă nu e înclinare
+      if (!this.upSince) this.upSince = now
+      if (now - this.upSince < HOLD_MS) return 0
+      this.level = raw
+      this.upSince = 0
+      this.lastSound = now
+      this.sounds = 1
+      return raw
+    }
+    this.upSince = 0
+    this.level = Math.min(this.level, at(HYST_DEG)) as TiltLevel
+    if (this.level === 2 && this.sounds < MAX_SOUNDS && now - this.lastSound >= REPEAT_MS) {
+      this.sounds++
+      this.lastSound = now
+      return 2
+    }
+    return 0
+  }
+  reset() {
+    this.level = 0
+    this.upSince = 0
+  }
+}
+
+// ---------------------------------------------------------------- GPX
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+export function trailGpx(name: string, pts: readonly TrailPoint[], marks: readonly (LatLon & { t: number; alt: number | null; name: string })[]): string {
+  const ele = (a: number | null) => (a != null ? `<ele>${a.toFixed(1)}</ele>` : '')
+  const time = (t: number) => `<time>${new Date(t).toISOString()}</time>`
+  let seg = ''
+  pts.forEach((p, i) => {
+    if (i && isGap(pts[i - 1], p)) seg += '</trkseg><trkseg>\n'
+    seg += `<trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}">${ele(p.alt)}${time(p.t)}</trkpt>\n`
+  })
+  const wpt = marks.map((m) => `<wpt lat="${m.lat.toFixed(6)}" lon="${m.lon.toFixed(6)}">${ele(m.alt)}${time(m.t)}<name>${esc(m.name)}</name></wpt>\n`).join('')
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="DashCam" xmlns="http://www.topografix.com/GPX/1/1">
+${wpt}<trk><name>${esc(name)}</name><trkseg>
+${seg}</trkseg></trk>
+</gpx>
+`
+}

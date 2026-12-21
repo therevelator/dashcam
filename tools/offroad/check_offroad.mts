@@ -1,0 +1,130 @@
+// @ts-nocheck (rulat doar cu Node, nu face parte din aplicație)
+// Verifică modul Offroad: întoarcerea pe traseu, obstacolele, înclinarea mașinii, avertizarea și GPX.
+// node --experimental-strip-types tools/offroad/check_offroad.mts
+import {
+  acceptPoint, angDiff, bearing, carTilt, carZero, distM, ObstacleWatch, RouteGuide, TiltAlarm, trailGpx, trailStats, withoutLoops,
+} from '../../src/lib/offroadCore.ts'
+
+let bad = 0
+const ok = (c, what, extra = '') => {
+  if (!c) bad++
+  console.log(c ? 'ok ' : 'RĂU', what, extra)
+}
+const near = (v, want, tol, what) => ok(Math.abs(v - want) <= tol, what, `${v?.toFixed(2)} așteptat ${want}`)
+
+// metri est / nord -> puncte
+const O = { lat: 45.6, lon: 25.5 }
+const K = 111194.93
+const at = (x, y, alt = 800, t = 0) => ({ lat: O.lat + y / K, lon: O.lon + x / (K * Math.cos((O.lat * Math.PI) / 180)), alt, t })
+let clock = 0
+const line = (...c) => {
+  const out = []
+  for (let i = 1; i < c.length; i++) {
+    const n = Math.ceil(Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]) / 10)
+    for (let k = i === 1 ? 0 : 1; k <= n; k++)
+      out.push(at(c[i - 1][0] + ((c[i][0] - c[i - 1][0]) * k) / n, c[i - 1][1] + ((c[i][1] - c[i - 1][1]) * k) / n, c[i][2] ?? 800, (clock += 1000)))
+  }
+  return out
+}
+
+near(distM(at(0, 0), at(300, 400)), 500, 1, 'distanța')
+near(bearing(at(0, 0), at(100, 0)), 90, 0.1, 'direcția est')
+near(angDiff(350, 10), 20, 0.01, 'diferența peste nord')
+ok(!acceptPoint(at(0, 0), at(2, 0), 5, 1), 'tremur de 2 m: sărit')
+ok(acceptPoint(at(0, 0), at(7, 0), 5, 1), 'pas de 7 m: păstrat')
+ok(!acceptPoint(at(0, 0), at(50, 0), 60, 1), 'precizie 60 m: sărit')
+
+// drum în L, întors
+const L = line([0, 0], [500, 0], [500, 400])
+near(trailStats(L).meters, 900, 5, 'lungimea')
+let g = new RouteGuide(withoutLoops(L).reverse())
+let s = g.update(at(500, 400))
+near(s.bearing, 180, 1, 'la întoarcere pornești spre sud')
+near(s.remaining, 900, 5, 'rămași la început')
+for (let y = 390; y >= 0; y -= 10) s = g.update(at(503, y))
+for (let x = 490; x >= 250; x -= 10) s = g.update(at(x, 4))
+near(s.bearing, 270, 12, 'după colț, spre vest')
+near(s.remaining, 250, 10, 'rămași după colț')
+s = g.update(at(250, 60))
+ok(s.offRoute, 'la 60 m de traseu: în afară')
+near(s.bearing, 180, 5, 'săgeata spre traseu')
+for (let x = 240; x >= 0; x -= 10) s = g.update(at(x, 0))
+ok(s.arrived, 'ajuns la start')
+
+// mers în direcția greșită: distanța rămasă crește
+g = new RouteGuide(withoutLoops(L).reverse())
+for (let y = 400; y >= 200; y -= 10) s = g.update(at(500, y))
+const r0 = s.remaining
+for (let y = 200; y <= 260; y += 10) s = g.update(at(500, y))
+near(s.remaining - r0, 60, 5, 'mers invers: rămân mai mulți metri')
+
+// fundătură de 300 m din care te-ai întors: nu te mai trimite în ea
+const spur = [...line([0, 0], [500, 0]), ...line([500, 0], [500, 300]), ...line([500, 300], [503, 0]), ...line([503, 0], [900, 0])]
+near(trailStats(withoutLoops(spur)).meters, 900, 25, 'fundătura iese din întoarcere')
+// serpentine la 6 m pe hartă, dar la 12 m diferență de nivel: rămân
+const hair = [...line([0, 0], [300, 0]), ...line([300, 0, 812], [300, 6, 812]), ...line([300, 6, 812], [0, 6, 812])]
+near(trailStats(withoutLoops(hair)).meters, 606, 25, 'serpentinele nu se leagă')
+const t0 = Date.now()
+clock = 0
+const big = line([0, 0], [50_000, 0], [50_000, 50_000], [0, 50_000])
+const w = withoutLoops(big)
+new RouteGuide(w).update(at(0, 0))
+ok(Date.now() - t0 < 1500, `traseu de 150 km (${big.length} puncte)`, `${Date.now() - t0} ms`)
+
+// obstacole
+const rock = { id: 'a', kind: 'rock', t: 0, ...at(0, 200) }
+const ow = new ObstacleWatch()
+ok(ow.update(at(0, 0), 0, [rock], 100) === null, 'obstacol la 200 m: tace')
+ok(ow.update(at(0, 110), 180, [rock], 100) === null, 'obstacol în spate: tace')
+ok(ow.update(at(0, 110), 0, [rock], 100)?.o.id === 'a', 'obstacol la 90 m în față: anunță')
+ok(ow.update(at(0, 150), 0, [rock], 100) === null, 'nu repetă')
+ow.update(at(0, 0), 0, [rock], 100)
+ok(ow.update(at(0, 120), 0, [rock], 100) !== null, 'după ce te-ai îndepărtat: anunță iar')
+
+// înclinarea: telefonul în suport, camera spre drum, 10° în jos și întors 25° spre șofer
+const R = Math.PI / 180
+const rot = (v, k, a) => {
+  const c = Math.cos(a * R), n = Math.sin(a * R), d = v[0] * k[0] + v[1] * k[1] + v[2] * k[2]
+  const x = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]]
+  return v.map((q, i) => q * c + x[i] * n + k[i] * d * (1 - c))
+}
+for (const [mx, my, learnt] of [[0, 0, false], [-10, 0, false], [-10, 25, true]]) {
+  // axele mașinii văzute din telefon: dreapta, sus, înainte (telefon portret, camera spre înainte)
+  const mount = (v) => rot(rot(v, [0, 1, 0], my), [1, 0, 0], mx)
+  const right = mount([1, 0, 0]), up = mount([0, 1, 0]), fwd = mount([0, 0, -1])
+  const zero = carZero(up, learnt ? fwd : null)
+  for (const [p, r] of [[0, 0], [20, 0], [0, 30], [-25, 0], [0, -35], [10, 20]]) {
+    // mașina urcă cu p și se lasă pe dreapta cu r: verticala lumii în axele mașinii
+    const f = Math.sin(p * R), rr = -Math.sin(r * R)
+    const v = Math.sqrt(Math.max(0, 1 - f * f - rr * rr))
+    const u = [0, 1, 2].map((i) => right[i] * rr + up[i] * v + fwd[i] * f)
+    const t = carTilt(u, zero)
+    ok(Math.abs(t.pitch - p) < 0.2 && Math.abs(t.roll - r) < 0.2, `suport ${mx}/${my}: tangaj ${p}, ruliu ${r}`, `${t.pitch.toFixed(1)} ${t.roll.toFixed(1)}`)
+  }
+}
+
+const al = new TiltAlarm()
+ok(al.feed({ roll: 10, pitch: 0 }, 30, 35, 0) === 0, '10° din 30°: liniște')
+ok(al.feed({ roll: 33, pitch: 0 }, 30, 35, 1000) === 0 && al.feed({ roll: 5, pitch: 0 }, 30, 35, 1200) === 0, 'hopă de 0,2 s: liniște')
+al.feed({ roll: -32, pitch: 0 }, 30, 35, 2000)
+ok(al.feed({ roll: -32, pitch: 0 }, 30, 35, 2500) === 2, 'ținut peste limită: pericol')
+ok(al.feed({ roll: -32, pitch: 0 }, 30, 35, 3000) === 0, 'nu sună la fiecare probă')
+ok(al.feed({ roll: -32, pitch: 0 }, 30, 35, 6600) === 2, 'se repetă la 4 s')
+let rings = 0
+for (let t = 6700; t < 90_000; t += 100) if (al.feed({ roll: -32, pitch: 0 }, 30, 35, t)) rings++
+ok(rings === 3, 'parcat pe pantă: tace după 5 avertizări', String(rings))
+al.feed({ roll: -28, pitch: 0 }, 30, 35, 91_000)
+ok(al.level === 2, '28° după 32°: încă pericol')
+al.feed({ roll: -25, pitch: 0 }, 30, 35, 91_100)
+ok(al.level === 1, '25°: atenție')
+
+const gap = [at(0, 0, 800, 0), at(10, 0, 801, 1000), at(900, 0, null, 900_000), at(910, 0, 802, 901_000)]
+const x = trailGpx('A & B', gap, [{ ...rock, name: 'Bolovan <mare>' }])
+ok((x.match(/<trkseg>/g) ?? []).length === 2 && (x.match(/<trkpt/g) ?? []).length === 4, 'GPX: gol de GPS = altă bucată')
+ok(x.includes('A &amp; B') && x.includes('Bolovan &lt;mare&gt;') && x.indexOf('<wpt') < x.indexOf('<trk>'), 'GPX: texte și ordine')
+
+if (bad) {
+  console.log(`${bad} probleme`)
+  process.exit(1)
+}
+console.log('Offroad: în regulă')

@@ -3,6 +3,7 @@ import { type ComponentProps, useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getThermal } from '../../modules/dashcam-storage/src'
+import { AttitudeSection } from '../components/AttitudeSection'
 import { GForceSection } from '../components/GForce'
 import { allTrips } from '../components/Journal'
 import { BigNum, Card, colors } from '../components/ui'
@@ -17,7 +18,7 @@ import { formatDuration, liveTrip } from '../lib/trip'
 import { locale, t as tr, useLang } from '../i18n'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
-export type NavTarget = 'camera' | 'drive' | 'obd' | 'trips' | 'clips' | 'settings'
+export type NavTarget = 'camera' | 'drive' | 'obd' | 'offroad' | 'trips' | 'clips' | 'settings'
 
 const fmt1 = (v: number) => v.toFixed(1)
 
@@ -61,7 +62,7 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
       if (x.spd > sp[c]) sp[c] = x.spd
     }
     const tl = teleBetween(trip.start, now, 1000)
-    return { sp, tl, g: gStats(tl) }
+    return { sp, tl, g: gStats(tl), now }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip?.start, Math.floor(tick / 5)])
   const week = useMemo(() => weekStats(), [])
@@ -180,7 +181,10 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
         </Card>
 
         {trip && tripData && tripData.tl.length > 1 && (
-          <GForceSection j={{ start: trip.start, tele: tripData.tl } as unknown as Journal} />
+          <>
+            <GForceSection j={{ start: trip.start, tele: tripData.tl } as unknown as Journal} />
+            <AttitudeSection tele={tripData.tl} start={trip.start} end={tripData.now} />
+          </>
         )}
 
         <Text style={st.h}>
@@ -288,11 +292,13 @@ function OutBtn({ icon, text, onPress }: { icon: Icon; text: string; onPress: ()
 /** Bara de jos a temei Drive: Condus, Călătorii, Clipuri, Setări (+ camera). */
 export function BottomNav({ at, onNav, bottom }: { at: NavTarget; onNav: (t: NavTarget) => void; bottom: number }) {
   useLang()
-  const obdOn = useSettings().obd.enabled
+  const s = useSettings()
+  const obdOn = s.obd.enabled
   const items: [NavTarget, Icon, string][] = [
     ['camera', 'videocam-outline', tr('Cameră')],
     ['drive', 'speedometer-outline', tr('Condus')],
     ...(obdOn || at === 'obd' ? ([['obd', 'pulse-outline', 'OBD']] as [NavTarget, Icon, string][]) : []),
+    ...(s.offroad.enabled ? ([['offroad', 'compass-outline', tr('Offroad')]] as [NavTarget, Icon, string][]) : []),
     ['trips', 'map-outline', tr('Călătorii')],
     ['clips', 'film-outline', tr('Clipuri')],
     ['settings', 'settings-outline', tr('Setări')],

@@ -204,7 +204,7 @@ export function CompassCard({ p, swap, ...c }: CardProps) {
           </T>
           {h != null && <Ribbon w={inner} h={9 * u} heading={h} skin={skin} />}
           <T size={10 * u} color={skin.muted}>
-            {tilt ? t('Tangaj {p}° · Ruliu {r}°', { p: sign(tilt.pitch), r: sign(tilt.roll) }) : NA}
+            {tilt ? t('Tangaj {p}° · Ruliu {r}°', { p: sign(tilt.pitch), r: tilt.roll == null ? NA : sign(tilt.roll) }) : NA}
           </T>
         </>
       )}

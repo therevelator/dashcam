@@ -23,7 +23,7 @@ const G = 9.81
 /** peste ≈0,9 g din GPS e zgomot, nu mașină */
 const MAX_GPS_G = 0.9
 
-type Tele = readonly [number, number, number, number, number]
+type Tele = readonly [number, number, number, number, number, ...(number | null | undefined)[]]
 type Route = readonly [number, number, number, number, number, number]
 
 export interface HarshCounts {

@@ -28,6 +28,7 @@ import { journalCsv, journalHtml } from '../lib/tripReport'
 import { cleanRoute, findJams, type Jam } from '../lib/routeStats'
 import { potholeLevel, POTHOLE_LABELS, potholesBetween } from '../lib/potholes'
 import { AccelChart } from './AccelChart'
+import { AttitudeSection } from './AttitudeSection'
 import { TripObdSection } from './obd/TripObd'
 import { DayReportBar } from './DayReport'
 import { GForceSection } from './GForce'
@@ -515,6 +516,8 @@ export function JournalDetail({
         {j.route && j.route.length > 2 && <AccelChart route={j.route} start={j.start} />}
 
         {j.tele && j.tele.length > 1 && <GForceSection j={j} />}
+
+        <AttitudeSection tele={j.tele} start={j.start} end={j.end} />
 
         <TripObdSection log={j.obd} span={j.end - j.start} />
 

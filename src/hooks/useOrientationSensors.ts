@@ -18,6 +18,8 @@ export interface OrientationState {
 }
 
 const UI_MS = 1000
+/** busola mare din Offroad se rotește odată cu mașina */
+const FAST_MS = 200
 /** peste viteza asta direcția GPS e bună și calibrează busola */
 const GPS_HEADING_SPEED = 4
 const GRADE_DIST_M = 80
@@ -44,7 +46,7 @@ export const compassText = (deg: number) =>
  *   nivelul (diferența lor, netezită lent). Panta = urcarea pe ultimii ~80 m parcurși.
  */
 export function useOrientationSensors(
-  o: { compass: boolean; barometer: boolean },
+  o: { compass: boolean; barometer: boolean; fast?: boolean },
   gpsRef: { current: GpsFix | null },
 ): OrientationState {
   const [state, setState] = useState<OrientationState>({
@@ -90,6 +92,9 @@ export function useOrientationSensors(
     let dist = 0
     let lastTick = Date.now()
     const hist: { d: number; a: number }[] = []
+    const uiMs = o.fast ? FAST_MS : UI_MS
+    // aceleași filtre, oricât de des le chemăm
+    const k = (perSec: number) => 1 - Math.pow(1 - perSec, uiMs / 1000)
 
     if (useMag) {
       Accelerometer.setUpdateInterval(50)
@@ -102,7 +107,7 @@ export function useOrientationSensors(
           aOk = true
         }),
       )
-      Magnetometer.setUpdateInterval(200)
+      Magnetometer.setUpdateInterval(o.fast ? 100 : 200)
       subs.push(
         Magnetometer.addListener(({ x: ex, y: ey, z: ez }) => {
           if (!aOk) return
@@ -156,7 +161,7 @@ export function useOrientationSensors(
         src = 'gps'
         if (magDeg != null) {
           const want = angDiff(magDeg, g.heading)
-          offset.current = offset.current == null ? want : offset.current + angDiff(offset.current, want) * 0.05
+          offset.current = offset.current == null ? want : offset.current + angDiff(offset.current, want) * k(0.05)
         }
       } else if (magDeg != null) {
         heading = wrap(magDeg + (offset.current ?? 0))
@@ -169,7 +174,7 @@ export function useOrientationSensors(
         const ba = altFromHpa(pressure)
         if (g?.altitude != null && (g.accuracy == null || g.accuracy < 25)) {
           const want = g.altitude - ba
-          altOffset = altOffset == null ? want : altOffset + (want - altOffset) * 0.02
+          altOffset = altOffset == null ? want : altOffset + (want - altOffset) * k(0.02)
         }
         altitude = altOffset != null ? ba + altOffset : null
         if (v != null && v >= GRADE_MIN_SPEED) {
@@ -193,12 +198,12 @@ export function useOrientationSensors(
           ? p
           : { heading, headingSrc: src, altitude, grade, hasBaro: has.baro, hasMag: has.mag },
       )
-    }, UI_MS)
+    }, uiMs)
     return () => {
       clearInterval(tick)
       subs.forEach((s) => s.remove())
     }
-  }, [has, o.compass, o.barometer, gpsRef])
+  }, [has, o.compass, o.barometer, o.fast, gpsRef])
 
   return state
 }
