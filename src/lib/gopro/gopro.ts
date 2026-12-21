@@ -48,27 +48,29 @@ export interface GoproState {
   copying: { name: string; done: number } | null
   /** filmări care așteaptă copierea */
   waiting: number
+  /** vin cadre de la cameră (imaginea live) */
+  image: boolean
   /** Wi-Fi-ul camerei: join = se leagă, manual = trebuie ales de utilizator din Setările telefonului */
   wifi: 'off' | 'join' | 'ready' | 'manual' | 'failed'
 }
 
-const IDLE: GoproState = { link: 'off', via: null, error: null, camera: null, video: null, copying: null, waiting: 0, wifi: 'off' }
+const IDLE: GoproState = { link: 'off', via: null, error: null, camera: null, video: null, copying: null, waiting: 0, image: false, wifi: 'off' }
 let state = IDLE
 const listeners = new Set<() => void>()
 function set(patch: Partial<GoproState>) {
   state = { ...state, ...patch }
   listeners.forEach((l) => l())
 }
-export const useGoproState = (): GoproState =>
-  useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-      return () => {
-        listeners.delete(l)
-      }
-    },
-    () => state,
-  )
+const subscribe = (l: () => void) => {
+  listeners.add(l)
+  return () => {
+    listeners.delete(l)
+  }
+}
+export const useGoproState = (): GoproState => useSyncExternalStore(subscribe, () => state)
+/** Pentru ecranul camerei și Live, fără redesenare la fiecare citire: null = nelegată, wait = fără imagine. */
+export const useGoproImage = (): 'ok' | 'wait' | null =>
+  useSyncExternalStore(subscribe, () => (state.link === 'off' ? null : state.image ? 'ok' : 'wait'))
 
 export const goproAvailable = () => !!goproNative
 
@@ -475,7 +477,7 @@ async function ensureWifi() {
   const g = getSettings().gopro
   if (!goproNative || joining) return
   // imaginea, bucla și copierea au toate nevoie de Wi-Fi-ul camerei
-  if (!g.preview && g.loop !== 'app' && g.copy === 'none') {
+  if (!g.preview && !wantView && g.loop !== 'app' && g.copy === 'none') {
     goproNative.leaveWifi()
     if (state.wifi !== 'off') set({ wifi: 'off' })
     return
@@ -824,15 +826,40 @@ export function goproForget() {
 
 // ---- imaginea live ----
 
-let sizeSet = false
+let paired = false
+let streamSize: 'big' | 'small' | null = null
+let wantView = false
 
-/** Cere camerei să trimită imaginea. Setările fluxului, o singură dată; dacă le refuză, merge și fără. */
-export async function goproStreamStart() {
+/** Imaginea e cerută pe tot ecranul sau de pagina Live, chiar dacă chenarul e oprit din Setări. */
+export function goproView(on: boolean) {
+  if (wantView === on) return
+  wantView = on
+  if (on) goproRetry()
+  else kick()
+}
+
+/** Vin cadre (pentru pagina Live). */
+export function goproImage(on: boolean) {
+  if (state.image !== on) set({ image: on })
+}
+
+/**
+ * Cere camerei să trimită imaginea. `small` = după câteva încercări fără imagine, un flux mai mic.
+ * Dacă refuză setările fluxului, merge și cu ce are.
+ */
+export async function goproStreamStart(small = false) {
   if (!goproNative?.wifiReady()) return
+  const get = (p: string) => goproNative!.httpGet(p, 3000).catch(() => {})
   // închide ecranul de împerechere al camerei, dacă anunțul prin Bluetooth nu a fost înțeles
-  if (!sizeSet) {
-    sizeSet = true
-    for (const p of [HTTP.pairDone, HTTP.streamSize, HTTP.streamBitrate]) await goproNative.httpGet(p, 3000).catch(() => {})
+  if (!paired) {
+    paired = true
+    await get(HTTP.pairDone)
+  }
+  const size = small ? 'small' : 'big'
+  if (streamSize !== size) {
+    streamSize = size
+    await get(HTTP.streamSize(small))
+    await get(HTTP.streamBitrate(small))
   }
   await goproNative.httpGet(HTTP.streamStart, 4000).catch(() => {})
 }

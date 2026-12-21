@@ -2551,4 +2551,7 @@ export default {
   'Camera, {0} min': 'Camera, {0} min',
   'Camera, tot cardul': 'Camera, whole card',
   'GoPro: bucla cu impactul a fost păstrată pe card': 'GoPro: the loop with the impact was kept on the card',
+  'Leagă telefonul la Wi-Fi-ul camerei din Setări → GoPro.': 'Connect the phone to the camera\'s Wi-Fi from Settings → GoPro.',
+  'Se leagă la Wi-Fi-ul camerei…': 'Joining the camera\'s Wi-Fi…',
+  'Camera GoPro nu e legată: {0}': 'The GoPro is not connected: {0}',
 }

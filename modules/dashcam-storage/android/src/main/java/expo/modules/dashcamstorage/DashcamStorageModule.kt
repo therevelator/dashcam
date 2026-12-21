@@ -492,6 +492,18 @@ class DashcamStorageModule : Module() {
       }
     }
 
+    // Live: cadrul de la GoPro, din imaginea ei live de pe ecran; false = nu are imagine acum
+    AsyncFunction("livePushGopro") { maxW: Int, quality: Int, promise: Promise ->
+      Handler(Looper.getMainLooper()).post {
+        try {
+          LivePreviewFrames.send(GoproPreviewView.snapshot(maxW.coerceIn(160, 1920)), quality) { promise.resolve(it) }
+        } catch (e: Throwable) {
+          promise.reject("ERR_LIVE_PREVIEW", e.message ?: e.toString(), e)
+        }
+      }
+    }
+    Function("liveCam") { cam: String -> LiveServer.setCam(cam) }
+
     Function("systemStatus") {
       val ctx = context ?: return@Function null
       SystemStatus.read(ctx)

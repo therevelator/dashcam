@@ -32,9 +32,9 @@ export const HTTP = {
   pairDone: '/gp/gpControl/command/wireless/pair/complete?success=1&deviceName=DashCam',
   streamStart: '/gp/gpControl/execute?p1=gpStream&c1=restart',
   streamStop: '/gp/gpControl/execute?p1=gpStream&c1=stop',
-  /** imagine 480p, 1 Mbps: destul pentru un chenar mic, puțin de decodat */
-  streamSize: '/gp/gpControl/setting/64/4',
-  streamBitrate: '/gp/gpControl/setting/62/1000000',
+  /** cel mai bun flux al lui Hero 6: 720p, 4 Mbps; `small` (480p, 1 Mbps) dacă nu vine */
+  streamSize: (small: boolean) => `/gp/gpControl/setting/64/${small ? 4 : 7}`,
+  streamBitrate: (small: boolean) => `/gp/gpControl/setting/62/${small ? 1000000 : 4000000}`,
 } as const
 
 /** Încheierea împerecherii prin Bluetooth: {rezultat: succes, numele telefonului} în protobuf. */

@@ -117,8 +117,10 @@ object LivePreviewFrames {
   private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
 
   /** Doar pe firul UI. false = preview indisponibil. */
-  fun push(activity: Activity?, maxW: Int, quality: Int, front: Boolean, done: (Boolean) -> Unit) {
-    val bmp = PreviewSampler.sampleBitmap(activity, maxW, front)
+  fun push(activity: Activity?, maxW: Int, quality: Int, front: Boolean, done: (Boolean) -> Unit) =
+    send(PreviewSampler.sampleBitmap(activity, maxW, front), quality, done)
+
+  fun send(bmp: Bitmap?, quality: Int, done: (Boolean) -> Unit) {
     if (bmp == null) {
       done(false)
       return

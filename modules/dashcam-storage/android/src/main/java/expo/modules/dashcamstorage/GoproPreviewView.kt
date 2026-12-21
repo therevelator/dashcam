@@ -1,10 +1,12 @@
 package expo.modules.dashcamstorage
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.MediaCodec
 import android.media.MediaFormat
+import android.os.SystemClock
 import android.view.Surface
 import android.view.TextureView
 import expo.modules.kotlin.AppContext
@@ -28,6 +30,8 @@ class GoproPreviewView(context: Context, appContext: AppContext) : ExpoView(cont
   private var running = false
   private var videoW = 16
   private var videoH = 9
+  /** ultimul cadru afișat; mai vechi de 2 s = imagine înghețată */
+  private var updatedAt = 0L
 
   init {
     texture.surfaceTextureListener = this
@@ -55,6 +59,7 @@ class GoproPreviewView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   fun destroy() {
+    if (current === this) current = null
     running = false
     update()
   }
@@ -65,7 +70,10 @@ class GoproPreviewView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = applyCrop()
-  override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+  override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
+    updatedAt = SystemClock.elapsedRealtime()
+    current = this
+  }
 
   override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
     worker?.finish()
@@ -179,7 +187,7 @@ class GoproPreviewView(context: Context, appContext: AppContext) : ExpoView(cont
     private fun openCodec(): MediaCodec? {
       val s = sps ?: return null
       val p = pps ?: return null
-      val fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, 848, 480)
+      val fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, 1280, 720)
       fmt.setByteBuffer("csd-0", ByteBuffer.wrap(START + s))
       fmt.setByteBuffer("csd-1", ByteBuffer.wrap(START + p))
       fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 1024 * 1024)
@@ -238,6 +246,17 @@ class GoproPreviewView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   companion object {
+    /** view-ul cu imagine, pentru pagina Live (doar pe firul UI) */
+    private var current: GoproPreviewView? = null
+
+    /** Doar pe firul UI. Tot cadrul primit de la cameră (netăiat), cel mult [maxW] lățime; null fără imagine. */
+    fun snapshot(maxW: Int): Bitmap? {
+      val v = current ?: return null
+      if (!v.texture.isAvailable || SystemClock.elapsedRealtime() - v.updatedAt > 2000 || v.videoW < 100) return null
+      val w = minOf(maxW, v.videoW)
+      return v.texture.getBitmap(w, maxOf(1, w * v.videoH / v.videoW))
+    }
+
     private const val KEEP_ALIVE = "_GPHD_:0:0:2:0.000000\n"
     private const val KEEP_ALIVE_MS = 2500L
     private const val STALL_MS = 4000L
