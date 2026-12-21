@@ -18,7 +18,7 @@ import {
   type SignInfo,
   useSignsModelStatus,
 } from '../lib/signs'
-import { aliasLimit, fitsMotion, LEFT_ROAD_DEG, type Motion, type SignGroup, STOP_CLASS, YIELD_CLASS } from '../lib/signFilter'
+import { aliasLimit, fitsMotion, isForeignSign, LEFT_ROAD_DEG, type Motion, type SignGroup, STOP_CLASS, YIELD_CLASS } from '../lib/signFilter'
 
 /**
  * react-native-fast-tflite creează obiectele native chiar la import, iar biblioteca nativă (LiteRT)
@@ -600,6 +600,7 @@ export function useSignRecognizer(
 
   const onSign = useCallback((rawId: number, sure: boolean, aspect: number) => {
     const now = Date.now()
+    if (isForeignSign(SIGNS[rawId]?.mtsd)) return
     // panoul luminos și limita temporară pe galben sunt tot limite: aceeași clasă, aceleași voturi
     const alias = aliasLimit(SIGNS[rawId]?.mtsd)
     const aliasId = alias ? limitClassOf(alias) : -1

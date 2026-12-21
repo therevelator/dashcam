@@ -70,6 +70,14 @@ export function fitsMotion(classId: number, group: SignGroup, m: Motion): boolea
 }
 
 /**
+ * Clase Mapillary care nu există pe drumurile din Europa. „Wrong way” e un panou american, roșu cu
+ * text: la noi ieșea doar ca citire greșită a altui semn roșu („accesul interzis” are clasa lui, 17,
+ * iar cercul alb cu margine roșie, 15). „Unsure” e o săgeată de curbă fără direcție sigură.
+ */
+const NOT_IN_EUROPE = new Set(['regulatory--wrong-way', 'complementary--chevron-right-unsure'])
+export const isForeignSign = (mtsd: string | undefined) => !!mtsd && NOT_IN_EUROPE.has(mtsd)
+
+/**
  * Valoarea (km/h) a unei clase Mapillary care în Europa e tot o limită obișnuită:
  * - panoul luminos („led-80”);
  * - „complementary--maximum-speed-limit-30”: în SUA e viteza recomandată, pe galben. La noi pe

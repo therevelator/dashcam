@@ -18,6 +18,7 @@ Priority order: **sign read by the camera (yellow temporary signs included) > ex
   - Every sign in a frame counts (up to 4 boxes), so a limit on the same pole as a pedestrian crossing is not lost.
   - Yellow / orange (temporary) signs: when a crop is ≥ 12% yellow, it is classified a second time with the yellow turned white, and the better result wins.
   - LED limits and yellow limits that the model reads as "advisory" plates count as normal limits.
+  - "Wrong way" (a US panel) is never shown; curve chevrons are shown as "Dangerous curve to the left / right".
   - Motion filter (`src/lib/signFilter.ts`): while turning (35° or more within 5 s, e.g. in a roundabout) Stop, Yield and minor signs are ignored; Stop is also ignored above 60 km/h and Yield above 80 km/h, since they belong to another road. These signs leave the screen after 12 s.
   - After a turn (50° or more) onto another road in the map, the limit read on the old road is dropped and the map limit is shown.
   - Model v4 (`signs-model-europe.yml`): trained on Roboflow "Traffic Signs Detection Europe" (CC BY 4.0) + GTSDB / GTSRB, with yellow variants, without Mapillary. The dataset ZIP is read from the draft release `signs-data-europe-v14`; published only if it reads better than v3. Until then the app uses v3.

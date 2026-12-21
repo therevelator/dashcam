@@ -2,8 +2,8 @@ import { N_ } from '../i18n'
 // numele în română ale semnelor din Mapillary (clasele 74+ ale modelului v3), după eticheta MTSD.
 // Modelul le are și el, dar traduse automat; aici sunt cele bune.
 export const MTSD_RO: Record<string, string> = {
-  'complementary--chevron-left': N_('Săgeată curbă stânga'),
-  'complementary--chevron-right': N_('Săgeată curbă dreapta'),
+  'complementary--chevron-left': N_('Curbă periculoasă la stânga'),
+  'complementary--chevron-right': N_('Curbă periculoasă la dreapta'),
   'regulatory--one-way-left': N_('Sens unic spre stânga'),
   'complementary--distance': N_('Panou distanță'),
   'regulatory--one-way-right': N_('Sens unic spre dreapta'),
@@ -29,7 +29,6 @@ export const MTSD_RO: Record<string, string> = {
   'regulatory--pedestrians-only': N_('Doar pietoni'),
   'regulatory--weight-limit': N_('Masă maximă'),
   'warning--divided-highway-ends': N_('Sfârșit drum cu sens despărțit'),
-  'complementary--chevron-right-unsure': N_('Săgeată curbă dreapta (2)'),
   'warning--winding-road-first-left': N_('Drum șerpuit, prima la stânga'),
   'warning--height-restriction': N_('Înălțime limitată'),
   'warning--stop-ahead': N_('Stop în față'),
