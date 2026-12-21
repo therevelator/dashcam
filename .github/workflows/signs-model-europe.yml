@@ -25,39 +25,12 @@ env:
   GTSRB_URL: https://sid.erda.dk/public/archives/daaeac0d7ce1152aea9b61d9f1e19370/GTSRB-Training_fixed.zip
 
 jobs:
-  data:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      # ciornele se văd doar cu drept de scriere
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-      - run: pip install pillow
-      - name: Ia setul europe din release-ul ciornă
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$DATA_TAG\") | .assets[] | select(.name | endswith(\".zip\"))][0].id // empty")
-          if [ -z "$id" ]; then echo "::error::Nu găsesc arhiva în release-ul ciornă $DATA_TAG"; exit 1; fi
-          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$id" -H 'Accept: application/octet-stream' > europe.zip
-          echo "$DATA_SHA256  europe.zip" | sha256sum -c -
-          mkdir -p rf && unzip -q europe.zip -d rf && rm europe.zip
-          python tools/signs-model/prepare_roboflow.py rf europe
-          tar -cf europe.tar europe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: europe-data
-          path: europe.tar
-          retention-days: 7
-
   classifier:
-    needs: data
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    permissions:
+      # release-ul ciornă se vede doar cu drept de scriere
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -67,12 +40,13 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-noto-color-emoji
           pip install tensorflow==2.22.0 pillow
-      - uses: actions/download-artifact@v4
-        with:
-          name: europe-data
+      - name: Setul europe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/signs-model/fetch_europe.sh
       - name: Date
         run: |
-          tar -xf europe.tar && mkdir -p data
+          mkdir -p data
           curl -fL --retry 3 -o data/gtsdb.zip "$GTSDB_URL"
           curl -fL --retry 3 -o data/gtsrb.zip "$GTSRB_URL"
           unzip -q data/gtsdb.zip -d data/gtsdb && unzip -q data/gtsrb.zip -d data/gtsrb && rm data/*.zip
@@ -86,9 +60,11 @@ jobs:
           path: out/
 
   detector:
-    needs: data
     runs-on: ubuntu-latest
     timeout-minutes: 355
+    permissions:
+      # release-ul ciornă se vede doar cu drept de scriere
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -99,12 +75,13 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-noto-color-emoji
           pip install torch==2.14.1 torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install ultralytics==8.4.231 litert-torch==0.10.0 tensorflow==2.22.0 pillow
-      - uses: actions/download-artifact@v4
-        with:
-          name: europe-data
+      - name: Setul europe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/signs-model/fetch_europe.sh
       - name: Date
         run: |
-          tar -xf europe.tar && mkdir -p data
+          mkdir -p data
           curl -fL --retry 3 -o data/gtsdb.zip "$GTSDB_URL"
           unzip -q data/gtsdb.zip -d data/gtsdb && rm data/*.zip
           python tools/signs-model/prepare_gtsdb.py "$(dirname "$(find data/gtsdb -name gt.txt | head -1)")" data/yolo --synth
@@ -138,7 +115,7 @@ jobs:
           merge-multiple: true
       - name: Descriere model
         run: |
-          tar -xf art/europe.tar && mkdir -p out old
+          mkdir -p out old
           cp art/sign-detector.tflite art/sign-classifier.tflite out/
           python3 - <<'PY'
           import json, os, time
@@ -155,6 +132,10 @@ jobs:
               'extra': extra,
           }, open('out/signs-model.json', 'w'), ensure_ascii=False)
           PY
+      - name: Setul europe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/signs-model/fetch_europe.sh
       - name: Mai bun decât v3?
         run: |
           for f in sign-detector.tflite sign-classifier.tflite signs-model.json; do
