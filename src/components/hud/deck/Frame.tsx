@@ -26,7 +26,7 @@ export const Frame = memo(function Frame({ skin, kind = 'card', u, left = 'flat'
           {skin.id === 'neon' ? (
             <Neon w={w} h={h} u={u} kind={kind} color={skin.accent} />
           ) : skin.id === 'cockpit' ? (
-            <Cockpit w={w} h={h} u={u} kind={kind} skin={skin} sides={[left, right]} id={id} />
+            <Cockpit w={w} h={h} u={u} skin={skin} sides={[left, right]} id={id} />
           ) : (
             <Frost w={w} h={h} u={u} kind={kind} id={id} />
           )}
@@ -91,7 +91,7 @@ function Neon({ w, h, u, kind, color }: P & { color: string }) {
 }
 
 /** Cadran de bord: forma vine din locul lui în cască (vezi cockpitShapes). */
-function Cockpit({ w, h, u, kind, skin, sides, id }: P & { skin: Skin; sides: [Side, Side]; id: string }) {
+function Cockpit({ w, h, u, skin, sides, id }: Omit<P, 'kind'> & { skin: Skin; sides: [Side, Side]; id: string }) {
   const { accent: amber, accent2: teal } = skin
   const defs = (
     <Defs>
@@ -102,15 +102,6 @@ function Cockpit({ w, h, u, kind, skin, sides, id }: P & { skin: Skin; sides: [S
       </LinearGradient>
     </Defs>
   )
-  // portret: comenzile stau pe o consolă joasă, sub cadrane
-  if (kind === 'rail')
-    return (
-      <G>
-        {defs}
-        <Rect x={1} y={1} width={w - 2} height={h - 2} rx={Math.min(18 * u, h / 2)} fill={`url(#${id})`} stroke="#6d95a3" strokeOpacity={0.7} strokeWidth={1.2} />
-        <Glow d={`M${w * 0.36},1.5 H${w * 0.64}`} color={amber} />
-      </G>
-    )
   const [l, r] = sides
   const g = gauge(w, h, u, l, r)
   return (

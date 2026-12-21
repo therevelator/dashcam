@@ -31,12 +31,19 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme
   const win = useWindowDimensions()
   const skin = SKINS[theme]
   const { insets: i, portrait } = p
-  const z = deckSize(win.width, win.height, i)
-  const { u, pad, gap } = z
+  const base = deckSize(win.width, win.height, i)
+  const { u, pad } = base
+  const cockpit = theme === 'cockpit'
+  // Cockpit în portret: butoanele stau direct pe bord, lipite de cadrane și cât mai jos, fără spațiu gol
+  const low = cockpit && portrait
+  const z = low ? { ...base, rail: Math.round(60 * u) } : base
+  const gap = base.gap
+  const railGap = low ? 0 : gap
+  // liniuța de jos a iPhone-ului e subțire: din marginea ei sigură păstrăm doar cât să n-o acopere butoanele
+  const bottom = low ? Math.max(Math.round(5 * u), i.bottom - 14) : i.bottom + pad
   const [mid, setMid] = useState({ w: 0, h: 0 })
   const [sideW, setSideW] = useState(0)
   const [deck, setDeck] = useState({ w: 0, h: 0 })
-  const cockpit = theme === 'cockpit'
   const shown = p.speed != null && p.speed !== '—' ? Number(p.speed) : null
   const obd = useSettings().obd
   const hasSide = !!p.zoom || !!p.exposure
@@ -98,7 +105,7 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme
       <View
         pointerEvents="box-none"
         onLayout={(e) => setDeck({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
-        style={cockpit ? { paddingHorizontal: 10 * u, paddingTop: 13 * u, paddingBottom: 9 * u } : null}
+        style={cockpit ? { paddingHorizontal: 10 * u, paddingTop: 13 * u, paddingBottom: (portrait ? 7 : 9) * u } : null}
       >
         <Panels p={p} skin={skin} z={z} speed={shown} />
       </View>
@@ -106,7 +113,7 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme
   )
 
   // cât rămâne sub cadrane până la marginea ecranului (în portret, și bara de comenzi)
-  const under = i.bottom + pad + (portrait ? z.rail + gap : 0)
+  const under = bottom + (portrait ? z.rail + railGap : 0)
   const consoleW = z.rail + pad + gap + i.right
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
@@ -125,9 +132,9 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: DeckTheme
         style={{
           flex: 1,
           flexDirection: portrait ? 'column' : 'row',
-          gap,
+          gap: portrait ? railGap : gap,
           paddingTop: i.top + pad,
-          paddingBottom: i.bottom + pad,
+          paddingBottom: bottom,
           paddingLeft: i.left + pad,
           paddingRight: i.right + pad,
         }}
@@ -269,14 +276,14 @@ function Rail({ p, skin, z }: { p: HudProps; skin: Skin; z: DeckSize }) {
   ].filter(Boolean)
   return (
     <View pointerEvents="box-none" style={p.portrait ? { height: rail } : { width: rail }}>
-      {/* Cockpit în landscape: consola e desenată pe toată înălțimea ecranului */}
-      {(skin.id !== 'cockpit' || p.portrait) && <Frame skin={skin} kind="rail" u={u} />}
+      {/* Cockpit: butoanele stau direct pe consolă (landscape) sau pe bord (portret) */}
+      {skin.id !== 'cockpit' && <Frame skin={skin} kind="rail" u={u} />}
       <FitBox
         horizontal={p.portrait}
         fill
         origin="center"
         style={[StyleSheet.absoluteFill, { alignItems: 'center' }]}
-        contentStyle={{ flexDirection: p.portrait ? 'row' : 'column', alignItems: 'center', justifyContent: 'space-evenly', gap: 4 * u, padding: 6 * u }}
+        contentStyle={{ flexDirection: p.portrait ? 'row' : 'column', alignItems: 'center', justifyContent: 'space-evenly', gap: 4 * u, paddingHorizontal: (p.portrait ? 6 : 3) * u, paddingVertical: (p.portrait ? 2 : 6) * u }}
       >
         {p.portrait ? [...items].reverse() : items}
       </FitBox>
