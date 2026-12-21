@@ -1,0 +1,2 @@
+# Schimbarea acestui fișier pe un branch claude/** pornește signs-model-europe.yml.
+1
