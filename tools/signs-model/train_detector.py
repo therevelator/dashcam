@@ -17,6 +17,7 @@ def main():
     ap.add_argument('--epochs', type=int, default=80)
     ap.add_argument('--imgsz', type=int, default=640)
     ap.add_argument('--weights', default='yolov8n.pt')
+    ap.add_argument('--hours', type=float, default=None, help='limită de timp (runner-ul merge pe CPU); bate --epochs')
     a = ap.parse_args()
 
     model = YOLO(a.weights)
@@ -24,6 +25,7 @@ def main():
         data=str(a.data),
         imgsz=a.imgsz,
         epochs=a.epochs,
+        time=a.hours,
         batch=16,
         device='cpu',
         workers=4,

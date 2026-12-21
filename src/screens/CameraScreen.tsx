@@ -87,6 +87,7 @@ import { useCountry } from '../hooks/useCountry'
 import { roadTypeOfMap, type RoadType } from '../lib/trafficRules'
 import { SignBadge, SignChips, SignDiagLayer, type SignStatus } from '../components/SignBadge'
 import { DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
+import { TurnTracker } from '../lib/signFilter'
 import { limitClassOf, SIGNS, updateSignsModelIfOld } from '../lib/signs'
 import { captureScreen, onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
 import { File, Paths } from 'expo-file-system'
@@ -346,6 +347,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const signsDiag = !!settings.signs.debug
   // țara (pentru limitele legale) și distanța parcursă (expirarea limitelor citite); se completează mai jos, după GPS
   const roadCtx = useRef<RoadContext>({ country: 'RO', odoM: 0 })
+  const turnTracker = useRef(new TurnTracker())
   // pe loc (sub 5 km/h): o analiză pe secundă în loc de 3, telefonul se încălzește mai puțin; la
   // semafor semnele se recunosc în continuare, doar mai rar
   const stoppedRef = useRef(false)
@@ -834,7 +836,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const country = useCountry(gps)
   const odoPrev = useRef<{ lat: number; lon: number } | null>(null)
   useEffect(() => {
-    if (!gps) return
+    if (!gps) {
+      // fără GPS nu știm nici viteza, nici virajul: nu tăiem semne după valori vechi
+      roadCtx.current.motion = undefined
+      return
+    }
+    const kmh = gps.speed != null && gps.speed >= 0 ? gps.speed * 3.6 : null
+    const now = Date.now()
+    turnTracker.current.push(now, gps.heading, kmh)
+    roadCtx.current.motion = { speedKmh: kmh, turnDeg: turnTracker.current.turn(now) }
     const p = odoPrev.current
     odoPrev.current = { lat: gps.latitude, lon: gps.longitude }
     if (!p) return
@@ -942,9 +952,21 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     if (signs.road !== mapRoad) signs.resetRoad()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapRoad])
-  // prioritatea: limita pusă explicit în hartă > semnul citit de cameră > limita legală estimată din hartă
+  const mapWay = mapLimit?.wayId ?? 0
+  const prevMapWay = useRef(0)
+  useEffect(() => {
+    const prev = prevMapWay.current
+    if (mapWay) prevMapWay.current = mapWay
+    // doar dacă harta are ce arăta în loc; altfel limita citită rămâne până expiră după distanță
+    if (prev && mapWay && prev !== mapWay && mapKmh > 0) signs.leftRoad()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapWay])
+  // prioritatea: indicatorul citit de cameră (inclusiv cel galben, temporar) > limita pusă explicit
+  // în hartă > limita legală după panoul văzut (localitate, autostradă) > limita estimată din hartă.
+  // Unde nu e niciun semn valabil (a expirat după distanță / tip de drum) rămâne harta.
   const signKmh = signs.active ? signs.limit?.limit ?? 0 : 0
-  const useMapLimit = mapKmh > 0 && (!!mapLimit?.explicit || !signKmh)
+  const signExplicit = signKmh > 0 && !signs.limit?.implied
+  const useMapLimit = mapKmh > 0 && !signExplicit && (!!mapLimit?.explicit || !signKmh)
   limitRef.current = useMapLimit ? mapKmh : signKmh
   // în Jurnal: fiecare limită nouă din hartă, cu drumul și sursa (ca să se poată verifica după drum)
   const loggedMap = useRef('')
@@ -973,7 +995,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const o = orientRef.current
     const altitude = o.altitude ?? gps.altitude
     const heading = gps.heading ?? (o.headingSrc === 'mag' ? o.heading : null)
-    pushSample(gps.latitude, gps.longitude, gps.speed, altitude, heading)
+    pushSample(gps.latitude, gps.longitude, gps.speed, altitude, heading, limitRef.current)
     // variația vitezei din GPS învață axa „înainte” a telefonului (telemetria pe axele mașinii)
     vehicleFrame.gps(gps.speed, gps.heading ?? -1, Date.now())
     tripSample(gps.latitude, gps.longitude, gps.speed, gps.accuracy, {

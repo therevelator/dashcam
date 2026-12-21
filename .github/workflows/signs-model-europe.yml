@@ -1,0 +1,162 @@
+name: Model semne v4 (Europa)
+
+# Modelul de semne antrenat pe setul Roboflow „Traffic Signs Detection Europe” (55 de clase
+# europene, CC BY 4.0), plus GTSDB / GTSRB și semne sintetice. Fără Mapillary. Pozele (exportul
+# Roboflow „YOLOv8”, ZIP) vin de pe branch-ul DATA_BRANCH sau din release-ul ciornă DATA_TAG
+# (tools/signs-model/fetch_europe.sh). Publică release-ul signs-model-v4 doar dacă
+# modelul nou citește mai bine decât v3 pe pozele de validare.
+on:
+  # pornește de pe branch-ul de lucru când se schimbă fișierul „run” (la fel ca la plates-model)
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'tools/signs-model/europe-run.txt'
+  workflow_dispatch:
+
+concurrency:
+  group: signs-model-europe
+  cancel-in-progress: false
+
+env:
+  TAG: signs-model-v4
+  DATA_BRANCH: signs-data
+  DATA_TAG: signs-data-europe-v14
+  # exact arhiva verificată (v14, 4.381 de poze)
+  DATA_SHA256: 518163edf39002735ce9fc3ddd9db6113216f32828bd7a384cdf39a939cdfab1
+  GTSDB_URL: https://sid.erda.dk/public/archives/ff17dc924eba88d5d01a807357d6614c/FullIJCNN2013.zip
+  GTSRB_URL: https://sid.erda.dk/public/archives/daaeac0d7ce1152aea9b61d9f1e19370/GTSRB-Training_fixed.zip
+
+jobs:
+  classifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      # release-ul ciornă se vede doar cu drept de scriere
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Dependențe
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-noto-color-emoji
+          pip install tensorflow==2.22.0 pillow
+      - name: Setul europe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/signs-model/fetch_europe.sh
+      - name: Date
+        run: |
+          mkdir -p data
+          curl -fL --retry 3 -o data/gtsdb.zip "$GTSDB_URL"
+          curl -fL --retry 3 -o data/gtsrb.zip "$GTSRB_URL"
+          unzip -q data/gtsdb.zip -d data/gtsdb && unzip -q data/gtsrb.zip -d data/gtsrb && rm data/*.zip
+          echo "GTSDB_DIR=$(dirname "$(find data/gtsdb -name gt.txt | head -1)")" >> "$GITHUB_ENV"
+          echo "GTSRB_DIR=$(dirname "$(dirname "$(find data/gtsrb -name 'GT-00000.csv' | head -1)")")" >> "$GITHUB_ENV"
+      - run: python tools/signs-model/prepare_gtsdb.py "$GTSDB_DIR" data/yolo --background data/background
+      - run: python tools/signs-model/train_classifier.py "$GTSRB_DIR" data/background out --synth-bg data/yolo/images/train --synth-per-class 1000 --mtsd europe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: classifier
+          path: out/
+
+  detector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    permissions:
+      # release-ul ciornă se vede doar cu drept de scriere
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Dependențe
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-noto-color-emoji
+          pip install torch==2.14.1 torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install ultralytics==8.4.231 litert-torch==0.10.0 tensorflow==2.22.0 pillow
+      - name: Setul europe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/signs-model/fetch_europe.sh
+      - name: Date
+        run: |
+          mkdir -p data
+          curl -fL --retry 3 -o data/gtsdb.zip "$GTSDB_URL"
+          unzip -q data/gtsdb.zip -d data/gtsdb && rm data/*.zip
+          python tools/signs-model/prepare_gtsdb.py "$(dirname "$(find data/gtsdb -name gt.txt | head -1)")" data/yolo --synth
+          for s in train val; do for k in images labels; do cp europe/det/$k/$s/* data/yolo/$k/$s/; done; done
+          ls data/yolo/images/train | wc -l
+      - run: python tools/signs-model/train_detector.py data/yolo/data.yaml out --epochs 60 --hours 4.7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: detector
+          path: |
+            out/sign-detector.tflite
+            out/sign-detector.pt
+          if-no-files-found: ignore
+
+  publish:
+    needs: [classifier, detector]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install tensorflow==2.22.0 pillow
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+          merge-multiple: true
+      - name: Descriere model
+        run: |
+          mkdir -p out old
+          cp art/sign-detector.tflite art/sign-classifier.tflite out/
+          python3 - <<'PY'
+          import json, os, time
+          extra = json.load(open('art/classes-extra.json'))
+          json.dump({
+              'version': 4,
+              'built': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+              'commit': os.environ['GITHUB_SHA'],
+              'detector': 'sign-detector.tflite',
+              'classifier': 'sign-classifier.tflite',
+              'classes': 74 + len(extra),
+              'background': 43,
+              'source': 'Traffic Signs Detection Europe, radu-oprea-r4xnm, Roboflow Universe (CC BY 4.0)',
+              'extra': extra,
+          }, open('out/signs-model.json', 'w'), ensure_ascii=False)
+          PY
+      - name: Setul europe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/signs-model/fetch_europe.sh
+      - name: Mai bun decât v3?
+        run: |
+          for f in sign-detector.tflite sign-classifier.tflite signs-model.json; do
+            curl -fsSL --retry 3 -o "old/$f" "https://github.com/${GITHUB_REPOSITORY}/releases/download/signs-model-v3/$f"
+          done
+          python tools/signs-model/evaluate.py europe/val.json europe/det/images/val old out
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: Model semne de circulație v4 (Europa)
+          body: |
+            Detector YOLOv8n și clasificator antrenate pe „Traffic Signs Detection Europe” (radu-oprea-r4xnm,
+            Roboflow Universe, CC BY 4.0), GTSDB, GTSRB și semne sintetice, cu variante pe fond galben.
+            Rezultatele față de v3, pe pozele de validare, sunt în evaluation.json.
+          make_latest: false
+          prerelease: true
+          files: |
+            out/sign-detector.tflite
+            out/sign-classifier.tflite
+            out/signs-model.json
+            out/evaluation.json

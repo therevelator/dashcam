@@ -223,6 +223,8 @@ function dataCsv(track: ClipTrack, mph: boolean): string {
     }
     const alt = track.samples[i][4]
     const hdg = track.samples[i][5]
+    // limita aplicată în proba asta (clipurile noi), altfel cea refăcută din semne
+    const lim = track.samples[i][6] ?? limit
     const gr = grades[i]
     rows.push(
       [
@@ -236,7 +238,7 @@ function dataCsv(track: ClipTrack, mph: boolean): string {
         alt != null && alt !== -9999 ? alt.toFixed(0) : '',
         gr != null ? gr.toFixed(1) : '',
         hdg != null && hdg >= 0 ? String(hdg) : '',
-        limit || '',
+        lim || '',
         sign,
       ].join(';'),
     )

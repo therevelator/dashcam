@@ -93,8 +93,10 @@ export function clipStats(t: ClipTrack): ClipStats {
       else if (info?.endsLimit) limit = 0
       k++
     }
-    if (limit > 0 && x[3] >= 0) {
-      const over = x[3] * 3.6 - limit
+    // clipurile noi: limita aplicată e chiar în probă (semn sau hartă, ca pe ecran)
+    const lim = x[6] ?? limit
+    if (lim > 0 && x[3] >= 0) {
+      const over = x[3] * 3.6 - lim
       if (over > 0) {
         overLimitSec++
         maxOverKmh = Math.max(maxOverKmh, over)

@@ -24,6 +24,8 @@ export interface TrackSample {
   alt: number
   /** direcție grade, -1 = necunoscută */
   hdg: number
+  /** limita de viteză aplicată în momentul ăsta (semn sau hartă, ca pe ecran), km/h; 0 = necunoscută */
+  lim: number
 }
 
 export interface ClipTrack {
@@ -31,7 +33,10 @@ export interface ClipTrack {
   /** începutul și sfârșitul clipului, ms */
   start: number
   end: number
-  /** [ms de la start, lat, lon, viteză m/s sau -1, altitudine m (opțional), direcție grade sau -1 (opțional)] */
+  /**
+   * [ms de la start, lat, lon, viteză m/s sau -1, altitudine m (opțional), direcție grade sau -1 (opțional),
+   * limita aplicată km/h, 0 = necunoscută (opțional; lipsește la clipurile vechi)]
+   */
   samples: TrackTuple[]
   /** forța g (abaterea de la 1g, maximul pe ~250 ms): [ms de la start, g]; lipsește la clipurile vechi */
   g?: [number, number][]
@@ -52,7 +57,7 @@ export interface ClipTrack {
   bare?: boolean
 }
 
-export type TrackTuple = [number, number, number, number, number?, number?]
+export type TrackTuple = [number, number, number, number, number?, number?, number?]
 
 // 10 h la 1/s: jurnalul unui drum de 8 h are tot traseul (ținta: 8 h continuu)
 const MAX_SAMPLES = 10 * 3600
@@ -64,6 +69,8 @@ export function pushSample(
   speed: number | null,
   altitude: number | null = null,
   heading: number | null = null,
+  /** limita de viteză aplicată acum (cea de pe ecran), km/h; 0 = necunoscută */
+  limitKmh = 0,
 ) {
   const t = Date.now()
   const last = buffer[buffer.length - 1]
@@ -76,6 +83,7 @@ export function pushSample(
     spd: speed != null && speed >= 0 ? speed : -1,
     alt: altitude ?? NaN,
     hdg: heading != null && heading >= 0 ? heading : -1,
+    lim: limitKmh > 0 ? Math.round(limitKmh) : 0,
   })
   if (buffer.length > MAX_SAMPLES) buffer.splice(0, buffer.length - MAX_SAMPLES)
 }
@@ -182,6 +190,7 @@ export function writeTrack(clipPath: string, start: number, end: number) {
           +s.spd.toFixed(2),
           Number.isFinite(s.alt) ? +s.alt.toFixed(1) : -9999,
           Math.round(s.hdg),
+          s.lim ?? 0,
         ] as TrackTuple,
     )
     const g = gBetween(start, end)

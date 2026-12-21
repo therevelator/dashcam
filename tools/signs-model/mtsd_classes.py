@@ -121,6 +121,10 @@ def mapped_class(label: str):
     b = base(label)
     if b in EXACT:
         return EXACT[b]
+    # eticheta dă direct clasa (prepare_roboflow.py, semne fără echivalent în EXACT)
+    m = re.fullmatch(r'class--(\d+)', b)
+    if m:
+        return int(m.group(1))
     m = re.fullmatch(r'regulatory--maximum-speed-limit-(\d+)', b)
     if m and int(m.group(1)) in SPEED:
         return SPEED[int(m.group(1))]
@@ -161,6 +165,10 @@ def speed_of(label: str):
 
 # numele verificate de mână pentru clasele noi din modelul v3
 RO_NAMES = {
+    "regulatory--weight-limit-7.5t": "Interzis peste 7,5 t",
+    "information--taxi-rank": "Stație taxi",
+    "warning--trams-crossing": "Tramvai",
+    "warning--roundabout-ahead": "Presemnalizare sens giratoriu",
     "complementary--chevron-left": "Săgeată curbă stânga",
     "complementary--chevron-right": "Săgeată curbă dreapta",
     "regulatory--one-way-left": "Sens unic spre stânga",

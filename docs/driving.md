@@ -10,11 +10,19 @@ Day / Night / Parking plus any modes you create. Each mode has: screen brightnes
 
 ## Speed limit
 
-Priority order: **explicit map limit > sign read by the camera > estimated map limit > fixed value**.
+Priority order: **sign read by the camera (yellow temporary signs included) > explicit map limit > legal limit after a town / motorway panel > estimated map limit > fixed value**. Where no sign is valid (expired by distance or road type), the map limit is used.
 
 - **Temporal fusion (`src/lib/tsrFusion.ts`)**: Separates `sign_detected_raw` from `active_speed_limit`. Uses voting + hysteresis (single-frame confirmation only at `cls >= 0.95 && det >= 0.50`, otherwise 2 votes within `3 s`), TTL (`30 min`), distance expiry (`1 km` in town / `5 km` outside), and road-type change reset, fused with offline OSM map-matching + heading/speed.
 - **Offline speed map** 🧪: built from OpenStreetMap by `tools/speed-map/` (workflow `speed-map.yml`, monthly), published in release `speed-map-ro-v1` (Romania, ~18.6 MB). Downloaded automatically on first need. Roads without `maxspeed` get the legal Romanian limit, marked with `~`. *Settings → Speed limits from map → Check here* shows the limit at your position.
 - **Traffic sign recognition** (Android 8+ and iPhone): local model (YOLOv8n detector + classifier, 212 classes incl. Mapillary). Model downloaded once from release `signs-model-v3` (falls back to v2/v1). Current limit shown as a round sign; last sign next to it. Off in Parking. *Settings → Signs → Test the model* runs a self test. Status pill appears when something is wrong. Worked offline on the test clip; on the phones it has had problems in the past.
+  - Every sign in a frame counts (up to 4 boxes), so a limit on the same pole as a pedestrian crossing is not lost.
+  - Yellow / orange (temporary) signs: when a crop is ≥ 12% yellow, it is classified a second time with the yellow turned white, and the better result wins.
+  - LED limits and yellow limits that the model reads as "advisory" plates count as normal limits.
+  - "Wrong way" (a US panel) is never shown; curve chevrons are shown as "Dangerous curve to the left / right".
+  - Motion filter (`src/lib/signFilter.ts`): while turning (35° or more within 5 s, e.g. in a roundabout) Stop, Yield and minor signs are ignored; Stop is also ignored above 60 km/h and Yield above 80 km/h, since they belong to another road. These signs leave the screen after 12 s.
+  - After a turn (50° or more) onto another road in the map, the limit read on the old road is dropped and the map limit is shown.
+  - Model v4 (`signs-model-europe.yml`): trained on Roboflow "Traffic Signs Detection Europe" (CC BY 4.0) + GTSDB / GTSRB, with yellow variants, without Mapillary. The dataset ZIP is read from the temporary branch `signs-data`, or from the draft release `signs-data-europe-v14`; published only if it reads better than v3. Until then the app uses v3.
+  - False positives: boxes seen side-on (width / height under 0.6 for limits, 0.68 for most signs, 0.8 for Stop / Yield and minor signs) are ignored, since those signs face a side street or a petrol station exit. Stop, Yield and minor signs (keep left / right, pass either side, two-way traffic, complementary panels) need 3 sightings within 4 s; other non-limit signs at least 2.
 - **Traffic rules per country** (`src/lib/trafficRules.ts`): legal limits for town / outside / expressway / motorway / residential zone; country from reverse geocoding (default RO). Town entry/exit signs change the road type. A sign limit expires after 1 km in town / 5 km outside, or when the road type changes.
 
 ## Alerts while driving
