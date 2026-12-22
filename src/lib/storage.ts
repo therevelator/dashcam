@@ -208,7 +208,7 @@ export function deleteLoopClip(uri: string) {
   } catch {}
 }
 
-/** Ștergere manuală din Salvate / Impact (singurul fel în care dispare un clip de impact). */
+/** Ștergere manuală din Salvate / Impact (clipurile de impact dispar doar la cererea omului). */
 export function deleteKeptClip(uri: string) {
   deleteWithTrack(uri)
 }
@@ -442,11 +442,11 @@ function listMedia(dirs: Directory[]): SavedClip[] {
 
 export const listSavedClips = () => listMedia(allSavedDirs())
 
-/** „Șterge tot” din Salvate (intern + card). Clipurile de impact nu se ating. Copiile din galerie rămân. */
-export function clearSavedClips(): { deleted: number; bytes: number } {
+/** Șterge toate fișierele din listă, mai puțin cele la care se lucrează acum (ștampila). */
+function clearKept(list: SavedClip[]): { deleted: number; bytes: number } {
   let deleted = 0
   let bytes = 0
-  for (const c of listSavedClips()) {
+  for (const c of list) {
     if (processing.has(toPath(c.uri))) continue
     try {
       deleteWithTrack(c.uri)
@@ -456,7 +456,12 @@ export function clearSavedClips(): { deleted: number; bytes: number } {
   }
   return { deleted, bytes }
 }
+
+/** „Șterge tot” din Salvate (intern + card). Clipurile de impact nu se ating. Copiile din galerie rămân. */
+export const clearSavedClips = () => clearKept(listSavedClips())
 export const listImpactClips = () => listMedia(allImpactDirs())
+/** „Șterge tot” din Impact: doar la cererea omului, după dublă confirmare. */
+export const clearImpactClips = () => clearKept(listImpactClips())
 
 /** Ora de start din numele fișierului (LOOP_AAAALLZZ_HHMMSS, IMPACT_…), sau null. */
 function startFromName(name: string): number | null {

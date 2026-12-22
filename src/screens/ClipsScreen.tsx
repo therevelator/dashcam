@@ -12,6 +12,7 @@ import { colors, Header } from '../components/ui'
 import { notify } from '../lib/events'
 import { cleanExports } from '../lib/export'
 import {
+  clearImpactClips,
   clearLoopClips,
   clearSavedClips,
   clipDurationSec,
@@ -254,41 +255,67 @@ function ClipList({
     ])
   }
 
-  const clearLoop = () =>
+  const wipe = (...clears: (() => { deleted: number; bytes: number })[]) => {
+    const done = clears.map((c) => c())
+    const deleted = done.reduce((a, r) => a + r.deleted, 0)
+    const bytes = done.reduce((a, r) => a + r.bytes, 0)
+    notify(tr('Au fost șterse {deleted} fișiere ({0})', { deleted, 0: formatBytes(bytes) }), 'save')
+    void refresh()
+  }
+  const size = { length: data.length, 0: formatBytes(totalBytes(data)) }
+
+  const askSaved = () =>
     Alert.alert(
-      tr('Ștergi toată bucla?'),
-      tr('{length} clipuri, {0}. Clipurile salvate nu se ating, nici cel care se înregistrează acum.', { length: loopItems.length, 0: formatBytes(totalBytes(loopItems)) }),
+      tr('Ștergi toate clipurile salvate?'),
+      tr('{length} fișiere, {0}. Clipurile din Impact nu se ating, iar copiile din galeria telefonului rămân.', size),
       [
         { text: tr('Nu'), style: 'cancel' },
-        {
-          text: tr('Șterge tot'),
-          style: 'destructive',
-          onPress: () => {
-            const r = clearLoopClips()
-            notify(tr('Au fost șterse {deleted} clipuri ({0})', { deleted: r.deleted, 0: formatBytes(r.bytes) }), 'save')
-            void refresh()
-          },
-        },
+        { text: tr('Șterge tot'), style: 'destructive', onPress: () => wipe(clearSavedClips) },
       ],
     )
 
-  const clearSaved = () =>
+  // dispar și probele de impact: a doua confirmare, ca la un singur clip de impact
+  const confirmAgain = (go: () => void) =>
+    Alert.alert(tr('Ultima confirmare'), tr('Se șterg definitiv și clipurile de impact. Nu se mai pot recupera.'), [
+      { text: tr('Renunț'), style: 'cancel' },
+      { text: tr('Șterge definitiv'), style: 'destructive', onPress: go },
+    ])
+
+  const askImpact = () =>
     Alert.alert(
-      tr('Ștergi toate clipurile salvate?'),
-      tr('{length} fișiere, {0}. Clipurile din Impact nu se ating, iar copiile din galeria telefonului rămân.', { length: data.length, 0: formatBytes(totalBytes(data)) }),
+      tr('Ștergi toate clipurile de impact?'),
+      tr('{length} fișiere, {0}. Clipurile din Buclă și Salvate nu se ating.', size),
       [
         { text: tr('Nu'), style: 'cancel' },
-        {
-          text: tr('Șterge tot'),
-          style: 'destructive',
-          onPress: () => {
-            const r = clearSavedClips()
-            notify(tr('Au fost șterse {deleted} fișiere ({0})', { deleted: r.deleted, 0: formatBytes(r.bytes) }), 'save')
-            void refresh()
-          },
-        },
+        { text: tr('Șterge tot'), style: 'destructive', onPress: () => confirmAgain(() => wipe(clearImpactClips)) },
       ],
     )
+
+  // în Buclă se văd toate, deci întrebăm ce anume se șterge
+  const askLoop = () => {
+    const onlyLoop = loopItems.length === data.length
+    Alert.alert(
+      tr('Ce ștergi?'),
+      tr('Doar bucla: {n} clipuri, {b}. Tot: {length} fișiere, {0}, cu tot cu Salvate și Impact. Clipul care se înregistrează acum rămâne.', {
+        n: loopItems.length,
+        b: formatBytes(totalBytes(loopItems)),
+        ...size,
+      }),
+      [
+        { text: tr('Nu'), style: 'cancel' },
+        ...(loopItems.length ? [{ text: tr('Doar bucla'), style: 'destructive' as const, onPress: () => wipe(clearLoopClips) }] : []),
+        ...(onlyLoop
+          ? []
+          : [
+              {
+                text: tr('Tot'),
+                style: 'destructive' as const,
+                onPress: () => confirmAgain(() => wipe(clearLoopClips, clearSavedClips, clearImpactClips)),
+              },
+            ]),
+      ],
+    )
+  }
 
   const keep = async (item: ClipItem) => {
     try {
@@ -332,9 +359,10 @@ function ClipList({
       ListHeaderComponent={
         !data.length ? undefined : tab === 'impact' ? (
           <View style={styles.listHeader}>
-            <Text style={styles.itemHint}>
+            <Text style={[styles.itemHint, { flex: 1 }]}>
               {data.length}{' '}{tr('clipuri blocate ·')}{' '}{formatBytes(totalBytes(data))}{' '}{tr('· se șterg doar manual')}
             </Text>
+            <ClearButton label={tr('Șterge tot')} onPress={askImpact} />
           </View>
         ) : (
           <View style={styles.listHeader}>
@@ -351,11 +379,7 @@ function ClipList({
                 </View>
               )}
             </View>
-            {tab === 'saved' ? (
-              <ClearButton label={tr('Șterge tot')} onPress={clearSaved} />
-            ) : loopItems.length ? (
-              <ClearButton label={tr('Golește bucla')} onPress={clearLoop} />
-            ) : null}
+            <ClearButton label={tr('Șterge tot')} onPress={tab === 'saved' ? askSaved : askLoop} />
           </View>
         )
       }
@@ -494,7 +518,7 @@ const styles = StyleSheet.create({
   itemMain: { flexGrow: 1, flexShrink: 1, flexBasis: 230, flexDirection: 'row', alignItems: 'center', gap: 12 },
   itemTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
   itemHint: { color: colors.muted, fontSize: 12, marginTop: 2 },
-  listHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  listHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 10 },
   clearBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.accent, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 },
   clearText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   playerBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingBottom: 4, backgroundColor: '#000' },

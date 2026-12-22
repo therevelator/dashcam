@@ -13,8 +13,8 @@ Code: `src/hooks/useLoopRecorder.ts`, `src/hooks/useCameraEngine.ts`, `src/lib/s
 ## Saving clips ✅
 
 - **Save** button, **triple tap** on the image, or an event (impact, hard brake, parking) saves the previous + current segment and keeps recording for 5–60 s after the event (`postEventSec`).
-- Saved clips go to `Saved`, impacts and parking events to `Impact` (`IMPACT_…`, `PARCARE_…`). Impact clips are locked: nothing deletes them automatically, and manual delete asks twice. Any clip can be locked or unlocked with the padlock.
-- **Clips screen** 🧪: *Loop* lists every file in chronological order, newest first: loop clips, saved ones with a green border, impact and parking ones with a red border. *Saved* and *Impact* show only their own. Nothing is copied; the three lists read the same files. *Empty the loop* never touches saved or impact clips.
+- Saved clips go to `Saved`, impacts and parking events to `Impact` (`IMPACT_…`, `PARCARE_…`). Impact clips are locked: nothing deletes them automatically, and every manual delete asks twice. Any clip can be locked or unlocked with the padlock.
+- **Clips screen** 🧪: *Loop* lists every file in chronological order, newest first: loop clips, saved ones with a green border, impact and parking ones with a red border. *Saved* and *Impact* show only their own. Nothing is copied; the three lists read the same files. *Delete all* is in all three lists: in *Saved* and *Impact* it deletes that list (*Impact* asks twice), in *Loop* it asks whether to delete only the loop clips or everything (asks twice).
 - Copy to the phone gallery (album *DashCam*) is optional. On iPhone it is off by default and the Photos permission is only asked when you turn it on. iPhone clips are also visible in *Files → On My iPhone → DashCam*. 🧪 on iPhone
 
 ## Tap gestures ✅
@@ -32,7 +32,7 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 
 - `src/lib/impactDetector.ts`: gravity is filtered out, then the **horizontal** force over a 300 ms window is compared with the threshold: 2.2 / 1.5 / 1.0 g (low / medium / high sensitivity, per mode). A single-sample spike is not enough. Only hits from the side, front or back count: if the vertical peak is larger than the horizontal one (potholes, kerbs) the clip is not saved as an impact, however strong the shock is. A shock that also swings back and forth (the phone rocking in its mount after a pothole) is ignored below 4 g horizontal; a real hit pushes one way. The vertical is measured from gravity, so the phone can sit in any position.
 - Same thresholds on Android and iPhone (decision: no per-platform tuning).
-- Hard braking (`useHardBrake`, 0.45–0.75 g) saves the clip with reason *Impact: hard brake*.
+- Hard braking (`useHardBrake`, 0.45–0.75 g) saves the clip in `Saved` (reason *Hard braking*). A brake right after an impact does not move that clip out of `Impact`.
 - Possible accident (`useDrivingSensors`): ≥ 2.5 g, mostly horizontal, above 25 km/h followed by a stop within 10 s → saved and sent on Telegram.
 - Test: `node --experimental-strip-types tools/impact/check_impact.mts`.
 
