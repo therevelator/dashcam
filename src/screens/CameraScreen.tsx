@@ -134,6 +134,9 @@ interface Props {
   onOpenOffroad?: () => void
 }
 
+/** motivul scris de useHardBrake (în ambele limbi) */
+const isBrakeReason = (reason: string) => /^(Frânare bruscă|Hard braking)/.test(reason)
+
 /**
  * Suprapunerea dintre segmente. Pe iOS output-ul AVAssetWriter acceptă două recordere în
  * paralel, deci următorul segment pornește cu 1 s înainte. Pe Android, CameraX permite un
@@ -610,10 +613,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const wantsAlert = useCallback((reason: string) => {
     const t = settings.telegram
     if (isParkingReason(reason)) return t.onImpact && t.events.parking !== false
+    // frânarea bruscă stă în Salvate, dar pe Telegram urmează comutatorul „din mers”, nu pe cel de salvare manuală
+    if (isBrakeReason(reason)) return t.impactWhileDriving && t.onImpact
     if (!reason.startsWith('Impact')) return t.onManualSave
     // Supraveghere: impactul / accidentul din mers pleacă (cu clip); frâna bruscă merge ca text, separat
     const sv = getSettings().surveillance
-    if (!parkingRef.current && sv.enabled && sv.impact && !/frână bruscă|hard brake|harsh brak/i.test(reason)) return t.onImpact
+    if (!parkingRef.current && sv.enabled && sv.impact) return t.onImpact
     // în mers, gropile / frânele bruște nu mai pleacă pe Telegram (alerte „din senin”); accidentul da
     if (!parkingRef.current && !t.impactWhileDriving && !/posibil accident|possible accident/.test(reason)) return false
     return t.onImpact
@@ -764,13 +769,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const saveAll = useCallback(
     (reason: string) => {
       lastEventAt.current = Date.now()
-      if (!/^Impact/.test(reason)) journalEvent('save', tr('Clip salvat: {reason}', { reason }))
+      if (!/^Impact/.test(reason) && !isBrakeReason(reason)) journalEvent('save', tr('Clip salvat: {reason}', { reason }))
       loop.saveEvent(reason)
       frontLoop.saveEvent(reason)
       // mesajul pleacă imediat, clipul după ce se închide segmentul (Parcare: alerta o decide parkingTrigger)
       if (!isParkingReason(reason) && wantsAlert(reason)) sendAlert(reason)
       // fără multi-cam: după ce se închide clipul din spate, trecem scurt pe camera din față
-      if (frontFallbackRef.current && /^(Impact|Parcare|Parking)/.test(reason) && !frontShotTimer.current) {
+      if (frontFallbackRef.current && (/^(Impact|Parcare|Parking)/.test(reason) || isBrakeReason(reason)) && !frontShotTimer.current) {
         frontShotTimer.current = setTimeout(() => {
           frontShotTimer.current = null
           setFrontShot(reason)
@@ -1073,12 +1078,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       }, 10_000)
     }
   })
-  // frânare bruscă (doar la condus, cu înregistrarea pornită): clipul e tratat ca un impact
+  // frânare bruscă (doar la condus, cu înregistrarea pornită): clipul merge în Salvate
   useHardBrake(settings.hardBrakeSensitivity, loop.isRecording && !parking, speedRef, (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
     tripEvent('brake')
     journalEvent('brake', tr('Frânare bruscă {0}g la {1} km/h', { 0: g.toFixed(2), 1: Math.round((speedRef.current ?? 0) * 3.6) }), 1)
-    saveAll(tr('Impact: frână bruscă {0}g', { 0: g.toFixed(2) }))
+    saveAll(tr('Frânare bruscă {0}g', { 0: g.toFixed(2) }))
   })
 
   // ---- accelerometru + giroscop la condus: accelerări, viraje, gropi, accident ----

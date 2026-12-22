@@ -47,7 +47,7 @@ export interface DayClip {
   size: number
   isVideo: boolean
   impact: boolean
-  /** motivul din jurnal (Impact: frână bruscă, Salvare manuală…) */
+  /** motivul din jurnal (Frânare bruscă 0.62g, Salvare manuală…) */
   reason?: string
 }
 

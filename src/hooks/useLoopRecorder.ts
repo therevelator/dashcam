@@ -87,6 +87,9 @@ const MAX_STUCK_ROUNDS = 6
 
 const isStuckError = (e: Error) => /START_TIMEOUT|already|in progress/i.test(e.message)
 
+/** motive care duc clipul în Impact; restul (salvare manuală, frânare bruscă) merg în Salvate */
+const isImpactReason = (reason: string) => /^(Impact|Parcare|Parking)/.test(reason)
+
 /**
  * Înregistrare în buclă: segmente de `segmentSec` secunde, fiecare într-un fișier separat.
  * La un eveniment (tap, buton, impact) salvăm segmentul anterior imediat, iar cel curent
@@ -128,6 +131,8 @@ export function useLoopRecorder(opts: Options) {
     const path = toPath(rawPath)
     if (exported.current.has(path)) return
     exported.current.add(path)
+    // motivul de acum: cât așteptăm amprenta poate veni alt eveniment, pentru alt clip
+    const reason = lastReason.current
     if (!new File(toUri(path)).exists) {
       // segmentul n-a apucat să scrie nimic (ex. camera din față a pornit și s-a oprit imediat)
       console.warn('Clipul nu există, nu se poate salva:', path)
@@ -137,8 +142,7 @@ export function useLoopRecorder(opts: Options) {
     try {
       // întâi amprenta din lanț (clipul original), apoi mutarea / ștampila
       await whenHashed(path)
-      const reason = lastReason.current
-      const impact = /^(Impact|Parcare|Parking)/.test(reason)
+      const impact = isImpactReason(reason)
       const kept = await keepFile(path, {
         impact,
         label: optsRef.current.label ?? (/_FATA\.(mp4|mov)$/i.test(path) ? tr('FAȚĂ') : undefined),
@@ -146,7 +150,7 @@ export function useLoopRecorder(opts: Options) {
       })
       if (previousPath.current && toPath(previousPath.current) === path) previousPath.current = null
       if (!optsRef.current.silent) notify(impact ? tr('Clip blocat în Impact') : tr('Clip salvat în Clipuri'), 'save')
-      optsRef.current.onClipKept?.(kept.path, lastReason.current, isEventClip)
+      optsRef.current.onClipKept?.(kept.path, reason, isEventClip)
     } catch (e) {
       exported.current.delete(path)
       notify(tr('Salvarea clipului a eșuat: {message}', { message: (e as Error).message }), 'error')
@@ -361,8 +365,10 @@ export function useLoopRecorder(opts: Options) {
   const saveEvent = useCallback(
     (reason: string, quiet = false) => {
       const { postEventSec } = optsRef.current
-      lastReason.current = reason
       const seg = current.current
+      // o frânare sau o salvare manuală imediat după impact nu scoate clipul din Impact
+      const pendingImpact = (seg?.locked || retiring.current?.locked) && isImpactReason(lastReason.current)
+      if (!pendingImpact || isImpactReason(reason)) lastReason.current = reason
       // în fereastra de suprapunere, segmentul anterior încă scrie: îl marcăm și se salvează când se închide
       const old = retiring.current
       if (old) old.locked = true

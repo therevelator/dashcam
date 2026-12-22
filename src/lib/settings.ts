@@ -132,7 +132,7 @@ export interface AppSettings {
   minFreeGb: number
   /** bip când depășești viteza asta (km/h); 0 = oprit */
   speedAlertKmh: number
-  /** frânare bruscă din accelerometru: 0 = oprit, 1 = mică, 2 = medie, 3 = mare; clipul merge în Impact */
+  /** frânare bruscă din accelerometru: 0 = oprit, 1 = mică, 2 = medie, 3 = mare; clipul merge în Salvate */
   hardBrakeSensitivity: 0 | 1 | 2 | 3
   /** rezumat la final de călătorie (distanță, viteze, durată, evenimente) */
   tripSummary: boolean
