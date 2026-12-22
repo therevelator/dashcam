@@ -14,6 +14,7 @@ import { liveTrip } from '../lib/trip'
 import { currentTilt } from '../lib/attitude'
 import { tilt } from '../lib/attitudeCore'
 import type { Vec } from '../lib/vehicleFrame'
+import { fallbackStart, fallbackStep, pickPublic } from '../lib/relayFallback'
 import type { GpsFix } from './useLocation'
 import { t as tr, lang } from '../i18n'
 
@@ -101,16 +102,16 @@ export function relayLink(key: string): string | null {
   return `${base}/v/${l.relayId}/?k=${key}`
 }
 
-/** linkul public (relay propriu sau tunel SSH), cu cheia; enabled = e cerut în Setări */
+/** linkul public (relay propriu; cât e căzut, tunelul SSH de rezervă), cu cheia; enabled = e cerut în Setări */
 export function publicLink(key: string): { enabled: boolean; url: string | null; error: string | null } {
   const lv = getSettings().live
-  if (relayBase()) {
-    const r = live.relayInfo()
-    return { enabled: true, url: r.connected ? relayLink(key) : null, error: r.connected ? null : r.error ?? tr('relay-ul se conectează') }
-  }
-  if (!lv.tunnel) return { enabled: false, url: null, error: null }
-  const t = live.tunnelInfo()
-  return { enabled: true, url: t.url ? `${t.url}/k/${key}/` : null, error: t.error }
+  const relay = !!relayBase()
+  if (!relay && !lv.tunnel) return { enabled: false, url: null, error: null }
+  const t = lv.tunnel ? live.tunnelInfo() : null
+  const tun = t && { link: t.url ? `${t.url}/k/${key}/` : null, error: t.error }
+  if (!relay) return { enabled: true, url: tun?.link ?? null, error: tun?.error ?? null }
+  const r = live.relayInfo()
+  return { enabled: true, ...pickPublic({ connected: r.connected, link: relayLink(key), error: r.error ?? tr('relay-ul se conectează') }, tun) }
 }
 
 /** cheie nouă: linkurile vechi nu mai merg */
@@ -172,6 +173,9 @@ export function useLive(o: Options): LiveStatus {
     }
   }, [supported, o.active])
 
+  /** relay-ul nu răspunde: pornim și tunelul SSH */
+  const [relayDown, setRelayDown] = useState(false)
+
   // pornire / oprire server
   useEffect(() => {
     if (!supported || !o.active) {
@@ -186,6 +190,7 @@ export function useLive(o: Options): LiveStatus {
       text: tr('Poziția și linkul rămân active cât aplicația e deschisă în fundal.'),
     })
     if (real == null) return
+    let fb = fallbackStart(Date.now())
     const tick = () => {
       const info = live.info()
       const g = ref.current.gps
@@ -244,15 +249,13 @@ export function useLive(o: Options): LiveStatus {
         ref.current.setZoom(Math.max(zr.min, Math.min(zr.max, z)))
       }
       if (info) {
-        const lv = getSettings().live
-        // relay propriu setat: linkul lui e cel public (fix); altfel tunelul SSH (adresa se schimbă)
-        const rel = relayBase() ? live.relayInfo() : null
-        const tun = rel
-          ? { url: rel.connected ? rel.url : null, error: rel.connected ? null : rel.error ?? tr('relay-ul se conectează') }
-          : lv.tunnel
-            ? live.tunnelInfo()
-            : { url: null, error: null }
-        const tunnelUrl = rel ? (rel.connected ? relayLink(key) : null) : tun.url ? `${tun.url}/k/${key}/` : null
+        // relay propriu setat: linkul lui e cel public (fix); cât nu răspunde, tunelul SSH (adresa se schimbă)
+        if (relayBase()) {
+          fb = fallbackStep(fb, live.relayInfo().connected, info.viewers, Date.now())
+          setRelayDown(fb.on)
+        }
+        const tun = publicLink(key)
+        const tunnelUrl = tun.url
         setStatus((s) => {
           const urls = liveUrls(info.port, key, info.addresses)
           return s.running && s.viewers === info.viewers && s.urls.join() === urls.join() && s.tunnelUrl === tunnelUrl && s.tunnelError === tun.error
@@ -271,7 +274,8 @@ export function useLive(o: Options): LiveStatus {
     // savedKey: „Cheie nouă” repornește serverul, linkurile vechi nu mai merg
   }, [supported, o.active, port, savedKey])
 
-  // tunelul de oriunde, cât e pornit serverul: relay-ul propriu dacă e setat, altfel tunel SSH
+  // tunelul de oriunde, cât e pornit serverul: relay-ul propriu dacă e setat; tunel SSH dacă nu e
+  // setat sau nu răspunde (serveo întâi, vezi LiveTunnel.PROVIDERS)
   const { tunnel } = getSettings().live
   const relayUrl = relayBase()
   const relayOn = !!relayUrl
@@ -289,7 +293,7 @@ export function useLive(o: Options): LiveStatus {
     }
   }, [supported, o.active, relayOn, relayUrl, port, savedKey])
   useEffect(() => {
-    if (!supported || !o.active || !tunnel || relayOn) return
+    if (!supported || !o.active || !tunnel || (relayOn && !relayDown)) return
     // portul real (dacă cel din setări era ocupat, serverul a luat altul)
     const t = setTimeout(() => {
       const p = live.info()?.port
@@ -299,7 +303,7 @@ export function useLive(o: Options): LiveStatus {
       clearTimeout(t)
       live.tunnelStop()
     }
-  }, [supported, o.active, tunnel, relayOn, port, savedKey])
+  }, [supported, o.active, tunnel, relayOn, relayDown, port, savedKey])
 
   // cadre video, doar cât se uită cineva
   const watching = status.viewers > 0

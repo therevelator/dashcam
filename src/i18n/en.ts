@@ -2376,7 +2376,7 @@ export default {
   "Se configurează…": "Configuring…",
   "Configurează": "Configure",
   "Pune întâi API Token-ul Cloudflare": "Enter the Cloudflare API Token first",
-  "Relay configurat: {url}": "Relay configured: {url}",
+  "Relay configurat: {url}\n\nO adresă nouă poate avea nevoie de câteva minute. Până răspunde, primești linkul prin tunelul de rezervă.": "Relay configured: {url}\n\nA new address may need a few minutes. Until it answers, you get the link through the backup tunnel.",
   "Șterge configurarea Cloudflare": "Clear Cloudflare setup",
   "FORȚA G": "G-FORCE",
   "V": "W",

@@ -1668,7 +1668,7 @@ function CloudflareRelaySetup({ currentUrl }: { currentUrl: string }) {
             setBusy(true)
             try {
               const url = await deployCloudflareRelay(cfToken)
-              Alert.alert('Cloudflare', tr('Relay configurat: {url}', { url }))
+              Alert.alert('Cloudflare', tr('Relay configurat: {url}\n\nO adresă nouă poate avea nevoie de câteva minute. Până răspunde, primești linkul prin tunelul de rezervă.', { url }))
             } catch (e) {
               Alert.alert('Cloudflare', (e as Error).message)
             } finally {

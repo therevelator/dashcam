@@ -37,6 +37,7 @@ object LiveRelay {
     .pingInterval(10, TimeUnit.SECONDS)
     .readTimeout(0, TimeUnit.MILLISECONDS)
     .connectTimeout(20, TimeUnit.SECONDS)
+    .dns(RelayDns)
     .build()
   private val pool = Executors.newCachedThreadPool()
   private val active = ConcurrentHashMap<Int, HttpURLConnection>()

@@ -29,7 +29,7 @@ Watch the car's camera and telemetry in any browser. Android only for video (iPh
 
 ## Cloudflare relay (stable link) 🧪
 
-The phone opens a WebSocket to your own Cloudflare Worker + Durable Object (`tools/live-relay`), and you open a fixed link: `https://dashcam-live.<subdomain>.workers.dev/v/<id>/?k=…`. Free plan, no domain, no extra binary. The link never changes. serveo / pinggy stay as the fallback when no relay is set.
+The phone opens a WebSocket to your own Cloudflare Worker + Durable Object (`tools/live-relay`), and you open a fixed link: `https://dashcam-live.<subdomain>.workers.dev/v/<id>/?k=…`. Free plan, no domain, no extra binary. The link never changes. serveo / pinggy stay as the fallback when no relay is set, and also when the relay does not answer for 20 s (`src/lib/relayFallback.ts`): the tunnel link goes to Telegram, and the fixed link comes back once the relay is connected. The tunnel stops after the relay has been stable for a minute and nobody is watching. If the network's DNS does not know the `workers.dev` address, the phone asks 1.1.1.1 over HTTPS (`RelayDns.kt`).
 
 - Deployed automatically by CI (job `relay` in `build.yml`). Its address goes into the app (`EXPO_PUBLIC_LIVE_RELAY_URL`), so there is nothing to configure on the phone. *Settings → Live → Own relay* overrides it.
 - One-time setup (phone browser, ~5 min): a free Cloudflare account, an API token from the **Edit Cloudflare Workers** template, then the GitHub secret `CLOUDFLARE_API_TOKEN`. Exact steps: [tools/live-relay/README.md](../tools/live-relay/README.md).
