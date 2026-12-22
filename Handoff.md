@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-22. Covers `main` up to `9c16c58` (full trip report in the evidence ZIP, whole app in English, new score weights, working Cloudflare Live link, new icon).
+**Last updated:** 2026-12-23. Covers `main` up to `43eef58` (the app is now called IronGate Drive).
 
 ## Keep this file current
 
@@ -131,6 +131,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
+| 2026-12-23 | `43eef58` | 125 | New name, IronGate Drive, in the app, reports, Telegram, Live page, build files |
 | 2026-12-22 | `9c16c58` | 124 | Full trip report in the evidence ZIP and trip PDF, whole app in English, driver score weights, Cloudflare Live link works in release builds, both Live links on Telegram, new app icon |
 | 2026-12-22 | `477f286` | 123 | One speed limit at a time, implausible limits ignored, smaller signs in the overlay |
 | 2026-12-22 | `7d1b133` | 122 | GoPro Hero 6 as a second camera |
