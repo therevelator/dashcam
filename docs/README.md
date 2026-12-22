@@ -17,6 +17,7 @@ Detailed docs for every feature of the app, one page per topic. The top-level [R
 | [privacy.md](privacy.md) | Retention of personal data, SHA-256 hash chain and evidence manifest, what Live / Telegram / Drive send, blur limits |
 | [settings.md](settings.md) | Settings menu and search, main screen, quick panel, language, system status, widget and shortcuts, developer build |
 | [themes.md](themes.md) | Drive, Glass, Cluster, HUD themes and the responsive layout |
+| [tablet.md](tablet.md) | Phone and tablet mode: how it is chosen and what changes on each screen |
 | [build.md](build.md) | Building and installing on Android and iPhone, CI, model workflows, patches, known limitations |
 
 ## Status markers

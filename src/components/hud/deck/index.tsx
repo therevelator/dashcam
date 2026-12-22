@@ -23,6 +23,7 @@ import { TopBar } from './TopBar'
  *                                                              [ panouri pe 2 rânduri ] [ bară ]
  *
  * Cât OBD-ul trimite date, ultimele trei panouri devin valorile mașinii (Setări → Widgeturi OBD).
+ * Pe tabletă e loc pentru amândouă: toate panourile și, deasupra lor, un rând întreg cu valorile OBD.
  */
 export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: 'frost' | 'neon'; alertsOn?: boolean }) {
   useLang()
@@ -62,7 +63,7 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: 'frost' |
     </View>
   )
 
-  const alertW = Math.min(ALERT_MAX_W, mid.w - (hasSide ? sideW + pad : 0))
+  const alertW = Math.min(ALERT_MAX_W * (z.tablet ? u : 1), mid.w - (hasSide ? sideW + pad : 0))
   const main = (
     <View pointerEvents="box-none" style={{ flex: 1, minWidth: 0, gap }}>
       <View pointerEvents="box-none" style={portrait ? { gap } : { flexDirection: 'row', gap: 10 * u }}>
@@ -88,7 +89,7 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: 'frost' |
             {p.zoom}
           </FitBox>
         )}
-        {alertsOn && mid.w > 0 && <AlertSlot x={(mid.w - (hasSide ? sideW + pad : 0) - alertW) / 2} y={2} w={alertW} engine={p.engineAlert} />}
+        {alertsOn && mid.w > 0 && <AlertSlot x={(mid.w - (hasSide ? sideW + pad : 0) - alertW) / 2} y={2} w={alertW} k={z.tablet ? u : 1} engine={p.engineAlert} />}
       </View>
       <Panels p={p} skin={skin} z={z} speed={shown} />
     </View>
@@ -117,7 +118,8 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: 'frost' |
 
 function Panels({ p, skin, z, speed }: { p: HudProps; skin: Skin; z: DeckSize; speed: number | null }) {
   const on = useSettings().obd.deck === 'auto' && !!p.obdKeys
-  const items = useDeckObd(on)
+  const both = z.tablet
+  const items = useDeckObd(on, both ? 8 : 0)
   const live = !!items?.length
   // comutarea de mână ține cât vin date; la următoarea conectare OBD-ul revine singur
   const [info, setInfo] = useState(false)
@@ -126,14 +128,15 @@ function Panels({ p, skin, z, speed }: { p: HudProps; skin: Skin; z: DeckSize; s
   }, [live])
   const { u, gap, row: h } = z
   const c = { p, skin, u, h }
+  const { obdRow } = z
   const left: ReactElement<CardProps>[] = []
   if (p.gforce !== undefined) left.push(<GCard key="g" {...c} />)
   if (p.gps !== undefined) left.push(<GpsCard key="gps" {...c} />)
-  const obdView = live && !info
+  const obdView = live && !info && !both
   const rest = obdView
     ? [<ObdCard key="obd" {...c} items={items} flex={z.oneRow ? 3 : 1} swap={() => setInfo(true)} />]
     : [
-        <CompassCard key="compass" {...c} swap={live ? () => setInfo(false) : undefined} />,
+        <CompassCard key="compass" {...c} swap={live && !both ? () => setInfo(false) : undefined} />,
         <TripCardDeck key="trip" {...c} />,
         <SystemCard key="sys" {...c} speed={speed} />,
       ]
@@ -142,6 +145,11 @@ function Panels({ p, skin, z, speed }: { p: HudProps; skin: Skin; z: DeckSize; s
   const rows = z.oneRow || all.length <= (obdView ? 1 : 3) ? [all] : obdView ? [left, rest] : all.length === 4 ? [all.slice(0, 2), all.slice(2)] : [all.slice(0, 3), all.slice(3)]
   return (
     <View pointerEvents="box-none" style={{ gap }}>
+      {both && live && (
+        <View pointerEvents="box-none" style={{ flexDirection: 'row' }}>
+          <ObdCard {...c} h={obdRow} items={items} flex={1} />
+        </View>
+      )}
       {rows.map((r, k) => (
         <View key={k} pointerEvents="box-none" style={{ flexDirection: 'row', gap }}>
           {r}

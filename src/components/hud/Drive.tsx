@@ -8,6 +8,7 @@ import { ObdStatusDot, ObdWidgets } from '../obd/ObdWidgets'
 import { useSettings } from '../../lib/settings'
 import { FitBox, useSlot } from './layout'
 import { t as tr, useLang } from '../../i18n'
+import { classicScale } from './deck/skins'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 
@@ -25,9 +26,12 @@ export function DriveHud(p: HudProps) {
   const { insets: i, portrait } = p
   const obdPos = useSettings().obd.widgetPos ?? 'top'
   const win = useWindowDimensions()
-  const winH = win.height
+  // pe tabletă tema e așezată pe un ecran de k ori mai mic, apoi mărită (HudLayer)
+  const k = classicScale(win.width, win.height)
+  const winW = win.width / k
+  const winH = win.height / k
   // lățimea rândului de sus: widgeturile OBD trec pe rândul următor, nu ies din ecran
-  const topW = win.width - i.left - 14 - (i.right + (portrait ? 14 : 100))
+  const topW = winW - i.left - 14 - (i.right + (portrait ? 14 : 100))
   const topSlot = useSlot('top')
   const speedSlot = useSlot('bottom', p.speed != null)
   // lățimea vitezei + limitei + semnelor: banda cu călătoria începe după ea (landscape)

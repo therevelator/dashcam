@@ -1,6 +1,5 @@
-import { Ionicons } from '@expo/vector-icons'
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react'
-import { Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
+import { Modal, Pressable, StyleSheet, Switch, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { notify } from '../lib/events'
@@ -18,6 +17,7 @@ import { Directory, File, Paths } from 'expo-file-system'
 import { colors } from './ui'
 import { t, useLang } from '../i18n'
 import { ALL_ORIENTATIONS } from '../lib/orientations'
+import { Ionicons, Text } from './scaled'
 
 export interface ExportTarget {
   uri: string

@@ -1,3 +1,4 @@
+import { TABLET_MIN } from '../../../lib/screenLayout'
 import type { DialTheme } from '../dials/art'
 
 /** Temele cu panouri jos (Frost, Neon) și cele cu ceasuri (Crystal, Military, Carbon, Retro). */
@@ -134,14 +135,25 @@ export interface DeckSize {
   rail: number
   /** înălțimea unui rând de panouri */
   row: number
+  /** ecran de tabletă: panourile și valorile OBD se văd împreună */
+  tablet: boolean
+  /** înălțimea rândului OBD de pe tabletă */
+  obdRow: number
   /** toate panourile pe un rând (altfel două rânduri, în portret) */
   oneRow: boolean
 }
 
+/** De câte ori crește HUD-ul pe tabletă; 1 pe telefon. */
+export const hudScale = (w: number, h: number) => (Math.min(w, h) >= TABLET_MIN ? deckSize(w, h, { left: 0, right: 0 }).u : 1)
+
+/** La fel, pentru temele mai vechi și modul doar text: mai puțin, ca widgeturile OBD să rămână pe un rând. */
+export const classicScale = (w: number, h: number) => Math.min(1.35, hudScale(w, h))
+
 export function deckSize(w: number, h: number, insets: { left: number; right: number }): DeckSize {
   const min = Math.min(w, h)
   const portrait = h > w
-  const u = min >= 600 ? Math.max(1.15, Math.min(1.55, min / 600)) : Math.max(0.84, Math.min(1.1, min / 390))
+  const tablet = min >= TABLET_MIN
+  const u = tablet ? Math.max(1.15, Math.min(1.55, min / 600)) : Math.max(0.84, Math.min(1.1, min / 390))
   const pad = Math.round(8 * u)
   return {
     u,
@@ -149,6 +161,8 @@ export function deckSize(w: number, h: number, insets: { left: number; right: nu
     gap: Math.round(6 * u),
     rail: Math.round((portrait ? 66 : 62) * u),
     row: Math.round(94 * u),
+    tablet,
+    obdRow: Math.round(76 * u),
     oneRow: !portrait || w - insets.left - insets.right - pad * 2 >= 5 * 118 * u,
   }
 }

@@ -1,8 +1,7 @@
-import { Ionicons } from '@expo/vector-icons'
 import { File, Paths } from 'expo-file-system'
 import { shareFile } from '../lib/share'
 import { useMemo, useState } from 'react'
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { scanPlatesAvailable } from '../../modules/dashcam-storage/src'
 import { clipStats } from '../lib/clipinfo'
@@ -18,6 +17,8 @@ import { GForceSection } from './GForce'
 import { RouteMap } from './RouteMap'
 import { colors } from './ui'
 import { locale, t, useLang, decSep } from '../i18n'
+import { Ionicons, Text } from './scaled'
+import { useScreenLayout } from '../hooks/useScreenLayout'
 
 const fmtClock = (ms: number) =>
   new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -66,6 +67,7 @@ const fmtIn = (ms: number) => {
  * dacă e pornit din Setări, numerele de înmatriculare găsite în clip.
  */
 export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void }) {
+  const { tablet } = useScreenLayout()
   useLang()
   const insets = useSafeAreaInsets()
   const settings = useSettings()
@@ -120,7 +122,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
       <Text style={[styles.sub, { paddingHorizontal: 16, marginTop: 4 }]} numberOfLines={1}>
         {nameOf(uri)}
       </Text>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 30 }}>
+      <ScrollView contentContainerStyle={{ ...(tablet && { width: '100%', maxWidth: 960, alignSelf: 'center' }), padding: 16, paddingBottom: insets.bottom + 30 }}>
         {track && st ? (
           <>
             <Text style={styles.sub}>
@@ -145,7 +147,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
               />
             </View>
             {track.samples.length >= 2 && (
-              <View style={styles.mapBox}>
+              <View style={[styles.mapBox, tablet && { height: 340 }]}>
                 <RouteMap track={track} embedded />
               </View>
             )}
@@ -321,8 +323,9 @@ function GPeaks({ track }: { track: ClipTrack }) {
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
+  const { k } = useScreenLayout()
   return (
-    <View style={styles.stat}>
+    <View style={[styles.stat, { width: 150 * k }]}>
       <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
     </View>

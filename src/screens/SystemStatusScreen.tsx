@@ -1,10 +1,11 @@
-import { Ionicons } from '@expo/vector-icons'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useScreenLayout } from '../hooks/useScreenLayout'
 import { colors, Header } from '../components/ui'
 import { checkSystem, type CheckLevel, type SystemCheck } from '../lib/systemStatus'
 import { t, useLang } from '../i18n'
+import { Ionicons, Text } from '../components/scaled'
 
 const LEVEL: Record<CheckLevel, { icon: 'checkmark-circle' | 'alert-circle' | 'close-circle' | 'information-circle'; color: string }> = {
   ok: { icon: 'checkmark-circle', color: colors.green },
@@ -23,6 +24,7 @@ const ORDER: Record<CheckLevel, number> = { bad: 0, warn: 1, info: 2, ok: 3 }
 export function SystemStatusScreen({ onBack, firstRun }: { onBack: () => void; firstRun?: boolean }) {
   useLang()
   const insets = useSafeAreaInsets()
+  const { tablet } = useScreenLayout()
   const [checks, setChecks] = useState<SystemCheck[] | null>(null)
   const seq = useRef(0)
 
@@ -63,7 +65,7 @@ export function SystemStatusScreen({ onBack, firstRun }: { onBack: () => void; f
           </Pressable>
         }
       />
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}>
+      <ScrollView contentContainerStyle={[styles.content, tablet && styles.readable, { paddingBottom: insets.bottom + 40 }]}>
         <View style={styles.summary}>
           {checks ? (
             <Ionicons name={bad ? 'close-circle' : warn ? 'alert-circle' : 'checkmark-circle'} size={28} color={sumColor} />
@@ -120,6 +122,7 @@ export function SystemStatusScreen({ onBack, firstRun }: { onBack: () => void; f
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16 },
+  readable: { width: '100%', maxWidth: 860, alignSelf: 'center' },
   reload: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   summary: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
   summaryText: { fontSize: 17, fontWeight: '700', flex: 1 },

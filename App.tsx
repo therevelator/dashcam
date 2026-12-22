@@ -14,7 +14,8 @@ import { ClipsScreen, type ClipsTab } from './src/screens/ClipsScreen'
 import { openSettingsPage, SettingsScreen } from './src/screens/SettingsScreen'
 import { SystemStatusScreen } from './src/screens/SystemStatusScreen'
 import { LanguageScreen } from './src/screens/LanguageScreen'
-import { DriveScreen, type NavTarget } from './src/screens/DriveScreen'
+import { DriveScreen } from './src/screens/DriveScreen'
+import { NavFrame, type NavTarget } from './src/components/NavFrame'
 import { ObdScreen } from './src/screens/ObdScreen'
 import { OffroadScreen } from './src/screens/OffroadScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
@@ -90,7 +91,7 @@ export default function App() {
       setClipsAt({ tab: 'journal' })
       setScreen('clips')
     } else if (t === 'clips') {
-      setClipsAt({})
+      setClipsAt({ tab: 'saved' })
       setScreen('clips')
     } else setScreen(t)
   }
@@ -164,27 +165,31 @@ export default function App() {
             />
             {screen !== 'camera' && screen !== 'status' && (
               <View style={StyleSheet.absoluteFill}>
-                {screen === 'drive' ? (
-                  <DriveScreen onNav={nav} />
-                ) : screen === 'obd' ? (
-                  <ObdScreen onNav={nav} />
-                ) : screen === 'offroad' ? (
+                {screen === 'offroad' ? (
                   <OffroadScreen onBack={() => setScreen('camera')} onOpenObd={() => setScreen('obd')} onOpenSettings={() => (openSettingsPage('offroad'), setScreen('settings'))} />
-                ) : screen === 'settings' ? (
-                  <SettingsScreen
-                    onBack={() => setScreen('camera')}
-                    onOpenStatus={() => setScreen('status')}
-                    onOpenObd={() => setScreen('obd')}
-                    onOpenDrive={() => setScreen('drive')}
-                    onOpenOffroad={() => setScreen('offroad')}
-                    onOpenClips={(tab) => {
-                      setClipsAt({ tab, fromMenu: true })
-                      setScreen('clips')
-                    }}
-                    backRef={menuBack}
-                  />
                 ) : (
-                  <ClipsScreen onBack={() => setScreen(clipsAt.fromMenu ? 'settings' : 'camera')} initialTab={clipsAt.tab} openTrip={clipsAt.trip} />
+                  <NavFrame at={screen === 'clips' && clipsAt.tab === 'journal' ? 'trips' : screen} onNav={nav}>
+                    {screen === 'drive' ? (
+                      <DriveScreen onNav={nav} />
+                    ) : screen === 'obd' ? (
+                      <ObdScreen onNav={nav} />
+                    ) : screen === 'settings' ? (
+                      <SettingsScreen
+                        onBack={() => setScreen('camera')}
+                        onOpenStatus={() => setScreen('status')}
+                        onOpenObd={() => setScreen('obd')}
+                        onOpenDrive={() => setScreen('drive')}
+                        onOpenOffroad={() => setScreen('offroad')}
+                        onOpenClips={(tab) => {
+                          setClipsAt({ tab, fromMenu: true })
+                          setScreen('clips')
+                        }}
+                        backRef={menuBack}
+                      />
+                    ) : (
+                      <ClipsScreen onBack={() => setScreen(clipsAt.fromMenu ? 'settings' : 'camera')} initialTab={clipsAt.tab} openTrip={clipsAt.trip} onTab={(tab) => setClipsAt((c) => ({ tab, fromMenu: c.fromMenu }))} />
+                    )}
+                  </NavFrame>
                 )}
               </View>
             )}
@@ -193,13 +198,19 @@ export default function App() {
         {/* peste orice, și peste ecranul „IronGate Drive are nevoie de cameră”: de aici se poate da accesul */}
         {screen === 'status' && (
           <View style={StyleSheet.absoluteFill}>
-            <SystemStatusScreen
-              firstRun={statusFirstRun}
-              onBack={() => {
-                setScreen(statusFirstRun ? 'camera' : 'settings')
-                setStatusFirstRun(false)
-              }}
-            />
+            {statusFirstRun ? (
+              <SystemStatusScreen
+                firstRun
+                onBack={() => {
+                  setScreen('camera')
+                  setStatusFirstRun(false)
+                }}
+              />
+            ) : (
+              <NavFrame at="settings" onNav={nav}>
+                <SystemStatusScreen firstRun={false} onBack={() => setScreen('settings')} />
+              </NavFrame>
+            )}
           </View>
         )}
         <Toasts />

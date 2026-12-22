@@ -21,7 +21,7 @@ const BAR = 22
  * la schimbarea camerei, pe tot ecranul (același view: camera trimite un singur flux). `watched` =
  * cineva se uită la ea pe pagina Live, deci are nevoie de imagine și cu chenarul oprit.
  */
-export function GoproPip({ portrait, winW, winH, top, right, show, full, watched }: { portrait: boolean; winW: number; winH: number; top: number; right: number; show: boolean; full: boolean; watched: boolean }) {
+export function GoproPip({ portrait, winW, winH, top, right, show, full, watched, k = 1 }: { portrait: boolean; winW: number; winH: number; top: number; right: number; show: boolean; full: boolean; watched: boolean; /** mărirea pe tabletă */ k?: number }) {
   useLang()
   const g = useGoproState()
   const preview = useSettings().gopro.preview
@@ -61,7 +61,7 @@ export function GoproPip({ portrait, winW, winH, top, right, show, full, watched
     void goproStreamStart(r.n >= 3)
   }, [])
 
-  const width = portrait ? 150 : 170
+  const width = (portrait ? 150 : 170) * k
   const height = BAR + (live ? Math.round((width * 9) / 16) : 0)
   const drag = usePipDrag({ right, top, width, height }, winW, winH, portrait, POS)
   if (!show || (g.link === 'off' && !full)) return null

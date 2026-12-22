@@ -1,12 +1,12 @@
-import { Ionicons } from '@expo/vector-icons'
 import { shareFile } from '../lib/share'
 import { useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { buildDayReport, buildDayZip, dayRange } from '../lib/dailyReport'
 import { notify } from '../lib/events'
 import { toUri } from '../lib/storage-paths'
 import { colors } from './ui'
 import { locale, t as tr, useLang, t } from '../i18n'
+import { Ionicons, Text } from './scaled'
 
 const dayLabel = (d: Date) => {
   const today = new Date()

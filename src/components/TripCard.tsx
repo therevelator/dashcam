@@ -1,7 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { useSettings } from '../lib/settings'
 import { formatDuration, tripAvg, tripExtraLines, tripPausesText, type TripSummary } from '../lib/trip'
 import { locale, t, useLang } from '../i18n'
+import { Text } from './scaled'
+import { useScreenLayout } from '../hooks/useScreenLayout'
 
 /** Cardul de la final de traseu: distanță, viteze, durată, evenimente. Se închide cu o atingere. */
 export function TripCard({
@@ -62,8 +64,9 @@ export function TripCard({
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
+  const { k } = useScreenLayout()
   return (
-    <View style={styles.stat}>
+    <View style={[styles.stat, { width: 130 * k }]}>
       <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
     </View>

@@ -1,12 +1,13 @@
-import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import type { EdgeInsets } from 'react-native-safe-area-context'
 import { t as tr, useLang } from '../i18n'
 import { type AppSettings, applyHudPreset, DECK_OBD_OPTIONS, TOP_BAR_OPTIONS, updateSettings, useSettings } from '../lib/settings'
 import { setOffroad } from '../lib/offroad'
 import { isDeckTheme, UI_THEMES } from './hud'
 import { colors } from './ui'
+import { Ionicons, Text } from './scaled'
+import { useScreenLayout } from '../hooks/useScreenLayout'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 
@@ -36,6 +37,7 @@ export function QuickPanel({
   onOpenObd?: () => void
   onOpenOffroad?: () => void
 }) {
+  const { tablet, k } = useScreenLayout()
   useLang()
   const s = useSettings()
   const set = (fn: (x: AppSettings) => AppSettings) => updateSettings(fn)
@@ -89,8 +91,8 @@ export function QuickPanel({
         style={[
           st.panel,
           portrait
-            ? { left: 0, right: 0, bottom: 0, maxHeight: '70%', paddingBottom: insets.bottom + 12, borderTopLeftRadius: 16, borderTopRightRadius: 16 }
-            : { top: 0, bottom: 0, right: 0, width: 380, paddingRight: insets.right + 8, borderTopLeftRadius: 16, borderBottomLeftRadius: 16 },
+            ? { ...(tablet ? { width: 640, maxWidth: '100%', alignSelf: 'center' } : { left: 0, right: 0 }), bottom: 0, maxHeight: '70%', paddingBottom: insets.bottom + 12, borderTopLeftRadius: 16, borderTopRightRadius: 16 }
+            : { top: 0, bottom: 0, right: 0, width: 380 * k, paddingRight: insets.right + 8, borderTopLeftRadius: 16, borderBottomLeftRadius: 16 },
         ]}
       >
         <View style={st.head}>
@@ -108,7 +110,7 @@ export function QuickPanel({
           )}
           <View style={st.grid}>
             {tiles.map((x) => (
-              <Pressable key={x.key} onPress={x.press} style={({ pressed }) => [st.tile, x.on && st.tileOn, pressed && { opacity: 0.7 }]}>
+              <Pressable key={x.key} onPress={x.press} style={({ pressed }) => [st.tile, tablet && { width: 80 * k, height: 70 * k }, x.on && st.tileOn, pressed && { opacity: 0.7 }]}>
                 <Ionicons name={x.icon} size={22} color={x.on ? '#10140f' : colors.muted} />
                 <Text style={[st.tileText, x.on && st.tileTextOn]} numberOfLines={2}>
                   {x.label}

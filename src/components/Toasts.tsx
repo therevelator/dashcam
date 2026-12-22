@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { onNotify } from '../lib/events'
 import { alertSlotActive } from '../lib/hudAlerts'
+import { Text } from './scaled'
 
 /**
  * Toast-urile stau deasupra tuturor ecranelor (cameră, setări, clipuri). Înainte erau

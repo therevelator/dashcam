@@ -1,6 +1,5 @@
-import { Ionicons } from '@expo/vector-icons'
 import { memo, useMemo, useState } from 'react'
-import { Alert, FlatList, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { Alert, FlatList, Linking, Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArcGauge, GAUGE_THEMES, type GTheme, LineChart, SignedBars, themeOf, ZoneBar, zonesFor } from '../components/obd/Gauges'
 import { colors } from '../components/ui'
@@ -11,7 +10,9 @@ import { issueTag, SEV_COLOR } from '../components/obd/EngineAlert'
 import { defsOfPid, METRICS, metricLabel, OBD_GROUPS, type ObdKey, PID_BY_KEY, type PidDef } from '../lib/obd/pids'
 import { type GaugeTheme, updateSettings, useSettings } from '../lib/settings'
 import { locale, t as tr, useLang } from '../i18n'
-import { BottomNav, type NavTarget } from './DriveScreen'
+import { BottomNav, type NavTarget } from '../components/NavFrame'
+import { Ionicons, Text } from '../components/scaled'
+import { useScreenLayout } from '../hooks/useScreenLayout'
 
 /** peste atâtea valori bifate, fiecare se citește mai rar (adaptorul răspunde la ~100 ms pe cerere) */
 const MANY = 10
@@ -27,7 +28,7 @@ export function ObdScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
   useLang()
   useObdScreen()
   const insets = useSafeAreaInsets()
-  const { width } = useWindowDimensions()
+  const { split, contentW: width } = useScreenLayout()
   const settings = useSettings()
   const o = settings.obd
   const st = useObd()
@@ -50,6 +51,8 @@ export function ObdScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
         : METRICS
   const inner = width - insets.left - insets.right - 28
   const cols = inner >= 1000 ? 3 : inner >= 560 ? 2 : 1
+  // pe tabletă: motorul și ceasurile în stânga, alegerea valorilor în dreapta
+  const heroW = split ? (inner - 14) / 2 : inner
   const cardW = (inner - (cols - 1) * 12) / cols
   const diesel = st.car?.fuel === 'diesel'
   const hero = (['rpm', 'speed'] as ObdKey[]).filter(has)
@@ -57,7 +60,7 @@ export function ObdScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
   const byGroup = OBD_GROUPS.flatMap(([g]) => avail.filter((m) => m.group === g && !hero.includes(m.key)))
   const rows: PidDef[][] = []
   for (let i = 0; i < byGroup.length; i += cols) rows.push(byGroup.slice(i, i + cols))
-  const heroSize = Math.min(240, (inner - 12) / Math.max(1, hero.length), hero.length === 1 ? 260 : 999)
+  const heroSize = Math.min(240, (heroW - 12) / Math.max(1, hero.length), hero.length === 1 ? 260 : 999)
 
   const toggleHud = (k: ObdKey) => {
     const cur = o.hudKeys ?? []
@@ -152,56 +155,61 @@ export function ObdScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
               </View>
             )}
 
-            {o.enabled && <EngineCard th={th} ready={st.status === 'ready'} codes={[...st.dtcs, ...st.pendingDtcs]} readAt={st.dtcReadAt} />}
+            <View style={split ? { flexDirection: 'row', gap: 14 } : undefined}>
+              <View style={split ? { flex: 1, minWidth: 0 } : undefined}>
+                {o.enabled && <EngineCard th={th} ready={st.status === 'ready'} codes={[...st.dtcs, ...st.pendingDtcs]} readAt={st.dtcReadAt} />}
 
-            {hero.length > 0 && (
-              <View style={[s.heroRow, { justifyContent: hero.length === 1 ? 'center' : 'space-around' }]}>
-                {hero.map((k) => {
-                  const def = METRICS.find((m) => m.key === k)!
-                  const v = obdValue(k, 5000)
-                  const tach = k === 'rpm'
-                  const sr = series(k, windowMs, 1, now)
-                  const max = tach ? Math.max(diesel ? 5000 : 7000, Math.ceil((sr.max ?? 0) / 1000) * 1000) : Math.max(160, Math.ceil(((sr.max ?? 0) + 10) / 20) * 20)
-                  return (
-                    <View key={k} style={{ alignItems: 'center' }}>
-                      <ArcGauge
-                        value={v}
-                        min={0}
-                        max={max}
-                        size={heroSize}
-                        theme={th}
-                        text={v == null ? '—' : tach ? String(Math.round(v)) : String(Math.round(v))}
-                        unit={tach ? 'RPM' : 'KM/H'}
-                        redFrom={tach ? (diesel ? 4500 : 6500) : undefined}
-                        ticks={tach ? max / 1000 : max / 20}
-                        tickLabel={(x) => (tach ? String(Math.round(x / 1000)) : String(Math.round(x)))}
-                        label={metricLabel(def).toUpperCase()}
-                      />
-                    </View>
-                  )
-                })}
+                {hero.length > 0 && (
+                  <View style={[s.heroRow, { justifyContent: hero.length === 1 ? 'center' : 'space-around' }]}>
+                    {hero.map((k) => {
+                      const def = METRICS.find((m) => m.key === k)!
+                      const v = obdValue(k, 5000)
+                      const tach = k === 'rpm'
+                      const sr = series(k, windowMs, 1, now)
+                      const max = tach ? Math.max(diesel ? 5000 : 7000, Math.ceil((sr.max ?? 0) / 1000) * 1000) : Math.max(160, Math.ceil(((sr.max ?? 0) + 10) / 20) * 20)
+                      return (
+                        <View key={k} style={{ alignItems: 'center' }}>
+                          <ArcGauge
+                            value={v}
+                            min={0}
+                            max={max}
+                            size={heroSize}
+                            theme={th}
+                            text={v == null ? '—' : tach ? String(Math.round(v)) : String(Math.round(v))}
+                            unit={tach ? 'RPM' : 'KM/H'}
+                            redFrom={tach ? (diesel ? 4500 : 6500) : undefined}
+                            ticks={tach ? max / 1000 : max / 20}
+                            tickLabel={(x) => (tach ? String(Math.round(x / 1000)) : String(Math.round(x)))}
+                            label={metricLabel(def).toUpperCase()}
+                          />
+                        </View>
+                      )
+                    })}
+                  </View>
+                )}
+
+                {/* tema + fereastra graficelor */}
+                <View style={[s.row, { marginTop: 6 }]}>
+                  {(Object.keys(GAUGE_THEMES) as GaugeTheme[]).map((id) => (
+                    <Chip key={id} text={tr(GAUGE_THEMES[id].label)} on={o.gaugeTheme === id} onPress={() => set({ gaugeTheme: id })} th={th} />
+                  ))}
+                  <View style={{ width: 10 }} />
+                  {[1, 2, 5, 10].map((m) => (
+                    <Chip key={m} text={`${m} min`} on={(o.chartMin || 2) === m} onPress={() => set({ chartMin: m })} th={th} />
+                  ))}
+                </View>
               </View>
-            )}
-
-            {/* tema + fereastra graficelor */}
-            <View style={[s.row, { marginTop: 6 }]}>
-              {(Object.keys(GAUGE_THEMES) as GaugeTheme[]).map((id) => (
-                <Chip key={id} text={tr(GAUGE_THEMES[id].label)} on={o.gaugeTheme === id} onPress={() => set({ gaugeTheme: id })} th={th} />
-              ))}
-              <View style={{ width: 10 }} />
-              {[1, 2, 5, 10].map((m) => (
-                <Chip key={m} text={`${m} min`} on={(o.chartMin || 2) === m} onPress={() => set({ chartMin: m })} th={th} />
-              ))}
+              <View style={split ? { flex: 1, minWidth: 0, marginTop: -12 } : undefined}>
+                <OverlayPicker
+                  th={th}
+                  candidates={candidates}
+                  connected={st.status === 'ready'}
+                  onToggle={toggleHud}
+                  onMove={move}
+                  onSet={(hudKeys) => set({ hudKeys, showInHud: hudKeys.length ? true : o.showInHud })}
+                />
+              </View>
             </View>
-
-            <OverlayPicker
-              th={th}
-              candidates={candidates}
-              connected={st.status === 'ready'}
-              onToggle={toggleHud}
-              onMove={move}
-              onSet={(hudKeys) => set({ hudKeys, showInHud: hudKeys.length ? true : o.showInHud })}
-            />
             <View style={{ height: 12 }} />
           </>
         }
@@ -270,7 +278,9 @@ function OverlayPicker({
   useLang()
   const o = useSettings().obd
   const sel = o.hudKeys ?? []
-  const [open, setOpen] = useState(true)
+  const { split } = useScreenLayout()
+  // pe tabletă lista pornește strânsă, ca graficele să se vadă fără derulare
+  const [open, setOpen] = useState(!split)
   const set = (patch: Partial<typeof o>) => updateSettings((x) => ({ ...x, obd: { ...x.obd, ...patch } }))
   const groups = useMemo(
     () => OBD_GROUPS.map(([g, name]) => [name, candidates.filter((m) => m.group === g)] as const).filter(([, l]) => l.length),

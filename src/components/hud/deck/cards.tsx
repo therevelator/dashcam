@@ -325,14 +325,16 @@ export function ObdCard({ p, items, flex, swap, ...c }: CardProps & { items: Obd
   return (
     <Card {...c} flex={flex} title={t('MOTOR · OBD')} icon="hardware-chip" onPress={p.onObd} right={swap && <Swap skin={skin} u={u} text={t('INFO')} onPress={swap} />}>
       {(inner) => {
-        const n = items.length
-        const fit = Math.max(1, Math.floor(inner / (62 * u)))
-        const cols = n <= Math.min(4, fit) ? n : Math.min(fit, Math.ceil(n / 2))
+        // fără buton de schimbare = rândul lat de pe tabletă: câte valori încap mari, pe un singur rând
+        const fit = Math.max(1, Math.floor(inner / ((swap ? 62 : 82) * u)))
+        const shown = swap ? items : items.slice(0, fit)
+        const n = shown.length
+        const cols = n <= (swap ? Math.min(4, fit) : fit) ? n : Math.min(fit, Math.ceil(n / 2))
         const one = n <= cols
         const cw = inner / cols
         return (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', width: inner, rowGap: 3 * u, marginTop: (one ? 6 : 1) * u }}>
-            {items.map((it) => (
+            {shown.map((it) => (
               <ObdCell key={it.key} it={it} skin={skin} u={u} w={cw} big={one} />
             ))}
           </View>

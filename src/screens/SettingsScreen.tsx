@@ -1,9 +1,8 @@
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useState } from 'react'
-import { Ionicons } from '@expo/vector-icons'
 import Constants from 'expo-constants'
 import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from 'expo-sensors'
 import { POTHOLE_THRESHOLDS } from '../hooks/useDrivingSensors'
-import { Alert, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
+import { Alert, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native'
 import { dualUnsupportedReason, getBluetoothAudioDevices, live } from '../../modules/dashcam-storage/src'
 import { BUILT_IN_RELAY, liveKey, liveUrls, linkLines, publicLinks, relayBase, resetLiveKey } from '../hooks/useLive'
 import { DETECTION_KIND } from '../hooks/useParkingDetector'
@@ -71,6 +70,8 @@ import * as Location from 'expo-location'
 import { checkSystem, countBad } from '../lib/systemStatus'
 import { deleteSignsModel, downloadSignsModel, MODEL_VERSION, signsModelSize, useSignsModelStatus } from '../lib/signs'
 import { locale, N_, t as tr, useLang, LANGS } from '../i18n'
+import { Ionicons, Text, TextInput } from '../components/scaled'
+import { useScreenLayout } from '../hooks/useScreenLayout'
 
 const mbps = (k: VideoBitrate, width: number, height: number) =>
   Math.round((videoBitRate(k, { width, height }) ?? 0) / 1_000_000)
@@ -110,13 +111,13 @@ export const openSettingsPage = (id: string) => {
 
 /**
  * Meniul (hamburger) cu toate setările, pe zone și pagini. Portret: lista, apoi pagina cu „înapoi”.
- * Landscape: lista în stânga, pagina în dreapta. Căutarea filtrează rândurile din toate paginile.
+ * Landscape și tabletă: lista în stânga, pagina în dreapta. Căutarea filtrează rândurile din toate paginile.
  */
 export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, onOpenOffroad, onOpenClips, backRef }: SettingsNav) {
   useLang()
   const insets = useSafeAreaInsets()
-  const { width, height } = useWindowDimensions()
-  const wide = width > height && width >= 700
+  const { tablet, landscape, contentW } = useScreenLayout()
+  const wide = contentW >= (landscape ? 700 : 740) && (landscape || tablet)
   const [page, setPage] = useState<string | null>(lastPage)
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
@@ -221,7 +222,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
   ]
   const pages = zones.flatMap((z) => z.pages)
   const current = pages.find((p) => p.id === page && p.render) ?? null
-  // landscape: o pagină e mereu deschisă în dreapta
+  // cu două coloane o pagină e mereu deschisă în dreapta
   const shown = current ?? (wide ? pages.find((p) => p.render) ?? null : null)
 
   const pick = (p: MenuPage) => {
@@ -309,7 +310,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
   )
 
   const pageBody = (p: MenuPage) => (
-    <ScrollView key={p.id} contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}>
+    <ScrollView key={p.id} contentContainerStyle={[styles.content, tablet && styles.readable, { paddingBottom: insets.bottom + 40 }]}>
       {p.render?.()}
     </ScrollView>
   )
@@ -329,7 +330,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
         {query.trim().length < 2 ? (
           <Text style={styles.searchHint}>{tr('Scrie cel puțin două litere: de ex. „buclă”, „Telegram”, „bitrate”, „temă”.')}</Text>
         ) : (
-          <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={[styles.content, tablet && styles.readable, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
             <SearchScope query={query}>
               {zones.map((z) =>
                 z.pages
@@ -350,7 +351,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       <View style={[styles.fill, { paddingLeft: insets.left, paddingRight: insets.right }]}>
         <Header title={tr('Meniu')} onBack={onBack} right={searchBtn} />
         <View style={styles.split}>
-          <View style={styles.side}>{menuList}</View>
+          <View style={[styles.side, tablet && { width: Math.min(400, contentW * 0.42) }]}>{menuList}</View>
           <View style={{ flex: 1 }}>{shown && pageBody(shown)}</View>
         </View>
       </View>
@@ -2102,7 +2103,7 @@ const styles = StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 11, gap: 12 },
   itemSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   itemOn: { backgroundColor: colors.chip },
-  itemIcon: { width: 22, textAlign: 'center' },
+  itemIcon: { minWidth: 22, textAlign: 'center' },
   itemTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
   itemHint: { color: colors.muted, fontSize: 12, marginTop: 1 },
   headerBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
@@ -2110,6 +2111,8 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, color: colors.text, fontSize: 15, paddingVertical: 0 },
   searchHint: { color: colors.muted, fontSize: 13, textAlign: 'center', padding: 24 },
   content: { paddingHorizontal: 16, paddingTop: 12 },
+  /** pe tabletă rândurile nu se întind pe tot ecranul: eticheta și comutatorul rămân aproape */
+  readable: { width: '100%', maxWidth: 860, alignSelf: 'center' },
   modeRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 6, gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.muted },
   radioOn: { borderColor: colors.green, backgroundColor: colors.green },

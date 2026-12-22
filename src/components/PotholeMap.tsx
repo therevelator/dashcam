@@ -1,7 +1,6 @@
-import { Ionicons } from '@expo/vector-icons'
 import * as Location from 'expo-location'
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native'
+import { Alert, Linking, Pressable, Share, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WebView } from 'react-native-webview'
 import {
@@ -18,6 +17,7 @@ import { wazeLink } from '../lib/telegram'
 import { MAP_USER_AGENT } from '../lib/mapTiles'
 import { colors } from './ui'
 import { locale, N_, t, useLang, decSep } from '../i18n'
+import { Ionicons, Text } from './scaled'
 
 const LEVEL_COLOR = ['#f9a825', '#ef6c00', '#c62828']
 const f2 = (v: number) => v.toFixed(2).replace('.', decSep())

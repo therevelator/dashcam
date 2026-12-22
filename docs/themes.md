@@ -22,7 +22,7 @@ In Drive and Glass the status line sits on a dark pill so it stays readable agai
 One layout (`src/components/hud/deck/`), two skins (`skins.ts`). Sizes come from `deckSize()`: one unit scaled by the short side of the screen, so phones, foldables and tablets share the same code. Panels never clip or ellipsize: content that does not fit is scaled down by `FitBox`.
 
 - **Bottom panels**: g-force, GPS, compass / altitude / tilt, trip, ADAS / system. One row in landscape and on tablets, two rows on phones in portrait.
-- **OBD**: while the car sends data, the last three panels become OBD values. *Settings → On the camera screen → OBD widgets*: OBD data or the usual panels, and 4 / 6 / 8 values. The INFO / OBD button swaps them in place.
+- **OBD**: while the car sends data, the last three panels become OBD values; tablets show all panels and a row of OBD values together (see [tablet.md](tablet.md)). *Settings → On the camera screen → OBD widgets*: OBD data or the usual panels, and 4 / 6 / 8 values. The INFO / OBD button swaps them in place.
 - **Satellites**: used / in view, Android only (`GnssStatus`). iOS does not expose the count, so iPhone shows signal quality from the GPS accuracy.
 - **Top bar**: *Collapsed* (default) or *Permanent*, right under the theme choice in Settings and in Quick access. Problems (no GPS, alerts muted, OBD codes) stay visible in both.
 - **Zoom** is capped at 3x everywhere (`MAX_ZOOM`), or lower if the camera stops earlier.
