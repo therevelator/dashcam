@@ -24,7 +24,7 @@
 
 const ID_RE = /^[a-z0-9]{8,40}$/
 /** cât așteptăm antetul răspunsului de la telefon */
-const HEAD_TIMEOUT_MS = 20_000
+const HEAD_TIMEOUT_MS = 10_000
 /** un vizitator lent: peste atâția octeți nelivrați, cererea se închide (pagina reia singură) */
 const MAX_QUEUED = 4 * 1024 * 1024
 /**
@@ -73,7 +73,7 @@ const page = (status, ro, en) =>
     `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DashCam</title>` +
       `<body style="background:#24272c;color:#f2f4f7;font:16px system-ui,sans-serif;padding:32px;text-align:center">` +
       `<h2>DashCam Live</h2><p>${ro}</p><p style="color:#9aa0a8">${en}</p>` +
-      `<script>setTimeout(function(){location.reload()},10000)</script></body>`,
+      `<script>setTimeout(function(){location.reload()},4000)</script></body>`,
     { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } },
   )
 
@@ -84,6 +84,8 @@ export class Car {
     /** cererile în curs: id -> { resolve, writer, queued, timer, done } */
     this.pending = new Map()
     this.nextId = 1
+    /** ultimul mesaj primit pe fiecare conexiune de telefon */
+    this.heard = new WeakMap()
     /** octeții de azi (ziua UTC), salvați rar ca să nu consume scrieri */
     this.day = ''
     this.bytes = 0
@@ -116,9 +118,14 @@ export class Car {
     return this.bytes <= DAILY_BYTES
   }
 
+  /**
+   * Conexiunea cea mai nouă a telefonului. getWebSockets() le dă și pe cele vechi, rămase agățate după
+   * o schimbare de rețea (închiderea lor nu se termină), iar ordinea nu e garantată.
+   */
   phone() {
-    const ws = this.ctx.getWebSockets('phone')
-    return ws.length ? ws[ws.length - 1] : null
+    const at = (w) => w.deserializeAttachment()?.at ?? 0
+    const open = this.ctx.getWebSockets('phone').filter((w) => w.readyState === 1)
+    return open.sort((a, b) => at(b) - at(a))[0] ?? null
   }
 
   async fetch(req) {
@@ -145,6 +152,7 @@ export class Car {
     const pair = new WebSocketPair()
     // API-ul cu hibernare: cât nu se uită nimeni, conexiunea telefonului nu costă timp de rulare
     this.ctx.acceptWebSocket(pair[1], ['phone'])
+    pair[1].serializeAttachment({ at: Date.now() })
     return new Response(null, { status: 101, webSocket: pair[0] })
   }
 
@@ -176,11 +184,21 @@ export class Car {
     }
     const { readable, writable } = new TransformStream()
     const writer = writable.getWriter()
-    const p = { writer, queued: 0, done: false, resolve: null, timer: 0, stream: rest === '/stream', video: rest === '/stream' || rest === '/snap.jpg' }
+    const p = { ws, writer, queued: 0, done: false, resolve: null, timer: 0, stream: rest === '/stream', video: rest === '/stream' || rest === '/snap.jpg' }
     const head = new Promise((resolve) => {
       p.resolve = resolve
     })
-    p.timer = setTimeout(() => this.finish(id, 504), HEAD_TIMEOUT_MS)
+    const asked = Date.now()
+    p.timer = setTimeout(() => {
+      this.finish(id, 504)
+      // niciun semn de la telefon între timp: conexiunea e moartă; dacă trăiește, telefonul se reconectează
+      if ((this.heard.get(ws) ?? 0) < asked) {
+        try {
+          ws.close(4001, 'silent')
+        } catch {}
+        this.failAll(ws)
+      }
+    }, HEAD_TIMEOUT_MS)
     this.pending.set(id, p)
     try {
       ws.send(JSON.stringify({ t: 'req', id, m: req.method, p: rest + url.search, h }))
@@ -193,6 +211,11 @@ export class Car {
     if (r.status >= 500 && r.local) {
       return page(r.status, 'Telefonul din mașină nu a răspuns la timp. Se reîncearcă.', 'The phone in the car did not answer in time. Retrying.')
     }
+    const why = r.headers?.['x-dashcam-error']
+    if (why) {
+      const safe = String(why).replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)
+      return page(502, `Telefonul din mașină a răspuns cu o eroare: ${safe}. Se reîncearcă.`, `The phone in the car answered with an error: ${safe}. Retrying.`)
+    }
     const headers = new Headers({ 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
     for (const [k, v] of Object.entries(r.headers ?? {})) if (FWD_RES.includes(k.toLowerCase())) headers.append(k, v)
     return new Response(req.method === 'HEAD' ? null : readable, { status: r.status, headers })
@@ -200,9 +223,10 @@ export class Car {
 
   cancel(id) {
     if (!this.pending.has(id)) return
+    const { ws } = this.pending.get(id)
     this.finish(id)
     try {
-      this.phone()?.send(JSON.stringify({ t: 'cancel', id }))
+      ws.send(JSON.stringify({ t: 'cancel', id }))
     } catch {}
   }
 
@@ -219,11 +243,13 @@ export class Car {
     p.writer.close().catch(() => {})
   }
 
-  failAll() {
-    for (const id of [...this.pending.keys()]) this.finish(id, 503)
+  /** toate cererile, sau doar cele trimise pe o conexiune */
+  failAll(ws) {
+    for (const [id, p] of [...this.pending]) if (!ws || p.ws === ws) this.finish(id, 503)
   }
 
   async webSocketMessage(ws, msg) {
+    this.heard.set(ws, Date.now())
     if (typeof msg === 'string') {
       let m
       try {
@@ -278,13 +304,13 @@ export class Car {
   }
 
   async webSocketClose(ws) {
-    if (this.phone() === null || this.phone() === ws) this.failAll()
+    this.failAll(ws)
     try {
       ws.close()
     } catch {}
   }
 
-  async webSocketError() {
-    this.failAll()
+  async webSocketError(ws) {
+    this.failAll(ws)
   }
 }

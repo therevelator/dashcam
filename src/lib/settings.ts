@@ -493,6 +493,8 @@ export interface LiveSettings {
   relayUrl: string
   relayId?: string
   relaySecret?: string
+  /** versiunea Worker-ului publicat din aplicație (WORKER_VERSION) */
+  relayVersion?: string
 }
 
 /**

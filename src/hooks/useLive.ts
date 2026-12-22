@@ -14,7 +14,8 @@ import { liveTrip } from '../lib/trip'
 import { currentTilt } from '../lib/attitude'
 import { tilt } from '../lib/attitudeCore'
 import type { Vec } from '../lib/vehicleFrame'
-import { fallbackStart, fallbackStep, pickPublic } from '../lib/relayFallback'
+import { updateCloudflareRelay } from '../lib/cloudflareDeploy'
+import { allUp, buildLinks, shouldSend, WAIT_ALL_MS, type LinkSources, type PublicLink } from '../lib/publicLinks'
 import type { GpsFix } from './useLocation'
 import { t as tr, lang } from '../i18n'
 
@@ -59,9 +60,11 @@ export interface LiveStatus {
   /** linkurile complete (cu cheia), cel din Wi-Fi / hotspot primul */
   urls: string[]
   viewers: number
-  /** linkul de oriunde (tunel), cu cheia; null cât se conectează / dacă e oprit */
-  tunnelUrl: string | null
-  tunnelError: string | null
+  /** linkurile de oriunde, cu cheia: Cloudflare (dacă e setat) și tunelul */
+  links: PublicLink[]
+  /** încă se ridică vreunul */
+  pending: boolean
+  linkError: string | null
 }
 
 /** cheia linkului: generată o dată (SecureRandom nativ), apoi păstrată în setări */
@@ -106,16 +109,29 @@ export function relayLink(key: string): string | null {
   return `${base}/v/${l.relayId}/?k=${key}`
 }
 
-/** linkul public (relay propriu; cât e căzut, tunelul SSH de rezervă), cu cheia; enabled = e cerut în Setări */
-export function publicLink(key: string): { enabled: boolean; url: string | null; error: string | null } {
-  const lv = getSettings().live
-  const relay = !!relayBase()
-  if (!relay && !lv.tunnel) return { enabled: false, url: null, error: null }
-  const t = lv.tunnel ? live.tunnelInfo() : null
-  const tun = t && { link: t.url ? `${t.url}/k/${key}/` : null, error: t.error }
-  if (!relay) return { enabled: true, url: tun?.link ?? null, error: tun?.error ?? null }
-  const r = live.relayInfo()
-  return { enabled: true, ...pickPublic({ connected: r.connected, link: relayLink(key), error: r.error ?? tr('relay-ul se conectează') }, tun) }
+/** de unde vin linkurile publice acum (cu cheia în ele) */
+export function linkSources(key: string): LinkSources {
+  const r = relayBase() ? live.relayInfo() : null
+  const t = getSettings().live.tunnel ? live.tunnelInfo() : null
+  return {
+    relay: r && { url: r.connected ? relayLink(key) : null, error: r.connected ? null : (r.error ?? tr('relay-ul se conectează')) },
+    tunnel: t && { url: t.url ? `${t.url}/k/${key}/` : null, error: t.url ? null : t.error },
+  }
+}
+
+/** pentru ecrane și alerte: linkurile care merg și, dacă nu merge niciunul, de ce */
+export function publicLinks(key: string): { enabled: boolean; links: PublicLink[]; pending: boolean; error: string | null } {
+  const s = linkSources(key)
+  const links = buildLinks(s)
+  const errors = [s.relay?.error, s.tunnel?.error].filter(Boolean)
+  return { enabled: !!(s.relay || s.tunnel), links, pending: !allUp(s), error: links.length || !errors.length ? null : errors.join(' · ') }
+}
+
+/** un rând pentru fiecare link, cu numele serviciului */
+export function linkLines(links: PublicLink[]): string[] {
+  return links.map((l) =>
+    l.kind === 'cloudflare' ? tr('☁️ Cloudflare (link fix): {0}', { 0: l.url }) : l.kind === 'serveo' ? tr('🌍 Serveo: {0}', { 0: l.url }) : tr('🌍 Tunel de rezervă: {0}', { 0: l.url }),
+  )
 }
 
 /** cheie nouă: linkurile vechi nu mai merg */
@@ -146,7 +162,7 @@ const AUTO_FPS_CAP = 15
  * ca locație live pe Telegram (de oriunde, fără server).
  */
 export function useLive(o: Options): LiveStatus {
-  const [status, setStatus] = useState<LiveStatus>({ running: false, urls: [], viewers: 0, tunnelUrl: null, tunnelError: null })
+  const [status, setStatus] = useState<LiveStatus>({ running: false, urls: [], viewers: 0, links: [], pending: false, linkError: null })
   const ref = useRef(o)
   ref.current = o
   const supported = Platform.OS === 'android' && live.available()
@@ -177,13 +193,10 @@ export function useLive(o: Options): LiveStatus {
     }
   }, [supported, o.active])
 
-  /** relay-ul nu răspunde: pornim și tunelul SSH */
-  const [relayDown, setRelayDown] = useState(false)
-
   // pornire / oprire server
   useEffect(() => {
     if (!supported || !o.active) {
-      setStatus({ running: false, urls: [], viewers: 0, tunnelUrl: null, tunnelError: null })
+      setStatus({ running: false, urls: [], viewers: 0, links: [], pending: false, linkError: null })
       return
     }
     const key = liveKey()
@@ -194,7 +207,6 @@ export function useLive(o: Options): LiveStatus {
       text: tr('Poziția și linkul rămân active cât aplicația e deschisă în fundal.'),
     })
     if (real == null) return
-    let fb = fallbackStart(Date.now())
     const tick = () => {
       const info = live.info()
       const g = ref.current.gps
@@ -256,18 +268,13 @@ export function useLive(o: Options): LiveStatus {
         ref.current.setZoom(Math.max(zr.min, Math.min(zr.max, z)))
       }
       if (info) {
-        // relay propriu setat: linkul lui e cel public (fix); cât nu răspunde, tunelul SSH (adresa se schimbă)
-        if (relayBase()) {
-          fb = fallbackStep(fb, live.relayInfo().connected, info.viewers, Date.now())
-          setRelayDown(fb.on)
-        }
-        const tun = publicLink(key)
-        const tunnelUrl = tun.url
+        const pub = publicLinks(key)
+        const sig = pub.links.map((l) => l.url).join()
         setStatus((s) => {
           const urls = liveUrls(info.port, key, info.addresses)
-          return s.running && s.viewers === info.viewers && s.urls.join() === urls.join() && s.tunnelUrl === tunnelUrl && s.tunnelError === tun.error
+          return s.running && s.viewers === info.viewers && s.urls.join() === urls.join() && s.links.map((l) => l.url).join() === sig && s.pending === pub.pending && s.linkError === pub.error
             ? s
-            : { running: info.running, urls, viewers: info.viewers, tunnelUrl, tunnelError: tun.error }
+            : { running: info.running, urls, viewers: info.viewers, links: pub.links, pending: pub.pending, linkError: pub.error }
         })
       }
     }
@@ -282,8 +289,8 @@ export function useLive(o: Options): LiveStatus {
     // savedKey: „Cheie nouă” repornește serverul, linkurile vechi nu mai merg
   }, [supported, o.active, port, savedKey])
 
-  // tunelul de oriunde, cât e pornit serverul: relay-ul propriu dacă e setat; tunel SSH dacă nu e
-  // setat sau nu răspunde (serveo întâi, vezi LiveTunnel.PROVIDERS)
+  // linkurile de oriunde, cât e pornit serverul: relay-ul Cloudflare dacă e setat ȘI tunelul SSH
+  // (serveo întâi, vezi LiveTunnel.PROVIDERS); fără Cloudflare, doar tunelul
   const { tunnel } = getSettings().live
   const relayUrl = relayBase()
   const relayOn = !!relayUrl
@@ -291,6 +298,7 @@ export function useLive(o: Options): LiveStatus {
     if (!supported || !o.active || !relayOn) return
     const ident = relayIdentity()
     if (!ident) return
+    void updateCloudflareRelay()
     const t = setTimeout(() => {
       const p = live.info()?.port
       if (p) live.relayStart(relayUrl, ident.id, ident.secret, p)
@@ -301,7 +309,7 @@ export function useLive(o: Options): LiveStatus {
     }
   }, [supported, o.active, relayOn, relayUrl, port, savedKey])
   useEffect(() => {
-    if (!supported || !o.active || !tunnel || (relayOn && !relayDown)) return
+    if (!supported || !o.active || !tunnel) return
     // portul real (dacă cel din setări era ocupat, serverul a luat altul)
     const t = setTimeout(() => {
       const p = live.info()?.port
@@ -311,7 +319,7 @@ export function useLive(o: Options): LiveStatus {
       clearTimeout(t)
       live.tunnelStop()
     }
-  }, [supported, o.active, tunnel, relayOn, relayDown, port, savedKey])
+  }, [supported, o.active, tunnel, port, savedKey])
 
   // cadre video, doar cât se uită cineva
   const watching = status.viewers > 0
@@ -397,8 +405,13 @@ export function useLive(o: Options): LiveStatus {
   return status
 }
 
-/** Linkul a plecat deja (ex. în mesajul de intrare în Parcare): nu-l mai trimitem încă o dată separat. */
-export function markLiveLinkSent(url: string) {
+let sentAt = 0
+
+/** Linkurile au plecat deja (ex. în mesajul de intrare în Parcare): nu le mai trimitem încă o dată separat. */
+export function markLiveLinkSent(links: PublicLink[]) {
+  if (!links.length) return
+  const url = links.map((l) => l.url).join('\n')
+  sentAt = Date.now()
   if (getSettings().live.sentUrl !== url) updateSettings((s) => ({ ...s, live: { ...s.live, sentUrl: url } }))
 }
 
@@ -422,14 +435,14 @@ export function useLiveLinkNotice(enabled: boolean) {
       // din afară, n-are rost să-l trimitem
       const local = info.addresses.filter((a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a))
       const urls = liveUrls(info.port, key, local)
-      const pub = publicLink(key)
-      const tunnel = pub.enabled ? { error: pub.error } : null
-      const remote = pub.url
+      const src = linkSources(key)
+      const links = buildLinks(src)
+      const waitedMs = Date.now() - startedAt
       const lines = [tr('📺 Link Live DashCam')]
-      if (pub.enabled && !remote) {
-        // linkul public e cel care contează: așteptăm tunelul până la 1 min, apoi spunem de ce nu merge
-        if (Date.now() - startedAt < 60_000) return
-        const why = tunnel?.error ?? tr('nu a răspuns în 60 s')
+      if ((src.relay || src.tunnel) && !links.length) {
+        // linkurile publice sunt cele care contează: le așteptăm până la 1 min, apoi spunem de ce nu merg
+        if (waitedMs < WAIT_ALL_MS) return
+        const why = publicLinks(key).error ?? tr('nu a răspuns în 60 s')
         if (failNotified === why) return
         failNotified = why
         lines.push(tr('⚠️ Linkul public (de oriunde) nu s-a putut deschide: {why}. Se reîncearcă singur; linkul vine imediat ce merge.', { why }))
@@ -437,11 +450,17 @@ export function useLiveLinkNotice(enabled: boolean) {
         alertAsync(lines.join('\n'), undefined, { plain: true, silent: true })
         return
       }
-      const sig = remote ?? urls[0]
-      if (!sig || sig === st.live.sentUrl) return
+      const sent = (st.live.sentUrl ?? '').split('\n')
+      if (links.length) {
+        if (!shouldSend({ links, sent, allUp: allUp(src), waitedMs, sinceSentMs: Date.now() - sentAt })) return
+        markLiveLinkSent(links)
+      } else {
+        if (!urls[0] || sent.includes(urls[0])) return
+        updateSettings((s) => ({ ...s, live: { ...s.live, sentUrl: urls[0] } }))
+      }
       failNotified = null
-      updateSettings((s) => ({ ...s, live: { ...s.live, sentUrl: sig } }))
-      if (remote) lines.push(tr('🌍 De pe orice telefon: {remote}', { remote }))
+      lines.push(...linkLines(links))
+      if (src.relay && !src.relay.url) lines.push(tr('⚠️ Cloudflare nu răspunde acum: {why}. Se reîncearcă singur.', { why: src.relay.error ?? '' }))
       if (urls.length) lines.push(tr('🏠 Din aceeași rețea Wi-Fi / hotspot (mai rapid): {0}', { 0: urls[0] }))
       lines.push(tr('Hartă și viteză cât e aplicația deschisă; video în Parcare{0}. Nu da linkul mai departe.', { 0: st.live.videoWhileDriving ? tr(' și la condus') : '' }))
       // locația exactă a mașinii în același mesaj (adresă / coordonate + butoane Google Maps, Waze)
