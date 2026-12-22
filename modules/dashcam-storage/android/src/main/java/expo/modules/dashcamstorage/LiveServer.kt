@@ -23,7 +23,8 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 object LiveServer {
   private const val TAG = "DashcamLive"
-  private const val MAX_CLIENTS = 6
+  /** un browser ține până la 6 conexiuni, iar cele moarte de pe un tunel mai stau o vreme agățate */
+  private const val MAX_CLIENTS = 24
   private const val BOUNDARY = "dashcamframe"
 
   @Volatile private var server: ServerSocket? = null
@@ -37,6 +38,7 @@ object LiveServer {
   private val frameLock = Object()
   @Volatile private var frame: ByteArray? = null
   @Volatile private var frameSeq = 0L
+  @Volatile private var frameAt = 0L
   /** ce cameră cere pagina: "back" (drum) sau "front" (interior). Aplicația o citește și împinge
    * camera aleasă în `frame`: pe telefoanele cu o singură cameră schimbă fizic camera, pe cele
    * dual alege doar din care preview trimite (ambele filmează oricum). */
@@ -54,6 +56,130 @@ object LiveServer {
   @Volatile private var lastRequestAt = 0L
   /** ultima cerere de /snap.jpg (pagina cade pe poze succesive când un proxy ține MJPEG-ul în buffer) */
   @Volatile private var lastSnapAt = 0L
+
+  /**
+   * Un vizitator, după `sid`-ul paginii. Pagina spune la fiecare /state ultimul cadru AFIȘAT (`got`),
+   * deci știm câți octeți sunt încă pe drum. Fără asta, pe date mobile se adunau secunde întregi de
+   * cadre vechi în tunel / relay: imaginea rămânea în urmă, /state nu mai trecea și totul se rupea.
+   */
+  private class Viewer {
+    private class Sent(val seq: Long, val bytes: Int, val at: Long)
+
+    private val sent = ArrayDeque<Sent>()
+    private var acked = 0L
+    /** cât lăsăm pe drum; crește / scade după întârzierea măsurată */
+    private var window = 250_000
+    private var limited = false
+    private var lastAckAt = 0L
+    private var fps = 0.0
+    /** octeți pe secundă ajunși la pagină */
+    private var rate = 0.0
+    var socket: Socket? = null
+    @Volatile var seenAt = System.currentTimeMillis()
+
+    @Synchronized
+    fun reset(s: Socket) {
+      // aceeași pagină a cerut fluxul din nou: conexiunea veche e moartă, o eliberăm
+      try {
+        socket?.close()
+      } catch (_: Exception) {}
+      socket = s
+      sent.clear()
+      limited = false
+      lastAckAt = System.currentTimeMillis()
+      seenAt = lastAckAt
+    }
+
+    @Synchronized
+    fun mayStart(bytes: Int): Boolean {
+      val inflight = sent.sumOf { it.bytes }
+      val ok = inflight == 0 || inflight + bytes <= window
+      if (!ok) limited = true
+      return ok
+    }
+
+    @Synchronized
+    fun sending(seq: Long, bytes: Int) {
+      sent.addLast(Sent(seq, bytes, System.currentTimeMillis()))
+    }
+
+    @Synchronized
+    fun ack(seq: Long) {
+      val now = System.currentTimeMillis()
+      seenAt = now
+      if (seq <= acked && sent.isNotEmpty() && now - lastAckAt < 400) return
+      var n = 0
+      var got = 0L
+      var last: Sent? = null
+      while (sent.isNotEmpty() && sent.first().seq <= seq) {
+        last = sent.removeFirst()
+        n++
+        got += last.bytes
+      }
+      acked = maxOf(acked, seq)
+      if (last == null && sent.isEmpty()) return
+      val dt = (now - lastAckAt).coerceAtLeast(200)
+      lastAckAt = now
+      fps = fps * 0.6 + (n * 1000.0 / dt) * 0.4
+      rate = rate * 0.6 + (got * 1000.0 / dt) * 0.4
+      // fără nicio confirmare: întârzierea e cel puțin vârsta celui mai vechi cadru neconfirmat
+      val delay = now - (last?.at ?: sent.first().at)
+      if (delay > SLOW_MS) window = minOf(window.toDouble(), rate * 0.8).toInt().coerceAtLeast(30_000)
+      else if (limited && delay < 1_000) window = (window * 8 / 5).coerceAtMost(1_500_000)
+      adapt(limited, delay, fps)
+      limited = false
+    }
+  }
+
+  private val viewersBySid = java.util.concurrent.ConcurrentHashMap<String, Viewer>()
+
+  private fun viewer(sid: String?): Viewer? {
+    if (sid == null || sid.length !in 4..40) return null
+    val now = System.currentTimeMillis()
+    if (viewersBySid.size > 20) viewersBySid.entries.removeAll { now - it.value.seenAt > 60_000 }
+    return viewersBySid.getOrPut(sid) { Viewer() }
+  }
+
+  /** treapta de micșorare a imaginii (0 = cât a cerut pagina), aleasă după cât duce rețeaua */
+  @Volatile private var level = 0
+  @Volatile private var autoFps = AUTO_FPS_MAX
+  private var bad = 0
+  private var good = 0
+  /** câte confirmări bune cer înainte să urc; se dublează când urcarea s-a dovedit prea mult */
+  private var needGood = 8
+  private var raisedAt = 0L
+
+  @Synchronized
+  private fun adapt(limited: Boolean, delay: Long, fps: Double) {
+    val slow = delay > SLOW_MS
+    autoFps = if (slow) (fps * 1.2 + 1).toInt().coerceIn(4, AUTO_FPS_MAX) else (autoFps + 1).coerceAtMost(AUTO_FPS_MAX)
+    if ((slow || (limited && delay > 1_000)) && fps < 8) {
+      good = 0
+      if (++bad >= 3 && level < SCALE.size - 1) {
+        level++
+        bad = 0
+        if (System.currentTimeMillis() - raisedAt < 15_000) needGood = (needGood * 2).coerceAtMost(60)
+      }
+    } else if (!slow) {
+      bad = 0
+      if (delay < 1_000 && level > 0 && ++good >= needGood) {
+        level--
+        good = 0
+        raisedAt = System.currentTimeMillis()
+      }
+    }
+  }
+
+  /** peste atât, cadrele se adună pe drum: rețeaua nu duce */
+  private const val SLOW_MS = 1_600L
+  private const val AUTO_FPS_MAX = 15
+  private val SCALE = doubleArrayOf(1.0, 0.75, 0.55, 0.42, 0.32)
+
+  /** cu cât se micșorează cadrul față de rezoluția cerută (1 = deloc) */
+  fun scale(): Double = SCALE[level]
+
+  /** cadre/s potrivite acum pentru „Auto” */
+  fun autoFps(): Int = autoFps
 
   val port: Int get() = server?.localPort ?: 0
   val running: Boolean get() = server?.isClosed == false
@@ -96,6 +222,7 @@ object LiveServer {
     synchronized(frameLock) {
       frame = bytes
       frameSeq++
+      frameAt = System.currentTimeMillis()
       frameLock.notifyAll()
     }
   }
@@ -252,7 +379,23 @@ val r = if (cleanPath != r0.path) Req(r0.method, cleanPath, r0.query, r0.headers
     val cookie = if (viaQuery) "Set-Cookie: dclive=$key; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400\r\n" else ""
     when (r.path) {
       "/", "/index.html" -> send(out, 200, "text/html; charset=utf-8", LivePage.html().toByteArray(), cookie)
-      "/state" -> send(out, 200, "application/json; charset=utf-8", state.toByteArray(), cookie)
+      "/state" -> {
+        viewer(r.query["sid"])?.let { v ->
+          v.ack(r.query["got"]?.toLongOrNull() ?: 0L)
+          synchronized(frameLock) { frameLock.notifyAll() }
+        }
+        // vârsta ultimului cadru: pagina deosebește „rețea slabă” de „camera nu dă imagine”
+        val age = if (frameAt == 0L) -1 else System.currentTimeMillis() - frameAt
+        val s = state
+        val body = if (s.length > 2 && s.endsWith("}")) s.dropLast(1) + ",\"frameAge\":$age}" else s
+        send(out, 200, "application/json; charset=utf-8", body.toByteArray(), cookie)
+      }
+      // confirmarea dintre două /state (la 0,5 s): cu cât vine mai des, cu atât stau mai puține cadre pe drum
+      "/ack" -> {
+        viewer(r.query["sid"])?.ack(r.query["got"]?.toLongOrNull() ?: 0L)
+        synchronized(frameLock) { frameLock.notifyAll() }
+        send(out, 200, "text/plain; charset=utf-8", "ok".toByteArray(), cookie)
+      }
       "/cam" -> {
         val to = r.query["to"]
         if (to == "front" || to == "back") wantedCam = to
@@ -284,7 +427,7 @@ val r = if (cleanPath != r0.path) Req(r0.method, cleanPath, r0.query, r0.headers
         if (f == null) send(out, 503, "text/plain; charset=utf-8", L.tr("Fără imagine încă", "No image yet").toByteArray(), cookie)
         else send(out, 200, "image/jpeg", f, cookie)
       }
-      "/stream" -> stream(c, out, cookie)
+      "/stream" -> viewer(r.query["sid"]).let { v -> if (v != null) pacedStream(c, out, cookie, v) else stream(c, out, cookie) }
       else -> send(out, 404, "text/plain; charset=utf-8", "404".toByteArray(), cookie)
     }
   }
@@ -301,6 +444,61 @@ val r = if (cleanPath != r0.path) Req(r0.method, cleanPath, r0.query, r0.headers
     out.write(head.toByteArray())
     out.write(body)
     out.flush()
+  }
+
+  /**
+   * Fluxul paginii: mereu cel mai nou cadru, trimis doar dacă cele de pe drum au ajuns. Fiecare parte
+   * are numărul cadrului (X-Seq). Fără cadre noi, la 1,5 s pleacă o parte goală: pagina știe că legătura trăiește.
+   */
+  private fun pacedStream(c: Socket, out: OutputStream, extra: String, v: Viewer) {
+    c.soTimeout = 0
+    c.tcpNoDelay = true
+    v.reset(c)
+    out.write(
+      ("HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=$BOUNDARY\r\n" +
+        "Cache-Control: no-store\r\nX-Accel-Buffering: no\r\nConnection: close\r\n$extra\r\n").toByteArray(),
+    )
+    out.flush()
+    streaming.incrementAndGet()
+    try {
+      var seen = -1L
+      var lastWrite = System.currentTimeMillis()
+      while (running && !c.isClosed) {
+        var bytes: ByteArray? = null
+        synchronized(frameLock) {
+          val f = frame
+          if (f != null && frameSeq != seen && v.mayStart(f.size)) {
+            bytes = f
+            seen = frameSeq
+          } else {
+            try {
+              frameLock.wait(500)
+            } catch (_: InterruptedException) {
+              return
+            }
+          }
+        }
+        val now = System.currentTimeMillis()
+        // pagina nu mai cere /state: a plecat, dar tunelul ține conexiunea deschisă
+        if (now - v.seenAt > 20_000) return
+        val b = bytes
+        if (b == null) {
+          if (now - lastWrite < 1_500) continue
+          out.write("--$BOUNDARY\r\nContent-Type: image/jpeg\r\nContent-Length: 0\r\n\r\n\r\n".toByteArray())
+        } else {
+          v.sending(seen, b.size)
+          out.write("--$BOUNDARY\r\nContent-Type: image/jpeg\r\nX-Seq: $seen\r\nContent-Length: ${b.size}\r\n\r\n".toByteArray())
+          out.write(b)
+          out.write("\r\n".toByteArray())
+          framesSent.incrementAndGet()
+        }
+        out.flush()
+        lastWrite = System.currentTimeMillis()
+        lastRequestAt = lastWrite
+      }
+    } finally {
+      streaming.decrementAndGet()
+    }
   }
 
   private fun stream(c: Socket, out: OutputStream, extra: String) {

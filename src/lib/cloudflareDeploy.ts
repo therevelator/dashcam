@@ -13,7 +13,7 @@ const HEAD_TIMEOUT_MS=20000;
 const MAX_QUEUED=4*1024*1024;
 const MAX_INFLIGHT=8;
 const MAX_STREAMS=3;
-const DAILY_BYTES=3*1024**3;
+const DAILY_BYTES=20*1024**3;
 const FWD_REQ=['cookie','range','user-agent','accept','accept-language'];
 const FWD_RES=['content-type','set-cookie','cache-control','content-range','accept-ranges'];
 export default{
@@ -70,13 +70,13 @@ export class Car{
     const ws=this.phone();
     if(!ws)return page(503,'Telefonul din mașină nu e conectat acum (aplicația închisă, fără internet sau Live oprit). Pagina se reîncarcă singură.','The phone in the car is not connected right now (app closed, no internet or Live off). This page reloads by itself.');
     const rest='/'+url.pathname.split('/').slice(3).join('/');
-    if(this.today()===this.day&&this.bytes>DAILY_BYTES)return page(429,'Limita zilnică de trafic pentru acest link a fost atinsă. Revine mâine (UTC).','The daily traffic limit for this link was reached. It resets tomorrow (UTC).');
+    if((rest==='/stream'||rest==='/snap.jpg')&&this.today()===this.day&&this.bytes>DAILY_BYTES)return page(429,'Limita zilnică de trafic pentru acest link a fost atinsă. Revine mâine (UTC).','The daily traffic limit for this link was reached. It resets tomorrow (UTC).');
     const streams=[...this.pending.values()].filter(x=>x.stream).length;
     if(this.pending.size>=MAX_INFLIGHT||(rest==='/stream'&&streams>=MAX_STREAMS))return new Response('busy',{status:429,headers:{'retry-after':'5'}});
     const id=this.nextId++;if(this.nextId>0x7fffffff)this.nextId=1;
     const h={};for(const k of FWD_REQ){const v=req.headers.get(k);if(v)h[k]=v;}
     const{readable,writable}=new TransformStream(),writer=writable.getWriter();
-    const p={writer,queued:0,done:false,resolve:null,timer:0,stream:rest==='/stream'};
+    const p={writer,queued:0,done:false,resolve:null,timer:0,stream:rest==='/stream',video:rest==='/stream'||rest==='/snap.jpg'};
     const head=new Promise(r=>{p.resolve=r;});
     p.timer=setTimeout(()=>this.finish(id,504),HEAD_TIMEOUT_MS);
     this.pending.set(id,p);
@@ -110,7 +110,7 @@ export class Car{
     const id=((buf[0]<<24)|(buf[1]<<16)|(buf[2]<<8)|buf[3])>>>0;
     const p=this.pending.get(id);if(!p){ws.send(JSON.stringify({t:'cancel',id}));return;}
     const chunk=buf.subarray(4);
-    if(!this.count(chunk.length)){this.cancel(id);return;}
+    if(!this.count(chunk.length)&&p.video){this.cancel(id);return;}
     p.queued+=chunk.length;
     if(p.queued>MAX_QUEUED){this.cancel(id);return;}
     p.writer.write(chunk).then(()=>{p.queued-=chunk.length;}).catch(()=>this.cancel(id));

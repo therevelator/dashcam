@@ -122,8 +122,9 @@ object LiveTunnel {
     s.setConfig("StrictHostKeyChecking", "no")
     // serviciile primesc utilizatorul fără cheie / parolă: JSch încearcă întâi „none”
     s.setConfig("PreferredAuthentications", "none,publickey,keyboard-interactive,password")
-    s.setServerAliveInterval(25_000)
-    s.setServerAliveCountMax(3)
+    // legătura moartă se vede în ~30 s, nu în peste un minut
+    s.setServerAliveInterval(10_000)
+    s.setServerAliveCountMax(2)
     s.timeout = 45_000
     session = s
     s.connect(45_000)

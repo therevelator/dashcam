@@ -484,6 +484,9 @@ export interface LiveInfo {
   zoom: number
   /** cadre trimise pe rețea până acum (cumulativ); pagina calculează rata reală pentru „Auto” */
   framesSent: number
+  /** cât se micșorează cadrul pe rețea slabă (1 = deloc) și cadrele/s potrivite pentru „Auto” */
+  scale?: number
+  autoFps?: number
 }
 
 /** Serverul Live (doar Android); `null` dacă modulul nativ nu-l are. */

@@ -34,7 +34,7 @@ const MAX_QUEUED = 4 * 1024 * 1024
  */
 const MAX_INFLIGHT = 8
 const MAX_STREAMS = 3
-const DAILY_BYTES = 3 * 1024 ** 3
+const DAILY_BYTES = 20 * 1024 ** 3
 /** antetele trimise mai departe la telefon */
 const FWD_REQ = ['cookie', 'range', 'user-agent', 'accept', 'accept-language']
 /** antetele răspunsului telefonului lăsate să treacă */
@@ -159,7 +159,8 @@ export class Car {
       )
     }
     const rest = '/' + url.pathname.split('/').slice(3).join('/')
-    if (this.today() === this.day && this.bytes > DAILY_BYTES) {
+    // doar imaginea: harta, viteza și butoanele rămân (altfel pagina părea moartă până a doua zi)
+    if ((rest === '/stream' || rest === '/snap.jpg') && this.today() === this.day && this.bytes > DAILY_BYTES) {
       return page(429, 'Limita zilnică de trafic pentru acest link a fost atinsă. Revine mâine (UTC).', 'The daily traffic limit for this link was reached. It resets tomorrow (UTC).')
     }
     const streams = [...this.pending.values()].filter((x) => x.stream).length
@@ -175,7 +176,7 @@ export class Car {
     }
     const { readable, writable } = new TransformStream()
     const writer = writable.getWriter()
-    const p = { writer, queued: 0, done: false, resolve: null, timer: 0, stream: rest === '/stream' }
+    const p = { writer, queued: 0, done: false, resolve: null, timer: 0, stream: rest === '/stream', video: rest === '/stream' || rest === '/snap.jpg' }
     const head = new Promise((resolve) => {
       p.resolve = resolve
     })
@@ -259,7 +260,7 @@ export class Car {
       return
     }
     const chunk = buf.subarray(4)
-    if (!this.count(chunk.length)) {
+    if (!this.count(chunk.length) && p.video) {
       this.cancel(id)
       return
     }

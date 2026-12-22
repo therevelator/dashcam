@@ -19,12 +19,15 @@ object LivePage {
   private val EN = listOf(
     ">conectare…<" to ">connecting…<",
     "Se încarcă imaginea…" to "Loading image…",
+    "Se reia imaginea…" to "Resuming video…",
+    "Camera nu dă imagine acum. Ține deschis ecranul camerei pe telefonul din mașină." to "The camera gives no image now. Keep the camera screen open on the phone in the car.",
+    "telefon cald: 1 cadru/s" to "warm phone: 1 frame/s",
     "Video doar cu aplicația deschisă (în Parcare, sau la condus cu video pornit)." to "Video only while the app is open (in Parking, or while driving with video on).",
     ">Spate<" to ">Rear<",
     ">Față<" to ">Front<",
     "'Bliț pornit':'Bliț'" to "'Flash on':'Flash'",
     ">Bliț<" to ">Flash<",
-    ">Rezoluție<" to ">Resolution<",
+    ">Rezoluție max.<" to ">Max resolution<",
     "360p (bandă mică)" to "360p (low bandwidth)",
     "1080p (clar)" to "1080p (sharp)",
     ">Cadre/s<" to ">Frames/s<",
@@ -74,7 +77,8 @@ object LivePage {
  .vid{position:relative;border-radius:16px;overflow:hidden;background:#000;border:1px solid var(--bd);min-height:210px;display:flex;align-items:center;justify-content:center}
  #vid{display:block;width:100%;max-height:62vh;object-fit:contain;background:#000}
  #novid{padding:28px 16px;text-align:center;color:var(--mut);display:none}
- .vwait{position:absolute;color:var(--mut);font-size:13px}
+ .vwait{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:80%;text-align:center;color:#fff;background:rgba(32,35,40,.8);border-radius:12px;padding:8px 14px;font-size:13px;z-index:4}
+ #vst{margin-top:8px;text-align:center}
  .ov{position:absolute;display:flex;gap:6px;z-index:5}
  .ovtabs{top:10px;left:10px}
  .ovflash{top:10px;right:10px}
@@ -130,9 +134,10 @@ object LivePage {
  </div>
  <div id="eng"></div>
  <div class="ctrls">
-  <label><span class="lbl">Rezoluție</span><select id="qsel"><option value="360">360p (bandă mică)</option><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p (clar)</option></select></label>
+  <label><span class="lbl">Rezoluție max.</span><select id="qsel"><option value="360">360p (bandă mică)</option><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p (clar)</option></select></label>
   <label><span class="lbl">Cadre/s</span><select id="fsel"><option value="auto" selected>Auto (adaptiv)</option><option value="1">1</option><option value="2">2</option><option value="5">5</option><option value="10">10</option><option value="15">15</option><option value="24">24</option><option value="30">30</option><option value="60">60</option></select></label>
  </div>
+ <div id="vst" class="mut num"></div>
  <div id="fpsmsg"></div>
  <div class="cards">
   <div class="c ggc"><div class="gg"><i class="gx"></i><i class="gy"></i><i class="gd" id="ggd"></i></div><div class="k" id="ggk">Forță g</div></div>
@@ -152,6 +157,7 @@ object LivePage {
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
+var TXT={load:'Se încarcă imaginea…',again:'Se reia imaginea…',cam:'Camera nu dă imagine acum. Ține deschis ecranul camerei pe telefonul din mașină.',hot:'telefon cald: 1 cadru/s'};
 var GRN='#3ccf6e',ORG='#f5a524',RED='#ff5a4f';
 function el(i){return document.getElementById(i)}
 var map=null,mk=null,path=null,first=true;
@@ -160,20 +166,44 @@ mk=L.circleMarker([0,0],{radius:8,color:'#fff',weight:2,fillColor:GRN,fillOpacit
 path=L.polyline([],{color:GRN,weight:4,opacity:.7}).addTo(map);}catch(e){el('map').textContent='Harta nu s-a încărcat (fără internet pe acest telefon).'}
 
 var vid=el('vid'),vidOn=null,cam='back';
-var snapMode=false,snapTimer=null,checkTimer=null;
 var lk=(new URLSearchParams(location.search).get('k'))||(location.pathname.match(/\/k\/([^\/]+)/)||[])[1]||'';
 function kq(sep){return lk?(sep||'&')+'k='+encodeURIComponent(lk):''}
-function qs(){return 't='+Date.now()+kq('&')}
-function snapLoop(){snapTimer=null;if(!vidOn)return;vid.src='snap.jpg?'+qs()}
-vid.onload=function(){snapGot++;el('vwait').style.display='none';if(snapMode&&vidOn)snapTimer=setTimeout(snapLoop,120)};
-function setVid(on){var was=vidOn;vidOn=on;vid.style.display=on?'block':'none';el('novid').style.display=on?'none':'block';
- el('vwait').style.display=on&&!vid.naturalWidth?'block':'none';
- if(!on){clearTimeout(checkTimer);clearTimeout(snapTimer);snapTimer=null;if(was!==false)vid.removeAttribute('src');return}
- if(was===true)return; // deja pornit: nu reporni fluxul în fiecare secundă
- clearTimeout(checkTimer);clearTimeout(snapTimer);snapTimer=null;
- if(snapMode){snapLoop();return}
- vid.src='stream?'+qs();checkTimer=setTimeout(function(){if(vidOn&&!vid.naturalWidth){snapMode=true;vid.removeAttribute('src');snapLoop()}},8000)}
-vid.onerror=function(){if(!vidOn)return;if(snapMode){if(vidOn)snapTimer=setTimeout(snapLoop,1200);return}vidOn=null;setTimeout(tick,3000)};
+// video: citim fluxul noi înșine (nu <img src=stream>), ca să știm când s-a rupt și să-l reluăm.
+// `got` = ultimul cadru afișat, trimis la fiecare /state: telefonul nu trimite mai mult decât ajunge.
+var sid=Math.random().toString(36).slice(2,12)+Date.now().toString(36);
+var got=0,shown=0,run=0,ctl=null,dataAt=0,tries=0,snapMode=false,snapUntil=0,heard=false,quiet=0,retry=null,next=null,painting=false,urlNow=null,frameW=0;
+function msg(t){var m=el('vwait');m.style.display=t?'block':'none';if(t)m.textContent=t}
+function paint(){if(painting||!next)return;painting=true;var f=next;next=null;
+ var u=URL.createObjectURL(f.blob),im=new Image(),end=function(ok){if(ok){vid.src=u;if(urlNow)URL.revokeObjectURL(urlNow);urlNow=u;frameW=im.naturalWidth;shown++;if(f.seq)got=f.seq;tries=0;msg('')}else URL.revokeObjectURL(u);painting=false;paint()};
+ im.onload=function(){end(true)};im.onerror=function(){end(false)};im.src=u}
+function put(bytes,seq){next={blob:new Blob([bytes],{type:'image/jpeg'}),seq:seq};paint()}
+function stopVid(){run++;clearTimeout(retry);if(ctl)ctl.abort();ctl=null;next=null}
+function again(my){if(my!==run)return;stopVid();if(!vidOn)return;tries++;if(tries>1)msg(TXT.again);
+ retry=setTimeout(startVid,Math.min(4000,300*tries))}
+function startVid(){stopVid();var my=run;dataAt=Date.now();got=0;heard=false;ctl=new AbortController();
+ if(snapMode&&Date.now()>snapUntil)snapMode=false;
+ if(snapMode||!window.ReadableStream){snap(my);return}
+ fetch('stream?sid='+sid+'&t='+Date.now()+kq('&'),{cache:'no-store',signal:ctl.signal}).then(function(r){
+  if(!r.ok||!r.body)throw 0;var rd=r.body.getReader(),buf=new Uint8Array(262144),len=0;
+  function add(c){if(len+c.length>buf.length){var n=new Uint8Array(Math.max(buf.length*2,len+c.length));n.set(buf.subarray(0,len));buf=n}buf.set(c,len);len+=c.length}
+  function parse(){var o=0;while(true){var h=-1;for(var i=o;i+3<len&&i<o+1024;i++)if(buf[i]===13&&buf[i+1]===10&&buf[i+2]===13&&buf[i+3]===10){h=i;break}
+   if(h<0){if(len-o>1024)throw 0;break}
+   var t=String.fromCharCode.apply(null,buf.subarray(o,h)),n=/content-length: *(\d+)/i.exec(t),q=/x-seq: *(\d+)/i.exec(t);if(!n)throw 0;
+   var size=+n[1],e=h+4+size+2;if(e>len)break;if(size)put(buf.slice(h+4,h+4+size),q?+q[1]:0);o=e}
+   if(o){buf.copyWithin(0,o,len);len-=o}}
+  function step(){return rd.read().then(function(x){if(my!==run)return;if(x.done)throw 0;dataAt=Date.now();heard=true;quiet=0;add(x.value);parse();return step()})}
+  return step()}).catch(function(){again(my)})}
+function snap(my){if(my!==run)return;fetch('snap.jpg?t='+Date.now()+kq('&'),{cache:'no-store',signal:ctl.signal}).then(function(r){if(!r.ok)throw 0;return r.arrayBuffer()}).then(function(b){
+ if(my!==run)return;dataAt=Date.now();put(b,0);if(Date.now()>snapUntil){startVid();return}retry=setTimeout(function(){snap(my)},100)}).catch(function(){again(my)})}
+// niciun octet de 5 s (telefonul trimite ceva la cel mult 2 s): legătura e moartă
+setInterval(function(){if(!vidOn||!ctl||Date.now()-dataAt<5000)return;
+ // fluxul tace de la început, de două ori la rând: un proxy îl ține în buffer, o vreme cerem poze succesive
+ if(!snapMode&&!heard&&++quiet>=2){quiet=0;snapMode=true;snapUntil=Date.now()+60000}
+ again(run)},1000);
+function setVid(on){if(on&&document.hidden)on=false;if(vidOn===on)return;vidOn=on;vid.style.display=on?'block':'none';el('novid').style.display=on||document.hidden?'none':'block';
+ if(on){tries=0;msg(TXT.load);startVid()}else{stopVid();msg('')}}
+// pagina ascunsă: nu consumăm datele telefonului; la revenire pornește imediat
+document.addEventListener('visibilitychange',function(){if(document.hidden)setVid(false);else tick()});
 
 function paintCam(c){cam=c;el('tb').className=c==='back'?'on':'';el('tf').className=c==='front'?'on':''}
 // fluxul continuă cu cadrele noi: reluat la fiecare apăsare, relay-ul îl refuza (prea multe deodată)
@@ -204,11 +234,9 @@ fetch('flash'+kq('?'),{cache:'no-store'}).then(function(r){return r.json()}).the
 fetch('zoom'+kq('?'),{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){if(d.zoom>0){zoomNow=d.zoom;paintZoom()}}).catch(function(){});
 
 // „Auto” adaptiv: dacă fps-ul cerut nu iese (telefon sau rețea), coborâm singuri pe Auto, cu mesaj
-var userFps='auto',lastSent=null,lastT=0,snapGot=0,lastSnap=0,lag=0;
-function checkFps(sent){var now=Date.now();
- var out;
- if(snapMode){out=(snapGot-lastSnap)/Math.max(0.5,(now-lastT)/1000);lastSnap=snapGot}
- else{if(lastSent==null){lastSent=sent;lastT=now;return}out=(sent-lastSent)/Math.max(0.5,(now-lastT)/1000);lastSent=sent}
+var userFps='auto',lastT=0,lastShown=0,lag=0,rate=0;
+function checkFps(){var now=Date.now();if(!lastT){lastT=now;lastShown=shown;return}
+ var out=(shown-lastShown)/Math.max(0.5,(now-lastT)/1000);lastShown=shown;rate=rate*0.6+out*0.4;
  lastT=now;
  if(userFps==='auto'||!vidOn){lag=0;return}
  var req=parseInt(userFps,10);
@@ -234,9 +262,8 @@ function paintObd(list){var box=el('obd');el('obdh').style.display=list&&list.le
 function gcolor(g){return g>0.4?RED:g>0.25?ORG:GRN}
 // o singură cerere /state deodată: pe rețea slabă nu se adună și nu blochează butoanele
 var busy=false,fails=0;
-function tick(){if(busy)return;busy=true;var ac=new AbortController(),to=setTimeout(function(){ac.abort()},8000);
- fetch('state'+kq('?'),{cache:'no-store',signal:ac.signal}).then(function(r){return r.json()}).then(function(s){
- if(fails>1)vidOn=null; // telefonul a revenit: fluxul vechi e mort, îl pornim din nou
+function tick(){if(busy||document.hidden)return;busy=true;var ac=new AbortController(),to=setTimeout(function(){ac.abort()},8000);
+ fetch('state?sid='+sid+'&got='+got+kq('&'),{cache:'no-store',signal:ac.signal}).then(function(r){return r.json()}).then(function(s){
  fails=0;
  el('spd').textContent=s.speed==null?'–':Math.round(s.speed);
  el('spd').style.color=s.speedTint||'';
@@ -280,8 +307,14 @@ function tick(){if(busy)return;busy=true;var ac=new AbortController(),to=setTime
   if(!l||l.lat!==s.lat||l.lng!==s.lon){path.addLatLng(ll);if(p.length>2000)p.shift()}
   if(first){map.setView(ll,16);first=false}else if(!map.getBounds().pad(-0.2).contains(ll))map.panTo(ll)}
  // adaptiv fps
- checkFps(s.sent||0);
+ checkFps();
+ // camera nu mai dă cadre (alt ecran, cameră oprită): altceva decât rețeaua slabă
+ if(vidOn){if(s.frameAge>6000&&shown)msg(TXT.cam);else if(el('vwait').textContent===TXT.cam)msg('')}
+ el('vst').textContent=vidOn&&frameW?frameW+' px · '+rate.toFixed(rate<10?1:0)+' fps'+(s.slow?' · '+TXT.hot:''):'';
 }).catch(function(){fails++;el('age').textContent='telefonul din mașină nu răspunde'}).then(function(){clearTimeout(to);busy=false})}
-tick();setInterval(tick,1000);
+var acking=false,ackd=0;
+function ack(){if(acking||!vidOn||snapMode||got===ackd)return;acking=true;ackd=got;var ac=new AbortController(),to=setTimeout(function(){ac.abort()},4000);
+ fetch('ack?sid='+sid+'&got='+got+kq('&'),{cache:'no-store',signal:ac.signal}).catch(function(){}).then(function(){clearTimeout(to);acking=false})}
+tick();setInterval(tick,1000);setTimeout(function(){setInterval(ack,1000)},500);
 </script></body></html>"""
 }

@@ -132,8 +132,8 @@ const QUALITY: Record<string, { width: number; jpeg: number }> = {
   '720': { width: 1280, jpeg: 72 },
   '1080': { width: 1920, jpeg: 78 },
 }
-/** cadre/s pe care le poate scoate realist telefonul când pagina cere „Auto” */
-const AUTO_FPS_CAP = 20
+/** cadre/s la „Auto” dacă serverul nativ nu spune el cât duce rețeaua */
+const AUTO_FPS_CAP = 15
 
 /**
  * Serverul Live (Android): pagină cu video MJPEG din preview-ul camerei din spate, hartă și viteză.
@@ -207,6 +207,8 @@ export function useLive(o: Options): LiveStatus {
         mode: ref.current.modeName,
         rec: ref.current.recording,
         parking: ref.current.parking,
+        // telefon încins: pagina spune de ce merge cu 1 cadru/s
+        slow: ref.current.slow ?? false,
         video: ref.current.video && ref.current.foreground,
         dual: ref.current.dual ?? false,
         // pagina arată butoanele Spate/Față dacă telefonul are cameră frontală (dual = instant,
@@ -329,7 +331,9 @@ export function useLive(o: Options): LiveStatus {
           // Android: cadrul se face nativ, mic (takeSnapshot citea tot ecranul pe firul UI de câteva
           // ori pe secundă și scăpa cadre din înregistrare cât se uita cineva)
           const q = QUALITY[live.info()?.quality ?? '720'] ?? QUALITY['720']
-          const pushed = Platform.OS === 'android' ? await live.pushPreview(q.width, q.jpeg, front) : null
+          // rezoluția cerută e maximul: pe rețea slabă serverul o coboară, ca imaginea să curgă
+          const scale = live.info()?.scale ?? 1
+          const pushed = Platform.OS === 'android' ? await live.pushPreview(Math.max(320, Math.round(q.width * scale)), Math.round(q.jpeg - (1 - scale) * 20), front) : null
           missed = pushed === false ? missed + 1 : 0
           // rezervă: calea nativă nu există sau nu găsește preview-ul de câteva ori la rând
           if (pushed == null || missed >= 5) await grab(src, live.frame)
@@ -341,7 +345,7 @@ export function useLive(o: Options): LiveStatus {
         // oricum limitați de timpul de snapshot+encodare, iar pagina coboară singură pe Auto dacă
         // rețeaua nu ține (vezi LivePage). req schimbat din pagină se aplică imediat (citit în buclă).
         const req = live.info()?.fps ?? 0
-        const want = ref.current.slow ? 1 : req > 0 ? req : AUTO_FPS_CAP
+        const want = ref.current.slow ? 1 : req > 0 ? req : live.info()?.autoFps ?? AUTO_FPS_CAP
         // takeSnapshot citește tot ecranul pe firul UI: pe Android rar, să nu piardă cadre înregistrarea
         const fps = missed >= 5 ? Math.min(want, 2) : want
         await new Promise((r) => setTimeout(r, Math.max(10, 1000 / fps - (Date.now() - t0))))

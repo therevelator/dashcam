@@ -454,6 +454,8 @@ class DashcamStorageModule : Module() {
         "fps" to LiveServer.fps(),
         "zoom" to LiveServer.zoom(),
         "framesSent" to LiveServer.framesSent(),
+        "scale" to LiveServer.scale(),
+        "autoFps" to LiveServer.autoFps(),
       )
     }
 

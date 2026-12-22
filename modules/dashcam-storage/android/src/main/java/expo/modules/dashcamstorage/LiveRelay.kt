@@ -29,11 +29,12 @@ object LiveRelay {
   /** cel mai mare mesaj binar trimis (un cadru 1080p încape) */
   private const val CHUNK = 512 * 1024
   /** cât lăsăm să se strângă în coada WebSocket-ului (vizitator / rețea lentă) înainte să sărim */
-  private const val MAX_QUEUE = 3L * 1024 * 1024
+  private const val MAX_QUEUE = 1024L * 1024
 
   private val client = OkHttpClient.Builder()
-    // ping-uri de protocol: Cloudflare le răspunde singur, fără cost; NAT-ul operatorului nu taie
-    .pingInterval(25, TimeUnit.SECONDS)
+    // ping-uri de protocol: Cloudflare le răspunde singur, fără cost; NAT-ul operatorului nu taie.
+    // Des, ca o legătură moartă (tunel rutier, schimbare de rețea) să se vadă în ~10-20 s
+    .pingInterval(10, TimeUnit.SECONDS)
     .readTimeout(0, TimeUnit.MILLISECONDS)
     .connectTimeout(20, TimeUnit.SECONDS)
     .build()
@@ -163,7 +164,7 @@ object LiveRelay {
     cancelAll()
     if (!want) return
     val wait = backoff
-    backoff = (backoff * 2).coerceAtMost(60_000L)
+    backoff = (backoff * 2).coerceAtMost(15_000L)
     pool.execute {
       try {
         Thread.sleep(wait)

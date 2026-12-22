@@ -14,7 +14,7 @@ The protocol is described at the top of `src/index.js`. The phone side is `LiveR
 
 - Every install generates its own `id` + `secret` (and its own Live key). Each `id` gets its own Durable Object, isolated from the others. There is no global state.
 - The first connection pins the secret for that `id` (a SHA-256 hash is stored), so nobody else can take it over.
-- Limits per link: 3 video streams, 8 parallel requests and 3 GB per day (UTC). Over the limit, the page says so.
+- Limits per link: 3 video streams, 8 parallel requests and 20 GB of video per day (UTC). Over the limit only the video stops; the map, speed and buttons keep working.
 - Costs: everything runs on the account that deployed the Worker. The free plan allows 100,000 requests per day (WebSocket messages from phones count 20:1; one video frame ≈ one message). That is enough for a family, roughly 30 h of video per day in total. For hundreds of users, the Workers Paid plan ($5/month) raises the limits about 100×.
 - At large scale, the next step would be **WebRTC**: video goes straight from the phone to the viewer, and the Worker only does signaling. Server cost stays near zero, but some mobile networks still need a TURN server. Not built.
 
@@ -29,5 +29,7 @@ One-time setup, from a phone browser:
 3. https://github.com/therevelator/dashcam/settings/secrets/actions → *New repository secret*, name `CLOUDFLARE_API_TOKEN`, paste the token.
 
 The next build deploys the Worker. If the account has no workers.dev subdomain yet, the job creates `dashcam-<6 characters of the account id>`. The address is then `https://dashcam-live.<subdomain>.workers.dev`, and `/health` answers `DashCam Live relay OK`.
+
+Without a build: in the app, *Settings → Live → Automatic Cloudflare setup*, paste the same token and tap *Configure* (`src/lib/cloudflareDeploy.ts`, which holds a copy of this Worker: change both together).
 
 Manual (optional, from a computer): `cd tools/live-relay && npx wrangler deploy`. Then put the address in *Settings → Live → Own relay*, which takes priority over the built-in one.
