@@ -171,6 +171,12 @@ export async function deployCloudflareRelay(apiToken: string): Promise<string> {
     const mem = (await cfFetch(token, '/memberships?per_page=5').catch(() => null)) as { account?: { id?: string } }[] | null
     accountId = mem?.[0]?.account?.id
   }
+  // token de cont (cfat_): aparține unui singur cont, dar nu poate spune care
+  if (!accountId && token.startsWith('cfat_')) {
+    throw new Error(
+      t('Acesta e un token de cont (cfat_), care nu poate arăta contul. Lipește după el, cu un spațiu, Account ID-ul (32 de caractere, din adresa dash.cloudflare.com). Sau fă un token din profilul tău: My Profile → API Tokens.'),
+    )
+  }
   if (!accountId) {
     throw new Error(
       t('Tokenul e valid, dar nu vede contul. Fă altul din șablonul „Edit Cloudflare Workers” și alege contul tău la „Account Resources”. Sau lipește după token, cu un spațiu, și Account ID-ul (32 de caractere).'),

@@ -57,10 +57,12 @@ jobs:
         continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          # opțional; obligatoriu pentru tokenurile de cont (cfat_), care nu pot lista conturile
+          ACC: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "fără CLOUDFLARE_API_TOKEN: relay sărit"; exit 0; fi
           api() { curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
-          ACC=$(api https://api.cloudflare.com/client/v4/accounts | jq -r '.result[0].id')
+          [ -n "$ACC" ] || ACC=$(api https://api.cloudflare.com/client/v4/accounts | jq -r '.result[0].id')
           if [ -z "$ACC" ] || [ "$ACC" = null ]; then echo "tokenul nu vede niciun cont"; exit 1; fi
           export CLOUDFLARE_ACCOUNT_ID=$ACC
           SUB=$(api https://api.cloudflare.com/client/v4/accounts/$ACC/workers/subdomain | jq -r '.result.subdomain // empty' || true)
