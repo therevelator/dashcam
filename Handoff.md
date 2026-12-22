@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-22. Covers `main` up to `477f286` (one speed limit at a time, implausible limits ignored, smaller signs in the overlay).
+**Last updated:** 2026-12-22. Covers `main` up to `9c16c58` (full trip report in the evidence ZIP, whole app in English, new score weights, working Cloudflare Live link, new icon).
 
 ## Keep this file current
 
@@ -55,6 +55,9 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, TypeScript, plus a local 
 - **Edit `patches/` by hand.** Regenerating a patch can lose older fixes.
 - **Pushing some paths on a `claude/**` branch starts a long workflow:** `tools/plates-model/**`, `tools/speed-map/**`, `plates-model.yml` or `speed-map.yml`. Sign model v4 trains only on demand.
 - **Native classes looked up by name need a keep rule** in `modules/dashcam-storage/android/consumer-rules.pro`. R8 renamed `PreviewView` in release builds and Live had no video; `build.yml` now checks the APK for it.
+- **Local HTTP to 127.0.0.1 from Kotlin must use a plain socket:** release builds block HttpURLConnection and OkHttp over `http://`.
+- **Translations live in the single `en` object** of `src/i18n/en.ts`. A second object there is never read. `node scripts/check-i18n.js` must say OK after a merge.
+- **Trip details and the trip PDF go together:** a new section on the screen (`JournalDetail` in `src/components/Journal.tsx`) also goes in `journalHtml` (`src/lib/tripReport.ts`).
 - **Pitch and roll have one source**, `src/lib/attitude.ts`. Roll is `null` when the phone lies flat.
 
 ## Current state
@@ -68,22 +71,28 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Text-only HUD:** the buttons are back (record, settings, quick access, save, photo). In build 113 it had none, so there was no way out of it.
 - **Offroad mode**, off by default, always reachable from Quick access: large compass, recorded track with backtrack and GPX, obstacles, inclinometer with rollover warning, OBD values, and a choice for a phone in the mount or in a pocket. See [docs/offroad.md](docs/offroad.md).
 - **Pitch and roll** on the real axes of the phone, with history in trip details, the Drive screen, clip details and the PDF reports. Older trips have no history. See [docs/telemetry.md](docs/telemetry.md).
-- **Traffic signs:** several signs per frame, yellow temporary signs, a filter for signs of other roads, the map limit after a turn, the limit in exported video follows the drive, "wrong way" is never shown. Each sign is announced once. A 30 limit ends 50 m after the sign unless it is repeated, then the previous limit returns. Faster analysis on Android 9 and older (up to 4 threads, image conversion in native code). A limit that cannot exist on the current road (120 on a national road, 5 / 10 from a factory entrance) is ignored, and only one speed limit is shown at a time. See [docs/driving.md](docs/driving.md).
+- **Traffic signs:** several signs per frame, yellow temporary signs, a filter for signs of other roads, the map limit after a turn, the limit in exported video follows the drive, "wrong way" is never shown. Each sign is announced once. A 30 limit ends 50 m after the sign unless it is repeated, then the previous limit returns. Faster analysis on Android 9 and older (up to 4 threads, image conversion in native code). A limit that cannot exist on the current road (120 on a national road, 5 / 10 from a factory entrance) is ignored, as is the map limit of a service road above about 40 km/h, and only one speed limit is shown at a time. See [docs/driving.md](docs/driving.md).
 - **Exported overlay:** signs are at most 1/9 of the frame height (video and photos); Stop, Yield and keep-right / left signs leave it after 12 s. See [docs/overlay-export.md](docs/overlay-export.md).
 - **Newer models:** at app start the app looks for a newer sign model and, on Android, plate model, and downloads it in the background.
 - **Clips screen:** Loop lists every clip in chronological order, saved ones with a green border and impact ones with a red border; Saved and Impact show only their own. *Delete all* in all three lists; anything that touches impact clips asks twice. See [docs/recording.md](docs/recording.md).
 - **Impact:** only hits from the side, front or back are saved. Potholes and other mostly vertical shocks never are. Hard braking clips go to Saved.
-- **Trips and reports:** the trip map no longer frames an empty area, potholes on the map and in the PDF, and a full `raport.pdf` in the evidence ZIP.
+- **Trips and reports:** the trip map no longer frames an empty area and shows potholes. The trip PDF has everything *Trip details* shows, with streets under the route when there is internet. The evidence ZIP holds a full `report.pdf` and `trip_details.pdf`, the trip report cut to exactly the clip's interval. See [docs/privacy.md](docs/privacy.md).
+- **Driver score:** weights are speed 10, braking 20, acceleration 20, turns 20, impacts 20, fatigue and night 10. Stop / Yield no longer counts, but stays listed in the trip.
+- **English:** about 330 texts that stayed in Romanian are translated, including evidence file names, sign names, mode and clip reasons in trips already saved.
+- **App icon:** a dashcam over a night road.
 - **Secrets** moved from `settings.json` to Keychain / Keystore.
 - **Live page:** the English page starts again; the video, missing in Android release builds, is fixed, and changing camera or resolution no longer restarts the stream. The same fix restores the sky exposure measurement. The video now adapts to a weak network and resumes by itself after an interruption.
-- **Live link:** when the Cloudflare relay does not answer for 20 s, the app switches to a free tunnel (serveo first) and returns to the fixed link later. Clearer Cloudflare token errors; account tokens work together with the Account ID. See [docs/live.md](docs/live.md).
+- **Live link:** with Cloudflare set up, Telegram gets both links (Cloudflare and the free tunnel, serveo first); without it, only the tunnel. The Cloudflare link never worked in Android release builds up to 122, because Android blocks cleartext HTTP to 127.0.0.1; the relay now uses a plain socket and the phone checks its own public link. The app republishes the Worker by itself when its code changes. See [docs/live.md](docs/live.md).
 - **GoPro Hero 6 as a second (rear) camera**, off until paired in *Settings → GoPro*: starts and stops with the phone over Bluetooth, marks impacts, brakes and saves, live image over the camera Wi-Fi, on the camera screen and on the Live page (Android). It records on its own card; impact and manually saved videos are copied to the phone after the drive. See [docs/gopro.md](docs/gopro.md).
-- **CI:** check scripts for GoPro, pitch and roll, Offroad, secrets, the Live page and the relay fallback; a check for `PreviewView` in the APK.
+- **CI:** check scripts for GoPro, pitch and roll, Offroad, secrets, the Live page and the public Live links; a check for `PreviewView` in the APK.
 
 ## Not tested on a phone
 
 From the latest pushes:
 
+- **`trip_details.pdf` and the fuller trip PDF:** checked in desktop Chromium with synthetic data. Never made on a phone, and the real street map in the PDF was not seen.
+- **English texts, new score weights, app icon, map limit of service roads:** checks and type check only.
+- **Cloudflare Live link and both links on Telegram:** checked on a desktop only, with frozen connections and the Android HTTP block simulated.
 - **Implausible limits and smaller overlay signs:** type-checked; the limit rules were tried on a few cases on a desktop. The Kotlin and Swift drawing code was compiled only by CI. The limit is stored in the clip, so a wrong one in an older clip stays there.
 - **Stable Live video and the tunnel fallback:** checked on a desktop with simulated networks. On build 118 the owner saw video only some of the time.
 - **Clips list, Delete all, impact without potholes, hard braking in Saved:** type-checked; simulated shocks pass the check script.
@@ -119,7 +128,8 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| 2026-12-22 | `477f286` | see Actions | One speed limit at a time, implausible limits ignored, smaller signs in the overlay |
+| 2026-12-22 | `9c16c58` | see Actions | Full trip report in the evidence ZIP and trip PDF, whole app in English, driver score weights, Cloudflare Live link works in release builds, both Live links on Telegram, new app icon |
+| 2026-12-22 | `477f286` | 123 | One speed limit at a time, implausible limits ignored, smaller signs in the overlay |
 | 2026-12-22 | `7d1b133` | 122 | GoPro Hero 6 as a second camera |
 | 2026-12-22 | `cc82f02` | 121 (APK only, no macOS runner was free) | Stable Live video and tunnel fallback, clips list with colors and Delete all, impact without potholes, signs announced once, 30 limit ends after 50 m, faster signs on Android 9, newer models at start, Offroad in Quick access |
 | 2026-12-22 | `2ed717b` | 118 | Four dial themes instead of Cockpit, buttons in the text-only HUD, Offroad mode, pitch and roll with history, Live video in release builds, sign model v4 trains only on demand |
