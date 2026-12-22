@@ -33,7 +33,7 @@ Topographic map for [Offroad mode](offroad.md), drawn by MapLibre Native from on
 
 ## The Romania file
 
-`tools/offroad-map` + `.github/workflows/offroad-map.yml`: OpenStreetMap extract, contour lines from Copernicus GLO-30, Planetiler with `schema.yml`. Published monthly in the release `offroad-map-ro-v1`, with `romania.json` (version and size). `check_map.py` must pass before publishing. If a source is down, last month's file stays.
+`tools/offroad-map` + `.github/workflows/offroad-map.yml`: OpenStreetMap extract, contour lines from Copernicus GLO-30, Planetiler with `schema.yml`. Published monthly in the release `offroad-map-ro-v1` (495 MB on 2026-12-22), with `romania.json` (version and size). `check_map.py` must pass before publishing. If a source is down, last month's file stays.
 
 - GLO-30 measures the surface, so forest canopy shifts contour lines by some metres. It is smoothed to about 60 m.
 - Track grades depend on OpenStreetMap volunteers and are often missing.

@@ -219,7 +219,7 @@ export function mapStyle({ schema, theme, url, tiles, assets, feet = false }: Ma
     add('track-good', 'line', m.road, { min: 10, filter: all(m.track, m.grade(1, 2)), layout: round, paint: { 'line-color': p.trackGood, 'line-width': tw, ...faded } })
     add('track-hard', 'line', m.road, { min: 10, filter: all(m.track, m.grade(3, 5)), layout: { 'line-join': 'round' }, paint: { 'line-color': p.trackHard, 'line-width': tw, 'line-dasharray': [2, 1.1], ...faded } })
   }
-  add('ford', 'line', m.road, { min: 11, filter: m.ford, layout: round, paint: { 'line-color': p.ford, 'line-width': width(11, 4, 16, 12), 'line-opacity': 0.75 } })
+  add('ford', 'line', m.road, { min: 11, filter: all(m.ford, ['!', m.path]), layout: round, paint: { 'line-color': p.ford, 'line-width': width(11, 4, 16, 12), 'line-opacity': 0.75 } })
   add('rail', 'line', m.own ? 'rail' : m.road, { min: 9, filter: m.own ? null : oneOf('class', ['rail', 'transit']), paint: { 'line-color': p.rail, 'line-width': width(9, 0.7, 16, 2.5), 'line-dasharray': [5, 2] } })
   add('border', 'line', m.own ? 'border' : 'boundary', {
     filter: m.own ? null : all(['<=', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]),
@@ -238,12 +238,13 @@ export function mapStyle({ schema, theme, url, tiles, assets, feet = false }: Ma
   add('track-label', 'symbol', roads, { min: 12.5, filter: TRACKS, layout: label(13.5, { 'symbol-placement': 'line', 'symbol-spacing': 300, 'text-field': ['coalesce', m.name, ['get', 'ref'], ''], 'text-offset': [0, -1] }), paint: halo(p.trackGood, 2) })
 
   const sign = { 'icon-allow-overlap': false, 'icon-size': linear(12, 0.7, 14, 0.9, 16, 1.1), 'text-optional': true, 'text-anchor': 'top', 'text-offset': [0, 1] }
-  // apa, adăposturile și vadurile înaintea celorlalte, când nu încap toate
-  const order = { 'symbol-sort-key': ['match', ['get', m.own ? 'kind' : 'subclass'], ['water', 'spring', 'drinking_water', 'hut', 'alpine_hut', 'wilderness_hut', 'shelter', 'ford'], 0, 1] }
+  // apa și adăposturile înaintea celorlalte, când nu încap toate
+  const order = { 'symbol-sort-key': ['match', ['get', m.own ? 'kind' : 'subclass'], ['water', 'spring', 'drinking_water', 'hut', 'alpine_hut', 'wilderness_hut', 'shelter'], 0, 1] }
   const icon: Expr = m.own ? ['get', 'kind'] : ['case', ...OMT_POI.flatMap(([name, f]) => [f, name]), '']
   add('poi', 'symbol', 'poi', {
     min: 12,
-    filter: m.own ? ['step', ['zoom'], ['!=', ['get', 'kind'], 'gate'], 14, true] : ['any', ...OMT_POI.map(([, f]) => f)],
+    // vadurile sunt cu sutele în munți, multe pe poteci: întâi doar cele de pe drumuri, ca linie
+    filter: m.own ? ['step', ['zoom'], ['!', oneOf('kind', ['gate', 'ford'])], 14, true] : ['any', ...OMT_POI.map(([, f]) => f)],
     layout: label(12, { ...sign, ...order, 'icon-image': icon, 'text-field': ['step', ['zoom'], '', 13, ['coalesce', m.name, '']] }),
     paint: halo(p.text, 1.8),
   })
