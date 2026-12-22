@@ -3,6 +3,7 @@ import { gStats } from './gstats'
 import type { Journal, JournalEvent } from './journal'
 import { type Pothole, POTHOLE_LABELS, potholeLevel } from './potholes'
 import { cleanRoute } from './routeStats'
+import type { MapTiles } from './mapTiles'
 import type { ClipTrack } from './track'
 import { attitudeSection, barsSvg, cols, esc, obdSection, REPORT_CSS, routeSvg } from './tripReport'
 import { formatDuration } from './trip'
@@ -35,6 +36,8 @@ export interface ClipReportInput {
   events: JournalEvent[]
   potholes: Pothole[]
   shots: ReportShot[]
+  /** harta de sub traseu; null = doar traseul */
+  tiles: MapTiles | null
   mph: boolean
   device: string
   app: string
@@ -82,7 +85,7 @@ export function clipReportHtml(o: ClipReportInput): string {
       obd: track.obd ? { keys: track.obd.keys, rows: track.obd.rows.map((r, s) => [s * 1000, ...r]) } : undefined,
       summary: null,
     } as unknown as Journal
-    body.push(routeSvg(j, 540, 300, o.potholes))
+    body.push(routeSvg(j, o.potholes, o.tiles))
 
     const stats = [stat(tr('Durată'), formatDuration(span))]
     if (samples.length > 1) stats.push(stat(tr('Distanță'), dist(st.distance)))

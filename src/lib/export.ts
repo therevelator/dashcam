@@ -1,8 +1,12 @@
 import { Directory, File, Paths } from 'expo-file-system'
 import * as Print from 'expo-print'
 import { clipReportHtml, type ReportShot } from './clipReport'
-import { journalEventsBetween } from './journal'
+import { type Journal, journalAround, placesOf } from './journal'
+import { sliceJournal } from './journalSlice'
 import { potholesBetween } from './potholes'
+import { obdLogBetween } from './obd/history'
+import { cleanRoute } from './routeStats'
+import { journalHtml, routeTiles } from './tripReport'
 import { obdCsv, obdRowsBetween } from './obd/obdLog'
 import { Platform } from 'react-native'
 import { TFLITE_SUPPORTED } from './device'
@@ -424,6 +428,31 @@ function reportShots(clips: { uri: string; label: string }[], track: ClipTrack |
   return out
 }
 
+const clipExists = (path: string) => {
+  try {
+    return new File(toUri(path)).exists
+  } catch {
+    return false
+  }
+}
+
+/** Bucata de drum din clip, cu adresele de la capete; `trip` = drumul întreg, dacă s-a încheiat. */
+async function tripSlice(track: ClipTrack, clipNames: string[]): Promise<{ journal: Journal; trip: { start: number; end: number } | null }> {
+  const base = journalAround(track.start, track.end)
+  const journal = sliceJournal(track, base, obdLogBetween(track.start, track.end), clipNames)
+  const r = cleanRoute(journal.route ?? [])
+  if (r.length > 1) {
+    const at = (p: (typeof r)[number]) => ({ lat: p[1], lon: p[2] })
+    // fără internet geocoderul poate aștepta mult: raportul pleacă și fără adrese
+    const places = await Promise.race([
+      placesOf(at(r[0]), at(r[r.length - 1])).catch(() => null),
+      new Promise<null>((done) => setTimeout(() => done(null), 5000)),
+    ])
+    if (places) journal.places = places
+  }
+  return { journal, trip: base?.start != null && base.end != null ? { start: base.start, end: base.end } : null }
+}
+
 /**
  * Pachetul de probă: ZIP cu clipul ales + perechea lui (față/spate), traseul, datele de
  * viteză și g și un raport. Progres: amprentele ~10%, arhiva restul.
@@ -504,6 +533,37 @@ export function buildEvidence(
     // raportul PDF: după celelalte fișiere, ca să le aibă amprentele
     onProgress(0.08, tr('Fac raportul PDF'))
     const pc = Platform.constants as unknown as Record<string, unknown>
+    /** un PDF făcut din HTML, pus în arhivă și în manifest */
+    const pdf = async (name: string, html: string) => {
+      const { uri: made } = await Print.printToFileAsync({ html, width: 595, height: 842 })
+      const f = cacheFile(`${id}_${name}`)
+      new File(made).move(f)
+      const done = new File(f.uri)
+      hashes.push({ path: name, sha256: await done.digest('SHA-256'), size: done.size ?? 0, role: 'report' })
+      entries.push({ path: toPath(done.uri), name })
+    }
+    // „Detalii călătorie” doar pentru bucata din clip (`bare` = nu știm intervalul clipului)
+    const trip = track && track.end > track.start ? await tripSlice(track, [uri, pairUri].filter((u) => u != null).map(nameOf)) : null
+    const tiles = trip ? await routeTiles(trip.journal) : null
+    if (trip) {
+      const html = (withMap: boolean) =>
+        journalHtml(trip.journal, mph, {
+          tiles: withMap ? tiles : null,
+          plates: (track?.plates ?? []).map(([ms, plate]) => ({ t: track!.start + ms, plate })),
+          clipExists,
+          clip: { trip: trip.trip },
+        })
+      try {
+        // harta cu străzi cere mai multă memorie: dacă nu merge cu ea, măcar fără
+        await pdf(tr('detalii_calatorie.pdf'), html(true)).catch((e) => {
+          if (!tiles) throw e
+          return pdf(tr('detalii_calatorie.pdf'), html(false))
+        })
+      } catch (e) {
+        console.warn('Pachet de probă: detaliile călătoriei nu au mers', e)
+      }
+    }
+    if (cancelled) throw new Error(tr('Anulat'))
     try {
       const html = clipReportHtml({
         title: stamp,
@@ -512,23 +572,19 @@ export function buildEvidence(
           ...clipFiles.map((c) => ({ name: c.path, sha: c.sha256, size: c.size, chainSeq: c.chain_seq ?? null })),
           ...hashes.map((h) => ({ name: h.path, sha: h.sha256, size: h.size })),
         ],
-        events: track ? journalEventsBetween(track.start, track.end) : [],
+        events: trip?.journal.events ?? [],
         potholes: track && track.end > track.start ? potholesBetween(track.start, track.end) : [],
         shots: reportShots(
           [...(backUri ? [{ uri: backUri, label: tr('Spate') }] : []), ...(frontUri ? [{ uri: frontUri, label: tr('Față') }] : [])],
           track,
           id,
         ),
+        tiles,
         mph,
         device: [pc.Manufacturer, pc.Model ?? pc.model, `${Platform.OS} ${String(Platform.Version)}`].filter(Boolean).join(' '),
         app: Constants.expoConfig?.version ?? '',
       })
-      const { uri: made } = await Print.printToFileAsync({ html, width: 595, height: 842 })
-      const pdf = cacheFile(`${id}_raport.pdf`)
-      new File(made).move(pdf)
-      const f = new File(pdf.uri)
-      hashes.push({ path: tr('raport.pdf'), sha256: await f.digest('SHA-256'), size: f.size ?? 0, role: 'report' })
-      entries.push({ path: toPath(f.uri), name: tr('raport.pdf') })
+      await pdf(tr('raport.pdf'), html)
     } catch (e) {
       // fără PDF (motorul de tipărire lipsește / memorie): pachetul pleacă măcar cu raportul text
       console.warn('Pachet de probă: PDF-ul nu a mers', e)

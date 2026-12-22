@@ -32,12 +32,13 @@ Not done yet: **signing** the chain (ECDSA P-256 in Android Keystore / Secure En
 
 On top of the clips, GPX and CSVs (see [overlay-export.md](overlay-export.md#evidence-pack)):
 
-File names follow the app language; the Romanian ones are used here. In English: `rear` / `front` (clips), `track.gpx`, `track.json`, `data.csv`, `g_force.csv`, `signs.csv`, `plates.csv`, `hash_chain.jsonl`, `VERIFY.txt`, `report.pdf`, and the ZIP is `EVIDENCE_…`. `verify.js` accepts both.
+File names follow the app language; the Romanian ones are used here. In English: `rear` / `front` (clips), `track.gpx`, `track.json`, `data.csv`, `g_force.csv`, `signs.csv`, `plates.csv`, `hash_chain.jsonl`, `VERIFY.txt`, `report.pdf`, `trip_details.pdf`, and the ZIP is `EVIDENCE_…`. `verify.js` accepts both.
 
 - `manifest.json` (`dashcam.evidence/1.0`): app version, platform, device model, chain head, and every file in the ZIP with SHA-256, size and role. Clips have `recorded_as`, `original` (hash found in the chain) and `chain_seq`.
 - `lant_amprente.jsonl`: the chain entries for these clips plus the next entry (shows the link onwards).
 - `VERIFICARE.txt`: how to check the hashes by hand and what it proves / doesn't prove.
 - `raport.pdf` (`src/lib/clipReport.ts`): the full report: frames (Android), route map, speeds, g-force, events, potholes, signs, plates, OBD, per-second table, and every file with its SHA-256, saying per clip whether it is unchanged since recording. If the phone cannot print a PDF, a shorter `raport.txt` takes its place.
+- `detalii_calatorie.pdf` (`journalHtml` on `sliceJournal`, `src/lib/journalSlice.ts`): everything *Trip details* shows, cut to the clip's start and end, with every figure recalculated for that interval (3-minute clip = 3 minutes of data). Works for the trip in progress and for saved ones; without a journal it uses only the clip's track file. The driver score in it covers the clip only, so a few events weigh more than on the whole trip.
 
 Verify on a computer: `node tools/evidence/verify.js <unzipped folder>` (no dependencies). Test: `npm run test:integrity` (app SHA-256 vs Node crypto, chain building, tampered file and tampered entry are caught).
 
@@ -46,6 +47,7 @@ Verify on a computer: `node tools/evidence/verify.js <unzipped folder>` (no depe
 - **Live**: two toggles decide what the page shows: *OBD values and engine* and *g-force, tilt and trip*. With OBD off the app also stops reading every PID for the viewer. While a video viewer is connected the camera screen shows a blue **"Live: N watching"** badge (also on the black battery-saver screen). The relay stores nothing.
 - **Telegram / Drive**: explained in the same screen (Telegram keeps what we send; Drive sees only app files, public links off).
 - **Blur**: the export sheet and the privacy screen say what automatic blur can miss (small/angled/dirty plates, night, faces, audio, car, street names, house numbers) and that the person publishing is responsible under GDPR. Local recordings are never blurred.
+- **Map in PDF reports**: making a trip or evidence PDF downloads the few OpenStreetMap tiles around the route (as the in-app map does) and asks the phone's geocoder for the start and end address.
 
 ## Still open
 

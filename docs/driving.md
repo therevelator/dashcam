@@ -44,7 +44,7 @@ Priority order: **sign read by the camera (yellow temporary signs included) > ex
 - *Recordings → Trips*: map with event markers, speed/altitude profile, speed bands, departure → arrival addresses, acceleration chart, traffic jams (average under 15 km/h for ≥ 2 min and 150 m, red stripes on the map).
 - Average speed = distance / total duration; *Moving average* separately.
 - Trip summary on screen and on Telegram at the end.
-- PDF report and CSV per second from the trip (`src/lib/tripReport.ts`), including OBD charts if the adapter was connected.
+- PDF report and CSV per second from the trip (`src/lib/tripReport.ts`), including OBD charts if the adapter was connected. The PDF has every section of *Trip details*, in the same order: add new sections in both places (shared parts are in `src/lib/tripView.ts`). The street map under the route (`src/lib/mapTiles.ts`) needs internet when the PDF is made; without it only the route is drawn.
 
 ## Journal
 

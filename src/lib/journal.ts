@@ -240,21 +240,15 @@ export function journalEnd(summary: TripSummary | null, reason?: string): Journa
   )
   const halts = findHalts(samples)
   const signs = signsIn(l.start, end)
-  const events = [...l.events]
   const lastS = samples[samples.length - 1]
-  events.push({
+  const stop: JournalEvent = {
     t: end,
     kind: 'stop',
     text: tr('Oprire înregistrare{0}', { 0: reason ? `: ${reason}` : '' }),
     ...(lastS ? { lat: lastS.lat, lon: lastS.lon } : {}),
     sev: 0,
-  })
-  for (const h of halts)
-    events.push({ t: h.start, kind: 'halt', text: tr('Oprire {0}', { 0: durText(h.end - h.start) }), lat: h.lat, lon: h.lon, sev: 0 })
-  for (const [t, label] of signs) events.push({ t, kind: 'sign', text: tr('Semn: {label}', { label }), ...posAt(samples, t), sev: 0 })
-  for (const c of l.clips)
-    events.push({ t: c.t, kind: 'clip', text: tr('Clip {0} păstrat: {reason}', { 0: c.label.toLowerCase(), reason: c.reason }), ...posAt(samples, c.t), sev: 0 })
-  events.sort((a, b) => a.t - b.t)
+  }
+  const events = allEvents([...l.events, stop], samples, halts, signs, l.clips)
   const j: Journal = {
     v: 1,
     id: String(l.start),
@@ -284,6 +278,39 @@ export function journalEnd(summary: TripSummary | null, reason?: string): Journa
     if (n && lastClosed?.id === n.id) lastClosed = n
   })
   return j
+}
+
+/** Cronologia: evenimentele adunate pe drum plus opririle, semnele și clipurile păstrate, în ordine. */
+function allEvents(base: JournalEvent[], samples: S[], halts: JournalHalt[], signs: [number, string][], clips: JournalClip[]): JournalEvent[] {
+  const events = [...base]
+  for (const h of halts)
+    events.push({ t: h.start, kind: 'halt', text: tr('Oprire {0}', { 0: durText(h.end - h.start) }), lat: h.lat, lon: h.lon, sev: 0 })
+  for (const [t, label] of signs) events.push({ t, kind: 'sign', text: tr('Semn: {label}', { label }), ...posAt(samples, t), sev: 0 })
+  for (const c of clips)
+    events.push({ t: c.t, kind: 'clip', text: tr('Clip {0} păstrat: {reason}', { 0: c.label.toLowerCase(), reason: c.reason }), ...posAt(samples, c.t), sev: 0 })
+  return events.sort((a, b) => a.t - b.t)
+}
+
+/** Ce se calculează doar din traseu și semne, pentru un drum întreg sau o bucată din el. */
+export function routeFacts(samples: S[], signs: [number, string][]) {
+  const halts = findHalts(samples)
+  return { halts, signChecks: checkSigns(samples, signs), nightMs: nightMs(samples), longestStintMs: longestStint(samples, halts) }
+}
+
+/** Drumul din care face parte un interval, cât se știe acum: cel salvat sau cel în curs. */
+export type JournalBase = Pick<Journal, 'events' | 'halts' | 'signChecks' | 'temps' | 'clips' | 'mode'> &
+  Partial<Pick<Journal, 'start' | 'end' | 'route' | 'tele' | 'obd' | 'summary'>>
+
+export function journalAround(start: number, end: number): JournalBase | null {
+  if (live && live.start < end) {
+    const now = Date.now()
+    const samples = samplesBetween(live.start, now)
+    const signs = signsIn(live.start, now)
+    const { halts, signChecks } = routeFacts(samples, signs)
+    return { events: allEvents(live.events, samples, halts, signs, live.clips), halts, signChecks, temps: live.temps, clips: live.clips, mode: live.mode, start: live.start }
+  }
+  const it = listJournals().find((x) => x.start < end && x.end > start)
+  return it ? readJournal(it.id) : null
 }
 
 const durText = (ms: number) => {
@@ -452,6 +479,14 @@ export function listJournalsFull(): JournalIndexItem[] {
 const placeName = (r: Location.LocationGeocodedAddress) =>
   [r.street ?? r.name, r.city ?? r.subregion ?? r.region].filter((x, i, a) => x && a.indexOf(x) === i).join(', ')
 
+/** Două poziții ca adrese (geocoderul telefonului, are nevoie de internet); null = nicio adresă găsită. */
+export async function placesOf(first: { lat: number; lon: number }, last: { lat: number; lon: number }): Promise<Journal['places'] | null> {
+  const [a] = await Location.reverseGeocodeAsync({ latitude: first.lat, longitude: first.lon })
+  const [b] = await Location.reverseGeocodeAsync({ latitude: last.lat, longitude: last.lon })
+  const places = { from: a ? placeName(a) : undefined, to: b ? placeName(b) : undefined }
+  return places.from || places.to ? places : null
+}
+
 /**
  * Plecarea și sosirea ca adrese (geocoderul telefonului, are nevoie de internet). Se încearcă la
  * închiderea drumului și din nou când deschizi călătoria, până reușește.
@@ -463,12 +498,10 @@ export async function fillPlaces(j: Journal): Promise<Journal | null> {
   const first = r.length ? r[0] : j.events.find((e) => e.lat != null)
   const last = r.length ? r[r.length - 1] : [...j.events].reverse().find((e) => e.lat != null)
   if (!first || !last) return null
-  const ll = (p: typeof first) => (Array.isArray(p) ? { latitude: p[1], longitude: p[2] } : { latitude: p.lat!, longitude: p.lon! })
+  const ll = (p: typeof first) => (Array.isArray(p) ? { lat: p[1], lon: p[2] } : { lat: p.lat!, lon: p.lon! })
   try {
-    const [a] = await Location.reverseGeocodeAsync(ll(first))
-    const [b] = await Location.reverseGeocodeAsync(ll(last))
-    const places = { from: a ? placeName(a) : undefined, to: b ? placeName(b) : undefined }
-    if (!places.from && !places.to) return null
+    const places = await placesOf(ll(first), ll(last))
+    if (!places) return null
     // între timp jurnalul se poate fi schimbat (clip lipit după oprire): pornim de la ce e pe disc
     const cur = readJournal(j.id) ?? j
     const next = { ...cur, places }
@@ -492,14 +525,6 @@ export function listJournals(): JournalIndexItem[] {
   } catch {
     return []
   }
-}
-
-/** Evenimentele din jurnal dintre două momente: din drumul în curs sau din cel salvat care le conține. */
-export function journalEventsBetween(start: number, end: number): JournalEvent[] {
-  const inside = (e: JournalEvent) => e.t >= start && e.t <= end
-  if (live && live.start < end) return live.events.filter(inside)
-  const it = listJournals().find((x) => x.start < end && x.end > start)
-  return (it && readJournal(it.id)?.events.filter(inside)) ?? []
 }
 
 export function readJournal(id: string): Journal | null {

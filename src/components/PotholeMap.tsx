@@ -15,7 +15,7 @@ import {
 } from '../lib/potholes'
 import { useSettings } from '../lib/settings'
 import { wazeLink } from '../lib/telegram'
-import { MAP_USER_AGENT } from './RouteMap'
+import { MAP_USER_AGENT } from '../lib/mapTiles'
 import { colors } from './ui'
 import { locale, N_, t, useLang, decSep } from '../i18n'
 

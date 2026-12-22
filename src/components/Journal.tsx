@@ -24,8 +24,9 @@ import { getSettings, useSettings } from '../lib/settings'
 import { toUri } from '../lib/storage-paths'
 import type { ClipTrack } from '../lib/track'
 import { formatDuration, listTrips, tripAvg, tripPausesText, tripScore, type TripSummary } from '../lib/trip'
-import { journalCsv, journalHtml } from '../lib/tripReport'
+import { journalCsv, journalHtml, routeTiles } from '../lib/tripReport'
 import { cleanRoute, findJams, type Jam } from '../lib/routeStats'
+import { JAM_COLOR, jamKmhLabel, jamText, mapLegendItems, MARK, POTHOLE_COLOR, routeProfile } from '../lib/tripView'
 import { potholeLevel, POTHOLE_LABELS, potholesBetween } from '../lib/potholes'
 import { AccelChart } from './AccelChart'
 import { AttitudeSection } from './AttitudeSection'
@@ -493,7 +494,7 @@ export function JournalDetail({
           <>
             <Text style={styles.section}>{tr('Porțiuni aglomerate (')}{jams.length})</Text>
             <Text style={[styles.muted, { marginBottom: 4 }]}>
-              {tr('Mers sub')}{' '}{JAM_KMH_LABEL(mph)}{' '}{tr('în medie, cel puțin 2 minute. Pe hartă: dungile roșii.')}
+              {tr('Mers sub')}{' '}{jamKmhLabel(mph)}{' '}{tr('în medie, cel puțin 2 minute. Pe hartă: dungile roșii.')}
             </Text>
             {jams.map((x, i) => (
               <View key={i} style={styles.evRow}>
@@ -709,19 +710,6 @@ function clipFor(j: Journal, e: JournalEvent): string | null {
   return null
 }
 
-const POTHOLE_COLOR = '#b5651d'
-
-const MARK: Partial<Record<JournalKind, [string, string]>> = {
-  impact: ['#ff3b30', N_('Impact')],
-  brake: ['#ff9500', N_('Frânare bruscă')],
-  accel: ['#ffd60a', N_('Accelerare')],
-  turn: ['#bf5af2', N_('Viraj strâns')],
-  overLimit: ['#ff2d92', N_('Peste limită')],
-  halt: ['#8e8e93', N_('Oprire')],
-  clip: ['#0a84ff', N_('Clip')],
-  save: ['#0a84ff', N_('Salvare')],
-}
-
 function journalMarkers(j: Journal, mph: boolean): MapMarker[] {
   const out: MapMarker[] = []
   for (const e of j.events) {
@@ -761,17 +749,6 @@ function journalMarkers(j: Journal, mph: boolean): MapMarker[] {
   return out
 }
 
-const JAM_COLOR = '#ff3b30'
-const JAM_KMH_LABEL = (mph: boolean) => (mph ? tr('9 mph') : '15 km/h')
-
-/** „7 min · 0,9 km · medie 6 km/h · 5 min pe loc” */
-function jamText(x: Jam, mph: boolean) {
-  const km = mph ? `${(x.distance / 1609.34).toFixed(1)} mi` : `${(x.distance / 1000).toFixed(1)} km`
-  const v = `${Math.round(x.avg * (mph ? 2.23694 : 3.6))} ${mph ? 'mph' : 'km/h'}`
-  const still = x.stoppedMs >= 60_000 ? tr(' · {0} pe loc', { 0: formatDuration(x.stoppedMs) }) : ''
-  return tr('{0} · {1} · medie {v}{still}', { 0: journalDuration(x.to - x.from), 1: km.replace('.', decSep()), v, still })
-}
-
 function jamSegments(jams: Jam[], start: number, mph: boolean): MapSegment[] {
   return jams.map((x) => ({
     from: x.from,
@@ -783,83 +760,22 @@ function jamSegments(jams: Jam[], start: number, mph: boolean): MapSegment[] {
 
 function MapLegend() {
   useLang()
-  const items: [string, string][] = [
-    ['#ff3b30', N_('impact')],
-    ['#ff9500', tr('frânare')],
-    ['#ffd60a', N_('accelerare')],
-    ['#bf5af2', N_('viraj')],
-    ['#ff2d92', tr('peste limită')],
-    ['#8e8e93', N_('oprire')],
-    [JAM_COLOR, N_('aglomerat')],
-    [POTHOLE_COLOR, N_('groapă')],
-    ['#0a84ff', N_('clip')],
-    ['#ffffff', tr('viteza max')],
-  ]
+  const items = mapLegendItems()
   return (
     <View style={styles.legend}>
       {items.map(([c, l]) => (
         <View key={l} style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: c }, c === POTHOLE_COLOR && styles.legendDiamond]} />
-          <Text style={styles.muted}>{tr(l)}</Text>
+          <Text style={styles.muted}>{l}</Text>
         </View>
       ))}
     </View>
   )
 }
 
-const BANDS = [
-  { max: 30, label: N_('sub 30'), labelMph: N_('sub 19'), color: '#3ccf6e' },
-  { max: 50, label: '30–50', labelMph: '19–31', color: '#9bd84a' },
-  { max: 90, label: '50–90', labelMph: '31–56', color: '#e8c21b' },
-  { max: 130, label: '90–130', labelMph: '56–81', color: '#f5a524' },
-  { max: Infinity, label: N_('peste 130'), labelMph: N_('peste 81'), color: '#ff5a4f' },
-]
 const speedColor = (kmh: number) => {
   const k = Math.max(0, Math.min(1, kmh / 130))
   return `rgb(${Math.round(60 + 195 * k)},${Math.round(200 - 150 * k)},70)`
-}
-
-/** Profilul drumului din traseu: viteza și altitudinea pe ~80 de coloane, treptele de viteză, momentul vitezei maxime. */
-function routeProfile(j: Journal) {
-  const r = j.route ?? []
-  const COLS = 80
-  const speed: number[] = []
-  const alt: number[] = []
-  const bands = BANDS.map((b) => ({ ...b, ms: 0 }))
-  let maxAt: { t: number; v: number; lat: number; lon: number } | null = null
-  if (r.length < 2) return { speed, alt, bands, maxAt }
-  const span = Math.max(1, r[r.length - 1][0] - r[0][0])
-  const sMax = new Array<number>(COLS).fill(-1)
-  const aSum = new Array<number>(COLS).fill(0)
-  const aN = new Array<number>(COLS).fill(0)
-  for (let i = 0; i < r.length; i++) {
-    const [ms, lat, lon, v, a] = r[i]
-    const c = Math.min(COLS - 1, Math.floor(((ms - r[0][0]) / span) * COLS))
-    if (v >= 0 && v < 70) {
-      sMax[c] = Math.max(sMax[c], v)
-      if (!maxAt || v > maxAt.v) maxAt = { t: j.start + ms, v, lat, lon }
-      if (i > 0) {
-        const dt = ms - r[i - 1][0]
-        if (dt > 0 && dt < 30_000 && v >= 0.8) {
-          const kmh = v * 3.6
-          bands.find((b) => kmh < b.max)!.ms += dt
-        }
-      }
-    }
-    if (a !== -9999) {
-      aSum[c] += a
-      aN[c]++
-    }
-  }
-  for (let c = 0; c < COLS; c++) speed.push(Math.max(0, sMax[c]))
-  if (aN.some((n) => n > 0)) {
-    let last = aSum.find((_, c) => aN[c] > 0)! / aN[aN.findIndex((n) => n > 0)]
-    for (let c = 0; c < COLS; c++) {
-      if (aN[c]) last = aSum[c] / aN[c]
-      alt.push(last)
-    }
-  }
-  return { speed, alt, bands, maxAt }
 }
 
 /** Grafic simplu din bare (fără bibliotecă de grafice). */
@@ -1248,7 +1164,19 @@ async function exportJournal(j: Journal, kind: 'txt' | 'gpx' | 'json' | 'csv' | 
     const mph = getSettings().speedUnit === 'mph'
     const stamp = new Date(j.start).toISOString().slice(0, 16).replace(/[:T]/g, '-')
     if (kind === 'pdf') {
-      const { uri } = await Print.printToFileAsync({ html: journalHtml(j, mph), width: 595, height: 842 })
+      const html = journalHtml(j, mph, {
+        tiles: await routeTiles(j),
+        // aceeași regulă ca pe ecran
+        plates: getSettings().plates.save ? journalPlates(j) : [],
+        clipExists: (path) => {
+          try {
+            return new File(toUri(path)).exists
+          } catch {
+            return false
+          }
+        },
+      })
+      const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 })
       const dest = new File(Paths.cache, `calatorie_${stamp}.pdf`)
       if (dest.exists) dest.delete()
       new File(uri).move(dest)

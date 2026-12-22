@@ -6,7 +6,7 @@ import { toPath } from './storage-paths'
 import { routeMapsUrl } from './surveillance'
 import { alertAsync } from './telegramQueue'
 import { formatDuration, tripAvg } from './trip'
-import { journalHtml } from './tripReport'
+import { journalHtml, routeTiles } from './tripReport'
 import { locale, t as tr } from '../i18n'
 
 const hm = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
@@ -50,7 +50,7 @@ export async function sendSurveillanceReport(j: Journal, mph: boolean) {
   const text = surveillanceReportText(full, mph)
   let document: { path: string; mime: string } | undefined
   try {
-    const { uri } = await Print.printToFileAsync({ html: journalHtml(full, mph), width: 595, height: 842 })
+    const { uri } = await Print.printToFileAsync({ html: journalHtml(full, mph, { tiles: await routeTiles(full) }), width: 595, height: 842 })
     const stamp = new Date(full.start).toISOString().slice(0, 16).replace(/[:T]/g, '-')
     const dest = new File(Paths.cache, `supraveghere_${stamp}.pdf`) // i18n-ignore: nume de fișier
     if (dest.exists) dest.delete()
