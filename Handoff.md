@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-22. Covers `main` up to `7d1b133` (stable Live video with tunnel fallback, clips list, impact without potholes, sign announcements, newer models at start, Offroad in Quick access, GoPro).
+**Last updated:** 2026-12-22. Covers `main` up to `477f286` (one speed limit at a time, implausible limits ignored, smaller signs in the overlay).
 
 ## Keep this file current
 
@@ -68,7 +68,8 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Text-only HUD:** the buttons are back (record, settings, quick access, save, photo). In build 113 it had none, so there was no way out of it.
 - **Offroad mode**, off by default, always reachable from Quick access: large compass, recorded track with backtrack and GPX, obstacles, inclinometer with rollover warning, OBD values, and a choice for a phone in the mount or in a pocket. See [docs/offroad.md](docs/offroad.md).
 - **Pitch and roll** on the real axes of the phone, with history in trip details, the Drive screen, clip details and the PDF reports. Older trips have no history. See [docs/telemetry.md](docs/telemetry.md).
-- **Traffic signs:** several signs per frame, yellow temporary signs, a filter for signs of other roads, the map limit after a turn, the limit in exported video follows the drive, "wrong way" is never shown. Each sign is announced once. A 30 limit ends 50 m after the sign unless it is repeated, then the previous limit returns. Faster analysis on Android 9 and older (up to 4 threads, image conversion in native code). See [docs/driving.md](docs/driving.md).
+- **Traffic signs:** several signs per frame, yellow temporary signs, a filter for signs of other roads, the map limit after a turn, the limit in exported video follows the drive, "wrong way" is never shown. Each sign is announced once. A 30 limit ends 50 m after the sign unless it is repeated, then the previous limit returns. Faster analysis on Android 9 and older (up to 4 threads, image conversion in native code). A limit that cannot exist on the current road (120 on a national road, 5 / 10 from a factory entrance) is ignored, and only one speed limit is shown at a time. See [docs/driving.md](docs/driving.md).
+- **Exported overlay:** signs are at most 1/9 of the frame height (video and photos); Stop, Yield and keep-right / left signs leave it after 12 s. See [docs/overlay-export.md](docs/overlay-export.md).
 - **Newer models:** at app start the app looks for a newer sign model and, on Android, plate model, and downloads it in the background.
 - **Clips screen:** Loop lists every clip in chronological order, saved ones with a green border and impact ones with a red border; Saved and Impact show only their own. *Delete all* in all three lists; anything that touches impact clips asks twice. See [docs/recording.md](docs/recording.md).
 - **Impact:** only hits from the side, front or back are saved. Potholes and other mostly vertical shocks never are. Hard braking clips go to Saved.
@@ -83,6 +84,7 @@ All the work that started on 2026-12-21 and is on `main`:
 
 From the latest pushes:
 
+- **Implausible limits and smaller overlay signs:** type-checked; the limit rules were tried on a few cases on a desktop. The Kotlin and Swift drawing code was compiled only by CI. The limit is stored in the clip, so a wrong one in an older clip stays there.
 - **Stable Live video and the tunnel fallback:** checked on a desktop with simulated networks. On build 118 the owner saw video only some of the time.
 - **Clips list, Delete all, impact without potholes, hard braking in Saved:** type-checked; simulated shocks pass the check script.
 - **Signs announced once, the 30 limit ending after 50 m, the search for newer models, faster analysis on Android 9:** type-checked only. The last one changes C++ in `patches/react-native-fast-tflite+3.0.1.patch`.
@@ -117,7 +119,8 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| 2026-12-22 | `7d1b133` | see Actions | GoPro Hero 6 as a second camera |
+| 2026-12-22 | `477f286` | see Actions | One speed limit at a time, implausible limits ignored, smaller signs in the overlay |
+| 2026-12-22 | `7d1b133` | 122 | GoPro Hero 6 as a second camera |
 | 2026-12-22 | `cc82f02` | 121 (APK only, no macOS runner was free) | Stable Live video and tunnel fallback, clips list with colors and Delete all, impact without potholes, signs announced once, 30 limit ends after 50 m, faster signs on Android 9, newer models at start, Offroad in Quick access |
 | 2026-12-22 | `2ed717b` | 118 | Four dial themes instead of Cockpit, buttons in the text-only HUD, Offroad mode, pitch and roll with history, Live video in release builds, sign model v4 trains only on demand |
 | 2026-12-21 | `c732b01` | none (`[skip ci]`) | `Handoff.md` added, and the rule in `AGENTS.md` to read and update it |
