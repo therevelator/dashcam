@@ -1130,6 +1130,7 @@ export const en: Record<string, string> = {
   'Oprire {0}': 'Stop {0}',
   'Semn: {label}': 'Sign: {label}',
   'Clip {0} păstrat: {reason}': '{0} clip kept: {reason}',
+  'Clip păstrat: {reason}': 'Clip kept: {reason}',
   'Principală': 'Main',
   'Dublă (wide + tele)': 'Dual (wide + tele)',
   'Dublă (ultra wide + wide)': 'Dual (ultra wide + wide)',

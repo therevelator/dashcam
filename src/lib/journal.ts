@@ -287,7 +287,7 @@ function allEvents(base: JournalEvent[], samples: S[], halts: JournalHalt[], sig
     events.push({ t: h.start, kind: 'halt', text: tr('Oprire {0}', { 0: durText(h.end - h.start) }), lat: h.lat, lon: h.lon, sev: 0 })
   for (const [t, label] of signs) events.push({ t, kind: 'sign', text: tr('Semn: {label}', { label }), ...posAt(samples, t), sev: 0 })
   for (const c of clips)
-    events.push({ t: c.t, kind: 'clip', text: tr('Clip {0} păstrat: {reason}', { 0: c.label.toLowerCase(), reason: c.reason }), ...posAt(samples, c.t), sev: 0 })
+    events.push({ t: c.t, kind: 'clip', text: c.label === 'Clip' ? tr('Clip păstrat: {reason}', { reason: c.reason }) : tr('Clip {0} păstrat: {reason}', { 0: c.label.toLowerCase(), reason: c.reason }), ...posAt(samples, c.t), sev: 0 })
   return events.sort((a, b) => a.t - b.t)
 }
 

@@ -228,6 +228,19 @@ function lineSvg(values: (number | null)[], w: number, h: number, color: string)
   return `<svg width="${w}" height="${h}" style="background:#f4f4f6;border-radius:6px"><path d="${area}" fill="${color}" fill-opacity="0.18"/><path d="${d}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"/></svg>`
 }
 
+/** Leagă punctele peste coloanele goale, dar nu peste cele în care adaptorul era deconectat. */
+function bridge(values: (number | null)[], online: readonly boolean[]): (number | null)[] {
+  const out = [...values]
+  let prev = -1
+  values.forEach((v, i) => {
+    if (v == null) return
+    if (prev >= 0 && online.slice(prev, i).every((x, k, a) => x || (a[k - 1] && a[k + 1])))
+      for (let k = prev + 1; k < i; k++) out[k] = values[prev]! + ((v - values[prev]!) * (k - prev)) / (i - prev)
+    prev = i
+  })
+  return out
+}
+
 const OBD_COLORS = ['#1e88e5', '#e53935', '#43a047', '#fb8c00', '#8e24aa', '#00897b', '#6d4c41', '#3949ab']
 
 /** Secțiunea OBD-II a raportului: rezumatul, tabelul min/medie/max și câte un grafic pe valoare. */
@@ -239,6 +252,10 @@ export function obdSection(j: Journal): string {
   // la clipuri / drumuri scurte: mai puține coloane, altfel cele goale rup linia
   const n = Math.max(2, Math.min(120, Math.ceil(log.rows.length / 2)))
   const lines = j.summary ? tripObdLines(j.summary) : []
+  const col = (ms: number) => Math.max(0, Math.min(n - 1, Math.floor((ms / span) * n)))
+  // coloanele în care adaptorul a răspuns: acolo valorile citite rar se leagă între ele
+  const online = new Array<boolean>(n).fill(false)
+  for (const r of log.rows) online[col(r[0] as number)] = true
   const rowsHtml: string[] = []
   const charts: string[] = []
   log.keys.forEach((k, i) => {
@@ -253,7 +270,7 @@ export function obdSection(j: Journal): string {
     for (const r of log.rows) {
       const v = r[i + 1]
       if (v == null) continue
-      const c = Math.min(n - 1, Math.floor(((r[0] as number) / span) * n))
+      const c = col(r[0] as number)
       sum[c] += v
       cnt[c]++
       min = Math.min(min, v)
@@ -268,7 +285,7 @@ export function obdSection(j: Journal): string {
     if (def?.kind !== 'number' && m >= 3)
       charts.push(
         `<div class="oc"><div class="ol">${esc(label)} <span class="muted">${fmt(min)}–${fmt(max)} ${esc(unit)}</span></div>${lineSvg(
-          sum.map((x, c) => (cnt[c] ? x / cnt[c] : null)),
+          bridge(sum.map((x, c) => (cnt[c] ? x / cnt[c] : null)), online),
           260,
           54,
           OBD_COLORS[i % OBD_COLORS.length],
@@ -371,7 +388,10 @@ export function journalHtml(j: Journal, mph: boolean, o: JournalReportOptions = 
   const g = gStats(tele)
   const jams = findJams(route)
   const prof = routeProfile(j)
-  const holes = potholesBetween(j.start, j.end)
+  /** ultima trecere din drumul ăsta prin fiecare groapă */
+  const passOf = (p: Pothole) => p.hits?.filter((x) => x[2] >= j.start && x[2] <= j.end).pop()
+  const holeAt = (p: Pothole) => passOf(p)?.[2] ?? p.last
+  const holes = potholesBetween(j.start, j.end).sort((a, b) => holeAt(a) - holeAt(b))
   // cel mult o coloană la două probe, ca graficele drumurilor scurte să nu aibă goluri
   const fit = (n: number) => Math.max(1, Math.min(120, Math.ceil(n / 2)))
 
@@ -466,9 +486,10 @@ export function journalHtml(j: Journal, mph: boolean, o: JournalReportOptions = 
       }</td></tr>`,
   )
   const holeRows = holes.map((p) => {
-    const hit = p.hits?.filter((x) => x[2] >= j.start && x[2] <= j.end).pop()
+    const hit = passOf(p)
+    const g = hit?.[1] ?? p.g
     const kmh = hit && hit[0] >= 0 ? hit[0] : p.kmh
-    return `<tr><td>${clock(hit?.[2] ?? p.last)}</td><td>${esc(tr(POTHOLE_LABELS[potholeLevel(p.g)]))}</td><td>${f2(hit?.[1] ?? p.g)} g</td><td>${
+    return `<tr><td>${clock(holeAt(p))}</td><td>${esc(tr(POTHOLE_LABELS[potholeLevel(g)]))}</td><td>${f2(g)} g</td><td>${
       kmh != null ? spd(kmh / 3.6) : ''
     }</td><td>${p.n}</td><td>${maps(p.lat, p.lon)}</td></tr>`
   })
