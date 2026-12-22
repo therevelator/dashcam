@@ -30,7 +30,8 @@ import { ExposurePill } from '../components/ExposureControl'
 import { ROAD_ZONE } from '../lib/exposure'
 import { compassText, useOrientationSensors } from '../hooks/useOrientationSensors'
 import { useParkingMotion } from '../hooks/useParkingMotion'
-import { markLiveLinkSent, relayBase, useLive, useLiveLinkNotice } from '../hooks/useLive'
+import { linkLines, markLiveLinkSent, relayBase, useLive, useLiveLinkNotice } from '../hooks/useLive'
+import type { PublicLink } from '../lib/publicLinks'
 import { useSurveillance } from '../hooks/useSurveillance'
 import { sendSurveillanceReport } from '../lib/surveillanceReport'
 import { engineIssues } from '../lib/obd/engineHealth'
@@ -601,21 +602,22 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
 
   // ---- alerte Telegram ----
   // linkul Live curent (completat mai jos, după useLive): intră în alertele de incident
-  const liveLinkRef = useRef<string | null>(null)
+  const liveLinksRef = useRef<PublicLink[]>([])
+  const localLinkRef = useRef<string | null>(null)
+  /** mai e un link public pe drum (Cloudflare sau tunelul) */
+  const linksPendingRef = useRef(false)
   /** pornit Live-ul (serverul + tunelul)? și de ce nu s-a ridicat tunelul — completate după useLive */
   const liveOnRef = useRef(false)
   const tunnelErrRef = useRef<string | null>(null)
   const parkingRef = useRef(parking)
   parkingRef.current = parking
-  /** linkul public (https) e singurul care merge de oriunde; cel local doar din aceeași rețea Wi-Fi */
-  const publicLiveUrl = () => {
-    const u = liveLinkRef.current
-    return u && /^https:\/\//.test(u) ? u : null
-  }
-  /** rândul cu linkul Live; în Parcare spune și când linkul lipsește (și de ce) */
+  /** pentru butonul din alertă: linkul fix Cloudflare dacă merge, altfel tunelul */
+  const publicLiveUrl = () => liveLinksRef.current[0]?.url ?? null
+  /** linkurile Live; în Parcare spune și când lipsesc (și de ce) */
   const liveText = () => {
-    const u = liveLinkRef.current
-    if (u && /^https:\/\//.test(u)) return tr('📺 Live (video doar cât e deschis linkul): {u}', { u })
+    const links = liveLinksRef.current
+    if (links.length) return [tr('📺 Live (video doar cât e deschis linkul):'), ...linkLines(links)].join('\n')
+    const u = localLinkRef.current
     if (!parkingRef.current) return u ? tr('📺 Live (video doar cât e deschis linkul): {u}', { u }) : ''
     const st = getSettings()
     if (!liveOnRef.current) return tr('📺 Live: link indisponibil (linkul Live în Parcare e oprit în Setări)')
@@ -955,11 +957,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       engine.setTorch(false)
     }
   }, [liveOn, ready, engine])
-  liveLinkRef.current = liveStatus.tunnelUrl ?? liveStatus.urls[0] ?? null
+  liveLinksRef.current = liveStatus.links
+  localLinkRef.current = liveStatus.urls[0] ?? null
+  linksPendingRef.current = liveStatus.pending
   // Supraveghere: viteză peste prag, ieșire din zonă, evenimente bruște (Telegram și la condus)
   useSurveillance({ enabled: surv, gps, parking, liveUrl: publicLiveUrl })
   liveOnRef.current = liveOn
-  tunnelErrRef.current = liveStatus.tunnelError
+  tunnelErrRef.current = liveStatus.linkError
   // busolă (magnetometru) și altitudine / pantă (barometru), dacă telefonul le are
   const orient = useOrientationSensors(
     { compass: settings.sensors.compass && visible, barometer: settings.sensors.barometer },
@@ -1436,13 +1440,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         const tryNotice = () => {
           parkNoticeTimer.current = null
           if (!parkingRef.current) return
-          const waitMore = liveOnRef.current && (getSettings().live.tunnel || !!relayBase()) && !tunnelErrRef.current
-          if (!publicLiveUrl() && waitMore && Date.now() - started < PARK_LINK_WAIT_MS) {
+          const waitMore = liveOnRef.current && (getSettings().live.tunnel || !!relayBase()) && (linksPendingRef.current || !publicLiveUrl()) && !tunnelErrRef.current
+          if (waitMore && Date.now() - started < PARK_LINK_WAIT_MS) {
             parkNoticeTimer.current = setTimeout(tryNotice, 2000)
             return
           }
           const url = publicLiveUrl()
-          if (url) markLiveLinkSent(url)
+          markLiveLinkSent(liveLinksRef.current)
           void whereNow().then((g) =>
             alertAsync(
               tr('🅿️ Supraveghere parcare pornită\nDetecție: {what}. Alertă doar când cineva stă lângă mașină, o înclină sau o lovește; trecătorii se înregistrează doar pe telefon. Ține aplicația deschisă, cu telefonul deblocat.{0}', { what, 0: liveLine() }) +
@@ -1479,14 +1483,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const sendDriveLive = () => {
       if (cancelled || parkingRef.current || !isRecRef.current || driveStartLiveSent.current) return
       const url = publicLiveUrl()
-      const waitMore = liveOnRef.current && (getSettings().live.tunnel || !!relayBase()) && !tunnelErrRef.current
-      if (!url && waitMore && Date.now() - started < PARK_LINK_WAIT_MS) {
+      const waitMore = liveOnRef.current && (getSettings().live.tunnel || !!relayBase()) && (linksPendingRef.current || !publicLiveUrl()) && !tunnelErrRef.current
+      if (waitMore && Date.now() - started < PARK_LINK_WAIT_MS) {
         setTimeout(sendDriveLive, 2000)
         return
       }
       if (!url) return
       driveStartLiveSent.current = true
-      markLiveLinkSent(url)
+      markLiveLinkSent(liveLinksRef.current)
       void whereNow().then((g) =>
         alertAsync(
           tr('🚗 Condus pornit ({mode})\n{0}', { mode: modeNameRef.current, 0: liveText() }),

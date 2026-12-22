@@ -104,6 +104,7 @@ object LiveTunnel {
       val lasted = System.currentTimeMillis() - began
       if (ok && lasted > 120_000) {
         wait = 4_000L
+        idx = 0 // întâi serveo din nou, chiar dacă ținea altul
       } else {
         idx++
         wait = (wait + 3_000L).coerceAtMost(60_000L)

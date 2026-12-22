@@ -5,7 +5,7 @@ import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from '
 import { POTHOLE_THRESHOLDS } from '../hooks/useDrivingSensors'
 import { Alert, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import { dualUnsupportedReason, getBluetoothAudioDevices, live } from '../../modules/dashcam-storage/src'
-import { BUILT_IN_RELAY, liveKey, liveUrls, publicLink, relayBase, resetLiveKey } from '../hooks/useLive'
+import { BUILT_IN_RELAY, liveKey, liveUrls, linkLines, publicLinks, relayBase, resetLiveKey } from '../hooks/useLive'
 import { DETECTION_KIND } from '../hooks/useParkingDetector'
 import { testBeep } from '../hooks/useSpeedAlert'
 import { thermalSteps } from '../hooks/useThermalGuard'
@@ -1551,9 +1551,8 @@ function LiveSection() {
   }, [])
   if (Platform.OS !== 'android' || !live.available()) return null
   const key = l.key || null
-  const pub = info?.running && key ? publicLink(key) : null
-  const tun = pub?.enabled ? pub : null
-  const urls = info?.running && key ? [...(pub?.url ? [pub.url] : []), ...liveUrls(info.port, key, info.addresses)] : []
+  const pub = info?.running && key ? publicLinks(key) : null
+  const urls = info?.running && key ? [...(pub?.links.map((x) => x.url) ?? []), ...liveUrls(info.port, key, info.addresses)] : []
   const relayOn = !!relayBase()
   return (
     <Section title={tr('Live (video, hartă, viteză)')}>
@@ -1600,7 +1599,7 @@ function LiveSection() {
       )}
       <ToggleRow
         label={tr('Live de oriunde (tunel)')}
-        hint={tr('Când telefonul din mașină e pe date mobile, nu poate fi accesat direct din internet. Cu tunelul (localhost.run, gratuit, fără cont) primești pe Telegram o adresă https care merge de oriunde. Adresa se poate schimba la reconectare; linkul nou vine singur. Consumă date doar cât se uită cineva (~0,5–1 GB/oră de video).')}
+        hint={tr('Când telefonul din mașină e pe date mobile, nu poate fi accesat direct din internet. Cu tunelul (serveo, gratuit, fără cont) primești pe Telegram o adresă https care merge de oriunde. Dacă ai configurat Cloudflare, primești ambele linkuri. Adresa tunelului se poate schimba la reconectare; linkul nou vine singur. Consumă date doar cât se uită cineva (~0,5–1 GB/oră de video).')}
         value={l.tunnel}
         onChange={(tunnel) => set({ tunnel })}
       />
@@ -1615,7 +1614,7 @@ function LiveSection() {
         hint={
           info?.running
             ? urls.length
-              ? `${urls.join('\n')}${tun && !tun.url ? tr('\nTunel: {0}', { 0: tun?.error ? tr('eroare ({error}), reîncearcă singur', { error: tun.error }) : tr('se conectează…') }) : ''}`
+              ? `${urls.join('\n')}${pub?.enabled && pub.pending ? tr('\nLink public: {0}', { 0: pub.error ? tr('eroare ({error}), reîncearcă singur', { error: pub.error }) : tr('se conectează…') }) : ''}`
               : tr('Telefonul nu are nicio rețea (Wi-Fi / hotspot).')
             : tr('Pornește singur cât e aplicația deschisă. Linkul vine pe Telegram.')
         }
@@ -1627,7 +1626,7 @@ function LiveSection() {
             const k = liveKey()
             const list = urls.length ? urls : k && info ? liveUrls(info.port || l.port, k, info.addresses) : []
             if (!list.length) Alert.alert('Live', tr('Nicio adresă acum: conectează telefonul la Wi-Fi sau pornește hotspotul.'))
-            else void Share.share({ message: list[0] })
+            else void Share.share({ message: pub?.links.length ? linkLines(pub.links).join('\n') : list[0] })
           }}
         />
         <TextButton

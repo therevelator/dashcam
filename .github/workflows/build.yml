@@ -33,7 +33,8 @@ jobs:
           node --experimental-strip-types tools/attitude/check_attitude.mts
           node --experimental-strip-types tools/offroad/check_offroad.mts
           node --experimental-strip-types tools/secrets/check_secrets.mts
-          node --experimental-strip-types tools/live-page/check_relay_fallback.mts
+          node --experimental-strip-types tools/live-page/check_public_links.mts
+          node tools/live-relay/embed.mjs --check
           node --experimental-strip-types tools/gopro/check_gopro.mts
       - name: Pagina Live (scriptul valid în ro și en)
         run: node tools/live-page/check_live_page.mjs
