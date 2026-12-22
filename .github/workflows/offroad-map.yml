@@ -21,7 +21,7 @@ env:
   TAG: offroad-map-ro-v1
   PLANETILER: https://github.com/onthegomap/planetiler/releases/download/v0.11.2/planetiler.jar
   PBF_URL: https://download.geofabrik.de/europe/romania-latest.osm.pbf
-  PBF_MIRROR: https://download.openstreetmap.fr/extracts/europe/romania-latest.osm.pbf
+  PBF_MIRROR: https://download.openstreetmap.fr/extracts/europe/romania.osm.pbf
   POLY_URL: https://download.geofabrik.de/europe/romania.poly
   POLY_MIRROR: https://download.openstreetmap.fr/polygons/europe/romania.poly
   SEA_URL: https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip
@@ -49,9 +49,10 @@ jobs:
       - name: Date OSM și marea
         run: |
           mkdir -p data out
-          get() { local f=$1; shift; for u in "$@"; do curl -fsSL --retry 3 --retry-delay 30 --retry-all-errors -o "$f" "$u" && { echo "$f din $u"; return; }; done; echo "::error::Nicio sursă pentru $f"; exit 1; }
+          get() { local f=$1; shift; for u in "$@"; do curl -fsSL --connect-timeout 20 --retry 2 --retry-delay 10 --retry-all-errors -o "$f" "$u" && { echo "$f din $u"; return; }; done; echo "::warning::Nicio sursă pentru $f"; return 1; }
           get data/ro.osm.pbf "$PBF_URL" "$PBF_MIRROR"
-          get data/romania.poly "$POLY_URL" "$POLY_MIRROR"
+          # fără graniță harta iese întreagă, doar puțin mai mare
+          get data/romania.poly "$POLY_URL" "$POLY_MIRROR" || rm -f data/romania.poly
           get data/water-polygons-split-3857.zip "$SEA_URL"
           ls -la data
       - name: Curbe de nivel
