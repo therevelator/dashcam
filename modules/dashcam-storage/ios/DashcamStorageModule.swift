@@ -393,7 +393,7 @@ enum StampRenderer {
     let pad = fontSize * 0.45
     let box = CGSize(width: ceil(textSize.width + pad * 2), height: ceil(textSize.height + pad * 2))
     // limita de viteză curentă: semn rotund (alb, cerc roșu) în stânga ștampilei
-    let d: CGFloat = limit > 0 ? ceil(box.height * 1.6) : 0
+    let d: CGFloat = limit > 0 ? ceil(min(box.height, frameHeight / 9)) : 0
     let gap: CGFloat = limit > 0 ? pad : 0
     let size = CGSize(width: d + gap + box.width, height: max(d, box.height))
     let format = UIGraphicsImageRendererFormat()

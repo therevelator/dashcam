@@ -977,6 +977,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   }, [settings.speedMap.enabled])
   const mapKmh =
     mapLimit && mapLimit.limit > 0 && (mapLimit.explicit || settings.speedMap.useEstimated) ? mapLimit.limit : 0
+  roadCtx.current.map = mapLimit
+    ? { cls: mapLimit.cls, urban: mapLimit.urban, explicitKmh: mapLimit.explicit ? mapLimit.limit : 0 }
+    : null
   // harta arată alt tip de drum (ex. ieșire din localitate, panou nevăzut): limita citită pe drumul
   // de dinainte nu mai e valabilă
   const mapRoad: RoadType | null = mapLimit ? roadTypeOfMap(mapLimit.cls, mapLimit.urban) : null

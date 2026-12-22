@@ -31,6 +31,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Datele pentru ștampilă: momentul de start al clipului și probele GPS (timp absolut, ms). */
@@ -218,7 +219,7 @@ private class StampOverlay(
     // limita de viteză curentă și ultimul alt semn: pictograme în stânga ștampilei
     val limitIcon = if (limit > 0) LIMIT_CLASS[limit]?.let { icon(it) } else null
     val signIcon = icon(data.signFor(sec))
-    val d = max(boxH * 1.6f, frameH / 7f)
+    val d = min(boxH, frameH / 9f)
     val limitW = if (limit > 0) d + pad else 0f
     val signW = if (signIcon != null) d + pad else 0f
     val w = (limitW + signW + boxW).toInt().coerceAtLeast(2)
