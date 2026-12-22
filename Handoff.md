@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-22. Covers `main` up to `cc82f02` (stable Live video with tunnel fallback, clips list, impact without potholes, sign announcements, newer models at start, Offroad in Quick access).
+**Last updated:** 2026-12-22. Covers `main` up to `7d1b133` (stable Live video with tunnel fallback, clips list, impact without potholes, sign announcements, newer models at start, Offroad in Quick access, GoPro).
 
 ## Keep this file current
 
@@ -76,7 +76,8 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Secrets** moved from `settings.json` to Keychain / Keystore.
 - **Live page:** the English page starts again; the video, missing in Android release builds, is fixed, and changing camera or resolution no longer restarts the stream. The same fix restores the sky exposure measurement. The video now adapts to a weak network and resumes by itself after an interruption.
 - **Live link:** when the Cloudflare relay does not answer for 20 s, the app switches to a free tunnel (serveo first) and returns to the fixed link later. Clearer Cloudflare token errors; account tokens work together with the Account ID. See [docs/live.md](docs/live.md).
-- **CI:** check scripts for pitch and roll, Offroad, secrets, the Live page and the relay fallback; a check for `PreviewView` in the APK.
+- **GoPro Hero 6 as a second (rear) camera**, off until paired in *Settings → GoPro*: starts and stops with the phone over Bluetooth, marks impacts, brakes and saves, live image over the camera Wi-Fi, on the camera screen and on the Live page (Android). It records on its own card; impact and manually saved videos are copied to the phone after the drive. See [docs/gopro.md](docs/gopro.md).
+- **CI:** check scripts for GoPro, pitch and roll, Offroad, secrets, the Live page and the relay fallback; a check for `PreviewView` in the APK.
 
 ## Not tested on a phone
 
@@ -86,6 +87,7 @@ From the latest pushes:
 - **Clips list, Delete all, impact without potholes, hard braking in Saved:** type-checked; simulated shocks pass the check script.
 - **Signs announced once, the 30 limit ending after 50 m, the search for newer models, faster analysis on Android 9:** type-checked only. The last one changes C++ in `patches/react-native-fast-tflite+3.0.1.patch`.
 - **Offroad in Quick access.**
+- **GoPro:** never tried with a real camera. To check first: *Settings → GoPro → Test*, the live image while recording, and copying and deleting over Wi-Fi.
 - **Dial themes Crystal, Military, Carbon, Retro:** type-checked, never run on a device or simulator.
 - **Text-only HUD buttons.**
 - **Offroad mode**, and **pitch and roll** with their history. The calculations pass the check scripts; the screens were not run on a phone.
@@ -100,7 +102,6 @@ Older features still unconfirmed include OBD-II with a real adapter, plate blur,
 
 - **Phone test** of everything above, by the owner.
 - **Temporary branch `signs-data`:** training of model v4 is over, so the owner can delete it. Never merge it.
-- **GoPro as a second camera:** branch `claude/project-thread-tfupfj`, set aside by the owner on 2026-12-22. Do not merge it until the owner asks. Never tried with a real camera. It conflicts with `main` in `build.yml`, `QuickPanel.tsx`, `useLive.ts` and `en.ts`; in `useLive.ts` keep both the network scaling and the GoPro frame.
 - **GPU plate blur**, also for Live and Telegram clips: branch `claude/project-thread-8y75vy`, not merged, conflicts with `main` in `src/i18n/en.ts`.
 - **Single time base and sensor hub:** branch `claude/project-thread-livk3g`, not merged. Do not take its secrets or settings changes; `main` already has a newer version.
 - **[PR #6](https://github.com/therevelator/dashcam/pull/6)** (technical specs) is open and was in conflict with `main`.
@@ -116,7 +117,8 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| 2026-12-22 | `cc82f02` | see Actions | Stable Live video and tunnel fallback, clips list with colors and Delete all, impact without potholes, signs announced once, 30 limit ends after 50 m, faster signs on Android 9, newer models at start, Offroad in Quick access |
+| 2026-12-22 | `7d1b133` | see Actions | GoPro Hero 6 as a second camera |
+| 2026-12-22 | `cc82f02` | 121 | Stable Live video and tunnel fallback, clips list with colors and Delete all, impact without potholes, signs announced once, 30 limit ends after 50 m, faster signs on Android 9, newer models at start, Offroad in Quick access |
 | 2026-12-22 | `2ed717b` | 118 | Four dial themes instead of Cockpit, buttons in the text-only HUD, Offroad mode, pitch and roll with history, Live video in release builds, sign model v4 trains only on demand |
 | 2026-12-21 | `c732b01` | none (`[skip ci]`) | `Handoff.md` added, and the rule in `AGENTS.md` to read and update it |
 | 2026-12-21 | `700b10c` | 113 | Live page: English version works again, video restarts after a network pause, CI check for the page script |
