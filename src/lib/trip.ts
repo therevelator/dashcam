@@ -472,7 +472,7 @@ export function tripExtraLines(t: TripSummary, mph: boolean, o: TripStatsSetting
   const out: string[] = []
   if (o.drivingEvents && (t.accels != null || t.turns != null))
     out.push(
-      tr('Accelerări bruște: {0} · Viraje strânse: {1}{2}', { 0: t.accels ?? 0, 1: t.turns ?? 0, 2: t.motionSource === 'sensors' ? ' (senzori)' : '' }),
+      tr('Accelerări bruște: {0} · Viraje strânse: {1}{2}', { 0: t.accels ?? 0, 1: t.turns ?? 0, 2: t.motionSource === 'sensors' ? tr(' (senzori)') : '' }),
     )
   if (t.potholes) out.push(tr('Gropi: {potholes}', { potholes: t.potholes }))
   if (o.overLimit && t.overLimitMs != null) {

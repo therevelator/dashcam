@@ -141,7 +141,7 @@ final class ObdBleLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     let deadline = Date().addingTimeInterval(seconds)
     while c.state != .poweredOn {
       switch c.state {
-      case .poweredOff: throw ObdError("Bluetooth-ul telefonului e oprit")
+      case .poweredOff: throw ObdError(L.tr("Bluetooth-ul telefonului e oprit", "The phone's Bluetooth is off"))
       case .unauthorized: throw ObdError(L.tr("Lipsește permisiunea Bluetooth (Setări → DashCam → Bluetooth)", "Bluetooth permission missing (Settings → DashCam → Bluetooth)"))
       case .unsupported: throw ObdError(L.tr("Telefonul nu suportă Bluetooth LE", "This phone doesn't support Bluetooth LE"))
       default: break
@@ -288,7 +288,7 @@ final class ObdBleLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     stateSem.signal()
     if central.state != .poweredOn && connected {
       connected = false
-      onLost?("Bluetooth oprit")
+      onLost?(L.tr("Bluetooth oprit", "Bluetooth off"))
     }
   }
 

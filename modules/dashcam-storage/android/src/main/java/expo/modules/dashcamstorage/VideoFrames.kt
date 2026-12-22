@@ -77,7 +77,7 @@ class VideoFrames(private val path: String, private val longSide: Int = 1280) {
       var firstPts = Long.MIN_VALUE
       var mapper: YuvMapper? = null
       while (true) {
-        if (Thread.interrupted()) throw InterruptedException("Anulat")
+        if (Thread.interrupted()) throw InterruptedException(L.tr("Anulat", "Cancelled"))
         if (!inputDone) {
           val inIdx = c.dequeueInputBuffer(10_000)
           if (inIdx >= 0) {
@@ -137,7 +137,7 @@ class VideoFrames(private val path: String, private val longSide: Int = 1280) {
       var t = 0L
       frameCount = 0
       while (t <= durationUs) {
-        if (Thread.interrupted()) throw InterruptedException("Anulat")
+        if (Thread.interrupted()) throw InterruptedException(L.tr("Anulat", "Cancelled"))
         val bmp = mmr.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST)
         if (bmp != null) {
           val frame = fromBitmap(bmp, longSide)

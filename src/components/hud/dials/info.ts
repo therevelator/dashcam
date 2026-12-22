@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { decSep, t } from '../../../i18n'
+import { decSep, t, windName } from '../../../i18n'
 import type { ObdHudItem } from '../../../lib/obd/obd'
 import { getLive, type LiveTele, onLive } from '../../../lib/telemetry'
 import { useCarExtras, useLiveTrip, useSatellites, useTilt } from '../deck/data'
@@ -19,10 +19,9 @@ export interface Line {
   spark?: boolean
 }
 
-const WINDS = ['N', 'NE', 'E', 'SE', 'S', 'SV', 'V', 'NV']
 export const dec = (v: number, n = 1) => v.toFixed(n).replace('.', decSep())
 export const headingOf = (p: HudProps) => (p.deck?.heading == null ? null : ((Math.round(p.deck.heading) % 360) + 360) % 360)
-export const windOf = (h: number) => t(WINDS[Math.round(h / 45) % 8])
+export const windOf = windName
 
 const chunk = <X>(a: readonly X[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, k) => a.slice(k * n, k * n + n))
 

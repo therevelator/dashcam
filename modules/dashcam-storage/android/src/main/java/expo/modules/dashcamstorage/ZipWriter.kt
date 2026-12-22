@@ -38,7 +38,7 @@ object ZipWriter {
             val crc = CRC32()
             FileInputStream(f).use { input ->
               while (true) {
-                if (isCancelled()) throw InterruptedException("Anulat")
+                if (isCancelled()) throw InterruptedException(L.tr("Anulat", "Cancelled"))
                 val n = input.read(buf)
                 if (n < 0) break
                 crc.update(buf, 0, n)
@@ -55,7 +55,7 @@ object ZipWriter {
           zip.putNextEntry(entry)
           FileInputStream(f).use { input ->
             while (true) {
-              if (isCancelled()) throw InterruptedException("Anulat")
+              if (isCancelled()) throw InterruptedException(L.tr("Anulat", "Cancelled"))
               val n = input.read(buf)
               if (n < 0) break
               zip.write(buf, 0, n)

@@ -202,7 +202,7 @@ function dataCsv(track: ClipTrack, mph: boolean): string {
   const unit = mph ? 'mph' : 'km/h'
   const g = track.g ?? []
   const rows = [
-    `ora_locala;timp_utc;secunda_in_clip;latitudine;longitudine;viteza_${unit.replace('/', '_')};g_max;altitudine_m;panta_procent;directie_grade;limita_kmh;semn`,
+    tr('ora_locala;timp_utc;secunda_in_clip;latitudine;longitudine;viteza_{unit};g_max;altitudine_m;panta_procent;directie_grade;limita_kmh;semn', { unit: unit.replace('/', '_') }),
   ]
   const grades = gradesOf(track.samples)
   const signs = track.signs ?? []
@@ -244,7 +244,7 @@ function dataCsv(track: ClipTrack, mph: boolean): string {
         gr != null ? gr.toFixed(1) : '',
         hdg != null && hdg >= 0 ? String(hdg) : '',
         lim || '',
-        sign,
+        sign && tr(sign),
       ].join(';'),
     )
   }
@@ -252,7 +252,7 @@ function dataCsv(track: ClipTrack, mph: boolean): string {
 }
 
 function gCsv(track: ClipTrack): string {
-  const rows = ['timp_utc;secunda_in_clip;g']
+  const rows = [tr('timp_utc;secunda_in_clip;g')]
   for (const [ms, g] of track.g ?? []) rows.push([iso(track.start + ms), (ms / 1000).toFixed(2), g.toFixed(2)].join(';'))
   return rows.join('\n') + '\n'
 }
@@ -393,7 +393,7 @@ function verifyReadme(): string {
     tr('2. Lanțul de amprente (lant_amprente.jsonl, dacă există): la închiderea fiecărui segment, telefonul a scris amprenta clipului într-un jurnal în care fiecare intrare conține amprenta celei dinainte (prev) și pe a ei (hash = SHA-256(prev + JSON-ul intrării cu cheile sortate, fără hash)). Un clip cu „original”: true în manifest are aceeași amprentă ca la înregistrare.'),
     '',
     tr('3. Automat: scriptul tools/evidence/verify.js din codul sursă al aplicației (Node.js, fără alte pachete):'),
-    '     node verify.js PROBA_....zip-dezarhivat/',
+    tr('     node verify.js PROBA_....zip-dezarhivat/'),
     '',
     tr('CE DOVEDEȘTE ȘI CE NU'),
     tr('- Dovedește că fișierele sunt identice cu cele din momentul în care au fost scrise în lanț (de obicei la sfârșitul segmentului, cu ceasul telefonului).'),
@@ -481,9 +481,9 @@ export function buildEvidence(
       text('date.csv', dataCsv(track, mph))
       if (track.g?.length) text('forta_g.csv', gCsv(track))
       if (track.signs?.length)
-        text('semne.csv', ['timp_utc;secunda_in_clip;semn', ...track.signs.map(([ms, l]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${l}`)].join('\n') + '\n')
+        text('semne.csv', [tr('timp_utc;secunda_in_clip;semn'), ...track.signs.map(([ms, l]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${tr(l)}`)].join('\n') + '\n')
       if (track.plates?.length)
-        text('numere.csv', ['timp_utc;secunda_in_clip;numar', ...track.plates.map(([ms, p]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${p}`)].join('\n') + '\n')
+        text('numere.csv', [tr('timp_utc;secunda_in_clip;numar'), ...track.plates.map(([ms, p]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${p}`)].join('\n') + '\n')
       text('traseu.json', JSON.stringify(track))
       // răspunsurile OBD brute din intervalul clipului (doar cât mai sunt în memorie: ~30–60 min)
       const obdRows = track.end > track.start ? obdRowsBetween(track.start, track.end) : []
@@ -539,7 +539,7 @@ export function buildEvidence(
     text('manifest.json', JSON.stringify(manifest([...clipFiles, ...hashes]), null, 2), 'manifest') // i18n-ignore: nume de fișier
 
     onProgress(0.1, tr('Fac arhiva'))
-    const out = cacheFile(`PROBA_${stamp.replace(/^(LOOP|IMPACT|PARCARE)_/, '')}.zip`)
+    const out = cacheFile(`${tr('PROBA')}_${stamp.replace(/^(LOOP|IMPACT|PARCARE)_/, '')}.zip`)
     const off = onExportProgress(id, (p) => onProgress(0.1 + p * 0.9, tr('Fac arhiva')))
     try {
       await zipFiles(entries, toPath(out.uri), id)

@@ -4,7 +4,7 @@ import { getSettings, type OverlaySettings } from './settings'
 import { BUILTIN_CLASSES, isLimitSign, isMinorSign, LOCAL_SHOW_MS, SIGNS, STOP_LIKE } from './signs'
 import { isUnusedLimit } from './signFilter'
 import type { ClipTrack } from './track'
-import { t } from '../i18n'
+import { t, windName } from '../i18n'
 import { type ObdKey, PID_BY_KEY } from './obd/pids'
 import { obdOverlayLines } from './obd/obd'
 
@@ -31,8 +31,6 @@ const fmtDate = (ms: number) => {
 }
 const fmtPos = (lat: number, lon: number) =>
   `${Math.abs(lat).toFixed(5)}${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(5)}${lon >= 0 ? 'E' : 'W'}`
-const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SV', 'V', 'NV']
-const fmtHeading = (deg: number) => DIRS[Math.round(((deg % 360) + 360) % 360 / 45) % 8]
 
 const hav = (lat1: number, lon1: number, lat2: number, lon2: number) => {
   const R = 6371000
@@ -185,7 +183,7 @@ export async function buildOverlayFrames(
       if (o.altitude && s[4] != null && s[4] !== NO_ALT) l2.push(t('alt {0} m', { 0: Math.round(s[4]) }))
       const gr = grades[si]
       if (o.grade && gr != null) l2.push(t('pantă {0}{1}%', { 0: gr >= 0 ? '+' : '', 1: Math.round(gr) }))
-      if (o.heading && s[5] != null && s[5] >= 0 && (spd ?? 0) > 2) l2.push(fmtHeading(s[5]))
+      if (o.heading && s[5] != null && s[5] >= 0 && (spd ?? 0) > 2) l2.push(windName(s[5]))
     } else if (o.position) {
       l2.push(t('GPS --'))
     }

@@ -52,5 +52,9 @@ export function useLang(): Lang {
   return useSyncExternalStore(subscribeSettings, lang)
 }
 
+const WINDS = [N_('N'), N_('NE'), N_('E'), N_('SE'), N_('S'), N_('SV'), N_('V'), N_('NV')]
+/** punctul cardinal al direcției (grade), în limba aleasă: NV în română, NW în engleză */
+export const windName = (deg: number) => t(WINDS[Math.round((((deg % 360) + 360) % 360) / 45) % 8])
+
 /** separatorul zecimal al limbii alese: 2,5 în română, 2.5 în engleză */
 export const decSep = () => (lang() === 'ro' ? ',' : '.')

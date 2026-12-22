@@ -17,7 +17,7 @@ const T_CALLS = /^(t|tr|tIn|N_|lang|locale)$/
 // unelte de dezvoltator (doar în APK-ul de test) rămân în română
 const SKIP_FILE = /src\/i18n\/|\/node_modules\/|devMetrics\.ts$|useDevProbes\.ts$|DevPanel\.tsx$/
 const IGNORE_CALLEE = /^(require|import|console\.\w+|StyleSheet\.create|.*\.(startsWith|endsWith|includes|indexOf|split|replace|replaceAll|match|test|lastIndexOf|getItem|setItem))$/
-const NOT_TEXT_ATTRS = new Set(['style', 'key', 'testID', 'source', 'name', 'icon', 'color', 'mode', 'kind', 'tone', 'type', 'id', 'uri', 'variant', 'size', 'pointerEvents', 'resizeMode', 'keyboardType', 'autoCapitalize'])
+const NOT_TEXT_ATTRS = new Set(['style', 'key', 'testID', 'source', 'name', 'icon', 'color', 'mode', 'kind', 'tone', 'type', 'id', 'uri', 'variant', 'size', 'pointerEvents', 'unit', 'resizeMode', 'keyboardType', 'autoCapitalize'])
 
 function walk(dir, exts, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -33,6 +33,8 @@ const enSrc = fs.readFileSync(path.join(ROOT, 'src/i18n/en.ts'), 'utf8')
 const enSf = ts.createSourceFile('en.ts', enSrc, ts.ScriptTarget.Latest, true)
 const EN = new Map()
 ;(function v(n) {
+  // doar obiectul `en`, singurul citit de t(): intrările din alt obiect din fișier nu ajung pe ecran
+  if (n.parent === enSf && !(ts.isVariableStatement(n) && n.declarationList.declarations[0].name.getText(enSf) === 'en')) return
   if (ts.isPropertyAssignment(n) && (ts.isStringLiteral(n.name) || ts.isNoSubstitutionTemplateLiteral(n.name) || ts.isIdentifier(n.name))) {
     const k = n.name.text
     const val = ts.isStringLiteral(n.initializer) || ts.isNoSubstitutionTemplateLiteral(n.initializer) ? n.initializer.text : null
@@ -54,7 +56,7 @@ const looksRo = (s) => {
   return ro > 0 && ro * 2 >= ws.length
 }
 const looksCode = (s) =>
-  /^(https?:|file:|data:|content:|\/|\.\/|<\?xml)/.test(s) ||
+  /^(@|https?:|file:|data:|content:|\/|\.\/|<\?xml)/.test(s) ||
   (!/\s/.test(s) && /[\/_.:#=<>{}-]/.test(s) && !RO_CHARS.test(s)) ||
   // nume de fișiere / tag-uri cu golurile lăsate de ${}: „clipuri/ ”, „Ziua_ .zip”, „<ele> </ele>”
   (/[\/_]|\.\w{2,4}\s*$|<\/?\w+>/.test(s) && !/[a-zăâîșț]{3,} [a-zăâîșț]{3,}/i.test(s.replace(/<[^>]*>/g, ' ')))
@@ -114,7 +116,7 @@ for (const f of [...walk(path.join(ROOT, 'src'), ['.ts', '.tsx']), path.join(ROO
       const p = n.parent
       const skip =
         inTCall(n) || ignored(n) ||
-        (p && ts.isPropertyAssignment(p) && (p.name === n || /^(id|key|kind|type|icon|mode|tone|prefix|fileTag)$/.test(p.name.getText(sf)))) ||
+        (p && ts.isPropertyAssignment(p) && (p.name === n || /^(id|key|kind|type|icon|mode|tone|unit|prefix|fileTag)$/.test(p.name.getText(sf)))) ||
         (p && ts.isElementAccessExpression(p)) ||
         (() => {
           let a = p

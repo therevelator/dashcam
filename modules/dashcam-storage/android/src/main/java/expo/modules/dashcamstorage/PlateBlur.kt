@@ -347,7 +347,7 @@ class VideoPlateBlur(
       }
       if (transformer != null) {
         try { File(output).delete() } catch (_: Exception) {}
-        onDone(0, InterruptedException("Anulat"))
+        onDone(0, InterruptedException(L.tr("Anulat", "Cancelled")))
       }
     }
   }
@@ -380,7 +380,7 @@ class VideoPlateBlur(
       if (!analysisDone || !encodeDone) return
       val err = encodeError
       if (err != null) {
-        onDone(0, if (cancelled) InterruptedException("Anulat") else err)
+        onDone(0, if (cancelled) InterruptedException(L.tr("Anulat", "Cancelled")) else err)
         return
       }
       if (cancelled) return
@@ -419,7 +419,7 @@ class VideoPlateBlur(
         live.publish(PlateBoxes(times.toLongArray(), res), if (ready >= 0) times[ready] else Long.MIN_VALUE, done)
       }
       frames.read { tUs, frame ->
-        if (cancelled || encodeError != null) throw InterruptedException("Anulat")
+        if (cancelled || encodeError != null) throw InterruptedException(L.tr("Anulat", "Cancelled"))
         // v1 (pătrat): bucăți la rezoluție întreagă la fiecare al doilea cadru; v2 nu are nevoie
         val dets = m.detectFrame(frame, tiles = idx % 2 == 0, threshold = 0.12f)
         tracker.add(idx, dets)
@@ -467,7 +467,7 @@ class VideoPlateBlur(
   /** Re-encodarea cu pixelarea pe GPU, pornită pe main; cadrele așteaptă cutiile din `plates`. */
   private fun encodeLive(plates: LivePlateBoxes, bitrate: Int, onP: (Double) -> Unit, onEnd: (Throwable?) -> Unit) {
     if (cancelled) {
-      onEnd(InterruptedException("Anulat"))
+      onEnd(InterruptedException(L.tr("Anulat", "Cancelled")))
       return
     }
     try {
@@ -516,7 +516,7 @@ class VideoPlateBlur(
       var lastOcrError: Throwable? = null
       var analyzed = 0
       while (t <= durUs) {
-        if (cancelled) throw InterruptedException("Anulat")
+        if (cancelled) throw InterruptedException(L.tr("Anulat", "Cancelled"))
         val raw = mmr.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST)
         // o singură conversie la ARGB_8888 software, folosită și de OCR și de pixelare
         val frame = raw?.let { r -> PlateDetector.ocrReady(r).also { c -> if (c !== r) r.recycle() } }
@@ -574,7 +574,7 @@ class VideoPlateBlur(
 
   private fun encode(samples: List<Sample>, intervalUs: Long, w: Int, h: Int, bitrate: Int, found: Int) {
     if (cancelled) {
-      onDone(0, InterruptedException("Anulat"))
+      onDone(0, InterruptedException(L.tr("Anulat", "Cancelled")))
       return
     }
     try {
@@ -594,7 +594,7 @@ class VideoPlateBlur(
             onDone(found, null)
           }
         } else {
-          onDone(0, if (cancelled) InterruptedException("Anulat") else error)
+          onDone(0, if (cancelled) InterruptedException(L.tr("Anulat", "Cancelled")) else error)
         }
       }.start()
       val poll = object : Runnable {

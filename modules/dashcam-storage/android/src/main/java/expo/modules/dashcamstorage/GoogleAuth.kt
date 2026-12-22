@@ -59,7 +59,7 @@ object GoogleAuth {
         val code = (e as? ApiException)?.statusCode
         // 10 = DEVELOPER_ERROR: clientul Android din Google Cloud lipsește sau are alt pachet / SHA-1
         val why = if (code == 10) L.tr("aplicația nu e înregistrată în Google Cloud (pachet / SHA-1)", "the app is not registered in Google Cloud (package / SHA-1)") else (e.message ?: L.tr("eroare necunoscută", "unknown error"))
-        promise.reject("ERR_GOOGLE_AUTH", "Google a refuzat conectarea: $why", e)
+        promise.reject("ERR_GOOGLE_AUTH", L.tr("Google a refuzat conectarea: $why", "Google refused the sign-in: $why"), e)
       }
   }
 
@@ -68,7 +68,7 @@ object GoogleAuth {
     val p = pending ?: return
     pending = null
     if (resultCode != Activity.RESULT_OK) {
-      p.reject("ERR_GOOGLE_AUTH_CANCELLED", "Anulat", null)
+      p.reject("ERR_GOOGLE_AUTH_CANCELLED", L.tr("Anulat", "Cancelled"), null)
       return
     }
     try {

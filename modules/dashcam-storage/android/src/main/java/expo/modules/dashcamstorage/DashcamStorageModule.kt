@@ -259,7 +259,7 @@ class DashcamStorageModule : Module() {
       val job = VideoPlateBlur(ctx, input, output, modelPath, { p -> progress(jobId, p) }) { count, error ->
         jobs.remove(jobId)
         if (error == null) promise.resolve(count)
-        else if (error is InterruptedException) promise.reject("ERR_CANCELLED", "Anulat", error)
+        else if (error is InterruptedException) promise.reject("ERR_CANCELLED", L.tr("Anulat", "Cancelled"), error)
         else promise.reject("ERR_BLUR", exportError(error), error)
       }
       jobs[jobId] = { job.cancel() }
@@ -300,7 +300,7 @@ class DashcamStorageModule : Module() {
           }
           promise.resolve(found)
         } catch (e: InterruptedException) {
-          promise.reject("ERR_CANCELLED", "Anulat", e)
+          promise.reject("ERR_CANCELLED", L.tr("Anulat", "Cancelled"), e)
         } catch (e: Throwable) {
           promise.reject("ERR_SCAN", e.message ?: L.tr("Căutarea numerelor a eșuat", "Plate search failed"), e)
         } finally {
@@ -323,7 +323,7 @@ class DashcamStorageModule : Module() {
           }
           promise.resolve(output)
         } catch (e: InterruptedException) {
-          promise.reject("ERR_CANCELLED", "Anulat", e)
+          promise.reject("ERR_CANCELLED", L.tr("Anulat", "Cancelled"), e)
         } catch (e: Throwable) {
           promise.reject("ERR_ZIP", e.message ?: L.tr("Arhiva a eșuat", "Creating the archive failed"), e)
         } finally {

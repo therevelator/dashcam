@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import Svg, { Line, Path } from 'react-native-svg'
-import { decSep, t, useLang } from '../../../i18n'
+import { decSep, t, useLang, windName } from '../../../i18n'
 import type { ObdHudItem } from '../../../lib/obd/obd'
 import { PID_BY_KEY } from '../../../lib/obd/pids'
 import { getLive, type LiveTele, onLive } from '../../../lib/telemetry'
@@ -163,8 +163,6 @@ export function GpsCard({ p, ...c }: CardProps) {
   )
 }
 
-const WINDS = ['N', 'NE', 'E', 'SE', 'S', 'SV', 'V', 'NV']
-
 /** Rigla busolei: gradațiile alunecă după direcție, semnul din mijloc e direcția de mers. */
 function Ribbon({ w, h, heading, skin }: { w: number; h: number; heading: number; skin: Skin }) {
   const span = 90
@@ -199,7 +197,7 @@ export function CompassCard({ p, swap, ...c }: CardProps) {
             </T>
             {h != null && (
               <T size={19 * u} color={skin.accent} weight="800">
-                {t(WINDS[Math.round(h / 45) % 8])}
+                {windName(h)}
               </T>
             )}
           </View>

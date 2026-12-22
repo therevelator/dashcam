@@ -21,7 +21,7 @@ import {
   telegramReady,
   wazeLink,
 } from './telegram'
-import { locale, t as tr, decSep } from '../i18n'
+import { locale, t as tr, decSep, windName } from '../i18n'
 
 /**
  * Coada de alerte Telegram: orice alertă intră întâi aici (un JSON mic pe telefon), apoi un
@@ -151,8 +151,6 @@ const hms = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2
 const dayHms = (ms: number) =>
   new Date(ms).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
-const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SV', 'V', 'NV']
-const compass = (deg: number) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8]
 
 /** Detaliile din momentul evenimentului: viteză, mod, baterie, temperatură, spațiu. */
 async function snapshotDetails(): Promise<string[]> {
@@ -161,7 +159,7 @@ async function snapshotDetails(): Promise<string[]> {
   const mph = s.speedUnit === 'mph'
   const drive: string[] = []
   if (live.speedKmh != null) drive.push(`${Math.round(mph ? live.speedKmh / 1.609 : live.speedKmh)} ${mph ? 'mph' : 'km/h'}`)
-  if (live.heading != null && (live.speedKmh ?? 0) > 3) drive.push(compass(live.heading))
+  if (live.heading != null && (live.speedKmh ?? 0) > 3) drive.push(windName(live.heading))
   if (live.modeName) drive.push(tr('mod {0}', { 0: esc(live.modeName) }))
   drive.push(live.recording ? tr('⏺ REC') : tr('⏸ fără REC'))
   out.push(`🚗 ${drive.join(' · ')}`)

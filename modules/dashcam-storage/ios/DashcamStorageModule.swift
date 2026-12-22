@@ -257,7 +257,7 @@ public class DashcamStorageModule: Module {
           }
           promise.resolve(output)
         } catch is CancellationError {
-          promise.reject("ERR_CANCELLED", "Anulat")
+          promise.reject("ERR_CANCELLED", L.tr("Anulat", "Cancelled"))
         } catch {
           promise.reject("ERR_ZIP", error.localizedDescription)
         }

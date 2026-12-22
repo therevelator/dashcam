@@ -32,7 +32,7 @@ export const AttitudeSection = memo(function AttitudeSection({ tele, start, end 
                 <View key={axis}>
                   <Text style={styles.sub}>{title}</Text>
                   <View style={styles.grid}>
-                    <Stat label={t('Medie')} value={f1(s.avg)} />
+                    <Stat label={t('Media')} value={f1(s.avg)} />
                     <Stat label={`${t('Minim')} · ${clock(start + s.minAt)}`} value={f1(s.min)} />
                     <Stat label={`${t('Maxim')} · ${clock(start + s.maxAt)}`} value={f1(s.max)} />
                   </View>

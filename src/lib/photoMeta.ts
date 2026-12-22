@@ -6,7 +6,7 @@ import { getSettings, type PhotoOverlaySettings } from './settings'
 import { SIGNS, isLimitSign } from './signs'
 import { toUri } from './storage-paths'
 import { lastSample, signsIn } from './track'
-import { locale, t } from '../i18n'
+import { locale, t, windName } from '../i18n'
 
 /**
  * Datele de lângă o poză (`NUME.json`): momentul, poziția, viteza, semnul văzut și valorile OBD
@@ -78,7 +78,6 @@ export function readPhotoMeta(photoPathOrUri: string): PhotoMeta | null {
   }
 }
 
-const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SV', 'V', 'NV']
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
 /** Rândurile overlay-ului pentru o poză, după elementele alese. */
@@ -91,7 +90,7 @@ export async function photoOverlayLines(m: PhotoMeta, o: PhotoOverlaySettings): 
   if (o.location && m.lat != null && m.lon != null) {
     const l2 = [`${Math.abs(m.lat).toFixed(5)}${m.lat >= 0 ? 'N' : 'S'} ${Math.abs(m.lon).toFixed(5)}${m.lon >= 0 ? 'E' : 'W'}`]
     if (o.details && m.alt != null) l2.push(t('alt {0} m', { 0: m.alt }))
-    if (o.details && m.hdg != null && (m.spd ?? 0) > 2) l2.push(DIRS[Math.round(m.hdg / 45) % 8])
+    if (o.details && m.hdg != null && (m.spd ?? 0) > 2) l2.push(windName(m.hdg))
     lines.push(l2.join('   '))
   }
   if (o.street && m.lat != null && m.lon != null) {

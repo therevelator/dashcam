@@ -205,8 +205,8 @@ export const TOP_BAR_OPTIONS: { value: AppSettings['topBar']; label: string }[] 
   { value: 'collapsed', label: 'Collapsed' },
 ]
 export const DECK_OBD_OPTIONS: { value: ObdSettings['deck']; label: string }[] = [
-  { value: 'auto', label: 'Date OBD' },
-  { value: 'info', label: 'Busolă, călătorie, sistem' },
+  { value: 'auto', label: 'Date OBD' }, // i18n-ignore: tradus la afișare
+  { value: 'info', label: 'Busolă, călătorie, sistem' }, // i18n-ignore: tradus la afișare
 ]
 
 export type HudPreset = 'drive' | 'telemetry' | 'custom'

@@ -183,7 +183,7 @@ enum PlateScan {
       var t = 0.0
       while t <= dur {
         if flag.isSet {
-          promise.reject("ERR_CANCELLED", "Anulat")
+          promise.reject("ERR_CANCELLED", L.tr("Anulat", "Cancelled"))
           return
         }
         if let cg = try? gen.copyCGImage(at: CMTime(seconds: t, preferredTimescale: 600), actualTime: nil) {
@@ -236,7 +236,7 @@ enum VideoPlateBlur {
         onProgress(1)
         promise.resolve(tracker.found)
       case .cancelled:
-        promise.reject("ERR_CANCELLED", "Anulat")
+        promise.reject("ERR_CANCELLED", L.tr("Anulat", "Cancelled"))
       default:
         promise.reject("ERR_BLUR", export.error?.localizedDescription ?? L.tr("Blur-ul a eșuat", "Blurring failed"))
       }

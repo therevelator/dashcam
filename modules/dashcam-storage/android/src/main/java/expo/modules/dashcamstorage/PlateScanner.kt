@@ -24,7 +24,7 @@ object PlateScanner {
       var noFrame = 0
       var lastError: Throwable? = null
       while (t <= durUs) {
-        if (isCancelled()) throw InterruptedException("Anulat")
+        if (isCancelled()) throw InterruptedException(L.tr("Anulat", "Cancelled"))
         // unele clipuri (4K HEVC / HDR) nu dau cadru „sync” la orice moment: încercăm și cel mai apropiat
         val raw = mmr.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
           ?: mmr.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST)

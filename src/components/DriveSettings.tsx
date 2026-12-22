@@ -37,7 +37,7 @@ export function DriveSection() {
       try {
         done(await connectGoogleNative())
       } catch (e) {
-        if ((e as Error).message !== 'Anulat') say((e as Error).message)
+        if ((e as { code?: string }).code !== 'ERR_GOOGLE_AUTH_CANCELLED' && (e as Error).message !== t('Anulat')) say((e as Error).message)
       } finally {
         setBusy(false)
       }
@@ -55,7 +55,7 @@ export function DriveSection() {
         })
         .catch((e) => {
           setCode(null)
-          if ((e as Error).message !== 'Anulat') say((e as Error).message)
+          if ((e as { code?: string }).code !== 'ERR_GOOGLE_AUTH_CANCELLED' && (e as Error).message !== t('Anulat')) say((e as Error).message)
         })
     } catch (e) {
       say((e as Error).message)

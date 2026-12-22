@@ -99,7 +99,7 @@ export const checkPlatesModel = modelCheck(async () => {
   const newest = await newestModelVersion(have, (v) => `${base(v)}/plates-model.json`)
   if (newest <= have) return
   // cel vechi rămâne pe disc: un blur în curs îl poate folosi; se șterge la următoarea actualizare
-  if (!(await download(`${base(newest)}/plate-detector-int8.tflite`, intFile(newest)))) throw new Error('descărcare eșuată')
+  if (!(await download(`${base(newest)}/plate-detector-int8.tflite`, intFile(newest)))) throw new Error(t('descărcare eșuată'))
   for (const f of dir.list()) {
     const v = Number(/^plate-detector-v(\d+)-int8\.tflite$/.exec(f.name)?.[1] ?? 0)
     if (f instanceof File && v > 0 && v < have) f.delete()

@@ -336,6 +336,6 @@ export const checkSignsModel = modelCheck(async () => {
   const have = status.version
   const newest = await newestModelVersion(have, (v) => `${releaseUrl(v)}/signs-model.json`)
   if (newest <= have) return
-  if (!(await downloadSignsModel(true, newest))) throw new Error('descărcare eșuată')
+  if (!(await downloadSignsModel(true, newest))) throw new Error(t('descărcare eșuată'))
   notify(t('Model nou de semne: v{version}', { version: localModelVersion() }))
 })

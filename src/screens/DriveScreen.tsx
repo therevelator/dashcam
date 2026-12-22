@@ -15,7 +15,7 @@ import { useSettings } from '../lib/settings'
 import { frameStatus, getLive, type LiveTele, onFrameStatus, onLive, teleBetween } from '../lib/telemetry'
 import { lastSample, samplesBetween } from '../lib/track'
 import { formatDuration, liveTrip } from '../lib/trip'
-import { locale, t as tr, useLang } from '../i18n'
+import { lang, locale, t as tr, useLang } from '../i18n'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 export type NavTarget = 'camera' | 'drive' | 'obd' | 'offroad' | 'trips' | 'clips' | 'settings'
@@ -151,7 +151,7 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
                 <Ionicons name="car-sport-outline" size={28} color={colors.muted} />
                 <BigNum label={tr('Durată')} {...durParts(Date.now() - trip.start)} size={20} />
                 <BigNum label={tr('Distanță')} value={((mph ? trip.distance / 1609.34 : trip.distance / 1000)).toFixed(1)} unit={mph ? 'mi' : 'km'} size={20} />
-                <BigNum label={tr('Medie')} value={String(Math.round(trip.avgSpeed * k))} unit={su} size={20} color={colors.orange} />
+                <BigNum label={tr('Media')} value={String(Math.round(trip.avgSpeed * k))} unit={su} size={20} color={colors.orange} />
               </View>
               <Spark values={tripData.sp.map((v) => v * k)} unit={su} />
               <View style={[st.row, { gap: 14, marginTop: 8 }]}>
@@ -233,7 +233,7 @@ function durParts(ms: number): { value: string; unit: string } {
 function weekStats() {
   const now = new Date()
   const days: { label: string; m: number; from: number }[] = []
-  const names = ['D', 'L', 'Ma', 'Mi', 'J', 'V', 'S']
+  const names = lang() === 'ro' ? ['D', 'L', 'Ma', 'Mi', 'J', 'V', 'S'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S'] // i18n-ignore
   for (let i = 6; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
     days.push({ label: names[d.getDay()], m: 0, from: d.getTime() })

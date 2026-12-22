@@ -129,8 +129,8 @@ function GG({ dots }: { dots: [number, number][] }) {
         })}
         <Text style={[styles.ggLabel, { top: 2, left: r + 4 }]}>{t('accel.')}</Text>
         <Text style={[styles.ggLabel, { bottom: 2, left: r + 4 }]}>{t('frână')}</Text>
-        <Text style={[styles.ggLabel, { top: r + 2, left: 4 }]}>st.</Text>
-        <Text style={[styles.ggLabel, { top: r + 2, right: 4 }]}>dr.</Text>
+        <Text style={[styles.ggLabel, { top: r + 2, left: 4 }]}>{t('st.')}</Text>
+        <Text style={[styles.ggLabel, { top: r + 2, right: 4 }]}>{t('dr.')}</Text>
       </View>
       <Text style={styles.muted}>{t('inele la 0,2 · 0,4 · 0,6 · 0,8 g')}</Text>
     </View>

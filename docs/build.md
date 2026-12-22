@@ -62,7 +62,7 @@ Commits that only touch `tools/` should use `[skip ci]` so they do not retrain.
 
 ## Translations
 
-Gettext style: the key is the **Romanian** text, `src/i18n/en.ts` maps it to English; a missing key stays Romanian. Use `t('…')` in components (`useLang()`), `N_()` for module-level tables. Every new text in UI, alerts, Telegram or PDF goes through `t()` and gets an entry in `en.ts`. Native errors use `L.tr("ro", "en")`. Saved data (journal, labels, mode names) stays Romanian and is translated on display. Reasons starting with *Parcare* / *Impact* are parsed; in English they must start with *Parking* / *Impact*.
+Gettext style: the key is the **Romanian** text, `src/i18n/en.ts` maps it to English; a missing key stays Romanian. Keep every entry inside the single `en` object: from 2026-12-19 a second one at the end of the file was never read, and about 330 texts showed in Romanian. Use `t('…')` in components (`useLang()`), `N_()` for module-level tables. Every new text in UI, alerts, Telegram or PDF goes through `t()` and gets an entry in `en.ts`. Native errors use `L.tr("ro", "en")`. Saved data (journal, labels, mode names) stays Romanian and is translated on display. Reasons starting with *Parcare* / *Impact* are parsed; in English they must start with *Parking* / *Impact*.
 
 ## Android 7 check
 

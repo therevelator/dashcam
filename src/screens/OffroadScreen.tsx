@@ -42,10 +42,9 @@ import { notify } from '../lib/events'
 import { offroadTilt, updateSettings, useSettings } from '../lib/settings'
 import type { ObdKey } from '../lib/obd/pids'
 import type { ClipTrack } from '../lib/track'
-import { locale, N_, t as tr, useLang } from '../i18n'
+import { locale, N_, t as tr, useLang, windName } from '../i18n'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
-const POINTS = [N_('N'), N_('NE'), N_('E'), N_('SE'), N_('S'), N_('SV'), N_('V'), N_('NV')]
 /** raza hărții din mijlocul busolei, m */
 const SCALES = [100, 250, 500, 1000, 2500]
 const FIX_STALE_MS = 6000
@@ -204,7 +203,7 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
         />
       </Pressable>
       <View style={st.hdgRow}>
-        <Text style={st.hdg}>{hdg != null ? `${Math.round(hdg) % 360}° ${tr(POINTS[Math.round(hdg / 45) % 8])}` : '—'}</Text>
+        <Text style={st.hdg}>{hdg != null ? `${Math.round(hdg) % 360}° ${windName(hdg)}` : '—'}</Text>
         <Text style={st.muted}>
           {gpsHeading ? (hdg == null ? tr('pornește, ca să aflu direcția') : moving ? tr('din GPS') : tr('ultima direcție din mers')) : hdg == null ? tr('fără busolă') : orient.headingSrc === 'gps' ? tr('din GPS') : tr('din busolă')}
           {' · '}

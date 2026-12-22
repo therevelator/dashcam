@@ -283,7 +283,7 @@ export function attitudeSection(tele: readonly TeleTuple[] | undefined, start: n
     ]
   })
   const body = parts.length
-    ? `<table><tr><th></th><th>${esc(tr('Medie'))}</th><th>${esc(tr('Minim'))}</th><th>${esc(tr('Maxim'))}</th></tr>${parts.map((p) => p.row).join('')}</table>${parts.map((p) => p.chart).join('')}
+    ? `<table><tr><th></th><th>${esc(tr('Media'))}</th><th>${esc(tr('Minim'))}</th><th>${esc(tr('Maxim'))}</th></tr>${parts.map((p) => p.row).join('')}</table>${parts.map((p) => p.chart).join('')}
 <p class="muted">${esc(tr('Unghiurile telefonului față de orizontală: includ și cum stă în suport, și panta drumului.'))}</p>`
     : `<p style="color:#888">${esc(tr('Fără istoric de tangaj și ruliu: drum înregistrat înainte de această funcție sau cu telemetria oprită.'))}</p>`
   return `<h2>${esc(tr('Tangaj și ruliu'))}</h2>${body}`

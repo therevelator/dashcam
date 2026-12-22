@@ -1,6 +1,7 @@
 import { Accelerometer, Barometer, Magnetometer } from 'expo-sensors'
 import { useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
+import { windName } from '../i18n'
 import type { GpsFix } from './useLocation'
 
 export interface OrientationState {
@@ -34,7 +35,7 @@ const angDiff = (a: number, b: number) => {
 }
 
 export const compassText = (deg: number) =>
-  `${['N', 'NE', 'E', 'SE', 'S', 'SV', 'V', 'NV'][Math.round(wrap(deg) / 45) % 8]} ${Math.round(wrap(deg))}°`
+  `${windName(deg)} ${Math.round(wrap(deg))}°`
 
 /**
  * Busolă (magnetometru + gravitație) și altitudine / pantă (barometru), fiecare doar dacă

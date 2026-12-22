@@ -68,7 +68,7 @@ export function resolveVideoTarget(device: CameraDevice, value: string, cap?: Si
 const typeLabel: Record<string, string> = {
   'ultra-wide-angle': N_('Ultra wide'),
   'wide-angle': N_('Principală'),
-  telephoto: 'Teleobiectiv',
+  telephoto: N_('Teleobiectiv'),
   dual: N_('Dublă (wide + tele)'),
   'dual-wide': N_('Dublă (ultra wide + wide)'),
   triple: N_('Triplă'),

@@ -180,7 +180,7 @@ class DashcamObdModule : Module() {
     val ctx = context ?: throw IOException(L.tr("Fără context", "No context"))
     if (!hasConnectPermission()) throw IOException(L.tr("Lipsește permisiunea Bluetooth (Dispozitive din apropiere)", "Bluetooth permission missing (Nearby devices)"))
     val ad = adapter() ?: throw IOException(L.tr("Telefonul nu are Bluetooth", "This phone has no Bluetooth"))
-    if (!ad.isEnabled) throw IOException("Bluetooth-ul e oprit")
+    if (!ad.isEnabled) throw IOException(L.tr("Bluetooth-ul e oprit", "Bluetooth is off"))
     closeQuietly()
     closeBle()
     stopScan()
@@ -398,7 +398,7 @@ class DashcamObdModule : Module() {
       out.write((cmd + "\r").toByteArray(Charsets.US_ASCII))
       out.flush()
     } catch (e: IOException) {
-      lost("scriere: ${e.message}")
+      lost(L.tr("scriere: ${e.message}", "write: ${e.message}"))
       throw e
     }
     val sb = StringBuilder()
@@ -408,7 +408,7 @@ class DashcamObdModule : Module() {
       val n = try {
         if (inp.available() > 0) inp.read(buf) else 0
       } catch (e: IOException) {
-        lost("citire: ${e.message}")
+        lost(L.tr("citire: ${e.message}", "read: ${e.message}"))
         throw e
       }
       if (n > 0) {
@@ -460,7 +460,7 @@ class DashcamObdModule : Module() {
         try {
           if (!hasConnectPermission()) throw IOException(L.tr("Lipsește permisiunea Bluetooth (Dispozitive din apropiere)", "Bluetooth permission missing (Nearby devices)"))
           val ad = adapter() ?: throw IOException(L.tr("Telefonul nu are Bluetooth", "This phone has no Bluetooth"))
-          if (!ad.isEnabled) throw IOException("Bluetooth-ul e oprit")
+          if (!ad.isEnabled) throw IOException(L.tr("Bluetooth-ul e oprit", "Bluetooth is off"))
           closeQuietly()
           closeBle()
             val dev = ad.getRemoteDevice(address)
@@ -503,7 +503,7 @@ class DashcamObdModule : Module() {
       try {
         if (!hasScanPermission()) throw IOException(L.tr("Lipsește permisiunea Bluetooth (Dispozitive din apropiere)", "Bluetooth permission missing (Nearby devices)"))
         val ad = adapter() ?: throw IOException(L.tr("Telefonul nu are Bluetooth", "This phone has no Bluetooth"))
-        if (!ad.isEnabled) throw IOException("Bluetooth-ul e oprit")
+        if (!ad.isEnabled) throw IOException(L.tr("Bluetooth-ul e oprit", "Bluetooth is off"))
         val scanner = ad.bluetoothLeScanner ?: throw IOException(L.tr("Căutarea BLE nu e disponibilă", "BLE scanning is not available"))
         stopScan()
         val found = LinkedHashMap<String, Map<String, Any>>()

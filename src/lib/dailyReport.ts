@@ -349,13 +349,13 @@ export async function buildDayZip(d: Date, onProgress?: (p: number) => void): Pr
   const entries: { path: string; name: string }[] = [{ path: rep.path, name: rep.name }]
   for (const c of rep.data.clips) {
     const p = toPath(c.uri)
-    entries.push({ path: p, name: `clipuri/${c.name}` })
+    entries.push({ path: p, name: `${tr('clipuri')}/${c.name}` })
     try {
       const t = new File(trackPathFor(c.uri))
-      if (t.exists) entries.push({ path: toPath(t.uri), name: `clipuri/${baseName(toPath(t.uri))}` })
+      if (t.exists) entries.push({ path: toPath(t.uri), name: `${tr('clipuri')}/${baseName(toPath(t.uri))}` })
     } catch {}
   }
-  const out = new File(Paths.cache, `Ziua_${dayStamp(new Date(rep.data.from))}.zip`)
+  const out = new File(Paths.cache, `${tr('Ziua')}_${dayStamp(new Date(rep.data.from))}.zip`)
   if (out.exists) out.delete()
   const id = `day${Date.now().toString(36)}`
   onProgress?.(0)

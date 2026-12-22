@@ -448,7 +448,7 @@ export function JournalDetail({
             <Ionicons name="speedometer-outline" size={16} color={colors.accent} style={{ marginTop: 2 }} />
             <View style={{ flex: 1 }}>
               <Text style={styles.evText}>
-                {tr('Viteza maximă')}{' '}{spd(prof.maxAt.v)} la <Text style={styles.time}>{clock(prof.maxAt.t)}</Text>
+                {tr('Viteza maximă')}{' '}{spd(prof.maxAt.v)} {tr('la')} <Text style={styles.time}>{clock(prof.maxAt.t)}</Text>
               </Text>
               <MapsLink lat={prof.maxAt.lat} lon={prof.maxAt.lon} />
             </View>
