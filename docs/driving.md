@@ -19,11 +19,13 @@ Priority order: **sign read by the camera (yellow temporary signs included) > ex
   - Yellow / orange (temporary) signs: when a crop is ≥ 12% yellow, it is classified a second time with the yellow turned white, and the better result wins.
   - LED limits and yellow limits that the model reads as "advisory" plates count as normal limits.
   - "Wrong way" (a US panel) is never shown; curve chevrons are shown as "Dangerous curve to the left / right".
+  - 🧪 Each sign is announced once: the same sign type counts as a new sign only after 10 s and 80 m without seeing it. Two signs on one pole are shown one after the other, 3 s each, instead of alternating.
+  - 🧪 A 30 km/h limit ends 50 m after the sign was last seen, unless another 30 sign repeats it; the previous limit comes back (or the map limit). Legally it can hold longer, so the app may show a higher limit than the one in force; where the map has an explicit 30, it stays 30.
   - Motion filter (`src/lib/signFilter.ts`): while turning (35° or more within 5 s, e.g. in a roundabout) Stop, Yield and minor signs are ignored; Stop is also ignored above 60 km/h and Yield above 80 km/h, since they belong to another road. These signs leave the screen after 12 s.
   - After a turn (50° or more) onto another road in the map, the limit read on the old road is dropped and the map limit is shown.
   - Model v4 (`signs-model-europe.yml`): trained on Roboflow "Traffic Signs Detection Europe" (CC BY 4.0) + GTSDB / GTSRB, with yellow variants, without Mapillary. A new model is published only if it reads better than v3.
   - False positives: boxes seen side-on (width / height under 0.6 for limits, 0.68 for most signs, 0.8 for Stop / Yield and minor signs) are ignored, since those signs face a side street or a petrol station exit. Stop, Yield and minor signs (keep left / right, pass either side, two-way traffic, complementary panels) need 3 sightings within 4 s; other non-limit signs at least 2.
-- **Traffic rules per country** (`src/lib/trafficRules.ts`): legal limits for town / outside / expressway / motorway / residential zone; country from reverse geocoding (default RO). Town entry/exit signs change the road type. A sign limit expires after 1 km in town / 5 km outside, or when the road type changes.
+- **Traffic rules per country** (`src/lib/trafficRules.ts`): legal limits for town / outside / expressway / motorway / residential zone; country from reverse geocoding (default RO). Town entry/exit signs change the road type. A sign limit (other than 30, see above) expires after 1 km in town / 5 km outside, or when the road type changes.
 
 ## Alerts while driving
 

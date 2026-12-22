@@ -57,6 +57,35 @@ export class TurnTracker {
   }
 }
 
+/** ultima vedere a unui semn confirmat */
+export interface Sighting {
+  at: number
+  /** metri parcurși de la pornire */
+  odoM: number
+}
+/** nevăzut atâta timp ȘI după atâția metri, același tip de semn e alt indicator */
+const NEW_SIGN_MS = 10_000
+const NEW_SIGN_M = 80
+/** fără GPS nu știm distanța: doar timpul */
+const NEW_SIGN_NO_GPS_MS = 20_000
+
+/**
+ * E tot indicatorul pe care l-am anunțat deja? La semafor (fără metri parcurși) rămâne același oricât
+ * am sta, iar un cadru ratat sau un alt semn citit între timp nu îl anunță din nou.
+ */
+export function sameSighting(prev: Sighting | undefined, now: number, odoM: number, hasGps: boolean): boolean {
+  if (!prev) return false
+  if (!hasGps) return now - prev.at < NEW_SIGN_NO_GPS_MS
+  return now - prev.at < NEW_SIGN_MS || odoM - prev.odoM < NEW_SIGN_M
+}
+
+/**
+ * Limita de 30 se încheie singură după atâția metri de la ultima vedere a semnului, dacă nu apare
+ * altul (cerut de proprietar): apoi revine limita de dinainte. Un 30 pus în hartă rămâne afișat.
+ */
+export const SHORT_LIMIT_REACH_M = 50
+export const isShortLimit = (kmh: number | undefined) => kmh === 30
+
 export type SignGroup = 'limit' | 'stop' | 'minor' | 'other'
 
 /** Semnul poate fi pentru noi, după cum mergem? (limitele nu se taie niciodată aici) */
