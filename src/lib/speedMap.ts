@@ -226,6 +226,7 @@ export function lookupRoad(
   heading: number | null,
   maxDist: number,
   preferWay = 0,
+  skipService = false,
 ): Promise<RoadHit | null> {
   const run = async () => {
     const h = openMap()
@@ -235,7 +236,7 @@ export function lookupRoad(
       const c = await loadCell(h, y, x)
       if (c) cells.push(c)
     }
-    return matchRoad(cells, h.cellDeg, lat, lon, heading, maxDist, preferWay)
+    return matchRoad(cells, h.cellDeg, lat, lon, heading, maxDist, preferWay, skipService)
   }
   const p = queue.then(run, run)
   queue = p.catch(() => null)

@@ -21,6 +21,11 @@ const HOLD_MS = 15_000
 const SWITCH_HITS = 2
 /** sub viteza asta direcția GPS nu e de încredere */
 const MIN_HEADING_MPS = 2.5
+/**
+ * Peste ~40 km/h nu suntem pe un drum de serviciu (curte de fabrică, parcare): limita lui de 5 nu
+ * trebuie să ajungă pe drumul de lângă el
+ */
+const MAX_SERVICE_MPS = 11
 
 const toRad = (d: number) => (d * Math.PI) / 180
 function bearing(aLat: number, aLon: number, bLat: number, bLon: number) {
@@ -79,13 +84,13 @@ export function useMapSpeedLimit(fix: GpsFix | null, enabled: boolean): MapLimit
     const maxDist = Math.max(20, Math.min(45, (fix.accuracy ?? 15) * 1.5))
     const prefer = curRef.current?.wayId ?? 0
     busy.current = true
-    lookupRoad(fix.latitude, fix.longitude, heading, maxDist, prefer)
+    lookupRoad(fix.latitude, fix.longitude, heading, maxDist, prefer, (fix.speed ?? 0) > MAX_SERVICE_MPS)
       .then((hit: RoadHit | null) => {
         const t = Date.now()
         setLastMatch({ at: t, lat: fix.latitude, lon: fix.longitude, accuracy: fix.accuracy, hit })
         const c = curRef.current
         if (!hit) {
-          if (c && t - lastHit.current > HOLD_MS) apply(null)
+          if (c && (t - lastHit.current > HOLD_MS || (c.cls === 'service' && (fix.speed ?? 0) > MAX_SERVICE_MPS))) apply(null)
           return
         }
         lastHit.current = t

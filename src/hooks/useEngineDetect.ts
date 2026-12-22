@@ -209,9 +209,9 @@ export function useEngineDetect(o: {
         manualPark.current = false
         stillSince.current = now
         updateSettings((x) => ({ ...x, activeModeId: target.id }))
-        journalEvent('engine', t('Motor pornit ({why}): trecere pe {name}', { why, name: target.name }))
-        notify(t('Motor pornit ({why}): trecere pe {name}', { why, name: target.name }))
-        tg(t('🚗 Plecare: trecere pe modul {name}\nMotor pornit: {why}.', { name: target.name, why }))
+        journalEvent('engine', t('Motor pornit ({why}): trecere pe {name}', { why, name: t(target.name) }))
+        notify(t('Motor pornit ({why}): trecere pe {name}', { why, name: t(target.name) }))
+        tg(t('🚗 Plecare: trecere pe modul {name}\nMotor pornit: {why}.', { name: t(target.name), why }))
       }
     }
     const id = setInterval(tick, 5000)

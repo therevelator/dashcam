@@ -160,7 +160,7 @@ export function journalStart(mode?: string) {
     mode,
   }
   orphans = []
-  journalEvent('start', tr('Pornire înregistrare{0}', { 0: mode ? ` (${mode})` : '' }))
+  journalEvent('start', tr('Pornire înregistrare{0}', { 0: mode ? ` (${tr(mode)})` : '' }))
 }
 
 type JournalListener = (kind: JournalKind, text: string, sev: 0 | 1 | 2) => void
@@ -282,14 +282,19 @@ export function journalEnd(summary: TripSummary | null, reason?: string): Journa
   return j
 }
 
+const clipText = (c: JournalClip) =>
+  c.label === 'Clip'
+    ? tr('Clip păstrat: {reason}', { reason: tr(c.reason) })
+    : tr('Clip {0} păstrat: {reason}', { 0: tr(c.label).toLowerCase(), reason: tr(c.reason) })
+
 /** Cronologia: evenimentele adunate pe drum plus opririle, semnele și clipurile păstrate, în ordine. */
 function allEvents(base: JournalEvent[], samples: S[], halts: JournalHalt[], signs: [number, string][], clips: JournalClip[]): JournalEvent[] {
   const events = [...base]
   for (const h of halts)
     events.push({ t: h.start, kind: 'halt', text: tr('Oprire {0}', { 0: durText(h.end - h.start) }), lat: h.lat, lon: h.lon, sev: 0 })
-  for (const [t, label] of signs) events.push({ t, kind: 'sign', text: tr('Semn: {label}', { label }), ...posAt(samples, t), sev: 0 })
+  for (const [t, label] of signs) events.push({ t, kind: 'sign', text: tr('Semn: {label}', { label: tr(label) }), ...posAt(samples, t), sev: 0 })
   for (const c of clips)
-    events.push({ t: c.t, kind: 'clip', text: c.label === 'Clip' ? tr('Clip păstrat: {reason}', { reason: c.reason }) : tr('Clip {0} păstrat: {reason}', { 0: c.label.toLowerCase(), reason: c.reason }), ...posAt(samples, c.t), sev: 0 })
+    events.push({ t: c.t, kind: 'clip', text: clipText(c), ...posAt(samples, c.t), sev: 0 })
   return events.sort((a, b) => a.t - b.t)
 }
 
@@ -533,12 +538,36 @@ export function listJournals(): JournalIndexItem[] {
   }
 }
 
+/**
+ * Textul evenimentelor se salvează gata scris. La drumurile vechi numele semnelor, al modului și
+ * motivul clipului au rămas în română și cu aplicația în engleză: le refacem din datele brute.
+ */
+function withTranslatedEvents(j: Journal): Journal {
+  const signs = new Map<number, string[]>()
+  for (const [t, label] of j.signs ?? []) signs.set(t, [...(signs.get(t) ?? []), label])
+  const clips = new Map((j.clips ?? []).map((c) => [c.t, c]))
+  const events = j.events.map((e) => {
+    if (e.kind === 'sign') {
+      const label = signs.get(e.t)?.find((l) => e.text.endsWith(`: ${l}`))
+      return label ? { ...e, text: tr('Semn: {label}', { label: tr(label) }) } : e
+    }
+    if (e.kind === 'clip') {
+      const c = clips.get(e.t)
+      return c ? { ...e, text: clipText(c) } : e
+    }
+    if (e.kind === 'start' && j.mode && e.text.endsWith(` (${j.mode})`))
+      return { ...e, text: tr('Pornire înregistrare{0}', { 0: ` (${tr(j.mode)})` }) }
+    return e
+  })
+  return { ...j, events }
+}
+
 export function readJournal(id: string): Journal | null {
   try {
     const f = new File(dir(), `${id}.json`)
     if (!f.exists) return null
     const j = JSON.parse(f.textSync()) as Journal
-    return j?.v === 1 ? j : null
+    return j?.v === 1 ? withTranslatedEvents(j) : null
   } catch {
     return null
   }

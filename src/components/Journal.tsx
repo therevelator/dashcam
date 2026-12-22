@@ -592,7 +592,7 @@ export function JournalDetail({
             <Text style={styles.section}>{tr('Stop și Cedează')}</Text>
             {j.signChecks.map((c, i) => (
               <Text key={i} style={styles.row}>
-                <Text style={styles.time}>{clock(c.t)}</Text>  {c.sign}{tr(': minim')}{' '}{c.minKmh} km/h{' '}
+                <Text style={styles.time}>{clock(c.t)}</Text>  {tr(c.sign)}{tr(': minim')}{' '}{c.minKmh} km/h{' '}
                 <Text style={{ color: c.ok ? colors.ok : colors.accent }}>{c.ok ? tr('✓ respectat') : tr('✗ nerespectat')}</Text>
               </Text>
             ))}
