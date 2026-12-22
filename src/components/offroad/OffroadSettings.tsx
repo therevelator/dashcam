@@ -1,4 +1,4 @@
-import { stopBacktrack, stopTrail } from '../../lib/offroad'
+import { setOffroad } from '../../lib/offroad'
 import { type OffroadSettings, offroadTilt, updateSettings, useSettings } from '../../lib/settings'
 import { t as tr, useLang } from '../../i18n'
 import { ChoiceRow, Section, TextButton, ToggleRow } from '../ui'
@@ -18,16 +18,9 @@ export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
     <Section title={tr('Offroad')}>
       <ToggleRow
         label={tr('Mod Offroad')}
-        hint={tr('Ecranul Offroad apare în Acces rapid și în bara de jos a panoului de bord. Camera înregistrează în continuare. Aplicația trebuie să rămână deschisă pe ecran.')}
+        hint={tr('Se pornește și din Acces rapid. Ecranul Offroad apare și în bara de jos a panoului de bord. Camera înregistrează în continuare. Aplicația trebuie să rămână deschisă pe ecran.')}
         value={o.enabled}
-        onChange={(enabled) => {
-          // traseul în curs se salvează, nu rămâne agățat
-          if (!enabled) {
-            stopBacktrack()
-            stopTrail()
-          }
-          set({ enabled })
-        }}
+        onChange={setOffroad}
       />
       {o.enabled && (
         <>

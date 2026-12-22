@@ -1,6 +1,6 @@
 # Offroad mode 🧪
 
-*Settings → Driving → Offroad*. Off by default. When on, the Offroad screen is reachable from Quick access, the bottom bar of the dashboard and the settings page. The camera stays mounted and keeps recording underneath. The app must stay open on the screen: there is no background GPS.
+*Settings → Driving → Offroad*. Off by default. Quick access always has *Offroad screen*, which turns the mode on and opens it, and an *Offroad mode* tile that turns it on or off (off saves the current track). When on, the screen is also reachable from the bottom bar of the dashboard and the settings page. The camera stays mounted and keeps recording underneath. The app must stay open on the screen: there is no background GPS.
 
 Code: `src/lib/offroadCore.ts` (calculations, runs in Node), `src/lib/offroad.ts` (state, files, warnings), `src/hooks/useOffroad.ts` (mounted in `CameraScreen`, so it works on every screen), `src/screens/OffroadScreen.tsx`, `src/components/offroad/`.
 

@@ -69,6 +69,7 @@ import { TelemetryWidget } from '../components/hud/TelemetryWidget'
 import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { useLocation } from '../hooks/useLocation'
 import { useOffroad } from '../hooks/useOffroad'
+import { setOffroad } from '../lib/offroad'
 import { useMapSpeedLimit } from '../hooks/useMapSpeedLimit'
 import { ensureSpeedMap } from '../lib/speedMap'
 import { ROAD_CLASS_RO } from '../lib/speedMapCore'
@@ -2352,7 +2353,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           onOpenMenu={() => (setQuick(false), onOpenSettings())}
           onOpenDashboard={onOpenDrive ? () => (setQuick(false), onOpenDrive()) : undefined}
           onOpenObd={onOpenObd ? () => (setQuick(false), onOpenObd()) : undefined}
-          onOpenOffroad={settings.offroad.enabled && onOpenOffroad ? () => (setQuick(false), onOpenOffroad()) : undefined}
+          onOpenOffroad={
+            onOpenOffroad
+              ? () => {
+                  // deschis de aici, modul pornește singur
+                  if (!settings.offroad.enabled) setOffroad(true)
+                  setQuick(false)
+                  onOpenOffroad()
+                }
+              : undefined
+          }
         />
       )}
       {flash && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#fff' }]} />}
