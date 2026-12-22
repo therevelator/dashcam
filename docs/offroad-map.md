@@ -1,0 +1,46 @@
+# Offline offroad map 🧪
+
+Topographic map for [Offroad mode](offroad.md), drawn by MapLibre Native from one file on the phone. No server, no signal needed. Not confirmed on a phone yet.
+
+## Where the map comes from
+
+1. **Romania file** (`romania.pmtiles`), once downloaded. Tracks with their grade, paths, springs, shelters, fords, gates, peaks and contour lines every 20 m.
+2. **OpenFreeMap** over the internet, when there is no file for that place. No track grades, no contour lines.
+3. **Areas** of other countries saved from OpenFreeMap (`OfflineManager`), when there is no internet.
+
+`src/lib/map/source.ts` chooses, by the position of the car, or by the middle of the map when it was moved by hand. Without any of the three, the compass draws only the track, as before.
+
+## Code
+
+- `src/lib/map/style.ts`: the style, in three colour sets (day, night, black) and for the two kinds of data. No runtime imports, checked in Node.
+- `src/lib/map/offline.ts`: Romania file: progress, pause, resume, update, delete. The old map stays until the new one is complete. The version is in the file name, because MapLibre remembers a file's directory by its address.
+- `src/lib/map/zones.ts`: areas. OpenFreeMap allows at most 3,000 tiles and 50 MB per download, started by the user, so the limit is about 70 by 70 km.
+- `src/lib/map/assets.ts`: copies the fonts and icons from the app to files; MapLibre reads letters only from an address. Letters outside Latin and Cyrillic are not drawn.
+- `src/components/offroad/OffroadMap.tsx`: the map itself, used by the compass and by the full screen (`MapScreen.tsx`). `MapDownloads.tsx` is the download list, also in Settings.
+
+## Colours
+
+| Line | Meaning |
+|---|---|
+| Orange-brown, continuous | track grade 1–2 |
+| Red, dashed | track grade 3–5 |
+| Brown, long dashes | track without a grade in OpenStreetMap |
+| White road with a brown dashed middle | ordinary road, unpaved |
+| Purple, dotted | path |
+| Fainter track | closed or private in OpenStreetMap |
+
+*Settings → Offroad → Map colours*: automatic follows the sun; at night the themes with a black background get the black map.
+
+## The Romania file
+
+`tools/offroad-map` + `.github/workflows/offroad-map.yml`: OpenStreetMap extract, contour lines from Copernicus GLO-30, Planetiler with `schema.yml`. Published monthly in the release `offroad-map-ro-v1`, with `romania.json` (version and size). `check_map.py` must pass before publishing. If a source is down, last month's file stays.
+
+- GLO-30 measures the surface, so forest canopy shifts contour lines by some metres. It is smoothed to about 60 m.
+- Track grades depend on OpenStreetMap volunteers and are often missing.
+- Credits are shown on the full-screen map: © OpenStreetMap, Copernicus DEM © DLR, Airbus; online also OpenFreeMap © OpenMapTiles.
+
+## Native build
+
+`@maplibre/maplibre-react-native` is a native library with a config plugin in `app.json`, so a JavaScript-only update is not enough: the app must be rebuilt. CI does it on every push to `main`. Locally: `npx expo prebuild`, then `npx expo run:android` or `npx expo run:ios`. It does not run in Expo Go.
+
+Checks: `node --experimental-strip-types tools/offroad/check_map.mts`. A branch that changes `package.json` or `app.json` is compiled by `.github/workflows/native-check.yml`, without a release.

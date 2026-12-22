@@ -16,7 +16,7 @@ Chosen from the screen size (tablet = the short side is at least 600 points), in
 
 ## Camera in the compass
 
-- The middle of the compass is the live camera or the track; the button in the corner switches (`settings.offroad.center`).
+- The middle of the compass is the live camera or the map with the track ([offroad-map.md](offroad-map.md)); the button in the corner switches (`settings.offroad.center`).
 - There is one preview, not two. The Offroad screen leaves a round hole (`Mask`), and `CameraScreen` moves its own preview under it (`src/lib/lens.ts`). The preview view is never remounted, because that used to leave it black.
 - Switch camera, photo, record, save clip, microphone and zoom call the same functions as the camera screen, so clips and photos land in the same place with the same settings. With front + back, the front camera is a small frame at the bottom of the circle; on Android the photo taken in that mode is a picture of the preview, so from here it is smaller. A GoPro picked as the camera fills the circle.
 
@@ -30,12 +30,12 @@ Chosen from the screen size (tablet = the short side is at least 600 points), in
 ## Compass
 
 - The top is always where the car points. Heading comes from GPS above 4 m/s, otherwise from the magnetometer with the correction learned from GPS. Until the car has driven faster than that once, metal nearby can throw it off.
-- In the middle, when it shows the track, drawn without internet: the track (orange), the way back (blue), the start (green) and obstacles (triangles). A tap changes the radius: 100 m to 2.5 km.
+- In the middle, when it does not show the camera: the map (or, without one, only the drawing), with the track (orange), the way back (blue), the start (green) and obstacles (triangles). A tap changes the radius: 100 m to 2.5 km.
 
 ## Track
 
 - One point every 5 m or more, accuracy 30 m or better. Written to `Documents/offroad/current.csv` about every 10 s, so closing the app loses only the last seconds. A track left open is resumed for 6 h, then saved.
-- Saved tracks: map (needs internet for tiles), backtrack, GPX with the obstacles within 60 m as waypoints. They are kept until deleted by hand.
+- Saved tracks: map (offline, with the Romania file), backtrack, GPX with the obstacles within 60 m as waypoints. They are kept until deleted by hand.
 
 ## Backtrack
 

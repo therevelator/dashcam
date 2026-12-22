@@ -2,6 +2,8 @@ import { setOffroad } from '../../lib/offroad'
 import { type OffroadSettings, offroadTilt, updateSettings, useSettings } from '../../lib/settings'
 import { t as tr, useLang } from '../../i18n'
 import { ChoiceRow, Section, TextButton, ToggleRow } from '../ui'
+import { MapDownloads } from './MapDownloads'
+import { ThemeChoice } from './MapScreen'
 
 const degrees = (vs: number[]) => vs.map((value) => ({ value, label: `${value}°` }))
 
@@ -38,6 +40,8 @@ export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
             ]}
             onChange={(phoneIn) => set({ phoneIn })}
           />
+          <MapDownloads />
+          <ThemeChoice />
           {mount && <ToggleRow label={tr('Ruliu și tangaj')} hint={tr('Oprit: dispar de pe ecran, iar avertizarea de răsturnare nu mai merge.')} value={o.show.tilt} onChange={(tilt) => show({ tilt })} />}
           <ToggleRow label={tr('Altitudine')} value={o.show.altitude} onChange={(altitude) => show({ altitude })} />
           <ToggleRow label={tr('Viteză')} value={o.show.speed} onChange={(speed) => show({ speed })} />

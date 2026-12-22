@@ -370,6 +370,8 @@ export interface OffroadSettings {
   show: { tilt: boolean; altitude: boolean; speed: boolean; distance: boolean; climb: boolean; obd: boolean }
   /** ce e în mijlocul busolei: camera live sau traseul */
   center: 'camera' | 'trail'
+  /** culorile hărții; auto = zi / noapte după soare, iar noaptea după tema aplicației */
+  mapTheme: 'auto' | 'day' | 'night' | 'hud'
   /** cât timp arată graficele, minute */
   chartMin: number
   /** la deschiderea ecranului Offroad traseul începe singur */
@@ -917,7 +919,7 @@ export const defaultSettings = (): AppSettings => ({
     liveTelemetry: true,
     horizon: 'auto',
   },
-  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, center: 'camera', chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, rollLimit: 30, pitchLimit: 35, zero: null },
+  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, center: 'camera', mapTheme: 'auto', chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, rollLimit: 30, pitchLimit: 35, zero: null },
   devOverlay: true,
   engine: {
     autoParking: true,

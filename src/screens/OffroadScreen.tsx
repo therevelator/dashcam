@@ -8,8 +8,11 @@ import { Compass, HOLE } from '../components/offroad/Compass'
 import { Inclinometer } from '../components/offroad/Inclinometer'
 import { LensControls, LensZoom } from '../components/offroad/LensControls'
 import { type Metric, MetricDetail, Telemetry, TiltChart } from '../components/offroad/Telemetry'
-import { type MapMarker, RouteMap } from '../components/RouteMap'
+import { MapScreen } from '../components/offroad/MapScreen'
+import { OffroadMap } from '../components/offroad/OffroadMap'
+import { Sheet } from '../components/offroad/Sheet'
 import { colors } from '../components/ui'
+import { useSunDark } from '../hooks/useAutoNight'
 import { useOffroadState } from '../hooks/useOffroad'
 import { useOrientationSensors } from '../hooks/useOrientationSensors'
 import type { GpsFix } from '../hooks/useLocation'
@@ -26,7 +29,6 @@ import {
   markObstacle,
   obstacleInfo,
   OBSTACLES,
-  obstaclesOn,
   offroadFix,
   readTrail,
   savedTrails,
@@ -43,7 +45,8 @@ import { distM, type LatLon, type TrailPoint } from '../lib/offroadCore'
 import { notify } from '../lib/events'
 import { type LensRect, setLens, useCameraLive } from '../lib/lens'
 import { offroadTilt, updateSettings, useSettings } from '../lib/settings'
-import type { ClipTrack } from '../lib/track'
+import { useSteadySource } from '../lib/map/source'
+import type { MapTheme } from '../lib/map/style'
 import { locale, N_, t as tr, useLang, windName } from '../i18n'
 
 /** elementul nativ al unui View */
@@ -72,17 +75,8 @@ function useCarTilt(on: boolean): TiltState | null {
   return t
 }
 
-/** harta mare folosește formatul traseului unui clip */
-const asTrack = (pts: readonly TrailPoint[]): ClipTrack => ({
-  v: 1,
-  start: pts[0].t,
-  end: pts[pts.length - 1].t,
-  samples: pts.map((p, i) => {
-    const q = pts[i - 1]
-    const dt = q ? (p.t - q.t) / 1000 : 0
-    return [p.t - pts[0].t, p.lat, p.lon, q && dt > 0 ? distM(q, p) / dt : 0]
-  }),
-})
+/** temele cu fundal negru au și harta neagră noaptea */
+const BLACK_THEMES: readonly string[] = ['neon', 'hud', 'cluster']
 
 /**
  * Ecranul Offroad: busola mare cu traseul în mijloc, înclinarea mașinii cu avertizare, întoarcerea
@@ -123,7 +117,7 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
   const [scale, setScale] = useState(1)
   const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | null>(null)
   const [metric, setMetric] = useState<Metric | null>(null)
-  const [map, setMap] = useState<{ track: ClipTrack; markers: MapMarker[] } | null>(null)
+  const [map, setMap] = useState<{ saved: readonly TrailPoint[] | null } | null>(null)
 
   const lat = fix?.latitude
   const lon = fix?.longitude
@@ -137,6 +131,11 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
     [g?.guide, pos],
   )
   const obstacles = listObstacles()
+  const dark = useSunDark(gpsRef)
+  const mapTheme: MapTheme = o.mapTheme !== 'auto' ? o.mapTheme : !dark ? 'day' : BLACK_THEMES.includes(s.uiTheme) ? 'hud' : 'night'
+  const marks = useMemo(() => obstacles.map((x) => ({ id: x.id, lat: x.lat, lon: x.lon, color: obstacleInfo(x.kind).color })), [obstacles])
+  // drumul de întoarcere întreg: harta nu are nevoie de el retăiat la fiecare metru
+  const back = g?.guide.pts ?? null
 
   const portrait = win.height > win.width
   const w = win.width - insets.left - insets.right
@@ -174,13 +173,11 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
   useEffect(() => setLens(lens), [lens])
   useEffect(() => () => setLens(null), [])
 
-  const showMap = (pts: readonly TrailPoint[]) => {
-    if (pts.length < 2) return notify(tr('Traseul e încă gol'), 'error')
+  /** harta pe tot ecranul: pe mașină, sau pe un traseu salvat */
+  const showMap = (saved: readonly TrailPoint[] | null = null) => {
+    if (saved && saved.length < 2) return notify(tr('Traseul e încă gol'), 'error')
     setSheet(null)
-    setMap({
-      track: asTrack(pts),
-      markers: obstaclesOn(pts).map((x) => ({ lat: x.lat, lon: x.lon, color: obstacleInfo(x.kind).color, label: tr(obstacleInfo(x.kind).label), big: true })),
-    })
+    setMap({ saved })
   }
   const goBack = (pts?: readonly TrailPoint[]) => {
     if (startBacktrack(pts)) setSheet(null)
@@ -231,10 +228,23 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
       ? tr('fără busolă')
       : null
 
+  // în mijlocul busolei: camera, harta sau, fără nicio hartă, doar traseul desenat
+  const source = useSteadySource(pos)
+  const [mapBroken, setMapBroken] = useState(false)
+  useEffect(() => setMapBroken(false), [source])
+  const mapOn = !lensOn && !!source && !!pos && !mapBroken
+  const middle = Math.round(dial * HOLE)
+
   const compass = (
     <View style={{ alignItems: 'center', gap: low ? 0 : 8 }}>
       <View style={{ width: portrait && !tablet ? w - 20 : dial, alignItems: 'center' }}>
         <View ref={dialRef} collapsable={false} onLayout={place} style={{ width: dial, height: dial }}>
+          {/* cât e deschisă harta mare, cea mică se oprește */}
+          {mapOn && !map && (
+            <View style={[st.middle, { width: middle, height: middle, borderRadius: middle / 2, left: (dial - middle) / 2, top: (dial - middle) / 2 }]}>
+              <OffroadMap compact source={source} theme={mapTheme} pos={pos} heading={hdg} meters={SCALES[scale]} trail={trail?.pts} route={back} obstacles={marks} feet={s.speedUnit === 'mph'} onError={() => setMapBroken(true)} />
+            </View>
+          )}
           <Pressable disabled={lensOn} onPress={() => setScale((x) => (x + 1) % SCALES.length)} accessibilityLabel={tr('Schimbă scara hărții')}>
             <Compass
               size={dial}
@@ -245,7 +255,7 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
               guidance={fresh ? g?.guidance ?? null : null}
               obstacles={obstacles}
               meters={SCALES[scale]}
-              hole={lensOn}
+              hole={lensOn || mapOn}
             />
           </Pressable>
         </View>
@@ -258,7 +268,7 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
           <Pressable
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel={o.center === 'camera' ? tr('Arată traseul în busolă') : tr('Arată camera în busolă')}
+            accessibilityLabel={o.center === 'camera' ? tr('Arată harta în busolă') : tr('Arată camera în busolă')}
             onPress={() => setCenter(o.center === 'camera' ? 'trail' : 'camera')}
             style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}
           >
@@ -346,7 +356,7 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
           }}
         />
         {tiltOn && <Btn icon="locate-outline" text={tr('Pune la zero')} onPress={zero} />}
-        <Btn icon="map-outline" text={tr('Hartă')} onPress={() => showMap(trail?.pts ?? [])} />
+        <Btn icon="map-outline" text={tr('Hartă')} onPress={() => showMap()} />
       </View>
       <View style={st.row}>
         <Btn icon="trail-sign-outline" text={tr('Trasee ({0})', { 0: savedTrails().length })} onPress={() => setSheet('trails')} />
@@ -414,6 +424,23 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
             <View style={{ paddingVertical: 8 }}>{actions}</View>
           </View>
         </View>
+      )}
+
+      {map && (
+        <MapScreen
+          theme={mapTheme}
+          pos={pos}
+          heading={hdg}
+          altitude={alt}
+          speed={speed}
+          trail={map.saved ?? trail?.pts ?? NONE}
+          route={back}
+          obstacles={marks}
+          whole={!!map.saved}
+          portrait={portrait}
+          onMark={() => setSheet('mark')}
+          onClose={() => setMap(null)}
+        />
       )}
 
       {sheet === 'mark' && (
@@ -493,12 +520,6 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
           <MetricDetail m={metric} width={Math.min(win.width, 620) - 28} minutes={o.chartMin} now={now} />
         </Sheet>
       )}
-
-      {map && (
-        <View style={StyleSheet.absoluteFill}>
-          <RouteMap track={map.track} markers={map.markers} onClose={() => setMap(null)} />
-        </View>
-      )}
     </View>
   )
 }
@@ -556,24 +577,6 @@ function Del({ title, onYes }: { title: string; onYes: () => void }) {
   )
 }
 
-function Sheet({ title, onClose, portrait, bottom, children }: { title: string; onClose: () => void; portrait: boolean; bottom: number; children: React.ReactNode }) {
-  return (
-    <View style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', alignItems: 'center' }]}>
-      <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.55)' }]} onPress={onClose} accessibilityLabel={tr('Închide')} />
-      <View style={[st.sheet, { maxHeight: portrait ? '75%' : '92%', paddingBottom: bottom + 12 }]}>
-        <View style={st.sheetHead}>
-          <Text style={st.title}>{title}</Text>
-          <View style={{ flex: 1 }} />
-          <Pressable hitSlop={14} onPress={onClose}>
-            <Ionicons name="close" size={26} color={colors.text} />
-          </Pressable>
-        </View>
-        <ScrollView contentContainerStyle={{ gap: 8 }}>{children}</ScrollView>
-      </View>
-    </View>
-  )
-}
-
 const st = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 48, backgroundColor: colors.header },
@@ -585,6 +588,7 @@ const st = StyleSheet.create({
   body: { padding: 10, paddingBottom: 16, gap: 12 },
   top: { flexDirection: 'row', gap: 16, padding: 10 },
   wide: { flex: 1, flexDirection: 'row', gap: 12, paddingHorizontal: 6 },
+  middle: { position: 'absolute', overflow: 'hidden' },
   cornerTL: { position: 'absolute', left: 0, top: 0 },
   cornerTR: { position: 'absolute', right: 0, top: 0 },
   cornerBR: { position: 'absolute', right: 0, bottom: 0 },
@@ -605,8 +609,6 @@ const st = StyleSheet.create({
   btnBig: { flexDirection: 'column', gap: 3, minHeight: 64, paddingVertical: 8, backgroundColor: colors.chip },
   btnText: { flexShrink: 1, color: colors.text, fontSize: 14, fontWeight: '700' },
   foot: { paddingHorizontal: 10, paddingTop: 10, backgroundColor: colors.header },
-  sheet: { width: '100%', maxWidth: 620, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingHorizontal: 14 },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
   kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   kind: { flexGrow: 1, flexBasis: '30%', minHeight: 92, borderRadius: 12, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 6 },
   kindText: { color: colors.text, fontSize: 14, fontWeight: '700', textAlign: 'center' },

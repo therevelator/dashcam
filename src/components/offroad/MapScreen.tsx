@@ -1,0 +1,247 @@
+import { Ionicons } from '@expo/vector-icons'
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import Svg, { Path } from 'react-native-svg'
+import { boxOf, inRomania, type LatLon } from '../../lib/map/geo'
+import { useOfflineMap } from '../../lib/map/offline'
+import { useSteadySource } from '../../lib/map/source'
+import { type MapTheme, PALETTES } from '../../lib/map/style'
+import { fmtAlt } from '../../lib/offroad'
+import type { TrailPoint } from '../../lib/offroadCore'
+import { updateSettings, useSettings } from '../../lib/settings'
+import { t as tr, useLang, windName } from '../../i18n'
+import { ChoiceRow, colors } from '../ui'
+import { MapDownloads } from './MapDownloads'
+import { type MapObstacle, OffroadMap, type OffroadMapRef } from './OffroadMap'
+import { Sheet } from './Sheet'
+
+type Icon = ComponentProps<typeof Ionicons>['name']
+
+/**
+ * Harta offroad pe tot ecranul: urmează mașina sau arată un traseu întreg. Butoanele sunt mari, pentru
+ * apăsat din mers pe drum prost.
+ */
+export function MapScreen({
+  theme,
+  pos,
+  heading,
+  altitude,
+  speed,
+  trail,
+  route,
+  obstacles,
+  whole = false,
+  portrait,
+  onMark,
+  onClose,
+}: {
+  theme: MapTheme
+  pos: LatLon | null
+  heading: number | null
+  altitude: number | null
+  /** m/s */
+  speed: number | null
+  trail: readonly TrailPoint[]
+  route: readonly LatLon[] | null
+  obstacles: readonly MapObstacle[]
+  /** deschisă pentru un traseu salvat: întâi traseul întreg, nu mașina */
+  whole?: boolean
+  portrait: boolean
+  onMark: () => void
+  onClose: () => void
+}) {
+  useLang()
+  const insets = useSafeAreaInsets()
+  const s = useSettings()
+  const mph = s.speedUnit === 'mph'
+  const offline = useOfflineMap()
+  const map = useRef<OffroadMapRef>(null)
+  const start = useMemo(() => (whole ? boxOf(trail) : null), [whole, trail])
+  const [follow, setFollow] = useState(!whole)
+  const [headingUp, setHeadingUp] = useState(true)
+  const [center, setCenter] = useState<LatLon | null>(null)
+  const [sheet, setSheet] = useState<'maps' | 'legend' | null>(null)
+  const [broken, setBroken] = useState(false)
+  const [hideOffer, setHideOffer] = useState(false)
+  // mutată cu degetul, harta se alege după locul la care te uiți
+  const at = follow ? pos : center ?? (start ? { lat: (start[1] + start[3]) / 2, lon: (start[0] + start[2]) / 2 } : pos)
+  const source = useSteadySource(at)
+  useEffect(() => setBroken(false), [source])
+  const offer = source?.kind === 'online' && !offline.file && !offline.job && !hideOffer && (!at || inRomania(at))
+
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: PALETTES[theme].land }]}>
+      {source && (
+        <OffroadMap
+          ref={map}
+          source={source}
+          theme={theme}
+          pos={pos}
+          heading={heading}
+          follow={follow}
+          headingUp={headingUp && follow}
+          trail={trail}
+          route={route}
+          obstacles={obstacles}
+          feet={mph}
+          start={start}
+          onPan={() => setFollow(false)}
+          onCenter={setCenter}
+          onError={() => setBroken(true)}
+        />
+      )}
+
+      <View pointerEvents="box-none" style={[st.over, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 10, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]}>
+        <View pointerEvents="box-none" style={st.top}>
+          <Round icon="chevron-back" label={tr('Înapoi')} onPress={onClose} />
+          <View style={st.info}>
+            <Value v={speed != null ? String(Math.round(speed * (mph ? 2.23694 : 3.6))) : '—'} unit={mph ? 'mph' : 'km/h'} />
+            <Value v={altitude != null ? fmtAlt(altitude) : '—'} unit={tr('altitudine')} />
+            <Value v={heading != null ? `${Math.round(heading) % 360}°` : '—'} unit={heading != null ? windName(heading) : tr('direcție')} />
+          </View>
+          <Round icon="layers-outline" label={tr('Hărți offline')} onPress={() => setSheet('maps')} />
+        </View>
+
+        {!source ? (
+          <Note text={tr('Nicio hartă pentru locul ăsta, iar internetul lipsește. Traseul și întoarcerea merg și fără ea.')} action={tr('Hărți offline')} onPress={() => setSheet('maps')} />
+        ) : broken ? (
+          <Note text={tr('Harta nu s-a putut încărca.')} action={tr('Hărți offline')} onPress={() => setSheet('maps')} />
+        ) : (
+          offer && <Note text={tr('Harta vine acum prin internet, fără curbe de nivel și grade. Descarcă România, ca să meargă și fără semnal.')} action={tr('Descarcă')} onPress={() => setSheet('maps')} onClose={() => setHideOffer(true)} />
+        )}
+
+        <View pointerEvents="none" style={{ flex: 1 }} />
+        <View pointerEvents="box-none" style={st.bottom}>
+          <View pointerEvents="box-none" style={{ flex: 1, gap: 8, alignItems: 'flex-start', justifyContent: 'flex-end' }}>
+            <Round icon="warning" color="#ffd23f" label={tr('Marchează un obstacol')} onPress={onMark} />
+            <Round icon="help" label={tr('Legenda hărții')} onPress={() => setSheet('legend')} />
+            {source && (
+              <Text style={[st.credit, { color: PALETTES[theme].roadText, backgroundColor: PALETTES[theme].halo }]} numberOfLines={2}>
+                {source.credit}
+              </Text>
+            )}
+          </View>
+          <View style={{ gap: 8 }}>
+            <Round icon="add" label={tr('Apropie')} onPress={() => map.current?.zoomBy(1)} />
+            <Round icon="remove" label={tr('Depărtează')} onPress={() => map.current?.zoomBy(-1)} />
+            {follow ? (
+              <Round icon={headingUp ? 'navigate' : 'compass-outline'} label={headingUp ? tr('Nordul în sus') : tr('Direcția de mers în sus')} onPress={() => setHeadingUp((x) => !x)} />
+            ) : (
+              <Round icon="locate" color="#4aa8ff" label={tr('Înapoi la mașină')} onPress={() => setFollow(true)} />
+            )}
+          </View>
+        </View>
+      </View>
+
+      {sheet === 'maps' && (
+        <Sheet title={tr('Hărți offline')} onClose={() => setSheet(null)} portrait={portrait} bottom={insets.bottom}>
+          <MapDownloads visible={source ? async () => (await map.current?.bounds()) ?? null : undefined} />
+          <ThemeChoice />
+        </Sheet>
+      )}
+      {sheet === 'legend' && (
+        <Sheet title={tr('Legenda hărții')} onClose={() => setSheet(null)} portrait={portrait} bottom={insets.bottom}>
+          <Legend theme={theme} />
+        </Sheet>
+      )}
+    </View>
+  )
+}
+
+export function ThemeChoice() {
+  const theme = useSettings().offroad.mapTheme
+  return (
+    <ChoiceRow
+      label={tr('Culorile hărții')}
+      hint={tr('Automat: deschise ziua, închise noaptea.')}
+      value={theme}
+      options={[
+        { value: 'auto' as const, label: tr('Automat') },
+        { value: 'day' as const, label: tr('Zi') },
+        { value: 'night' as const, label: tr('Noapte') },
+        { value: 'hud' as const, label: tr('Negru') },
+      ]}
+      onChange={(mapTheme) => updateSettings((x) => ({ ...x, offroad: { ...x.offroad, mapTheme } }))}
+    />
+  )
+}
+
+function Legend({ theme }: { theme: MapTheme }) {
+  const p = PALETTES[theme]
+  const rows: { color: string; w: number; dash?: string; text: string; under?: string }[] = [
+    { color: p.trackGood, w: 5, text: tr('Forestier bun: pietruit sau tare (grad 1–2)') },
+    { color: p.trackHard, w: 5, dash: '10 5', text: tr('Forestier greu: pământ, moale (grad 3–5)') },
+    { color: p.track, w: 5, dash: '15 4', text: tr('Forestier fără grad pe hartă') },
+    { color: p.unpaved, w: 3, dash: '9 4', under: p.minor, text: tr('Drum obișnuit neasfaltat') },
+    { color: p.path, w: 3, dash: '4 4', text: tr('Potecă') },
+    { color: p.ford, w: 9, text: tr('Vad') },
+    { color: p.contourMain, w: 2, text: tr('Curbă de nivel: la 20 m, groasă la 100 m') },
+  ]
+  return (
+    <View style={{ gap: 8 }}>
+      {rows.map((r) => (
+        <View key={r.text} style={st.legend}>
+          <Svg width={72} height={26} style={{ backgroundColor: p.land, borderRadius: 6 }}>
+            {r.under && <Path d="M6,13H66" stroke={p.roadCase} strokeWidth={11} />}
+            {r.under && <Path d="M6,13H66" stroke={r.under} strokeWidth={8} />}
+            <Path d="M6,13H66" stroke={r.color} strokeWidth={r.w} strokeDasharray={r.dash} />
+          </Svg>
+          <Text style={st.legendText}>{r.text}</Text>
+        </View>
+      ))}
+      <Text style={st.muted}>{tr('Un forestier mai șters e închis sau privat pe hartă. Gradele vin de la voluntarii OpenStreetMap și lipsesc sau greșesc uneori: starea drumului de azi o vezi doar tu.')}</Text>
+    </View>
+  )
+}
+
+function Value({ v, unit }: { v: string; unit: string }) {
+  return (
+    <View style={{ alignItems: 'center', minWidth: 62 }}>
+      <Text style={st.value}>{v}</Text>
+      <Text style={st.muted}>{unit}</Text>
+    </View>
+  )
+}
+
+function Round({ icon, label, color = colors.text, onPress }: { icon: Icon; label: string; color?: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={onPress} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
+      <Ionicons name={icon} size={26} color={color} />
+    </Pressable>
+  )
+}
+
+function Note({ text, action, onPress, onClose }: { text: string; action: string; onPress: () => void; onClose?: () => void }) {
+  return (
+    <View style={st.note}>
+      <Text style={st.noteText}>{text}</Text>
+      <Pressable hitSlop={8} onPress={onPress} style={st.noteBtn}>
+        <Text style={st.noteBtnText}>{action}</Text>
+      </Pressable>
+      {onClose && (
+        <Pressable hitSlop={10} accessibilityLabel={tr('Închide')} onPress={onClose}>
+          <Ionicons name="close" size={20} color={colors.muted} />
+        </Pressable>
+      )}
+    </View>
+  )
+}
+
+const BG = 'rgba(24,26,30,0.92)'
+const st = StyleSheet.create({
+  over: { ...StyleSheet.absoluteFill, gap: 10 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  info: { flexShrink: 1, flexDirection: 'row', gap: 10, backgroundColor: BG, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
+  value: { color: colors.text, fontSize: 20, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  muted: { color: colors.muted, fontSize: 12, fontWeight: '500' },
+  bottom: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  round: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', backgroundColor: BG, borderWidth: 1, borderColor: colors.border },
+  credit: { fontSize: 10, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, overflow: 'hidden', opacity: 0.85 },
+  note: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', maxWidth: 620, gap: 12, backgroundColor: BG, borderRadius: 12, padding: 12 },
+  noteText: { flex: 1, color: colors.text, fontSize: 13, lineHeight: 18 },
+  noteBtn: { borderRadius: 8, backgroundColor: colors.chip, paddingHorizontal: 12, paddingVertical: 10 },
+  noteBtnText: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  legendText: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '600' },
+})

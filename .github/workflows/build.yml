@@ -32,6 +32,7 @@ jobs:
           node --experimental-strip-types tools/impact/check_impact.mts
           node --experimental-strip-types tools/attitude/check_attitude.mts
           node --experimental-strip-types tools/offroad/check_offroad.mts
+          node --experimental-strip-types tools/offroad/check_map.mts
           node --experimental-strip-types tools/secrets/check_secrets.mts
           node --experimental-strip-types tools/live-page/check_public_links.mts
           node tools/live-relay/embed.mjs --check

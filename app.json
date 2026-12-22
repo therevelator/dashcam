@@ -58,6 +58,7 @@
       "predictiveBackGestureEnabled": false
     },
     "plugins": [
+      "@maplibre/maplibre-react-native",
       [
         "expo-location",
         {

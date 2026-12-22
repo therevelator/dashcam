@@ -1,0 +1,242 @@
+import { type DownloadPauseState, DownloadTask, Directory, File, FileMode, Paths } from 'expo-file-system'
+import { Platform } from 'react-native'
+import { useSyncExternalStore } from 'react'
+import { t as tr } from '../../i18n'
+
+/**
+ * Harta României pe telefon: un singur fișier .pmtiles, citit direct de hartă, fără server și fără
+ * internet. Îl face workflow-ul „Harta offroad” (tools/offroad-map). Harta veche rămâne bună până
+ * vine toată cea nouă, iar descărcarea întreruptă continuă de unde a rămas.
+ */
+const TAG = 'offroad-map-ro-v1'
+const BASE = `https://github.com/therevelator/dashcam/releases/download/${TAG}`
+const DATA = 'romania.pmtiles'
+const META = 'romania.json'
+/** cât loc trebuie să rămână pentru filmări, după descărcare */
+const KEEP_FREE = 500e6
+const RETRIES = 5
+
+interface MapVersion {
+  version: string
+  bytes: number
+}
+interface Saved {
+  /** harta bună de pe telefon */
+  file?: MapVersion
+  /** ce se descarcă */
+  next?: MapVersion
+  /** de unde continuă, cum o spune sistemul */
+  resume?: DownloadPauseState
+}
+export interface OfflineMap {
+  file: MapVersion | null
+  /** descărcarea începută, chiar dacă acum stă */
+  job: { running: boolean; got: number; total: number } | null
+  /** versiunea publicată, după ce a fost întrebat serverul */
+  latest: MapVersion | null
+  error: string | null
+}
+
+const dir = new Directory(Paths.document, 'offroad-map')
+const stateFile = new File(dir, 'state.json')
+const partFile = () => new File(dir, 'romania.part')
+/** versiunea e în nume: motorul ține minte cuprinsul unui fișier după adresă */
+const dataFile = (v: MapVersion) => new File(dir, `romania-${v.version}.pmtiles`)
+
+let saved: Saved | null = null
+let state: OfflineMap = { file: null, job: null, latest: null, error: null }
+let task: DownloadTask | null = null
+/** a fost apăsat Pauză sau Șterge, deci oprirea nu e o eroare */
+let stopping: 'pause' | 'delete' | null = null
+const listeners = new Set<() => void>()
+
+const set = (patch: Partial<OfflineMap>) => {
+  state = { ...state, ...patch }
+  listeners.forEach((l) => l())
+}
+const drop = (f: File) => {
+  try {
+    if (f.exists) f.delete()
+  } catch {}
+}
+function save(next: Saved) {
+  saved = next
+  dir.create({ intermediates: true, idempotent: true })
+  stateFile.write(JSON.stringify(next))
+}
+
+function load(): Saved {
+  if (saved) return saved
+  let s: Saved = {}
+  try {
+    if (stateFile.exists) s = JSON.parse(stateFile.textSync()) as Saved
+  } catch {}
+  if (s.file && !dataFile(s.file).exists) delete s.file
+  saved = s
+  state = {
+    ...state,
+    file: s.file ?? null,
+    job: s.next ? { running: false, got: gotSoFar(s), total: s.next.bytes } : null,
+  }
+  return s
+}
+
+/** Pe Android bucata descărcată e în fișier; pe iPhone o ține sistemul și știm doar că există. */
+function gotSoFar(s: Saved): number {
+  const f = partFile()
+  return Platform.OS === 'android' && s.next && f.exists ? Math.min(f.size, s.next.bytes) : 0
+}
+
+export function useOfflineMap(): OfflineMap {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => {
+      load()
+      return state
+    },
+  )
+}
+
+/** Adresa hărții de pe telefon, pentru stil. */
+export function offlineMapUrl(m: OfflineMap): string | null {
+  return m.file ? `pmtiles://${dataFile(m.file).uri}` : null
+}
+
+async function fetchLatest(): Promise<MapVersion> {
+  // în cache ar rămâne versiunea de luna trecută
+  const r = await fetch(`${BASE}/${META}?t=${Date.now()}`)
+  if (r.status === 404) throw new Error(tr('Harta României nu e publicată încă.'))
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  const v = (await r.json()) as MapVersion
+  if (!/^[\w-]+$/.test(v.version) || !(v.bytes > 0)) throw new Error(META)
+  set({ latest: v })
+  return v
+}
+
+/** Întreabă ce versiune e publicată; fără internet nu spune nimic. */
+export const checkOfflineMap = () => fetchLatest().then(() => {}, () => {})
+
+const isMap = (f: File) => {
+  const h = f.open(FileMode.ReadOnly)
+  try {
+    return String.fromCharCode(...h.readBytesSync(7)) === 'PMTiles'
+  } finally {
+    h.close()
+  }
+}
+
+/** Continuarea de unde a rămas, dacă se poate. */
+function resumeState(s: Saved, url: string): DownloadPauseState | null {
+  // iPhone-ul mută folderul aplicației la fiecare actualizare, deci adresa se pune acum
+  if (Platform.OS !== 'android') return s.resume ? { ...s.resume, fileUri: partFile().uri } : null
+  const got = gotSoFar(s)
+  // aplicația închisă în timpul descărcării nu apucă să spună unde a rămas: spune fișierul
+  return got > 0 ? { url, fileUri: partFile().uri, isDirectory: false, resumeData: String(got) } : null
+}
+
+let busy: Promise<void> | null = null
+/** Pornește, continuă sau actualizează descărcarea. */
+export async function downloadOfflineMap(): Promise<void> {
+  load()
+  if (state.job?.running) return
+  // cea oprită adineauri își mai strânge datele
+  if (busy) await busy
+  if (busy) return
+  busy = run()
+  await busy
+  busy = null
+}
+
+async function run(): Promise<void> {
+  const s = load()
+  stopping = null
+  set({ error: null, job: { running: true, got: state.job?.got ?? 0, total: state.job?.total ?? 0 } })
+  try {
+    const v = await fetchLatest()
+    if (s.next?.version !== v.version || s.next.bytes !== v.bytes) {
+      drop(partFile())
+      save({ file: s.file, next: v })
+    }
+    const total = v.bytes
+    if (Paths.availableDiskSpace < total - gotSoFar(saved!) + KEEP_FREE) throw new Error(tr('Nu e destul loc pe telefon: harta are {0} MB.', { 0: Math.round(total / 1e6) }))
+    const url = `${BASE}/${DATA}`
+    let got = gotSoFar(saved!)
+    set({ job: { running: true, got, total } })
+    const onProgress = (p: { bytesWritten: number }) => {
+      got = p.bytesWritten
+      if (state.job?.running) set({ job: { running: true, got, total } })
+    }
+    for (let attempt = 0; ; attempt++) {
+      // aplicația închisă între sfârșitul descărcării și verificare
+      if (stopping || got === total) break
+      const before = got
+      const from = resumeState(saved!, url)
+      try {
+        // un fișier rămas fără urmă de continuare ar opri descărcarea nouă
+        if (!from) drop(partFile())
+        task = from ? DownloadTask.fromSavable(from, { onProgress }) : File.createDownloadTask(url, partFile(), { onProgress })
+        const done = from ? await task.resumeAsync() : await task.downloadAsync()
+        if (done) break
+        if (task.state === 'paused') save({ ...saved!, resume: task.savable() })
+        break
+      } catch (e) {
+        if (stopping) break
+        // semnal slab: cât timp mai vine ceva, nu renunțăm
+        if (got > before) attempt = 0
+        if (saved!.resume) save({ ...saved!, resume: undefined })
+        if (attempt >= RETRIES) throw e
+        await new Promise((r) => setTimeout(r, 3000 * (attempt + 1)))
+      } finally {
+        task = null
+      }
+    }
+    if (stopping === 'delete') {
+      drop(partFile())
+      return
+    }
+    if (stopping === 'pause') {
+      set({ job: { running: false, got, total } })
+      return
+    }
+    const part = partFile()
+    if (part.size !== total || !isMap(part)) {
+      drop(part)
+      save({ file: s.file })
+      throw new Error(tr('Fișierul hărții a venit stricat. Încearcă din nou.'))
+    }
+    const old = s.file
+    drop(dataFile(v))
+    await part.move(dataFile(v))
+    save({ file: v })
+    set({ file: v, job: null })
+    if (old && old.version !== v.version) drop(dataFile(old))
+  } catch (e) {
+    const next = saved?.next
+    set({ error: (e as Error).message || String(e), job: next ? { running: false, got: gotSoFar(saved!), total: next.bytes } : null })
+  }
+}
+
+export function pauseOfflineMap() {
+  if (!state.job?.running) return
+  stopping = 'pause'
+  try {
+    task?.pause()
+  } catch {}
+  set({ job: { ...state.job, running: false } })
+}
+
+/** Șterge harta și orice descărcare începută. */
+export function deleteOfflineMap() {
+  const s = load()
+  stopping = 'delete'
+  try {
+    task?.cancel()
+  } catch {}
+  drop(partFile())
+  if (s.file) drop(dataFile(s.file))
+  save({})
+  set({ file: null, job: null, error: null })
+}
