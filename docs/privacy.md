@@ -32,6 +32,8 @@ Not done yet: **signing** the chain (ECDSA P-256 in Android Keystore / Secure En
 
 On top of the clips, GPX and CSVs (see [overlay-export.md](overlay-export.md#evidence-pack)):
 
+File names follow the app language; the Romanian ones are used here. In English: `rear` / `front` (clips), `track.gpx`, `track.json`, `data.csv`, `g_force.csv`, `signs.csv`, `plates.csv`, `hash_chain.jsonl`, `VERIFY.txt`, `report.pdf`, and the ZIP is `EVIDENCE_…`. `verify.js` accepts both.
+
 - `manifest.json` (`dashcam.evidence/1.0`): app version, platform, device model, chain head, and every file in the ZIP with SHA-256, size and role. Clips have `recorded_as`, `original` (hash found in the chain) and `chain_seq`.
 - `lant_amprente.jsonl`: the chain entries for these clips plus the next entry (shows the link onwards).
 - `VERIFICARE.txt`: how to check the hashes by hand and what it proves / doesn't prove.

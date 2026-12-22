@@ -742,7 +742,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   }, [])
   const loop = useLoopRecorder({
     videoOutput,
-    fileTag: frontShot ? 'FATA' : undefined,
+    fileTag: frontShot ? 'FATA' : undefined, // i18n-ignore: eticheta din numele fișierului
     configKey,
     ready,
     segmentSec: mode.segmentSec,

@@ -385,9 +385,9 @@ function verifyReadme(): string {
     tr('CUM SE VERIFICĂ PACHETUL'),
     '',
     tr('1. Amprentele: fiecare fișier din arhivă are SHA-256 în manifest.json (câmpul files). Pe calculator:'),
-    '     sha256sum spate.mp4        (Linux)', // i18n-ignore: comandă
-    '     shasum -a 256 spate.mp4    (macOS)', // i18n-ignore: comandă
-    '     certutil -hashfile spate.mp4 SHA256   (Windows)', // i18n-ignore: comandă
+    tr('     sha256sum spate.mp4        (Linux)'),
+    tr('     shasum -a 256 spate.mp4    (macOS)'),
+    tr('     certutil -hashfile spate.mp4 SHA256   (Windows)'),
     tr('   Rezultatul trebuie să fie identic cu cel din manifest.'),
     '',
     tr('2. Lanțul de amprente (lant_amprente.jsonl, dacă există): la închiderea fiecărui segment, telefonul a scris amprenta clipului într-un jurnal în care fiecare intrare conține amprenta celei dinainte (prev) și pe a ei (hash = SHA-256(prev + JSON-ul intrării cu cheile sortate, fără hash)). Un clip cu „original”: true în manifest are aceeași amprentă ca la înregistrare.'),
@@ -455,10 +455,10 @@ export function buildEvidence(
       return { name, sha: await f.digest('SHA-256'), size: f.size ?? 0, source: nameOf(u) }
     }
     const entries: { path: string; name: string }[] = []
-    const main = backUri ? await describe(backUri, `spate.${ext(backUri)}`) : null // i18n-ignore: nume de fișier în ZIP
+    const main = backUri ? await describe(backUri, tr('spate.{ext}', { ext: ext(backUri) })) : null
     if (cancelled) throw new Error(tr('Anulat'))
     onProgress(0.05, tr('Se calculează amprentele clipurilor'))
-    const front = frontUri ? await describe(frontUri, `fata.${ext(frontUri)}`) : null
+    const front = frontUri ? await describe(frontUri, tr('fata.{ext}', { ext: ext(frontUri) })) : null
     if (cancelled) throw new Error(tr('Anulat'))
     if (backUri && main) entries.push({ path: toPath(backUri), name: main.name })
     if (frontUri && front) entries.push({ path: toPath(frontUri), name: front.name })
@@ -477,14 +477,14 @@ export function buildEvidence(
     // amprentele clipurilor, căutate în lanțul scris la înregistrare: „original” = neschimbat de atunci
     const chain = findEntries([main?.sha ?? '', front?.sha ?? ''], track?.start)
     if (track) {
-      text('traseu.gpx', gpx(track, stamp))
-      text('date.csv', dataCsv(track, mph))
-      if (track.g?.length) text('forta_g.csv', gCsv(track))
+      text(tr('traseu.gpx'), gpx(track, stamp))
+      text(tr('date.csv'), dataCsv(track, mph))
+      if (track.g?.length) text(tr('forta_g.csv'), gCsv(track))
       if (track.signs?.length)
-        text('semne.csv', [tr('timp_utc;secunda_in_clip;semn'), ...track.signs.map(([ms, l]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${tr(l)}`)].join('\n') + '\n')
+        text(tr('semne.csv'), [tr('timp_utc;secunda_in_clip;semn'), ...track.signs.map(([ms, l]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${tr(l)}`)].join('\n') + '\n')
       if (track.plates?.length)
-        text('numere.csv', [tr('timp_utc;secunda_in_clip;numar'), ...track.plates.map(([ms, p]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${p}`)].join('\n') + '\n')
-      text('traseu.json', JSON.stringify(track))
+        text(tr('numere.csv'), [tr('timp_utc;secunda_in_clip;numar'), ...track.plates.map(([ms, p]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${p}`)].join('\n') + '\n')
+      text(tr('traseu.json'), JSON.stringify(track))
       // răspunsurile OBD brute din intervalul clipului (doar cât mai sunt în memorie: ~30–60 min)
       const obdRows = track.end > track.start ? obdRowsBetween(track.start, track.end) : []
       if (obdRows.length) text('obd.csv', obdCsv(obdRows))
@@ -499,8 +499,8 @@ export function buildEvidence(
       clipFiles.push({ path: c.name, sha256: c.sha, size: c.size, role, recorded_as: c.source, original: !!e, ...(e ? { chain_seq: e.seq } : {}) })
     }
     const excerpt = entriesAround([...chain.values()].map((e) => e.seq))
-    if (excerpt.length) text('lant_amprente.jsonl', excerpt.map((e) => JSON.stringify(e)).join('\n') + '\n', 'chain') // i18n-ignore: nume de fișier
-    text('VERIFICARE.txt', verifyReadme(), 'readme') // i18n-ignore: nume de fișier
+    if (excerpt.length) text(tr('lant_amprente.jsonl'), excerpt.map((e) => JSON.stringify(e)).join('\n') + '\n', 'chain')
+    text(tr('VERIFICARE.txt'), verifyReadme(), 'readme')
     // raportul PDF: după celelalte fișiere, ca să le aibă amprentele
     onProgress(0.08, tr('Fac raportul PDF'))
     const pc = Platform.constants as unknown as Record<string, unknown>
@@ -527,12 +527,12 @@ export function buildEvidence(
       const pdf = cacheFile(`${id}_raport.pdf`)
       new File(made).move(pdf)
       const f = new File(pdf.uri)
-      hashes.push({ path: 'raport.pdf', sha256: await f.digest('SHA-256'), size: f.size ?? 0, role: 'report' })
-      entries.push({ path: toPath(f.uri), name: 'raport.pdf' })
+      hashes.push({ path: tr('raport.pdf'), sha256: await f.digest('SHA-256'), size: f.size ?? 0, role: 'report' })
+      entries.push({ path: toPath(f.uri), name: tr('raport.pdf') })
     } catch (e) {
       // fără PDF (motorul de tipărire lipsește / memorie): pachetul pleacă măcar cu raportul text
       console.warn('Pachet de probă: PDF-ul nu a mers', e)
-      text('raport.txt', report(first, main && front ? front : null, track, mph, chain), 'report')
+      text(tr('raport.txt'), report(first, main && front ? front : null, track, mph, chain), 'report')
     }
     if (cancelled) throw new Error(tr('Anulat'))
     // manifestul vine ultimul: are amprentele tuturor celorlalte fișiere din arhivă

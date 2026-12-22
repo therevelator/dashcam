@@ -45,4 +45,13 @@ const tampered = [{ ...entries[0], t_end: 999 }, entries[1]]
 fs.writeFileSync(path.join(dir, 'lant_amprente.jsonl'), tampered.map((e) => JSON.stringify(e)).join('\n') + '\n')
 assert.equal(verify(dir).ok, false)
 
+// pachet exportat cu aplicația în engleză: lanțul se numește hash_chain.jsonl și e verificat la fel
+fs.rmSync(path.join(dir, 'lant_amprente.jsonl'))
+assert.equal(verify(dir).ok, false) // lanț lipsă
+fs.writeFileSync(path.join(dir, 'hash_chain.jsonl'), entries.map((e) => JSON.stringify(e)).join('\n') + '\n')
+assert.equal(verify(dir).ok, true, verify(dir).lines.join('\n'))
+assert.ok(verify(dir).lines.includes('✓ spate.mp4: hash matches'))
+fs.writeFileSync(path.join(dir, 'hash_chain.jsonl'), tampered.map((e) => JSON.stringify(e)).join('\n') + '\n')
+assert.equal(verify(dir).ok, false)
+
 console.log('integrity: toate testele au trecut')
