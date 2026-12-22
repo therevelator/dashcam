@@ -25,6 +25,7 @@ Priority order: **sign read by the camera (yellow temporary signs included) > ex
   - After a turn (50° or more) onto another road in the map, the limit read on the old road is dropped and the map limit is shown.
   - Model v4 (`signs-model-europe.yml`): trained on Roboflow "Traffic Signs Detection Europe" (CC BY 4.0) + GTSDB / GTSRB, with yellow variants, without Mapillary. A new model is published only if it reads better than v3.
   - False positives: boxes seen side-on (width / height under 0.6 for limits, 0.68 for most signs, 0.8 for Stop / Yield and minor signs) are ignored, since those signs face a side street or a petrol station exit. Stop, Yield and minor signs (keep left / right, pass either side, two-way traffic, complementary panels) need 3 sightings within 4 s; other non-limit signs at least 2.
+  - 🧪 Slow phones (over 0.9 s per analysis, e.g. Android 9), above 15 km/h: a very clear sign needs one sighting less, because it may be readable in a single analysis.
 - **Traffic rules per country** (`src/lib/trafficRules.ts`): legal limits for town / outside / expressway / motorway / residential zone; country from reverse geocoding (default RO). Town entry/exit signs change the road type. A sign limit (other than 30, see above) expires after 1 km in town / 5 km outside, or when the road type changes.
 
 ## Alerts while driving

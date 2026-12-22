@@ -100,6 +100,8 @@ function isMinorSign(id: number, info: SignInfo): boolean {
 }
 /** în Spate+Față: cât de des luăm imaginea preview-ului (~3/s, și doar dacă analiza trecută s-a terminat) */
 const PREVIEW_INTERVAL_MS = 300
+/** cât de des verificăm dacă e rândul următoarei analize (cea dinainte s-a terminat) */
+const PREVIEW_POLL_MS = 100
 const CROP = 32
 /** semnele rămân pe ecran până apare altul; după atât fără niciun semn nou presupunem alt drum */
 const SHOW_MS = 30 * 60_000
@@ -110,6 +112,13 @@ const LOCAL_SHOW_MS = 12_000
 const TURN_SHOW_MS = 3_000
 /** altfel trebuie văzut de două ori în intervalul ăsta */
 const CONFIRM_MS = 4_000
+/**
+ * Telefon lent: peste atât între două analize, un indicator (lizibil ~2 s la 50 km/h) încape într-un
+ * singur cadru, deci un semn clar nu mai așteaptă a doua confirmare.
+ */
+const SLOW_PACE_MS = 900
+/** sub viteza asta semnul rămâne destul în cadru pentru confirmarea obișnuită */
+const SLOW_PACE_MIN_KMH = 15
 /** cât de des trimite worklet-ul statistici (diagnostic, indicator) */
 const STATS_MS = 1_000
 /** fără nicio analiză reușită din cadrele camerei atâta timp: trecem pe imaginea preview-ului */
@@ -255,6 +264,8 @@ function analyzePixels(
   const H = oi === 1 || oi === 3 ? fw : fh
 
   // 1) letterbox în pătratul S×S, gri 114 ca la antrenare.
+  // Imaginile RGBA pleacă la model ca octeți, câte un pixel întreg odată: conversia în float o face
+  // codul nativ (patch-ul react-native-fast-tflite). În JS ținea sute de ms pe telefoanele vechi.
   // Tabelele (de unde vine fiecare pixel) și tamponul de intrare se refolosesc între cadre:
   // înainte alocam ~5 MB și apelam srcIndex de 230.000 de ori pe cadru, adică CPU (și căldură) degeaba.
   const S = layout[0]
@@ -269,10 +280,11 @@ function analyzePixels(
     __lbKey?: string
     __lbSrc?: Int32Array
     __lbDst?: Int32Array
-    __lbInput?: Float32Array
+    __lbInput?: Float32Array | Uint8Array
     __lut?: Float32Array
   }
-  const key = `${fw}x${fh}:${info[2]}:${info[3]}:${oi}:${S}:${nchw ? 1 : 0}`
+  const packed = info[3] === 4 && info[2] % 4 === 0 && buf.byteOffset % 4 === 0 && rOff === 0 && gOff === 1 && bOff === 2
+  const key = `${fw}x${fh}:${info[2]}:${info[3]}:${oi}:${S}:${nchw ? 1 : 0}:${packed ? 1 : 0}`
   if (cache.__lbKey !== key || !cache.__lbSrc || !cache.__lbDst || !cache.__lbInput) {
     const src = new Int32Array(nw * nh)
     const dst = new Int32Array(nw * nh)
@@ -282,13 +294,14 @@ function analyzePixels(
     for (let y = 0; y < nh; y++) {
       const sy = Math.floor((y + 0.5) / scale)
       for (let x = 0; x < nw; x++) {
-        src[n] = srcIndex(colSrc[x], sy, info)
+        const i = srcIndex(colSrc[x], sy, info)
+        src[n] = packed ? i / 4 : i
         dst[n] = (y + padY) * S + (x + padX)
         n++
       }
     }
-    const inp = new Float32Array(S * S * 3)
-    inp.fill(114 / 255)
+    const inp = packed ? new Uint8Array(S * S * 4) : new Float32Array(S * S * 3)
+    inp.fill(packed ? 114 : 114 / 255)
     cache.__lbSrc = src
     cache.__lbDst = dst
     cache.__lbInput = inp
@@ -304,7 +317,11 @@ function analyzePixels(
   const dstTab = cache.__lbDst
   const input = cache.__lbInput
   const count = srcTab.length
-  if (nchw) {
+  if (packed) {
+    const from = new Uint32Array(buf.buffer, buf.byteOffset, Math.floor(buf.byteLength / 4))
+    const to = new Uint32Array(input.buffer)
+    for (let k = 0; k < count; k++) to[dstTab[k]] = from[srcTab[k]]
+  } else if (nchw) {
     const p2 = 2 * plane
     for (let k = 0; k < count; k++) {
       const i = srcTab[k]
@@ -409,7 +426,8 @@ function analyzePixels(
         if (isYellow(r, g, bl)) yellow++
       }
     }
-    let probs = new Float32Array(cls.runSync([crop.buffer])[0])
+    // copie: biblioteca refolosește același tampon de ieșire, iar a doua rulare (galben) l-ar rescrie
+    let probs = new Float32Array(cls.runSync([crop.buffer])[0]).slice()
     let id = 0
     for (let c = 1; c < probs.length; c++) if (probs[c] > probs[id]) id = c
     // semnele temporare (galbene: lucrări, limite provizorii) se aplică la fel ca cele normale, dar
@@ -643,7 +661,12 @@ export function useSignRecognizer(
     // confirmare: un semn clar din prima, altfel același semn de mai multe ori în 4 s
     const map = pending.current
     const p = map.get(classId)
-    const fresh = !p || now - p.last > CONFIRM_MS
+    // între două analize (după ultimele statistici): pe telefoanele vechi poate trece peste o secundă
+    const rate = statsRef.current?.rate ?? 0
+    const paceMs = rate > 0 ? 1000 / rate : 0
+    const slowPace = paceMs > SLOW_PACE_MS && (motion?.speedKmh ?? 0) >= SLOW_PACE_MIN_KMH
+    const confirmMs = slowPace ? Math.max(CONFIRM_MS, paceMs * 2.5) : CONFIRM_MS
+    const fresh = !p || now - p.last > confirmMs
     const hits = fresh ? 1 : p.hits + 1
     map.set(classId, { at: fresh ? now : p.at, last: now, hits })
     if (map.size > 16) for (const [k, v] of map) if (now - v.last > CONFIRM_MS) map.delete(k)
@@ -653,7 +676,8 @@ export function useSignRecognizer(
     // - stop / cedează și semnele „mărunte” (ocolire, treci pe oricare parte, panouri de pe
     //   insule și din giratorii) dădeau cele mai multe alarme false: de 3 ori;
     // - restul: niciodată dintr-un singur cadru.
-    const need = isLimitSign(info)
+    // - telefon lent, în mers: un semn clar are nevoie de o confirmare mai puțin (SLOW_PACE_MS).
+    const usual = isLimitSign(info)
       ? sure
         ? 1
         : 2
@@ -664,6 +688,7 @@ export function useSignRecognizer(
             ? 2
             : 3
           : 2
+    const need = slowPace && sure ? Math.max(1, usual - 1) : usual
     if (hits < need) return
     const sign: RecognizedSign = { ...info, classId, at: now, since: now }
     // același indicator, văzut în continuare: doar îi reîmprospătăm ora, fără să-l anunțăm din nou
@@ -865,15 +890,19 @@ export function useSignRecognizer(
     if (!live || !runtime || !detBox || !clsBox || !layout) return
     let stop = false
     let timer: ReturnType<typeof setTimeout> | null = null
+    // pauza se numără de la începutul analizei: una mai lungă decât pauza e urmată imediat de alta
+    const gap = slow ? SLOW_INTERVAL_MS : PREVIEW_INTERVAL_MS
+    let startedAt = Date.now()
     const done = () => {
       busy.current = false
     }
     const tick = async () => {
       if (stop) return
       const view = previewRef?.current
-      if (view && !busy.current) {
+      if (view && !busy.current && Date.now() - startedAt >= gap) {
         busy.current = true
         const t = Date.now()
+        startedAt = t
         try {
           const img = await view.takeSnapshot()
           const imgBox = NitroModules.box(img) as unknown as Boxed<Image>
@@ -924,9 +953,9 @@ export function useSignRecognizer(
           onStats(0, 0, '', 1, tr('preview: {0}', { 0: (e as Error).message ?? e }), 0, 0)
         }
       }
-      timer = setTimeout(tick, slow ? SLOW_INTERVAL_MS : PREVIEW_INTERVAL_MS)
+      timer = setTimeout(tick, PREVIEW_POLL_MS)
     }
-    timer = setTimeout(tick, slow ? SLOW_INTERVAL_MS : PREVIEW_INTERVAL_MS)
+    timer = setTimeout(tick, PREVIEW_POLL_MS)
     return () => {
       stop = true
       if (timer) clearTimeout(timer)

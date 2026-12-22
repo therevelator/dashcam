@@ -18,3 +18,78 @@ index 6c5e312..433dc84 100644
          }
      }
  }
+diff --git a/node_modules/react-native-fast-tflite/cpp/HybridTfliteModel.cpp b/node_modules/react-native-fast-tflite/cpp/HybridTfliteModel.cpp
+index 1a7a3c4..59e7035 100644
+--- a/node_modules/react-native-fast-tflite/cpp/HybridTfliteModel.cpp
++++ b/node_modules/react-native-fast-tflite/cpp/HybridTfliteModel.cpp
+@@ -84,6 +84,31 @@ std::vector<Tensor> HybridTfliteModel::getOutputs() {
+   return tensors;
+ }
+ 
++// DashCam: imagine RGBA pe 8 biți pentru un model care cere RGB float (0..1). Conversia făcută aici e
++// mult mai rapidă decât în JS (400.000 de pixeli pe cadru). Întoarce false dacă nu e cazul.
++static bool copyRgbaImage(TfLiteTensor* tensor, const std::shared_ptr<ArrayBuffer>& buffer) {
++  if (TfLiteTensorType(tensor) != kTfLiteFloat32 || TfLiteTensorNumDims(tensor) != 4) return false;
++  const size_t pixels = buffer->size() / 4;
++  if (buffer->size() % 4 != 0 || pixels * 3 * sizeof(float) != TfLiteTensorByteSize(tensor)) return false;
++  const bool planar = TfLiteTensorDim(tensor, 1) == 3;
++  if (!planar && TfLiteTensorDim(tensor, 3) != 3) return false;
++
++  float lut[256];
++  for (int i = 0; i < 256; i++) lut[i] = static_cast<float>(i / 255.0);
++  const uint8_t* src = buffer->data();
++  float* dst = static_cast<float*>(TfLiteTensorData(tensor));
++  if (dst == nullptr) return false;
++  const size_t step = planar ? 1 : 3;
++  const size_t plane = planar ? pixels : 1;
++  for (size_t p = 0; p < pixels; p++, src += 4) {
++    float* d = dst + p * step;
++    d[0] = lut[src[0]];
++    d[plane] = lut[src[1]];
++    d[2 * plane] = lut[src[2]];
++  }
++  return true;
++}
++
+ void HybridTfliteModel::copyInputBuffers(const std::vector<std::shared_ptr<ArrayBuffer>>& input) {
+   size_t inputCount = TfLiteInterpreterGetInputTensorCount(_interpreter);
+   if (input.size() != inputCount) [[unlikely]] {
+@@ -95,6 +120,7 @@ void HybridTfliteModel::copyInputBuffers(const std::vector<std::shared_ptr<Array
+   for (int32_t i = 0; i < inputCount; i++) {
+     TfLiteTensor* tensor = TfLiteInterpreterGetInputTensor(_interpreter, i);
+     const std::shared_ptr<ArrayBuffer>& buffer = input[i];
++    if (copyRgbaImage(tensor, buffer)) continue;
+     TfLiteTensorCopyFromBuffer(tensor, buffer->data(), buffer->size());
+   }
+ }
+diff --git a/node_modules/react-native-fast-tflite/cpp/HybridTfliteModule.cpp b/node_modules/react-native-fast-tflite/cpp/HybridTfliteModule.cpp
+index 38c82d1..e1e70b7 100644
+--- a/node_modules/react-native-fast-tflite/cpp/HybridTfliteModule.cpp
++++ b/node_modules/react-native-fast-tflite/cpp/HybridTfliteModule.cpp
+@@ -2,6 +2,9 @@
+ #include "TfliteHelpers.hpp"
+ 
+ #if defined(ANDROID)
++#include <algorithm>
++#include <android/api-level.h>
++#include <thread>
+ #include <tflite/c/c_api.h>
+ #elif defined(__APPLE__)
+ #include <TensorFlowLiteC/TensorFlowLiteC.h>
+@@ -41,6 +44,16 @@ HybridTfliteModule::createModel(const std::shared_ptr<ArrayBuffer>& modelData,
+   // Configure interpreter via options
+   TfLiteInterpreterOptions* options = TfLiteInterpreterOptionsCreate();
+ 
++#if defined(ANDROID)
++  // DashCam: implicit, TFLite rulează pe un singur fir. Pe telefoanele cu Android 9 sau mai vechi o
++  // analiză a semnelor dura ~2,5 s, prea rar ca să prindă un indicator din mers. Pe cele noi rămâne
++  // un fir: ajunge, iar telefonul se încălzește mai puțin.
++  if (android_get_device_api_level() < 29) {
++    int cores = static_cast<int>(std::thread::hardware_concurrency());
++    TfLiteInterpreterOptionsSetNumThreads(options, std::clamp(cores / 2, 1, 4));
++  }
++#endif
++
+   // Add all hardware accelerated delegates (e.g. GPU, NPU, ...)
+   // if any. The default CPU delegate will always be available.
+   for (const TensorflowModelDelegate& delegateType : delegates) {

@@ -78,7 +78,7 @@ Core loop recording, telemetry CSV, and Telegram alerts stay active on all suppo
 | Loop recording + Telemetry + Telegram | ✅ | ✅ | ✅ | ✅ |
 | Live Blur (`live-fast`) | 🧪 | Disabled (export fallback) | Disabled | Disabled (export fallback) |
 | Export Blur (`export-strict`) | 🧪 (`litert-gpu` / `coreml-metal`) | 🧪 (`litert-gpu`) | 🧪 (`ocr-fallback`) | Disabled (`< iOS 15`) |
-| Live TSR | 🧪 (`330 ms`) | 🧪 (`600 ms` thermal guard) | Disabled (`LIBC` / API 26) | Disabled |
+| Live TSR | 🧪 (`330 ms`) | 🧪 (`600 ms`, 1 s above 1080p; TFLite on up to 4 threads) | Disabled (`LIBC` / API 26) | Disabled |
 | Multi-camera | ✅ / 🧪 (HW dependent) | Disabled | Disabled | Disabled |
 
 ## Status legend
