@@ -134,7 +134,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
         { id: 'c-journal', title: N_('Călătorii'), icon: 'map-outline', hint: N_('Jurnalul drumurilor, traseu, clipurile fiecărei călătorii'), go: clips('journal') },
         { id: 'c-impact', title: N_('Impact'), icon: 'warning-outline', hint: N_('Clipuri salvate automat la impact sau frână bruscă'), go: clips('impact') },
         { id: 'c-saved', title: N_('Salvate'), icon: 'bookmark-outline', hint: N_('Clipurile păstrate de tine, nu se șterg din buclă'), go: clips('saved') },
-        { id: 'c-loop', title: N_('Buclă'), icon: 'repeat-outline', hint: N_('Ultimele clipuri înregistrate continuu'), go: clips('loop') },
+        { id: 'c-loop', title: N_('Buclă'), icon: 'repeat-outline', hint: N_('Toate clipurile, în ordine cronologică'), go: clips('loop') },
         { id: 'c-score', title: N_('Scor șofer'), icon: 'ribbon-outline', hint: N_('Cum ai condus, pe zile și călătorii'), go: clips('score') },
         { id: 'c-potholes', title: N_('Gropi'), icon: 'alert-circle-outline', hint: N_('Harta gropilor simțite pe drum'), go: clips('potholes') },
       ],

@@ -458,14 +458,22 @@ export function clearSavedClips(): { deleted: number; bytes: number } {
 }
 export const listImpactClips = () => listMedia(allImpactDirs())
 
+/** Ora de start din numele fișierului (LOOP_AAAALLZZ_HHMMSS, IMPACT_…), sau null. */
+function startFromName(name: string): number | null {
+  const m = /(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/.exec(name)
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : null
+}
+
+/** Când s-a filmat. Data modificării nu e bună la clipurile salvate: ștampila și mutarea pe card o schimbă. */
+export const recordedAt = (name: string, modifiedMs: number): number => startFromName(name) ?? modifiedMs
+
 /**
- * Durata unui clip din buclă, fără să-l deschidem: numele are ora de start
- * (LOOP_AAAALLZZ_HHMMSS), iar data modificării e momentul în care s-a închis.
+ * Durata unui clip din buclă, fără să-l deschidem: numele are ora de start,
+ * iar data modificării e momentul în care s-a închis.
  */
 export function clipDurationSec(name: string, modifiedMs: number): number | null {
-  const m = /(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/.exec(name)
-  if (!m || !modifiedMs) return null
-  const start = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime()
+  const start = startFromName(name)
+  if (start == null || !modifiedMs) return null
   const sec = Math.round((modifiedMs - start) / 1000)
   return sec > 0 && sec < 3 * 3600 ? sec : null
 }

@@ -26,7 +26,7 @@ import {
   listSavedClips,
   moveKept,
   onProcessingChanged,
-  type LoopClip,
+  recordedAt,
   type SavedClip,
 } from '../lib/storage'
 import { hasRoute, readTrack } from '../lib/track'
@@ -42,6 +42,18 @@ const TAB_LABELS: Record<ClipsTab, string> = {
   score: N_('Scor șofer'),
   potholes: N_('Gropi'),
 }
+
+/** Unde stă fișierul: în buclă, în Salvate sau în Impact. Lista „Buclă” le arată pe toate, fără copii. */
+type ClipKind = 'loop' | 'saved' | 'impact'
+type ClipItem = SavedClip & { kind: ClipKind; at: number }
+
+/** Ordine cronologică după ora filmării (din nume), cele mai noi primele. */
+const chrono = (kind: ClipKind, list: Omit<SavedClip, 'isVideo'>[]): ClipItem[] =>
+  list
+    .map((c) => ({ ...c, isVideo: 'isVideo' in c ? Boolean(c.isVideo) : true, kind, at: recordedAt(c.name, c.modified) }))
+    .sort((a, b) => b.at - a.at)
+
+const totalBytes = (list: { size: number }[]) => list.reduce((a, c) => a + c.size, 0)
 
 /** „02:45 · 312 MB · LOOP_….mp4” pentru clipuri, „4.2 MB · poza.jpg” pentru poze */
 function metaLine(name: string, size: number, modified: number, isVideo: boolean) {
@@ -64,9 +76,9 @@ export function ClipsScreen({
   useLang()
   const insets = useSafeAreaInsets()
   const [tab, setTab] = useState<ClipsTab>(initialTab ?? 'saved')
-  const [loop, setLoop] = useState<LoopClip[]>([])
-  const [saved, setSaved] = useState<SavedClip[] | null>(null)
-  const [impact, setImpact] = useState<SavedClip[]>([])
+  const [loop, setLoop] = useState<ClipItem[]>([])
+  const [saved, setSaved] = useState<ClipItem[] | null>(null)
+  const [impact, setImpact] = useState<ClipItem[]>([])
   const [playing, setPlaying] = useState<string | null>(null)
   const [viewing, setViewing] = useState<string | null>(null)
   const [route, setRoute] = useState<string | null>(null)
@@ -77,9 +89,9 @@ export function ClipsScreen({
   useEffect(() => cleanExports(), [])
 
   const refresh = useCallback(async () => {
-    setLoop(listLoopClips())
-    setSaved(listSavedClips())
-    setImpact(listImpactClips())
+    setLoop(chrono('loop', listLoopClips()))
+    setSaved(chrono('saved', listSavedClips()))
+    setImpact(chrono('impact', listImpactClips()))
   }, [])
   // după ștampilă fișierul se schimbă (mărime), deci reîncărcăm lista
   useEffect(
@@ -90,30 +102,12 @@ export function ClipsScreen({
       }),
     [refresh],
   )
-  const loopBytes = loop.reduce((a, c) => a + c.size, 0)
-
-  const clearAll = () =>
-    Alert.alert(
-      tr('Ștergi toată bucla?'),
-      tr('{length} clipuri, {0}. Clipurile salvate nu se ating, nici cel care se înregistrează acum.', { length: loop.length, 0: formatBytes(loopBytes) }),
-      [
-        { text: tr('Nu'), style: 'cancel' },
-        {
-          text: tr('Șterge tot'),
-          style: 'destructive',
-          onPress: () => {
-            const r = clearLoopClips()
-            notify(tr('Au fost șterse {deleted} clipuri ({0})', { deleted: r.deleted, 0: formatBytes(r.bytes) }), 'save')
-            void refresh()
-          },
-        },
-      ],
-    )
+  // „Buclă” = toate clipurile la un loc; Salvate și Impact rămân filtre peste aceleași fișiere
+  const all = useMemo(() => [...loop, ...(saved ?? []), ...impact].sort((a, b) => b.at - a.at), [loop, saved, impact])
 
   useEffect(() => {
     void refresh()
   }, [refresh])
-
 
   return (
     <View style={[styles.fill, { paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -143,81 +137,13 @@ export function ClipsScreen({
         <JournalList onPlay={setPlaying} openStart={openTrip} />
       ) : tab === 'score' ? (
         <DriverScoreView onPlay={setPlaying} />
-      ) : tab === 'loop' ? (
-        <FlatList
-          initialNumToRender={12}
-          windowSize={7}
-          maxToRenderPerBatch={10}
-          removeClippedSubviews
-          data={loop}
-          keyExtractor={(c) => c.uri}
-          contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}
-          ListEmptyComponent={<Text style={styles.empty}>{tr('Niciun clip în buclă.')}</Text>}
-          ListHeaderComponent={
-            loop.length ? (
-              <View style={styles.listHeader}>
-                <Text style={styles.itemHint}>
-                  {loop.length}{' '}{tr('clipuri ·')}{' '}{formatBytes(loopBytes)}
-                </Text>
-                <Pressable onPress={clearAll} style={styles.clearBtn} hitSlop={6}>
-                  <Ionicons name="trash" size={16} color="#fff" />
-                  <Text style={styles.clearText}>{tr('Șterge tot')}</Text>
-                </Pressable>
-              </View>
-            ) : undefined
-          }
-          renderItem={({ item }) => (
-            <View style={styles.item}>
-              <Pressable style={styles.itemMain} onPress={() => setPlaying(item.uri)}>
-                <Ionicons name="play-circle" size={30} color={colors.text} />
-                <View>
-                  <Text style={styles.itemTitle}>{fmtDate(item.modified)}</Text>
-                  <Text style={styles.itemHint}>{metaLine(item.name, item.size, item.modified, 'isVideo' in item ? Boolean(item.isVideo) : true)}</Text>
-                </View>
-              </Pressable>
-              <Pressable
-                hitSlop={8}
-                onPress={async () => {
-                  try {
-                    await keepFile(item.uri)
-                    notify(tr('Clip salvat (se aplică ștampila)'), 'save')
-                    void refresh()
-                  } catch (e) {
-                    notify(tr('Eroare: {message}', { message: (e as Error).message }), 'error')
-                  }
-                }}
-              >
-                <Ionicons name="bookmark-outline" size={24} color={colors.text} />
-              </Pressable>
-              <RouteButton uri={item.uri} onOpen={setRoute} />
-              <ShareButton onPress={() => setExporting({ uri: item.uri, isVideo: true })} />
-              <Pressable
-                hitSlop={8}
-                onPress={() =>
-                  Alert.alert(tr('Ștergi clipul?'), item.name, [
-                    { text: tr('Nu'), style: 'cancel' },
-                    {
-                      text: tr('Șterge'),
-                      style: 'destructive',
-                      onPress: () => {
-                        deleteLoopClip(item.uri)
-                        void refresh()
-                      },
-                    },
-                  ])
-                }
-              >
-                <Ionicons name="trash-outline" size={24} color={colors.accent} />
-              </Pressable>
-            </View>
-          )}
-        />
       ) : saved == null ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.text} />
       ) : (
-        <KeptList
-          impact={tab === 'impact'}
-          data={tab === 'impact' ? impact : saved}
+        <ClipList
+          key={tab}
+          tab={tab}
+          data={tab === 'impact' ? impact : tab === 'saved' ? saved : all}
           bottom={insets.bottom}
           onPlay={setPlaying}
           onView={setViewing}
@@ -259,8 +185,8 @@ export function ClipsScreen({
   )
 }
 
-function KeptList({
-  impact,
+function ClipList({
+  tab,
   data,
   bottom,
   onPlay,
@@ -270,8 +196,8 @@ function KeptList({
   onShare,
   refresh,
 }: {
-  impact: boolean
-  data: SavedClip[]
+  tab: ClipKind
+  data: ClipItem[]
   bottom: number
   onPlay: (uri: string) => void
   /** pozele se deschid în vizualizator (înainte tap-ul pe o poză nu făcea nimic) */
@@ -282,7 +208,22 @@ function KeptList({
   refresh: () => Promise<void>
 }) {
   useLang()
-  const remove = (item: SavedClip) => {
+  const loopItems = tab === 'loop' ? data.filter((c) => c.kind === 'loop') : []
+  const remove = (item: ClipItem) => {
+    if (item.kind === 'loop') {
+      Alert.alert(tr('Ștergi clipul?'), item.name, [
+        { text: tr('Nu'), style: 'cancel' },
+        {
+          text: tr('Șterge'),
+          style: 'destructive',
+          onPress: () => {
+            deleteLoopClip(item.uri)
+            void refresh()
+          },
+        },
+      ])
+      return
+    }
     const doDelete = () => {
       try {
         deleteKeptClip(item.uri)
@@ -291,7 +232,7 @@ function KeptList({
       }
       void refresh()
     }
-    if (!impact) {
+    if (item.kind === 'saved') {
       Alert.alert(tr('Ștergi clipul salvat?'), tr('{name}\nCopia din galeria telefonului, dacă există, rămâne.', { name: item.name }), [
         { text: tr('Nu'), style: 'cancel' },
         { text: tr('Șterge'), style: 'destructive', onPress: doDelete },
@@ -313,10 +254,28 @@ function KeptList({
     ])
   }
 
-  const clearAll = () =>
+  const clearLoop = () =>
+    Alert.alert(
+      tr('Ștergi toată bucla?'),
+      tr('{length} clipuri, {0}. Clipurile salvate nu se ating, nici cel care se înregistrează acum.', { length: loopItems.length, 0: formatBytes(totalBytes(loopItems)) }),
+      [
+        { text: tr('Nu'), style: 'cancel' },
+        {
+          text: tr('Șterge tot'),
+          style: 'destructive',
+          onPress: () => {
+            const r = clearLoopClips()
+            notify(tr('Au fost șterse {deleted} clipuri ({0})', { deleted: r.deleted, 0: formatBytes(r.bytes) }), 'save')
+            void refresh()
+          },
+        },
+      ],
+    )
+
+  const clearSaved = () =>
     Alert.alert(
       tr('Ștergi toate clipurile salvate?'),
-      tr('{length} fișiere, {0}. Clipurile din Impact nu se ating, iar copiile din galeria telefonului rămân.', { length: data.length, 0: formatBytes(data.reduce((a, c) => a + c.size, 0)) }),
+      tr('{length} fișiere, {0}. Clipurile din Impact nu se ating, iar copiile din galeria telefonului rămân.', { length: data.length, 0: formatBytes(totalBytes(data)) }),
       [
         { text: tr('Nu'), style: 'cancel' },
         {
@@ -331,7 +290,18 @@ function KeptList({
       ],
     )
 
-  const toggleLock = async (item: SavedClip) => {
+  const keep = async (item: ClipItem) => {
+    try {
+      await keepFile(item.uri)
+      notify(tr('Clip salvat (se aplică ștampila)'), 'save')
+      void refresh()
+    } catch (e) {
+      notify(tr('Eroare: {message}', { message: (e as Error).message }), 'error')
+    }
+  }
+
+  const toggleLock = async (item: ClipItem) => {
+    const impact = item.kind === 'impact'
     try {
       await moveKept(item.uri, !impact)
       notify(impact ? tr('Mutat în Salvate') : tr('Blocat în Impact'), 'save')
@@ -343,72 +313,105 @@ function KeptList({
 
   return (
     <FlatList
-          initialNumToRender={12}
-          windowSize={7}
-          maxToRenderPerBatch={10}
-          removeClippedSubviews
+      initialNumToRender={12}
+      windowSize={7}
+      maxToRenderPerBatch={10}
+      removeClippedSubviews
       data={data}
       keyExtractor={(c) => c.uri}
       contentContainerStyle={{ padding: 16, paddingBottom: bottom + 24 }}
       ListEmptyComponent={
         <Text style={styles.empty}>
-          {impact
-            ? tr('Niciun clip de impact. Aici apar clipurile de la impact și din parcare. Sunt protejate și nu se șterg automat.')
-            : tr('Niciun clip salvat. Atinge de trei ori imaginea în timpul înregistrării (sau butonul de salvare) pentru a salva un clip.')}
+          {tab === 'loop'
+            ? tr('Niciun clip în buclă.')
+            : tab === 'impact'
+              ? tr('Niciun clip de impact. Aici apar clipurile de la impact și din parcare. Sunt protejate și nu se șterg automat.')
+              : tr('Niciun clip salvat. Atinge de trei ori imaginea în timpul înregistrării (sau butonul de salvare) pentru a salva un clip.')}
         </Text>
       }
       ListHeaderComponent={
-        !data.length ? undefined : impact ? (
+        !data.length ? undefined : tab === 'impact' ? (
           <View style={styles.listHeader}>
             <Text style={styles.itemHint}>
-              {data.length}{' '}{tr('clipuri blocate ·')}{' '}{formatBytes(data.reduce((a, c) => a + c.size, 0))}{' '}{tr('· se șterg doar manual')}
+              {data.length}{' '}{tr('clipuri blocate ·')}{' '}{formatBytes(totalBytes(data))}{' '}{tr('· se șterg doar manual')}
             </Text>
           </View>
         ) : (
           <View style={styles.listHeader}>
-            <Text style={styles.itemHint}>
-              {data.length}{' '}{tr('fișiere ·')}{' '}{formatBytes(data.reduce((a, c) => a + c.size, 0))}
-            </Text>
-            <Pressable onPress={clearAll} style={styles.clearBtn} hitSlop={6}>
-              <Ionicons name="trash" size={16} color="#fff" />
-              <Text style={styles.clearText}>{tr('Șterge tot')}</Text>
-            </Pressable>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.itemHint}>
+                {data.length}{' '}{tr('fișiere ·')}{' '}{formatBytes(totalBytes(data))}
+              </Text>
+              {tab === 'loop' && (
+                <View style={styles.legend}>
+                  <View style={[styles.legendBox, styles.itemSaved]} />
+                  <Text style={styles.legendText}>{tr('Salvate')}</Text>
+                  <View style={[styles.legendBox, styles.itemImpact]} />
+                  <Text style={styles.legendText}>{tr('Impact')}</Text>
+                </View>
+              )}
+            </View>
+            {tab === 'saved' ? (
+              <ClearButton label={tr('Șterge tot')} onPress={clearSaved} />
+            ) : loopItems.length ? (
+              <ClearButton label={tr('Golește bucla')} onPress={clearLoop} />
+            ) : null}
           </View>
         )
       }
-      renderItem={({ item }) => (
-        <View style={[styles.item, impact && styles.itemImpact]}>
-          <Pressable style={styles.itemMain} onPress={() => (item.isVideo ? onPlay(item.uri) : onView(item.uri))}>
-            <Ionicons
-              name={impact ? 'warning' : item.isVideo ? 'videocam' : 'image'}
-              size={26}
-              color={impact ? colors.accent : colors.text}
-            />
-            <View style={{ flex: 1 }}>
-              <View style={styles.titleRow}>
-                {impact && <Text style={styles.impactBadge}>{/^PARCARE/.test(item.name) ? tr('PARCARE') : 'IMPACT'}</Text>}
-                <Text style={styles.itemTitle}>{fmtDate(item.modified)}</Text>
+      renderItem={({ item }) => {
+        const impact = item.kind === 'impact'
+        const kept = item.kind !== 'loop'
+        return (
+          <View style={[styles.item, item.kind === 'saved' && styles.itemSaved, impact && styles.itemImpact]}>
+            <Pressable style={styles.itemMain} onPress={() => (item.isVideo ? onPlay(item.uri) : onView(item.uri))}>
+              <Ionicons
+                name={impact ? 'warning' : !item.isVideo ? 'image' : kept ? 'videocam' : 'play-circle'}
+                size={26}
+                color={impact ? colors.accent : kept ? colors.green : colors.text}
+              />
+              <View style={{ flex: 1 }}>
+                <View style={styles.titleRow}>
+                  {impact && <Text style={styles.impactBadge}>{/^PARCARE/.test(item.name) ? tr('PARCARE') : 'IMPACT'}</Text>}
+                  <Text style={styles.itemTitle}>{fmtDate(item.at)}</Text>
+                </View>
+                <Text style={styles.itemHint}>
+                  {isProcessing(item.uri) ? tr('în procesare… · ') : ''}
+                  {metaLine(item.name, item.size, item.modified, item.isVideo)}
+                </Text>
               </View>
-              <Text style={styles.itemHint}>
-                {isProcessing(item.uri) ? tr('în procesare… · ') : ''}
-                {metaLine(item.name, item.size, item.modified, item.isVideo)}
-              </Text>
-            </View>
-          </Pressable>
-          {item.isVideo && <DetailsButton uri={item.uri} onOpen={onDetails} />}
-          {item.isVideo && <RouteButton uri={item.uri} onOpen={onRoute} />}
-          {item.isVideo && (
-            <Pressable hitSlop={8} onPress={() => void toggleLock(item)}>
-              <Ionicons name={impact ? 'lock-closed' : 'lock-open-outline'} size={22} color={impact ? colors.accent : colors.text} />
             </Pressable>
-          )}
-          <ShareButton onPress={() => onShare({ uri: item.uri, isVideo: item.isVideo })} />
-          <Pressable hitSlop={8} onPress={() => remove(item)}>
-            <Ionicons name="trash-outline" size={24} color={colors.accent} />
-          </Pressable>
-        </View>
-      )}
+            <View style={styles.actions}>
+              {!kept && (
+                <Pressable hitSlop={8} onPress={() => void keep(item)}>
+                  <Ionicons name="bookmark-outline" size={24} color={colors.text} />
+                </Pressable>
+              )}
+              {kept && item.isVideo && <DetailsButton uri={item.uri} onOpen={onDetails} />}
+              {item.isVideo && <RouteButton uri={item.uri} onOpen={onRoute} />}
+              {kept && item.isVideo && (
+                <Pressable hitSlop={8} onPress={() => void toggleLock(item)}>
+                  <Ionicons name={impact ? 'lock-closed' : 'lock-open-outline'} size={22} color={impact ? colors.accent : colors.text} />
+                </Pressable>
+              )}
+              <ShareButton onPress={() => onShare({ uri: item.uri, isVideo: item.isVideo })} />
+              <Pressable hitSlop={8} onPress={() => remove(item)}>
+                <Ionicons name="trash-outline" size={24} color={colors.accent} />
+              </Pressable>
+            </View>
+          </View>
+        )
+      }}
     />
+  )
+}
+
+function ClearButton({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.clearBtn} hitSlop={6}>
+      <Ionicons name="trash" size={16} color="#fff" />
+      <Text style={styles.clearText}>{label}</Text>
+    </Pressable>
   )
 }
 
@@ -476,13 +479,19 @@ const styles = StyleSheet.create({
   tabOn: { backgroundColor: colors.text },
   tabTextOn: { color: colors.header, fontWeight: '700' },
   tabImpact: { backgroundColor: '#c62828' },
-  itemImpact: { borderWidth: 1.5, borderColor: '#c62828' },
+  itemSaved: { borderColor: colors.green },
+  itemImpact: { borderColor: '#e53935' },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+  legendBox: { width: 16, height: 12, borderRadius: 3, borderWidth: 2 },
+  legendText: { color: colors.muted, fontSize: 12, marginRight: 8 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   impactBadge: { color: '#fff', backgroundColor: '#c62828', fontSize: 10, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, overflow: 'hidden' },
   tabText: { color: colors.text, fontWeight: '600', lineHeight: 18, includeFontPadding: false },
   empty: { color: colors.muted, textAlign: 'center', marginTop: 40, paddingHorizontal: 40 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 18, backgroundColor: colors.card, borderRadius: 8, padding: 12, marginBottom: 8 },
-  itemMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  // pe ecran îngust butoanele trec pe rândul de jos, ca data și numele să nu se înghesuie
+  item: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 18, rowGap: 10, backgroundColor: colors.card, borderRadius: 8, borderWidth: 2, borderColor: 'transparent', padding: 12, marginBottom: 8 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 18, marginLeft: 'auto' },
+  itemMain: { flexGrow: 1, flexShrink: 1, flexBasis: 230, flexDirection: 'row', alignItems: 'center', gap: 12 },
   itemTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
   itemHint: { color: colors.muted, fontSize: 12, marginTop: 2 },
   listHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
