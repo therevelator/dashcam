@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-22. Covers `main` up to `2ed717b` (dial themes, Offroad, pitch and roll, Live video).
+**Last updated:** 2026-12-22. Covers `main` up to `cc82f02` (stable Live video with tunnel fallback, clips list, impact without potholes, sign announcements, newer models at start, Offroad in Quick access).
 
 ## Keep this file current
 
@@ -59,29 +59,36 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, TypeScript, plus a local 
 
 ## Current state
 
-- The app uses sign model v3. Model v4 is being trained and is published as release `signs-model-v4` only if it reads better than v3.
-- Build 113 is the last one installed by the owner. For newer ones see [releases](https://github.com/therevelator/dashcam/releases) and the Actions tab.
+- The app uses sign model v4, published on 2026-12-22 as release `signs-model-v4`. On 1,128 validation photos it found 98% of the signs (v3: 73%) and read 95% right (v3: 65%); not confirmed on the road. New models take the next number, without gaps: see [docs/build.md](docs/build.md#newer-models).
+- The owner has used build 118. For newer ones see [releases](https://github.com/therevelator/dashcam/releases) and the Actions tab.
 
 All the work that started on 2026-12-21 and is on `main`:
 
 - **Themes:** Frost (default) and Neon with panels at the bottom; Crystal, Military, Carbon and Retro with two dials. Cockpit is gone and a saved Cockpit setting becomes Carbon. Satellite count (Android; GPS signal quality on iPhone), OBD values in the bottom area, top bar Permanent / Collapsed, zoom capped at 3x. See [docs/themes.md](docs/themes.md).
 - **Text-only HUD:** the buttons are back (record, settings, quick access, save, photo). In build 113 it had none, so there was no way out of it.
-- **Offroad mode**, off by default: large compass, recorded track with backtrack and GPX, obstacles, inclinometer with rollover warning, OBD values, and a choice for a phone in the mount or in a pocket. See [docs/offroad.md](docs/offroad.md).
+- **Offroad mode**, off by default, always reachable from Quick access: large compass, recorded track with backtrack and GPX, obstacles, inclinometer with rollover warning, OBD values, and a choice for a phone in the mount or in a pocket. See [docs/offroad.md](docs/offroad.md).
 - **Pitch and roll** on the real axes of the phone, with history in trip details, the Drive screen, clip details and the PDF reports. Older trips have no history. See [docs/telemetry.md](docs/telemetry.md).
-- **Traffic signs:** several signs per frame, yellow temporary signs, a filter for signs of other roads, the map limit after a turn, the limit in exported video follows the drive, "wrong way" is never shown.
+- **Traffic signs:** several signs per frame, yellow temporary signs, a filter for signs of other roads, the map limit after a turn, the limit in exported video follows the drive, "wrong way" is never shown. Each sign is announced once. A 30 limit ends 50 m after the sign unless it is repeated, then the previous limit returns. Faster analysis on Android 9 and older (up to 4 threads, image conversion in native code). See [docs/driving.md](docs/driving.md).
+- **Newer models:** at app start the app looks for a newer sign model and, on Android, plate model, and downloads it in the background.
+- **Clips screen:** Loop lists every clip in chronological order, saved ones with a green border and impact ones with a red border; Saved and Impact show only their own. *Delete all* in all three lists; anything that touches impact clips asks twice. See [docs/recording.md](docs/recording.md).
+- **Impact:** only hits from the side, front or back are saved. Potholes and other mostly vertical shocks never are. Hard braking clips go to Saved.
 - **Trips and reports:** the trip map no longer frames an empty area, potholes on the map and in the PDF, and a full `raport.pdf` in the evidence ZIP.
 - **Secrets** moved from `settings.json` to Keychain / Keystore.
-- **Live page:** the English page starts again; the video, missing in Android release builds, is fixed, and changing camera or resolution no longer restarts the stream. The same fix restores the sky exposure measurement.
-- **CI:** check scripts for pitch and roll, Offroad, secrets and the Live page; a check for `PreviewView` in the APK.
+- **Live page:** the English page starts again; the video, missing in Android release builds, is fixed, and changing camera or resolution no longer restarts the stream. The same fix restores the sky exposure measurement. The video now adapts to a weak network and resumes by itself after an interruption.
+- **Live link:** when the Cloudflare relay does not answer for 20 s, the app switches to a free tunnel (serveo first) and returns to the fixed link later. Clearer Cloudflare token errors; account tokens work together with the Account ID. See [docs/live.md](docs/live.md).
+- **CI:** check scripts for pitch and roll, Offroad, secrets, the Live page and the relay fallback; a check for `PreviewView` in the APK.
 
 ## Not tested on a phone
 
 From the latest pushes:
 
+- **Stable Live video and the tunnel fallback:** checked on a desktop with simulated networks. On build 118 the owner saw video only some of the time.
+- **Clips list, Delete all, impact without potholes, hard braking in Saved:** type-checked; simulated shocks pass the check script.
+- **Signs announced once, the 30 limit ending after 50 m, the search for newer models, faster analysis on Android 9:** type-checked only. The last one changes C++ in `patches/react-native-fast-tflite+3.0.1.patch`.
+- **Offroad in Quick access.**
 - **Dial themes Crystal, Military, Carbon, Retro:** type-checked, never run on a device or simulator.
 - **Text-only HUD buttons.**
 - **Offroad mode**, and **pitch and roll** with their history. The calculations pass the check scripts; the screens were not run on a phone.
-- **Live video fix:** checked on a desktop with the real relay and server code, not on a phone. The owner confirmed on build 113 that everything else on the shared link works.
 - **Themes Frost (default) and Neon**, the Permanent / Collapsed top bar and the 3x zoom limit. Existing installs switch to Frost once.
 - **Traffic signs:** several signs per frame, yellow temporary signs, the filter for signs of other roads, returning to the map limit after a turn.
 - **Secrets:** moving existing values out of `settings.json` on the first start after the update.
@@ -92,8 +99,8 @@ Older features still unconfirmed include OBD-II with a real adapter, plate blur,
 ## Open items
 
 - **Phone test** of everything above, by the owner.
-- **Sign model v4:** [training run](https://github.com/therevelator/dashcam/actions/runs/50894649109). Delete the temporary branch `signs-data` after it ends, and never merge that branch.
-- **GoPro as a second camera:** branch `claude/project-thread-tfupfj`, set aside by the owner on 2026-12-22. Do not merge it until the owner asks. Never tried with a real camera.
+- **Temporary branch `signs-data`:** training of model v4 is over, so the owner can delete it. Never merge it.
+- **GoPro as a second camera:** branch `claude/project-thread-tfupfj`, set aside by the owner on 2026-12-22. Do not merge it until the owner asks. Never tried with a real camera. It conflicts with `main` in `build.yml`, `QuickPanel.tsx`, `useLive.ts` and `en.ts`; in `useLive.ts` keep both the network scaling and the GoPro frame.
 - **GPU plate blur**, also for Live and Telegram clips: branch `claude/project-thread-8y75vy`, not merged, conflicts with `main` in `src/i18n/en.ts`.
 - **Single time base and sensor hub:** branch `claude/project-thread-livk3g`, not merged. Do not take its secrets or settings changes; `main` already has a newer version.
 - **[PR #6](https://github.com/therevelator/dashcam/pull/6)** (technical specs) is open and was in conflict with `main`.
@@ -109,6 +116,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
+| 2026-12-22 | `cc82f02` | see Actions | Stable Live video and tunnel fallback, clips list with colors and Delete all, impact without potholes, signs announced once, 30 limit ends after 50 m, faster signs on Android 9, newer models at start, Offroad in Quick access |
 | 2026-12-22 | `2ed717b` | 118 | Four dial themes instead of Cockpit, buttons in the text-only HUD, Offroad mode, pitch and roll with history, Live video in release builds, sign model v4 trains only on demand |
 | 2026-12-21 | `c732b01` | none (`[skip ci]`) | `Handoff.md` added, and the rule in `AGENTS.md` to read and update it |
 | 2026-12-21 | `700b10c` | 113 | Live page: English version works again, video restarts after a network pause, CI check for the page script |
