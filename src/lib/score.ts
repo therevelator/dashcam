@@ -140,7 +140,7 @@ export function scoreJournal(j: Journal): DriverScore {
     add(
       'signs',
       clamp((ok / j.signChecks.length) * 100),
-      bad.map((c) => tr('{sign}: minim {minKmh} km/h după semn', { sign: c.sign, minKmh: c.minKmh })),
+      bad.map((c) => tr('{sign}: minim {minKmh} km/h după semn', { sign: tr(c.sign), minKmh: c.minKmh })),
       bad.map((c) => c.t),
     )
   } else add('signs', null, [tr('niciun semn Stop sau Cedează recunoscut')])

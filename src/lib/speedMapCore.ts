@@ -169,6 +169,7 @@ const angleDiff = (a: number, b: number) => {
 /**
  * Cel mai potrivit drum din celulele date pentru poziție + direcție.
  * `heading` null (pe loc / necunoscută): doar distanța, iar limita e maximul celor două sensuri.
+ * `skipService`: mergem prea repede pentru o curte / parcare, deci drumurile de serviciu nu se iau.
  * `preferWay`: drumul de la fixul trecut primește un mic avantaj (nu sărim pe o paralelă).
  */
 export function matchRoad(
@@ -179,6 +180,7 @@ export function matchRoad(
   heading: number | null,
   maxDist: number,
   preferWay = 0,
+  skipService = false,
 ): RoadHit | null {
   const k = Math.cos((lat * Math.PI) / 180)
   const radU = maxDist / M_PER_UNIT
@@ -193,6 +195,7 @@ export function matchRoad(
       if (qx < box[b + 1] - radU / k || qx > box[b + 3] + radU / k) continue
       const p = off[i]
       const n = dv.getUint16(p + 8, true)
+      if (skipService && ROAD_CLASSES[dv.getUint8(p + 6)] === 'service') continue
       const flags = dv.getUint8(p + 7)
       const oneway = (flags & FLAG_ONEWAY) !== 0
       let q = p + 10
