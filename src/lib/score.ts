@@ -6,7 +6,7 @@ import { N_, t as tr } from '../i18n'
  * Scorul șoferului (safety score), calculat dintr-un jurnal de călătorie. Fiecare componentă
  * pornește de la 100 și scade după reguli simple, scrise mai jos și afișate în aplicație.
  * Scorul total = media ponderată a componentelor care s-au putut măsura (o componentă
- * nemăsurată, de ex. fără semne recunoscute, nu trage scorul în jos și nici în sus).
+ * nemăsurată, de ex. fără o limită recunoscută, nu trage scorul în jos și nici în sus).
  */
 export interface ScoreComponent {
   key: string
@@ -43,7 +43,7 @@ export const SCORE_RULES: { key: string; label: string; weight: number; rule: st
   {
     key: 'speed',
     label: N_('Viteză față de limită'),
-    weight: 30,
+    weight: 10,
     rule:
       N_('−2 puncte pentru fiecare 1% din timpul de mers peste limita recunoscută (max −60) și −2 pentru fiecare km/h peste limită+10 la depășirea maximă (max −40). Se măsoară doar dacă s-a recunoscut o limită.'),
   },
@@ -57,29 +57,22 @@ export const SCORE_RULES: { key: string; label: string; weight: number; rule: st
   {
     key: 'accels',
     label: N_('Accelerări bruște'),
-    weight: 10,
+    weight: 20,
     rule:
       N_('−10 puncte pentru fiecare accelerare bruscă la 100 km: ~0,3 g ținut din accelerometru și confirmat de GPS (+9 km/h), sau, fără senzor, +3 m/s într-o secundă din GPS; se numără și secundele peste 0,3 g înainte din forța g înregistrată.'),
   },
   {
     key: 'turns',
     label: N_('Viraje strânse'),
-    weight: 10,
+    weight: 20,
     rule:
       N_('−10 puncte pentru fiecare viraj cu accelerație laterală peste ~0,4 g la 100 km: giroscop (cât de repede se rotește mașina) × viteza GPS, sau doar GPS dacă telefonul nu are giroscop; se numără și secundele peste 0,4 g lateral din forța g înregistrată.'),
   },
   {
     key: 'impacts',
     label: N_('Impacturi'),
-    weight: 10,
+    weight: 20,
     rule: N_('−50 de puncte pentru fiecare impact detectat de accelerometru.'),
-  },
-  {
-    key: 'signs',
-    label: N_('Stop și Cedează'),
-    weight: 10,
-    rule:
-      N_('Procentul de semne respectate: la Stop trebuie să cobori sub 5 km/h în 20 s după semn, la Cedează trecerea sub 30 km/h (estimare din GPS). Se măsoară doar dacă s-au recunoscut astfel de semne.'),
   },
   {
     key: 'fatigue',
@@ -127,23 +120,11 @@ export function scoreJournal(j: Journal): DriverScore {
     const moments = measured > live ? measuredAt.map((t) => j.start + t) : times(j, kind)
     add(key, clamp(100 - r * k), why, moments)
   }
-  rate('brakes', s?.brakes ?? times(j, 'brake').length, hc.brakes, hc.brakeAt, 15, tr('frânări bruște'), 'brake', '0,3 g')
-  rate('accels', s?.accels ?? times(j, 'accel').length, hc.accels, hc.accelAt, 10, tr('accelerări bruște'), 'accel', '0,3 g')
+  rate('brakes', s?.brakes ?? times(j, 'brake').length, hc.brakes, hc.brakeAt, 15, tr('frânări bruște'), 'brake', tr('0,3 g'))
+  rate('accels', s?.accels ?? times(j, 'accel').length, hc.accels, hc.accelAt, 10, tr('accelerări bruște'), 'accel', tr('0,3 g'))
   rate('turns', s?.turns ?? times(j, 'turn').length, hc.turns, hc.turnAt, 10, tr('viraje strânse'), 'turn', tr('0,4 g lateral'))
   const imp = s?.impacts ?? times(j, 'impact').length
   add('impacts', clamp(100 - imp * 50), imp ? [`${imp} ${imp === 1 ? tr('impact') : tr('impacturi')} (−${imp * 50})`] : [], times(j, 'impact'))
-
-  // stop / cedează
-  if (j.signChecks.length) {
-    const ok = j.signChecks.filter((c) => c.ok).length
-    const bad = j.signChecks.filter((c) => !c.ok)
-    add(
-      'signs',
-      clamp((ok / j.signChecks.length) * 100),
-      bad.map((c) => tr('{sign}: minim {minKmh} km/h după semn', { sign: c.sign, minKmh: c.minKmh })),
-      bad.map((c) => c.t),
-    )
-  } else add('signs', null, [tr('niciun semn Stop sau Cedează recunoscut')])
 
   // oboseală + noapte
   const extra = Math.max(0, j.longestStintMs - 2 * 3600_000)
@@ -165,7 +146,10 @@ export function scoreJournal(j: Journal): DriverScore {
   }
 }
 
-setJournalScorer((j) => scoreJournal(j).total)
+/** Crește când se schimbă ponderile sau regulile: scorurile din index se recalculează o dată. */
+const SCORE_VERSION = 2
+
+setJournalScorer((j) => scoreJournal(j).total, SCORE_VERSION)
 
 export const scoreColor = (s: number) => (s >= 85 ? '#2e7d32' : s >= 70 ? '#f9a825' : '#c62828')
 export const scoreWord = (s: number) => (s >= 90 ? tr('Foarte prudent') : s >= 80 ? tr('Prudent') : s >= 70 ? tr('Corect, cu scăpări') : s >= 50 ? tr('Riscant') : tr('Periculos'))

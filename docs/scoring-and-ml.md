@@ -40,12 +40,13 @@ Starts at 100 per component; unmeasured components (e.g., no recognized speed li
 
 | Component | Weight | Rule |
 |---|---|---|
-| Speed vs. Limit | 30% | `-2` pts per 1% time over limit (max `-60`), `-2` pts per km/h over `limit + 10` at peak (max `-40`) |
+| Speed vs. Limit | 10% | `-2` pts per 1% time over limit (max `-60`), `-2` pts per km/h over `limit + 10` at peak (max `-40`) |
 | Braking | 20% | `-15` pts per hard brake (`>= 0.3 g`) per 100 km (min 5 km) |
-| Acceleration | 10% | `-10` pts per hard accel (`>= 0.3 g`) per 100 km |
-| Lateral G | 10% | `-10` pts per sharp turn (`>= 0.4 g`) per 100 km |
-| Impacts | 10% | `-50` pts per accelerometer impact |
-| Stop / Yield | 10% | % complied (`< 5 km/h` within 20 s after Stop; `< 30 km/h` for Yield) |
+| Acceleration | 20% | `-10` pts per hard accel (`>= 0.3 g`) per 100 km |
+| Lateral G | 20% | `-10` pts per sharp turn (`>= 0.4 g`) per 100 km |
+| Impacts | 20% | `-50` pts per accelerometer impact |
 | Fatigue & Night | 10% | `-10` pts per 30 min over 2 h continuous (max `-60`); `-0.4` pts per 1% night driving 22:00–06:00 (max `-40`) |
+
+Stop / Yield checks are listed in the trip journal but are not part of the score. When weights or rules change, raise `SCORE_VERSION`: scores saved in the trip index are then recalculated once.
 
 Every deduction includes human-readable `why[]` reasons and `moments[]` timestamps.

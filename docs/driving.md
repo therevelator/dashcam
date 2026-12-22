@@ -52,7 +52,7 @@ Every trip, everything except video: events with time to the second and place, s
 
 ## Driver score
 
-0–100 with fixed weights: speed vs limit 30 %, braking 20 %, acceleration 10 %, cornering 10 %, impacts 10 %, Stop/Yield 10 %, fatigue and night 10 %. Harsh events are counted from telemetry (≥ 0.3 g front/back, ≥ 0.4 g lateral, ignored under 7 km/h). Unmeasured components are left out of the average. Trend over trips and 7/30 days, explanation of every deduction. Rules: `src/lib/score.ts`, and in the app (*How it is calculated*).
+0–100 with fixed weights: speed vs limit 10 %, braking 20 %, acceleration 20 %, cornering 20 %, impacts 20 %, fatigue and night 10 %. Stop/Yield checks stay in the trip journal but do not count. Harsh events are counted from telemetry (≥ 0.3 g front/back, ≥ 0.4 g lateral, ignored under 7 km/h). Unmeasured components are left out of the average. Trend over trips and 7/30 days, explanation of every deduction. Rules: `src/lib/score.ts`, and in the app (*How it is calculated*).
 
 ## Potholes 🧪
 

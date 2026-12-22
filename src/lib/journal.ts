@@ -112,6 +112,8 @@ export interface JournalIndexItem {
   distance: number
   events: number
   score?: number
+  /** versiunea regulilor cu care s-a calculat `score`; alta decât cea curentă = se recalculează */
+  scoreV?: number
   /** lipsesc la jurnalele salvate înainte de tab-ul Călătorii: se citesc din fișier la nevoie */
   movingMs?: number
   avgSpeed?: number
@@ -406,6 +408,7 @@ function writeJournal(j: Journal) {
       distance: j.summary?.distance ?? 0,
       events: j.events.length,
       score: journalScoreHook?.(j),
+      scoreV: journalScoreVersion,
       ...indexExtra(j),
     })
     idx.sort((a, b) => b.start - a.start)
@@ -431,16 +434,17 @@ function indexExtra(j: Journal) {
 /** Rescrie un jurnal (ex. după ce am aflat locurile de plecare / sosire). */
 export const saveJournal = (j: Journal) => writeJournal(j)
 
-/** Indexul completat: intrările vechi (fără viteze / locuri) se citesc o dată din fișier și se rescriu. */
+/** Indexul completat: intrările vechi (fără viteze / locuri sau cu scorul după alte reguli) se citesc o dată din fișier și se rescriu. */
 export function listJournalsFull(): JournalIndexItem[] {
   const idx = listJournals()
   let changed = false
   const out = idx.map((it) => {
-    if (it.maxSpeed != null) return it
+    const rescore = journalScoreHook != null && it.scoreV !== journalScoreVersion
+    if (it.maxSpeed != null && !rescore) return it
     const j = readJournal(it.id)
     if (!j) return it
     changed = true
-    return { ...it, ...indexExtra(j) }
+    return { ...it, ...indexExtra(j), ...(rescore ? { score: journalScoreHook?.(j), scoreV: journalScoreVersion } : null) }
   })
   if (changed)
     try {
@@ -481,8 +485,10 @@ export async function fillPlaces(j: Journal): Promise<Journal | null> {
 
 /** scorul calculat la salvare (îl setează score.ts, ca să nu avem import circular) */
 let journalScoreHook: ((j: Journal) => number) | null = null
-export const setJournalScorer = (f: (j: Journal) => number) => {
+let journalScoreVersion = 0
+export const setJournalScorer = (f: (j: Journal) => number, version: number) => {
   journalScoreHook = f
+  journalScoreVersion = version
 }
 
 export function listJournals(): JournalIndexItem[] {
