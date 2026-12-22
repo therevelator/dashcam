@@ -2,6 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system'
 import { Platform } from 'react-native'
 import { toPath } from './storage-paths'
 import { t } from '../i18n'
+import { modelCheck, newestModelVersion } from './modelUpdates'
 
 /**
  * Detectorul de numere de înmatriculare pentru „Blur numere” (YOLOv8n, o clasă).
@@ -11,6 +12,7 @@ import { t } from '../i18n'
  * v2: aceeași rețea ca v1, cuantizată INT8 (~3,5 MB, de câteva ori mai rapidă pe procesor, aceleași
  * numere găsite pe clipurile de test). Dacă v2 nu se poate lua, merge v1;
  * fără niciunul (fără internet), blur-ul cade pe varianta veche cu recunoaștere de text.
+ * Versiunile publicate după v2 se găsesc la pornirea aplicației (checkPlatesModel).
  */
 const base = (v: number) => `https://github.com/therevelator/dashcam/releases/download/plates-model-v${v}`
 const MODELS = [
@@ -20,6 +22,18 @@ const MODELS = [
 const dir = new Directory(Paths.document, 'plates-model')
 
 let pending: Promise<string | null> | null = null
+
+const intFile = (v: number) => `plate-detector-v${v}-int8.tflite`
+
+/** versiunea INT8 cea mai nouă de pe telefon; 0 = niciuna */
+function localVersion(): number {
+  try {
+    if (!dir.exists) return 0
+    return Math.max(0, ...dir.list().map((f) => (present(f.name) ? Number(/^plate-detector-v(\d+)-int8\.tflite$/.exec(f.name)?.[1] ?? 0) : 0)))
+  } catch {
+    return 0
+  }
+}
 
 const present = (name: string) => {
   try {
@@ -51,7 +65,8 @@ async function download(url: string, name: string): Promise<string | null> {
 /** Calea modelului pe telefon (îl descarcă la nevoie) sau null dacă nu se poate. Doar Android. */
 export function ensurePlatesModel(): Promise<string | null> {
   if (Platform.OS !== 'android') return Promise.resolve(null)
-  const newest = present(MODELS[0].file)
+  const have = localVersion()
+  const newest = have ? present(intFile(have)) : null
   if (newest) return Promise.resolve(newest)
   if (pending) return pending
   pending = (async () => {
@@ -72,3 +87,21 @@ export function ensurePlatesModel(): Promise<string | null> {
   })()
   return pending
 }
+
+/**
+ * La pornirea aplicației: ia în fundal un model de numere mai nou, dacă e publicat. Doar dacă blur-ul
+ * a fost folosit deja (modelul e pe telefon); altfel se descarcă la primul blur, ca până acum.
+ */
+export const checkPlatesModel = modelCheck(async () => {
+  if (Platform.OS !== 'android') return
+  const have = localVersion()
+  if (!have) return
+  const newest = await newestModelVersion(have, (v) => `${base(v)}/plates-model.json`)
+  if (newest <= have) return
+  // cel vechi rămâne pe disc: un blur în curs îl poate folosi; se șterge la următoarea actualizare
+  if (!(await download(`${base(newest)}/plate-detector-int8.tflite`, intFile(newest)))) throw new Error('descărcare eșuată')
+  for (const f of dir.list()) {
+    const v = Number(/^plate-detector-v(\d+)-int8\.tflite$/.exec(f.name)?.[1] ?? 0)
+    if (f instanceof File && v > 0 && v < have) f.delete()
+  }
+})

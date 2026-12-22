@@ -3,6 +3,8 @@ import { Directory, File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
 import { MTSD_RO } from './signsRo'
 import { N_, t } from '../i18n'
+import { notify } from './events'
+import { modelCheck, newestModelVersion } from './modelUpdates'
 
 /**
  * Recunoașterea semnelor de circulație: modelul local și ce știm despre semne.
@@ -14,7 +16,7 @@ import { N_, t } from '../i18n'
  * funcția din Setări. După asta totul merge pe telefon, fără internet.
  */
 
-/** versiunea modelului cerută de aplicație: un model mai vechi de pe telefon se înlocuiește singur */
+/** cea mai mică versiune dorită; ce e publicat după ea se găsește la pornire (checkSignsModel) */
 // v4 = antrenat pe setul Roboflow „Traffic Signs Detection Europe”; cât nu e publicat, se ia v3
 export const MODEL_VERSION = 4
 const releaseUrl = (v: number) => `https://github.com/therevelator/dashcam/releases/download/signs-model-v${v}`
@@ -229,8 +231,9 @@ export function useSignsModelStatus(): ModelStatus {
 /**
  * Descarcă modelul (o singură dată). Fișierele vechi se înlocuiesc doar dacă au venit toate.
  * `quiet`: actualizare în fundal; modelul vechi rămâne folosit, iar la eșec nu se schimbă nimic.
+ * `newest`: versiunea găsită de checkSignsModel (altfel o căutăm aici).
  */
-export async function downloadSignsModel(quiet = false): Promise<boolean> {
+export async function downloadSignsModel(quiet = false, newest = 0): Promise<boolean> {
   if (status.state === 'downloading' || (status.state === 'ready' && status.updating)) return false
   const before = status
   if (quiet && before.state === 'ready') setStatus({ ...before, updating: true })
@@ -242,7 +245,11 @@ export async function downloadSignsModel(quiet = false): Promise<boolean> {
     // în fundal: doar versiuni mai noi decât cea de pe telefon
     const have = before.state === 'ready' ? before.version : 0
     const versions: number[] = []
-    for (let v = MODEL_VERSION; v >= 1; v--) if (!quiet || v > have) versions.push(v)
+    // fără răspuns la căutare rămâne versiunea știută de aplicație
+    const top =
+      newest ||
+      (await newestModelVersion(MODEL_VERSION, (v) => `${releaseUrl(v)}/signs-model.json`).catch(() => MODEL_VERSION))
+    for (let v = top; v >= 1; v--) if (!quiet || v > have) versions.push(v)
     let lastErr: unknown = null
     for (const v of versions) {
       try {
@@ -302,10 +309,15 @@ export function signsModelSize(): number {
   }
 }
 
-let updateTried = false
-/** Model vechi pe telefon: încearcă o dată pe pornire să-l înlocuiască în fundal cu versiunea nouă. */
-export function updateSignsModelIfOld() {
-  if (updateTried || status.state !== 'ready' || status.version >= MODEL_VERSION) return
-  updateTried = true
-  void downloadSignsModel(true)
-}
+/**
+ * La pornirea aplicației: dacă e publicat un model mai nou decât cel de pe telefon, îl ia în fundal.
+ * Cel vechi merge până vine tot cel nou. Fără model pe telefon nu face nimic (se ia din Setări).
+ */
+export const checkSignsModel = modelCheck(async () => {
+  if (status.state !== 'ready' || status.updating) return
+  const have = status.version
+  const newest = await newestModelVersion(have, (v) => `${releaseUrl(v)}/signs-model.json`)
+  if (newest <= have) return
+  if (!(await downloadSignsModel(true, newest))) throw new Error('descărcare eșuată')
+  notify(t('Model nou de semne: v{version}', { version: localModelVersion() }))
+})

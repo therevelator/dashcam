@@ -42,10 +42,19 @@ They run separately and publish releases that the app downloads at runtime (noth
 |---|---|---|
 | `signs-model.yml` | `signs-model-v1`, `signs-model-v2` | traffic signs (GTSRB + synthetic) |
 | `signs-model-mtsd.yml` (manual, secret `MTSD_URLS`) | `signs-model-v3` | 212 classes incl. Mapillary |
+| `signs-model-europe.yml` (manual) | `signs-model-v4` | 81 classes, Europe set, the one in use |
 | `plates-model.yml` | `plates-model-v1`, `plates-model-v2` | plate blur detector |
 | `speed-map.yml` (monthly) | `speed-map-ro-v1` | offline speed limits |
 
 Commits that only touch `tools/` should use `[skip ci]` so they do not retrain.
+
+### Newer models
+
+🧪 At app start (and at most every 12 hours while it stays open) the app asks GitHub for the next release number of the sign model and, on Android once blur was used, of the plate model. If it exists, it is downloaded in the background and the old one works until then. No app update is needed. The speed map is not checked. To publish a new model:
+
+- use the **next number**, without gaps (`signs-model-v5`, `plates-model-v3`), and the same file names;
+- set `"version"` in `signs-model.json` / `plates-model.json` to that number, or the app skips it;
+- if the model needs new app code (other inputs, other order of the classes), set `"format": 2`: apps that only know format 1 skip it.
 
 ## Patches
 
@@ -69,7 +78,7 @@ Core loop recording, telemetry CSV, and Telegram alerts stay active on all suppo
 | Loop recording + Telemetry + Telegram | ✅ | ✅ | ✅ | ✅ |
 | Live Blur (`live-fast`) | 🧪 | Disabled (export fallback) | Disabled | Disabled (export fallback) |
 | Export Blur (`export-strict`) | 🧪 (`litert-gpu` / `coreml-metal`) | 🧪 (`litert-gpu`) | 🧪 (`ocr-fallback`) | Disabled (`< iOS 15`) |
-| Live TSR | 🧪 (`330 ms`) | 🧪 (`600 ms` thermal guard) | Disabled (`LIBC` / API 26) | Disabled |
+| Live TSR | 🧪 (`330 ms`) | 🧪 (`600 ms`, 1 s above 1080p; TFLite on up to 4 threads) | Disabled (`LIBC` / API 26) | Disabled |
 | Multi-camera | ✅ / 🧪 (HW dependent) | Disabled | Disabled | Disabled |
 
 ## Status legend

@@ -1371,7 +1371,7 @@ function SignsSection() {
   }
   const statusText =
     status.state === 'ready'
-      ? tr('Modelul v{version} e pe telefon ({0}), funcționează fără internet.{1}', { version: status.version, 0: formatBytes(signsModelSize()), 1: status.updating ? tr(' Versiunea nouă se descarcă în fundal…') : status.version < MODEL_VERSION ? tr(' Versiunea {MODEL_VERSION} (mai multe semne) se ia singură când e publicată.', { MODEL_VERSION }) : '' })
+      ? tr('Modelul v{version} e pe telefon ({0}), funcționează fără internet.{1}', { version: status.version, 0: formatBytes(signsModelSize()), 1: status.updating ? tr(' Versiunea nouă se descarcă în fundal…') : status.version < MODEL_VERSION ? tr(' Versiunea {MODEL_VERSION} (mai multe semne) se ia singură când e publicată.', { MODEL_VERSION }) : tr(' La pornirea aplicației se verifică dacă a apărut unul mai nou.') })
       : status.state === 'downloading'
         ? tr('Se descarcă modelul…')
         : status.state === 'error'

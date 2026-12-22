@@ -91,7 +91,8 @@ import { roadTypeOfMap, type RoadType } from '../lib/trafficRules'
 import { SignBadge, SignChips, SignDiagLayer, type SignStatus } from '../components/SignBadge'
 import { DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { TurnTracker } from '../lib/signFilter'
-import { limitClassOf, SIGNS, updateSignsModelIfOld } from '../lib/signs'
+import { checkPlatesModel } from '../lib/platesModel'
+import { checkSignsModel, limitClassOf, SIGNS } from '../lib/signs'
 import { captureScreen, onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
 import { File, Paths } from 'expo-file-system'
 import { lastSample, pushSample, pushSign } from '../lib/track'
@@ -371,9 +372,17 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // limita recunoscută, pentru statisticile de călătorie (timp peste limită)
   const limitRef = useRef(0)
   limitRef.current = signs.active ? signs.limit?.limit ?? 0 : 0
-  // model vechi pe telefon: îl înlocuiește în fundal cu versiunea nouă (cel vechi merge până atunci)
+  // la pornire (și la revenirea în aplicație): a apărut un model mai nou? Cel vechi merge până vine tot
   useEffect(() => {
-    if (SIGNS_SUPPORTED && settings.signs.enabled) updateSignsModelIfOld()
+    const check = () => {
+      if (SIGNS_SUPPORTED && settings.signs.enabled) checkSignsModel()
+      checkPlatesModel()
+    }
+    check()
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') check()
+    })
+    return () => sub.remove()
   }, [settings.signs.enabled])
   // indicatorul de stare al semnelor: rulează sau de ce nu rulează (null = oprite din Setări)
   const signsStatus: SignStatus | null = (() => {
@@ -859,8 +868,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     if (!p) return
     const k = Math.cos((gps.latitude * Math.PI) / 180)
     const d = Math.hypot((gps.latitude - p.lat) * 111_320, (gps.longitude - p.lon) * 111_320 * k)
-    // salturi de GPS (tunel, fix nou) nu se adună
-    if (d < 300) roadCtx.current.odoM += d
+    // salturi de GPS (tunel, fix nou) nu se adună; nici tremuratul poziției cât stăm pe loc, altfel o
+    // limită de 30 (50 m) ar expira la semafor
+    if (d < 300 && (kmh == null || kmh >= 3)) roadCtx.current.odoM += d
   }, [gps])
   roadCtx.current.country = country
 
