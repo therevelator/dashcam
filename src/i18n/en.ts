@@ -2369,7 +2369,7 @@ export default {
   "OBD-II (fără date)": "OBD-II (no data)",
   "doar la atingerea mașinii": "only on car touch/impact",
   "🚗 Condus pornit ({mode})\n{0}": "🚗 Driving started ({mode})\n{0}",
-  "Contul Cloudflare nu a fost găsit": "Cloudflare account not found",
+  "Tokenul e valid, dar nu vede contul. Fă altul din șablonul „Edit Cloudflare Workers” și alege contul tău la „Account Resources”. Sau lipește după token, cu un spațiu, și Account ID-ul (32 de caractere).": "The token is valid but cannot see your account. Create another one from the “Edit Cloudflare Workers” template and pick your account under “Account Resources”. Or paste the Account ID (32 characters) after the token, separated by a space.",
   "Configurare automată Cloudflare (link fix, 0 €)": "Automatic Cloudflare setup (fixed link, €0)",
   "Creează un cont gratuit Cloudflare, generează un API Token (template „Edit Cloudflare Workers”), lipește-l aici și apasă Configurează. Aplicația creează automat subdomeniul și urcă relay-ul — fără PC.": "Create a free Cloudflare account, generate an API Token (\"Edit Cloudflare Workers\" template), paste it here and tap Configure. The app automatically creates the subdomain and deploys the relay — no PC needed.",
   "Se configurează…": "Configuring…",

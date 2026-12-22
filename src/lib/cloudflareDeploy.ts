@@ -157,13 +157,25 @@ export function clearCloudflareRelay() {
  * - salvează `live.relayUrl`.
  */
 export async function deployCloudflareRelay(apiToken: string): Promise<string> {
-  const token = apiToken.trim()
+  // opțional, lângă token: Account ID (32 de caractere hex), pentru un token care nu poate lista conturile
+  const parts = apiToken.trim().split(/[\s,;]+/)
+  const givenId = parts.find((p) => /^[0-9a-f]{32}$/i.test(p))
+  const token = parts.find((p) => p && p !== givenId) ?? ''
   if (!token) throw new Error(t('Token lipsă'))
   setSecureValue(CF_TOKEN_KEY, token)
 
-  const accounts = (await cfFetch(token, '/accounts?per_page=5')) as { id: string }[]
-  const accountId = accounts?.[0]?.id
-  if (!accountId) throw new Error(t('Contul Cloudflare nu a fost găsit'))
+  let accountId = givenId
+  if (!accountId) accountId = ((await cfFetch(token, '/accounts?per_page=5')) as { id: string }[] | null)?.[0]?.id
+  if (!accountId) {
+    // listă goală = token valid, dar fără cont ales la „Account Resources” (sau fără Account Settings: Read)
+    const mem = (await cfFetch(token, '/memberships?per_page=5').catch(() => null)) as { account?: { id?: string } }[] | null
+    accountId = mem?.[0]?.account?.id
+  }
+  if (!accountId) {
+    throw new Error(
+      t('Tokenul e valid, dar nu vede contul. Fă altul din șablonul „Edit Cloudflare Workers” și alege contul tău la „Account Resources”. Sau lipește după token, cu un spațiu, și Account ID-ul (32 de caractere).'),
+    )
+  }
 
   let subdomain = ''
   try {
@@ -183,12 +195,16 @@ export async function deployCloudflareRelay(apiToken: string): Promise<string> {
     subdomain = created?.subdomain ?? `dashcam-${rand}`
   }
 
+  // la o a doua configurare clasa există deja: aceeași migrare trimisă din nou ar fi refuzată
+  const scripts = (await cfFetch(token, `/accounts/${accountId}/workers/scripts`).catch(() => null)) as { id?: string; migration_tag?: string }[] | null
+  const migrated = scripts?.some((x) => x.id === WORKER_NAME && x.migration_tag === 'v1') ?? false
+
   const boundary = `----DashCamCF${Date.now().toString(36)}`
   const metadata = JSON.stringify({
     main_module: 'index.js',
     compatibility_date: '2025-06-01',
     bindings: [{ type: 'durable_object_namespace', name: 'CAR', class_name: 'Car' }],
-    migrations: { new_tag: 'v1', new_sqlite_classes: ['Car'] },
+    ...(migrated ? {} : { migrations: { new_tag: 'v1', new_sqlite_classes: ['Car'] } }),
   })
   const body =
     `--${boundary}\r\n` +

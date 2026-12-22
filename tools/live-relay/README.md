@@ -32,4 +32,6 @@ The next build deploys the Worker. If the account has no workers.dev subdomain y
 
 Without a build: in the app, *Settings → Live → Automatic Cloudflare setup*, paste the same token and tap *Configure* (`src/lib/cloudflareDeploy.ts`, which holds a copy of this Worker: change both together).
 
+*The token cannot see your account*: the token has no account selected under *Account Resources* or lacks *Account Settings: Read*. Create it again, or paste the Account ID after the token, separated by a space.
+
 Manual (optional, from a computer): `cd tools/live-relay && npx wrangler deploy`. Then put the address in *Settings → Live → Own relay*, which takes priority over the built-in one.
