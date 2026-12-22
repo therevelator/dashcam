@@ -1,3 +1,4 @@
+import type { TileId, TileMode } from './offroadTiles'
 import type { ObdKey } from './obd/pids'
 import type { GoproCopy, GoproFps, GoproLoop, GoproRes } from './gopro/protocol'
 import { File, Paths } from 'expo-file-system'
@@ -368,7 +369,10 @@ export interface OffroadSettings {
   phoneIn: 'mount' | 'free'
   /** ce se vede pe ecranul Offroad */
   show: { tilt: boolean; altitude: boolean; speed: boolean; distance: boolean; climb: boolean; obd: boolean }
-  /** ce e în mijlocul busolei: camera live sau traseul */
+  /** ce ai ales pentru fiecare valoare; lipsă = alegerea noastră (src/lib/offroadTiles.ts) */
+  tiles: Partial<Record<TileId, TileMode>>
+  car: Partial<Record<ObdKey, TileMode>>
+  /** ce e în mijlocul busolei: camera live sau harta */
   center: 'camera' | 'trail'
   /** culorile hărții; auto = zi / noapte după soare, iar noaptea după tema aplicației */
   mapTheme: 'auto' | 'day' | 'night' | 'hud'
@@ -919,7 +923,7 @@ export const defaultSettings = (): AppSettings => ({
     liveTelemetry: true,
     horizon: 'auto',
   },
-  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, center: 'camera', mapTheme: 'auto', chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, rollLimit: 30, pitchLimit: 35, zero: null },
+  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, rollLimit: 30, pitchLimit: 35, zero: null },
   devOverlay: true,
   engine: {
     autoParking: true,

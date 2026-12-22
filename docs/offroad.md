@@ -8,11 +8,11 @@ Code: `src/lib/offroadCore.ts` (calculations, runs in Node), `src/lib/offroad.ts
 
 *Settings → Offroad → Where the phone is*, also a button on the Offroad screen. **In the mount** uses everything. **In a pocket or elsewhere** turns off roll, pitch, the rollover warning and the magnetometer, because they describe the phone and not the car; the heading then comes only from GPS above 1 m/s and keeps the last value when stopped. A phone without a magnetometer uses the same GPS heading. Track, backtrack and obstacles work in both.
 
-Roll and pitch, altitude, speed, track length, climb and OBD can each be switched off. With OBD-II on, the screen shows car values, the connection state and engine problems; they come over Bluetooth, so they work wherever the phone is. The app still needs the screen on: a locked phone records no track.
+*Settings* in the bottom bar of the Offroad screen (the same list is in Settings → Driving → Offroad) shows each data source with its state (phone sensors, GPS, car) and lets you hide each value, show it as a number, or as a number with a chart. The first choice is ours (`src/lib/offroadTiles.ts`); values from OBD beyond the usual ones are in the same list. With OBD-II on, the screen shows car values, the connection state and engine problems; they come over Bluetooth, so they work wherever the phone is. The app still needs the screen on: a locked phone records no track.
 
 ## Phone and tablet
 
-Chosen from the screen size (tablet = the short side is at least 600 points), in portrait and landscape. A tablet shows the gauges next to the compass, taller charts and more car values (oil temperature, fuel level, battery). A phone shows coolant, RPM and engine load, plus the values picked on the OBD screen.
+Chosen from the screen size (tablet = the short side is at least 600 points), in portrait and landscape. A tablet shows the gauges next to the compass, taller charts and more car values (oil temperature, fuel level, battery). A phone shows coolant, RPM and engine load, plus the values picked on the OBD screen, until you choose others.
 
 ## Camera in the compass
 

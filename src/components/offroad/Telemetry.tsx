@@ -7,6 +7,7 @@ import { obdFmt, obdLevel, obdUnit, obdValue, useObd, useObdKeys } from '../../l
 import { metricLabel, type ObdKey, PID_BY_KEY } from '../../lib/obd/pids'
 import { currentTrail, fmtAlt, fmtDist, history, offroadFix, peaks } from '../../lib/offroad'
 import { bridge } from '../../lib/offroadCore'
+import { carKeys, carMode, type TileId, tileMode } from '../../lib/offroadTiles'
 import { type AppSettings, updateSettings, useSettings } from '../../lib/settings'
 import { t as tr, useLang } from '../../i18n'
 import { ObdStatusDot } from '../obd/ObdWidgets'
@@ -25,9 +26,6 @@ const LINE = '#8fb8de'
 export const ROLL_COLOR = '#3b8eea'
 export const PITCH_COLOR = '#d9772b'
 
-/** valorile de bază ale mașinii; pe lângă ele apar și cele alese pe ecranul OBD */
-const CAR_PHONE: ObdKey[] = ['coolant', 'rpm', 'load']
-const CAR_TABLET: ObdKey[] = [...CAR_PHONE, 'oilTemp', 'fuelLevel', 'adapterVoltage']
 /** cât trebuie să se schimbe o valoare ca graficul să urce până sus: altfel o tremurătură ar părea o criză */
 const MIN_SPAN: Partial<Record<ObdKey, number>> = { coolant: 20, oilTemp: 20, rpm: 1000, load: 40, fuelLevel: 20, adapterVoltage: 2, moduleVoltage: 2 }
 
@@ -155,7 +153,7 @@ const split = (s: string) => {
   return { value, unit }
 }
 
-function carMetrics(keys: readonly ObdKey[]): Metric[] {
+function carMetrics(keys: readonly ObdKey[], chart: (k: ObdKey) => boolean): Metric[] {
   return keys.flatMap((k): Metric[] => {
     const def = PID_BY_KEY[k]
     const v = obdValue(k, def?.fast ? 5000 : 30_000)
@@ -171,7 +169,7 @@ function carMetrics(keys: readonly ObdKey[]): Metric[] {
         level: obdLevel(k, v),
         span: MIN_SPAN[k] ?? range / 5,
         // valorile citite rar lasă goluri de câteva secunde, care nu sunt pierderi de legătură
-        get: (ms, n, now) => bridge(series(k, ms, n, now).avg, Math.ceil((25_000 / ms) * n)),
+        get: chart(k) ? (ms, n, now) => bridge(series(k, ms, n, now).avg, Math.ceil((25_000 / ms) * n)) : undefined,
         fmt: (x) => obdFmt(k, x),
       },
     ]
@@ -189,23 +187,23 @@ function placeMetrics(s: AppSettings, alt: number | null, speed: number | null, 
   const terrain: Metric[] = []
   const trip: Metric[] = []
   const altUnit = mph ? 'ft' : 'm'
-  if (o.show.altitude) terrain.push({ id: 'alt', label: tr('Altitudine'), value: alt != null ? round(alt * kAlt) : '—', unit: altUnit, span: 20 * kAlt, get: scaled(history.altitude, kAlt), fmt: round })
-  if (o.show.climb) terrain.push({ id: 'climb', label: tr('Urcat'), ...(trail ? split(fmtAlt(trail.meter.climb)) : { value: '—' }) })
+  const on = (id: TileId) => tileMode(o, id) !== 'off'
+  const chart = (id: TileId, get: Metric['get']) => (tileMode(o, id) === 'chart' ? get : undefined)
+  if (on('alt')) terrain.push({ id: 'alt', label: tr('Altitudine'), value: alt != null ? round(alt * kAlt) : '—', unit: altUnit, span: 20 * kAlt, get: chart('alt', scaled(history.altitude, kAlt)), fmt: round })
+  if (on('climb')) terrain.push({ id: 'climb', label: tr('Urcat'), ...(trail ? split(fmtAlt(trail.meter.climb)) : { value: '—' }) })
   if (o.phoneIn === 'mount' && o.show.tilt && o.zero) {
-    terrain.push({ id: 'maxRoll', label: tr('Ruliu maxim'), value: `${Math.round(Math.abs(peaks.roll.value))}°` })
-    terrain.push({ id: 'maxPitch', label: tr('Tangaj maxim'), value: `${Math.round(Math.abs(peaks.pitch.value))}°` })
+    if (on('maxRoll')) terrain.push({ id: 'maxRoll', label: tr('Ruliu maxim'), value: `${Math.round(Math.abs(peaks.roll.value))}°` })
+    if (on('maxPitch')) terrain.push({ id: 'maxPitch', label: tr('Tangaj maxim'), value: `${Math.round(Math.abs(peaks.pitch.value))}°` })
   }
   const speedUnit = mph ? 'mph' : 'km/h'
-  if (o.show.speed) {
-    trip.push({ id: 'speed', label: tr('Viteză'), value: speed != null ? round(speed * kSpeed) : '—', unit: speedUnit, span: 20, get: scaled(history.speed, kSpeed), fmt: round })
-    trip.push({ id: 'maxSpeed', label: tr('Viteză maximă'), value: round(peaks.speed * kSpeed), unit: speedUnit })
-  }
-  if (o.show.distance) {
-    trip.push({ id: 'dist', label: tr('Distanță'), ...(trail ? split(fmtDist(trail.meter.meters)) : { value: '—' }) })
-    trip.push({ id: 'time', label: tr('Durată'), ...(trail?.pts.length ? hhmm(now - trail.pts[0].t) : { value: '—' }) })
-  }
+  if (on('speed')) trip.push({ id: 'speed', label: tr('Viteză'), value: speed != null ? round(speed * kSpeed) : '—', unit: speedUnit, span: 20, get: chart('speed', scaled(history.speed, kSpeed)), fmt: round })
+  if (on('maxSpeed')) trip.push({ id: 'maxSpeed', label: tr('Viteză maximă'), value: round(peaks.speed * kSpeed), unit: speedUnit })
+  if (on('dist')) trip.push({ id: 'dist', label: tr('Distanță'), ...(trail ? split(fmtDist(trail.meter.meters)) : { value: '—' }) })
+  if (on('time')) trip.push({ id: 'time', label: tr('Durată'), ...(trail?.pts.length ? hhmm(now - trail.pts[0].t) : { value: '—' }) })
   return { terrain, trip }
 }
+
+const NO_KEYS: ObdKey[] = []
 
 /** toate secțiunile, sub cadranele de înclinare */
 export const Telemetry = memo(function Telemetry({ width, full, altitude, speed, onOpenObd, onOpen }: { width: number; /** tabletă: toate valorile, grafice mai înalte */ full: boolean; altitude: number | null; speed: number | null; onOpenObd: () => void; onOpen: (m: Metric) => void }) {
@@ -213,7 +211,8 @@ export const Telemetry = memo(function Telemetry({ width, full, altitude, speed,
   const s = useSettings()
   const o = s.offroad
   const obdOn = s.obd.enabled && o.show.obd
-  const keys = useMemo(() => (obdOn ? [...new Set([...(full ? CAR_TABLET : CAR_PHONE), ...(s.obd.hudKeys ?? [])])] : null), [obdOn, full, s.obd.hudKeys])
+  const hud = s.obd.hudKeys ?? NO_KEYS
+  const keys = useMemo(() => (obdOn ? carKeys(o, full, hud) : null), [obdOn, full, hud, o])
   useObdKeys(keys)
   const obd = useObd()
   // graficele curg și fără valori noi
@@ -223,7 +222,7 @@ export const Telemetry = memo(function Telemetry({ width, full, altitude, speed,
     return () => clearInterval(id)
   }, [])
   const windowMs = o.chartMin * 60_000
-  const car = keys ? carMetrics(keys) : []
+  const car = keys ? carMetrics(keys, (k) => carMode(o, k, full, hud) === 'chart') : []
   const { terrain, trip } = placeMetrics(s, altitude, speed, now)
   const fix = offroadFix()
   const acc = fix && now - fix.t < 6000 ? fix.accuracy : null

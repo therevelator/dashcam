@@ -4,6 +4,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, Vi
 import Svg, { Path } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { EngineAlert } from '../components/obd/EngineAlert'
+import { DataConfig } from '../components/offroad/DataConfig'
 import { Compass, HOLE } from '../components/offroad/Compass'
 import { Inclinometer } from '../components/offroad/Inclinometer'
 import { LensControls, LensZoom } from '../components/offroad/LensControls'
@@ -44,6 +45,7 @@ import {
 import { distM, type LatLon, type TrailPoint } from '../lib/offroadCore'
 import { notify } from '../lib/events'
 import { type LensRect, setLens, useCameraLive } from '../lib/lens'
+import { tileMode } from '../lib/offroadTiles'
 import { offroadTilt, updateSettings, useSettings } from '../lib/settings'
 import { useSteadySource } from '../lib/map/source'
 import type { MapTheme } from '../lib/map/style'
@@ -115,7 +117,7 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
   const tilt = useCarTilt(tiltOn)
 
   const [scale, setScale] = useState(1)
-  const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | null>(null)
+  const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | 'config' | null>(null)
   const [metric, setMetric] = useState<Metric | null>(null)
   const [map, setMap] = useState<{ saved: readonly TrailPoint[] | null } | null>(null)
 
@@ -150,7 +152,7 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
   /** lățimea coloanei cu valori și a celei cu înclinarea */
   const side = portrait ? w - 20 : w - dial - (low ? 100 : 36)
   const tiltW = portrait && tablet ? w - dial - 36 : side
-  const gauge = Math.min(low ? 200 : 330, Math.floor((tiltW - 10) / 2))
+  const gauge = Math.min(low ? 200 : tablet && !portrait ? 250 : 330, Math.floor((tiltW - 10) / 2))
 
   // imaginea camerei: ecranul e tăiat rotund în mijlocul busolei, iar camera de dedesubt vine sub tăietură
   const cam = useCameraLive()
@@ -336,7 +338,7 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
           width={gauge}
         />
       </View>
-      {o.zero && <TiltChart width={tiltW} rollLimit={o.rollLimit} pitchLimit={o.pitchLimit} />}
+      {o.zero && tileMode(o, 'tiltChart') === 'chart' && <TiltChart width={tiltW} rollLimit={o.rollLimit} pitchLimit={o.pitchLimit} />}
     </View>
   )
 
@@ -370,6 +372,7 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
       <Btn icon="warning" text={tr('Obstacol')} color="#ffd23f" big={!low} onPress={() => setSheet('mark')} />
       <Btn icon="return-up-back" text={g ? tr('Oprește') : tr('Înapoi pe traseu')} color="#37d5ff" big={!low} onPress={() => (g ? stopBacktrack() : goBack())} />
       <Btn icon={trail ? 'stop' : 'play'} text={trail ? tr('Încheie') : tr('Traseu')} color={trail ? colors.red : colors.green} big={!low} onPress={() => (trail ? endTrail() : startTrail())} />
+      <Btn icon="options" text={tr('Setări')} big={!low} onPress={() => setSheet('config')} />
     </View>
   )
 
@@ -461,6 +464,12 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
             ))}
           </View>
           <Text style={st.muted}>{tr('Se salvează locul în care e mașina acum. Data viitoare ești anunțat când te apropii de el.')}</Text>
+        </Sheet>
+      )}
+
+      {sheet === 'config' && (
+        <Sheet title={tr('Ce se vede pe ecran')} onClose={() => setSheet(null)} portrait={portrait} bottom={insets.bottom}>
+          <DataConfig onOpenObd={onOpenObd} />
         </Sheet>
       )}
 

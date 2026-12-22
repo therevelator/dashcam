@@ -2,6 +2,7 @@ import { setOffroad } from '../../lib/offroad'
 import { type OffroadSettings, offroadTilt, updateSettings, useSettings } from '../../lib/settings'
 import { t as tr, useLang } from '../../i18n'
 import { ChoiceRow, Section, TextButton, ToggleRow } from '../ui'
+import { DataConfig } from './DataConfig'
 import { MapDownloads } from './MapDownloads'
 import { ThemeChoice } from './MapScreen'
 
@@ -14,8 +15,6 @@ export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
   const o = s.offroad
   const mph = s.speedUnit === 'mph'
   const set = (patch: Partial<OffroadSettings>) => updateSettings((x) => ({ ...x, offroad: { ...x.offroad, ...patch } }))
-  const show = (patch: Partial<OffroadSettings['show']>) => set({ show: { ...o.show, ...patch } })
-  const mount = o.phoneIn === 'mount'
   return (
     <Section title={tr('Offroad')}>
       <ToggleRow
@@ -42,17 +41,7 @@ export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
           />
           <MapDownloads />
           <ThemeChoice />
-          {mount && <ToggleRow label={tr('Ruliu și tangaj')} hint={tr('Oprit: dispar de pe ecran, iar avertizarea de răsturnare nu mai merge.')} value={o.show.tilt} onChange={(tilt) => show({ tilt })} />}
-          <ToggleRow label={tr('Altitudine')} value={o.show.altitude} onChange={(altitude) => show({ altitude })} />
-          <ToggleRow label={tr('Viteză')} value={o.show.speed} onChange={(speed) => show({ speed })} />
-          <ToggleRow label={tr('Lungimea traseului')} value={o.show.distance} onChange={(distance) => show({ distance })} />
-          <ToggleRow label={tr('Cât ai urcat')} value={o.show.climb} onChange={(climb) => show({ climb })} />
-          <ToggleRow
-            label={tr('Date OBD')}
-            hint={s.obd.enabled ? tr('Valorile alese pe ecranul OBD și problemele motorului. Merg și cu telefonul în buzunar.') : tr('Pornește întâi OBD-II din Setări → OBD-II.')}
-            value={o.show.obd}
-            onChange={(obd) => show({ obd })}
-          />
+          <DataConfig />
           <ToggleRow
             label={tr('Traseul pornește singur')}
             hint={tr('La deschiderea ecranului Offroad. Îl închei tu, din același ecran.')}
