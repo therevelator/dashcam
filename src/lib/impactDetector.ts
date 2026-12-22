@@ -11,17 +11,22 @@
  * - pragul din Setări e pe forța ORIZONTALĂ;
  * - un vârf de o singură probă nu ajunge: șocul trebuie să țină cel puțin 2 probe (~50 ms)
  *   peste jumătate din prag, sau să fie mult peste prag;
- * - dacă șocul e mai mult vertical decât orizontal (forma de groapă), pragul orizontal se dublează;
- * - peste ALWAYS_G în orice direcție e impact oricum (nicio groapă nu dă așa ceva).
+ * - dacă șocul e mai mult vertical decât orizontal, e groapă sau bordură: nu salvăm, oricât de tare ar fi
+ *   (cerut de proprietar: doar lovituri din lateral, din față sau din spate);
+ * - după o groapă telefonul se leagănă în suport: forța orizontală e mare, dar merge înainte și înapoi.
+ *   O lovitură adevărată împinge într-o singură parte, deci legănatul cu șoc vertical nu e impact.
  */
 
 /** prag pe forța orizontală, în g, pentru sensibilitate oprită / mică / medie / mare */
 export const IMPACT_THRESHOLDS = [0, 2.2, 1.5, 1.0]
-/** șoc total peste care e impact indiferent de direcție */
-export const ALWAYS_G = 5
-/** vertical / orizontal peste care șocul arată a groapă */
-const POTHOLE_RATIO = 1.2
-const POTHOLE_FACTOR = 2
+/** șoc total peste care gravitatea unui impact detectat e mare */
+export const SEVERE_TOTAL_G = 5
+/** sub atât din forța orizontală rămâne într-o singură direcție = telefonul se leagănă (1 = numai într-o parte) */
+const ROCKING_NET = 0.4
+/** cât de mare trebuie să fie verticalul, față de orizontal, ca legănatul să vină de la o groapă */
+const ROCKING_VERTICAL = 0.5
+/** forță orizontală peste care nu mai căutăm legănat: e lovitură */
+const ROCKING_MAX_H = 4
 /** cât ascultăm după începutul șocului ca să-i vedem forma */
 const WINDOW_MS = 300
 const COOLDOWN_MS = 10_000
@@ -37,18 +42,19 @@ export interface ImpactShape {
   total: number
   /** forța orizontală a fiecărei probe din fereastră */
   hs: number[]
+  /** cât din forța orizontală e într-o singură direcție, 0…1 (lipsește = necunoscut) */
+  net?: number
 }
 
 /** Decide din forma șocului dacă e impact. Pur, pentru teste. */
 export function isImpact(s: ImpactShape, threshold: number): boolean {
   if (threshold <= 0) return false
-  if (s.total >= ALWAYS_G) return true
-  const potholeLike = s.v >= s.h * POTHOLE_RATIO
-  const need = potholeLike ? threshold * POTHOLE_FACTOR : threshold
-  if (s.h < need) return false
+  if (s.v > s.h) return false
+  if (s.h < threshold) return false
+  if (s.net != null && s.net < ROCKING_NET && s.v >= s.h * ROCKING_VERTICAL && s.h < ROCKING_MAX_H) return false
   // vârf de o singură probă: doar dacă e mult peste prag
-  const n = s.hs.filter((h) => h >= need * 0.5).length
-  return n >= 2 || s.h >= need * 1.5
+  const n = s.hs.filter((h) => h >= threshold * 0.5).length
+  return n >= 2 || s.h >= threshold * 1.5
 }
 
 export type ImpactSeverity = 'low' | 'medium' | 'high'
@@ -59,7 +65,7 @@ export type ImpactSeverity = 'low' | 'medium' | 'high'
  * Nu are nicio legătură cu sensibilitatea (pragul de salvare automată).
  */
 export function impactSeverity(s: { h: number; total: number }): ImpactSeverity {
-  if (s.total >= ALWAYS_G || s.h >= 4) return 'high'
+  if (s.total >= SEVERE_TOTAL_G || s.h >= 4) return 'high'
   if (s.h >= 2.5) return 'medium'
   return 'low'
 }
@@ -76,7 +82,7 @@ export class ImpactDetector {
   private g: [number, number, number] | null = null
   private startedAt = -1
   private last = -Infinity
-  private ev: (ImpactShape & { at: number }) | null = null
+  private ev: (ImpactShape & { at: number; sum: [number, number, number] }) | null = null
 
   threshold: number
   /** forma ultimului impact detectat (după ce push a întors g-ul lui) */
@@ -102,6 +108,10 @@ export class ImpactDetector {
     const vert = (dx * g[0] + dy * g[1] + dz * g[2]) / gl
     const total = Math.sqrt(dx * dx + dy * dy + dz * dz)
     const h = Math.sqrt(Math.max(0, total * total - vert * vert))
+    // forța orizontală ca vector (fără partea pe verticală)
+    const hx = dx - (vert * g[0]) / gl
+    const hy = dy - (vert * g[1]) / gl
+    const hz = dz - (vert * g[2]) / gl
     const half = this.threshold * 0.5
 
     if (this.ev) {
@@ -110,8 +120,13 @@ export class ImpactDetector {
       e.v = Math.max(e.v, Math.abs(vert))
       e.total = Math.max(e.total, total)
       e.hs.push(h)
+      e.sum[0] += hx
+      e.sum[1] += hy
+      e.sum[2] += hz
       if (t - e.at < WINDOW_MS) return null
       this.ev = null
+      const all = e.hs.reduce((a, b) => a + b, 0)
+      e.net = all > 0 ? Math.sqrt(e.sum[0] ** 2 + e.sum[1] ** 2 + e.sum[2] ** 2) / all : 1
       if (isImpact(e, this.threshold)) {
         this.last = t
         this.lastEvent = { g: e.total, h: e.h, v: e.v, severity: impactSeverity(e) }
@@ -127,7 +142,7 @@ export class ImpactDetector {
 
     if (t - this.startedAt < WARMUP_MS || t - this.last < COOLDOWN_MS) return null
     if (h >= half || total >= this.threshold) {
-      this.ev = { at: t, h, v: Math.abs(vert), total, hs: [h] }
+      this.ev = { at: t, h, v: Math.abs(vert), total, hs: [h], sum: [hx, hy, hz] }
     }
     return null
   }

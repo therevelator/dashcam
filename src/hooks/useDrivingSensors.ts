@@ -49,7 +49,7 @@ export interface DrivingSensorOptions {
  *   (gropi) și orizontală (accelerări);
  * - giroscopul proiectat pe verticală = cât de repede se rotește mașina; × viteza = forța laterală
  *   (viraje), indiferent cum stă telefonul în suport;
- * - accident: șoc peste 2,5 g la peste 25 km/h, apoi mașina oprită 10 s în următoarele 30 s.
+ * - accident: șoc mai mult orizontal, peste 2,5 g, la peste 25 km/h, apoi mașina oprită 10 s în următoarele 30 s.
  * Fără giroscop virajele rămân pe GPS (vezi trip.ts); fără accelerometru nu face nimic.
  * Întoarce ce senzori are telefonul (null = încă nu știm).
  */
@@ -95,6 +95,7 @@ export function useDrivingSensors(o: DrivingSensorOptions, cbs: DrivingSensorCal
     // gropi
     let holeAt = 0
     let holePeak = 0
+    let holeHoriz = 0
     let lastHole = 0
     // accident
     let crash: { at: number; g: number; v: number } | null = null
@@ -156,7 +157,8 @@ export function useDrivingSensors(o: DrivingSensorOptions, cbs: DrivingSensorCal
 
         // ---- accident ----
         if (accident) {
-          if (!crash && total >= ACCIDENT_G && vMaxRecent >= ACCIDENT_MIN_SPEED) {
+          // doar lovituri orizontale: o groapă tare urmată de o oprire la semafor nu e accident
+          if (!crash && total >= ACCIDENT_G && h >= Math.abs(vert) && vMaxRecent >= ACCIDENT_MIN_SPEED) {
             crash = { at: now, g: total, v: vMaxRecent }
             stillSince = 0
           }
@@ -181,12 +183,13 @@ export function useDrivingSensors(o: DrivingSensorOptions, cbs: DrivingSensorCal
           const av = Math.abs(vert)
           if (holeAt) {
             holePeak = Math.max(holePeak, av)
+            holeHoriz = Math.max(holeHoriz, h)
             if (now - holeAt >= POTHOLE_WINDOW_MS) {
               const g = holePeak
               holeAt = 0
               holePeak = 0
-              // un șoc de impact (peste pragul de accident) nu e groapă
-              if (g < ACCIDENT_G) {
+              // un șoc mare e groapă doar dacă e mai mult vertical; altfel e impact
+              if (g < ACCIDENT_G || g > holeHoriz) {
                 lastHole = now
                 cb.current.onPothole(g, v * 3.6)
               }
@@ -194,6 +197,7 @@ export function useDrivingSensors(o: DrivingSensorOptions, cbs: DrivingSensorCal
           } else if (av >= potholeThr && now - lastHole > POTHOLE_COOLDOWN_MS) {
             holeAt = now
             holePeak = av
+            holeHoriz = h
           }
         }
 

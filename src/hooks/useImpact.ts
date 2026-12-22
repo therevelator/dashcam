@@ -7,7 +7,7 @@ export { IMPACT_THRESHOLDS }
 
 /**
  * Detecție de impact din accelerometru, la fel pe Android și iOS (vezi lib/impactDetector.ts):
- * pragul e pe forța orizontală, șocurile scurte și verticale (gropi) nu mai salvează clipul.
+ * pragul e pe forța orizontală, șocurile mai mult verticale (gropi, borduri) nu salvează clipul.
  */
 export function useImpact(sensitivity: number, enabled: boolean, onImpact: (g: number, ev: ImpactEvent | null) => void) {
   const cb = useRef(onImpact)

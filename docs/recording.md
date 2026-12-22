@@ -30,10 +30,10 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 
 ## Impact and hard braking 🧪
 
-- `src/lib/impactDetector.ts`: gravity is filtered out, then the **horizontal** force over a 300 ms window is compared with the threshold: 2.2 / 1.5 / 1.0 g (low / medium / high sensitivity, per mode). A single-sample spike is not enough. Mostly-vertical shocks (potholes, stiff suspension) need twice the threshold. Anything ≥ 5 g counts anyway.
+- `src/lib/impactDetector.ts`: gravity is filtered out, then the **horizontal** force over a 300 ms window is compared with the threshold: 2.2 / 1.5 / 1.0 g (low / medium / high sensitivity, per mode). A single-sample spike is not enough. Only hits from the side, front or back count: if the vertical peak is larger than the horizontal one (potholes, kerbs) the clip is not saved as an impact, however strong the shock is. A shock that also swings back and forth (the phone rocking in its mount after a pothole) is ignored below 4 g horizontal; a real hit pushes one way. The vertical is measured from gravity, so the phone can sit in any position.
 - Same thresholds on Android and iPhone (decision: no per-platform tuning).
 - Hard braking (`useHardBrake`, 0.45–0.75 g) saves the clip with reason *Impact: hard brake*.
-- Possible accident (`useDrivingSensors`): ≥ 2.5 g above 25 km/h followed by a stop within 10 s → saved and sent on Telegram.
+- Possible accident (`useDrivingSensors`): ≥ 2.5 g, mostly horizontal, above 25 km/h followed by a stop within 10 s → saved and sent on Telegram.
 - Test: `node --experimental-strip-types tools/impact/check_impact.mts`.
 
 ## Photos
