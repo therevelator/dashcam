@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { EdgeInsets } from 'react-native-safe-area-context'
 import { t as tr, useLang } from '../i18n'
 import { type AppSettings, applyHudPreset, DECK_OBD_OPTIONS, TOP_BAR_OPTIONS, updateSettings, useSettings } from '../lib/settings'
+import { setOffroad } from '../lib/offroad'
 import { isDeckTheme, UI_THEMES } from './hud'
 import { colors } from './ui'
 
@@ -33,7 +34,6 @@ export function QuickPanel({
   onOpenMenu: () => void
   onOpenDashboard?: () => void
   onOpenObd?: () => void
-  /** doar cu modul Offroad pornit */
   onOpenOffroad?: () => void
 }) {
   useLang()
@@ -64,6 +64,7 @@ export function QuickPanel({
           },
         ]
       : []),
+    { key: 'offroad', icon: 'trail-sign-outline', label: tr('Mod Offroad'), on: s.offroad.enabled, press: () => setOffroad(!s.offroad.enabled) },
     { key: 'speed', icon: 'speedometer-outline', label: tr('Viteza'), on: s.showSpeed, press: () => set((x) => ({ ...x, showSpeed: !x.showSpeed })) },
     { key: 'g', icon: 'pulse-outline', label: tr('Forța g'), on: s.showGForce, press: () => set((x) => ({ ...x, showGForce: !x.showGForce })) },
     { key: 'gps', icon: 'location-outline', label: tr('Coordonate'), on: s.showGps, press: () => set((x) => ({ ...x, showGps: !x.showGps })) },
@@ -99,7 +100,7 @@ export function QuickPanel({
         <ScrollView contentContainerStyle={{ paddingBottom: 8 }}>
           {onOpenOffroad && (
             <View style={[st.links, { marginTop: 6, marginBottom: 6 }]}>
-              <Link icon="compass-outline" label={tr('Offroad')} onPress={onOpenOffroad} />
+              <Link icon="compass-outline" label={tr('Ecranul Offroad')} onPress={onOpenOffroad} />
             </View>
           )}
           <View style={st.grid}>

@@ -245,6 +245,15 @@ function addPoint(g: GpsFix) {
   }
 }
 
+/** Pornește / oprește modul Offroad. La oprire traseul în curs se salvează, nu rămâne agățat. */
+export function setOffroad(enabled: boolean) {
+  if (!enabled) {
+    stopBacktrack()
+    stopTrail()
+  }
+  updateSettings((x) => ({ ...x, offroad: { ...x.offroad, enabled } }))
+}
+
 // ---------------------------------------------------------------- întoarcerea
 
 /** Înapoi pe drumul pe care ai venit: traseul curent sau unul salvat. false = nu ai de unde să te întorci. */
