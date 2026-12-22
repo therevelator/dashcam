@@ -86,6 +86,13 @@ export function sameSighting(prev: Sighting | undefined, now: number, odoM: numb
 export const SHORT_LIMIT_REACH_M = 50
 export const isShortLimit = (kmh: number | undefined) => kmh === 30
 
+/**
+ * Un semn cu o viteză care nu e o limită folosită de aplicație („Limită 5”, viteza recomandată de 35).
+ * Nu se arată deloc: ar sta lângă limita curentă ca o a doua limită.
+ */
+export const isUnusedLimit = (s: { mtsd?: string; limit?: number } | undefined) =>
+  !!s && !s.limit && /^(regulatory|complementary)--maximum-speed-limit-/.test(s.mtsd ?? '')
+
 export type SignGroup = 'limit' | 'stop' | 'minor' | 'other'
 
 /** Semnul poate fi pentru noi, după cum mergem? (limitele nu se taie niciodată aici) */

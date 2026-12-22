@@ -13,12 +13,15 @@ import {
   classifierFile,
   detectorFile,
   isLimitSign,
+  isMinorSign,
   limitClassOf,
+  LOCAL_SHOW_MS,
   SIGNS,
   type SignInfo,
+  STOP_LIKE,
   useSignsModelStatus,
 } from '../lib/signs'
-import { aliasLimit, fitsMotion, isForeignSign, isShortLimit, LEFT_ROAD_DEG, type Motion, sameSighting, SHORT_LIMIT_REACH_M, type Sighting, type SignGroup, STOP_CLASS, YIELD_CLASS } from '../lib/signFilter'
+import { aliasLimit, fitsMotion, isForeignSign, isShortLimit, isUnusedLimit, LEFT_ROAD_DEG, type Motion, sameSighting, SHORT_LIMIT_REACH_M, type Sighting, type SignGroup } from '../lib/signFilter'
 
 /**
  * react-native-fast-tflite creează obiectele native chiar la import, iar biblioteca nativă (LiteRT)
@@ -31,7 +34,7 @@ function loadTensorflowModel(...args: Parameters<typeof import('react-native-fas
   return lib.loadTensorflowModel(...args)
 }
 import { pushSign } from '../lib/track'
-import { defaultLimit, type RoadType, signLimitReachM } from '../lib/trafficRules'
+import { defaultLimit, type MapRoad, plausibleLimit, type RoadType, signLimitReachM } from '../lib/trafficRules'
 import { t as tr } from '../i18n'
 
 /**
@@ -85,19 +88,6 @@ const MAX_BOXES = 4
 const LIMIT_MIN_ASPECT = 0.6
 const SIGN_MIN_ASPECT = 0.68
 const STOP_MIN_ASPECT = 0.8
-/** cedează trecerea, stop */
-const STOP_LIKE = new Set([YIELD_CLASS, STOP_CLASS])
-/**
- * ocolire prin dreapta / stânga (GTSRB) și „circulație în ambele sensuri” (73): apar pe insulele
- * din giratorii și la intersecții, unde nu ne privesc, și ieșeau des din nimic
- */
-const MINOR_BUILTIN = new Set([38, 39, 73])
-/** semne mărunte: ocolire, treci pe oricare parte, panouri complementare (insule, giratorii) */
-function isMinorSign(id: number, info: SignInfo): boolean {
-  if (MINOR_BUILTIN.has(id)) return true
-  const m = info.mtsd ?? ''
-  return /pass-|keep-(left|right)|either-side|^complementary--/.test(m)
-}
 /** în Spate+Față: cât de des luăm imaginea preview-ului (~3/s, și doar dacă analiza trecută s-a terminat) */
 const PREVIEW_INTERVAL_MS = 300
 /** cât de des verificăm dacă e rândul următoarei analize (cea dinainte s-a terminat) */
@@ -106,8 +96,6 @@ const CROP = 32
 /** semnele rămân pe ecran până apare altul; după atât fără niciun semn nou presupunem alt drum */
 const SHOW_MS = 30 * 60_000
 const LIMIT_MS = 30 * 60_000
-/** stop, cedează și semnele mărunte țin doar de locul lor: după atât nu mai au ce căuta pe ecran */
-const LOCAL_SHOW_MS = 12_000
 /** cât se vede un semn nou înainte să vină la rând următorul */
 const TURN_SHOW_MS = 3_000
 /** altfel trebuie văzut de două ori în intervalul ăsta */
@@ -142,6 +130,8 @@ export interface RoadContext {
   odoM: number
   /** viteza și virajul din ultimele secunde: semnele altor străzi se taie după ele */
   motion?: Motion
+  /** drumul din harta offline; null = fără hartă sau drum negăsit */
+  map?: MapRoad | null
 }
 
 interface Boxed<T> {
@@ -647,7 +637,7 @@ export function useSignRecognizer(
     const aliasId = alias ? limitClassOf(alias) : -1
     const classId = aliasId >= 0 ? aliasId : rawId
     const info = SIGNS[classId]
-    if (!info) return
+    if (!info || isUnusedLimit(info)) return
     // semn văzut din lateral (cutie îngustă): e pentru altă stradă / ieșirea din benzinărie /
     // parcare, nu pentru noi. Un semn care ne privește e cam rotund în imagine (lățime ≈ înălțime).
     const stopLike = STOP_LIKE.has(classId)
@@ -658,6 +648,9 @@ export function useSignRecognizer(
     const group: SignGroup = isLimitSign(info) ? 'limit' : stopLike ? 'stop' : minor ? 'minor' : 'other'
     const motion = ctxRef?.current?.motion
     if (motion && !fitsMotion(classId, group, motion)) return
+    // o limită care nu poate exista pe drumul ăsta (120 pe un drum județean) e o citire greșită
+    const c0 = ctxRef?.current
+    if (group === 'limit' && !plausibleLimit(info.limit ?? 0, c0?.country, c0?.map, roadRef.current, motion?.speedKmh ?? null)) return
     // confirmare: un semn clar din prima, altfel același semn de mai multe ori în 4 s
     const map = pending.current
     const p = map.get(classId)

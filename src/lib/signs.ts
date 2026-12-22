@@ -1,4 +1,5 @@
 import type { RoadType } from './trafficRules'
+import { STOP_CLASS, YIELD_CLASS } from './signFilter'
 import { Directory, File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
 import { MTSD_RO } from './signsRo'
@@ -134,6 +135,22 @@ export function limitClassOf(kmh: number): number {
 /** semnul e chiar o limită de viteză (nu localitate / autostradă, care doar implică o limită) */
 export const isLimitSign = (info: SignInfo | undefined) => !!info?.limit && info.label.startsWith('Limită')
 
+/** cedează trecerea, stop */
+export const STOP_LIKE = new Set([YIELD_CLASS, STOP_CLASS])
+/**
+ * ocolire prin dreapta / stânga (GTSRB) și „circulație în ambele sensuri” (73): apar pe insulele
+ * din giratorii și la intersecții, unde nu ne privesc, și ieșeau des din nimic
+ */
+const MINOR_BUILTIN = new Set([38, 39, 73])
+/** semne mărunte: ocolire, treci pe oricare parte, panouri complementare (insule, giratorii) */
+export function isMinorSign(id: number, info: SignInfo): boolean {
+  if (MINOR_BUILTIN.has(id)) return true
+  const m = info.mtsd ?? ''
+  return /pass-|keep-(left|right)|either-side|^complementary--/.test(m)
+}
+/** stop, cedează și semnele mărunte țin doar de locul lor: după atât nu mai au ce căuta pe ecran, nici în overlay */
+export const LOCAL_SHOW_MS = 12_000
+
 // ---- starea modelului (descărcat / se descarcă / eroare) ----
 
 export type ModelStatus =
@@ -171,7 +188,8 @@ export const BUILTIN_CLASSES = 74
  * Ce înseamnă pentru limită o clasă Mapillary:
  * - limitele electronice (ex. „led-100”) sunt tot limite;
  * - panourile „complementary--maximum-speed-limit-*” sunt viteze RECOMANDATE (galbene, din SUA),
- *   iar 5/15/25/35/45/55/65/75 nu există în Europa: le arătăm, dar nu schimbă limita;
+ *   iar 5/15/25/35/45/55/65/75 nu sunt limite de drum la noi: nu schimbă limita și nu se anunță
+ *   (vezi isUnusedLimit), altfel apăreau ca a doua limită lângă cea reală;
  * - sfârșit de localitate / drum expres / zonă rezidențială schimbă tipul drumului.
  */
 const NOT_EU_LIMITS = new Set([5, 15, 25, 35, 45, 55, 65, 75])

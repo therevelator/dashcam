@@ -31,7 +31,7 @@ enum PhotoStamp {
       let bottom = size.height - margin
       var left = margin
       if limit > 0 {
-        let d = max(boxH, short / 7)
+        let d = boxH > 0 ? min(boxH, short / 9) : short / 9
         let rect = CGRect(x: left, y: bottom - d, width: d, height: d)
         UIColor.white.setFill()
         ctx.cgContext.fillEllipse(in: rect)

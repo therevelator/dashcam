@@ -107,5 +107,50 @@ export function roadTypeOfMap(cls: string, urban: boolean): RoadType {
   return urban ? 'urban' : 'rural'
 }
 
+/** ce știe harta despre drumul pe care suntem */
+export interface MapRoad {
+  /** clasa OSM */
+  cls: string
+  urban: boolean
+  /** limita pusă în hartă, km/h; 0 = harta are doar una estimată sau niciuna */
+  explicitKmh: number
+}
+
+/** de la viteza asta, fără hartă, credem că suntem pe un drum rapid */
+const FAST_ROAD_KMH = 80
+/** peste atât nu există limită pe indicator în localitate (în afara drumurilor rapide) */
+const URBAN_MAX_KMH = 90
+
+/**
+ * Limita citită de cameră poate exista pe drumul ăsta? Modelul mai confundă cifrele: un „120” citit
+ * pe un drum județean rămânea pe ecran și în overlay până la alt indicator. Peste limita generală
+ * din afara localității (100 în România) trebuie autostradă / drum rapid după hartă sau după panoul
+ * văzut; pe drum expres, pe bretele sau fără hartă, măcar să mergem ca pe unul.
+ */
+export function plausibleLimit(
+  kmh: number,
+  country: string | null | undefined,
+  map: MapRoad | null | undefined,
+  /** tipul de drum după panoul văzut */
+  panel: RoadType | null,
+  speedKmh: number | null,
+): boolean {
+  if (map && map.explicitKmh >= kmh) return true
+  const r = rulesFor(country)
+  if (kmh > Math.max(r.rural, r.ruralEuropean ?? 0)) {
+    if (map?.cls === 'motorway' || panel === 'motorway' || panel === 'expressway') return true
+    if (map && !/^(trunk|motorway_link|trunk_link)$/.test(map.cls)) return false
+    return speedKmh != null && speedKmh >= FAST_ROAD_KMH
+  }
+  // un 5 / 10 km/h de la intrarea într-o curte, fabrică sau parcare nu e pentru cine trece cu viteză
+  // de drum; pe drumurile mari din afara localității, nici un 20
+  if (speedKmh != null && speedKmh > 40) {
+    if (kmh <= 10) return false
+    if (kmh <= 20 && map && !map.urban && /^(motorway|trunk|primary|secondary)$/.test(map.cls)) return false
+  }
+  if (map && kmh > URBAN_MAX_KMH && roadTypeOfMap(map.cls, map.urban) === 'urban') return false
+  return true
+}
+
 /** după cât drum parcurs fără să mai fie văzută se încheie o limită de pe indicator (aproximativ) */
 export const signLimitReachM = (road: RoadType | null) => (road === 'urban' || road === 'living' ? 1000 : 5000)

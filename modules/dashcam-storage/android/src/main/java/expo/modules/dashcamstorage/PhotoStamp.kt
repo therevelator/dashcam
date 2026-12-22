@@ -62,7 +62,7 @@ object PhotoStamp {
       val bottom = bmp.height - margin
       var left = margin
       if (limit > 0) {
-        val d = max(boxH, short / 7f)
+        val d = if (boxH > 0f) minOf(boxH, short / 9f) else short / 9f
         val r = d / 2f
         val cx = left + r
         val cy = bottom - r

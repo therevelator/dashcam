@@ -1,7 +1,8 @@
 import * as Location from 'expo-location'
 import type { StampOptions } from '../../modules/dashcam-storage/src'
 import { getSettings, type OverlaySettings } from './settings'
-import { BUILTIN_CLASSES, isLimitSign, SIGNS } from './signs'
+import { BUILTIN_CLASSES, isLimitSign, isMinorSign, LOCAL_SHOW_MS, SIGNS, STOP_LIKE } from './signs'
+import { isUnusedLimit } from './signFilter'
 import type { ClipTrack } from './track'
 import { t } from '../i18n'
 import { type ObdKey, PID_BY_KEY } from './obd/pids'
@@ -15,7 +16,7 @@ import { obdOverlayLines } from './obd/obd'
  *   1. eticheta, data și ora, viteza
  *   2. poziția, altitudinea, panta, direcția, forța g
  *   3. strada și localitatea (opțional, geocodare la export)
- *   4. ultimul semn văzut (rămâne până apare altul)
+ *   4. ultimul semn văzut (rămâne până apare altul; stop, cedează și ocolirile doar câteva secunde)
  * Limita de viteză se desenează separat, ca semn rotund; peste limită fundalul devine roșu.
  */
 
@@ -42,6 +43,11 @@ const hav = (lat1: number, lon1: number, lat2: number, lon2: number) => {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)))
 }
 
+/** semn care ține doar de locul lui (stop, cedează, ocolire): dispare din overlay ca de pe ecran */
+const isLocalSign = (label: string) => {
+  const id = SIGNS.findIndex((s) => s.label === label)
+  return id >= 0 && (STOP_LIKE.has(id) || isMinorSign(id, SIGNS[id]))
+}
 const signInfo = (label: string) => SIGNS.find((s) => s.label === label)
 
 /**
@@ -121,7 +127,7 @@ export async function buildOverlayFrames(
   const grades = o.grade ? gradesOf(samples) : []
   const streets = o.street ? await streetsOf(track) : []
   const g = track.g ?? []
-  const signs = (track.signs ?? []).filter((x) => -x[0] < SIGN_MAX_AGE_MS)
+  const signs = (track.signs ?? []).filter((x) => -x[0] < SIGN_MAX_AGE_MS && !isUnusedLimit(signInfo(x[1])))
   const secs = Math.max(1, Math.ceil((track.end - track.start) / 1000) + 1)
   const obdSel = st.obd.hudKeys ?? []
 
@@ -135,6 +141,7 @@ export async function buildOverlayFrames(
   let sgi = -1
   let limit = 0
   let lastSign = ''
+  let lastSignMs = 0
   // clipurile noi au limita aplicată (semn sau hartă, ca pe ecran) în fiecare probă GPS: o luăm de
   // acolo, ca overlay-ul să arate exact ce arăta ecranul în secunda aia. Clipurile vechi: din semne.
   const perSample = samples.some((x) => x[6] != null)
@@ -156,8 +163,10 @@ export async function buildOverlayFrames(
         if (info?.endsLimit) limit = 0
         if (info?.limit) limit = info.limit
         lastSign = signs[sgi][1]
+        lastSignMs = signs[sgi][0]
       }
     }
+    if (lastSign && ms - lastSignMs > LOCAL_SHOW_MS && isLocalSign(lastSign)) lastSign = ''
 
     const l1: string[] = []
     if (label) l1.push(label)
@@ -203,7 +212,7 @@ export async function buildOverlayFrames(
       lines.push(...obdOverlayLines(items))
     }
     if (o.street && sti >= 0) lines.push(streets[sti].text)
-    if (o.signs && lastSign) lines.push(t('Semn: {lastSign}', { lastSign }))
+    if (o.signs && lastSign) lines.push(t('Semn: {lastSign}', { lastSign: t(lastSign) }))
     frameLines.push(lines.filter(Boolean).join('\n'))
     const lim = o.speedLimit ? (perSample ? sampleLimit : limit) : 0
     frameLimits.push(lim)
