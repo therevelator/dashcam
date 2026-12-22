@@ -1,0 +1,79 @@
+name: Harta offroad
+
+# Face harta offline pentru modul Offroad (România: OpenStreetMap + curbe de nivel din Copernicus DEM)
+# și o publică în release-ul `offroad-map-ro-v1`, de unde o descarcă aplicația.
+# Se reface singură o dată pe lună. Dacă o sursă nu răspunde, rămâne harta publicată data trecută.
+on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'tools/offroad-map/**'
+      - '.github/workflows/offroad-map.yml'
+  schedule:
+    - cron: '41 2 3 * *'
+  workflow_dispatch:
+
+concurrency:
+  group: offroad-map
+  cancel-in-progress: false
+
+env:
+  TAG: offroad-map-ro-v1
+  PLANETILER: https://github.com/onthegomap/planetiler/releases/download/v0.11.2/planetiler.jar
+  PBF_URL: https://download.geofabrik.de/europe/romania-latest.osm.pbf
+  PBF_MIRROR: https://download.openstreetmap.fr/extracts/europe/romania-latest.osm.pbf
+  POLY_URL: https://download.geofabrik.de/europe/romania.poly
+  POLY_MIRROR: https://download.openstreetmap.fr/polygons/europe/romania.poly
+  SEA_URL: https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Dependențe
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin
+          pip install pmtiles==3.8.2 mapbox-vector-tile==2.3.0
+          curl -fsSL --retry 5 --retry-all-errors -o planetiler.jar "$PLANETILER"
+      - name: Date OSM și marea
+        run: |
+          mkdir -p data out
+          get() { local f=$1; shift; for u in "$@"; do curl -fsSL --retry 3 --retry-delay 30 --retry-all-errors -o "$f" "$u" && { echo "$f din $u"; return; }; done; echo "::error::Nicio sursă pentru $f"; exit 1; }
+          get data/ro.osm.pbf "$PBF_URL" "$PBF_MIRROR"
+          get data/romania.poly "$POLY_URL" "$POLY_MIRROR"
+          get data/water-polygons-split-3857.zip "$SEA_URL"
+          ls -la data
+      - name: Curbe de nivel
+        run: time tools/offroad-map/contours.sh data/contours.gpkg && rm -rf data/dem && ls -la data
+      - name: Harta
+        run: HEAP=11g tools/offroad-map/build.sh planetiler.jar out/romania.pmtiles
+      - name: Verificare
+        run: python tools/offroad-map/check_map.py out/romania.pmtiles out/romania.json | tee out/stats.txt; exit ${PIPESTATUS[0]}
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: Harta offroad (România)
+          body: |
+            Harta offline pentru modul Offroad din IronGate Drive.
+            Drumuri, forestiere, ape și locuri: © contribuitorii OpenStreetMap, licență ODbL.
+            Curbe de nivel: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+            Refăcută lunar.
+          make_latest: false
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: |
+            out/romania.pmtiles
+            out/romania.json
+            out/stats.txt

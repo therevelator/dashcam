@@ -1,0 +1,355 @@
+# Harta offroad: ce ajunge în romania.pmtiles. Se construiește cu Planetiler (vezi build.sh).
+# Numele straturilor și ale atributelor sunt folosite de src/lib/map/style.ts.
+schema_name: IronGate Offroad
+schema_description: Drumuri, forestiere cu grad de dificultate, poteci, ape, relief
+attribution: >-
+  <a href="https://www.openstreetmap.org/copyright">&copy; OpenStreetMap</a>
+  Relief: Copernicus DEM
+version: 1.0.0
+args:
+  osm_path: data/ro.osm.pbf
+  contour_path: data/contours.gpkg
+  sea_path: data/water-polygons-split-3857.zip
+sources:
+  osm:
+    type: osm
+    local_path: '${ args.osm_path }'
+  contours:
+    type: geopackage
+    local_path: '${ args.contour_path }'
+    projection: EPSG:4326
+  sea:
+    type: shapefile
+    local_path: '${ args.sea_path }'
+    projection: EPSG:3857
+tag_mappings:
+  admin_level: integer
+  ele_m:
+    input: ele
+    type: double
+
+layers:
+  - id: landcover
+    features:
+      - source: osm
+        geometry: polygon
+        min_zoom: 7
+        min_size: 2
+        include_when: &cover
+          natural: [wood, scrub, heath, grassland, fell, bare_rock, scree, shingle, sand, beach, wetland, glacier]
+          landuse: [forest, meadow, grass, orchard, vineyard, farmland, residential, industrial, commercial, quarry, military]
+        attributes:
+          - key: kind
+            value:
+              wood: { natural: wood, landuse: forest }
+              scrub: { natural: [scrub, heath], landuse: [orchard, vineyard] }
+              grass: { natural: [grassland, fell], landuse: [meadow, grass] }
+              rock: { natural: [bare_rock, scree, shingle], landuse: quarry }
+              sand: { natural: [sand, beach] }
+              wetland: { natural: wetland }
+              ice: { natural: glacier }
+              farmland: { landuse: farmland }
+              military: { landuse: military }
+              homes: otherwise
+    tile_post_process:
+      merge_polygons:
+        min_area: 4
+
+  - id: park
+    features:
+      - source: osm
+        geometry: polygon
+        min_zoom: 8
+        include_when:
+          boundary: [national_park, protected_area]
+          leisure: nature_reserve
+        attributes:
+          - key: name
+
+  - id: contour
+    features:
+      - source: contours
+        geometry: line
+        min_zoom:
+          default_value: 12
+          overrides:
+            - if: '${ int(feature.tags.ele) % 500 == 0 }'
+              value: 9
+            - if: '${ int(feature.tags.ele) % 100 == 0 }'
+              value: 10
+        attributes:
+          - key: ele
+            type: integer
+          # curbele groase, cu cota scrisă pe ele
+          - key: main
+            value: 1
+            include_when: '${ int(feature.tags.ele) % 100 == 0 }'
+    tile_post_process:
+      merge_line_strings:
+        min_length: 6
+        min_length_at_max_zoom: 4
+        tolerance: 0.4
+        tolerance_at_max_zoom: 0.25
+        buffer: 4
+
+  - id: water
+    features:
+      - source: sea
+        geometry: polygon
+        attributes:
+          - key: kind
+            value: sea
+      - source: osm
+        geometry: polygon
+        min_zoom: 6
+        min_size: 2
+        include_when:
+          natural: water
+          waterway: riverbank
+          landuse: [reservoir, basin]
+        attributes:
+          - key: kind
+            value: lake
+          - key: name
+            min_zoom: 9
+            min_tile_cover_size: 0.005
+
+  - id: waterway
+    features:
+      - source: osm
+        geometry: line
+        min_zoom:
+          default_value: 12
+          overrides:
+            7:
+              waterway: river
+            11:
+              waterway: [stream, canal]
+        include_when:
+          waterway: [river, stream, canal, ditch, drain]
+        exclude_when:
+          tunnel: [yes, culvert]
+        attributes:
+          - key: kind
+            tag_value: waterway
+          - key: name
+            min_zoom: 11
+          - key: dry
+            value: 1
+            include_when:
+              intermittent: yes
+    tile_post_process:
+      merge_line_strings:
+        min_length: 3
+        tolerance: 0.3
+        buffer: 8
+
+  - id: road
+    features:
+      - source: osm
+        geometry: line
+        min_zoom:
+          default_value: 13
+          overrides:
+            5:
+              highway: motorway%
+            6:
+              highway: [trunk, trunk_link]
+            7:
+              highway: [primary, primary_link]
+            8:
+              highway: [secondary, secondary_link]
+            9:
+              highway: [tertiary, tertiary_link]
+            10:
+              highway: track
+            11:
+              highway: [unclassified, residential, road, living_street]
+            12:
+              highway: [path, bridleway, footway, cycleway, steps, service]
+        include_when:
+          highway:
+            - motorway%
+            - trunk%
+            - primary%
+            - secondary%
+            - tertiary%
+            - unclassified
+            - residential
+            - living_street
+            - road
+            - service
+            - track
+            - path
+            - bridleway
+            - footway
+            - cycleway
+            - steps
+        exclude_when:
+          area: yes
+          footway: [sidewalk, crossing]
+          service: [parking_aisle, driveway]
+        attributes:
+          - key: kind
+            value:
+              motorway: { highway: motorway% }
+              primary: { highway: [trunk, trunk_link, primary, primary_link] }
+              secondary: { highway: [secondary, secondary_link] }
+              tertiary: { highway: [tertiary, tertiary_link] }
+              track: { highway: track }
+              path: { highway: [path, bridleway, footway, cycleway, steps] }
+              service: { highway: service }
+              minor: otherwise
+          # 1 = pietruit, bun; 5 = pământ moale, greu. Lipsește când voluntarii OSM nu l-au pus.
+          - key: grade
+            type: integer
+            include_when:
+              tracktype: [grade1, grade2, grade3, grade4, grade5]
+            value: '${ feature.tags.tracktype.replace("grade", "") }'
+          - key: unpaved
+            value: 1
+            include_when:
+              surface: [unpaved, gravel, fine_gravel, dirt, earth, ground, compacted, mud, sand, grass, rock, pebblestone, clay]
+          - key: ford
+            value: 1
+            include_when:
+              ford: [yes, stepping_stones, intermittent]
+          # drum închis: privat sau interzis mașinilor
+          - key: closed
+            value: 1
+            min_zoom: 12
+            include_when:
+              access: [no, private, forestry]
+              motor_vehicle: [no, private, forestry]
+          - key: tunnel
+            value: 1
+            include_when:
+              tunnel: yes
+          - key: ref
+            min_zoom: 9
+          - key: name
+            min_zoom: 12
+    tile_post_process:
+      merge_line_strings:
+        min_length: 1
+        min_length_at_max_zoom: 0
+        tolerance: 0.3
+        buffer: 8
+
+  - id: rail
+    features:
+      - source: osm
+        geometry: line
+        min_zoom: 9
+        include_when:
+          railway: [rail, narrow_gauge]
+        exclude_when:
+          service: [yard, siding, spur]
+    tile_post_process:
+      merge_line_strings:
+        min_length: 2
+        tolerance: 0.4
+        buffer: 4
+
+  - id: building
+    features:
+      - source: osm
+        geometry: polygon
+        min_zoom: 14
+        include_when:
+          building: __any__
+    tile_post_process:
+      merge_polygons:
+        min_area_at_max_zoom: 4
+
+  - id: border
+    features:
+      - source: osm
+        geometry: line
+        min_zoom: 4
+        include_when:
+          __all__:
+            - boundary: administrative
+            - admin_level: [2, 4]
+        attributes:
+          - key: level
+            tag_value: admin_level
+
+  - id: place
+    features:
+      - source: osm
+        geometry: point
+        min_zoom:
+          default_value: 12
+          overrides:
+            5:
+              place: city
+            7:
+              place: town
+            10:
+              place: village
+        include_when:
+          __all__:
+            - place: [city, town, village, hamlet, isolated_dwelling, locality]
+            - name: __any__
+        attributes:
+          - key: kind
+            tag_value: place
+          - key: name
+          - key: population
+            type: integer
+
+  - id: peak
+    features:
+      - source: osm
+        geometry: point
+        min_zoom:
+          default_value: 12
+          overrides:
+            - if: '${ feature.tags.ele_m != null && double(feature.tags.ele_m) >= 1800.0 }'
+              value: 9
+            - if: '${ feature.tags.ele_m != null && double(feature.tags.ele_m) >= 1000.0 }'
+              value: 10
+        include_when:
+          natural: [peak, saddle]
+          mountain_pass: yes
+        attributes:
+          - key: kind
+            value:
+              peak: { natural: peak }
+              pass: otherwise
+          - key: name
+          - key: ele
+            tag_value: ele_m
+            type: integer
+
+  - id: poi
+    features:
+      - source: osm
+        geometry: any
+        min_zoom: 12
+        include_when: &poi
+          natural: [spring, cave_entrance]
+          amenity: [shelter, drinking_water, fuel, hospital]
+          tourism: [alpine_hut, wilderness_hut, camp_site, viewpoint, picnic_site]
+          ford: yes
+          man_made: water_well
+          barrier: [gate, lift_gate]
+        exclude_when:
+          shelter_type: public_transport
+          highway: __any__
+          waterway: __any__
+        attributes:
+          - key: kind
+            value:
+              water: { natural: spring, amenity: drinking_water, man_made: water_well }
+              hut: { tourism: [alpine_hut, wilderness_hut], amenity: shelter }
+              camp: { tourism: [camp_site, picnic_site] }
+              view: { tourism: viewpoint }
+              fuel: { amenity: fuel }
+              hospital: { amenity: hospital }
+              ford: { ford: yes }
+              gate: { barrier: [gate, lift_gate] }
+              cave: otherwise
+          - key: name
+examples: schema.test.yml
