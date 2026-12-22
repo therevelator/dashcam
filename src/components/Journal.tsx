@@ -960,7 +960,7 @@ export function DriverScoreView({ onPlay }: { onPlay: (uri: string) => void }) {
               <View key={c.key} style={styles.comp}>
                 <View style={styles.compHead}>
                   <Text style={styles.compLabel}>
-                    {c.label} <Text style={styles.muted}>· {c.weight}%</Text>
+                    {tr(c.label)} <Text style={styles.muted}>· {c.weight}%</Text>
                   </Text>
                   <Text style={[styles.compScore, { color: c.avg == null ? colors.muted : scoreColor(c.avg) }]}>
                     {c.avg ?? tr('nemăsurat')}
@@ -1000,7 +1000,7 @@ export function DriverScoreView({ onPlay }: { onPlay: (uri: string) => void }) {
         {rules && (
           <>
             <Text style={styles.why}>
-              {tr('Fiecare componentă pornește de la 100 și scade după regula ei. Scorul drumului e media ponderată a componentelor măsurate; o componentă nemăsurată (de ex. fără semne recunoscute) nu intră în medie. Media pe perioadă e ponderată cu distanța. Pragurile vin din aceleași detecții ca rezumatul de călătorie (GPS 1/s, accelerometru).')}
+              {tr('Fiecare componentă pornește de la 100 și scade după regula ei. Scorul drumului e media ponderată a componentelor măsurate; o componentă nemăsurată (de ex. fără o limită de viteză recunoscută) nu intră în medie. Media pe perioadă e ponderată cu distanța. Pragurile vin din aceleași detecții ca rezumatul de călătorie (GPS 1/s, accelerometru).')}
             </Text>
             {SCORE_RULES.map((r) => (
               <Text key={r.key} style={styles.why}>
