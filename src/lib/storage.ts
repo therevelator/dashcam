@@ -83,6 +83,12 @@ function allImpactDirs(): Directory[] {
   return sd?.impactPath ? [internalImpactDir, new Directory(toUri(sd.impactPath))] : [internalImpactDir]
 }
 
+/** Unde ajung filmările copiate de pe GoPro: la Impact sau la Salvate. */
+export function goproCopyPath(name: string, impact: boolean): string {
+  ensureDirs()
+  return toPath(new File(impact ? currentImpactDir() : currentSavedDir(), name).uri)
+}
+
 /** Spațiul liber pe volumul unde scriem acum. */
 export function currentFreeBytes(): number {
   if (getSettings().storageLocation === 'sd') {
@@ -470,7 +476,9 @@ function startFromName(name: string): number | null {
 }
 
 /** Când s-a filmat. Data modificării nu e bună la clipurile salvate: ștampila și mutarea pe card o schimbă. */
-export const recordedAt = (name: string, modifiedMs: number): number => startFromName(name) ?? modifiedMs
+export const recordedAt = (name: string, modifiedMs: number): number =>
+  // copiile de pe GoPro (GOPRO-AAAALLZZ-HHMMSS-…) au cratimă, ca durata să nu fie socotită din ora copierii
+  startFromName(name.replace(/^GOPRO-(\d{8})-(\d{6})/, '$1_$2')) ?? modifiedMs
 
 /**
  * Durata unui clip din buclă, fără să-l deschidem: numele are ora de start,

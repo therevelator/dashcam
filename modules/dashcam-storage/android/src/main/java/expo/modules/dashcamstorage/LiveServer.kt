@@ -227,8 +227,13 @@ object LiveServer {
     }
   }
 
-  /** camera cerută de pagină ("back" / "front") */
+  /** camera cerută de pagină ("back" / "front" / "gopro") */
   fun wantedCam(): String = wantedCam
+
+  /** aleasă din pagină sau de pe telefon (schimbarea camerei) */
+  fun setCam(cam: String?) {
+    if (cam == "front" || cam == "back" || cam == "gopro") wantedCam = cam
+  }
 
   /** blițul cerut de pagină ("off" / "blink") */
   fun flashMode(): String = flashMode
@@ -398,7 +403,7 @@ val r = if (cleanPath != r0.path) Req(r0.method, cleanPath, r0.query, r0.headers
       }
       "/cam" -> {
         val to = r.query["to"]
-        if (to == "front" || to == "back") wantedCam = to
+        setCam(to)
         send(out, 200, "application/json; charset=utf-8", "{\"cam\":\"$wantedCam\"}".toByteArray(), cookie)
       }
       "/flash" -> {

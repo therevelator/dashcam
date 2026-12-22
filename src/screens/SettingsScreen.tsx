@@ -56,6 +56,7 @@ import { clearCloudflareRelay, deployCloudflareRelay, getSavedCloudflareToken } 
 import { clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
 import { queueDailySummary } from '../hooks/useTelegramWatch'
 import { EngineSection, ObdSection } from '../components/ObdSettings'
+import { GoproSection } from '../components/GoproSettings'
 import { DriveSection } from '../components/DriveSettings'
 import { SurveillanceSection } from '../components/SurveillanceSettings'
 import { OffroadSection } from '../components/offroad/OffroadSettings'
@@ -144,6 +145,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       pages: [
         { id: 'modes', title: N_('Moduri'), icon: 'options-outline', hint: N_('Zi, Noapte, Parcare: cameră, rezoluție, luminozitate'), render: () => <ModesSection /> },
         { id: 'video', title: N_('Video și imagine'), icon: 'videocam-outline', hint: N_('Pornire, salvare la atingere, calitate, expunere, poze'), render: () => (<><RecordingSection /><ExposureSection /><PhotosSection /></>) },
+        { id: 'gopro', title: 'GoPro', icon: 'camera-reverse-outline', hint: N_('Camera din spate: pornește cu telefonul, marchează impactul'), render: () => <GoproSection /> },
         { id: 'storage', title: N_('Buclă și stocare'), icon: 'server-outline', hint: N_('Cât ține bucla, spațiu minim, card SD, galerie'), render: () => (<><LoopSection /><StorageSection /></>) },
         { id: 'overlay', title: N_('Overlay și numere'), icon: 'layers-outline', hint: N_('Ce apare peste video, blur pe numere'), render: () => (<><OverlaySection /><PlatesSection /></>) },
         { id: 'gdrive', title: N_('Google Drive'), icon: 'cloud-upload-outline', hint: N_('Backup automat al clipurilor importante'), render: () => <DriveSection /> },

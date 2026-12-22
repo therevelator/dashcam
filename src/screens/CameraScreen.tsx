@@ -58,6 +58,9 @@ import { QuickPicker } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
 import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine'
 import { usePipDrag } from '../hooks/usePipDrag'
+import { useGopro } from '../hooks/useGopro'
+import { goproMark, useGoproImage } from '../lib/gopro/gopro'
+import { GoproPip } from '../components/GoproPip'
 import { useGLog } from '../hooks/useGLog'
 import { attitudeGps } from '../lib/attitude'
 import { takeHorizonRequest, vehicleFrame } from '../lib/telemetry'
@@ -209,6 +212,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const [frontShot, setFrontShot] = useState<string | null>(null)
   // comanda de cameră de pe pagina Live (telefon cu o singură cameră): trece pe față / spate
   const [liveCam, setLiveCam] = useState<'back' | 'front' | null>(null)
+  /** GoPro aleasă la schimbarea camerei: imaginea ei pe tot ecranul; telefonul filmează mai departe */
+  const [goproMain, setGoproMain] = useState(false)
+  const [goproWatched, setGoproWatched] = useState(false)
+  const goproOn = settings.gopro.enabled && !!settings.gopro.address && !mode.isParking
+  const goproFull = goproMain && goproOn
+  const goproImage = useGoproImage()
   // fără multi-cam rămânem doar pe spate (Ionut, 2026-12-11: clipul scurt cu fața după impact n-are rost)
   const frontFallback = false
   const option = isDual
@@ -759,6 +768,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     onClipKept: onClipKept('Habitaclu'),
     onStuck,
   })
+  // GoPro (camera din spate, prin Bluetooth): filmează cât filmează telefonul
+  useGopro({ enabled: settings.gopro.enabled, parking, recording: loop.isRecording })
   const startAll = useCallback(() => {
     loop.start()
     frontLoop.start()
@@ -781,6 +792,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       if (!/^Impact/.test(reason) && !isBrakeReason(reason)) journalEvent('save', tr('Clip salvat: {reason}', { reason }))
       loop.saveEvent(reason)
       frontLoop.saveEvent(reason)
+      // frânele bruște doar se marchează; impactul și salvările de mână se și copiază de pe GoPro
+      goproMark(!isBrakeReason(reason))
       // mesajul pleacă imediat, clipul după ce se închide segmentul (Parcare: alerta o decide parkingTrigger)
       if (!isParkingReason(reason) && wantsAlert(reason)) sendAlert(reason)
       // fără multi-cam: după ce se închide clipul din spate, trecem scurt pe camera din față
@@ -904,6 +917,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     dual: isDual,
     hasFront: isDual || !!frontOption,
     onWantCam: (cam) => setLiveCam((c) => (c === cam ? c : cam)),
+    gopro: goproOn ? goproImage : null,
+    onWatchGopro: setGoproWatched,
     previewView: backPreviewView,
     gps,
     modeName: tr(mode.name),
@@ -2015,10 +2030,25 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   )
   const cycle = useMemo(() => cameraCycle(options, !!dualPair), [options, dualPair])
   const currentCamKey = isDual ? DUAL_KEY : option?.key ?? ''
-  const camLabel = isDual ? tr('Spate + Față') : option?.short ?? tr('Cameră')
+  const camLabel = goproFull ? 'GoPro' : isDual ? tr('Spate + Față') : option?.short ?? tr('Cameră')
   const cycleCamera = useCallback(() => {
     touch()
     setPicker(null)
+    // GoPro e ultima din ciclu: doar imaginea de pe ecran și din Live se schimbă, filmările nu se opresc
+    if (goproOn && !goproMain && cycle.indexOf(currentCamKey) === cycle.length - 1) {
+      setGoproMain(true)
+      live.cam('gopro')
+      notify(tr('Cameră: {label}', { label: 'GoPro' }))
+      return
+    }
+    if (goproMain) {
+      setGoproMain(false)
+      live.cam('back')
+      if (cycle.length < 2) {
+        notify(tr('Cameră: {label}', { label: option?.label ?? '' }))
+        return
+      }
+    }
     if (cycle.length < 2) {
       if (dualPair === null) notify(tr('Față + spate simultan nu este disponibil aici. {0}', { 0: dualUnsupportedReason() ?? '' }).trim(), 'info')
       return
@@ -2031,7 +2061,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     updateMode(mode.id, { cameraKey: next })
     const label = next === DUAL_KEY ? tr('Spate + Față') : options.find((o) => o.key === next)?.label ?? next
     notify(tr('Cameră: {label}', { label }))
-  }, [cycle, currentCamKey, mode.id, options, touch, dualPair])
+  }, [cycle, currentCamKey, mode.id, options, option, touch, dualPair, goproOn, goproMain])
   const toggleMic = useCallback(() => {
     touch()
     if (!mic.hasPermission) {
@@ -2130,6 +2160,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         <Animated.View
           {...pipDrag.panHandlers}
           style={[styles.pipHandle, { left: pip.left, top: pip.top, width: pip.width, height: pip.height }, { transform: pipDrag.transform }]}
+        />
+      )}
+
+      {settings.gopro.enabled && !parking && (
+        <GoproPip
+          portrait={portrait}
+          winW={winW}
+          winH={winH}
+          // același loc cu camera din față, dedesubt dacă e și ea pe ecran
+          top={pip.top + (isDual ? pip.height + 10 : 0)}
+          right={isDeckTheme(settings.uiTheme) ? winW - insets.left - 12 - (portrait ? 150 : 170) : pipBase.right}
+          show={visible && !black && appActive}
+          full={goproFull}
+          watched={goproWatched}
         />
       )}
 

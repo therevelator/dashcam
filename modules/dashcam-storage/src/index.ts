@@ -89,6 +89,8 @@ interface NativeModule {
   liveNewKey?(): string
   liveFrame?(jpeg: Uint8Array): void
   livePushPreview?(maxW: number, quality: number, front: boolean): Promise<boolean>
+  livePushGopro?(maxW: number, quality: number): Promise<boolean>
+  liveCam?(cam: string): void
   liveState?(json: string): void
   liveInfo?(): LiveInfo
   tunnelStart?(port: number): void
@@ -472,8 +474,8 @@ export interface LiveInfo {
   idleMs: number
   /** IPv4 ale telefonului, cele din Wi-Fi / hotspot primele */
   addresses: string[]
-  /** camera cerută de pagina Live: 'back' | 'front' */
-  wantedCam: 'back' | 'front'
+  /** camera cerută de pagina Live (sau aleasă pe telefon) */
+  wantedCam: 'back' | 'front' | 'gopro'
   /** blițul cerut de pagina Live: 'off' | 'blink' */
   flash: 'off' | 'blink'
   /** rezoluția video cerută de pagina Live (lățimea țintă): '360' | '480' | '720' | '1080' */
@@ -526,6 +528,16 @@ export const live = {
   async pushPreview(maxW: number, quality: number, front: boolean): Promise<boolean | null> {
     if (!native?.livePushPreview) return null
     return native.livePushPreview(maxW, quality, front)
+  },
+  /** cadrul de la GoPro; false = camera nu trimite imagine acum */
+  async pushGopro(maxW: number, quality: number): Promise<boolean> {
+    return (await native?.livePushGopro?.(maxW, quality)) ?? false
+  },
+  /** camera arătată pe pagină, când se schimbă de pe telefon */
+  cam(cam: 'back' | 'front' | 'gopro') {
+    try {
+      native?.liveCam?.(cam)
+    } catch {}
   },
   state(s: object) {
     try {

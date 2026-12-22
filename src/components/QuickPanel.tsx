@@ -65,6 +65,9 @@ export function QuickPanel({
         ]
       : []),
     { key: 'offroad', icon: 'trail-sign-outline', label: tr('Mod Offroad'), on: s.offroad.enabled, press: () => setOffroad(!s.offroad.enabled) },
+    ...(s.gopro.address
+      ? [{ key: 'gopro', icon: 'camera-reverse-outline' as Icon, label: 'GoPro', on: s.gopro.enabled, press: () => set((x) => ({ ...x, gopro: { ...x.gopro, enabled: !x.gopro.enabled } })) }]
+      : []),
     { key: 'speed', icon: 'speedometer-outline', label: tr('Viteza'), on: s.showSpeed, press: () => set((x) => ({ ...x, showSpeed: !x.showSpeed })) },
     { key: 'g', icon: 'pulse-outline', label: tr('Forța g'), on: s.showGForce, press: () => set((x) => ({ ...x, showGForce: !x.showGForce })) },
     { key: 'gps', icon: 'location-outline', label: tr('Coordonate'), on: s.showGps, press: () => set((x) => ({ ...x, showGps: !x.showGps })) },

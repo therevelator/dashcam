@@ -25,6 +25,7 @@ object LivePage {
     "Video doar cu aplicația deschisă (în Parcare, sau la condus cu video pornit)." to "Video only while the app is open (in Parking, or while driving with video on).",
     ">Spate<" to ">Rear<",
     ">Față<" to ">Front<",
+    ">GoPro nu trimite imagine acum.<" to ">The GoPro is not sending an image right now.<",
     "'Bliț pornit':'Bliț'" to "'Flash on':'Flash'",
     ">Bliț<" to ">Flash<",
     ">Rezoluție max.<" to ">Max resolution<",
@@ -127,7 +128,8 @@ object LivePage {
   <img id="vid" alt="">
   <div id="vwait" class="vwait">Se încarcă imaginea…</div>
   <div id="novid">Video doar cu aplicația deschisă (în Parcare, sau la condus cu video pornit).</div>
-  <div class="ov ovtabs" id="tabs"><button id="tb" class="on">Spate</button><button id="tf">Față</button></div>
+  <div class="ov ovtabs" id="tabs"><button id="tb" class="on">Spate</button><button id="tf">Față</button><button id="tg">GoPro</button></div>
+  <div id="gpw" class="vwait" style="display:none">GoPro nu trimite imagine acum.</div>
   <div class="ov ovflash"><button id="fl">Bliț</button><button id="ovb" class="on">Overlay</button></div>
   <div class="ov ovzoom" id="zoom"></div>
   <div class="vov" id="vov"></div>
@@ -205,11 +207,13 @@ function setVid(on){if(on&&document.hidden)on=false;if(vidOn===on)return;vidOn=o
 // pagina ascunsă: nu consumăm datele telefonului; la revenire pornește imediat
 document.addEventListener('visibilitychange',function(){if(document.hidden)setVid(false);else tick()});
 
-function paintCam(c){cam=c;el('tb').className=c==='back'?'on':'';el('tf').className=c==='front'?'on':''}
+function paintCam(c){cam=c;el('tb').className=c==='back'?'on':'';el('tf').className=c==='front'?'on':'';el('tg').className=c==='gopro'?'on':''}
 // fluxul continuă cu cadrele noi: reluat la fiecare apăsare, relay-ul îl refuza (prea multe deodată)
-function pick(c){if(cam===c)return;paintCam(c);fetch('cam?to='+c+kq('&'),{cache:'no-store'})}
+var pickAt=0;
+function pick(c){if(cam===c)return;pickAt=Date.now();paintCam(c);fetch('cam?to='+c+kq('&'),{cache:'no-store'})}
 el('tb').onclick=function(){pick('back')};
 el('tf').onclick=function(){pick('front')};
+el('tg').onclick=function(){pick('gopro')};
 
 var flashOn=false;
 function paintFlash(){var b=el('fl');b.className=flashOn?'flon':'';b.textContent=flashOn?'Bliț pornit':'Bliț'}
@@ -280,9 +284,12 @@ function tick(){if(busy||document.hidden)return;busy=true;var ac=new AbortContro
  var age=s.fixAt?Math.round((Date.now()-s.fixAt)/1000):null;
  el('age').textContent=age==null?'fără poziție':age<5?'poziție live':'poziție de acum '+age+' s';
  // video + tab-uri
- el('tabs').style.display=s.hasFront?'flex':'none';
+ el('tabs').style.display=s.hasFront||s.gopro?'flex':'none';el('tf').style.display=s.hasFront?'':'none';el('tg').style.display=s.gopro?'':'none';
+ // schimbată de pe telefon (sau de alt vizitator); imediat după o apăsare starea e încă cea veche
+ if(s.cam&&s.cam!==cam&&Date.now()-pickAt>3000)paintCam(s.cam);
  if(!s.hasFront&&cam==='front')paintCam('back');
  setVid(!!s.video);
+ el('gpw').style.display=s.video&&cam==='gopro'&&s.gopro!=='ok'?'block':'none';
  // zoom
  if(typeof s.zoomMax==='number'){zoomMax=s.zoomMax;buildZoom()}
  // forța g

@@ -35,7 +35,8 @@
             "UIApplicationShortcutItemIconType": "UIApplicationShortcutIconTypeHome"
           }
         ],
-        "NSBluetoothAlwaysUsageDescription": "DashCam connects to your OBD-II Bluetooth adapter to show engine data (RPM, temperature, voltage)."
+        "NSBluetoothAlwaysUsageDescription": "DashCam connects to your OBD-II Bluetooth adapter to show engine data (RPM, temperature, voltage), and to your GoPro to record together with the phone.",
+        "NSLocalNetworkUsageDescription": "DashCam shows the live image from your GoPro over the camera's Wi-Fi."
       }
     },
     "android": {
