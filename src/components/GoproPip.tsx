@@ -5,6 +5,7 @@ import { GoproPreview, type GoproPreviewState } from '../../modules/dashcam-stor
 import { usePipDrag } from '../hooks/usePipDrag'
 import { t as tr, useLang } from '../i18n'
 import { goproImage, goproStreamStart, goproStreamStop, goproView, useGoproState } from '../lib/gopro/gopro'
+import type { LensRect } from '../lib/lens'
 import { getSettings, updateSettings, useSettings } from '../lib/settings'
 
 const POS = {
@@ -21,7 +22,7 @@ const BAR = 22
  * la schimbarea camerei, pe tot ecranul (același view: camera trimite un singur flux). `watched` =
  * cineva se uită la ea pe pagina Live, deci are nevoie de imagine și cu chenarul oprit.
  */
-export function GoproPip({ portrait, winW, winH, top, right, show, full, watched }: { portrait: boolean; winW: number; winH: number; top: number; right: number; show: boolean; full: boolean; watched: boolean }) {
+export function GoproPip({ portrait, winW, winH, top, right, show, full, watched, lens }: { portrait: boolean; winW: number; winH: number; top: number; right: number; show: boolean; full: boolean; watched: boolean; lens?: LensRect | null }) {
   useLang()
   const g = useGoproState()
   const preview = useSettings().gopro.preview
@@ -80,7 +81,8 @@ export function GoproPip({ portrait, winW, winH, top, right, show, full, watched
         .join(' · ')
 
   // pe tot ecranul: cadrul 16:9 întreg, netăiat, ca imaginea telefonului
-  const fw = Math.min(winW, (winH * 16) / 9)
+  // în busola Offroad: umple cercul, marginile cadrului ies din el
+  const fw = lens ? (lens.size * 16) / 9 : Math.min(winW, (winH * 16) / 9)
   const fh = (fw * 9) / 16
   const why = live
     ? cam?.recording
@@ -96,7 +98,7 @@ export function GoproPip({ portrait, winW, winH, top, right, show, full, watched
     <Animated.View
       {...(full ? {} : drag.panHandlers)}
       pointerEvents={full ? 'none' : 'auto'}
-      style={full ? st.full : [st.box, { left: winW - right - width, top, width, height }, { transform: drag.transform }]}
+      style={full ? [st.full, lens && { left: lens.x, top: lens.y, right: undefined, bottom: undefined, width: lens.size, height: lens.size, overflow: 'hidden' }] : [st.box, { left: winW - right - width, top, width, height }, { transform: drag.transform }]}
     >
       {!full && (
         <View style={st.bar}>

@@ -9,14 +9,16 @@ import { colors } from '../ui'
 /** desenăm într-un pătrat de 400, scalat la mărimea cerută */
 const C = 200
 const RIM = 192
-const MAP = 138
+const MAP = 140
+/** cât din lățimea busolei ocupă cercul din mijloc */
+export const HOLE = MAP / C
 const TRAIL = '#ff9f1c'
 const BACK = '#37d5ff'
 
 const polar = (deg: number, r: number): [number, number] => [C + r * Math.sin((deg * Math.PI) / 180), C - r * Math.cos((deg * Math.PI) / 180)]
 
 /** Cadranul: gradații din 5 în 5°, cifre din 30 în 30, punctele cardinale. Nu se schimbă, doar se rotește. */
-const Rose = memo(function Rose({ letters }: { letters: string }) {
+const Rose = memo(function Rose({ letters, hole }: { letters: string; hole: boolean }) {
   const names = letters.split(' ')
   const tick = (step: number, skip: number, len: number) => {
     let d = ''
@@ -30,7 +32,10 @@ const Rose = memo(function Rose({ letters }: { letters: string }) {
   }
   return (
     <G>
-      <Circle cx={C} cy={C} r={RIM} fill="#15181c" stroke="#4b5059" strokeWidth={2} />
+      {/* inel, nu disc: prin mijloc se vede camera */}
+      <Circle cx={C} cy={C} r={(RIM + MAP) / 2} fill="none" stroke="#15181c" strokeWidth={RIM - MAP} />
+      <Circle cx={C} cy={C} r={RIM} fill="none" stroke="#5d636c" strokeWidth={2.5} />
+      <Circle cx={C} cy={C} r={RIM - 5} fill="none" stroke="#000" strokeWidth={1.5} opacity={0.5} />
       <Path d={tick(5, 10, 8)} stroke="#5d636c" strokeWidth={1.5} />
       <Path d={tick(10, 30, 13)} stroke="#aab0b8" strokeWidth={2} />
       {Array.from({ length: 12 }, (_, i) => i * 30).map((a) => {
@@ -44,7 +49,7 @@ const Rose = memo(function Rose({ letters }: { letters: string }) {
           </G>
         )
       })}
-      <Circle cx={C} cy={C} r={MAP} fill="#0e1013" stroke="#33373e" strokeWidth={1.5} />
+      <Circle cx={C} cy={C} r={MAP} fill={hole ? 'none' : '#0e1013'} stroke="#5d636c" strokeWidth={2} />
     </G>
   )
 })
@@ -127,7 +132,8 @@ const TrailMap = memo(function TrailMap({
 
 /**
  * Busola mare: cadranul se rotește, sus e mereu direcția mașinii. În mijloc, văzute de sus, la
- * aceeași rotire: traseul, drumul de întoarcere și obstacolele, fără internet.
+ * aceeași rotire: traseul, drumul de întoarcere și obstacolele, fără internet. Cu `hole`, mijlocul e
+ * gol și prin el se vede camera; săgeata de întoarcere rămâne pe inel.
  */
 export const Compass = memo(function Compass({
   size,
@@ -138,6 +144,7 @@ export const Compass = memo(function Compass({
   guidance,
   obstacles,
   meters,
+  hole = false,
 }: {
   size: number
   heading: number | null
@@ -147,6 +154,8 @@ export const Compass = memo(function Compass({
   guidance: Guidance | null
   obstacles: readonly Obstacle[]
   meters: number
+  /** mijlocul gol: imaginea camerei vine de dedesubt */
+  hole?: boolean
 }) {
   useLang()
   // unghiul nu se întoarce la 0 după 360, altfel la nord cadranul ar face o tură întreagă
@@ -169,8 +178,8 @@ export const Compass = memo(function Compass({
               <Circle cx={C} cy={C} r={MAP} />
             </ClipPath>
           </Defs>
-          <Rose letters={[tr('N'), tr('E'), tr('S'), tr('V')].join(' ')} />
-          <TrailMap pos={pos} pts={pts} count={pts.length} route={route} obstacles={obstacles} meters={meters} />
+          <Rose hole={hole} letters={[tr('N'), tr('E'), tr('S'), tr('V')].join(' ')} />
+          {!hole && <TrailMap pos={pos} pts={pts} count={pts.length} route={route} obstacles={obstacles} meters={meters} />}
           {guidance ? (
             <G transform={`rotate(${guidance.bearing} ${C} ${C})`}>
               <Path d={`M${C},${C - RIM + 2}L${C + 25},${C - MAP + 14}L${C},${C - MAP - 1}L${C - 25},${C - MAP + 14}Z`} fill={guidance.offRoute ? colors.orange : BACK} stroke="#0e1013" strokeWidth={3} strokeLinejoin="round" />
@@ -180,7 +189,7 @@ export const Compass = memo(function Compass({
       </Animated.View>
       <Svg width={size} height={size} viewBox="0 0 400 400" style={StyleSheet.absoluteFill} pointerEvents="none">
         <Path d={`M${C},${C - RIM + 14}L${C - 12},${C - RIM - 8}L${C + 12},${C - RIM - 8}Z`} fill="#fff" stroke="#0e1013" strokeWidth={2} />
-        <Path d={`M${C},${C - 17}L${C + 12},${C + 14}L${C},${C + 7}L${C - 12},${C + 14}Z`} fill="#fff" stroke="#0e1013" strokeWidth={2.5} strokeLinejoin="round" />
+        {!hole && <Path d={`M${C},${C - 17}L${C + 12},${C + 14}L${C},${C + 7}L${C - 12},${C + 14}Z`} fill="#fff" stroke="#0e1013" strokeWidth={2.5} strokeLinejoin="round" />}
       </Svg>
     </View>
   )

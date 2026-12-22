@@ -368,6 +368,10 @@ export interface OffroadSettings {
   phoneIn: 'mount' | 'free'
   /** ce se vede pe ecranul Offroad */
   show: { tilt: boolean; altitude: boolean; speed: boolean; distance: boolean; climb: boolean; obd: boolean }
+  /** ce e în mijlocul busolei: camera live sau traseul */
+  center: 'camera' | 'trail'
+  /** cât timp arată graficele, minute */
+  chartMin: number
   /** la deschiderea ecranului Offroad traseul începe singur */
   autoTrack: boolean
   obstacleAlerts: boolean
@@ -913,7 +917,7 @@ export const defaultSettings = (): AppSettings => ({
     liveTelemetry: true,
     horizon: 'auto',
   },
-  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, rollLimit: 30, pitchLimit: 35, zero: null },
+  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, center: 'camera', chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, rollLimit: 30, pitchLimit: 35, zero: null },
   devOverlay: true,
   engine: {
     autoParking: true,

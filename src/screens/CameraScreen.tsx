@@ -74,6 +74,7 @@ import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { useLocation } from '../hooks/useLocation'
 import { useOffroad } from '../hooks/useOffroad'
 import { setOffroad } from '../lib/offroad'
+import { cameraActions, type LensRect, setCameraLive, useLens } from '../lib/lens'
 import { useMapSpeedLimit } from '../hooks/useMapSpeedLimit'
 import { ensureSpeedMap } from '../lib/speedMap'
 import { ROAD_CLASS_RO } from '../lib/speedMapCore'
@@ -2117,6 +2118,40 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const speedText =
     speed == null ? '—' : String(Math.round(settings.speedUnit === 'kmh' ? speed * 3.6 : speed * 2.23694))
 
+  const onRecord = () => {
+    touch()
+    // „vreau să înregistrez” contează ca pornit: un al doilea tap oprește, nu se pierde
+    if (isRecording || loop.wantsRecording.current) stopAll()
+    else {
+      if (!ready) notify(tr('Camera pornește; înregistrarea începe imediat ce este pregătită'))
+      startAll()
+    }
+  }
+  const onSave = () => (touch(), save('Buton')) // i18n-ignore: motivul salvat în date
+  // imaginea din mijlocul busolei Offroad: aceeași cameră, aceleași comenzi
+  const lens = useLens()
+  const lensBox = lens && !visible ? { position: 'absolute' as const, left: lens.x, top: lens.y, width: lens.size, height: lens.size } : null
+  useEffect(() => {
+    cameraActions.current = { record: onRecord, switchCamera: cycleCamera, photo: () => void takePhoto(), save: onSave, mic: toggleMic, zoom: commitZoom }
+    setCameraLive({
+      recording: isRecording,
+      startedAt: loop.segmentStartedAt,
+      savingUntil: loop.savingUntil,
+      camera: camLabel,
+      micOn: audio,
+      parking,
+      zoom,
+      zoomRange,
+    })
+  })
+  useEffect(
+    () => () => {
+      cameraActions.current = null
+      setCameraLive(null)
+    },
+    [],
+  )
+
   if (!device) {
     return (
       <View style={[styles.fill, styles.center]}>
@@ -2133,14 +2168,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       {/* TextureView ca la PiP (care se rotea corect): rotația vine din Preview.targetRotation,
           nu din afișaj, deci și un flux fără transformarea camerei iese drept */}
       <NativePreviewView
-        style={StyleSheet.absoluteFill}
+        style={lensBox ?? StyleSheet.absoluteFill}
         previewOutput={backPreview}
-        resizeMode="contain"
+        resizeMode={lensBox ? 'cover' : 'contain'}
         implementationMode="compatible"
         hybridRef={backPreviewRef}
       />
       {isDual && (
-        <Animated.View pointerEvents="none" style={[styles.pipFrame, pip, { transform: pipDrag.transform }]}>
+        <Animated.View pointerEvents="none" style={[styles.pipFrame, pip, lens && lensBox ? lensPip(lens) : { transform: pipDrag.transform }]}>
           {/* TextureView: stă corect peste preview-ul mare, se taie la colțuri și nu-și pierde
               suprafața când aplicația trece prin fundal (SurfaceView da chenar alb) */}
           <NativePreviewView
@@ -2178,12 +2213,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           // același loc cu camera din față, dedesubt dacă e și ea pe ecran
           top={pip.top + (isDual ? pip.height + 10 : 0)}
           right={isDeckTheme(settings.uiTheme) ? winW - insets.left - 12 - (portrait ? 150 : 170) : pipBase.right}
-          show={visible && !black && appActive}
+          // prin busolă se vede doar când e aleasă drept cameră
+          show={(lensBox ? goproFull : visible && !black) && appActive}
+          lens={lensBox && lens}
           full={goproFull}
           watched={goproWatched}
         />
       )}
 
+      {/* prin busola Offroad se vede doar imaginea, fără interfața camerei */}
+      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, lensBox && { opacity: 0 }]}>
       {saving && <View pointerEvents="none" style={styles.savingBorder} />}
 
       <LiveHud
@@ -2211,16 +2250,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         gpsStale={gpsStale}
         compact={settings.hudCompact}
         alertsOn={visible && !black}
-        onRecord={() => {
-          touch()
-          // „vreau să înregistrez” contează ca pornit: un al doilea tap oprește, nu se pierde
-          if (isRecording || loop.wantsRecording.current) stopAll()
-          else {
-            if (!ready) notify(tr('Camera pornește; înregistrarea începe imediat ce este pregătită'))
-            startAll()
-          }
-        }}
-        onSave={() => (touch(), save('Buton'))} // i18n-ignore: motivul salvat în date
+        onRecord={onRecord}
+        onSave={onSave}
         onPhoto={takePhoto}
         onSettings={() => (touch(), onOpenSettings())}
         onQuick={() => (touch(), setQuick(true))}
@@ -2431,6 +2462,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           }
         />
       )}
+      </View>
       {flash && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#fff' }]} />}
 
       {black && (
@@ -2440,6 +2472,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       )}
     </View>
   )
+}
+
+/** camera din față (dual) în imaginea rotundă: jos la mijloc, unde cercul are loc pentru ea */
+const lensPip = (l: LensRect) => {
+  const width = l.size * 0.3
+  return { left: l.x + (l.size - width) / 2, top: l.y + l.size * 0.7, width, height: l.size * 0.22 }
 }
 
 /** landscape: coloana de zoom stă lângă bara de butoane din dreapta a fiecărei teme */

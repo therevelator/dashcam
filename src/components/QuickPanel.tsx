@@ -64,7 +64,8 @@ export function QuickPanel({
           },
         ]
       : []),
-    { key: 'offroad', icon: 'trail-sign-outline', label: tr('Mod Offroad'), on: s.offroad.enabled, press: () => setOffroad(!s.offroad.enabled) },
+    // pornirea intră direct pe ecranul Offroad
+    { key: 'offroad', icon: 'trail-sign-outline', label: tr('Mod Offroad'), on: s.offroad.enabled, press: () => (s.offroad.enabled || !onOpenOffroad ? setOffroad(!s.offroad.enabled) : onOpenOffroad()) },
     ...(s.gopro.address
       ? [{ key: 'gopro', icon: 'camera-reverse-outline' as Icon, label: 'GoPro', on: s.gopro.enabled, press: () => set((x) => ({ ...x, gopro: { ...x.gopro, enabled: !x.gopro.enabled } })) }]
       : []),

@@ -406,3 +406,84 @@ ${seg}</trkseg></trk>
 </gpx>
 `
 }
+
+// ---------------------------------------------------------------- valori în timp
+
+/** Ultimele `cap` valori cu momentul lor, pentru grafice. */
+export class TimeRing {
+  private t: Float64Array
+  private v: Float32Array
+  private head = 0
+  private size = 0
+  private cap: number
+  private minGapMs: number
+  constructor(cap: number, minGapMs = 0) {
+    this.cap = cap
+    this.minGapMs = minGapMs
+    this.t = new Float64Array(cap)
+    this.v = new Float32Array(cap)
+  }
+  push(v: number | null, at: number) {
+    if (v == null || !Number.isFinite(v)) return
+    if (this.size && at - this.t[(this.head - 1 + this.cap) % this.cap] < this.minGapMs) return
+    this.t[this.head] = at
+    this.v[this.head] = v
+    this.head = (this.head + 1) % this.cap
+    if (this.size < this.cap) this.size++
+  }
+  clear() {
+    this.head = this.size = 0
+  }
+  /** media pe fiecare din cele `cols` coloane ale ultimelor `windowMs`; null = nicio valoare */
+  columns(windowMs: number, cols: number, now: number): (number | null)[] {
+    const sum = new Float64Array(cols)
+    const n = new Uint32Array(cols)
+    const from = now - windowMs
+    for (let i = 1; i <= this.size; i++) {
+      const k = (this.head - i + this.cap) % this.cap
+      if (this.t[k] < from) break
+      const c = Math.min(cols - 1, Math.floor(((this.t[k] - from) / windowMs) * cols))
+      sum[c] += this.v[k]
+      n[c]++
+    }
+    return Array.from(sum, (x, i) => (n[i] ? x / n[i] : null))
+  }
+}
+
+/** Golurile scurte dintre valorile citite rar se leagă drept; cele lungi (legătură pierdută) rămân goluri. */
+export function bridge(cols: readonly (number | null)[], maxGap: number): (number | null)[] {
+  const out = [...cols]
+  let last = -1
+  for (let i = 0; i < out.length; i++) {
+    const v = cols[i]
+    if (v == null) continue
+    if (last >= 0 && i - last > 1 && i - last - 1 <= maxGap) {
+      const a = cols[last] as number
+      for (let k = last + 1; k < i; k++) out[k] = a + ((v - a) * (k - last)) / (i - last)
+    }
+    last = i
+  }
+  return out
+}
+
+/** Maximul unui unghi cu semn. O groapă scurtă nu contează: valoarea trebuie ținută `hold` citiri la rând. */
+export class SteadyPeak {
+  value = 0
+  private last: number[] = []
+  private hold: number
+  constructor(hold = 4) {
+    this.hold = hold
+  }
+  feed(v: number) {
+    this.last.push(v)
+    if (this.last.length > this.hold) this.last.shift()
+    if (this.last.length < this.hold) return
+    const s = Math.sign(v)
+    const m = Math.min(...this.last.map((x) => x * s))
+    if (m > Math.abs(this.value)) this.value = m * s
+  }
+  /** fără citiri un timp: seria se rupe, maximul rămâne */
+  pause() {
+    this.last = []
+  }
+}

@@ -1,6 +1,6 @@
 # Offroad mode 🧪
 
-*Settings → Driving → Offroad*. Off by default. Quick access always has *Offroad screen*, which turns the mode on and opens it, and an *Offroad mode* tile that turns it on or off (off saves the current track). When on, the screen is also reachable from the bottom bar of the dashboard and the settings page. The camera stays mounted and keeps recording underneath. The app must stay open on the screen: there is no background GPS.
+*Settings → Driving → Offroad*. Off by default. Quick access always has *Offroad screen*, which turns the mode on and opens it, and an *Offroad mode* tile: turning it on goes straight to the screen, turning it off saves the current track. The switch in Settings opens the screen too. When on, the screen is also reachable from the bottom bar of the dashboard and the settings page. The camera stays mounted and keeps recording underneath. The app must stay open on the screen: there is no background GPS.
 
 Code: `src/lib/offroadCore.ts` (calculations, runs in Node), `src/lib/offroad.ts` (state, files, warnings), `src/hooks/useOffroad.ts` (mounted in `CameraScreen`, so it works on every screen), `src/screens/OffroadScreen.tsx`, `src/components/offroad/`.
 
@@ -8,12 +8,29 @@ Code: `src/lib/offroadCore.ts` (calculations, runs in Node), `src/lib/offroad.ts
 
 *Settings → Offroad → Where the phone is*, also a button on the Offroad screen. **In the mount** uses everything. **In a pocket or elsewhere** turns off roll, pitch, the rollover warning and the magnetometer, because they describe the phone and not the car; the heading then comes only from GPS above 1 m/s and keeps the last value when stopped. A phone without a magnetometer uses the same GPS heading. Track, backtrack and obstacles work in both.
 
-Roll and pitch, altitude, speed, track length, climb and OBD can each be switched off. With OBD-II on, the screen shows the values picked on the OBD screen, the connection state and engine problems; they come over Bluetooth, so they work wherever the phone is. The app still needs the screen on: a locked phone records no track.
+Roll and pitch, altitude, speed, track length, climb and OBD can each be switched off. With OBD-II on, the screen shows car values, the connection state and engine problems; they come over Bluetooth, so they work wherever the phone is. The app still needs the screen on: a locked phone records no track.
+
+## Phone and tablet
+
+Chosen from the screen size (tablet = the short side is at least 600 points), in portrait and landscape. A tablet shows the gauges next to the compass, taller charts and more car values (oil temperature, fuel level, battery). A phone shows coolant, RPM and engine load, plus the values picked on the OBD screen.
+
+## Camera in the compass
+
+- The middle of the compass is the live camera or the track; the button in the corner switches (`settings.offroad.center`).
+- There is one preview, not two. The Offroad screen leaves a round hole (`Mask`), and `CameraScreen` moves its own preview under it (`src/lib/lens.ts`). The preview view is never remounted, because that used to leave it black.
+- Switch camera, photo, record, save clip, microphone and zoom call the same functions as the camera screen, so clips and photos land in the same place with the same settings. With front + back, the front camera is a small frame at the bottom of the circle; on Android the photo taken in that mode is a picture of the preview, so from here it is smaller. A GoPro picked as the camera fills the circle.
+
+## Values and charts
+
+- Car (only what the car answers), terrain (altitude, climb, highest roll and pitch), trip (speed, top speed, distance, duration), GPS accuracy and the OBD state. Tap a card for the larger chart. The range is 1, 5 or 20 minutes, kept in memory only.
+- Highest roll and pitch, and top speed, count from the start of the track. An angle has to last 0.4 s, so one bump does not count.
+- Transmission temperature and 2WD/4WD state are not shown: standard OBD-II has no PID for them.
+- The extra OBD values are read often only while this screen is open (`useObdKeys`).
 
 ## Compass
 
 - The top is always where the car points. Heading comes from GPS above 4 m/s, otherwise from the magnetometer with the correction learned from GPS. Until the car has driven faster than that once, metal nearby can throw it off.
-- In the middle, drawn without internet: the track (orange), the way back (blue), the start (green) and obstacles (triangles). A tap changes the radius: 100 m to 2.5 km.
+- In the middle, when it shows the track, drawn without internet: the track (orange), the way back (blue), the start (green) and obstacles (triangles). A tap changes the radius: 100 m to 2.5 km.
 
 ## Track
 

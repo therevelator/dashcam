@@ -20,8 +20,10 @@ import {
   ObstacleWatch,
   PHONE_MOVED_DEG,
   RouteGuide,
+  SteadyPeak,
   TiltAlarm,
   type TiltLevel,
+  TimeRing,
   trailGpx,
   TrailMeter,
   type TrailPoint,
@@ -125,6 +127,18 @@ export function onOffroad(l: () => void) {
   }
 }
 
+// graficele ecranului: 20 de minute, doar în memorie
+const HISTORY_S = 20 * 60
+export const history = {
+  /** înclinarea de 5 ori pe secundă, restul la fiecare probă GPS */
+  roll: new TimeRing(HISTORY_S * 5, 190),
+  pitch: new TimeRing(HISTORY_S * 5, 190),
+  altitude: new TimeRing(HISTORY_S, 900),
+  speed: new TimeRing(HISTORY_S, 900),
+}
+/** maximele de când a început traseul (sau de la deschiderea aplicației, fără traseu) */
+export let peaks = { roll: new SteadyPeak(), pitch: new SteadyPeak(), speed: 0 }
+
 export const currentTrail = () => trail
 export const savedTrails = () => saved
 export const listObstacles = () => obstacles
@@ -169,6 +183,7 @@ export function startTrail() {
   loadOffroad()
   if (trail) return
   trail = { pts: [], meter: new TrailMeter() }
+  peaks = { roll: new SteadyPeak(), pitch: new SteadyPeak(), speed: 0 }
   pending = ''
   try {
     const f = currentFile()
@@ -318,6 +333,9 @@ export function offroadGps(g: GpsFix, altitude: number | null) {
   fix = { ...g, altitude: altitude ?? g.altitude, t: Date.now() }
   const here: LatLon = { lat: g.latitude, lon: g.longitude }
   addPoint(fix)
+  history.altitude.push(fix.altitude, fix.t)
+  history.speed.push(g.speed, fix.t)
+  if (g.speed != null && g.speed > peaks.speed && (g.accuracy ?? 99) <= 30) peaks.speed = g.speed
   if (Date.now() - lastFlush > 10_000) flush()
   if (guide) {
     guidance = guide.update(here)
@@ -358,11 +376,23 @@ function tiltTick() {
   if (!up || !s.zero || !offroadTilt(s)) {
     tiltState = null
     alarm.reset()
+    peaks.roll.pause()
+    peaks.pitch.pause()
     return
   }
   const t = carTilt(up, s.zero)
   const moved = Math.max(Math.abs(t.roll), Math.abs(t.pitch)) > PHONE_MOVED_DEG
-  if (moved) alarm.reset()
+  if (moved) {
+    alarm.reset()
+    peaks.roll.pause()
+    peaks.pitch.pause()
+  } else {
+    const at = Date.now()
+    history.roll.push(t.roll, at)
+    history.pitch.push(t.pitch, at)
+    peaks.roll.feed(t.roll)
+    peaks.pitch.feed(t.pitch)
+  }
   const say = moved ? 0 : alarm.feed(t, s.rollLimit, s.pitchLimit, Date.now())
   tiltState = { ...t, moved, level: alarm.level }
   if (!say || !s.enabled || !s.tiltAlerts) return
@@ -408,6 +438,11 @@ export function saveZero(): boolean {
   if (!up) return false
   const zero = carZero(up, vehicleFrame.forward)
   alarm.reset()
+  // unghiurile de dinainte erau față de altă poziție
+  history.roll.clear()
+  history.pitch.clear()
+  peaks.roll = new SteadyPeak()
+  peaks.pitch = new SteadyPeak()
   updateSettings((x) => ({ ...x, offroad: { ...x.offroad, zero } }))
   return true
 }

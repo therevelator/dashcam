@@ -1,13 +1,15 @@
 import { Ionicons } from '@expo/vector-icons'
-import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react'
+import { type ComponentProps, type ComponentRef, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import Svg, { Path } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { EngineAlert } from '../components/obd/EngineAlert'
-import { ObdStatusDot, ObdWidgets } from '../components/obd/ObdWidgets'
-import { Compass } from '../components/offroad/Compass'
+import { Compass, HOLE } from '../components/offroad/Compass'
 import { Inclinometer } from '../components/offroad/Inclinometer'
+import { LensControls, LensZoom } from '../components/offroad/LensControls'
+import { type Metric, MetricDetail, Telemetry, TiltChart } from '../components/offroad/Telemetry'
 import { type MapMarker, RouteMap } from '../components/RouteMap'
-import { BigNum, colors } from '../components/ui'
+import { colors } from '../components/ui'
 import { useOffroadState } from '../hooks/useOffroad'
 import { useOrientationSensors } from '../hooks/useOrientationSensors'
 import type { GpsFix } from '../hooks/useLocation'
@@ -39,11 +41,13 @@ import {
 } from '../lib/offroad'
 import { distM, type LatLon, type TrailPoint } from '../lib/offroadCore'
 import { notify } from '../lib/events'
+import { type LensRect, setLens, useCameraLive } from '../lib/lens'
 import { offroadTilt, updateSettings, useSettings } from '../lib/settings'
-import type { ObdKey } from '../lib/obd/pids'
 import type { ClipTrack } from '../lib/track'
 import { locale, N_, t as tr, useLang, windName } from '../i18n'
 
+/** elementul nativ al unui View */
+type ViewRef = ComponentRef<typeof View>
 type Icon = ComponentProps<typeof Ionicons>['name']
 /** raza hărții din mijlocul busolei, m */
 const SCALES = [100, 250, 500, 1000, 2500]
@@ -95,7 +99,6 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
   const tiltOn = offroadTilt(o)
   // datele mașinii vin prin Bluetooth, deci sunt bune oriunde ar sta telefonul
   const obdOn = s.obd.enabled && o.show.obd
-  const mph = s.speedUnit === 'mph'
 
   useEffect(() => {
     loadOffroad()
@@ -119,6 +122,7 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
 
   const [scale, setScale] = useState(1)
   const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | null>(null)
+  const [metric, setMetric] = useState<Metric | null>(null)
   const [map, setMap] = useState<{ track: ClipTrack; markers: MapMarker[] } | null>(null)
 
   const lat = fix?.latitude
@@ -137,10 +141,38 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
   const portrait = win.height > win.width
   const w = win.width - insets.left - insets.right
   const h = win.height - insets.top - insets.bottom
-  const dial = Math.floor(portrait ? Math.min(w - 16, h * 0.44, 520) : Math.min(h - 68, w * 0.46))
-  const side = portrait ? w : w - dial - 24
-  // înclinarea trebuie să se vadă fără derulare
-  const gauge = Math.min(portrait ? 230 : 180, Math.floor((side - 34) / 2))
+  // tableta are loc pentru mai multe valori și pentru cadrane lângă busolă; se alege singur, după ecran
+  const tablet = Math.min(win.width, win.height) >= 600
+  /** telefon culcat: comenzile camerei stau pe verticală lângă busolă, sub ea n-au loc */
+  const low = !portrait && !tablet
+  const dial = Math.floor(
+    portrait ? (tablet ? Math.min(w * 0.54, h * 0.44) : Math.min(w - 16, h * 0.4)) : low ? Math.min(h - 56, w * 0.42) : Math.min(h - 176, w * 0.47),
+  )
+  /** lățimea coloanei cu valori și a celei cu înclinarea */
+  const side = portrait ? w - 20 : w - dial - (low ? 100 : 36)
+  const tiltW = portrait && tablet ? w - dial - 36 : side
+  const gauge = Math.min(low ? 200 : 330, Math.floor((tiltW - 10) / 2))
+
+  // imaginea camerei: ecranul e tăiat rotund în mijlocul busolei, iar camera de dedesubt vine sub tăietură
+  const cam = useCameraLive()
+  const lensOn = o.center === 'camera' && !!cam
+  const root = useRef<ViewRef>(null)
+  const dialRef = useRef<ViewRef>(null)
+  const [hole, setHole] = useState<LensRect | null>(null)
+  const place = useCallback(() => {
+    if (!root.current) return
+    dialRef.current?.measureLayout(root.current, (x, y, size) => {
+      const d = size * HOLE
+      setHole((p) => {
+        const n = { x: x + (size - d) / 2, y: y + (size - d) / 2, size: d }
+        return p && Math.abs(p.x - n.x) + Math.abs(p.y - n.y) + Math.abs(p.size - n.size) < 0.5 ? p : n
+      })
+    })
+  }, [])
+  useEffect(place, [place, dial, win.width, win.height, insets.top, insets.left])
+  const lens = lensOn ? hole : null
+  useEffect(() => setLens(lens), [lens])
+  useEffect(() => () => setLens(null), [])
 
   const showMap = (pts: readonly TrailPoint[]) => {
     if (pts.length < 2) return notify(tr('Traseul e încă gol'), 'error')
@@ -188,33 +220,68 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
               ? { text: tr('Pune înclinometrul la zero pe loc drept, ca să pornească avertizarea de răsturnare.'), color: colors.orange, onPress: zero }
               : null
 
+  const setCenter = (center: typeof o.center) => updateSettings((x) => ({ ...x, offroad: { ...x.offroad, center } }))
+  const headingFrom = gpsHeading
+    ? hdg == null
+      ? tr('pornește, ca să aflu direcția')
+      : moving
+        ? tr('din GPS')
+        : tr('ultima direcție din mers')
+    : hdg == null
+      ? tr('fără busolă')
+      : null
+
   const compass = (
-    <View style={{ alignItems: 'center' }}>
-      <Pressable onPress={() => setScale((x) => (x + 1) % SCALES.length)} accessibilityLabel={tr('Schimbă scara hărții')}>
-        <Compass
-          size={dial}
-          heading={hdg}
-          pos={pos}
-          pts={trail?.pts ?? NONE}
-          route={route}
-          guidance={fresh ? g?.guidance ?? null : null}
-          obstacles={obstacles}
-          meters={SCALES[scale]}
-        />
-      </Pressable>
-      <View style={st.hdgRow}>
-        <Text style={st.hdg}>{hdg != null ? `${Math.round(hdg) % 360}° ${windName(hdg)}` : '—'}</Text>
-        <Text style={st.muted}>
-          {gpsHeading ? (hdg == null ? tr('pornește, ca să aflu direcția') : moving ? tr('din GPS') : tr('ultima direcție din mers')) : hdg == null ? tr('fără busolă') : orient.headingSrc === 'gps' ? tr('din GPS') : tr('din busolă')}
-          {' · '}
-          {tr('raza {0}', { 0: fmtDist(SCALES[scale]) })}
-        </Text>
+    <View style={{ alignItems: 'center', gap: low ? 0 : 8 }}>
+      <View style={{ width: portrait && !tablet ? w - 20 : dial, alignItems: 'center' }}>
+        <View ref={dialRef} collapsable={false} onLayout={place} style={{ width: dial, height: dial }}>
+          <Pressable disabled={lensOn} onPress={() => setScale((x) => (x + 1) % SCALES.length)} accessibilityLabel={tr('Schimbă scara hărții')}>
+            <Compass
+              size={dial}
+              heading={hdg}
+              pos={pos}
+              pts={trail?.pts ?? NONE}
+              route={route}
+              guidance={fresh ? g?.guidance ?? null : null}
+              obstacles={obstacles}
+              meters={SCALES[scale]}
+              hole={lensOn}
+            />
+          </Pressable>
+        </View>
+        {/* colțurile rămase libere în jurul cercului */}
+        <View pointerEvents="none" style={st.cornerTL}>
+          <Text style={[st.hdg, low && { fontSize: 21, lineHeight: 24 }]}>{hdg != null ? `${Math.round(hdg) % 360}°` : '—'}</Text>
+          {hdg != null && <Text style={st.wind}>{windName(hdg)}</Text>}
+        </View>
+        <View style={st.cornerTR}>
+          <Pressable
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={o.center === 'camera' ? tr('Arată traseul în busolă') : tr('Arată camera în busolă')}
+            onPress={() => setCenter(o.center === 'camera' ? 'trail' : 'camera')}
+            style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}
+          >
+            <Ionicons name={o.center === 'camera' ? 'map-outline' : 'videocam-outline'} size={20} color={colors.text} />
+          </Pressable>
+        </View>
+        <View style={st.cornerBR}>
+          {lensOn ? (
+            <LensZoom />
+          ) : (
+            <Pressable hitSlop={8} onPress={() => setScale((x) => (x + 1) % SCALES.length)} accessibilityLabel={tr('Schimbă scara hărții')} style={({ pressed }) => [st.scale, pressed && { opacity: 0.6 }]}>
+              <Text style={st.scaleText}>{fmtDist(SCALES[scale])}</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
+      {headingFrom && !low && <Text style={st.muted}>{headingFrom}</Text>}
+      {!low && <LensControls />}
     </View>
   )
 
-  const rest = (
-    <View style={{ gap: 12 }}>
+  const notices = (
+    <>
       {banner && (
         <Pressable disabled={!banner.onPress} onPress={banner.onPress} style={[st.banner, { borderColor: banner.color }, tilt?.level === 2 && { backgroundColor: colors.red }]}>
           <Text style={[st.bannerText, { color: tilt?.level === 2 ? '#fff' : banner.color }]}>{banner.text}</Text>
@@ -236,41 +303,39 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
           </Pressable>
         </View>
       )}
-      {tiltOn && (
-        <View style={st.gauges}>
-          <Inclinometer
-            kind="roll"
-            deg={tilt && !tilt.moved ? tilt.roll : null}
-            limit={o.rollLimit}
-            label={tr('Ruliu')}
-            note={!tilt || tilt.moved ? tr('nesetat') : Math.abs(tilt.roll) < 1 ? tr('drept') : tilt.roll > 0 ? tr('spre dreapta') : tr('spre stânga')}
-            width={gauge}
-          />
-          <Inclinometer
-            kind="pitch"
-            deg={tilt && !tilt.moved ? tilt.pitch : null}
-            limit={o.pitchLimit}
-            label={tr('Tangaj')}
-            note={!tilt || tilt.moved ? tr('nesetat') : Math.abs(tilt.pitch) < 1 ? tr('drept') : tilt.pitch > 0 ? tr('urci') : tr('cobori')}
-            width={gauge}
-          />
-        </View>
-      )}
-      <View style={st.nums}>
-        {o.show.altitude && <BigNum label={tr('Altitudine')} value={alt != null ? fmtAlt(alt).split(' ')[0] : '—'} unit={mph ? 'ft' : 'm'} size={34} />}
-        {o.show.speed && <BigNum label={tr('Viteză')} value={speed != null ? String(Math.round(speed * (mph ? 2.23694 : 3.6))) : '—'} unit={mph ? 'mph' : 'km/h'} size={34} color={colors.green} />}
-        {o.show.distance && <BigNum label={tr('Traseu')} value={trail ? fmtDist(trail.meter.meters).split(' ')[0] : '—'} unit={trail ? fmtDist(trail.meter.meters).split(' ')[1] : undefined} size={34} color="#ff9f1c" />}
-        {o.show.climb && <BigNum label={tr('Urcat')} value={trail ? fmtAlt(trail.meter.climb).split(' ')[0] : '—'} unit={mph ? 'ft' : 'm'} size={34} />}
+    </>
+  )
+
+  const tiltBlock = tiltOn && (
+    <View style={{ gap: 12 }}>
+      <View style={st.gauges}>
+        <Inclinometer
+          kind="roll"
+          deg={tilt && !tilt.moved ? tilt.roll : null}
+          limit={o.rollLimit}
+          label={tr('Ruliu')}
+          note={!tilt || tilt.moved ? tr('nesetat') : Math.abs(tilt.roll) < 1 ? tr('drept') : tilt.roll > 0 ? tr('spre dreapta') : tr('spre stânga')}
+          width={gauge}
+        />
+        <Inclinometer
+          kind="pitch"
+          deg={tilt && !tilt.moved ? tilt.pitch : null}
+          limit={o.pitchLimit}
+          label={tr('Tangaj')}
+          note={!tilt || tilt.moved ? tr('nesetat') : Math.abs(tilt.pitch) < 1 ? tr('drept') : tilt.pitch > 0 ? tr('urci') : tr('cobori')}
+          width={gauge}
+        />
       </View>
-      {obdOn && (
-        <View style={st.obd}>
-          <Pressable hitSlop={8} onPress={onOpenObd}>
-            <ObdStatusDot textStyle={st.muted} />
-          </Pressable>
-          {s.obd.engineAlerts !== false && <EngineAlert inline portrait={portrait} onOpen={onOpenObd} />}
-          <ObdWidgets keys={s.obd.hudKeys ?? NO_KEYS} layout="row" maxW={side - 20} onPress={onOpenObd} />
-        </View>
-      )}
+      {o.zero && <TiltChart width={tiltW} rollLimit={o.rollLimit} pitchLimit={o.pitchLimit} />}
+    </View>
+  )
+
+  const rest = (
+    <View style={{ gap: 12 }}>
+      {!(portrait && tablet) && notices}
+      {!(portrait && tablet) && tiltBlock}
+      {obdOn && s.obd.engineAlerts !== false && <EngineAlert inline portrait={portrait} onOpen={onOpenObd} />}
+      <Telemetry width={side} full={tablet} altitude={alt} speed={speed} onOpenObd={onOpenObd} onOpen={setMetric} />
       <View style={st.row}>
         <Btn
           icon="phone-portrait-outline"
@@ -292,14 +357,15 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
 
   const actions = (
     <View style={st.row}>
-      <Btn icon="warning" text={tr('Obstacol')} color="#ffd23f" big onPress={() => setSheet('mark')} />
-      <Btn icon="return-up-back" text={g ? tr('Oprește') : tr('Înapoi pe traseu')} color="#37d5ff" big onPress={() => (g ? stopBacktrack() : goBack())} />
-      <Btn icon={trail ? 'stop' : 'play'} text={trail ? tr('Încheie') : tr('Traseu')} color={trail ? colors.red : colors.green} big onPress={() => (trail ? endTrail() : startTrail())} />
+      <Btn icon="warning" text={tr('Obstacol')} color="#ffd23f" big={!low} onPress={() => setSheet('mark')} />
+      <Btn icon="return-up-back" text={g ? tr('Oprește') : tr('Înapoi pe traseu')} color="#37d5ff" big={!low} onPress={() => (g ? stopBacktrack() : goBack())} />
+      <Btn icon={trail ? 'stop' : 'play'} text={trail ? tr('Încheie') : tr('Traseu')} color={trail ? colors.red : colors.green} big={!low} onPress={() => (trail ? endTrail() : startTrail())} />
     </View>
   )
 
   return (
-    <View style={[st.fill, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <View ref={root} collapsable={false} style={[st.fill, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }, lens && { backgroundColor: 'transparent' }]}>
+      {lens && <Mask w={win.width} h={win.height} lens={lens} />}
       <View style={st.head}>
         <Pressable hitSlop={14} onPressIn={onBack} style={st.headBtn}>
           <Ionicons name="videocam-outline" size={24} color={colors.text} />
@@ -318,8 +384,19 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
       </View>
       {portrait ? (
         <>
-          <ScrollView contentContainerStyle={st.body}>
-            {compass}
+          {/* busola nu se derulează: camera trebuie să rămână sub ea */}
+          {tablet ? (
+            <View style={st.top}>
+              <View style={{ width: dial }}>{compass}</View>
+              <View style={{ flex: 1, justifyContent: 'center', gap: 12 }}>
+                {notices}
+                {tiltBlock}
+              </View>
+            </View>
+          ) : (
+            <View style={{ paddingVertical: 8 }}>{compass}</View>
+          )}
+          <ScrollView style={st.scroll} contentContainerStyle={st.body}>
             {rest}
           </ScrollView>
           <View style={[st.foot, { paddingBottom: insets.bottom + 10 }]}>{actions}</View>
@@ -327,6 +404,11 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
       ) : (
         <View style={[st.wide, { paddingBottom: insets.bottom }]}>
           <View style={{ width: dial, justifyContent: 'center' }}>{compass}</View>
+          {low && (
+            <View style={{ justifyContent: 'center' }}>
+              <LensControls column />
+            </View>
+          )}
           <View style={{ flex: 1 }}>
             <ScrollView contentContainerStyle={{ paddingVertical: 6 }}>{rest}</ScrollView>
             <View style={{ paddingVertical: 8 }}>{actions}</View>
@@ -406,6 +488,12 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
         </Sheet>
       )}
 
+      {metric && (
+        <Sheet title={metric.label} onClose={() => setMetric(null)} portrait={portrait} bottom={insets.bottom}>
+          <MetricDetail m={metric} width={Math.min(win.width, 620) - 28} minutes={o.chartMin} now={now} />
+        </Sheet>
+      )}
+
       {map && (
         <View style={StyleSheet.absoluteFill}>
           <RouteMap track={map.track} markers={map.markers} onClose={() => setMap(null)} />
@@ -416,7 +504,19 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
 }
 
 const NONE: TrailPoint[] = []
-const NO_KEYS: ObdKey[] = []
+
+/** fundalul ecranului, cu o gaură rotundă în locul imaginii */
+const Mask = memo(function Mask({ w, h, lens }: { w: number; h: number; lens: LensRect }) {
+  // cu un pixel mai mică decât cercul busolei, ca marginea să fie acoperită de inel
+  const r = lens.size / 2 - 1
+  const cy = lens.y + lens.size / 2
+  const x = lens.x + lens.size / 2 - r
+  return (
+    <Svg pointerEvents="none" width={w} height={h} style={StyleSheet.absoluteFill}>
+      <Path fillRule="evenodd" fill={colors.bg} d={`M0,0H${w}V${h}H0ZM${x},${cy}a${r},${r} 0 1 0 ${2 * r},0a${r},${r} 0 1 0 ${-2 * r},0Z`} />
+    </Svg>
+  )
+})
 
 function Btn({ icon, text, onPress, color = colors.text, big }: { icon: Icon; text: string; onPress: () => void; color?: string; big?: boolean }) {
   return (
@@ -481,19 +581,25 @@ const st = StyleSheet.create({
   title: { color: colors.text, fontSize: 19, fontWeight: '700' },
   rec: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   recDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#ff9f1c' },
-  body: { padding: 8, paddingBottom: 16, gap: 12 },
+  scroll: { flex: 1, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  body: { padding: 10, paddingBottom: 16, gap: 12 },
+  top: { flexDirection: 'row', gap: 16, padding: 10 },
   wide: { flex: 1, flexDirection: 'row', gap: 12, paddingHorizontal: 6 },
-  hdgRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 2 },
-  hdg: { color: colors.text, fontSize: 28, lineHeight: 32, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  cornerTL: { position: 'absolute', left: 0, top: 0 },
+  cornerTR: { position: 'absolute', right: 0, top: 0 },
+  cornerBR: { position: 'absolute', right: 0, bottom: 0 },
+  round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  scale: { height: 36, borderRadius: 18, paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  scaleText: { color: colors.text, fontSize: 13, fontWeight: '700' },
+  wind: { color: colors.muted, fontSize: 13, fontWeight: '700' },
+  hdg: { color: colors.text, fontSize: 27, lineHeight: 31, fontWeight: '800', fontVariant: ['tabular-nums'] },
   muted: { color: colors.muted, fontSize: 12, fontWeight: '500' },
   banner: { borderWidth: 1.5, borderRadius: 10, padding: 10 },
   bannerText: { fontSize: 14, fontWeight: '700', textAlign: 'center' },
   guide: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderRadius: 12, padding: 12 },
   guideBig: { color: colors.text, fontSize: 24, fontWeight: '800' },
   guideStop: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 8, backgroundColor: colors.chip },
-  nums: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', gap: 10 },
   gauges: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
-  obd: { gap: 6, alignItems: 'center' },
   row: { flexDirection: 'row', gap: 8 },
   btn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, paddingVertical: 11, paddingHorizontal: 6 },
   btnBig: { flexDirection: 'column', gap: 3, minHeight: 64, paddingVertical: 8, backgroundColor: colors.chip },

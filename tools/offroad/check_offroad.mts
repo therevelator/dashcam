@@ -2,7 +2,7 @@
 // Verifică modul Offroad: întoarcerea pe traseu, obstacolele, înclinarea mașinii, avertizarea și GPX.
 // node --experimental-strip-types tools/offroad/check_offroad.mts
 import {
-  acceptPoint, angDiff, bearing, carTilt, carZero, distM, ObstacleWatch, RouteGuide, TiltAlarm, trailGpx, trailStats, withoutLoops,
+  acceptPoint, angDiff, bearing, bridge, carTilt, carZero, distM, ObstacleWatch, RouteGuide, SteadyPeak, TiltAlarm, TimeRing, trailGpx, trailStats, withoutLoops,
 } from '../../src/lib/offroadCore.ts'
 
 let bad = 0
@@ -25,6 +25,24 @@ const line = (...c) => {
       out.push(at(c[i - 1][0] + ((c[i][0] - c[i - 1][0]) * k) / n, c[i - 1][1] + ((c[i][1] - c[i - 1][1]) * k) / n, c[i][2] ?? 800, (clock += 1000)))
   }
   return out
+}
+
+// graficele: ultimele valori pe coloane, golurile și maximele
+{
+  const r = new TimeRing(100, 90)
+  for (let i = 0; i < 250; i++) r.push(i, 1000 + i * 100)
+  r.push(999, 1000 + 249 * 100 + 10)
+  const c = r.columns(1000, 10, 1000 + 249 * 100 + 50)
+  ok(c.length === 10 && c.every((v) => v != null), 'coloane pline')
+  near(c[9], 249, 0.6, 'ultima coloană (proba venită prea repede e sărită)')
+  near(c[0], 240, 0.6, 'prima coloană')
+  ok(r.columns(20_000, 20, 1000 + 249 * 100).filter((v) => v == null).length === 10, 'ce a ieșit din buffer lipsește')
+  ok(JSON.stringify(bridge([1, null, 3, null, null, null, 9], 2)) === '[1,2,3,null,null,null,9]', 'golul scurt se leagă, cel lung rămâne')
+  const p = new SteadyPeak(3)
+  ;[2, 30, 2, 3, 12, 14, 13, 5].forEach((v) => p.feed(v))
+  near(p.value, 12, 0.01, 'maximul ținut, nu groapa de 30°')
+  ;[-20, -21, -22].forEach((v) => p.feed(v))
+  near(p.value, -20, 0.01, 'maximul păstrează semnul')
 }
 
 near(distM(at(0, 0), at(300, 400)), 500, 1, 'distanța')

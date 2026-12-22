@@ -158,6 +158,19 @@ export function useObdScreen() {
   }, [])
 }
 
+/** valorile cerute de ecranul Offroad cât e deschis (pe lângă cele alese pentru cameră) */
+let extraKeys: readonly ObdKey[] | null = null
+/** Citește des valorile date cât timp componenta e montată; null = nimic în plus. */
+export function useObdKeys(keys: readonly ObdKey[] | null) {
+  useEffect(() => {
+    extraKeys = keys
+    wake?.()
+    return () => {
+      extraKeys = null
+    }
+  }, [keys])
+}
+
 /** câți se uită acum la pagina Live (overlay-ul de acolo arată toate valorile mașinii) */
 let remoteUsers = false
 /** Pagina Live e deschisă: citim tot (ca pe ecranul OBD), fără să grăbim UI-ul telefonului. */
@@ -843,9 +856,7 @@ const BACKGROUND_FAST: ObdKey[] = ['rpm', 'speed']
 function shownKeys(): Set<ObdKey> | 'all' {
   if (screenUsers > 0 || remoteUsers) return 'all'
   const o = getSettings().obd
-  // ecranul Offroad arată aceleași valori, chiar dacă widgeturile de pe cameră sunt ascunse
-  const off = getSettings().offroad
-  return new Set(o.showInHud || (off.enabled && off.show.obd) ? o.hudKeys ?? [] : [])
+  return new Set([...(o.showInHud ? o.hudKeys ?? [] : []), ...(extraKeys ?? [])])
 }
 
 /** Perioada de bază (factorul 1) a unui PID acum, și dacă se rar-ește când adaptorul e lent; null = nu se citește. */

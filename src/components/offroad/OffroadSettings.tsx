@@ -20,7 +20,10 @@ export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
         label={tr('Mod Offroad')}
         hint={tr('Se pornește și din Acces rapid. Ecranul Offroad apare și în bara de jos a panoului de bord. Camera înregistrează în continuare. Aplicația trebuie să rămână deschisă pe ecran.')}
         value={o.enabled}
-        onChange={setOffroad}
+        onChange={(on) => {
+          setOffroad(on)
+          if (on) onOpen?.()
+        }}
       />
       {o.enabled && (
         <>
