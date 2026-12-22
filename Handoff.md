@@ -118,7 +118,7 @@ Do not start these unless the owner asks:
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
 | 2026-12-22 | `7d1b133` | see Actions | GoPro Hero 6 as a second camera |
-| 2026-12-22 | `cc82f02` | 121 | Stable Live video and tunnel fallback, clips list with colors and Delete all, impact without potholes, signs announced once, 30 limit ends after 50 m, faster signs on Android 9, newer models at start, Offroad in Quick access |
+| 2026-12-22 | `cc82f02` | 121 (APK only, no macOS runner was free) | Stable Live video and tunnel fallback, clips list with colors and Delete all, impact without potholes, signs announced once, 30 limit ends after 50 m, faster signs on Android 9, newer models at start, Offroad in Quick access |
 | 2026-12-22 | `2ed717b` | 118 | Four dial themes instead of Cockpit, buttons in the text-only HUD, Offroad mode, pitch and roll with history, Live video in release builds, sign model v4 trains only on demand |
 | 2026-12-21 | `c732b01` | none (`[skip ci]`) | `Handoff.md` added, and the rule in `AGENTS.md` to read and update it |
 | 2026-12-21 | `700b10c` | 113 | Live page: English version works again, video restarts after a network pause, CI check for the page script |
