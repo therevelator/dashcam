@@ -1,6 +1,6 @@
 # Telegram alerts (Bring Your Own Bot)
 
-The car phone talks directly to the official Telegram Bot API (`https://api.telegram.org`) over HTTPS. **Telegram does not need to be installed on the DashCam phone** — it typically runs on the user's second/personal phone. No `tg://` deep links are used.
+The car phone talks directly to the official Telegram Bot API (`https://api.telegram.org`) over HTTPS. **Telegram does not need to be installed on the IronGate Drive phone** — it typically runs on the user's second/personal phone. No `tg://` deep links are used.
 
 ## Secure token storage
 
@@ -12,11 +12,11 @@ The car phone talks directly to the official Telegram Bot API (`https://api.tele
 ## Cross-device pairing flow
 
 1. On your **personal phone**, open Telegram and send `/newbot` to `@BotFather`, then copy the `bot_token`.
-2. In DashCam on the **car phone**: *Settings → Telegram alerts* → paste `bot_token` and tap **Verify** (`getMe`, displays `@username_bot` and saves the token in Keystore/Keychain).
+2. In IronGate Drive on the **car phone**: *Settings → Telegram alerts* → paste `bot_token` and tap **Verify** (`getMe`, displays `@username_bot` and saves the token in Keystore/Keychain).
 3. On your **personal phone**, open your new bot and tap **Start** (`/start`).
-4. In DashCam, tap **Detect** (`getUpdates` auto-fills `chat_id`; manual `chat_id` input is also available as fallback).
-5. Tap **Send a test** (`✅ DashCam connected`).
-6. Security note: if a token is ever exposed, use `/revoke` in `@BotFather` and **Disconnect** in DashCam.
+4. In IronGate Drive, tap **Detect** (`getUpdates` auto-fills `chat_id`; manual `chat_id` input is also available as fallback).
+5. Tap **Send a test** (`✅ IronGate Drive connected`).
+6. Security note: if a token is ever exposed, use `/revoke` in `@BotFather` and **Disconnect** in IronGate Drive.
 
 ## When messages are sent
 

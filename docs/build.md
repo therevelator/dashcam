@@ -22,17 +22,17 @@ On every push to `main`:
 | Job | Output |
 |---|---|
 | `typecheck` | TypeScript + i18n check (warning only) |
-| `android` | `DashCam.apk`: release, signed with the Expo debug key, installs directly |
-| `android-test` | `DashCam-test.apk` with developer mode, artifact only (14 days) |
-| `ios` | `DashCam-unsigned.ipa` |
+| `android` | `IronGateDrive.apk`: release, signed with the Expo debug key, installs directly |
+| `android-test` | `IronGateDrive-test.apk` with developer mode, artifact only (14 days) |
+| `ios` | `IronGateDrive-unsigned.ipa` |
 | `release` | GitHub release `build-N` with the APK and IPA |
 
 Concurrency cancels an older run on the same branch, so a manual run gets cancelled by a later push. Wait for the push run instead.
 
 ## Install
 
-- **Android**: download `DashCam.apk` from the [latest release](https://github.com/therevelator/dashcam/releases/latest) and install (allow unknown sources). Android 7.0+.
-- **iPhone**: install `DashCam-unsigned.ipa` with Sideloadly or AltStore using your Apple ID. With a free Apple ID it expires after 7 days.
+- **Android**: download `IronGateDrive.apk` from the [latest release](https://github.com/therevelator/dashcam/releases/latest) and install (allow unknown sources). Android 7.0+.
+- **iPhone**: install `IronGateDrive-unsigned.ipa` with Sideloadly or AltStore using your Apple ID. With a free Apple ID it expires after 7 days.
 
 ## Model and data workflows
 

@@ -548,7 +548,7 @@ ${section(tr('Stop și Cedează'), table(checks))}
 ${section(tr('Numere de înmatriculare'), table(plates))}
 ${section(tr('Temperatură și baterie'), table(temps))}
 ${section(tr('Clipuri păstrate'), table(clips))}
-<p class="muted">${tr('Generat de DashCam')} · ${esc(new Date().toLocaleString(locale()))}</p>
+<p class="muted">${tr('Generat de IronGate Drive')} · ${esc(new Date().toLocaleString(locale()))}</p>
 </body></html>`
 }
 

@@ -122,7 +122,7 @@ export function useTelegramWatch(o: {
   // ---- pornirea aplicației (după un crash / repornire a telefonului știi că filmează iar) ----
   useEffect(() => {
     const t = setTimeout(() => {
-      if (telegramWants('appStart')) alertAsync(tr('▶️ DashCam pornit\nMod {modeName}', { modeName: ref.current.modeName }), undefined, { event: 'appStart' })
+      if (telegramWants('appStart')) alertAsync(tr('▶️ IronGate Drive pornit\nMod {modeName}', { modeName: ref.current.modeName }), undefined, { event: 'appStart' })
     }, 8000)
     return () => clearTimeout(t)
   }, [])

@@ -21,7 +21,7 @@ import { t } from '../i18n'
 
 /**
  * Backup-ul pe Google Drive: clipurile blocate (Salvate) și cele de eveniment (Impact) urcă în
- * folderul DashCam, unul câte unul, DOAR pe Wi-Fi și doar cu aplicația deschisă. Bucla nu urcă.
+ * folderul IronGate Drive, unul câte unul, DOAR pe Wi-Fi și doar cu aplicația deschisă. Bucla nu urcă.
  * Ce s-a urcat se ține într-un JSON mic pe telefon (numele clipului -> fișierul de pe Drive), ca
  * raportul zilei să pună codul QR spre clip, iar limita de spațiu să știe ce poate șterge.
  */
@@ -146,7 +146,7 @@ export async function reserveClips(clips: { name: string; impact: boolean; t: nu
     const f = await folder()
     for (const c of clips) {
       if (state.files[c.name]) continue
-      const id = await reserveFile(f, c.name, mimeOf(c.name), c.impact ? t('Clip de eveniment (DashCam)') : t('Clip salvat (DashCam)'))
+      const id = await reserveFile(f, c.name, mimeOf(c.name), c.impact ? t('Clip de eveniment (IronGate Drive)') : t('Clip salvat (IronGate Drive)'))
       state.files[c.name] = { id, size: 0, uploadedAt: 0, impact: c.impact, t: c.t }
       save()
     }
@@ -190,7 +190,7 @@ export async function runDriveBackup(opts: { force?: boolean; stop?: () => boole
       // rezervat dar șters între timp din Drive: îl facem din nou
       if (e && !(await fileExists(e.id))) e = undefined
       if (!e) {
-        const id = await reserveFile(f, c.name, mimeOf(c.name), c.impact ? t('Clip de eveniment (DashCam)') : t('Clip salvat (DashCam)'))
+        const id = await reserveFile(f, c.name, mimeOf(c.name), c.impact ? t('Clip de eveniment (IronGate Drive)') : t('Clip salvat (IronGate Drive)'))
         e = { id, size: 0, uploadedAt: 0, impact: c.impact, t: c.modified }
       } else if (d.publicLinks) await makePublic(e.id).catch(() => {})
       const size = await uploadContent(e.id, toPath(c.uri), mimeOf(c.name))

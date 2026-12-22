@@ -8,7 +8,7 @@ import Constants from 'expo-constants'
  */
 
 /** OpenStreetMap cere un nume de aplicație la fiecare cerere */
-export const MAP_USER_AGENT = `DashCam/${Constants.expoConfig?.version ?? '1.0'}`
+export const MAP_USER_AGENT = `IronGateDrive/${Constants.expoConfig?.version ?? '1.0'}`
 
 const TILE = 256
 /** ca pe harta din aplicație: un drum foarte scurt nu se mărește la nesfârșit */

@@ -327,7 +327,7 @@ ${clipCards ? `<h2>${tr('Clipuri păstrate')}</h2>${drive ? tr('<div class="mute
 ${events ? `<h2>${tr('Evenimente')}</h2><table>${events}</table>` : ''}
 ${potRows ? `<h2>${tr('Gropi')}</h2><table>${potRows}</table>` : ''}
 ${jamRows ? `<h2>${tr('Aglomerat')}</h2><table>${jamRows}</table>` : ''}
-<p class="muted">${tr('Generat de DashCam')} · ${esc(new Date().toLocaleString(locale()))}</p>
+<p class="muted">${tr('Generat de IronGate Drive')} · ${esc(new Date().toLocaleString(locale()))}</p>
 </body></html>`
 
   const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 })

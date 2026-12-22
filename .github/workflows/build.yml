@@ -102,15 +102,15 @@ jobs:
       - name: Build APK (release, semnat cu cheia debug)
         working-directory: android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
-      - run: mv android/app/build/outputs/apk/release/app-release.apk DashCam.apk
+      - run: mv android/app/build/outputs/apk/release/app-release.apk IronGateDrive.apk
       - name: Clasa căutată după nume a rămas în APK (altfel Live nu are imagine)
         run: |
-          mkdir -p /tmp/dex && unzip -qo DashCam.apk 'classes*.dex' -d /tmp/dex
+          mkdir -p /tmp/dex && unzip -qo IronGateDrive.apk 'classes*.dex' -d /tmp/dex
           grep -aqF 'Landroidx/camera/view/PreviewView;' /tmp/dex/classes*.dex
       - uses: actions/upload-artifact@v4
         with:
-          name: DashCam-android
-          path: DashCam.apk
+          name: IronGateDrive-android
+          path: IronGateDrive.apk
 
   # Build de test: același cod cu Developer mode (EXPO_PUBLIC_DEV_TOOLS=1). Doar artefact al rulării,
   # NU intră în release-ul public, deci cine descarcă aplicația nu are cum să ajungă la Developer mode.
@@ -136,11 +136,11 @@ jobs:
       - name: Build APK de test (Developer mode)
         working-directory: android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
-      - run: mv android/app/build/outputs/apk/release/app-release.apk DashCam-test.apk
+      - run: mv android/app/build/outputs/apk/release/app-release.apk IronGateDrive-test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: DashCam-android-test
-          path: DashCam-test.apk
+          name: IronGateDrive-android-test
+          path: IronGateDrive-test.apk
           retention-days: 14
 
   ios:
@@ -163,8 +163,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild \
-            -workspace ios/DashCam.xcworkspace \
-            -scheme DashCam \
+            -workspace ios/IronGateDrive.xcworkspace \
+            -scheme IronGateDrive \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
@@ -174,12 +174,12 @@ jobs:
       - name: Împachetează IPA nesemnat (pentru Sideloadly / AltStore)
         run: |
           mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/DashCam.app Payload/
-          zip -qry DashCam-unsigned.ipa Payload
+          cp -R build/Build/Products/Release-iphoneos/IronGateDrive.app Payload/
+          zip -qry IronGateDrive-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: DashCam-ios-unsigned
-          path: DashCam-unsigned.ipa
+          name: IronGateDrive-ios-unsigned
+          path: IronGateDrive-unsigned.ipa
 
   release:
     # APK-ul se publică și dacă build-ul iOS pică
@@ -195,8 +195,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: DashCam build ${{ github.run_number }}
+          name: IronGate Drive build ${{ github.run_number }}
           make_latest: true
           files: |
-            DashCam.apk
-            DashCam-unsigned.ipa
+            IronGateDrive.apk
+            IronGateDrive-unsigned.ipa

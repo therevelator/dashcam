@@ -1,15 +1,15 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "DashCam folosește camera ca să înregistreze drumul.",
-    "NSMicrophoneUsageDescription": "DashCam înregistrează sunetul din mașină, dacă activezi asta în mod.",
+    "NSCameraUsageDescription": "IronGate Drive folosește camera ca să înregistreze drumul.",
+    "NSMicrophoneUsageDescription": "IronGate Drive înregistrează sunetul din mașină, dacă activezi asta în mod.",
     "Start / stop": "Pornește / oprește",
     "Save clip": "Salvează clipul",
     "Parking mode": "Mod parcare",
-    "NSLocationWhenInUseUsageDescription": "DashCam folosește GPS-ul pentru viteză, traseul clipurilor și ștampila de pe video.",
-    "NSPhotoLibraryUsageDescription": "DashCam salvează clipurile și pozele în galerie.",
-    "NSPhotoLibraryAddUsageDescription": "DashCam salvează clipurile și pozele în galerie.",
-    "NSMotionUsageDescription": "DashCam folosește accelerometrul ca să detecteze impacturile.",
-    "NSBluetoothAlwaysUsageDescription": "DashCam se conectează la adaptorul OBD-II Bluetooth ca să afișeze datele motorului (turație, temperatură, tensiune) și la GoPro ca să filmeze odată cu telefonul.",
-    "NSLocalNetworkUsageDescription": "DashCam arată imaginea live de la GoPro prin Wi-Fi-ul camerei."
+    "NSLocationWhenInUseUsageDescription": "IronGate Drive folosește GPS-ul pentru viteză, traseul clipurilor și ștampila de pe video.",
+    "NSPhotoLibraryUsageDescription": "IronGate Drive salvează clipurile și pozele în galerie.",
+    "NSPhotoLibraryAddUsageDescription": "IronGate Drive salvează clipurile și pozele în galerie.",
+    "NSMotionUsageDescription": "IronGate Drive folosește accelerometrul ca să detecteze impacturile.",
+    "NSBluetoothAlwaysUsageDescription": "IronGate Drive se conectează la adaptorul OBD-II Bluetooth ca să afișeze datele motorului (turație, temperatură, tensiune) și la GoPro ca să filmeze odată cu telefonul.",
+    "NSLocalNetworkUsageDescription": "IronGate Drive arată imaginea live de la GoPro prin Wi-Fi-ul camerei."
   }
 }

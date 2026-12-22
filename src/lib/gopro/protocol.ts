@@ -29,7 +29,7 @@ export const HTTP = {
   videoMode: '/gp/gpControl/command/mode?p=0',
   tag: '/gp/gpControl/command/storage/tag_moment',
   status: '/gp/gpControl/status',
-  pairDone: '/gp/gpControl/command/wireless/pair/complete?success=1&deviceName=DashCam',
+  pairDone: '/gp/gpControl/command/wireless/pair/complete?success=1&deviceName=IronGate',
   streamStart: '/gp/gpControl/execute?p1=gpStream&c1=restart',
   streamStop: '/gp/gpControl/execute?p1=gpStream&c1=stop',
   /** cel mai bun flux al lui Hero 6: 720p, 4 Mbps; `small` (480p, 1 Mbps) dacă nu vine */

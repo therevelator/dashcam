@@ -439,7 +439,7 @@ export interface DriveSettings {
   nativeLinked: boolean
   /** contul conectat (afișat în Setări) */
   account: string
-  /** spațiul maxim ocupat de folderul DashCam pe Drive, GB; peste el se șterg cele mai vechi copii (0 = fără limită) */
+  /** spațiul maxim ocupat de folderul IronGate Drive pe Drive, GB; peste el se șterg cele mai vechi copii (0 = fără limită) */
   maxGb: number
   /** după urcarea verificată, clipul se șterge de pe telefon */
   deleteLocal: boolean
@@ -792,7 +792,7 @@ export const defaultSettings = (): AppSettings => ({
   videoBitrate: 'auto',
   permissionsAsked: false,
   storageLocation: 'internal',
-  // pe iOS clipurile stau în aplicație (și în Fișiere → DashCam); galeria e doar la cerere
+  // pe iOS clipurile stau în aplicație (și în Fișiere → IronGate Drive); galeria e doar la cerere
   copyToGallery: Platform.OS !== 'ios',
   orientation: 'auto',
   uiTheme: 'frost',

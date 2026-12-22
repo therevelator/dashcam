@@ -104,7 +104,7 @@ export async function checkSystem(): Promise<SystemCheck[]> {
           : t('Acces permis')
         : t('Acces refuzat'),
       level: granted ? (p.ios?.accuracy === 'reduced' ? 'warn' : 'ok') : 'bad',
-      hint: Platform.OS === 'ios' && granted && p.ios?.accuracy === 'reduced' ? t('Setări → DashCam → Localizare → Locație precisă') : undefined,
+      hint: Platform.OS === 'ios' && granted && p.ios?.accuracy === 'reduced' ? t('Setări → IronGate Drive → Localizare → Locație precisă') : undefined,
       fix:
         granted && p.ios?.accuracy !== 'reduced'
           ? undefined
@@ -145,13 +145,13 @@ export async function checkSystem(): Promise<SystemCheck[]> {
       status: restricted
         ? t('Aplicația e „Restricționată” în fundal')
         : optimized
-          ? t('Pornită pentru DashCam')
+          ? t('Pornită pentru IronGate Drive')
           : t('Exclusă (nu se optimizează)'),
       level: restricted || optimized ? 'bad' : 'ok',
       hint: restricted
         ? t('Informații aplicație → Baterie → Nerestricționat')
         : samsung
-          ? t('Pe Samsung, și: Setări → Îngrijire dispozitiv → Baterie → Limite utilizare în fundal → DashCam la „Aplicații care nu intră niciodată în repaus”.')
+          ? t('Pe Samsung, și: Setări → Îngrijire dispozitiv → Baterie → Limite utilizare în fundal → IronGate Drive la „Aplicații care nu intră niciodată în repaus”.')
           : undefined,
       fix: restricted ? () => openAndroid('app') : optimized ? () => openAndroid('battery') : undefined,
     })

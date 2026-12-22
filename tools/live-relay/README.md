@@ -1,4 +1,4 @@
-# DashCam Live relay (Cloudflare Worker)
+# IronGate Drive Live relay (Cloudflare Worker)
 
 A fixed public link for the Live page, on the free Cloudflare Workers plan. No domain, no extra binary on the phone, nothing to set up in the app.
 
@@ -28,7 +28,7 @@ One-time setup, from a phone browser:
 2. https://dash.cloudflare.com/profile/api-tokens → *Create Token* → template **Edit Cloudflare Workers** → *Account Resources*: your account → *Continue to summary* → *Create Token* → copy it.
 3. https://github.com/therevelator/dashcam/settings/secrets/actions → *New repository secret*, name `CLOUDFLARE_API_TOKEN`, paste the token.
 
-The next build deploys the Worker. If the account has no workers.dev subdomain yet, the job creates `dashcam-<6 characters of the account id>`. The address is then `https://dashcam-live.<subdomain>.workers.dev`, and `/health` answers `DashCam Live relay OK`.
+The next build deploys the Worker. If the account has no workers.dev subdomain yet, the job creates `dashcam-<6 characters of the account id>`. The address is then `https://dashcam-live.<subdomain>.workers.dev`, and `/health` answers `IronGate Drive Live relay OK`.
 
 Without a build: in the app, *Settings → Live → Automatic Cloudflare setup*, paste the same token and tap *Configure* (`src/lib/cloudflareDeploy.ts`, which holds a copy of this Worker: change both together).
 

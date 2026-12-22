@@ -143,7 +143,7 @@ export function getDeviceCapabilities(opts?: {
 }
 
 /**
- * Build de test (CI: DashCam-test.apk, EXPO_PUBLIC_DEV_TOOLS=1): are Developer mode în Setări.
+ * Build de test (CI: IronGateDrive-test.apk, EXPO_PUBLIC_DEV_TOOLS=1): are Developer mode în Setări.
  * În APK-ul public variabila lipsește, deci Developer mode nu există deloc (nici ascuns).
  */
 export const DEV_TOOLS = process.env.EXPO_PUBLIC_DEV_TOOLS === '1'

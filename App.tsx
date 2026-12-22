@@ -137,7 +137,7 @@ export default function App() {
       <View style={styles.fill}>
         {!camera.hasPermission ? (
           <View style={styles.center}>
-            <Text style={styles.title}>{tr('DashCam are nevoie de cameră')}</Text>
+            <Text style={styles.title}>{tr('IronGate Drive are nevoie de cameră')}</Text>
             <Text style={styles.text}>{tr('Fără acces la cameră nu am ce înregistra.')}</Text>
             {asked && (
               <Pressable
@@ -190,7 +190,7 @@ export default function App() {
             )}
           </>
         )}
-        {/* peste orice, și peste ecranul „DashCam are nevoie de cameră”: de aici se poate da accesul */}
+        {/* peste orice, și peste ecranul „IronGate Drive are nevoie de cameră”: de aici se poate da accesul */}
         {screen === 'status' && (
           <View style={StyleSheet.absoluteFill}>
             <SystemStatusScreen

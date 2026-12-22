@@ -40,7 +40,7 @@
     <receiver
       android:name="expo.modules.dashcamstorage.DashcamWidgetProvider"
       android:exported="true"
-      android:label="DashCam">
+      android:label="IronGate Drive">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>

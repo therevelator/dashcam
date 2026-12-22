@@ -17,7 +17,7 @@ import android.os.PowerManager
  * rămân active. (Imaginea camerei are nevoie de preview, deci de ecran aprins; aici ținem doar
  * rețeaua și poziția.)
  *
- * Notificarea e obligatorie pentru un serviciu de prim-plan și arată că DashCam transmite.
+ * Notificarea e obligatorie pentru un serviciu de prim-plan și arată că IronGate Drive transmite.
  */
 class LiveForegroundService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
@@ -54,7 +54,7 @@ class LiveForegroundService : Service() {
   private fun buildNotification(): Notification {
     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= 26) {
-      val ch = NotificationChannel(CHANNEL, "DashCam Live", NotificationManager.IMPORTANCE_LOW)
+      val ch = NotificationChannel(CHANNEL, "IronGate Drive Live", NotificationManager.IMPORTANCE_LOW)
       ch.setShowBadge(false)
       nm.createNotificationChannel(ch)
     }
@@ -77,7 +77,7 @@ class LiveForegroundService : Service() {
     private const val NOTIF_ID = 4201
 
     /** textele notificării, în limba aplicației (le trimite JS-ul înainte de pornire) */
-    @Volatile var title = "DashCam – Live"
+    @Volatile var title = "IronGate Drive – Live"
     @Volatile var text = "Location and link stay active while the app is open in the background."
 
     fun start(ctx: Context) {

@@ -10,7 +10,7 @@ import { t as tr } from '../i18n'
 
 /** Clipurile din buclă stau în folderul aplicației; doar cele salvate ajung în galerie. */
 export const internalLoopDir = new Directory(Paths.document, 'loop')
-const ALBUM = 'DashCam'
+const ALBUM = 'IronGate Drive'
 
 export type StorageLocation = 'internal' | 'sd'
 
@@ -243,7 +243,7 @@ async function getAlbum(): Promise<Album | null> {
 /** Galeria telefonului e doar o copie opțională: fără permisiune o sărim în tăcere. */
 async function hasGalleryPermission() {
   try {
-    // iOS: albumul DashCam cere acces complet la Poze, nu doar „adăugare”
+    // iOS: albumul IronGate Drive cere acces complet la Poze, nu doar „adăugare”
     return (await getPermissionsAsync(Platform.OS === 'android')).granted
   } catch {
     return false
@@ -259,7 +259,7 @@ export async function requestGalleryPermission(): Promise<boolean> {
   }
 }
 
-/** Copiază un fișier în galerie, în albumul DashCam. */
+/** Copiază un fișier în galerie, în albumul IronGate Drive. */
 async function copyToGallery(pathOrUri: string): Promise<Asset> {
   const uri = toUri(pathOrUri)
   const album = await getAlbum()

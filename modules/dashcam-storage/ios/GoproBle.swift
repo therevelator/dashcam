@@ -54,7 +54,7 @@ final class GoproBle: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     while c.state != .poweredOn {
       switch c.state {
       case .poweredOff: throw GoproError(L.tr("Bluetooth-ul e oprit", "Bluetooth is off"))
-      case .unauthorized: throw GoproError(L.tr("Lipsește permisiunea Bluetooth (Setări → DashCam → Bluetooth)", "Bluetooth permission missing (Settings → DashCam → Bluetooth)"))
+      case .unauthorized: throw GoproError(L.tr("Lipsește permisiunea Bluetooth (Setări → IronGate Drive → Bluetooth)", "Bluetooth permission missing (Settings → IronGate Drive → Bluetooth)"))
       case .unsupported: throw GoproError(L.tr("Telefonul nu suportă Bluetooth LE", "This phone doesn't support Bluetooth LE"))
       default: break
       }

@@ -27,4 +27,4 @@ English by default. On first start a language screen (English preselected); late
 
 ## Developer mode
 
-Not reachable in the public app. Only the test APK (`DashCam-test.apk`, CI job `android-test`, built with `EXPO_PUBLIC_DEV_TOOLS=1`, kept 14 days as an artifact, never in a release) has the developer panel: metrics, probes, dropped frames per segment, exposure values.
+Not reachable in the public app. Only the test APK (`IronGateDrive-test.apk`, CI job `android-test`, built with `EXPO_PUBLIC_DEV_TOOLS=1`, kept 14 days as an artifact, never in a release) has the developer panel: metrics, probes, dropped frames per segment, exposure values.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Verifică un pachet de probă DashCam (ZIP dezarhivat): amprentele din manifest.json și lanțul de
+ * Verifică un pachet de probă IronGate Drive (ZIP dezarhivat): amprentele din manifest.json și lanțul de
  * amprente (lant_amprente.jsonl sau hash_chain.jsonl). Mesajele sunt în limba pachetului. Fără dependențe: node verify.js <folder>
  * Ieșire 0 = tot ce se poate verifica e în regulă, 1 = ceva nu se potrivește.
  */

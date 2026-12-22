@@ -12,7 +12,7 @@ const eq = (name: string, got: unknown, exp: unknown) => {
 }
 
 // primul octet al fiecărei cereri e lungimea restului
-for (const [k, v] of Object.entries({ on: BLE.shutter(true), off: BLE.shutter(false), mode: BLE.videoMode, tag: BLE.tag, ap: BLE.wifiAp(true), status: BLE.status, pair: pairDone('DashCam') }))
+for (const [k, v] of Object.entries({ on: BLE.shutter(true), off: BLE.shutter(false), mode: BLE.videoMode, tag: BLE.tag, ap: BLE.wifiAp(true), status: BLE.status, pair: pairDone('IronGate') }))
   eq(`lungime ${k}`, v[0], v.length - 1)
 eq('shutter pornit', BLE.shutter(true), [3, 1, 1, 1])
 eq('Wi-Fi pornit', BLE.wifiAp(true), [3, 0x17, 1, 1])

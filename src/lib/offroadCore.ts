@@ -400,7 +400,7 @@ export function trailGpx(name: string, pts: readonly TrailPoint[], marks: readon
   })
   const wpt = marks.map((m) => `<wpt lat="${m.lat.toFixed(6)}" lon="${m.lon.toFixed(6)}">${ele(m.alt)}${time(m.t)}<name>${esc(m.name)}</name></wpt>\n`).join('')
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="DashCam" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="IronGate Drive" xmlns="http://www.topografix.com/GPX/1/1">
 ${wpt}<trk><name>${esc(name)}</name><trkseg>
 ${seg}</trkseg></trk>
 </gpx>

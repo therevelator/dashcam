@@ -5,7 +5,7 @@ import { detectChatId as detectBotChatId, sendMessage, verifyBotToken } from './
 
 /**
  * Client local pentru „Bring Your Own Telegram Bot” (cross-device: Telegram nu rulează pe telefonul
- * DashCam, ci pe al doilea telefon al utilizatorului). Token-ul este păstrat exclusiv în
+ * IronGate Drive, ci pe al doilea telefon al utilizatorului). Token-ul este păstrat exclusiv în
  * Android Keystore (AES-GCM) / iOS Keychain și nu este scris în settings.json sau în loguri.
  */
 export const TelegramClient = {
@@ -39,11 +39,11 @@ export const TelegramClient = {
     return chat
   },
 
-  /** Trimite mesajul de test (`✅ DashCam conectat`). */
+  /** Trimite mesajul de test (`✅ IronGate Drive conectat`). */
   async sendTestMessage() {
     const s = getSettings().telegram
     await sendMessage(
-      t('<b>✅ DashCam conectat</b>\nAlertele și instantaneele de parcare vor ajunge aici.'),
+      t('<b>✅ IronGate Drive conectat</b>\nAlertele și instantaneele de parcare vor ajunge aici.'),
       s,
       { html: true },
     )

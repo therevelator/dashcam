@@ -59,7 +59,7 @@ object LivePage {
   val HTML = """<!doctype html>
 <html lang="ro"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>DashCam</title>
+<title>IronGate Drive</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
  :root{--bg:#24272c;--card:#2c2f35;--hdr:#202328;--bd:#3a3e45;--tx:#f2f4f7;--mut:#9aa0a8;--grn:#3ccf6e;--org:#f5a524;--red:#ff5a4f;--chip:#34383f;--sel:#2f80ff}

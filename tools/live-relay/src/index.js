@@ -1,5 +1,5 @@
 /**
- * Relay Live DashCam (Cloudflare Worker + Durable Object).
+ * Relay Live IronGate Drive (Cloudflare Worker + Durable Object).
  *
  * Telefonul din mașină stă în spatele NAT-ului operatorului, deci serverul Live de pe el nu se vede
  * din internet. În loc de un tunel SSH gratuit (adresa se schimbă la fiecare reconectare), telefonul
@@ -57,7 +57,7 @@ export default {
       return env.CAR.get(env.CAR.idFromName(parts[2])).fetch(req)
     }
     if (url.pathname === '/' || url.pathname === '/health') {
-      return new Response('DashCam Live relay OK\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } })
+      return new Response('IronGate Drive Live relay OK\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } })
     }
     return new Response('404\n', { status: 404 })
   },
@@ -70,9 +70,9 @@ async function sha256(s) {
 
 const page = (status, ro, en) =>
   new Response(
-    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DashCam</title>` +
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IronGate Drive</title>` +
       `<body style="background:#24272c;color:#f2f4f7;font:16px system-ui,sans-serif;padding:32px;text-align:center">` +
-      `<h2>DashCam Live</h2><p>${ro}</p><p style="color:#9aa0a8">${en}</p>` +
+      `<h2>IronGate Drive Live</h2><p>${ro}</p><p style="color:#9aa0a8">${en}</p>` +
       `<script>setTimeout(function(){location.reload()},4000)</script></body>`,
     { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } },
   )

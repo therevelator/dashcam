@@ -29,7 +29,7 @@ export function DriveSection() {
 
   const [busy, setBusy] = useState(false)
   const done = (account: string) =>
-    say(t('Conectat{0}. Clipurile importante urcă în folderul DashCam când telefonul e pe Wi-Fi.', { 0: account ? `: ${account}` : '' }))
+    say(t('Conectat{0}. Clipurile importante urcă în folderul IronGate Drive când telefonul e pe Wi-Fi.', { 0: account ? `: ${account}` : '' }))
 
   const connect = async () => {
     if (nativeGoogle()) {
@@ -67,7 +67,7 @@ export function DriveSection() {
       {connected ? (
         <Row
           label={t('Conectat{0}', { 0: d.account ? `: ${d.account}` : '' })}
-          hint={t('Aplicația vede doar folderul DashCam creat de ea, nimic altceva din Drive.')}
+          hint={t('Aplicația vede doar folderul IronGate Drive creat de ea, nimic altceva din Drive.')}
         />
       ) : code ? (
         <View style={styles.code}>

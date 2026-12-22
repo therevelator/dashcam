@@ -190,7 +190,7 @@ function gpx(track: ClipTrack, title: string): string {
     )
     .join('\n')
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="DashCam" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="IronGate Drive" xmlns="http://www.topografix.com/GPX/1/1">
   <trk>
     <name>${title}</name>
     <trkseg>
@@ -271,7 +271,7 @@ function report(
   const unit = mph ? 'mph' : 'km/h'
   const conv = (s: number) => (mph ? s * 2.23694 : s * 3.6)
   const L: string[] = []
-  L.push(tr('PACHET DE PROBĂ — DashCam'), '')
+  L.push(tr('PACHET DE PROBĂ — IronGate Drive'), '')
   if (track) {
     L.push(tr('Început:  {0}  ({1})', { 0: localTime(track.start), 1: iso(track.start) }))
     L.push(tr('Sfârșit:  {0}  ({1})', { 0: localTime(track.end), 1: iso(track.end) }))

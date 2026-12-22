@@ -25,7 +25,7 @@ The repository is **public**. Never write keys, tokens, passwords, Live links, e
 
 ## What the app is
 
-A dashcam app for Android 7+ and iPhone, with an English and Romanian interface. It records in a loop, saves clips on impact or on demand, and adds speed limits and traffic signs, trips and reports, parking alerts on Telegram, OBD-II data, a Live page in the browser and Google Drive backup. Recognition and scoring run on the phone. Proprietary license (IronGate Software LTD).
+**IronGate Drive** (called DashCam until build 124): a dashcam app for Android 7+ and iPhone, with an English and Romanian interface. It records in a loop, saves clips on impact or on demand, and adds speed limits and traffic signs, trips and reports, parking alerts on Telegram, OBD-II data, a Live page in the browser and Google Drive backup. Recognition and scoring run on the phone. Proprietary license (IronGate Software LTD).
 
 Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, TypeScript, plus a local native module in Kotlin and Swift.
 
@@ -56,6 +56,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, TypeScript, plus a local 
 - **Pushing some paths on a `claude/**` branch starts a long workflow:** `tools/plates-model/**`, `tools/speed-map/**`, `plates-model.yml` or `speed-map.yml`. Sign model v4 trains only on demand.
 - **Native classes looked up by name need a keep rule** in `modules/dashcam-storage/android/consumer-rules.pro`. R8 renamed `PreviewView` in release builds and Live had no video; `build.yml` now checks the APK for it.
 - **Local HTTP to 127.0.0.1 from Kotlin must use a plain socket:** release builds block HttpURLConnection and OkHttp over `http://`.
+- **The old name stays in the ids on purpose:** `com.dashcam.app`, the `dashcam://` scheme, the slug, storage and keychain ids, module names. Changing them would install a second app without the owner's clips and settings. `expo prebuild` names the iOS project `IronGateDrive`, and `build.yml` uses that name.
 - **Translations live in the single `en` object** of `src/i18n/en.ts`. A second object there is never read. `node scripts/check-i18n.js` must say OK after a merge.
 - **Trip details and the trip PDF go together:** a new section on the screen (`JournalDetail` in `src/components/Journal.tsx`) also goes in `journalHtml` (`src/lib/tripReport.ts`).
 - **Pitch and roll have one source**, `src/lib/attitude.ts`. Roll is `null` when the phone lies flat.
@@ -67,6 +68,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, TypeScript, plus a local 
 
 All the work that started on 2026-12-21 and is on `main`:
 
+- **New name, IronGate Drive**, everywhere the user sees it: icon label, texts, permissions, reports, Telegram, Live page, stamp on video, file names of the APK and IPA. The Google Drive folder `DashCam` is renamed in place, so its files and links stay. New gallery copies go to an album with the new name; older copies stay in `DashCam`.
 - **Themes:** Frost (default) and Neon with panels at the bottom; Crystal, Military, Carbon and Retro with two dials. Cockpit is gone and a saved Cockpit setting becomes Carbon. Satellite count (Android; GPS signal quality on iPhone), OBD values in the bottom area, top bar Permanent / Collapsed, zoom capped at 3x. See [docs/themes.md](docs/themes.md).
 - **Text-only HUD:** the buttons are back (record, settings, quick access, save, photo). In build 113 it had none, so there was no way out of it.
 - **Offroad mode**, off by default, always reachable from Quick access: large compass, recorded track with backtrack and GPX, obstacles, inclinometer with rollover warning, OBD values, and a choice for a phone in the mount or in a pocket. See [docs/offroad.md](docs/offroad.md).
@@ -91,6 +93,7 @@ All the work that started on 2026-12-21 and is on `main`:
 From the latest pushes:
 
 - **`trip_details.pdf` and the fuller trip PDF:** checked in desktop Chromium with synthetic data. Never made on a phone, and the real street map in the PDF was not seen.
+- **New name:** type check, translation check and `expo prebuild` for both platforms only. Renaming the Google Drive folder was never run on a real account.
 - **English texts, new score weights, app icon, map limit of service roads:** checks and type check only.
 - **Cloudflare Live link and both links on Telegram:** checked on a desktop only, with frozen connections and the Android HTTP block simulated.
 - **Implausible limits and smaller overlay signs:** type-checked; the limit rules were tried on a few cases on a desktop. The Kotlin and Swift drawing code was compiled only by CI. The limit is stored in the clip, so a wrong one in an older clip stays there.
@@ -128,7 +131,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| 2026-12-22 | `9c16c58` | see Actions | Full trip report in the evidence ZIP and trip PDF, whole app in English, driver score weights, Cloudflare Live link works in release builds, both Live links on Telegram, new app icon |
+| 2026-12-22 | `9c16c58` | 124 | Full trip report in the evidence ZIP and trip PDF, whole app in English, driver score weights, Cloudflare Live link works in release builds, both Live links on Telegram, new app icon |
 | 2026-12-22 | `477f286` | 123 | One speed limit at a time, implausible limits ignored, smaller signs in the overlay |
 | 2026-12-22 | `7d1b133` | 122 | GoPro Hero 6 as a second camera |
 | 2026-12-22 | `cc82f02` | 121 (APK only, no macOS runner was free) | Stable Live video and tunnel fallback, clips list with colors and Delete all, impact without potholes, signs announced once, 30 limit ends after 50 m, faster signs on Android 9, newer models at start, Offroad in Quick access |

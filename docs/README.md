@@ -1,4 +1,4 @@
-# DashCam documentation
+# IronGate Drive documentation
 
 Detailed docs for every feature of the app, one page per topic. The top-level [README](../README.md) has the short overview.
 

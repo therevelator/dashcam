@@ -1,8 +1,8 @@
-# DashCam
+# IronGate Drive
 
 Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [VisionCamera 5](https://github.com/mrousavy/react-native-vision-camera). English and Romanian UI.
 
-**Download**: [latest release](https://github.com/therevelator/dashcam/releases/latest) (`DashCam.apk` for Android 7+, `DashCam-unsigned.ipa` for iPhone via Sideloadly / AltStore).
+**Download**: [latest release](https://github.com/therevelator/dashcam/releases/latest) (`IronGateDrive.apk` for Android 7+, `IronGateDrive-unsigned.ipa` for iPhone via Sideloadly / AltStore).
 
 **Full documentation**: [docs/](docs/README.md), one page per topic, with markers for what is not yet confirmed on a phone.
 
@@ -43,7 +43,7 @@ This is proprietary software, not open source. You may not copy, modify, redistr
 
 ## Pe scurt, în română
 
-DashCam e o aplicație de dashcam pentru Android și iPhone: înregistrare în buclă, salvare la buton sau la triplu tap, detecție de impact, Spate + Față simultan, mod Parcare cu alerte pe Telegram, OBD-II cu alerte de motor, telemetrie (forța g), overlay ales la export, blur pe numere, pagină Live în browser și backup pe Google Drive. Interfața e în engleză (implicit) și română.
+IronGate Drive e o aplicație de dashcam pentru Android și iPhone: înregistrare în buclă, salvare la buton sau la triplu tap, detecție de impact, Spate + Față simultan, mod Parcare cu alerte pe Telegram, OBD-II cu alerte de motor, telemetrie (forța g), overlay ales la export, blur pe numere, pagină Live în browser și backup pe Google Drive. Interfața e în engleză (implicit) și română.
 
 - Descărcare: [ultimul release](https://github.com/therevelator/dashcam/releases/latest) (APK pentru Android, IPA nesemnat pentru iPhone cu Sideloadly / AltStore).
 - Documentația completă, pe teme, e în [docs/](docs/README.md) (în engleză). Funcțiile încă neverificate pe telefon sunt marcate 🧪, cele în lucru 🚧.

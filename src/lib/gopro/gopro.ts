@@ -771,7 +771,7 @@ export async function goproPair(address: string) {
   try {
     ble = false
     await connectBle(address)
-    await goproNative.request('network', pairDone('DashCam'), 4000).catch(() => {})
+    await goproNative.request('network', pairDone('IronGate'), 4000).catch(() => {})
     updateSettings((s) => ({ ...s, gopro: { ...s.gopro, enabled: true } }))
   } finally {
     goproRetry()

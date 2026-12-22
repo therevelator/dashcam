@@ -25,7 +25,7 @@ import { t } from '../i18n'
  */
 
 const nameOf = (uri: string) => decodeURIComponent(uri.split('/').pop() ?? 'clip.mp4')
-const labelFor = (uri: string) => (/_FATA\.(mp4|mov)$/i.test(nameOf(uri)) ? t('FAȚĂ') : 'DashCam')
+const labelFor = (uri: string) => (/_FATA\.(mp4|mov)$/i.test(nameOf(uri)) ? t('FAȚĂ') : 'IronGate Drive')
 
 export const overlayAvailable = () => stampAvailable()
 

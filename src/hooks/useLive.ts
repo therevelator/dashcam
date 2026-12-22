@@ -203,7 +203,7 @@ export function useLive(o: Options): LiveStatus {
     if (!key) return
     const real = live.start(port, key, {
       lang: lang(),
-      title: tr('DashCam – Live activ'),
+      title: tr('IronGate Drive – Live activ'),
       text: tr('Poziția și linkul rămân active cât aplicația e deschisă în fundal.'),
     })
     if (real == null) return
@@ -438,7 +438,7 @@ export function useLiveLinkNotice(enabled: boolean) {
       const src = linkSources(key)
       const links = buildLinks(src)
       const waitedMs = Date.now() - startedAt
-      const lines = [tr('📺 Link Live DashCam')]
+      const lines = [tr('📺 Link Live IronGate Drive')]
       if ((src.relay || src.tunnel) && !links.length) {
         // linkurile publice sunt cele care contează: le așteptăm până la 1 min, apoi spunem de ce nu merg
         if (waitedMs < WAIT_ALL_MS) return

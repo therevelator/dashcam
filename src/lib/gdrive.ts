@@ -11,12 +11,14 @@ import { t } from '../i18n'
  * tokenul de acces îl dă telefonul, iar aplicația e recunoscută după pachet + SHA-1 (clientul Android
  * din Google Cloud, nimic de introdus în aplicație). iOS (și rezervă): „fluxul pentru dispozitive”
  * OAuth cu clientul pus la build: un cod scurt introdus pe google.com/device.
- * Scope-ul e `drive.file`: aplicația vede DOAR fișierele create de ea (folderul DashCam).
+ * Scope-ul e `drive.file`: aplicația vede DOAR fișierele create de ea (folderul IronGate Drive).
  */
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
-export const DRIVE_FOLDER = 'DashCam'
+export const DRIVE_FOLDER = 'IronGate Drive'
+/** numele folderului înainte ca aplicația să se numească IronGate Drive: îl redenumim, clipurile și linkurile rămân */
+const OLD_DRIVE_FOLDER = 'DashCam'
 
 const API = 'https://www.googleapis.com/drive/v3'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3'
@@ -224,19 +226,27 @@ export async function driveFreeBytes(): Promise<number | null> {
   return Number(q.limit) - Number(q.usage ?? 0)
 }
 
-/** folderul DashCam din rădăcina Drive (îl facem dacă lipsește sau a fost șters) */
+/** folderul IronGate Drive din rădăcina Drive (îl facem dacă lipsește sau a fost șters) */
 export async function ensureFolder(known?: string): Promise<string> {
+  type Folder = { id: string; name?: string; trashed?: boolean }
+  const use = async (f: Folder) => {
+    // doar numele pus de noi: unul ales de om în Drive rămâne; dacă nu merge, folderul e bun și așa
+    if (f.name === OLD_DRIVE_FOLDER) await api('PATCH', `${API}/files/${f.id}?fields=id`, { name: DRIVE_FOLDER }).catch(() => {})
+    return f.id
+  }
   if (known) {
     try {
-      const f = await api<{ id: string; trashed?: boolean }>('GET', `${API}/files/${known}?fields=id,trashed`)
-      if (!f.trashed) return f.id
+      const f = await api<Folder>('GET', `${API}/files/${known}?fields=id,name,trashed`)
+      if (!f.trashed) return await use(f)
     } catch (e) {
       if (!(e instanceof DriveError) || e.status !== 404) throw e
     }
   }
-  const q = encodeURIComponent(`name='${DRIVE_FOLDER}' and mimeType='${FOLDER_MIME}' and trashed=false`)
-  const found = await api<{ files?: { id: string }[] }>('GET', `${API}/files?q=${q}&fields=files(id)&spaces=drive`)
-  if (found.files?.[0]) return found.files[0].id
+  for (const name of [DRIVE_FOLDER, OLD_DRIVE_FOLDER]) {
+    const q = encodeURIComponent(`name='${name}' and mimeType='${FOLDER_MIME}' and trashed=false`)
+    const found = await api<{ files?: Folder[] }>('GET', `${API}/files?q=${q}&fields=files(id,name)&spaces=drive`)
+    if (found.files?.[0]) return use(found.files[0])
+  }
   const made = await api<{ id: string }>('POST', `${API}/files?fields=id`, { name: DRIVE_FOLDER, mimeType: FOLDER_MIME })
   return made.id
 }

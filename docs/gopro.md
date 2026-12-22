@@ -7,11 +7,11 @@ The camera records on its own card. The phone starts it, stops it, marks moments
 ## Connecting
 
 1. On the camera: swipe down, *Connections → Connect New Device → GoPro App*. Close the GoPro app on the phone.
-2. In DashCam: *Settings → GoPro → Find camera → Connect*, and accept the phone's Bluetooth pairing request. This is needed once.
+2. In IronGate Drive: *Settings → GoPro → Find camera → Connect*, and accept the phone's Bluetooth pairing request. This is needed once.
 3. Live image: Android asks once to join the camera's Wi-Fi. On iPhone (and Android 9 or older) choose the network in the phone's Wi-Fi settings; the page shows its name and password, read from the camera over Bluetooth.
 4. *Test* on the same page records 5 seconds, marks a moment, stops, and names the step that failed.
 
-After that, opening DashCam in a driving mode connects to the camera, which also wakes it from sleep.
+After that, opening IronGate Drive in a driving mode connects to the camera, which also wakes it from sleep.
 
 ## What goes over which link
 

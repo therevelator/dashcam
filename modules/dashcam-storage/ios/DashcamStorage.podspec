@@ -5,8 +5,8 @@ package = JSON.parse(File.read(File.join(__dir__, '..', 'package.json')))
 Pod::Spec.new do |s|
   s.name           = 'DashcamStorage'
   s.version        = package['version']
-  s.summary        = 'Ștampilă video, Bluetooth și scurtături pentru DashCam'
-  s.description    = 'Modul local al aplicației DashCam'
+  s.summary        = 'Ștampilă video, Bluetooth și scurtături pentru IronGate Drive'
+  s.description    = 'Modul local al aplicației IronGate Drive'
   s.license        = { :type => 'Proprietary', :text => 'Copyright © 2026 IronGate Software LTD. All rights reserved.' }
   s.author         = 'IronGate Software LTD'
   s.homepage       = 'https://github.com/therevelator/dashcam'

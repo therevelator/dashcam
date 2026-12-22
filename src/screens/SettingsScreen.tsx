@@ -215,7 +215,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
         { id: 'thermal', title: N_('Protecție termică'), icon: 'thermometer-outline', hint: N_('Ce face aplicația când telefonul se încinge'), render: () => <ThermalSection /> },
         { id: 'cameras', title: N_('Camerele telefonului'), icon: 'aperture-outline', hint: N_('Ce camere și rezoluții are telefonul'), render: () => (<><OldAndroidSection /><CameraInfo /></>) },
         ...(DEV_TOOLS ? [{ id: 'dev', title: N_('Developer mode'), icon: 'construct-outline' as IconName, hint: N_('Doar în build-ul de test'), render: () => <DevSection /> }] : []),
-        { id: 'about', title: N_('Despre'), icon: 'information-circle-outline', hint: `DashCam ${APP_VERSION}`, render: () => <AboutSection /> },
+        { id: 'about', title: N_('Despre'), icon: 'information-circle-outline', hint: `IronGate Drive ${APP_VERSION}`, render: () => <AboutSection /> },
       ],
     },
   ]
@@ -771,7 +771,7 @@ function AboutSection() {
   useLang()
   return (
     <Section title={tr('Despre')}>
-      <Row label={tr('Versiune')} hint={`DashCam ${APP_VERSION}${Constants.expoConfig?.android?.versionCode ? ` (${Constants.expoConfig.android.versionCode})` : ''}`} />
+      <Row label={tr('Versiune')} hint={`IronGate Drive ${APP_VERSION}${Constants.expoConfig?.android?.versionCode ? ` (${Constants.expoConfig.android.versionCode})` : ''}`} />
       <Row label={tr('Sistem')} hint={Platform.OS === 'android' ? androidVersionLabel() : `iOS ${Platform.Version}`} />
       <Pressable onPress={() => Linking.openURL('https://irongate.ie/dashcam/privacy-policy').catch(() => {})}>
         <Row label={tr('Politica de confidențialitate')} hint="irongate.ie" />
@@ -1849,7 +1849,7 @@ function StorageSection() {
         label={tr('Copiază clipurile salvate și în galerie')}
         hint={
           Platform.OS === 'ios'
-            ? tr('Clipurile stau oricum în aplicație (Clipuri → Salvate) și în aplicația Fișiere → Pe iPhone → DashCam. Pornește-o doar dacă vrei și o copie în Poze.')
+            ? tr('Clipurile stau oricum în aplicație (Clipuri → Salvate) și în aplicația Fișiere → Pe iPhone → IronGate Drive. Pornește-o doar dacă vrei și o copie în Poze.')
             : tr('Clipurile salvate stau oricum în aplicație (Clipuri → Salvate). Copia în galerie se face doar dacă accesul a fost permis la prima pornire.')
         }
         value={s.copyToGallery}
@@ -1880,7 +1880,7 @@ function TelegramSection() {
         onChange={(enabled) => set({ enabled })}
       />
       <Text style={styles.note}>
-        {tr('Configurare de pe al doilea telefon: deschide @BotFather în Telegram pe telefonul tău personal, trimite /newbot, copiază token-ul aici și apasă Verifică. Apoi trimite /start botului de pe telefonul personal și apasă Detectează. Nu este nevoie de aplicația Telegram pe telefonul DashCam.')}
+        {tr('Configurare de pe al doilea telefon: deschide @BotFather în Telegram pe telefonul tău personal, trimite /newbot, copiază token-ul aici și apasă Verifică. Apoi trimite /start botului de pe telefonul personal și apasă Detectează. Nu este nevoie de aplicația Telegram pe telefonul IronGate Drive.')}
       </Text>
       <FieldRow
         label={tr('Token bot')}
@@ -2281,7 +2281,7 @@ function frameHint(f: FrameStatus) {
   return tr('Se învață: {0}% (accelerează și frânează normal pe drum drept) · {lvl}', { 0: Math.round(f.progress * 100), lvl })
 }
 
-/** Developer mode: există doar în build-ul de test (DashCam-test.apk), nu în APK-ul public. */
+/** Developer mode: există doar în build-ul de test (IronGateDrive-test.apk), nu în APK-ul public. */
 function DevSection() {
   useLang()
   const s = useSettings()

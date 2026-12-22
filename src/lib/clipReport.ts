@@ -173,7 +173,7 @@ h1{text-transform:none}.sha{font-family:monospace;font-size:9px;word-break:break
 .shots{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.shots div{width:174px;font-size:10px;color:#666;page-break-inside:avoid}.shots img{width:174px;border-radius:4px;display:block}
 </style></head><body>
 <h1>${tr('Raport de probă')}${track ? ` · ${esc(dateLong(track.start))}` : ''}</h1>
-<div class="sub">${track ? (track.end > track.start ? `${time(track.start)} – ${time(track.end)}` : time(track.start)) + '<br>' : ''}${esc(o.title)}<br>${esc(o.device)} · DashCam ${esc(o.app)}</div>
+<div class="sub">${track ? (track.end > track.start ? `${time(track.start)} – ${time(track.end)}` : time(track.start)) + '<br>' : ''}${esc(o.title)}<br>${esc(o.device)} · IronGate Drive ${esc(o.app)}</div>
 ${o.shots.length ? `<div class="shots">${o.shots.map((s) => `<div><img src="${s.src}">${esc(s.label)}</div>`).join('')}</div>` : ''}
 ${body.join('\n')}
 ${section(tr('Fișierele din arhivă'), table([tr('Fișier'), tr('Mărime'), 'SHA-256'], files))}

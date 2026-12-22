@@ -1,4 +1,4 @@
-# Relay Live DashCam: link fix spre pagina Live de pe telefonul din mașină.
+# Relay Live IronGate Drive: link fix spre pagina Live de pe telefonul din mașină.
 # Gratuit pe planul Free Cloudflare Workers (Durable Objects pe SQLite sunt incluse).
 # Publicare: npx wrangler deploy   (prima dată te loghează din browser)
 name = "dashcam-live"

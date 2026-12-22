@@ -430,7 +430,7 @@ export function tripTelegramText(t: TripSummary, mph: boolean, o: TripStatsSetti
     t.brakes ? `${t.brakes} ${t.brakes === 1 ? tr('frânare bruscă') : tr('frânări bruște')}` : '',
   ].filter(Boolean)
   return [
-    tr('🏁 DashCam: călătorie încheiată ({0} – {1})', { 0: hm(t.start), 1: hm(t.end) }),
+    tr('🏁 IronGate Drive: călătorie încheiată ({0} – {1})', { 0: hm(t.start), 1: hm(t.end) }),
     tr('Distanță: {dist} · Durată: {0}', { dist, 0: formatDuration(t.end - t.start) }),
     ...(t.pauses?.length ? [tripPausesText(t)] : []),
     tr('Viteză medie: {0} · maximă: {1}', { 0: spd(tripAvg(t)), 1: spd(t.maxSpeed) }),

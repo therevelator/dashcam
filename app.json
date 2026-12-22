@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "DashCam",
+    "name": "IronGate Drive",
     "slug": "dashcam",
     "version": "0.1.0",
     "orientation": "default",
@@ -12,8 +12,8 @@
       "supportsTablet": true,
       "requireFullScreen": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "DashCam uses the camera to record the road.",
-        "NSMicrophoneUsageDescription": "DashCam records sound in the car, if you turn it on in a mode.",
+        "NSCameraUsageDescription": "IronGate Drive uses the camera to record the road.",
+        "NSMicrophoneUsageDescription": "IronGate Drive records sound in the car, if you turn it on in a mode.",
         "UIFileSharingEnabled": true,
         "LSSupportsOpeningDocumentsInPlace": true,
         "UIStatusBarHidden": true,
@@ -35,8 +35,8 @@
             "UIApplicationShortcutItemIconType": "UIApplicationShortcutIconTypeHome"
           }
         ],
-        "NSBluetoothAlwaysUsageDescription": "DashCam connects to your OBD-II Bluetooth adapter to show engine data (RPM, temperature, voltage), and to your GoPro to record together with the phone.",
-        "NSLocalNetworkUsageDescription": "DashCam shows the live image from your GoPro over the camera's Wi-Fi."
+        "NSBluetoothAlwaysUsageDescription": "IronGate Drive connects to your OBD-II Bluetooth adapter to show engine data (RPM, temperature, voltage), and to your GoPro to record together with the phone.",
+        "NSLocalNetworkUsageDescription": "IronGate Drive shows the live image from your GoPro over the camera's Wi-Fi."
       }
     },
     "android": {
@@ -61,14 +61,14 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "DashCam uses GPS for speed, the clip route and the stamp on the video."
+          "locationWhenInUsePermission": "IronGate Drive uses GPS for speed, the clip route and the stamp on the video."
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "DashCam saves clips and photos to the gallery.",
-          "savePhotosPermission": "DashCam saves clips and photos to the gallery.",
+          "photosPermission": "IronGate Drive saves clips and photos to the gallery.",
+          "savePhotosPermission": "IronGate Drive saves clips and photos to the gallery.",
           "granularPermissions": [
             "photo",
             "video"
@@ -78,7 +78,7 @@
       [
         "expo-sensors",
         {
-          "motionPermission": "DashCam uses the accelerometer to detect impacts."
+          "motionPermission": "IronGate Drive uses the accelerometer to detect impacts."
         }
       ],
       "expo-video",
