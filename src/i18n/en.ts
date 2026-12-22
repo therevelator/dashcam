@@ -1376,6 +1376,8 @@ export const en: Record<string, string> = {
   'Modelul v{version} e pe telefon ({0}), funcționează fără internet.{1}': 'Model v{version} is on the phone ({0}), works without internet.{1}',
   ' Versiunea nouă se descarcă în fundal…': ' The new version is downloading in the background…',
   ' Versiunea {MODEL_VERSION} (mai multe semne) se ia singură când e publicată.': ' Version {MODEL_VERSION} (more signs) is fetched automatically when it\'s published.',
+  ' La pornirea aplicației se verifică dacă a apărut unul mai nou.': ' The app checks for a newer one when it starts.',
+  'Model nou de semne: v{version}': 'New sign model: v{version}',
   'Se descarcă modelul…': 'Downloading the model…',
   'Modelul (~15 MB) se descarcă o singură dată când pornești funcția.': 'The model (~15 MB) downloads once when you turn the feature on.',
   'Recunoaște semnele': 'Recognize signs',
