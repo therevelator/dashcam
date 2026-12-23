@@ -27,6 +27,13 @@ class App:
         print(adb('install', '-r', apk, timeout=300))
         # ferestrele sistemului (mod ecran complet, „nu răspunde”) acoperă aplicația
         sh('settings put system screen_off_timeout 1800000; settings put secure immersive_mode_confirmations confirmed; settings put global hide_error_dialogs 1; settings put secure location_mode 3')
+        # după pornire, Android-ul din emulator descarcă și indexează minute în șir și poate cădea sub test
+        for pkg in ('com.google.android.googlequicksearchbox', 'com.google.android.apps.youtube.music', 'com.google.android.dialer', 'com.android.vending'):
+            sh(f'pm disable-user --user 0 {pkg}')
+        for _ in range(24):
+            if float(sh('cat /proc/loadavg').split()[0]) < 3: break
+            time.sleep(5)
+        print('încărcare la pornire', sh('cat /proc/loadavg'))
         sh('logcat -G 16M; logcat -c')
         self.lc = subprocess.Popen(['adb', 'logcat', '-v', 'time'], stdout=open(f'{out}/logcat.txt', 'wb'))
         self.d = u2.connect()
@@ -196,6 +203,10 @@ class App:
         self.lc.terminate()
         bad = [l for l in lc if re.search(r'FATAL EXCEPTION|ANR in com\.dashcam|Fatal signal|E/ReactNativeJS|W/ReactNativeJS|SoLoader.*Exception', l)]
         open(f'{self.out}/errors.txt', 'w').write('\n'.join(bad))
+        if any('DeadSystemException' in l for l in lc):
+            self.check(False, 'Android-ul din emulator a căzut în timpul testului: rezultatele de aici nu spun nimic despre aplicație')
+        # unde stătea aplicația când sistemul a zis că nu răspunde
+        adb('pull', '/data/anr', f'{self.out}/anr')
         self.check(not [l for l in bad if re.search('FATAL|Fatal signal|ANR', l)], 'fără crash-uri în jurnal')
         self.say(f'{len(self.fail)} probleme:', *['\n  - ' + f for f in self.fail])
 

@@ -8,17 +8,17 @@ THEMES = ['frost', 'neon', 'crystal', 'military', 'carbon', 'retro', 'drive', 'g
 def first_run(a):
     a.start(); a.wait('Choose your language', 40); a.shot('limba')
     a.tap('^Română$'); a.tap('^Continuă$')
-    for _ in range(8):
-        n = a.wait(r'(?i)^(while using the app|allow|allow all|only this time)$|^Continuă$', 6)
-        if not n:
-            break
-        a.shot('permisiuni')
-        if n['text'] == 'Continuă':
-            break
-        a.tap(r'(?i)^(while using the app|allow|allow all)$', 1)
-    a.shot('stare-sistem'); a.say(a.texts())
-    f = a.scroll_to('^Continuă$')
-    a.tap('^Continuă$')
+    # ferestrele de permisiuni vin la intervale neregulate pe un emulator lent: le închidem până rămâne camera
+    allow = r'(?i)^(while using the app|allow|allow all)$'
+    end, calm = time.time() + 150, 0
+    while time.time() < end and calm < 3:
+        if a.find(allow):
+            a.shot('permisiuni'); a.tap(allow, 1); calm = 0
+        elif a.find('^Stare sistem$'):
+            a.shot('stare-sistem'); a.scroll_to('^Continuă$'); a.tap('^Continuă$', 3); calm = 0
+        else:
+            calm = calm + 1 if a.find('^Pornește$') else 0
+        time.sleep(2)
     a.check(bool(a.wait('^Pornește$', 25)), 'ecranul camerei are butonul de înregistrare')
     time.sleep(6)
     a.shot('camera-prima-data'); a.say(a.texts())
