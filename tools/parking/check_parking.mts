@@ -1,3 +1,4 @@
+// @ts-nocheck (rulat doar cu Node, nu face parte din aplicație)
 // node --experimental-strip-types tools/parking/check_parking.mts
 import assert from 'node:assert/strict'
 import { LeaveWatch, StillClock } from '../../src/lib/parkingAutoCore.ts'
