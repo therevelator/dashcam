@@ -2535,6 +2535,7 @@ export const en: Record<string, string> = {
   'Cât timp arată graficele': 'Chart time range',
   'ultimele {0} min': 'last {0} min',
   'Drumul': 'Trip',
+  'Terenul': 'Terrain',
   'Înclinare, ultimul minut': 'Tilt, last minute',
   'minim': 'min',
   'mediu': 'average',
