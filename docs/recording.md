@@ -73,7 +73,8 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 
 ## Graceful stop and auto start
 
-- **Auto start** on charger and/or when the car's Bluetooth connects (pick the car from the list). Stops 20 s after disconnect, never in Parking.
+- 🧪 Recording never starts just because the app was opened.
+- **Auto start** (off unless you turn it on) on charger and/or when the car's Bluetooth connects (pick the car from the list). Stops 20 s after disconnect, never in Parking.
 - **Graceful stop**: when power is lost, it keeps recording 5–30 s (default 10) and closes the segment cleanly. If power comes back in that window, recording continues and the interruption goes into the journal.
 
 ## Thermal protection 🧪

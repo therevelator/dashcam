@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-23. Covers the code up to `3846f54` (manual Parking, parking and offroad clips in their own sections, Offroad trip summary) on top of `6fa2beb` (Cloudflare removed).
+**Last updated:** 2026-12-23. Covers the code up to `728cf59` (Offroad as a separate area, automatic Parking after 5 minutes, nothing starts at app launch) on top of `6fa2beb` (Cloudflare removed).
 
 ## Keep this file current
 
@@ -79,8 +79,8 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Themes:** Frost (default) and Neon with panels at the bottom; Crystal, Military, Carbon and Retro with two dials. Cockpit is gone and a saved Cockpit setting becomes Carbon. Satellite count (Android; GPS signal quality on iPhone), OBD values in the bottom area, top bar Permanent / Collapsed, zoom capped at 3x. See [docs/themes.md](docs/themes.md).
 - **Text-only HUD:** the buttons are back (record, settings, quick access, save, photo). In build 113 it had none, so there was no way out of it.
 - **Offroad mode**, off by default, always reachable from Quick access; turning it on opens its screen. The live camera is a circle inside the compass, with the camera controls and the normal recorder, so clips go to the usual place. Value cards with charts over time are beside it, next to a new inclinometer. *Settings* in its bottom bar chooses the data sources and what is shown. Track with backtrack and GPX, obstacles, rollover warning, and a choice for a phone in the mount or in a pocket stay. See [docs/offroad.md](docs/offroad.md).
-- **Offroad trip summary:** a trip filmed in Offroad, or any saved track, opens a summary with the contour map coloured by grade, speed, altitude or tilt, the elevation profile, climbs, grades, tilt and obstacles, next to the usual telemetry; the trip PDF has it too. Such trips have no driver score. Turning Offroad on or off splits the trip and the clip. Clips are named `OffRoad_…` and have their own section. Traffic signs and the map limit are off in Offroad.
-- **Parking starts only by hand,** from the P button under Record (all themes), which stops the driving recording. Never automatically and never from Offroad; the settings section *Engine and automatic Parking* is gone. Driving off (15 km/h for 5 s) still returns to driving by itself.
+- **Offroad is a separate area:** while it is on, its screen replaces the camera and the dashboard, the normal trip is paused and the track is recorded on its own. Only *Finish* ends it: the full summary with exports opens (contour map, profile, tilt, car data) and the normal trip continues. Own history for 30 / 60 / 90 days, not in Trips. No signs, limits or speed beeps; obstacles are announced only there. The level screen opens on entry. Clips are named `OffRoad_…`.
+- **Nothing starts by itself when the app opens;** the setting *Start recording on open* is gone. From a recorded drive, 5 minutes at 0 km/h switch to Parking (*Settings → Parking*: 3, 5, 10, 15 min or never) and 10 km/h for 3 s switch back to Day or Night, with the screen on and recording. The P button stays. Never from Offroad.
 - **Parking clips** have their own section in Clips with *Delete all*. The oldest are deleted when they no longer fit in *Space for parking clips* (default 5 GB); ones kept with the bookmark stay. See [docs/parking.md](docs/parking.md).
 - **Telegram at the start of a session,** when it is set up: entering Parking (also from the P button) sends the location and the Live link; the start of driving sends the Live link and location when Live is on. Unchanged on purpose, the owner asked to keep it.
 - **Offroad topographic map that works without signal:** relief contours, tracks coloured by grade, fords. The Romania file (495 MB) is downloaded once in the app from release `offroad-map-ro-v1`, which `offroad-map.yml` rebuilds monthly; areas of other countries can be saved separately, and there is an online fallback. See [docs/offroad-map.md](docs/offroad-map.md).
@@ -106,7 +106,8 @@ All the work that started on 2026-12-21 and is on `main`:
 
 From the latest pushes:
 
-- **Manual Parking, the P button, parking clip clean-up, Offroad summary and sections in Clips:** type check, check scripts, a JavaScript bundle, and browser pictures with made-up data (P button in all ten themes, Offroad summary, PDF). The map inside the summary, the contour image in the PDF, cutting the clip when a mode changes and automatic deletion were never run on a phone.
+- **Separate Offroad, automatic Parking and return to driving:** type check, check scripts and browser pictures of the Offroad screens. Pausing and resuming the trip, starting and stopping the recording around Offroad, the 5-minute switch and the wake-up when the car moves were never run on a phone.
+- **The P button, parking clip clean-up, Offroad summary and sections in Clips:** type check, check scripts, a JavaScript bundle, and browser pictures with made-up data (P button in all ten themes, Offroad summary, PDF). The map inside the summary, the contour image in the PDF, cutting the clip when a mode changes and automatic deletion were never run on a phone.
 - **Telegram warning hidden when alerts are off, and the "Terrain" title on the English Offroad screen:** type check and translation check only.
 - **New Offroad screen, camera inside the compass and the offline map:** type check, check scripts and drawings in desktop Chromium, with the real Romania file. The camera circle, the map engine, the 495 MB download and use without signal were never tried on a phone or iPad.
 - **Phone and tablet mode:** screenshots in a desktop browser at iPad, Android tablet and phone sizes only. On an iPad the Drive, Glass, Cluster and HUD themes are enlarged as a whole and text may look slightly soft.
@@ -148,7 +149,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| not pushed yet | `3846f54` | next build | Parking only by hand with a P button under Record, own section and clean-up for parking clips, `OffRoad_` clips in their own section, Offroad trip summary with contour map, no traffic signs in Offroad, status notes no longer cover buttons ("Resume driving" was blocked) |
+| not pushed yet | `728cf59` | next build | Offroad as a separate area with its own recording, *Finish* summary and history, nothing starts at app launch, Parking after 5 minutes at 0 km/h and back to driving when the car moves, P button under Record, own section and clean-up for parking clips, `OffRoad_` clips in their own section, Offroad trip summary with contour map, no traffic signs in Offroad, status notes no longer cover buttons ("Resume driving" was blocked) |
 | 2026-12-23 | `6fa2beb` | none (128 was cancelled; ships in the next build) | Cloudflare removed completely (relay, settings, texts, native code, CI job); the Live link stays on the free tunnel (Serveo first) |
 | 2026-12-23 | `a1b3666` | 127 (APK only, no macOS runner was free) | No "Telegram not set up" warning while Telegram alerts are off, "Terrain" title on the English Offroad screen |
 | 2026-12-23 | `48b75bf` | 126 | New Offroad screen with the camera in the compass, charts and its own settings, offline topographic map of Romania, automatic phone and tablet mode |

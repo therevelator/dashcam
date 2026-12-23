@@ -1,6 +1,13 @@
 # Offroad mode 🧪
 
-*Settings → Driving → Offroad*. Off by default. Quick access always has *Offroad screen*, which turns the mode on and opens it, and an *Offroad mode* tile: turning it on goes straight to the screen, turning it off saves the current track. The switch in Settings opens the screen too. When on, the screen is also reachable from the bottom bar of the dashboard and the settings page. The camera stays mounted and keeps recording underneath. The app must stay open on the screen: there is no background GPS.
+*Quick access → Offroad mode* or *Settings → Driving → Offroad*. Off by default. A separate area of the app: while it is on, its screen takes the place of the camera screen and the dashboard. The app must stay open on the screen: there is no background GPS.
+
+- **Entering** pauses the normal trip, closes its clip and records the track on its own (recording starts if the phone is in the mount).
+- **Stopping the recording does not end the track.** Only *Finish* does (also reached from *Driving* at the top, the phone's back button and the switch in Settings, always with a question). Offroad recording then stops, the full summary opens and the normal trip continues. Drive records again only if it was recording before Offroad.
+- No traffic signs, speed limits, speed beeps or fatigue alert. Obstacle and rollover warnings, with sound, exist only here.
+- When the app opens, Offroad is off, unless a track younger than 6 h was left unfinished.
+
+`trip.ts` and `journal.ts` keep the normal trip aside (`setTripAside`, `setJournalAside`); the time spent in Offroad is cut out of its samples.
 
 Code: `src/lib/offroadCore.ts` (calculations, runs in Node), `src/lib/offroad.ts` (state, files, warnings), `src/hooks/useOffroad.ts` (mounted in `CameraScreen`, so it works on every screen), `src/screens/OffroadScreen.tsx`, `src/components/offroad/`.
 
@@ -30,16 +37,16 @@ Chosen from the screen size (tablet = the short side is at least 600 points), in
 ## Compass
 
 - The top is always where the car points. Heading comes from GPS above 4 m/s, otherwise from the magnetometer with the correction learned from GPS. Until the car has driven faster than that once, metal nearby can throw it off.
-- In the middle, when it does not show the camera: the map (or, without one, only the drawing), with the track (orange), the way back (blue), the start (green) and obstacles (triangles). A tap changes the radius: 100 m to 2.5 km.
+- In the middle, when it does not show the camera: the map (or, without one, only the drawing), with the track (orange), the way back (blue), the start (green) and obstacles (triangles). A tap changes the radius: 100 m to 2.5 km. When there is no map to show, a message says why and offers the download or another try.
 
 ## Track
 
 - One point every 5 m or more, accuracy 30 m or better. Written to `Documents/offroad/current.csv` about every 10 s, so closing the app loses only the last seconds. A track left open is resumed for 6 h, then saved.
-- Saved tracks: summary, map (offline, with the Romania file), backtrack, GPX with the obstacles within 60 m as waypoints. They are kept until deleted by hand.
+- **History:** *Tracks* on the Offroad screen and *Clips → Offroad → Tracks* list the last 30, 60 or 90 days, or all, with totals, summary, GPX and delete; map and backtrack are on the Offroad screen (`src/components/offroad/History.tsx`). Tracks are kept until deleted by hand; deleting one keeps its clips. Offroad trips are no longer listed in *Trips*.
 
 ## Trip summary
 
-Shown in *Clips → Trips* for a trip filmed with Offroad on (orange `OFFROAD` badge), and from *Tracks → Summary* for any saved track, filmed or not. Ending a track opens it. It replaces the street map of *Trip details*; everything else there stays (speed, acceleration, g-force, car data from OBD, timeline, clips, exports).
+Opens at *Finish* and from the history, with everything *Trip details* has (speed, acceleration, g-force, car data from OBD, timeline, clips, PDF and other exports). Without a journal covering the whole track (journal off, track under a minute, app closed on the way) it shows the terrain, the figures and GPX. In place of the street map it has:
 
 - **Contour map** with the track coloured by grade, altitude, speed or side tilt; tap for the full map. The contours come from the downloaded Romania file; without it the online map has none and the screen says so.
 - **Elevation profile** over distance, coloured by grade. A finger on it moves a marker on the map and shows distance, altitude, grade, speed, tilt and time.
