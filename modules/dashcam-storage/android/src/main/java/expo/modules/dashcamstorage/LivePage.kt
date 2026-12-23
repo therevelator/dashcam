@@ -168,6 +168,8 @@ mk=L.circleMarker([0,0],{radius:8,color:'#fff',weight:2,fillColor:GRN,fillOpacit
 path=L.polyline([],{color:GRN,weight:4,opacity:.7}).addTo(map);}catch(e){el('map').textContent='Harta nu s-a încărcat (fără internet pe acest telefon).'}
 
 var vid=el('vid'),vidOn=null,cam='back';
+// avertismentul Serveo / pinggy ar veni în locul datelor, fără să se vadă
+var fetch0=window.fetch;window.fetch=function(u,o){return fetch0.call(window,u,Object.assign({},o,{headers:{'serveo-skip-browser-warning':'true','X-Pinggy-No-Screen':'1'}}))};
 var lk=(new URLSearchParams(location.search).get('k'))||(location.pathname.match(/\/k\/([^\/]+)/)||[])[1]||'';
 function kq(sep){return lk?(sep||'&')+'k='+encodeURIComponent(lk):''}
 // video: citim fluxul noi înșine (nu <img src=stream>), ca să știm când s-a rupt și să-l reluăm.

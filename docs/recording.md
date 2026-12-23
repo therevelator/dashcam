@@ -52,6 +52,7 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 
 - 720p / 1080p / 2K / 4K / 8K or *Native max*; only what the camera supports is selectable.
 - Bitrate (`videoBitrate`): Auto / Economy / Standard / High / Max (0.05 / 0.09 / 0.14 / 0.22 bits per pixel, minimum 2 / 6 / 10 / 16 Mbps, cap 100 Mbps). Old Android above 1080p is capped at 35 Mbps. 🧪
+- Sign analysis runs at background priority (`LowPriority.hpp` in the fast-tflite patch) and at most ~10 camera frames per second are converted to RGB, so the encoder keeps its share of a slow processor. 🧪
 - Old Android (API < 29) at more than 1080p uses a lighter pipeline (photo 2160×2880, signs from preview, no stabilization) to avoid stutter.
 
 ## Zoom 🧪

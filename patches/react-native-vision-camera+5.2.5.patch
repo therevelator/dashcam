@@ -20,6 +20,43 @@ index b69d28f..a8290dc 100644
          }
        }
      }
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridFrameOutput.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridFrameOutput.kt
+index 41ddfad..68d896c 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridFrameOutput.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridFrameOutput.kt
+@@ -1,5 +1,6 @@
+ package com.margelo.nitro.camera.hybrids.outputs
+ 
++import android.os.SystemClock
+ import androidx.camera.core.ImageAnalysis
+ import androidx.camera.core.resolutionselector.ResolutionSelector
+ import com.margelo.nitro.camera.CameraOrientation
+@@ -22,6 +23,9 @@ import com.margelo.nitro.camera.hybrids.instances.HybridFrame
+ import com.margelo.nitro.camera.public.NativeCameraOutput
+ import com.margelo.nitro.camera.utils.IdentifiableExecutor
+ 
++/** [dashcam patch] at most ~10 RGB frames per second reach JS */
++private const val RGB_MIN_GAP_MS = 100L
++
+ class HybridFrameOutput(
+   private val options: FrameOutputOptions,
+ ) : HybridCameraFrameOutputSpec(),
+@@ -122,7 +126,15 @@ class HybridFrameOutput(
+         val orientation = image.orientation
+         val isMirrored = mirrorMode == MirrorMode.ON
+         val frame = HybridFrame(image, orientation, isMirrored)
++        // [dashcam patch] CameraX converts every frame to RGBA (CPU) before JS can skip it: 30
++        // conversions per second for ~2 used. On slow phones that starved the recording. Holding
++        // the executor keeps newer frames unconverted (KEEP_ONLY_LATEST drops them).
++        val startedAt = SystemClock.uptimeMillis()
+         onFrame(frame)
++        if (options.pixelFormat == TargetVideoPixelFormat.RGB && options.dropFramesWhileBusy) {
++          val rest = RGB_MIN_GAP_MS - (SystemClock.uptimeMillis() - startedAt)
++          if (rest > 0) SystemClock.sleep(rest)
++        }
+       }
+     } else {
+       imageAnalysis.clearAnalyzer()
 diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
 index 7960056..643b9c8 100644
 --- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
@@ -90,6 +127,51 @@ index 78cc48c..eca9f73 100644
      }
  
      return promise
+diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift
+index 9f63db3..2af276e 100644
+--- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift	
++++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift	
+@@ -12,13 +12,21 @@ final class HybridCameraPreviewOutput: HybridCameraPreviewOutputSpec, NativePrev
+   let mediaType: MediaType = .video
+   let previewLayer: AVCaptureVideoPreviewLayer
+   private let orientationManager = HybridInterfaceOrientationManager()
++  // [dashcam patch] The interface orientation manager reads windowScene.interfaceOrientation inside
++  // UIDevice.orientationDidChangeNotification, before UIKit has rotated the interface, so it keeps
++  // the old value (and never hears about rotations forced by an orientation lock). Once JS sets an
++  // orientation explicitly (from expo-screen-orientation, after the interface rotated), that wins.
++  private var explicitOrientation: CameraOrientation? = nil
+   var outputOrientation: CameraOrientation {
+     get {
+       return previewLayer.connection?.orientation ?? .up
+     }
+     set {
+-      // Setting orientation on a Preview output does nothing,
+-      // as its orientation is always driven by the `orientationManager`.
++      explicitOrientation = newValue
++      DispatchQueue.main.async { [weak self] in
++        guard let self, let connection = self.previewLayer.connection else { return }
++        try? connection.setOrientation(newValue)
++      }
+     }
+   }
+   var currentResolution: Size? {
+@@ -52,6 +60,7 @@ final class HybridCameraPreviewOutput: HybridCameraPreviewOutputSpec, NativePrev
+     super.init()
+     self.orientationManager.startOrientationUpdates { [weak self] orientation in
+       guard let self else { return }
++      if self.explicitOrientation != nil { return }
+       if let connection = self.previewLayer.connection {
+         try? connection.setOrientation(orientation)
+       }
+@@ -67,7 +76,7 @@ final class HybridCameraPreviewOutput: HybridCameraPreviewOutputSpec, NativePrev
+       return
+     }
+     try? connection.setMirrorMode(config.mirrorMode)
+-    if let interfaceOrientation = orientationManager.currentOrientation {
++    if let interfaceOrientation = explicitOrientation ?? orientationManager.currentOrientation {
+       try? connection.setOrientation(interfaceOrientation)
+     }
+   }
 diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift
 index 14eca90..801c135 100644
 --- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift	
@@ -115,47 +197,3 @@ index 14eca90..801c135 100644
      self.assetWriter = try AVAssetWriter(outputURL: fileURL, fileType: fileType.toAVFileType())
      self.assetWriter.shouldOptimizeForNetworkUse = false
      self.queue = DispatchQueue(
-diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift
---- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift	
-+++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift	
-@@ -12,13 +12,21 @@
-   let mediaType: MediaType = .video
-   let previewLayer: AVCaptureVideoPreviewLayer
-   private let orientationManager = HybridInterfaceOrientationManager()
-+  // [dashcam patch] The interface orientation manager reads windowScene.interfaceOrientation inside
-+  // UIDevice.orientationDidChangeNotification, before UIKit has rotated the interface, so it keeps
-+  // the old value (and never hears about rotations forced by an orientation lock). Once JS sets an
-+  // orientation explicitly (from expo-screen-orientation, after the interface rotated), that wins.
-+  private var explicitOrientation: CameraOrientation? = nil
-   var outputOrientation: CameraOrientation {
-     get {
-       return previewLayer.connection?.orientation ?? .up
-     }
-     set {
--      // Setting orientation on a Preview output does nothing,
--      // as its orientation is always driven by the `orientationManager`.
-+      explicitOrientation = newValue
-+      DispatchQueue.main.async { [weak self] in
-+        guard let self, let connection = self.previewLayer.connection else { return }
-+        try? connection.setOrientation(newValue)
-+      }
-     }
-   }
-   var currentResolution: Size? {
-@@ -52,6 +60,7 @@
-     super.init()
-     self.orientationManager.startOrientationUpdates { [weak self] orientation in
-       guard let self else { return }
-+      if self.explicitOrientation != nil { return }
-       if let connection = self.previewLayer.connection {
-         try? connection.setOrientation(orientation)
-       }
-@@ -67,7 +76,7 @@
-       return
-     }
-     try? connection.setMirrorMode(config.mirrorMode)
--    if let interfaceOrientation = orientationManager.currentOrientation {
-+    if let interfaceOrientation = explicitOrientation ?? orientationManager.currentOrientation {
-       try? connection.setOrientation(interfaceOrientation)
-     }
-   }
