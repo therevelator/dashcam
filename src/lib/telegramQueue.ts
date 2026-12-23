@@ -93,7 +93,7 @@ let jobs: Job[] = load()
 let running = false
 let timer: ReturnType<typeof setTimeout> | null = null
 let lastError: string | null = null
-let offlineToastAt = 0
+let errorToastAt = 0
 const listeners = new Set<() => void>()
 
 function load(): Job[] {
@@ -406,8 +406,11 @@ export function kick() {
             // iar alerta din parcare trebuie să plece cât mai repede după ce revine semnalul
             const wait = err.code == null ? Math.min(60_000, backoff(j.tries)) : backoff(j.tries)
             j.nextAt = Date.now() + Math.max(err.retryAfterMs, wait)
-            if (Date.now() - offlineToastAt > 10 * 60_000) {
-              offlineToastAt = Date.now()
+            // fără internet (sau upload întrerupt) nu arătăm nimic pe ecran: alerta așteaptă și pleacă singură;
+            // starea cozii se vede în Setări → Alerte Telegram. Restul problemelor (429, 5xx) se anunță.
+            const offline = e instanceof TelegramError && e.code == null
+            if (!offline && Date.now() - errorToastAt > 10 * 60_000) {
+              errorToastAt = Date.now()
               notify(tr('Telegram: {message}. Alertele așteaptă și pleacă singure ({length} în coadă)', { message: err.message, length: jobs.length }), 'info')
             }
             if (err.retryable && err.code == null) {

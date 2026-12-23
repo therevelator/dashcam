@@ -40,7 +40,7 @@ With Telegram alerts switched off, the app does not warn about a missing token (
 
 ## Offline queue & isolation
 
-`src/lib/telegramQueue.ts`: persistent queue (`telegram-queue.json`), survives restarts, max 120 jobs / 60 videos, 1.1 s rate-limit gap, exponential backoff (15 s up to 30 min; max 1 min when offline). Completely isolated from the loop recorder and CSV telemetry writers — network or Telegram failures never stop or delay recording. On weak signal (after 2 failed video attempts), it automatically falls back to text + JPEG snapshot (`sendPhoto`) while keeping the full video on the phone.
+`src/lib/telegramQueue.ts`: persistent queue (`telegram-queue.json`), survives restarts, max 120 jobs / 60 videos, 1.1 s rate-limit gap, exponential backoff (15 s up to 30 min; max 1 min when offline). Completely isolated from the loop recorder and CSV telemetry writers — network or Telegram failures never stop or delay recording. On weak signal (after 2 failed video attempts), it automatically falls back to text + JPEG snapshot (`sendPhoto`) while keeping the full video on the phone. With no internet, nothing is shown on screen: alerts wait and go out by themselves, and the queue state is in *Settings → Telegram alerts*. 🧪
 
 ## App Store / Google Play review notes
 
