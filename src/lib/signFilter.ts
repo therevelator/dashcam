@@ -81,9 +81,9 @@ export function sameSighting(prev: Sighting | undefined, now: number, odoM: numb
 
 /**
  * Limita de 30 se încheie singură după atâția metri de la ultima vedere a semnului, dacă nu apare
- * altul (cerut de proprietar): apoi revine limita de dinainte. Un 30 pus în hartă rămâne afișat.
+ * altă limită (cerut de proprietar): apoi rămâne cea din hartă sau cea legală.
  */
-export const SHORT_LIMIT_REACH_M = 50
+export const SHORT_LIMIT_REACH_M = 300
 export const isShortLimit = (kmh: number | undefined) => kmh === 30
 
 /**

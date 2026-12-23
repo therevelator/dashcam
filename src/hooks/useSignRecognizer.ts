@@ -23,6 +23,7 @@ import {
   useSignsModelStatus,
 } from '../lib/signs'
 import { aliasLimit, fitsMotion, isForeignSign, isShortLimit, isUnusedLimit, LEFT_ROAD_DEG, type Motion, sameSighting, SHORT_LIMIT_REACH_M, type Sighting, type SignGroup } from '../lib/signFilter'
+import { type SignHit, SignTracks, singleLook, type Tracked } from '../lib/signTrack'
 
 /**
  * react-native-fast-tflite creează obiectele native chiar la import, iar biblioteca nativă (LiteRT)
@@ -44,12 +45,13 @@ import { t as tr } from '../i18n'
  *
  * La fiecare ~0,33 s (1 s pe loc sau când telefonul e „moderat”): cadrul RGB (1280×720) se micșorează în pătratul detectorului (letterbox,
  * ca la antrenare), detectorul dă cutiile semnelor, iar fiecare cutie (cel mult 3) se decupează
- * la 32×32 și trece prin clasificator. Un semn e „confirmat” din prima dacă e foarte clar
- * (clasificator ≥ 85%), altfel când îl vedem de două ori în 3 s.
+ * la 32×32 și trece prin clasificator. Un semn e „confirmat” când îl vedem de cel puțin două ori la
+ * rând și se apropie ca un indicator de pe marginea noastră (lib/signTrack.ts), nu ca un abțibild de
+ * pe camion.
  * Worklet-ul raportează o dată pe secundă ce face (cadre, durată, erori), iar în modul diagnostic
  * și cutiile cu scorurile, ca să se vadă pe ecran ce vede modelul.
- * Limita de viteză rămâne afișată până apare alta (sau un semn de sfârșit); cea de 30 doar 50 m, apoi
- * revine cea dinainte. Fiecare indicator se anunță o singură dată (sameSighting). Celălalt semn rămâne
+ * Limita de viteză rămâne afișată până apare alta (sau un semn de sfârșit); cea de 30 doar 300 m, apoi
+ * se arată cea din hartă. Fiecare indicator se anunță o singură dată (sameSighting). Celălalt semn rămâne
  * până apare alt semn (maxim 30 de minute, apoi presupunem că e alt drum).
  */
 
@@ -71,7 +73,7 @@ const TOWN_IN = 52
 const TOWN_OUT = 53
 const TOWN_CLS = 0.5
 /**
- * Un semn clar (clasificator foarte sigur + cutie bună) se confirmă din prima. Testul offline pe
+ * Un semn clar (clasificator foarte sigur + cutie bună) are nevoie de mai puține confirmări. Testul offline pe
  * clipul din trafic (2026-12-11) a dat semnele reale la clasificator 0,99–1,0 și detector 0,5–0,85.
  */
 const SURE_CLS = 0.95
@@ -85,10 +87,10 @@ const MAX_BOXES = 4
 /**
  * Lățime / înălțime minimă a cutiei. Un indicator care ne privește iese cam pătrat (triunghiul
  * cedează ~1,1); cel pus pentru o stradă laterală sau pentru ieșirea din benzinărie îl vedem din
- * profil, îngust. Limitele au prag mai mic (în curbe și aproape de ele se văd puțin oblic).
+ * profil, îngust. Sub 0,75 e întors cu peste 40° de la noi.
  */
-const LIMIT_MIN_ASPECT = 0.6
-const SIGN_MIN_ASPECT = 0.68
+const LIMIT_MIN_ASPECT = 0.75
+const SIGN_MIN_ASPECT = 0.75
 const STOP_MIN_ASPECT = 0.8
 /** în Spate+Față: cât de des luăm imaginea preview-ului (~3/s, și doar dacă analiza trecută s-a terminat) */
 const PREVIEW_INTERVAL_MS = 300
@@ -109,6 +111,8 @@ const CONFIRM_MS = 4_000
 const SLOW_PACE_MS = 900
 /** sub viteza asta semnul rămâne destul în cadru pentru confirmarea obișnuită */
 const SLOW_PACE_MIN_KMH = 15
+/** atâția metri între două analize: indicatorul încape într-un singur cadru, oricât de rapid e telefonul */
+const FEW_LOOKS_M = 10
 /** cât de des trimite worklet-ul statistici (diagnostic, indicator) */
 const STATS_MS = 1_000
 /** fără nicio analiză reușită din cadrele camerei atâta timp: trecem pe imaginea preview-ului */
@@ -172,7 +176,7 @@ function srcIndex(x: number, y: number, info: number[]): number {
 /** câți pixeli galbeni (din 32×32) fac un semn „galben” (temporar) */
 const YELLOW_MIN_FRAC = 0.12
 /** câte valori are un semn în AnalyzeResult.hits */
-export const HIT_FIELDS = 6
+export const HIT_FIELDS = 8
 
 /** pixel galben / portocaliu de semn temporar (valori 0..1); roșul inelului și albul nu intră */
 function isYellow(r: number, g: number, b: number): boolean {
@@ -447,7 +451,7 @@ function analyzePixels(
     if (diag) diagFlat.push(b[1] / W, b[2] / H, b[3] / W, b[4] / H, b[0], id, probs[id], ok ? 1 : 0)
     if (!ok) continue
     const sure = probs[id] >= SURE_CLS && b[0] >= SURE_DET
-    // [clasa, sigur, lățime/înălțime, centrul x, centrul y (0..1), latura în px]
+    // [clasa, sigur, lățime/înălțime, centrul x, centrul y (0..1), latura în px, imaginea dreaptă în px]
     hits.push(
       id,
       sure ? 1 : 0,
@@ -455,6 +459,8 @@ function analyzePixels(
       (b[1] + b[3]) / 2 / W,
       (b[2] + b[4]) / 2 / H,
       Math.min(b[3] - b[1], b[4] - b[2]),
+      W,
+      H,
     )
     const sc = probs[id] * b[0]
     if (sc > bestScore) {
@@ -610,8 +616,8 @@ export function useSignRecognizer(
   const odo = () => ctxRef?.current?.odoM ?? 0
   const roadRef = useRef<RoadType | null>(null)
   roadRef.current = road?.type ?? null
-  /** confirmările în curs, pe clasă (într-un cadru pot fi mai multe semne deodată) */
-  const pending = useRef(new Map<number, { at: number; last: number; hits: number }>())
+  /** semnele urmărite de la un cadru la altul: câte confirmări au și dacă sunt pentru noi */
+  const tracks = useRef(new SignTracks())
   /** ultima vedere a fiecărui semn confirmat: același indicator se anunță o singură dată */
   const sightings = useRef(new Map<number, Sighting>())
   /** semnele noi care își așteaptă rândul (două pe același stâlp se arată pe rând, nu alternativ) */
@@ -619,8 +625,6 @@ export function useSignRecognizer(
   // aceleași valori ca în stare, citibile imediat (semnele vin mai multe într-un cadru)
   const currentRef = useRef<RecognizedSign | null>(null)
   const limitNow = useRef<RecognizedSign | null>(null)
-  /** limita de dinaintea celei de 30, la care revenim după SHORT_LIMIT_REACH_M */
-  const limitBefore = useRef<{ sign: RecognizedSign; odo: number } | null>(null)
   const putCurrent = useCallback((v: RecognizedSign | null) => {
     currentRef.current = v
     setCurrent(v)
@@ -629,19 +633,12 @@ export function useSignRecognizer(
     limitNow.current = v
     setLimit(v)
   }, [])
-  /** limita citită nu mai e valabilă, nici cea de dinainte (alt drum, sfârșit de limită) */
-  const dropLimit = useCallback(() => {
-    limitBefore.current = null
-    putLimit(null)
-  }, [putLimit])
+  /** limita citită nu mai e valabilă (alt drum, sfârșit de limită) */
+  const dropLimit = useCallback(() => putLimit(null), [putLimit])
 
-  const onSign = useCallback((rawId: number, sure: boolean, aspect: number) => {
+  const onSign = useCallback((h: Tracked, slowPace: boolean) => {
     const now = Date.now()
-    if (isForeignSign(SIGNS[rawId]?.mtsd)) return
-    // panoul luminos și limita temporară pe galben sunt tot limite: aceeași clasă, aceleași voturi
-    const alias = aliasLimit(SIGNS[rawId]?.mtsd)
-    const aliasId = alias ? limitClassOf(alias) : -1
-    const classId = aliasId >= 0 ? aliasId : rawId
+    const { id: classId, sure, aspect, hits } = h
     const info = SIGNS[classId]
     if (!info || isUnusedLimit(info)) return
     // semn văzut din lateral (cutie îngustă): e pentru altă stradă / ieșirea din benzinărie /
@@ -657,19 +654,8 @@ export function useSignRecognizer(
     // o limită care nu poate exista pe drumul ăsta (120 pe un drum județean) e o citire greșită
     const c0 = ctxRef?.current
     if (group === 'limit' && !plausibleLimit(info.limit ?? 0, c0?.country, c0?.map, roadRef.current, motion?.speedKmh ?? null)) return
-    // confirmare: un semn clar din prima, altfel același semn de mai multe ori în 4 s
-    const map = pending.current
-    const p = map.get(classId)
-    // între două analize (după ultimele statistici): pe telefoanele vechi poate trece peste o secundă
-    const rate = statsRef.current?.rate ?? 0
-    const paceMs = rate > 0 ? 1000 / rate : 0
-    const slowPace = paceMs > SLOW_PACE_MS && (motion?.speedKmh ?? 0) >= SLOW_PACE_MIN_KMH
-    const confirmMs = slowPace ? Math.max(CONFIRM_MS, paceMs * 2.5) : CONFIRM_MS
-    const fresh = !p || now - p.last > confirmMs
-    const hits = fresh ? 1 : p.hits + 1
-    map.set(classId, { at: fresh ? now : p.at, last: now, hits })
-    if (map.size > 16) for (const [k, v] of map) if (now - v.last > CONFIRM_MS) map.delete(k)
-    // - limitele: din prima dacă sunt foarte clare, altfel de 2 ori;
+    // de câte ori trebuie văzut:
+    // - limitele: de 2 ori;
     // - interdicțiile (cerc roșu) se confundă ușor între ele, iar autostrada / localitatea schimbă
     //   limita: de 2 ori dacă e clar, altfel de 3;
     // - stop / cedează și semnele „mărunte” (ocolire, treci pe oricare parte, panouri de pe
@@ -677,9 +663,7 @@ export function useSignRecognizer(
     // - restul: niciodată dintr-un singur cadru.
     // - telefon lent, în mers: un semn clar are nevoie de o confirmare mai puțin (SLOW_PACE_MS).
     const usual = isLimitSign(info)
-      ? sure
-        ? 1
-        : 2
+      ? 2
       : stopLike || minor
         ? 3
         : /interzis/i.test(info.label) || !!info.road
@@ -697,12 +681,7 @@ export function useSignRecognizer(
     if (isLimitSign(info)) {
       const l = limitNow.current
       if (l && l.classId === classId) putLimit({ ...l, at: now })
-      else {
-        // înainte de un 30 ținem minte limita de până acum; altă limită o înlocuiește de tot
-        if (!isShortLimit(info.limit) || !l) limitBefore.current = null
-        else if (!isShortLimit(l.limit)) limitBefore.current = { sign: l, odo: limitOdo.current }
-        putLimit(sign)
-      }
+      else putLimit(sign)
       limitOdo.current = here
     } else {
       // panou de tip de drum (intrare / ieșire din localitate, autostradă...): limita de pe
@@ -726,23 +705,53 @@ export function useSignRecognizer(
     if (!again) pushSign(info.label)
   }, [ctxRef, dropLimit, putCurrent, putLimit])
 
-  /** toate semnele dintr-un cadru (vezi AnalyzeResult.hits); limitele primele */
+  /** toate semnele dintr-un cadru (vezi AnalyzeResult.hits) */
   const onSigns = useCallback(
     (flat: number[]) => {
-      const list: { id: number; sure: boolean; aspect: number }[] = []
+      const list: SignHit[] = []
       for (let i = 0; i + HIT_FIELDS <= flat.length; i += HIT_FIELDS) {
-        list.push({ id: flat[i], sure: flat[i + 1] === 1, aspect: flat[i + 2] })
+        const raw = SIGNS[flat[i]]
+        if (!raw || isForeignSign(raw.mtsd)) continue
+        // panoul luminos și limita temporară pe galben sunt tot limite: aceeași clasă, aceleași voturi
+        const alias = aliasLimit(raw.mtsd)
+        const aliasId = alias ? limitClassOf(alias) : -1
+        const id = aliasId >= 0 ? aliasId : flat[i]
+        const info = SIGNS[id]
+        list.push({
+          id,
+          sure: flat[i + 1] === 1,
+          aspect: flat[i + 2],
+          cx: flat[i + 3],
+          cy: flat[i + 4],
+          size: flat[i + 5],
+          W: flat[i + 6],
+          H: flat[i + 7],
+          limit: isLimitSign(info) || isUnusedLimit(info),
+          panel: info.kind === 'info' || !!info.road,
+        })
       }
-      // aceeași clasă de două ori în cadru (două indicatoare identice): o dată
+      const motion = ctxRef?.current?.motion
+      const kmh = motion?.speedKmh ?? null
+      // între două analize (după ultimele statistici): pe telefoanele vechi poate trece peste o secundă
+      const rate = statsRef.current?.rate ?? 0
+      const paceMs = rate > 0 ? 1000 / rate : 0
+      const slowPace = (paceMs > SLOW_PACE_MS && (kmh ?? 0) >= SLOW_PACE_MIN_KMH) || (paceMs * (kmh ?? 0)) / 3600 > FEW_LOOKS_M
+      const keepMs = slowPace ? Math.max(CONFIRM_MS, paceMs * 2.5) : CONFIRM_MS
+      const ours = tracks.current
+        .push(Date.now(), list, kmh, motion?.turnDeg ?? 0, keepMs)
+        .filter((h) => h.verdict === 'ok' || (h.verdict === 'wait' && slowPace && singleLook(h)))
+        .sort((a, b) => b.size - a.size)
+      // o singură limită pe cadru, cea mai apropiată; aceeași clasă de două ori: o dată
+      const nearest = ours.find((h) => h.limit)
       const seen = new Set<number>()
-      list.sort((a, b) => Number(isLimitSign(SIGNS[b.id])) - Number(isLimitSign(SIGNS[a.id])))
-      for (const h of list) {
-        if (seen.has(h.id)) continue
+      if (nearest) onSign(nearest, slowPace)
+      for (const h of ours) {
+        if (h.limit || seen.has(h.id)) continue
         seen.add(h.id)
-        onSign(h.id, h.sure, h.aspect)
+        onSign(h, slowPace)
       }
     },
-    [onSign],
+    [ctxRef, onSign],
   )
 
   // semnele expiră
@@ -761,13 +770,8 @@ export function useSignRecognizer(
       if (!l) return
       const gone = odo() - limitOdo.current
       if (isShortLimit(l.limit) && gone > SHORT_LIMIT_REACH_M) {
-        // 30 nerepetat și neanulat: revine limita de dinainte, dacă mai e valabilă; altfel harta
-        const b = limitBefore.current
-        limitBefore.current = null
-        if (b && now - b.sign.at <= LIMIT_MS && odo() - b.odo <= signLimitReachM(roadRef.current)) {
-          limitOdo.current = b.odo
-          putLimit(b.sign)
-        } else putLimit(null)
+        // 30 nerepetat și neînlocuit de altă limită: rămâne harta sau limita legală
+        dropLimit()
         return
       }
       // limita de pe indicator ține până la prima intersecție; nu le vedem, așa că o încheiem după
@@ -784,7 +788,7 @@ export function useSignRecognizer(
     dropLimit()
     setRoad(null)
     setDiagData(null)
-    pending.current.clear()
+    tracks.current.reset()
     sightings.current.clear()
     waiting.current = []
   }, [enabled, putCurrent, dropLimit])
@@ -1029,7 +1033,8 @@ export function useSignRecognizer(
   /** harta arată alt tip de drum (ex. ai ieșit din localitate și panoul nu s-a văzut) */
   const resetRoad = useCallback(() => {
     setRoad(null)
-    dropLimit()
+    // un 30 abia citit ține 300 m sau până la altă limită, chiar dacă harta schimbă tipul drumului
+    if (!isShortLimit(limitNow.current?.limit)) dropLimit()
   }, [dropLimit])
 
   /**
@@ -1041,7 +1046,6 @@ export function useSignRecognizer(
     // o limită văzută chiar acum e deja a drumului nou
     const l = limitNow.current
     if (l && Date.now() - l.at > CONFIRM_MS) dropLimit()
-    else limitBefore.current = null
   }, [ctxRef, dropLimit])
 
   return { output, current, limit, road: road?.type ?? null, resetRoad, leftRoad, active, modelStatus, loadError, stats, diag: diagData, source: src }
