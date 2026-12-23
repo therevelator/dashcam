@@ -22,7 +22,7 @@ With Telegram alerts switched off, the app does not warn about a missing token (
 
 ## When messages are sent
 
-- **Only in Parking** (central gate `telegramAllowed()` in `src/lib/telegramQueue.ts`). Exceptions: trip summary, daily summary, the tests in Settings, a probable accident.
+- **Only in Parking** (central gate `telegramAllowed()` in `src/lib/telegramQueue.ts`). Exceptions: the Live link and location at the start of a drive (when Live is on), trip summary, daily summary, the tests in Settings, a probable accident.
 - **Supervision mode** ([live.md](live.md#supervision-mode-)): the only exception while driving. Everything is allowed and *Alerts off* does not stop the messages.
 - *Alerts* muted on the main screen = nothing is sent (summaries still go).
 
