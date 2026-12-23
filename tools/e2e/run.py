@@ -1,0 +1,180 @@
+"""python3 tools/e2e/run.py <screens|drive|offroad> app.apk out"""
+import re, sys, time
+from driver import App, FILES, PKG, adb, part, sh
+
+THEMES = ['frost', 'neon', 'crystal', 'military', 'carbon', 'retro', 'drive', 'glass', 'cluster', 'hud']
+
+
+def first_run(a):
+    a.start(); a.wait('Choose your language', 40); a.shot('limba')
+    a.tap('^Română$'); a.tap('^Continuă$')
+    for _ in range(8):
+        n = a.wait(r'(?i)^(while using the app|allow|allow all|only this time)$|^Continuă$', 6)
+        if not n:
+            break
+        a.shot('permisiuni')
+        if n['text'] == 'Continuă':
+            break
+        a.tap(r'(?i)^(while using the app|allow|allow all)$', 1)
+    a.shot('stare-sistem'); a.say(a.texts())
+    f = a.scroll_to('^Continuă$')
+    a.tap('^Continuă$')
+    a.check(bool(a.wait('^Pornește$', 25)), 'ecranul camerei are butonul de înregistrare')
+    time.sleep(6)
+    a.shot('camera-prima-data'); a.say(a.texts())
+    a.check(not a.clips(), 'la deschidere nu se înregistrează nimic')
+    a.check(a.settings().get('activeModeId') in ('zi', 'noapte'), 'la deschidere nu e în Parcare')
+
+
+def themes(a):
+    for th in THEMES:
+        a.put(lambda s: s.update(uiTheme=th, orientation='auto'))
+        a.land(False)
+        a.wait('^Pornește$', 20); time.sleep(3); a.shot(f'tema-{th}-portret')
+        a.land(True); time.sleep(1); a.shot(f'tema-{th}-landscape')
+        for need in ('^Pornește$', '^Setări$', '^Acces rapid$', '^Salvează clipul$', '^Fotografie$'):
+            a.check(bool(a.find(need)), f'{th} landscape: buton {need}')
+        a.land(False)
+        for need in ('^Pornește$', '^Setări$', '^Acces rapid$', '^Salvează clipul$', '^Fotografie$'):
+            a.check(bool(a.find(need)), f'{th} portret: buton {need}')
+    a.put(lambda s: s.update(uiTheme='frost', hudTextOnly=True)); a.wait('^Pornește$', 20); time.sleep(3)
+    a.shot('doar-text-portret'); a.land(True); a.shot('doar-text-landscape'); a.land(False)
+    a.put(lambda s: s.update(hudTextOnly=False))
+    a.wait('^Pornește$', 20)
+
+
+def settings_pages(a):
+    a.tap('^Setări$'); a.shot('meniu')
+    pages = ['Moduri', 'Video și imagine', 'GoPro', 'Buclă și stocare', 'Overlay și numere', 'Google Drive', 'Offroad', 'Condus', 'Alerte la condus',
+             'Limite de viteză din hartă', 'Semne de circulație', 'Jurnal de călătorie', 'Parcare', 'Supraveghere', 'Live', 'Pornire automată', 'Senzori',
+             'OBD-II', 'Alerte Telegram', 'Limbă', 'Ecran și temă', 'Pe ecranul camerei', 'Economisire baterie', 'Confidențialitate și probe',
+             'Protecție termică', 'Camerele telefonului', 'Despre']
+    w, h = a.d.window_size()
+    for p in pages:
+        f = a.scroll_to(f'^{re.escape(p)}$', 14)
+        if p in ('Condus', 'Parcare'):
+            # titlul zonei are același text ca pagina: al doilea e pagina
+            hits = [n for n in a.nodes() if n['text'] == p]
+            f = hits[-1] if hits else None
+        if not a.check(bool(f), f'Setări: găsesc pagina {p}'):
+            for _ in range(8): sh(f'input swipe {w//2} {int(h*.3)} {w//2} {int(h*.9)} 200')
+            continue
+        sh(f"input tap {w//3} {(f['b'][1]+f['b'][3])//2}"); time.sleep(1.2)
+        a.shot('set-' + p.replace(' ', '-')); prev = None
+        for i in range(8):
+            t = a.texts()
+            if t == prev: break
+            prev = t
+            sh(f'input swipe {w//2} {int(h*.8)} {w//2} {int(h*.25)} 400'); time.sleep(0.7)
+            if a.texts() != t: a.shot(f"set-{p.replace(' ', '-')}-{i+2}")
+        a.back()
+        if not a.find('^(Înregistrări|Înregistrare|Condus|Notificări|Afișaj|Sistem)$'):
+            a.check(False, f'înapoi din {p} nu duce la meniu'); a.say(a.texts()[:20])
+    a.land(True); a.shot('meniu-landscape'); a.land(False)
+    a.back(); a.check(bool(a.wait('^Pornește$', 8)), 'înapoi din meniu duce la cameră')
+
+
+def quick(a):
+    a.tap('^Acces rapid$'); a.shot('acces-rapid'); a.say(a.texts())
+    a.land(True); a.shot('acces-rapid-landscape'); a.land(False); a.back()
+    a.shot('dupa-inapoi-din-acces-rapid')
+
+
+def record(a):
+    a.gps.kmh = 0; a.land(False)
+    a.put(lambda s: [m.update(segmentSec=60) for m in s['modes']])
+    a.wait('^Pornește$', 25); time.sleep(5)
+    a.tap('^Pornește$')
+    a.check(bool(a.wait('^Oprește$', 12)), 'înregistrarea pornește')
+    a.gps.kmh = 48; time.sleep(12); a.shot('mers-48')
+    a.say(a.texts())
+    a.check(any(t == '48' for t in a.texts()), 'viteza de pe ecran e 48')
+    a.say('buclă', a.clips())
+    a.check(any(s > 100_000 for _, s in a.clips()), 'fișierul video crește')
+    a.land(True); a.shot('mers-landscape'); a.land(False)
+    a.tap('^Fotografie$'); time.sleep(4); a.shot('foto'); a.say('salvate', a.ls('saved'))
+    a.check(any(n.endswith('.jpg') for n, _ in a.ls('saved')), 'poza se salvează')
+    n0 = len([x for x in a.ls('saved') if x[0].endswith('.jpg')])
+    w, h = a.d.window_size()
+    sh(f'input tap {w//2} {int(h*.4)}; input tap {w//2} {int(h*.4)}'); time.sleep(4)
+    a.check(len([x for x in a.ls('saved') if x[0].endswith('.jpg')]) > n0, 'dublu tap salvează captura de ecran'); a.shot('dublu-tap')
+    a.tap('^Salvează clipul$'); time.sleep(1); a.shot('salvare'); time.sleep(22)
+    a.check(len(a.clips('saved')) >= 1, 'butonul Salvează păstrează clipul'); a.say('salvate', a.clips('saved'))
+    a.gps.kmh = 135; time.sleep(8); a.shot('mers-135')
+    a.gps.kmh = 50; time.sleep(5)
+    a.shock(); time.sleep(2); a.shot('impact'); time.sleep(22)
+    a.say('impact', a.clips('impact')); a.check(len(a.clips('impact')) >= 1, 'impactul salvează clipul în Impact')
+    # fundal și înapoi, în timpul filmării
+    sh('input keyevent 3'); time.sleep(8); a.start(); time.sleep(8); a.shot('dupa-fundal')
+    a.check(bool(a.wait('^Oprește$', 10)), 'după fundal înregistrarea continuă')
+    time.sleep(65)
+    a.say('buclă', a.clips()); a.check(len(a.clips()) >= 1, 'segmentele se închid și continuă')
+    a.gps.kmh = 0; time.sleep(3)
+    a.tap('^Oprește$'); time.sleep(8); a.shot('rezumat'); a.say(a.texts())
+    a.check(bool(a.find('130|13[3-7]')), 'viteza maximă din rezumat e în jur de 135')
+
+
+def clips_screen(a):
+    a.put(lambda s: None); a.wait('^Pornește$', 25)
+    a.tap('^Setări$')
+    for tab in ('Călătorii', 'Impact', 'Salvate', 'Buclă', 'Scor șofer', 'Gropi'):
+        a.scroll_to(f'^{tab}$'); a.tap(f'^{tab}$'); time.sleep(2.5); a.shot('clipuri-' + tab.replace(' ', '-')); a.say(tab, a.texts()[:50]); a.back()
+    a.scroll_to('^Călătorii$'); a.tap('^Călătorii$'); time.sleep(2)
+    n = a.find(r'km')
+    if a.check(bool(n), 'călătoria apare în listă'):
+        sh(f"input tap {(n['b'][0]+n['b'][2])//2} {(n['b'][1]+n['b'][3])//2}"); time.sleep(5); a.shot('calatorie')
+        w, h = a.d.window_size(); prev = None
+        for i in range(12):
+            t = a.texts(); a.say(t)
+            if t == prev: break
+            prev = t
+            sh(f'input swipe {w//2} {int(h*.8)} {w//2} {int(h*.25)} 400'); time.sleep(1); a.shot(f'calatorie-{i+2}')
+
+
+def parking(a):
+    a.put(lambda s: s['live'].update(tunnel=False)); a.wait('^Pornește$', 25); time.sleep(4)
+    a.tap('^Parcare$'); time.sleep(5); a.shot('parcare-negru')
+    a.check(a.settings().get('activeModeId') not in ('zi', 'noapte'), 'P pornește Parcarea')
+    w, h = a.d.window_size(); sh(f'input tap {w//2} {h//2}'); time.sleep(2); a.shot('parcare-trezit'); a.say(a.texts())
+    n0 = len(a.clips()) + len(a.clips('impact'))
+    a.shock(); time.sleep(75); a.say(a.clips(), a.clips('impact'))
+    a.check(any(x[0].startswith('PARCARE') for x in a.clips() + a.clips('impact')), 'lovitura în parcare face un clip')
+    a.gps.kmh = 30; time.sleep(12); a.shot('plecare')
+    a.check(a.settings().get('activeModeId') in ('zi', 'noapte'), 'la plecare revine pe condus')
+    a.check(bool(a.wait('^Oprește$', 12)), 'la plecare filmează'); a.gps.kmh = 0
+    a.tap('^Oprește$', must=False); time.sleep(3)
+
+
+def live(a):
+    a.put(lambda s: s['live'].update(enabled=True, tunnel=False)); a.wait('^Pornește$', 25); time.sleep(6)
+    import urllib.request
+    s = a.settings()['live']; adb('forward', 'tcp:18080', f"tcp:{s['port']}")
+    try:
+        r = urllib.request.urlopen(f"http://127.0.0.1:18080/?k={s['key']}", timeout=10); b = r.read()
+        a.check(r.status == 200 and len(b) > 5000, f'pagina Live răspunde ({len(b)} octeți)')
+    except Exception as e:
+        a.check(False, f'pagina Live: {e}')
+
+
+def offroad(a):
+    a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(6); a.shot('offroad-intrare'); a.say(a.texts())
+    a.back() if a.find('nivel|Nivel') is None else None
+    a.shot('offroad-1'); a.gps.kmh = 12; time.sleep(20); a.shot('offroad-mers'); a.say(a.texts())
+    a.land(True); time.sleep(2); a.shot('offroad-landscape'); a.say(a.texts()); a.land(False); time.sleep(3); a.shot('offroad-portret')
+    a.tap('^Hart', must=False); time.sleep(6); a.shot('offroad-harta'); a.back()
+    a.tap('^(Încheie|Ieși din Offroad)$', must=False); time.sleep(3); a.shot('offroad-incheie'); a.say(a.texts())
+    a.tap('(?i)^(Încheie|Da)', must=False); time.sleep(8); a.shot('offroad-rezumat'); a.say(a.texts())
+    a.back(); time.sleep(4); a.shot('offroad-dupa')
+
+
+SUITES = {
+    'screens': [first_run, quick, settings_pages, themes],
+    'drive': [first_run, record, clips_screen, parking, live],
+    'offroad': [first_run, offroad],
+}
+if __name__ == '__main__':
+    suite, apk, out = sys.argv[1:4]
+    a = App(apk, out)
+    for fn in SUITES[suite]:
+        part(a, fn)
+    a.end()

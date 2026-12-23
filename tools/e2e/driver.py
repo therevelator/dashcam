@@ -1,0 +1,221 @@
+"""Unelte pentru testele pe emulator: atingeri după text, GPS și senzori simulați, poze, jurnal."""
+import json, os, re, subprocess, threading, time, math, traceback
+import uiautomator2 as u2
+
+PKG = 'com.dashcam.app'
+FILES = f'/data/data/{PKG}/files'
+
+
+def adb(*a, timeout=60, binary=False):
+    r = subprocess.run(['adb', *a], capture_output=True, timeout=timeout)
+    return r.stdout if binary else (r.stdout + r.stderr).decode('utf-8', 'replace')
+
+
+def sh(cmd, timeout=60):
+    return adb('shell', cmd, timeout=timeout)
+
+
+class App:
+    def __init__(self, apk, out):
+        self.out = out
+        os.makedirs(out, exist_ok=True)
+        self.n = 0
+        self.log = open(f'{out}/steps.txt', 'w')
+        self.fail = []
+        adb('root'); time.sleep(3); adb('wait-for-device')
+        print(adb('install', '-r', apk, timeout=300))
+        sh('settings put system screen_off_timeout 1800000')
+        sh('logcat -G 16M; logcat -c')
+        self.lc = subprocess.Popen(['adb', 'logcat', '-v', 'time'], stdout=open(f'{out}/logcat.txt', 'wb'))
+        self.d = u2.connect()
+        self.d.jsonrpc.setConfigurator({'waitForIdleTimeout': 0, 'waitForSelectorTimeout': 0})
+        self.gps = Gps()
+
+    # ---- jurnal ----
+    def say(self, *a):
+        t = time.strftime('%H:%M:%S ') + ' '.join(str(x) for x in a)
+        print(t, flush=True)
+        self.log.write(t + '\n'); self.log.flush()
+
+    def check(self, ok, what):
+        self.say('OK  ' if ok else 'FAIL', what)
+        if not ok:
+            self.fail.append(what)
+            self.shot('FAIL-' + re.sub(r'\W+', '-', what)[:40])
+        return ok
+
+    def shot(self, name):
+        self.n += 1
+        raw = f'{self.out}/{self.n:03d}-{name}.png'
+        open(raw, 'wb').write(adb('exec-out', 'screencap', '-p', binary=True))
+        subprocess.run(['convert', raw, '-resize', '50%', '-quality', '82', raw[:-4] + '.jpg'])
+        os.remove(raw) if os.path.exists(raw[:-4] + '.jpg') else None
+
+    # ---- ecran ----
+    def nodes(self):
+        for _ in range(3):
+            try:
+                x = self.d.dump_hierarchy(compressed=False)
+                break
+            except Exception as e:
+                err = e; time.sleep(1)
+        else:
+            self.say('dump', err); return []
+        out = []
+        for m in re.finditer(r'<node [^>]*>', x):
+            a = dict(re.findall(r'([\w-]+)="([^"]*)"', m.group(0)))
+            if a.get('package', PKG).startswith('com.android.systemui'):
+                continue
+            b = [int(v) for v in re.findall(r'-?\d+', a.get('bounds', ''))]
+            if len(b) != 4:
+                continue
+            esc = lambda s: s.replace('&amp;', '&').replace('&quot;', '"').replace('&#10;', '\n').replace('&lt;', '<').replace('&gt;', '>')
+            out.append({'text': esc(a.get('text', '')), 'desc': esc(a.get('content-desc', '')), 'b': b, 'click': a.get('clickable') == 'true', 'pkg': a.get('package'), 'cls': a.get('class')})
+        return out
+
+    def texts(self):
+        return [n['text'] or n['desc'] for n in self.nodes() if n['text'] or n['desc']]
+
+    def find(self, pat, nodes=None):
+        r = re.compile(pat)
+        w, h = self.d.window_size()
+        hit = [n for n in (nodes or self.nodes()) if r.search(n['text']) or r.search(n['desc'])]
+        hit = [n for n in hit if n['b'][2] > n['b'][0] and n['b'][3] > n['b'][1] and 0 <= (n['b'][0] + n['b'][2]) / 2 <= w and 0 <= (n['b'][1] + n['b'][3]) / 2 <= h]
+        return hit[-1] if hit else None
+
+    def wait(self, pat, sec=10):
+        end = time.time() + sec
+        while True:
+            n = self.find(pat)
+            if n or time.time() > end:
+                return n
+            time.sleep(0.4)
+
+    def tap(self, pat, sec=8, must=True):
+        n = self.wait(pat, sec)
+        if not n:
+            if must:
+                self.check(False, f'nu găsesc „{pat}”')
+                self.say('  pe ecran:', self.texts()[:60])
+            return False
+        x, y = (n['b'][0] + n['b'][2]) // 2, (n['b'][1] + n['b'][3]) // 2
+        sh(f'input tap {x} {y}')
+        time.sleep(0.8)
+        return True
+
+    def scroll_to(self, pat, n=12):
+        """derulează până apare; întoarce nodul"""
+        w, h = self.d.window_size()
+        for _ in range(n):
+            f = self.find(pat)
+            if f and f['b'][3] < h - 40:
+                return f
+            sh(f'input swipe {w//2} {int(h*.75)} {w//2} {int(h*.4)} 300'); time.sleep(0.6)
+        return None
+
+    def back(self):
+        sh('input keyevent 4'); time.sleep(0.9)
+
+    def land(self, on=True):
+        # telefonul întors pe o parte: aplicația urmează senzorul
+        adb('emu', 'sensor', 'set', 'acceleration', '9.81:0:0' if on else '0:9.81:0')
+        end = time.time() + 8
+        while time.time() < end:
+            w, h = self.d.window_size()
+            if (w > h) == on:
+                break
+            time.sleep(0.4)
+        time.sleep(1.2)
+        w, h = self.d.window_size()
+        self.check((w > h) == on, f'rotire în {"landscape" if on else "portret"}')
+
+    # ---- aplicație ----
+    def start(self):
+        sh(f'am start -W -n {PKG}/.MainActivity')
+
+    def stop(self):
+        sh(f'am force-stop {PKG}')
+
+    def pid(self):
+        return sh(f'pidof {PKG}').strip()
+
+    def alive(self, where):
+        return self.check(bool(self.pid()), f'aplicația e pornită ({where})')
+
+    def settings(self):
+        try:
+            return json.loads(sh(f'cat {FILES}/settings.json'))
+        except Exception:
+            return {}
+
+    def put(self, fn):
+        """schimbă settings.json cu aplicația oprită, apoi o pornește"""
+        self.stop(); time.sleep(0.5)
+        s = self.settings(); fn(s)
+        open('/tmp/s.json', 'w').write(json.dumps(s))
+        own = sh(f'stat -c %U:%G {FILES}').strip()
+        for f in ('settings.json', 'settings.bak.json'):
+            adb('push', '/tmp/s.json', f'{FILES}/{f}')
+            sh(f'chown {own} {FILES}/{f}; chmod 600 {FILES}/{f}; restorecon {FILES}/{f}')
+        self.start()
+
+    def ls(self, d):
+        r = []
+        for l in sh(f'ls -l {FILES}/{d}').splitlines():
+            p = l.split()
+            if len(p) >= 8 and p[0].startswith('-'):
+                r.append((p[-1], int(p[4])))
+        return r
+
+    def clips(self, d='loop'):
+        return [x for x in self.ls(d) if x[0].endswith('.mp4')]
+
+    def shock(self, g=3.5, ms=250, axis=2, base=(0, 9.81, 0)):
+        """lovitură pe o axă a telefonului (z = față / spate când stă drept)"""
+        v = list(base); v[axis] += g * 9.81
+        adb('emu', 'sensor', 'set', 'acceleration', ':'.join(f'{x:.2f}' for x in v))
+        time.sleep(ms / 1000)
+        adb('emu', 'sensor', 'set', 'acceleration', ':'.join(str(x) for x in base))
+
+    def end(self):
+        self.gps.stop()
+        lc = open(f'{self.out}/logcat.txt', 'rb').read().decode('utf-8', 'replace').splitlines()
+        self.lc.terminate()
+        bad = [l for l in lc if re.search(r'FATAL EXCEPTION|ANR in com\.dashcam|Fatal signal|E/ReactNativeJS|W/ReactNativeJS|SoLoader.*Exception', l)]
+        open(f'{self.out}/errors.txt', 'w').write('\n'.join(bad))
+        self.check(not [l for l in bad if re.search('FATAL|Fatal signal|ANR', l)], 'fără crash-uri în jurnal')
+        self.say(f'{len(self.fail)} probleme:', *['\n  - ' + f for f in self.fail])
+
+
+class Gps:
+    """Trimite poziții la emulator, o dată pe secundă, ca o mașină care merge pe un drum drept."""
+    def __init__(self):
+        self.lat, self.lon, self.kmh, self.hdg, self.alt = 44.4350, 26.1025, 0.0, 0.0, 80.0
+        self.on = True
+        self.t = threading.Thread(target=self.run, daemon=True); self.t.start()
+
+    def run(self):
+        while self.on:
+            t = time.time()
+            d = self.kmh / 3.6
+            self.lat += d * math.cos(math.radians(self.hdg)) / 111320
+            self.lon += d * math.sin(math.radians(self.hdg)) / (111320 * math.cos(math.radians(self.lat)))
+            try:
+                adb('emu', 'geo', 'fix', f'{self.lon:.7f}', f'{self.lat:.7f}', f'{self.alt:.1f}', '10', f'{self.kmh / 1.852:.2f}', timeout=5)
+            except Exception:
+                pass
+            time.sleep(max(0, 1 - (time.time() - t)))
+
+    def stop(self):
+        self.on = False
+
+
+def part(app, fn):
+    """un pas care pică nu oprește restul"""
+    app.say('=====', fn.__name__)
+    try:
+        fn(app)
+    except Exception:
+        app.check(False, f'{fn.__name__}: excepție în test')
+        app.say(traceback.format_exc())
+    app.alive(fn.__name__)
