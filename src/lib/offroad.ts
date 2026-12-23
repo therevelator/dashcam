@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics'
 import { Directory, File, Paths } from 'expo-file-system'
 import { beepSequence, softBeep } from '../hooks/useSpeedAlert'
 import type { GpsFix } from '../hooks/useLocation'
-import { lang, N_, t as tr } from '../i18n'
+import { decSep, lang, N_, t as tr } from '../i18n'
 import { attitudeUp, currentTilt, watchAttitude } from './attitude'
 import type { Tilt } from './attitudeCore'
 import { notify } from './events'
@@ -472,8 +472,8 @@ export function saveZero(): boolean {
 
 export function fmtDist(m: number): string {
   const mph = getSettings().speedUnit === 'mph'
-  if (mph) return m < 305 ? `${Math.round(m * 3.28084)} ft` : `${(m / 1609.34).toFixed(m < 16093 ? 1 : 0)} mi`
-  return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`
+  if (mph) return m < 305 ? `${Math.round(m * 3.28084)} ft` : `${(m / 1609.34).toFixed(m < 16093 ? 1 : 0).replace('.', decSep())} mi`
+  return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10_000 ? 1 : 0).replace('.', decSep())} km`
 }
 export const fmtAlt = (m: number) => (getSettings().speedUnit === 'mph' ? `${Math.round(m * 3.28084)} ft` : `${Math.round(m)} m`)
 

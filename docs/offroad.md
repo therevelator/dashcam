@@ -35,7 +35,26 @@ Chosen from the screen size (tablet = the short side is at least 600 points), in
 ## Track
 
 - One point every 5 m or more, accuracy 30 m or better. Written to `Documents/offroad/current.csv` about every 10 s, so closing the app loses only the last seconds. A track left open is resumed for 6 h, then saved.
-- Saved tracks: map (offline, with the Romania file), backtrack, GPX with the obstacles within 60 m as waypoints. They are kept until deleted by hand.
+- Saved tracks: summary, map (offline, with the Romania file), backtrack, GPX with the obstacles within 60 m as waypoints. They are kept until deleted by hand.
+
+## Trip summary
+
+Shown in *Clips → Trips* for a trip filmed with Offroad on (orange `OFFROAD` badge), and from *Tracks → Summary* for any saved track, filmed or not. Ending a track opens it. It replaces the street map of *Trip details*; everything else there stays (speed, acceleration, g-force, car data from OBD, timeline, clips, exports).
+
+- **Contour map** with the track coloured by grade, altitude, speed or side tilt; tap for the full map. The contours come from the downloaded Romania file; without it the online map has none and the screen says so.
+- **Elevation profile** over distance, coloured by grade. A finger on it moves a marker on the map and shows distance, altitude, grade, speed, tilt and time.
+- **Figures:** lowest and highest point, finish vs. start, distance per grade step, distance steeper than 15%, the five biggest climbs, steepest climb and descent, largest roll left / right and pitch up / down with time and place, time per roll step, marked obstacles.
+- Grades are computed over about 60 m from GPS altitude, so a short ramp can be steeper than shown. Tilt needs the phone in the mount and the inclinometer set to zero, and only exists while recording.
+- The trip PDF has the same section. Its contour image is drawn on the phone (`src/lib/map/snapshot.ts`) and is left out when the Romania file is missing or drawing takes over 8 s.
+- No driver score, no speed-limit time, no traffic jams, no signs.
+
+Code: `src/lib/offroadSummary.ts` (calculations, runs in Node), `src/lib/offroadReport.ts` (texts, PDF), `src/components/offroad/TripSummary.tsx`, `TrailReport.tsx`.
+
+## Clips, signs and Parking
+
+- Clips, photos and GoPro copies are named `OffRoad_…` and have their own section in Clips, see [recording.md](recording.md).
+- Traffic signs are not watched and the map speed limit is off, so there is no limit on screen and no over-limit alert.
+- Parking cannot be entered while Offroad is on, see [parking.md](parking.md).
 
 ## Backtrack
 

@@ -10,7 +10,7 @@ The phone stays in the car (on a power bank or the car's USB) with the app open,
 - **Far** motion (anything moving for 3 s): local recording only, no alert.
 - **Near** (largest moving blob ≥ 10 / 7 / 5 % of the frame and ≥ 40 % of its height or width; on iPhone a person box ≥ 0.4) for `presenceSec` (default 8 s): alert.
 - **Phone movement** (`parking.motion`): tilt or shake from the accelerometer; a shock peak ≥ 0.6 / 0.4 / 0.25 g counts as an impact.
-- Recording stops after `recordSec` of quiet (default about 1 minute). Clips are locked in *Impact* (`PARCARE_…`).
+- Recording stops after `recordSec` of quiet (default about 1 minute). Clips are named `PARCARE_…`, see [Clips](#clips-).
 
 ## Smart alert filter 🧪
 
@@ -32,15 +32,22 @@ The phone stays in the car (on a power bank or the car's USB) with the app open,
 - All Parking messages (alert, clip, summary, resume) include the location and the Live link.
 - `parking.liveLink` (default on) starts the Live server and tunnel in Parking even if Live is otherwise off. Video is only sent while someone has the page open. See [live.md](live.md).
 
-## Parking / Resume driving button 🧪
+## Park button 🧪
 
-- **Parking** button on the main screen (left side, all themes): pauses the trip and switches to Parking.
-- It becomes **Resume driving**: back to the last driving mode. If you resume within `parking.resumeMin` (default 20 min), it is the same trip and the stop is a pause (left out of the average). Otherwise the trip ended when you stopped.
-- Picking Parking from the mode chooser does not pause the trip.
+- Parking starts **only by hand**: the blue **P** button under Record (same place in every theme and in the text-only HUD), the mode chooser, the widget. Nothing switches to it automatically. The former automatic switch (OBD, car Bluetooth, engine vibration, time stopped) and its settings are gone.
+- **P** stops the driving recording, pauses the trip and switches to Parking. From then on only parking events are recorded.
+- In Parking the same button turns green with a car: **Resume driving**, back to the last driving mode. Within `parking.resumeMin` (default 20 min) it is the same trip and the stop is a pause (left out of the average). Otherwise the trip ended when you stopped. Picking Parking from the mode chooser does not pause the trip.
+- Leaving is also automatic, as a safety net: at 15 km/h or more for 5 s the app goes back to driving (`src/hooks/useParkingExit.ts`).
+- **Not from Offroad:** while Offroad mode is on, the button is hidden and every other way into Parking is refused with a message. The guard is in `updateSettings` (`withoutOffroadParking`).
 
-## Automatic parking 🧪
+Code: `src/components/hud/ParkButton.tsx`, `goParking` in `src/screens/CameraScreen.tsx`.
 
-`engine.autoParking` (default on): switches to Parking after `parkAfterMin` (default 10 min) without engine signs, and back to driving when you leave. Engine signs: OBD (RPM / voltage), the car's Bluetooth, calibrated engine vibrations, GPS. Lost GPS while moving does not count as stopped.
+## Clips 🧪
+
+- Everything filmed in Parking is named `PARCARE_…` and shown only in *Clips → Parking*.
+- They have their own space, `parking.maxGb` (*Settings → Parking → Space for parking clips*, default 5 GB). When they no longer fit, or free space drops under the minimum, the **oldest are deleted automatically**, hits included. The newest one is never deleted. Clips from older versions follow the same rule.
+- The bookmark keeps a clip for good (green border); tapping it again gives the clip back to automatic deletion.
+- *Delete all* empties the section, kept clips included, after one confirmation.
 
 ## Limitations
 

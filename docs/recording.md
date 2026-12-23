@@ -2,7 +2,7 @@
 
 ## Loop recording ✅
 
-- The camera records continuously in segments (1, 3 or 5 minutes, per mode) into the app's own `Loop` folder (`LOOP_…mp4`).
+- The camera records continuously in segments (1, 3 or 5 minutes, per mode) into the app's own `Loop` folder (`LOOP_…mp4`, `OffRoad_…mp4` in Offroad mode, `PARCARE_…mp4` in Parking).
 - When the loop goes over its size limit, or free space drops under the minimum (default 2 GB), the oldest segments are deleted. Suggested loop size: 8 GB at 1080p, 16 or 32 GB at 4K.
 - **Android**: CameraX allows one recorder at a time, so the next segment starts right after the previous one closes (a few frames can be lost at the joint). **iPhone**: segments overlap by 1 s (persistent recorder).
 - A watchdog detects a stuck recorder (start timeout 8 s, or 3 segments shorter than 3 s in a row). It retries with a new video output, then a full camera session reset, with growing pauses (2 → 60 s). After 6 rounds it stops and sends a Telegram alert. 🧪
@@ -13,8 +13,10 @@ Code: `src/hooks/useLoopRecorder.ts`, `src/hooks/useCameraEngine.ts`, `src/lib/s
 ## Saving clips ✅
 
 - **Save** button, **triple tap** on the image, or an event (impact, hard brake, parking) saves the previous + current segment and keeps recording for 5–60 s after the event (`postEventSec`).
-- Saved clips go to `Saved`, impacts and parking events to `Impact` (`IMPACT_…`, `PARCARE_…`). Impact clips are locked: nothing deletes them automatically, and every manual delete asks twice. Any clip can be locked or unlocked with the padlock.
-- **Clips screen** 🧪: *Loop* lists every file in chronological order, newest first: loop clips, saved ones with a green border, impact and parking ones with a red border. *Saved* and *Impact* show only their own. Nothing is copied; the three lists read the same files. *Delete all* is in all three lists: in *Saved* and *Impact* it deletes that list (*Impact* asks twice), in *Loop* it asks whether to delete only the loop clips or everything (asks twice).
+- Saved clips go to `Saved`, impacts and parking events to `Impact` (`IMPACT_…`, `OffRoad_IMPACT_…`, `PARCARE_…`). Impact clips are locked: nothing deletes them automatically (parking clips have their own limit, see [parking.md](parking.md#clips-)), and every manual delete asks twice. Any clip can be locked or unlocked with the padlock.
+- **Clips screen** 🧪: *Loop* lists every file in chronological order, newest first: loop clips, saved ones with a green border, impact ones with a red border. *Saved* and *Impact* show only their own. Nothing is copied; the three lists read the same files. *Delete all* is in all three lists: in *Saved* and *Impact* it deletes that list (*Impact* asks twice), in *Loop* it asks whether to delete only the loop clips or everything (asks twice).
+- *Offroad* and *Parking* 🧪 are separate sections: clips filmed in those modes appear only there, whether loop, saved or impact, and *Delete all* in one section never touches another. In *Offroad* it asks whether to delete only the unsaved ones or everything. Unsaved offroad clips still share the loop's size limit; parking clips do not. The name decides the section, so it survives moving to the SD card, saving and Drive backup. Clips filmed before this change stay where they were.
+- Turning Offroad on or off cuts the current segment, so a clip is never half road and half offroad.
 - Copy to the phone gallery (album *IronGate Drive*) is optional. On iPhone it is off by default and the Photos permission is only asked when you turn it on. iPhone clips are also visible in *Files → On My iPhone → IronGate Drive*. 🧪 on iPhone
 
 ## Tap gestures ✅

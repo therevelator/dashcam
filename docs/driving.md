@@ -6,7 +6,7 @@ Day / Night / Parking plus any modes you create. Each mode has: screen brightnes
 
 - Day and Night share the recording settings (camera, resolution etc.); Night adds +1 EV.
 - **Auto night** (`autoNight`): switches Day ↔ Night by the sun position.
-- Driving off from Parking (≥ 15 km/h for 5 s) always switches to Day/Night and starts recording.
+- Parking starts only by hand and never from Offroad, see [parking.md](parking.md). Driving off from Parking (≥ 15 km/h for 5 s) always switches to Day/Night and starts recording.
 
 ## Speed limit
 
@@ -40,6 +40,7 @@ Priority order: **sign read by the camera (yellow temporary signs included) > ex
 
 ## Trips ✅ / 🧪
 
+- 🧪 Turning Offroad mode on or off while driving ends the current trip and starts another, so road and offroad parts have separate summaries. Offroad trips have no driver score, speed-limit time, signs or traffic jams, see [offroad.md](offroad.md#trip-summary).
 - A trip starts when you drive and ends after 3 min stopped (5 min to resume; traffic lights and charging do not end it).
 - *Recordings → Trips*: map with event markers, speed/altitude profile, speed bands, departure → arrival addresses, acceleration chart, traffic jams (average under 15 km/h for ≥ 2 min and 150 m, red stripes on the map).
 - Average speed = distance / total duration; *Moving average* separately.

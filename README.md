@@ -10,7 +10,7 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 
 - **Recording** ([docs](docs/recording.md)): loop recording in 1–5 min segments with automatic cleanup, save with a button or triple tap, double tap screenshot, impact and hard brake detection, photos at full resolution, any lens incl. ultra wide, Rear + Front at the same time, up to 4K/8K, bitrate levels, zoom, road-metered auto exposure, SD card, graceful stop on power loss, auto start on charger / car Bluetooth, thermal protection.
 - **Driving** ([docs](docs/driving.md)): Day / Night / Parking modes (+ your own), auto night, speed limit from an offline OSM map, traffic sign recognition and per-country rules, speed beep and speed colours, fatigue reminder, trips with map and jams, journal, driver score, potholes, daily PDF report.
-- **Parking** ([docs](docs/parking.md)): person (iPhone) / motion (Android) detection, smart alert filter against false alarms, Parking / Resume driving button, automatic parking.
+- **Parking** ([docs](docs/parking.md)): person (iPhone) / motion (Android) detection, smart alert filter against false alarms, Park button under Record, parking clips with automatic clean-up.
 - **OBD-II** ([docs](docs/obd.md)): BLE and Bluetooth classic adapters, ~100 standard values, gauges with themes, widgets, values in the overlay, engine problem alerts (*Stop now* / *You can continue*) with 5 loud beeps.
 - **Telemetry** ([docs](docs/telemetry.md)): g-meter, car axis learning, horizon level, compass, barometer, CSV.
 - **Overlay and export** ([docs](docs/overlay-export.md)): clean clips with the overlay chosen at export, plate blur, evidence pack, photo stamp, Google Drive backup.

@@ -35,7 +35,7 @@ The Cloudflare relay (fixed link) was removed on 2026-12-23, because it was too 
 
 ## Supervision mode 🧪
 
-*Settings → Supervision* (`settings.surveillance`), for when someone else drives the car. The camera screen shows a discreet 👁 *Supervision* badge (under the Parking / Alerts buttons), so the driver knows.
+*Settings → Supervision* (`settings.surveillance`), for when someone else drives the car. The camera screen shows a discreet 👁 *Supervision* badge (under the Alerts button), so the driver knows.
 
 While it is on:
 - Live is always active (public link), video while driving optional (`video`).

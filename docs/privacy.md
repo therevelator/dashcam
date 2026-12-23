@@ -12,7 +12,7 @@
 | Recognised plates (`plates`, OCR text) | 7 days | removed from the track file (only shown when *Save plates* is on, which is off by default) |
 | Google Drive copies | until the size limit | copies older than N days are deleted from Drive, except clips already deleted from the phone (only copy) |
 | Trip journals | 90 days | existing setting, *Driving → Trip journal* |
-| Loop / Saved / Impact clips | — | loop by size (existing), Saved / Impact until you delete them |
+| Loop / Parking / Saved / Impact clips | — | loop and parking by size (oldest first), Saved / Impact until you delete them |
 
 *Clean up now* runs it immediately.
 
