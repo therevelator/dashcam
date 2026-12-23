@@ -1,5 +1,5 @@
-import type { ComponentProps } from 'react'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { type ComponentProps, useEffect } from 'react'
+import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import type { EdgeInsets } from 'react-native-safe-area-context'
 import { t as tr, useLang } from '../i18n'
 import { type AppSettings, applyHudPreset, DECK_OBD_OPTIONS, TOP_BAR_OPTIONS, updateSettings, useSettings } from '../lib/settings'
@@ -41,6 +41,11 @@ export function QuickPanel({
   onOpenOffroad?: () => void
 }) {
   const { tablet, k } = useScreenLayout()
+  // „înapoi” închide panoul, nu aplicația
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => (onClose(), true))
+    return () => sub.remove()
+  }, [onClose])
   useLang()
   const s = useSettings()
   const set = (fn: (x: AppSettings) => AppSettings) => updateSettings(fn)

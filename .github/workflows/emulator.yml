@@ -55,12 +55,15 @@ jobs:
   test:
     needs: apk
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { api: 34, suite: screens }
+          - { api: 34, suite: settings }
+          - { api: 34, suite: themes }
           - { api: 34, suite: drive }
           - { api: 28, suite: drive }
           - { api: 34, suite: offroad }
@@ -89,27 +92,11 @@ jobs:
           script: python3 tools/e2e/run.py ${{ matrix.suite }} app-x86.apk out
       - if: always()
         run: zip -qr emulator-${{ matrix.suite }}-${{ matrix.api }}.zip out
+      # fiecare suită își pune pozele îndată ce termină, fără să le aștepte pe celelalte
       - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: emulator-${{ matrix.suite }}-${{ matrix.api }}
-          path: emulator-${{ matrix.suite }}-${{ matrix.api }}.zip
-          retention-days: 7
-
-  results:
-    needs: test
-    if: always() && needs.test.result != 'skipped'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: emulator-*
-          merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v2
         with:
           draft: true
-          tag_name: emulator-${{ github.run_number }}
-          name: Emulator ${{ github.run_number }} (poze de test, nu e o versiune)
-          files: emulator-*.zip
+          tag_name: emulator-${{ github.run_number }}-${{ matrix.suite }}-${{ matrix.api }}
+          name: Emulator ${{ github.run_number }} ${{ matrix.suite }} Android ${{ matrix.api }} (poze de test, nu e o versiune)
+          files: emulator-${{ matrix.suite }}-${{ matrix.api }}.zip

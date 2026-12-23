@@ -1,4 +1,4 @@
-"""python3 tools/e2e/run.py <screens|drive|offroad> app.apk out"""
+"""python3 tools/e2e/run.py <settings|themes|drive|offroad> app.apk out"""
 import re, sys, time
 from driver import App, FILES, PKG, adb, part, sh
 
@@ -79,6 +79,7 @@ def quick(a):
     a.tap('^Acces rapid$'); a.shot('acces-rapid'); a.say(a.texts())
     a.land(True); a.shot('acces-rapid-landscape'); a.land(False); a.back()
     a.shot('dupa-inapoi-din-acces-rapid')
+    a.check(bool(a.pid()) and not a.find('^Toate setările$|^Mod Offroad$') and bool(a.find('^Pornește$')), 'Înapoi închide Accesul rapid și rămâne în aplicație')
 
 
 def record(a):
@@ -188,7 +189,8 @@ def offroad(a):
 
 
 SUITES = {
-    'screens': [first_run, quick, settings_pages, themes],
+    'settings': [first_run, quick, settings_pages],
+    'themes': [first_run, themes],
     'drive': [first_run, record, killed, clips_screen, parking, live],
     'offroad': [first_run, offroad],
 }

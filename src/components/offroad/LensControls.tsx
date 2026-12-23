@@ -37,7 +37,7 @@ export const LensControls = memo(function LensControls({ column }: { column?: bo
         onPress={act('record')}
         accessibilityRole="button"
         accessibilityLabel={c.recording ? tr('Oprește înregistrarea') : tr('Pornește înregistrarea')}
-        style={({ pressed }) => [st.item, pressed && { opacity: 0.6 }]}
+        style={({ pressed }) => [st.item, !column && st.shrink, pressed && { opacity: 0.6 }]}
       >
         <View style={st.rec}>
           <View style={c.recording ? st.recOn : st.recOff} />
@@ -46,14 +46,14 @@ export const LensControls = memo(function LensControls({ column }: { column?: bo
       </Pressable>
       <Round bare={column} icon={saving ? 'checkmark' : 'bookmark-outline'} label={tr('Salvează clipul')} text={saving ? tr('Se salvează') : tr('Salvează')} color={saving ? colors.green : undefined} onPress={act('save')} />
       <Round bare={column} icon={c.micOn ? 'mic-outline' : 'mic-off-outline'} label={tr('Microfon')} text={c.micOn ? tr('Cu sunet') : tr('Fără sunet')} color={c.micOn ? undefined : colors.muted} onPress={act('mic')} /* i18n-ignore: nume de comandă */ />
-      <Round bare={column} icon={c.off ? 'videocam-off' : 'videocam-outline'} label={c.off ? tr('Pornește camera') : tr('Oprește camera')} text={c.off ? tr('Cameră oprită') : tr('Cameră')} color={c.off ? colors.red : undefined} onPress={act('power')} /* i18n-ignore: nume de comandă */ />
+      <Round bare={column} icon={c.off ? 'videocam-off' : 'videocam-outline'} label={c.off ? tr('Pornește camera') : tr('Oprește camera')} text={c.off ? tr('Oprită') : tr('Cameră')} color={c.off ? colors.red : undefined} onPress={act('power')} /* i18n-ignore: nume de comandă */ />
     </View>
   )
 })
 
 function Round({ bare, icon, label, text, color = colors.text, onPress }: { /** fără text dedesubt */ bare?: boolean; icon: Icon; label: string; text: string; color?: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [st.item, pressed && { opacity: 0.6 }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [st.item, !bare && st.shrink, pressed && { opacity: 0.6 }]}>
       <View style={st.round}>
         <Ionicons name={icon} size={22} color={color} />
       </View>
@@ -90,8 +90,10 @@ export const LensZoom = memo(function LensZoom() {
 })
 
 const st = StyleSheet.create({
-  bar: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 4 },
+  bar: { alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 4 },
   item: { width: 66, alignItems: 'center', gap: 3 },
+  /** șase butoane pe un telefon îngust: se strâng, nu ies din ecran */
+  shrink: { flexShrink: 1, minWidth: 44 },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   rec: { width: 54, height: 54, borderRadius: 27, borderWidth: 3, borderColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   recOff: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#ff3b30' },
