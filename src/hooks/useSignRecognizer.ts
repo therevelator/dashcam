@@ -34,6 +34,7 @@ function loadTensorflowModel(...args: Parameters<typeof import('react-native-fas
   return lib.loadTensorflowModel(...args)
 }
 import { pushSign } from '../lib/track'
+import type { SignsPace } from '../lib/signsLoad'
 import { defaultLimit, type MapRoad, plausibleLimit, type RoadType, signLimitReachM } from '../lib/trafficRules'
 import { t as tr } from '../i18n'
 
@@ -529,13 +530,17 @@ export function useSignRecognizer(
   diag = false,
   source: SignSource = 'frames',
   previewRef?: RefObject<PreviewView | null>,
-  /** protecția termică: telefonul e „moderat”, analizăm mai rar */
-  slow = false,
+  /** 'slow' = telefon cald sau încărcat, analizăm mai rar; 'hold' = nicio analiză (proba din SignsLoad) */
+  pace: SignsPace = 'normal',
   /** țara și distanța parcursă: limita legală după tipul drumului și expirarea limitelor citite */
   ctxRef?: RefObject<RoadContext>,
 ) {
   // telefoanele sub Android 10: o analiză la ~0,6 s (la „moderat”, o dată pe secundă)
-  const intervalMs = slow ? SLOW_INTERVAL_MS : IS_OLD_ANDROID ? OLD_INTERVAL_MS : INTERVAL_MS
+  const slow = pace !== 'normal'
+  const hold = pace === 'hold'
+  const holdRef = useRef(hold)
+  holdRef.current = hold
+  const intervalMs = hold ? Number.MAX_SAFE_INTEGER : slow ? SLOW_INTERVAL_MS : IS_OLD_ANDROID ? OLD_INTERVAL_MS : INTERVAL_MS
   const modelStatus = useSignsModelStatus()
   // al treilea output nu dă cadre analizabile pe telefonul ăsta: trecem pe imaginea preview-ului
   const [fallback, setFallback] = useState(false)
@@ -892,7 +897,7 @@ export function useSignRecognizer(
     const tick = async () => {
       if (stop) return
       const view = previewRef?.current
-      if (view && !busy.current && Date.now() - startedAt >= gap) {
+      if (view && !holdRef.current && !busy.current && Date.now() - startedAt >= gap) {
         busy.current = true
         const t = Date.now()
         startedAt = t
@@ -964,7 +969,7 @@ export function useSignRecognizer(
     let since = Date.now()
     const t = setInterval(() => {
       const now = Date.now()
-      if (AppState.currentState !== 'active') {
+      if (AppState.currentState !== 'active' || holdRef.current) {
         since = now
         return
       }

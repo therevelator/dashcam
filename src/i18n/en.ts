@@ -2779,4 +2779,8 @@ export const en: Record<string, string> = {
   'Încă {0} valori, dacă mașina le trimite': '{0} more values, if the car sends them',
   'Cu cât alegi mai multe, cu atât se citește mai rar fiecare. O valoare pe care mașina nu o trimite nu apare pe ecran.': 'The more you choose, the less often each one is read. A value the car does not send does not appear on the screen.',
   'Ce se vede pe ecran': 'What is on the screen',
+  'În modul Offroad semnele sunt oprite': 'Signs are off in Offroad mode',
+  'Semne oprite: telefonul nu ține pasul': 'Signs off: the phone can\'t keep up',
+  'Semnele s-au oprit: telefonul nu ținea pasul și imaginea sacada. Le repornești din Acces rapid → Semne.': 'Sign recognition was turned off: the phone could not keep up and the picture stuttered. Turn it back on from Quick access → Signs.',
+  'Semnele s-au oprit: telefonul le citea prea încet ca să le prindă din mers. Le repornești din Acces rapid → Semne.': 'Sign recognition was turned off: the phone read signs too slowly to catch them while driving. Turn it back on from Quick access → Signs.',
 }

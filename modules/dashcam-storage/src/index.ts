@@ -75,6 +75,8 @@ interface NativeModule {
   systemStatus?(): NativeSystemStatus | null
   captureScreen?(output: string, quality: number, cameraImage: string | null): Promise<{ path: string; width: number; height: number }>
   interfaceOrientation?(): Promise<'portrait' | 'portraitUpsideDown' | 'landscapeLeft' | 'landscapeRight' | 'unknown'>
+  uiFramesWatch?(on: boolean): void
+  uiFrames?(): { ms: number; frames: number; stuckMs: number } | null
   previewLuma?(maxW: number): Promise<{ width: number; height: number; luma: string } | null>
   openSystemSetting?(kind: SystemSettingKind): boolean
   setSecureValue?(key: string, value: string): boolean
@@ -398,6 +400,22 @@ export type SystemSettingKind = 'battery' | 'overlay' | 'powerSave' | 'location'
 export function systemStatus(): NativeSystemStatus | null {
   try {
     return native?.systemStatus?.() ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Android: pornește / oprește numărarea cadrelor ecranului (vezi uiFrames) */
+export function uiFramesWatch(on: boolean) {
+  try {
+    native?.uiFramesWatch?.(on)
+  } catch {}
+}
+
+/** Android: de la citirea trecută, durata, cadrele desenate și timpul înțepenit; null = oprit / iOS */
+export function uiFrames(): { ms: number; frames: number; stuckMs: number } | null {
+  try {
+    return native?.uiFrames?.() ?? null
   } catch {
     return null
   }

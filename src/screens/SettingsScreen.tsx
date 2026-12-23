@@ -60,6 +60,7 @@ import { SurveillanceSection } from '../components/SurveillanceSettings'
 import { OffroadSection } from '../components/offroad/OffroadSettings'
 import { PrivacySection } from '../components/PrivacySettings'
 import { Paths } from 'expo-file-system'
+import { setSignsAutoOff } from '../hooks/useSignsLoad'
 import { androidVersionLabel, DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { useDevErrors, useDevMetrics } from '../lib/devMetrics'
 import { type FrameStatus, frameStatus, onFrameStatus, requestHorizon, vehicleFrame } from '../lib/telemetry'
@@ -1386,6 +1387,7 @@ function SignsSection() {
         hint={tr('Model local, pe telefon: limitele de viteză, stop, cedează, interzis etc. (semne europene). Apar ca pictograme mari pe ecran și rămân afișate până la următorul semn. Funcționează în mers, doar pe camera din spate (și în Spate+Față, din imaginea preview-ului), nu în parcare. Cu o singură cameră, cât timp e activă nu se pot face fotografii.')}
         value={s.signs.enabled}
         onChange={(enabled) => {
+          setSignsAutoOff(false)
           set({ enabled })
           if (enabled && status.state !== 'ready') void downloadSignsModel()
         }}

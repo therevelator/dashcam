@@ -455,6 +455,10 @@ class DashcamStorageModule : Module() {
       )
     }
 
+    // cât de fluid se desenează ecranul, cât rulează semnele; vezi UiFrames
+    Function("uiFramesWatch") { on: Boolean -> UiFrames.set(on) }
+    Function("uiFrames") { UiFrames.read() }
+
     // imaginea mică a preview-ului (luminanță), pentru protecția cerului; vezi PreviewSampler
     AsyncFunction("previewLuma") { maxW: Int, promise: Promise ->
       Handler(Looper.getMainLooper()).post {
