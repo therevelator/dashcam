@@ -43,7 +43,7 @@ Priority order: **sign read by the camera (yellow temporary signs included) > ex
 
 ## Trips ✅ / 🧪
 
-- 🧪 Offroad pauses the normal trip and does not end it. After *Finish* the trip continues; what was measured in between belongs to the track, see [offroad.md](offroad.md).
+- 🧪 Offroad sets the normal trip aside. At *Finish* it is closed as of the moment Offroad began; what was measured in between belongs to the track, see [offroad.md](offroad.md). Nothing records again until you start it.
 - A trip starts when you drive and ends after 3 min stopped (5 min to resume; traffic lights and charging do not end it).
 - *Recordings → Trips*: map with event markers, speed/altitude profile, speed bands, departure → arrival addresses, acceleration chart, traffic jams (average under 15 km/h for ≥ 2 min and 150 m, red stripes on the map).
 - Average speed = distance / total duration; *Moving average* separately.

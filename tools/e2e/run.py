@@ -179,6 +179,9 @@ def offroad(a):
     a.tap('^(Încheie|Ieși din Offroad)$', must=False); time.sleep(3); a.shot('offroad-incheie'); a.say(a.texts())
     a.tap('(?i)^(Încheie|Da)', must=False); time.sleep(8); a.shot('offroad-rezumat'); a.say(a.texts())
     a.back(); time.sleep(4); a.shot('offroad-dupa')
+    n0 = sum(x[1] for x in a.clips()); time.sleep(12)
+    a.check(sum(x[1] for x in a.clips()) == n0, 'după Finish nu mai filmează nimic')
+    a.check(a.settings().get('activeModeId') in ('zi', 'noapte'), 'după Finish nu pornește alt mod')
 
 
 SUITES = {

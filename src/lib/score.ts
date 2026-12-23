@@ -52,7 +52,7 @@ export const SCORE_RULES: { key: string; label: string; weight: number; rule: st
     label: N_('Frânări bruște'),
     weight: 20,
     rule:
-      N_('−15 puncte pentru fiecare frânare bruscă la 100 km (distanța minimă luată în calcul e 5 km). Frânare bruscă = ~0,3 g ținut, din forța g pe axele mașinii (sau din viteza GPS dacă axele nu sunt învățate), ori o frânare care a blocat clipul.'),
+      N_('−15 puncte pentru fiecare frânare bruscă la 100 km (distanța minimă luată în calcul e 5 km). Frânare bruscă = ~0,3 g ținut, din forța g pe axele mașinii (sau din viteza GPS dacă axele nu sunt învățate), ori o frânare bruscă simțită de accelerometru.'),
   },
   {
     key: 'accels',

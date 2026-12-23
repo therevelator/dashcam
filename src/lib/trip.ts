@@ -192,10 +192,10 @@ export function pauseTrip(at = Date.now()) {
 }
 
 /** Reluare la timp: oprirea rămâne în traseu ca pauză, iar condusul continuu se numără de la zero. */
-export function resumeTrip(offroad = false) {
+export function resumeTrip() {
   if (!cur || !cur.pausedAt) return
   const now = Date.now()
-  const p: TripPause = { start: cur.pausedAt, end: now, ...(offroad && { offroad }) }
+  const p: TripPause = { start: cur.pausedAt, end: now }
   if (cur.pausePos) {
     p.lat = +cur.pausePos.lat.toFixed(6)
     p.lon = +cur.pausePos.lon.toFixed(6)
@@ -203,8 +203,7 @@ export function resumeTrip(offroad = false) {
   ;(cur.pauses ??= []).push(p)
   cur.pausedAt = undefined
   cur.pausePos = undefined
-  // un traseu Offroad nu odihnește pe nimeni
-  if (!offroad) cur.drivingSince = now
+  cur.drivingSince = now
   // proba următoare nu se leagă de ultima dinainte de pauză (fără salt de distanță / viteză)
   cur.lastLat = cur.lastLon = cur.lastT = cur.lastSpd = cur.lastHdg = undefined
   cur.altWin = []
@@ -219,12 +218,11 @@ export function setTripAside() {
   cur = null
 }
 
-/** S-a terminat Offroad: drumul normal continuă de unde a rămas. false = nu era niciunul. */
+/** S-a terminat Offroad: drumul normal e iar cel curent, tot în pauză, ca să fie încheiat la momentul ei. */
 export function takeTripBack(): boolean {
   if (cur || !aside) return false
   cur = aside
   aside = null
-  resumeTrip(true)
   return true
 }
 

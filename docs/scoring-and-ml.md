@@ -16,7 +16,7 @@ Phone mounts vary in orientation. `VehicleFrame` learns the car's axes `(forward
 
 ## 3. Harsh Driving & Kinematics (`src/lib/harshEvents.ts`, `src/lib/impactDetector.ts`)
 
-- **Hard Braking**: Longitudinal deceleration `<= -0.30 g` sustained, or clip-locking brake event (ignored `< 7 km/h`).
+- **Hard Braking**: Longitudinal deceleration `<= -0.30 g` sustained, or a brake event from `useHardBrake` (ignored `< 7 km/h`).
 - **Hard Acceleration**: Longitudinal acceleration `>= +0.30 g` confirmed by GNSS speed rise (`+9 km/h`), or GNSS `+3 m/s` in `1 s` when IMU is absent.
 - **Sharp Cornering (Lateral G)**: `|lat_g| >= 0.40 g` from gyroscope yaw-rate × GNSS speed (or GNSS heading rate fallback).
 - **Impact Detection (`src/lib/impactDetector.ts`)**: High-rate accelerometer peak + duration + delta-V classification (`low` / `medium` / `high`).

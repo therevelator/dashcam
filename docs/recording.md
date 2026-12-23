@@ -12,8 +12,8 @@ Code: `src/hooks/useLoopRecorder.ts`, `src/hooks/useCameraEngine.ts`, `src/lib/s
 
 ## Saving clips ✅
 
-- **Save** button, **triple tap** on the image, or an event (impact, hard brake, parking) saves the previous + current segment and keeps recording for 5–60 s after the event (`postEventSec`).
-- Saved clips go to `Saved`, impacts and parking events to `Impact` (`IMPACT_…`, `OffRoad_IMPACT_…`, `PARCARE_…`). Impact clips are locked: nothing deletes them automatically (parking clips have their own limit, see [parking.md](parking.md#clips-)), and every manual delete asks twice. Any clip can be locked or unlocked with the padlock.
+- **Save** button, **triple tap** on the image, or a real hit from the front, back or side (driving or parked) saves the previous + current segment and keeps recording for 5–60 s after the event (`postEventSec`). Nothing else saves a clip: not potholes, not hard braking, not movement around a parked car.
+- Saved clips go to `Saved`, impacts, parked ones included, to `Impact` (`IMPACT_…`, `OffRoad_IMPACT_…`, `PARCARE_…`). Impact clips are locked: nothing deletes them automatically (parking clips have their own limit, see [parking.md](parking.md#clips-)), and every manual delete asks twice. Any clip can be locked or unlocked with the padlock.
 - **Clips screen** 🧪: *Loop* lists every file in chronological order, newest first: loop clips, saved ones with a green border, impact ones with a red border. *Saved* and *Impact* show only their own. Nothing is copied; the three lists read the same files. *Delete all* is in all three lists: in *Saved* and *Impact* it deletes that list (*Impact* asks twice), in *Loop* it asks whether to delete only the loop clips or everything (asks twice).
 - *Offroad* and *Parking* 🧪 are separate sections: clips filmed in those modes appear only there, whether loop, saved or impact, and *Delete all* in one section never touches another. In *Offroad* it asks whether to delete only the unsaved ones or everything. Unsaved offroad clips still share the loop's size limit; parking clips do not. The name decides the section, so it survives moving to the SD card, saving and Drive backup. Clips filmed before this change stay where they were.
 - Turning Offroad on or off cuts the current segment, so a clip is never half road and half offroad.
@@ -32,10 +32,10 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 
 ## Impact and hard braking 🧪
 
-- `src/lib/impactDetector.ts`: gravity is filtered out, then the **horizontal** force over a 300 ms window is compared with the threshold: 2.2 / 1.5 / 1.0 g (low / medium / high sensitivity, per mode). A single-sample spike is not enough. Only hits from the side, front or back count: if the vertical peak is larger than the horizontal one (potholes, kerbs) the clip is not saved as an impact, however strong the shock is. A shock that also swings back and forth (the phone rocking in its mount after a pothole) is ignored below 4 g horizontal; a real hit pushes one way. The vertical is measured from gravity, so the phone can sit in any position.
+- `src/lib/impactDetector.ts`: gravity is filtered out, then the **horizontal** force over a 300 ms window is compared with the threshold: 2.2 / 1.5 / 1.0 g (low / medium / high sensitivity, per mode). A single-sample spike is not enough. Only hits from the side, front or back count: if the vertical peak is larger than the horizontal one (potholes, kerbs) the clip is not saved as an impact, however strong the shock is. Below 4 g horizontal the rules are stricter: the vertical peak, including the 0.4 s before the shock, must stay under 70 % of the horizontal one; a shock that swings back and forth (the phone rocking in its mount) is ignored, because a real hit pushes one way; a single-sample spike with a vertical part is ignored; and the phone must still be in the same position 1 s later (within 40°), otherwise it was picked up. With the car standing, a shock within 4 s of touching the screen is ignored too. The vertical is measured from gravity, so the phone can sit in any position.
 - Same thresholds on Android and iPhone (decision: no per-platform tuning).
-- Hard braking (`useHardBrake`, 0.45–0.75 g) saves the clip in `Saved` (reason *Hard braking*). A brake right after an impact does not move that clip out of `Impact`.
-- Possible accident (`useDrivingSensors`): ≥ 2.5 g, mostly horizontal, above 25 km/h followed by a stop within 10 s → saved and sent on Telegram.
+- Hard braking (`useHardBrake`, 0.45–0.75 g) is noted in the trip, the score and as a GoPro tag, and sent as text on Telegram if that alert is on. It does not save the clip.
+- Possible accident (`useDrivingSensors`): ≥ 2.5 g with the same shape as an impact (the phone may fall out of its mount), above 25 km/h followed by a stop within 10 s → saved and sent on Telegram.
 - Test: `node --experimental-strip-types tools/impact/check_impact.mts`.
 
 ## Photos

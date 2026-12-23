@@ -338,6 +338,63 @@ export function carTilt(up: Vec, zero: CarZero): CarTilt {
 
 /** peste atât nu mai e mașina: telefonul a fost scos sau rotit în suport */
 export const PHONE_MOVED_DEG = 65
+/** o poziție salvată se folosește doar dacă telefonul stă aproape la fel ca atunci */
+const SAME_POSE_DEG = 25
+/** două poziții salvate mai apropiate de atât sunt același suport: rămâne cea nouă */
+const OTHER_POSE_DEG = 45
+/** pornește avertizarea: mașina chiar merge (m/s), un timp, cu GPS bun */
+const ARM_SPEED = 2.5
+const ARM_HOLD_MS = 3000
+const ARM_ACCURACY_M = 30
+
+const angle = (a: Vec, b: Vec) => Math.acos(Math.max(-1, Math.min(1, dot(norm(a), norm(b))))) / RAD
+
+/** Adaugă o poziție de zero; portretul și landscape-ul se țin minte separat. */
+export const withZero = (zeros: readonly CarZero[], z: CarZero): CarZero[] => [z, ...zeros.filter((x) => angle(x.up, z.up) > OTHER_POSE_DEG)]
+
+/**
+ * Când are voie să sune avertizarea de răsturnare. Un telefon ținut în mână sau rotit nu e o mașină
+ * înclinată: unghiurile se măsoară doar față de zero-ul pus în aceeași poziție a telefonului, iar
+ * sunetul pornește abia după ce pui la zero sau pleacă mașina.
+ */
+export class TiltGuard {
+  zero: CarZero | null = null
+  armed = false
+  private fastSince = 0
+
+  /** intrare sau ieșire din Offroad */
+  reset() {
+    this.zero = null
+    this.armed = false
+    this.fastSince = 0
+  }
+
+  /** tocmai a fost pus la zero */
+  set(zero: CarZero) {
+    this.zero = zero
+    this.armed = true
+  }
+
+  /** poziția salvată potrivită pentru cum stă telefonul acum, sau null */
+  pick(up: Vec, zeros: readonly CarZero[]): CarZero | null {
+    if (this.zero && zeros.includes(this.zero) && angle(up, this.zero.up) <= PHONE_MOVED_DEG) return this.zero
+    let best: CarZero | null = null
+    for (const z of zeros) if (angle(up, z.up) <= SAME_POSE_DEG && (!best || angle(up, z.up) < angle(up, best.up))) best = z
+    if (best !== this.zero) {
+      // telefonul a fost luat din suport: până pleacă mașina, tace
+      this.armed = false
+      this.fastSince = 0
+    }
+    this.zero = best
+    return best
+  }
+
+  gps(speed: number | null, accuracy: number | null, now: number) {
+    if (speed == null || speed < ARM_SPEED || (accuracy ?? 99) > ARM_ACCURACY_M) this.fastSince = 0
+    else if (!this.fastSince) this.fastSince = now
+    else if (this.zero && now - this.fastSince >= ARM_HOLD_MS) this.armed = true
+  }
+}
 /** atenție de la 70% din limită */
 export const CAUTION = 0.7
 const HOLD_MS = 400

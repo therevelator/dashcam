@@ -105,10 +105,6 @@ export type SettingsNav = {
 
 /** ultima pagină deschisă (rămâne la ieșire și revenire în meniu, cât trăiește aplicația) */
 let lastPage: string | null = null
-/** alt ecran trimite direct la pagina lui de setări */
-export const openSettingsPage = (id: string) => {
-  lastPage = id
-}
 
 /**
  * Meniul (hamburger) cu toate setările, pe zone și pagini. Portret: lista, apoi pagina cu „înapoi”.
@@ -157,7 +153,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       title: N_('Condus'),
       pages: [
         ...(onOpenDrive ? [{ id: 'dash', title: N_('Panou de bord'), icon: 'speedometer-outline' as IconName, hint: N_('Călătoria live, viteza, forța g, pe tot ecranul'), go: onOpenDrive }] : []),
-        { id: 'offroad', title: N_('Offroad'), icon: 'compass-outline', hint: N_('Busolă mare, înclinometru, întoarcere pe traseu, obstacole'), render: () => <OffroadSection onOpen={onOpenOffroad} /> },
+        { id: 'offroad', title: N_('Offroad'), icon: 'compass-outline', hint: N_('Harta offline, telefonul în suport, avertizări, ce se vede pe ecran'), render: () => <OffroadSection onOpen={onOpenOffroad} /> },
         { id: 'driving', title: N_('Condus'), icon: 'car-outline', hint: N_('Frână bruscă, mod noapte automat, scor, rezumatul drumului'), render: () => <DrivingSection /> },
         { id: 'alerts', title: N_('Alerte la condus'), icon: 'notifications-outline', hint: N_('Bip peste viteză, oboseală, condus agitat'), render: () => <AlertsSection /> },
         { id: 'speedmap', title: N_('Limite de viteză din hartă'), icon: 'speedometer-outline', hint: N_('Harta offline cu limitele drumurilor'), render: () => <SpeedMapSection /> },
@@ -666,7 +662,7 @@ function HudSection() {
         label={tr('Sensibilitate impact (mod {name})', { name: tr(activeMode(s).name) })}
         hint={
           activeMode(s).impactSensitivity
-            ? tr('Salvează automat clipul la o lovitură peste {0}g pe orizontală. Gropile (șoc scurt, vertical) nu contează.', { 0: IMPACT_THRESHOLDS[activeMode(s).impactSensitivity] })
+            ? tr('Salvează automat clipul la o lovitură peste {0}g pe orizontală. Gropile, frânele și telefonul luat în mână nu contează.', { 0: IMPACT_THRESHOLDS[activeMode(s).impactSensitivity] })
             : tr('Detecția de impact e oprită')
         }
         value={activeMode(s).impactSensitivity}
@@ -892,7 +888,7 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
       />
       <ChoiceRow
         label={tr('Detecție impact')}
-        hint={tr('La o lovitură salvează automat clipul')}
+        hint={tr('La o lovitură din față, din spate sau din lateral salvează automat clipul')}
         value={mode.impactSensitivity}
         options={[
           { value: 0, label: tr('Oprită') },
@@ -946,7 +942,7 @@ function DrivingSection() {
     <Section title={tr('Condus')}>
       <ChoiceRow
         label={tr('Frânare bruscă')}
-        hint={tr('Din accelerometru, confirmată de scăderea vitezei din GPS. Clipul merge în Salvate.')}
+        hint={tr('Din accelerometru, confirmată de scăderea vitezei din GPS. Se notează în călătorie și la scor; clipul nu se salvează.')}
         value={s.hardBrakeSensitivity}
         options={([0, 1, 2, 3] as const).map((v) => ({
           value: v,
