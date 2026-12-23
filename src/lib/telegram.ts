@@ -31,6 +31,9 @@ export class TelegramError extends Error {
   }
 }
 
+/** Fără internet: fără textul brut al sistemului („fetch failed: java.net…”), care nu ajută pe nimeni. */
+const noConnection = () => new TelegramError(tr('fără conexiune la internet'), null, true)
+
 const CALL_TIMEOUT_MS = 120_000
 
 export async function call(t: TelegramSettings, method: string, body: FormData | Record<string, unknown>) {
@@ -46,8 +49,8 @@ export async function call(t: TelegramSettings, method: string, body: FormData |
       body: isForm ? body : JSON.stringify(body),
       signal: ctrl.signal,
     })
-  } catch (e) {
-    throw new TelegramError(tr('fără conexiune ({0})', { 0: (e as Error)?.message ?? e }), null, true)
+  } catch {
+    throw noConnection()
   } finally {
     clearTimeout(timer)
   }
@@ -89,9 +92,9 @@ async function uploadFile(
       mimeType,
       parameters: params,
     })
-  } catch (e) {
+  } catch {
     // chiar fără internet / upload întrerupt: lăsăm coada să reîncerce
-    throw new TelegramError(tr('trimiterea fișierului a eșuat ({0})', { 0: (e as Error)?.message ?? e }), null, true)
+    throw new TelegramError(tr('trimiterea fișierului a eșuat, probabil fără internet'), null, true)
   }
   const json = (() => {
     try {
@@ -232,7 +235,9 @@ export async function sendPhoto(path: string, caption: string, t = getSettings()
 export async function verifyBotToken(token: string): Promise<{ username: string; firstName: string }> {
   const clean = token.trim()
   if (!clean) throw new Error(tr('Token lipsă'))
-  const res = await fetch(`https://api.telegram.org/bot${clean}/getMe`)
+  const res = await fetch(`https://api.telegram.org/bot${clean}/getMe`).catch(() => {
+    throw noConnection()
+  })
   const json = (await res.json().catch(() => null)) as {
     ok: boolean
     description?: string
@@ -249,7 +254,9 @@ export async function verifyBotToken(token: string): Promise<{ username: string;
  * de pe telefonul care trebuie să primească alertele, apoi apasă „Detectează”.
  */
 export async function detectChatId(token: string): Promise<{ id: string; name: string } | null> {
-  const res = await fetch(`https://api.telegram.org/bot${token.trim()}/getUpdates`)
+  const res = await fetch(`https://api.telegram.org/bot${token.trim()}/getUpdates`).catch(() => {
+    throw noConnection()
+  })
   const json = (await res.json()) as {
     ok: boolean
     description?: string
