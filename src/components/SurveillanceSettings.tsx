@@ -59,7 +59,7 @@ export function SurveillanceSection() {
         value={v.enabled}
         onChange={turnOn}
       />
-      {!tgOk && <Row label={t('Telegram nesetat')} hint={t('Fără token și Chat ID nu pleacă nimic. Setări → Alerte Telegram.')} />}
+      {s.telegram.enabled && !tgOk && <Row label={t('Telegram nesetat')} hint={t('Fără token și Chat ID nu pleacă nimic. Setări → Alerte Telegram.')} />}
       <ChoiceRow
         label={t('Alertă la viteză peste')}
         hint={t('Alerta pleacă după câteva secunde peste prag (nu la o depășire de o clipă); la final vine și viteza maximă a episodului, fără sunet.')}

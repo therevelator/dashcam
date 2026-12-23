@@ -38,8 +38,8 @@ export function useStartupCheck(): [string[], () => void] {
           out.push(t('Baterie {0}% și nu e la încărcat. Pune telefonul în priză.', { 0: Math.round(level * 100) }))
         }
       } catch {}
-      // doar dacă nu s-a pus niciun token: după ce e salvat, nu mai spunem nimic despre Telegram
-      if (!s.telegram.token.trim()) {
+      // doar cu alertele Telegram pornite și fără token; oprite din Setări = alegerea utilizatorului, nu avertizăm
+      if (s.telegram.enabled && !s.telegram.token.trim()) {
         out.push(t('Telegram: niciun token setat, alertele nu pleacă. Setări → Alerte Telegram (token de la @BotFather, /newbot).'))
       }
       // restul verificărilor din Stare sistem (spațiul e deja mai sus); nu la prima pornire, când ecranul se deschide oricum

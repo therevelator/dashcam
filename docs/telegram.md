@@ -18,6 +18,8 @@ The car phone talks directly to the official Telegram Bot API (`https://api.tele
 5. Tap **Send a test** (`✅ IronGate Drive connected`).
 6. Security note: if a token is ever exposed, use `/revoke` in `@BotFather` and **Disconnect** in IronGate Drive.
 
+With Telegram alerts switched off, the app does not warn about a missing token (at startup, when Parking starts, or in Surveillance settings). The warning shows only when alerts are on and no token is saved. 🧪
+
 ## When messages are sent
 
 - **Only in Parking** (central gate `telegramAllowed()` in `src/lib/telegramQueue.ts`). Exceptions: trip summary, daily summary, the tests in Settings, a probable accident.
