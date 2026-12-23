@@ -24,6 +24,7 @@ import { toUri } from '../lib/storage-paths'
 import type { ClipTrack } from '../lib/track'
 import { formatDuration, listTrips, tripAvg, tripPausesText, tripScore, type TripSummary } from '../lib/trip'
 import { journalCsv, journalHtml, routeTiles } from '../lib/tripReport'
+import { climbText, journalSummary, moments, terrainImage, terrainStats } from '../lib/offroadReport'
 import { cleanRoute, findJams, type Jam } from '../lib/routeStats'
 import { JAM_COLOR, jamKmhLabel, jamText, mapLegendItems, MARK, POTHOLE_COLOR, routeProfile } from '../lib/tripView'
 import { potholeLevel, POTHOLE_LABELS, potholesBetween } from '../lib/potholes'
@@ -32,6 +33,7 @@ import { AttitudeSection } from './AttitudeSection'
 import { TripObdSection } from './obd/TripObd'
 import { DayReportBar } from './DayReport'
 import { GForceSection } from './GForce'
+import { TripFigures, TripTerrain } from './offroad/TripSummary'
 import { type MapMarker, type MapSegment, RouteMap } from './RouteMap'
 import { BigNum, colors } from './ui'
 import { locale, N_, t as tr, useLang, decSep } from '../i18n'
@@ -94,7 +96,8 @@ export function allTrips(): TripItem[] {
       end: t.end,
       distance: t.distance,
       events: t.impacts + t.brakes + (t.accels ?? 0) + (t.turns ?? 0),
-      score: tripScore(t),
+      score: t.offroad ? undefined : tripScore(t),
+      offroad: t.offroad,
       movingMs: t.movingMs,
       avgSpeed: t.avgSpeed,
       maxSpeed: t.maxSpeed,
@@ -249,6 +252,7 @@ function JournalRow({ item, mph, on, onPress }: { item: TripItem; mph: boolean; 
           {item.summaryOnly ? tr(' · doar rezumat') : ''}
         </Text>
       </View>
+      {item.offroad && <Text style={styles.offroad}>OFFROAD</Text>}
       {item.score != null && <ScorePill score={item.score} />}
       <Ionicons name="chevron-forward" size={20} color={colors.muted} />
     </Pressable>
@@ -275,7 +279,7 @@ function SummaryOnlyDetail({ t, onClose, embedded }: { t: TripSummary; onClose: 
           <Stat label={tr('În mișcare')} value={formatDuration(t.movingMs)} />
           <Stat label={tr('Viteză medie')} value={spd(tripAvg(t))} />
           <Stat label={tr('Viteză maximă')} value={spd(t.maxSpeed)} />
-          <Stat label={tr('Scor')} value={`${tripScore(t)}/100`} />
+          {!t.offroad && <Stat label={tr('Scor')} value={`${tripScore(t)}/100`} />}
           <Stat label={tr('Impacturi / frânări')} value={`${t.impacts} / ${t.brakes}`} />
           <Stat label={tr('Accelerări / viraje')} value={`${t.accels ?? 0} / ${t.turns ?? 0}`} />
           <Stat label={tr('Urcare / coborâre')} value={`${Math.round(t.climb ?? 0)} / ${Math.round(t.descent ?? 0)} m`} />
@@ -336,9 +340,10 @@ export function JournalDetail({
   }, [id])
   const markers = useMemo(() => (j ? journalMarkers(j, settings.speedUnit === 'mph') : []), [j, settings.speedUnit])
   const prof = useMemo(() => (j ? routeProfile(j) : null), [j])
-  const jams = useMemo(() => (j?.route ? findJams(j.route) : []), [j])
+  const jams = useMemo(() => (j?.route && !j.offroad ? findJams(j.route) : []), [j])
   const jamSegs = useMemo(() => jamSegments(jams, j?.start ?? 0, settings.speedUnit === 'mph'), [jams, j, settings.speedUnit])
-  const score = useMemo(() => (j ? scoreJournal(j) : null), [j])
+  const score = useMemo(() => (j && !j.offroad ? scoreJournal(j) : null), [j])
+  const terrain = useMemo(() => (j?.offroad ? journalSummary(j) : null), [j])
   const plates = useMemo(() => (j ? journalPlates(j) : []), [j])
   // același obiect între randări, ca harta să nu se refacă
   const track = useMemo<ClipTrack | null>(
@@ -383,7 +388,9 @@ export function JournalDetail({
       },
     ])
 
-  const mapPart = (
+  const mapPart = terrain ? (
+    <TripTerrain s={terrain} />
+  ) : (
     <>
       {track && (
         <>
@@ -425,10 +432,9 @@ export function JournalDetail({
             <Stat label={tr('Viteză maximă')} value={spd(s.maxSpeed)} />
             <Stat label={tr('Impacturi / frânări')} value={`${s.impacts} / ${s.brakes}`} />
             <Stat label={tr('Accelerări / viraje')} value={`${s.accels ?? 0} / ${s.turns ?? 0}`} />
-            <Stat
-              label={tr('Peste limită')}
-              value={s.overLimitMs ? `${journalDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)}` : '—'}
-            />
+            {!j.offroad && (
+              <Stat label={tr('Peste limită')} value={s.overLimitMs ? `${journalDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)}` : '—'} />
+            )}
             <Stat label={tr('Urcare / coborâre')} value={`${Math.round(s.climb ?? 0)} / ${Math.round(s.descent ?? 0)} m`} />
             {!!s.pauses?.length && (
               <Stat label={tr('Pauze (Parcare)')} value={`${s.pauses.length}× · ${formatDuration(s.pauses.reduce((a, p) => a + p.end - p.start, 0))}`} />
@@ -440,12 +446,13 @@ export function JournalDetail({
         {jams.length > 0 && (
           <Stat label={tr('În aglomerat')} value={`${formatDuration(jams.reduce((a, x) => a + x.to - x.from, 0))} · ${jams.length}×`} />
         )}
-        <Stat label={tr('Semne văzute')} value={`${j.signs.length}`} />
+        {!j.offroad && <Stat label={tr('Semne văzute')} value={`${j.signs.length}`} />}
         {tMax != null && <Stat label={tr('Temperatură')} value={`${tMin!.toFixed(0)}–${tMax.toFixed(0)} °C`} />}
         {batt.length > 0 && <Stat label={tr('Baterie')} value={`${batt[0][3]}% → ${batt[batt.length - 1][3]}%`} />}
         {j.longestStintMs > 0 && <Stat label={tr('Cel mai lung fără pauză')} value={formatDuration(j.longestStintMs)} />}
         {j.nightMs > 0 && <Stat label={tr('Condus noaptea')} value={formatDuration(j.nightMs)} />}
       </View>
+      {terrain && <TripFigures s={terrain} />}
     </>
   )
   const speedPart = (
@@ -472,7 +479,7 @@ export function JournalDetail({
           </View>
         </>
       )}
-      {prof && prof.alt.length > 1 && (
+      {!terrain?.high && prof && prof.alt.length > 1 && (
         <>
           <Text style={styles.section}>{tr('Altitudine')}</Text>
           <Profile values={prof.alt} base={Math.min(...prof.alt)} color={() => '#5c8ddb'} unit="m" />
@@ -530,7 +537,7 @@ export function JournalDetail({
 
       {j.tele && j.tele.length > 1 && <GForceSection j={j} />}
 
-      <AttitudeSection tele={j.tele} start={j.start} end={j.end} />
+      <AttitudeSection tele={j.tele} start={j.start} end={j.end} carFrom={j.offroad?.tiltFrom} />
 
       <TripObdSection log={j.obd} span={j.end - j.start} />
     </>
@@ -677,7 +684,7 @@ export function JournalDetail({
 
   return (
     <View style={[styles.fill, { paddingTop: embedded ? 0 : insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
-      {!embedded && <Head title={tr('Detalii călătorie')} onClose={onClose} />}
+      {!embedded && <Head title={j.offroad ? tr('Rezumat Offroad') : tr('Detalii călătorie')} onClose={onClose} />}
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }}>
         <Text style={styles.h1}>{dateLong(j.start)}</Text>
         <Text style={styles.sub}>
@@ -973,7 +980,7 @@ export function DriverScoreView({ onPlay }: { onPlay: (uri: string) => void }) {
   const scored = useMemo<Scored[]>(() => {
     const limit = Date.now() - 90 * 86_400_000
     return listJournals()
-      .filter((j) => j.start >= limit)
+      .filter((j) => j.start >= limit && !j.offroad)
       .map((item) => {
         const j = readJournal(item.id)
         return j ? { item, score: scoreJournal(j) } : null
@@ -1186,11 +1193,19 @@ export function journalText(j: Journal, mph: boolean): string {
     if (s.overLimitMs) out.push(tr('Peste limită: {0}, maxim +{1} km/h', { 0: journalDuration(s.overLimitMs), 1: Math.round(s.maxOverKmh ?? 0) }))
     out.push(tr('Urcare: {0} m · Coborâre: {1} m', { 0: Math.round(s.climb ?? 0), 1: Math.round(s.descent ?? 0) }))
     if (s.pauses?.length) out.push(tripPausesText(s))
-    out.push(tr('Scor (rezumat): {0}/100', { 0: tripScore(s) }))
+    if (!j.offroad) out.push(tr('Scor (rezumat): {0}/100', { 0: tripScore(s) }))
   }
-  const sc = scoreJournal(j)
-  out.push(tr('Scor șofer: {total}/100 ({0})', { total: sc.total, 0: scoreWord(sc.total) }))
-  for (const c of sc.components) out.push(`  ${c.label}: ${c.score ?? tr('nemăsurat')}${c.why.length ? ` — ${c.why.join('; ')}` : ''}`)
+  const terrain = j.offroad ? journalSummary(j) : null
+  if (terrain) {
+    for (const [label, value] of terrainStats(terrain)) out.push(`${label}: ${value}`)
+    for (const m of moments(terrain)) out.push(`${clock(m.at.t)}  ${m.label}: ${m.value}  ${gmaps(m.at.lat, m.at.lon)}`)
+    for (const c of terrain.climbs) out.push(`${clock(c.t)}  ${climbText(c)}  ${gmaps(c.lat, c.lon)}`)
+  }
+  if (!j.offroad) {
+    const sc = scoreJournal(j)
+    out.push(tr('Scor șofer: {total}/100 ({0})', { total: sc.total, 0: scoreWord(sc.total) }))
+    for (const c of sc.components) out.push(`  ${c.label}: ${c.score ?? tr('nemăsurat')}${c.why.length ? ` — ${c.why.join('; ')}` : ''}`)
+  }
   out.push(tr('Forță g maximă: {0} g', { 0: j.gMax.toFixed(2) }))
   out.push('')
   out.push(tr('CRONOLOGIE'))
@@ -1202,7 +1217,7 @@ export function journalText(j: Journal, mph: boolean): string {
     for (const h of j.halts)
       out.push(`${clock(h.start)} – ${clock(h.end)}  ${journalDuration(h.end - h.start)}  ${gmaps(h.lat, h.lon)}`)
   }
-  const jams = j.route ? findJams(j.route) : []
+  const jams = j.route && !j.offroad ? findJams(j.route) : []
   if (jams.length) {
     out.push('')
     out.push(tr('PORȚIUNI AGLOMERATE'))
@@ -1262,6 +1277,7 @@ async function exportJournal(j: Journal, kind: 'txt' | 'gpx' | 'json' | 'csv' | 
     if (kind === 'pdf') {
       const html = journalHtml(j, mph, {
         tiles: await routeTiles(j),
+        terrain: await terrainImage(j),
         // aceeași regulă ca pe ecran
         plates: getSettings().plates.save ? journalPlates(j) : [],
         clipExists: (path) => {
@@ -1349,6 +1365,7 @@ const styles = StyleSheet.create({
   hl: { backgroundColor: 'rgba(255,59,48,0.18)' },
   link: { color: '#64a8ff', fontSize: 12, marginTop: 2 },
   plate: { fontWeight: '800', letterSpacing: 1 },
+  offroad: { color: '#202328', backgroundColor: '#f0a64b', fontSize: 10, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 3, borderRadius: 4, overflow: 'hidden' },
   muted: { color: colors.muted, fontSize: 12 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16 },
   btn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.chip },

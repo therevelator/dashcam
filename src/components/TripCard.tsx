@@ -26,7 +26,7 @@ export function TripCard({
   return (
     <Pressable style={[StyleSheet.absoluteFill, styles.backdrop]} onPress={onClose}>
       <View style={styles.card}>
-        <Text style={styles.title}>{t('Rezumat călătorie')}</Text>
+        <Text style={styles.title}>{trip.offroad ? t('Rezumat Offroad') : t('Rezumat călătorie')}</Text>
         <Text style={styles.sub}>
           {new Date(trip.start).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })} –{' '}
           {new Date(trip.end).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}
@@ -54,7 +54,7 @@ export function TripCard({
         ))}
         {onOpen && (
           <Pressable style={styles.open} onPress={onOpen} hitSlop={6}>
-            <Text style={styles.openText}>{t('Vezi călătoria completă')}</Text>
+            <Text style={styles.openText}>{trip.offroad ? t('Vezi harta și relieful drumului') : t('Vezi călătoria completă')}</Text>
           </Pressable>
         )}
         <Text style={styles.hint}>{t('Atinge în afara cardului pentru a închide')}</Text>

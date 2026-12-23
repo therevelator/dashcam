@@ -21,6 +21,7 @@ import { num } from '../i18n/hud'
 import { useDualPair } from '../hooks/useDualCamera'
 import { IMPACT_THRESHOLDS } from '../hooks/useImpact'
 import { BRAKE_THRESHOLDS } from '../hooks/useHardBrake'
+import { notify } from '../lib/events'
 import { formatDuration, listTrips } from '../lib/trip'
 import {
   DUAL_KEY,
@@ -54,7 +55,7 @@ import { TelegramClient } from '../lib/telegramClient'
 import { clearCloudflareRelay, deployCloudflareRelay, getSavedCloudflareToken } from '../lib/cloudflareDeploy'
 import { clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
 import { queueDailySummary } from '../hooks/useTelegramWatch'
-import { EngineSection, ObdSection } from '../components/ObdSettings'
+import { ObdSection } from '../components/ObdSettings'
 import { GoproSection } from '../components/GoproSettings'
 import { DriveSection } from '../components/DriveSettings'
 import { SurveillanceSection } from '../components/SurveillanceSettings'
@@ -170,7 +171,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
         { id: 'parking', title: N_('Parcare'), icon: 'shield-checkmark-outline', hint: N_('Detecție, alerte, ore liniștite, pauză între alerte'), render: () => <ParkingSection /> },
         { id: 'surveillance', title: N_('Supraveghere'), icon: 'eye-outline', hint: N_('Când dai mașina altcuiva: Live, alerte, raport'), render: () => <SurveillanceSection /> },
         { id: 'live', title: N_('Live'), icon: 'radio-outline', hint: N_('Video, hartă și viteză de la distanță'), render: () => <LiveSection /> },
-        { id: 'autostart', title: N_('Pornire automată'), icon: 'flash-outline', hint: N_('Bluetooth-ul mașinii, motorul, intrarea în Parcare'), render: () => (<><AutoRecordSection /><EngineSection /></>) },
+        { id: 'autostart', title: N_('Pornire automată'), icon: 'flash-outline', hint: N_('Bluetooth-ul mașinii, alimentarea'), render: () => <AutoRecordSection /> },
       ],
     },
     {
@@ -399,7 +400,7 @@ function ModesSection() {
     <Section title={tr('Moduri')}>
       {s.modes.map((m) => (
         <View key={m.id}>
-          <Pressable style={styles.modeRow} onPress={() => updateSettings((x) => ({ ...x, activeModeId: m.id }))}>
+          <Pressable style={styles.modeRow} onPress={() => (m.isParking && s.offroad.enabled ? noOffroadParking() : updateSettings((x) => ({ ...x, activeModeId: m.id })))}>
             <View style={[styles.radio, s.activeModeId === m.id && styles.radioOn]} />
             <Text style={styles.modeName}>{tr(m.name)}</Text>
             <View style={{ flex: 1 }} />
@@ -1693,6 +1694,8 @@ function CloudflareRelaySetup({ currentUrl }: { currentUrl: string }) {
   )
 }
 
+const noOffroadParking = () => notify(tr('Din Offroad nu se intră în Parcare. Oprește întâi modul Offroad.'))
+
 function AutoRecordSection() {
   useLang()
   const s = useSettings()
@@ -2027,7 +2030,7 @@ const TELEGRAM_EVENTS: [TelegramEvent, string, string?][] = [
   ['battery', N_('Baterie descărcată'), N_('Sub 20% și sub 10%, doar când nu e în priză.')],
   ['storage', N_('Spațiu puțin'), N_('Cel mult o dată la 6 ore.')],
   ['gpsLost', N_('GPS pierdut / revenit'), N_('Doar la condus, după 3 minute fără poziție.')],
-  ['engine', N_('Motor pornit / oprit, Parcare automată'), N_('La trecerea automată pe Parcare sau înapoi pe condus.')],
+  ['engine', N_('Plecare din Parcare'), N_('Când mașina pornește din loc și aplicația trece singură înapoi pe condus.')],
   ['obd', N_('OBD: erori motor, tensiune baterie mică'), N_('Coduri de eroare noi (Check Engine) și bateria mașinii sub prag în parcare.')],
   ['trip', N_('Rezumat la final de drum')],
   ['daily', N_('Rezumatul zilei (cu raport PDF)'), N_('Drumuri, km, scor, evenimente, gropi, aglomerat și clipurile păstrate (miniatură, ora, ID, cod QR spre Google Drive). Dacă ești la volan la ora aleasă, pleacă după oprire.')],

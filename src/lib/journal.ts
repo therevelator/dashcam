@@ -4,6 +4,7 @@ import { getSettings } from './settings'
 import { gMax, gPeaks, lastSample, readTrack, samplesBetween, signsIn } from './track'
 import { type TeleTuple, teleBetween } from './telemetry'
 import type { TripSummary } from './trip'
+import { carTiltSince } from './offroad'
 import { obdLogBetween, type ObdTripLog } from './obd/history'
 import { cleanRoute } from './routeStats'
 import { t as tr } from '../i18n'
@@ -103,6 +104,11 @@ export interface Journal {
   places?: { from?: string; to?: string }
   /** toate valorile OBD-II citite pe drum (la ~2 s); lipsește = adaptorul nu a fost conectat */
   obd?: ObdTripLog
+  /**
+   * drum cu modul Offroad pornit. `tiltFrom` = de la ce ms unghiurile din `tele` sunt ale mașinii, față de
+   * zero-ul ales; lipsește = sunt ale telefonului.
+   */
+  offroad?: { tiltFrom?: number }
 }
 
 export interface JournalIndexItem {
@@ -123,6 +129,7 @@ export interface JournalIndexItem {
   clips?: number
   from?: string
   to?: string
+  offroad?: boolean
 }
 
 const HALT_MIN_MS = 20_000
@@ -139,6 +146,7 @@ let live: {
   temps: NonNullable<Journal['temps']>
   clips: JournalClip[]
   mode?: string
+  offroad: boolean
 } | null = null
 /** evenimente fără drum deschis (ex. curentul a revenit chiar înainte de pornire) */
 let orphans: JournalEvent[] = []
@@ -149,7 +157,7 @@ const enabled = () => getSettings().journal.enabled
 
 export const journalActive = () => !!live
 
-export function journalStart(mode?: string) {
+export function journalStart(mode?: string, offroad = false) {
   if (!enabled() || live) return
   const now = Date.now()
   live = {
@@ -158,6 +166,7 @@ export function journalStart(mode?: string) {
     temps: [],
     clips: [],
     mode,
+    offroad,
   }
   orphans = []
   journalEvent('start', tr('Pornire înregistrare{0}', { 0: mode ? ` (${tr(mode)})` : '' }))
@@ -220,6 +229,12 @@ export function journalClip(path: string, label: string, reason: string, event: 
   }
 }
 
+/** Un drum offroad început la `start`, cu ce se știe acum despre înclinarea lui. */
+function offroadInfo(start: number): NonNullable<Journal['offroad']> {
+  const since = carTiltSince()
+  return since != null ? { tiltFrom: Math.max(0, since - start) } : {}
+}
+
 /** Închide jurnalul. Drumurile sub un minut nu se păstrează (teste, porniri scurte). */
 export function journalEnd(summary: TripSummary | null, reason?: string): Journal | null {
   const l = live
@@ -270,6 +285,7 @@ export function journalEnd(summary: TripSummary | null, reason?: string): Journa
     nightMs: nightMs(samples),
     longestStintMs: longestStint(samples, halts),
     mode: l.mode,
+    ...(l.offroad && { offroad: offroadInfo(l.start) }),
   }
   const obd = obdLogBetween(l.start, end)
   if (obd) j.obd = obd
@@ -306,7 +322,7 @@ export function routeFacts(samples: S[], signs: [number, string][]) {
 
 /** Drumul din care face parte un interval, cât se știe acum: cel salvat sau cel în curs. */
 export type JournalBase = Pick<Journal, 'events' | 'halts' | 'signChecks' | 'temps' | 'clips' | 'mode'> &
-  Partial<Pick<Journal, 'start' | 'end' | 'route' | 'tele' | 'obd' | 'summary'>>
+  Partial<Pick<Journal, 'start' | 'end' | 'route' | 'tele' | 'obd' | 'summary' | 'offroad'>>
 
 export function journalAround(start: number, end: number): JournalBase | null {
   if (live && live.start < end) {
@@ -314,7 +330,7 @@ export function journalAround(start: number, end: number): JournalBase | null {
     const samples = samplesBetween(live.start, now)
     const signs = signsIn(live.start, now)
     const { halts, signChecks } = routeFacts(samples, signs)
-    return { events: allEvents(live.events, samples, halts, signs, live.clips), halts, signChecks, temps: live.temps, clips: live.clips, mode: live.mode, start: live.start }
+    return { events: allEvents(live.events, samples, halts, signs, live.clips), halts, signChecks, temps: live.temps, clips: live.clips, mode: live.mode, start: live.start, ...(live.offroad && { offroad: offroadInfo(live.start) }) }
   }
   const it = listJournals().find((x) => x.start < end && x.end > start)
   return it ? readJournal(it.id) : null
@@ -439,7 +455,7 @@ function writeJournal(j: Journal) {
       end: j.end,
       distance: j.summary?.distance ?? 0,
       events: j.events.length,
-      score: journalScoreHook?.(j),
+      score: scoreOf(j),
       scoreV: journalScoreVersion,
       ...indexExtra(j),
     })
@@ -449,6 +465,9 @@ function writeJournal(j: Journal) {
     console.warn('Jurnalul nu a putut fi salvat', e)
   }
 }
+
+/** scorul judecă mersul pe șosea: drumurile offroad nu au */
+const scoreOf = (j: Journal) => (j.offroad ? undefined : journalScoreHook?.(j))
 
 function indexExtra(j: Journal) {
   return {
@@ -460,6 +479,7 @@ function indexExtra(j: Journal) {
     clips: j.clips.length,
     from: j.places?.from,
     to: j.places?.to,
+    offroad: j.offroad ? true : undefined,
   }
 }
 
@@ -476,7 +496,7 @@ export function listJournalsFull(): JournalIndexItem[] {
     const j = readJournal(it.id)
     if (!j) return it
     changed = true
-    return { ...it, ...indexExtra(j), ...(rescore ? { score: journalScoreHook?.(j), scoreV: journalScoreVersion } : null) }
+    return { ...it, ...indexExtra(j), ...(rescore ? { score: scoreOf(j), scoreV: journalScoreVersion } : null) }
   })
   if (changed)
     try {
@@ -572,6 +592,10 @@ export function readJournal(id: string): Journal | null {
     return null
   }
 }
+
+/** Drumul offroad (încheiat sau în curs) din care face parte un moment. */
+export const offroadAt = (t: number): boolean =>
+  live && t >= live.start ? live.offroad : listJournals().some((x) => !!x.offroad && x.start <= t && x.end >= t)
 
 export function deleteJournal(id: string) {
   try {

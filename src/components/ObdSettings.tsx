@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Linking, Platform, StyleSheet, View } from 'react-native'
 import { obdAvailable } from '../../modules/dashcam-storage/src/obd'
-import { useEngineInfo } from '../hooks/useEngineDetect'
-import { measureVibe, onVibe, startVibe, vibeThreshold } from '../lib/engineVibe'
 import {
   obdBondedDevices,
   obdClearDtc,
@@ -320,98 +318,6 @@ export function ObdSection({ onOpenObd }: { onOpenObd?: () => void } = {}) {
             options={[0, 11.6, 11.8, 11.9, 12.0, 12.2].map((v) => ({ value: v, label: v ? `${fmt(v, 1)} V` : t('Oprit') }))}
             onChange={(lowVoltage) => set({ lowVoltage })}
           />
-        </>
-      )}
-    </Section>
-  )
-}
-
-/** Setări → Motor și Parcare automată: semnalele de motor pornit/oprit și calibrarea vibrațiilor. */
-export function EngineSection() {
-  useLang()
-  const s = useSettings()
-  const e = s.engine
-  const info = useEngineInfo()
-  const set = (patch: Partial<typeof e>) => updateSettings((x) => ({ ...x, engine: { ...x.engine, ...patch } }))
-  const [measuring, setMeasuring] = useState<'on' | 'off' | null>(null)
-  const [liveVibe, setLiveVibe] = useState<number | null>(null)
-  useEffect(() => {
-    if (!e.vibration) return
-    const stop = startVibe()
-    const off = onVibe(setLiveVibe)
-    return () => {
-      off()
-      stop()
-    }
-  }, [e.vibration])
-  const thr = vibeThreshold(e.vibOn, e.vibOff)
-  const calibrate = async (which: 'on' | 'off') => {
-    setMeasuring(which)
-    const v = await measureVibe(15_000)
-    setMeasuring(null)
-    if (v == null) return Alert.alert(t('Calibrare'), t('Accelerometrul nu a dat valori.'))
-    set(which === 'on' ? { vibOn: v } : { vibOff: v })
-  }
-  const stateText = info.state === 'running' ? t('pornit') : info.state === 'off' ? t('oprit') : t('nedeterminat')
-
-  return (
-    <Section title={t('Motor și Parcare automată')}>
-      <Row
-        label={t('Motor acum: {stateText}', { stateText })}
-        hint={t('{0}Telefonul e mereu în priză (modulul de parcare), deci încărcarea nu indică starea motorului. Se folosesc, în ordine: OBD-II, Bluetooth-ul mașinii, mersul din GPS, vibrațiile motorului; fără ele, timpul stat pe loc.', { 0: info.why ? `De ce: ${info.why}. ` : '' })}
-      />
-      <ToggleRow
-        label={t('Comutare automată Parcare / Condus')}
-        hint={t('Motor oprit: modul Parcare (supraveghere, înregistrare doar la evenimente). La plecare: modul de condus anterior. Dacă Parcarea e aleasă manual, revenirea pe condus se face doar când mașina se deplasează.')}
-        value={e.autoParking}
-        onChange={(autoParking) => set({ autoParking })}
-      />
-      <ChoiceRow
-        label={t('Fără alte semne, Parcare după')}
-        hint={t('Timpul de staționare după care se trece pe Parcare, când nu există OBD, Bluetooth sau vibrații. Cu acestea, trecerea e mai rapidă (~1 min).')}
-        value={e.parkAfterMin}
-        options={[3, 5, 10, 15, 20, 30].map((v) => ({ value: v, label: `${v} min` }))}
-        onChange={(parkAfterMin) => set({ parkAfterMin })}
-      />
-      <ToggleRow
-        label={t('Bluetooth-ul mașinii')}
-        hint={
-          s.autoRecord.btDevice
-            ? t('Folosesc „{btDevice}” (din Pornire automată): conectat = contact pus.', { btDevice: s.autoRecord.btDevice })
-            : t('Alege mașina în Pornire automată → Mașina mea (fără această alegere nu se folosește, ca să nu fie confundate căștile cu mașina).')
-        }
-        value={e.useBluetooth}
-        onChange={(useBluetooth) => set({ useBluetooth })}
-      />
-      <ToggleRow
-        label={t('OBD-II')}
-        hint={t('Turația, tensiunea bateriei (≥ 13,2 V = alternator / DC-DC pornit, funcționează și la electrice) și ECU-ul care nu mai răspunde la contact luat. Cel mai sigur semnal.')}
-        value={e.useObd}
-        onChange={(useObd) => set({ useObd })}
-      />
-      <ToggleRow
-        label={t('Vibrațiile motorului (accelerometru)')}
-        hint={t('Telefonul din suport simte ralantiul. Fiecare mașină vibrează altfel: calibrează o dată cu motorul pornit (pe loc) și o dată oprit. Nu funcționează la mașinile electrice.')}
-        value={e.vibration}
-        onChange={(vibration) => set({ vibration })}
-      />
-      {e.vibration && (
-        <>
-          <Row
-            label={t('Vibrații acum: {0} mg', { 0: liveVibe != null ? fmt(liveVibe, 1) : '…' })}
-            hint={[
-              t('Pornit: {0} · Oprit: {1}', { 0: e.vibOn != null ? `${fmt(e.vibOn, 1)} mg` : t('necalibrat'), 1: e.vibOff != null ? `${fmt(e.vibOff, 1)} mg` : t('necalibrat') }),
-              e.vibOn != null && e.vibOff != null
-                ? thr != null
-                  ? t('Prag: {0} mg. Merge.', { 0: fmt(thr, 1) })
-                  : t('Diferența e prea mică ca să fie de încredere (suport moale, motor foarte silențios sau mașină electrică): vibrațiile nu se folosesc.')
-                : t('Ține telefonul în suport, pe loc, 15 s pentru fiecare.'),
-            ].join('\n')}
-          />
-          <View style={styles.actions}>
-            <TextButton title={measuring === 'on' ? t('Se măsoară 15 s…') : t('Măsoară: motor pornit')} onPress={() => !measuring && void calibrate('on')} />
-            <TextButton title={measuring === 'off' ? t('Se măsoară 15 s…') : t('Măsoară: motor oprit')} onPress={() => !measuring && void calibrate('off')} />
-          </View>
         </>
       )}
     </Section>

@@ -26,6 +26,7 @@ import {
   zipFiles,
 } from '../../modules/dashcam-storage/src'
 import { getSettings } from './settings'
+import { terrainImage } from './offroadReport'
 import { clipDurationSec, listImpactClips, listLoopClips, listSavedClips, toPath, toUri } from './storage'
 import { gradesOf } from './overlay'
 import { SIGNS } from './signs'
@@ -545,10 +546,12 @@ export function buildEvidence(
     // „Detalii călătorie” doar pentru bucata din clip (`bare` = nu știm intervalul clipului)
     const trip = track && track.end > track.start ? await tripSlice(track, [uri, pairUri].filter((u) => u != null).map(nameOf)) : null
     const tiles = trip ? await routeTiles(trip.journal) : null
+    const terrain = trip ? await terrainImage(trip.journal) : null
     if (trip) {
       const html = (withMap: boolean) =>
         journalHtml(trip.journal, mph, {
           tiles: withMap ? tiles : null,
+          terrain: withMap ? terrain : null,
           plates: (track?.plates ?? []).map(([ms, plate]) => ({ t: track!.start + ms, plate })),
           clipExists,
           clip: { trip: trip.trip },
@@ -556,7 +559,7 @@ export function buildEvidence(
       try {
         // harta cu străzi cere mai multă memorie: dacă nu merge cu ea, măcar fără
         await pdf(tr('detalii_calatorie.pdf'), html(true)).catch((e) => {
-          if (!tiles) throw e
+          if (!tiles && !terrain) throw e
           return pdf(tr('detalii_calatorie.pdf'), html(false))
         })
       } catch (e) {
@@ -595,7 +598,7 @@ export function buildEvidence(
     text('manifest.json', JSON.stringify(manifest([...clipFiles, ...hashes]), null, 2), 'manifest') // i18n-ignore: nume de fișier
 
     onProgress(0.1, tr('Fac arhiva'))
-    const out = cacheFile(`${tr('PROBA')}_${stamp.replace(/^(LOOP|IMPACT|PARCARE)_/, '')}.zip`)
+    const out = cacheFile(`${tr('PROBA')}_${stamp.replace(/^(OffRoad_)?(LOOP|IMPACT|PARCARE)_/, '$1')}.zip`)
     const off = onExportProgress(id, (p) => onProgress(0.1 + p * 0.9, tr('Fac arhiva')))
     try {
       await zipFiles(entries, toPath(out.uri), id)

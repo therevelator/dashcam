@@ -40,6 +40,8 @@ export interface TripSummary {
   obd?: TripObd
   /** opririle cu butonul Parcare reluate la timp (restaurant, benzinărie): nu intră în viteza medie */
   pauses?: TripPause[]
+  /** drum cu modul Offroad pornit: are rezumatul lui, fără scor de condus și fără limite */
+  offroad?: true
 }
 
 export interface TripPause {
@@ -143,7 +145,7 @@ export function tripActive() {
   return !!cur
 }
 
-export function startTrip() {
+export function startTrip(offroad = false) {
   if (cur) return
   const now = Date.now()
   cur = {
@@ -169,6 +171,7 @@ export function startTrip() {
     overLogged: false,
     harsh: [],
     drivingSince: now,
+    ...(offroad && { offroad }),
   }
 }
 
@@ -387,6 +390,7 @@ export function endTrip(endAt?: number): TripSummary | null {
     descent: c.descent,
     obd: c.obd,
     pauses: c.pauses?.length ? c.pauses : undefined,
+    offroad: c.offroad,
   }
   if (s.end - s.start < 60_000 || (s.distance < 300 && s.impacts + s.brakes === 0)) return null
   saveTrip(s)
@@ -430,7 +434,9 @@ export function tripTelegramText(t: TripSummary, mph: boolean, o: TripStatsSetti
     t.brakes ? `${t.brakes} ${t.brakes === 1 ? tr('frânare bruscă') : tr('frânări bruște')}` : '',
   ].filter(Boolean)
   return [
-    tr('🏁 IronGate Drive: călătorie încheiată ({0} – {1})', { 0: hm(t.start), 1: hm(t.end) }),
+    t.offroad
+      ? tr('🏁 IronGate Drive: drum offroad încheiat ({0} – {1})', { 0: hm(t.start), 1: hm(t.end) })
+      : tr('🏁 IronGate Drive: călătorie încheiată ({0} – {1})', { 0: hm(t.start), 1: hm(t.end) }),
     tr('Distanță: {dist} · Durată: {0}', { dist, 0: formatDuration(t.end - t.start) }),
     ...(t.pauses?.length ? [tripPausesText(t)] : []),
     tr('Viteză medie: {0} · maximă: {1}', { 0: spd(tripAvg(t)), 1: spd(t.maxSpeed) }),
@@ -475,7 +481,7 @@ export function tripExtraLines(t: TripSummary, mph: boolean, o: TripStatsSetting
       tr('Accelerări bruște: {0} · Viraje strânse: {1}{2}', { 0: t.accels ?? 0, 1: t.turns ?? 0, 2: t.motionSource === 'sensors' ? tr(' (senzori)') : '' }),
     )
   if (t.potholes) out.push(tr('Gropi: {potholes}', { potholes: t.potholes }))
-  if (o.overLimit && t.overLimitMs != null) {
+  if (o.overLimit && !t.offroad && t.overLimitMs != null) {
     const over = Math.round(t.overLimitMs / 1000)
     out.push(
       over > 0
@@ -484,7 +490,7 @@ export function tripExtraLines(t: TripSummary, mph: boolean, o: TripStatsSetting
     )
   }
   if (o.elevation && t.climb != null) out.push(tr('Urcare: {0} m · Coborâre: {1} m', { 0: Math.round(t.climb), 1: Math.round(t.descent ?? 0) }))
-  if (o.score) out.push(tr('Scor de condus: {0}/100', { 0: tripScore(t) }))
+  if (o.score && !t.offroad) out.push(tr('Scor de condus: {0}/100', { 0: tripScore(t) }))
   out.push(...tripObdLines(t))
   return out
 }

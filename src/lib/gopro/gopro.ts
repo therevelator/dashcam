@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { type GoproFound, goproNative } from '../../../modules/dashcam-storage/src/gopro'
 import { t as tr } from '../../i18n'
 import { notify } from '../events'
-import { journalEvent } from '../journal'
+import { journalEvent, offroadAt } from '../journal'
 import { getSettings, updateSettings } from '../settings'
 import { currentFreeBytes, goproCopyPath, stamp } from '../storage'
 import { type CardClip, claim, claimLooping, deletePath, filePath, MEDIA_LIST, type OwnClip, parseMediaList, type Segment, stillThere, toDelete } from './card'
@@ -392,7 +392,7 @@ async function copyClip(c: CardClip, start: number, impact: boolean) {
   try {
     for (const [i, f] of c.files.entries()) {
       const name = `GOPRO-${day}-${c.key.slice(-4)}${i ? `-${i + 1}` : ''}.mp4`
-      const got = await goproNative.download(filePath(c.dir, f.name), goproCopyPath(name, impact))
+      const got = await goproNative.download(filePath(c.dir, f.name), goproCopyPath(name, impact, offroadAt(start)))
       if (f.size && got !== f.size) throw new Error(tr('fișierul copiat nu e întreg'))
       before += f.size
     }

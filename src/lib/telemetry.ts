@@ -19,7 +19,7 @@ const rollArr = new Float32Array(CAP)
 let head = 0
 let size = 0
 
-export function pushTele(t: number, g: VehicleG, a: Tilt | null = null) {
+export function pushTele(t: number, g: VehicleG, a: Pick<Tilt, 'pitch' | 'roll'> | null = null) {
   tArr[head] = t
   lonArr[head] = g.lon
   latArr[head] = g.lat

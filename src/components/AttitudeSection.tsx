@@ -12,9 +12,10 @@ const f1 = (v: number) => deg(v).replace('.', decSep())
 const H = 80
 
 /** Istoricul de tangaj și ruliu: media, extremele cu ora lor și câte un grafic pe tot drumul. */
-export const AttitudeSection = memo(function AttitudeSection({ tele, start, end }: { tele: TeleTuple[] | undefined; start: number; end: number }) {
+export const AttitudeSection = memo(function AttitudeSection({ tele, start, end, carFrom }: { tele: TeleTuple[] | undefined; start: number; end: number; /** offroad: de la ce ms unghiurile sunt ale mașinii; lipsește = ale telefonului */ carFrom?: number }) {
   useLang()
-  const xs = useMemo(() => tele ?? [], [tele])
+  const car = carFrom != null
+  const xs = useMemo(() => (tele ?? []).filter((p) => p[0] >= (carFrom ?? 0)), [tele, carFrom])
   const pitch = useMemo(() => angleStats(xs, PITCH), [xs])
   const roll = useMemo(() => angleStats(xs, ROLL), [xs])
   return (
@@ -25,7 +26,7 @@ export const AttitudeSection = memo(function AttitudeSection({ tele, start, end 
       ) : (
         <>
           {([
-            [t('Tangaj (sus: camera spre cer, jos: spre drum)'), pitch, PITCH, '#5c8ddb'],
+            [car ? t('Tangaj (sus: urcare, jos: coborâre)') : t('Tangaj (sus: camera spre cer, jos: spre drum)'), pitch, PITCH, '#5c8ddb'],
             [t('Ruliu (sus: spre dreapta, jos: spre stânga)'), roll, ROLL, '#ff9500'],
           ] as const).map(
             ([title, s, axis, color]) =>
@@ -45,7 +46,7 @@ export const AttitudeSection = memo(function AttitudeSection({ tele, start, end 
             <Text style={styles.muted}>{clock(start).slice(0, 5)}</Text>
             <Text style={styles.muted}>{clock(end).slice(0, 5)}</Text>
           </View>
-          <Text style={styles.muted}>{t('Unghiurile telefonului față de orizontală: includ și cum stă în suport, și panta drumului.')}</Text>
+          <Text style={styles.muted}>{car ? t('Înclinarea mașinii față de poziția de zero aleasă pe loc drept.') : t('Unghiurile telefonului față de orizontală: includ și cum stă în suport, și panta drumului.')}</Text>
         </>
       )}
     </>

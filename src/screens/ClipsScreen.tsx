@@ -19,6 +19,7 @@ import {
   deleteLoopClip,
   formatBytes,
   formatDuration,
+  isOffroadName,
   isProcessing,
   keepFile,
   listImpactClips,
@@ -35,11 +36,12 @@ import { ALL_ORIENTATIONS } from '../lib/orientations'
 import { Ionicons, Text } from '../components/scaled'
 import { useScreenLayout } from '../hooks/useScreenLayout'
 
-export type ClipsTab = 'impact' | 'saved' | 'loop' | 'journal' | 'score' | 'potholes'
+export type ClipsTab = 'impact' | 'saved' | 'loop' | 'offroad' | 'journal' | 'score' | 'potholes'
 const TAB_LABELS: Record<ClipsTab, string> = {
   impact: N_('Impact'),
   saved: N_('Salvate'),
   loop: N_('Buclă'),
+  offroad: N_('Offroad'),
   journal: N_('Călătorii'),
   score: N_('Scor șofer'),
   potholes: N_('Gropi'),
@@ -47,6 +49,8 @@ const TAB_LABELS: Record<ClipsTab, string> = {
 
 /** Unde stă fișierul: în buclă, în Salvate sau în Impact. Lista „Buclă” le arată pe toate, fără copii. */
 type ClipKind = 'loop' | 'saved' | 'impact'
+/** Clipurile filmate în Offroad stau doar în tabul lor, oriunde ar fi fișierul. */
+type ListTab = ClipKind | 'offroad'
 type ClipItem = SavedClip & { kind: ClipKind; at: number }
 
 /** Ordine cronologică după ora filmării (din nume), cele mai noi primele. */
@@ -116,8 +120,13 @@ export function ClipsScreen({
       }),
     [refresh],
   )
-  // „Buclă” = toate clipurile la un loc; Salvate și Impact rămân filtre peste aceleași fișiere
-  const all = useMemo(() => [...loop, ...(saved ?? []), ...impact].sort((a, b) => b.at - a.at), [loop, saved, impact])
+  // „Buclă” = toate clipurile de drum la un loc; Salvate și Impact rămân filtre peste aceleași fișiere,
+  // iar cele din Offroad se văd doar în tabul lor
+  const lists = useMemo<Record<ListTab, ClipItem[]>>(() => {
+    const all = [...loop, ...(saved ?? []), ...impact].sort((a, b) => b.at - a.at)
+    const road = (xs: ClipItem[]) => xs.filter((c) => !isOffroadName(c.name))
+    return { loop: road(all), saved: road(saved ?? []), impact: road(impact), offroad: all.filter((c) => isOffroadName(c.name)) }
+  }, [loop, saved, impact])
 
   useEffect(() => {
     void refresh()
@@ -130,7 +139,7 @@ export function ClipsScreen({
         onBack={onBack}
         right={
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexShrink: 1, marginLeft: 8 }} contentContainerStyle={styles.tabs}>
-            {(['journal', 'impact', 'saved', 'loop', 'score', 'potholes'] as ClipsTab[]).map((t) => (
+            {(['journal', 'impact', 'saved', 'loop', 'offroad', 'score', 'potholes'] as ClipsTab[]).map((t) => (
               <Pressable
                 key={t}
                 onPress={() => pick(t)}
@@ -138,7 +147,7 @@ export function ClipsScreen({
               >
                 <Text style={[styles.tabText, tab === t && t !== 'impact' && styles.tabTextOn]}>
                   {tr(TAB_LABELS[t])}
-                  {t === 'impact' && impact.length ? ` ${impact.length}` : ''}
+                  {t === 'impact' && lists.impact.length ? ` ${lists.impact.length}` : ''}
                 </Text>
               </Pressable>
             ))}
@@ -158,7 +167,7 @@ export function ClipsScreen({
           key={`${tab}${cols}`}
           tab={tab}
           cols={cols}
-          data={tab === 'impact' ? impact : tab === 'saved' ? saved : all}
+          data={lists[tab]}
           bottom={insets.bottom}
           onPlay={setPlaying}
           onView={setViewing}
@@ -212,7 +221,7 @@ function ClipList({
   onShare,
   refresh,
 }: {
-  tab: ClipKind
+  tab: ListTab
   /** pe tabletă, două clipuri pe rând */
   cols: number
   data: ClipItem[]
@@ -227,7 +236,9 @@ function ClipList({
 }) {
   useLang()
   const { k } = useScreenLayout()
-  const loopItems = tab === 'loop' ? data.filter((c) => c.kind === 'loop') : []
+  const loopItems = tab === 'loop' || tab === 'offroad' ? data.filter((c) => c.kind === 'loop') : []
+  // ștergerea atinge doar ce se vede în tab: clipurile din Offroad nu dispar cu bucla, nici invers
+  const inTab = (name: string) => isOffroadName(name) === (tab === 'offroad')
   const remove = (item: ClipItem) => {
     if (item.kind === 'loop') {
       Alert.alert(tr('Ștergi clipul?'), item.name, [
@@ -288,7 +299,7 @@ function ClipList({
       tr('{length} fișiere, {0}. Clipurile din Impact nu se ating, iar copiile din galeria telefonului rămân.', size),
       [
         { text: tr('Nu'), style: 'cancel' },
-        { text: tr('Șterge tot'), style: 'destructive', onPress: () => wipe(clearSavedClips) },
+        { text: tr('Șterge tot'), style: 'destructive', onPress: () => wipe(() => clearSavedClips(inTab)) },
       ],
     )
 
@@ -305,30 +316,29 @@ function ClipList({
       tr('{length} fișiere, {0}. Clipurile din Buclă și Salvate nu se ating.', size),
       [
         { text: tr('Nu'), style: 'cancel' },
-        { text: tr('Șterge tot'), style: 'destructive', onPress: () => confirmAgain(() => wipe(clearImpactClips)) },
+        { text: tr('Șterge tot'), style: 'destructive', onPress: () => confirmAgain(() => wipe(() => clearImpactClips(inTab))) },
       ],
     )
 
   // în Buclă se văd toate, deci întrebăm ce anume se șterge
   const askLoop = () => {
     const onlyLoop = loopItems.length === data.length
+    const n = { n: loopItems.length, b: formatBytes(totalBytes(loopItems)), ...size }
     Alert.alert(
       tr('Ce ștergi?'),
-      tr('Doar bucla: {n} clipuri, {b}. Tot: {length} fișiere, {0}, cu tot cu Salvate și Impact. Clipul care se înregistrează acum rămâne.', {
-        n: loopItems.length,
-        b: formatBytes(totalBytes(loopItems)),
-        ...size,
-      }),
+      tab === 'offroad'
+        ? tr('Doar cele nesalvate: {n} clipuri, {b}. Tot: {length} fișiere offroad, {0}, cu tot cu cele salvate și de impact. Clipul care se înregistrează acum rămâne.', n)
+        : tr('Doar bucla: {n} clipuri, {b}. Tot: {length} fișiere, {0}, cu tot cu Salvate și Impact. Clipul care se înregistrează acum rămâne.', n),
       [
         { text: tr('Nu'), style: 'cancel' },
-        ...(loopItems.length ? [{ text: tr('Doar bucla'), style: 'destructive' as const, onPress: () => wipe(clearLoopClips) }] : []),
+        ...(loopItems.length ? [{ text: tab === 'offroad' ? tr('Doar nesalvate') : tr('Doar bucla'), style: 'destructive' as const, onPress: () => wipe(() => clearLoopClips(inTab)) }] : []),
         ...(onlyLoop
           ? []
           : [
               {
                 text: tr('Tot'),
                 style: 'destructive' as const,
-                onPress: () => confirmAgain(() => wipe(clearLoopClips, clearSavedClips, clearImpactClips)),
+                onPress: () => confirmAgain(() => wipe(() => clearLoopClips(inTab), () => clearSavedClips(inTab), () => clearImpactClips(inTab))),
               },
             ]),
       ],
@@ -371,9 +381,11 @@ function ClipList({
         <Text style={styles.empty}>
           {tab === 'loop'
             ? tr('Niciun clip în buclă.')
-            : tab === 'impact'
-              ? tr('Niciun clip de impact. Aici apar clipurile de la impact și din parcare. Sunt protejate și nu se șterg automat.')
-              : tr('Niciun clip salvat. Atinge de trei ori imaginea în timpul înregistrării (sau butonul de salvare) pentru a salva un clip.')}
+            : tab === 'offroad'
+              ? tr('Niciun clip din Offroad. Aici apar toate clipurile filmate cu modul Offroad pornit, cu OffRoad în nume.')
+              : tab === 'impact'
+                ? tr('Niciun clip de impact. Aici apar clipurile de la impact și din parcare. Sunt protejate și nu se șterg automat.')
+                : tr('Niciun clip salvat. Atinge de trei ori imaginea în timpul înregistrării (sau butonul de salvare) pentru a salva un clip.')}
         </Text>
       }
       ListHeaderComponent={
@@ -390,7 +402,7 @@ function ClipList({
               <Text style={styles.itemHint}>
                 {data.length}{' '}{tr('fișiere ·')}{' '}{formatBytes(totalBytes(data))}
               </Text>
-              {tab === 'loop' && (
+              {(tab === 'loop' || tab === 'offroad') && (
                 <View style={styles.legend}>
                   <View style={[styles.legendBox, styles.itemSaved]} />
                   <Text style={styles.legendText}>{tr('Salvate')}</Text>

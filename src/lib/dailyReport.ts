@@ -235,7 +235,7 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
   const avg = total ? tripAvg({ distance: km, start: 0, end: total }) : 0
 
   // scorul zilei: media scorurilor de drum, ponderată cu distanța
-  const scored = journals.map((j) => ({ sc: scoreJournal(j).total, w: Math.max(100, j.summary?.distance ?? 0) }))
+  const scored = journals.filter((j) => !j.offroad).map((j) => ({ sc: scoreJournal(j).total, w: Math.max(100, j.summary?.distance ?? 0) }))
   const score = scored.length ? Math.round(scored.reduce((a, x) => a + x.sc * x.w, 0) / scored.reduce((a, x) => a + x.w, 0)) : null
 
   const potholes = potholesIn(listPotholes(), from, to - 1)
@@ -259,9 +259,9 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
 
   const tripRows = journals
     .map((j) => {
-      const sc = scoreJournal(j).total
+      const sc = j.offroad ? null : scoreJournal(j).total
       const route = j.places?.from || j.places?.to ? `${j.places?.from ?? '?'} → ${j.places?.to ?? '?'}` : ''
-      return `<tr><td>${hm(j.start)}–${hm(j.end)}</td><td>${esc(route)}</td><td>${dist(j.summary?.distance ?? 0)}</td><td>${formatDuration(j.end - j.start)}</td><td><b style="color:${sc >= 85 ? '#2e7d32' : sc >= 70 ? '#b08800' : '#c62828'}">${sc}</b></td></tr>`
+      return `<tr><td>${hm(j.start)}–${hm(j.end)}</td><td>${esc(route)}</td><td>${dist(j.summary?.distance ?? 0)}</td><td>${formatDuration(j.end - j.start)}</td><td>${sc == null ? 'Offroad' : `<b style="color:${sc >= 85 ? '#2e7d32' : sc >= 70 ? '#b08800' : '#c62828'}">${sc}</b>`}</td></tr>`
     })
     .join('')
 

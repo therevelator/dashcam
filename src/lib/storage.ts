@@ -84,9 +84,9 @@ function allImpactDirs(): Directory[] {
 }
 
 /** Unde ajung filmările copiate de pe GoPro: la Impact sau la Salvate. */
-export function goproCopyPath(name: string, impact: boolean): string {
+export function goproCopyPath(name: string, impact: boolean, offroad: boolean): string {
   ensureDirs()
-  return toPath(new File(impact ? currentImpactDir() : currentSavedDir(), name).uri)
+  return toPath(new File(impact ? currentImpactDir() : currentSavedDir(), offroad ? OFFROAD + name : name).uri)
 }
 
 /** Spațiul liber pe volumul unde scriem acum. */
@@ -118,9 +118,13 @@ export function stamp(d = new Date()) {
 
 export { toPath, toUri }
 
-export function newLoopFilePath(ext: string, tag?: string) {
+const OFFROAD = 'OffRoad_'
+/** Filmat în modul Offroad? O spune numele: așa rămâne și după salvare, mutare pe card sau copiere pe Drive. */
+export const isOffroadName = (name: string) => name.startsWith(OFFROAD)
+
+export function newLoopFilePath(ext: string, tag?: string, offroad?: boolean) {
   ensureDirs()
-  return toPath(new File(currentLoopDir(), `LOOP_${stamp()}${tag ? `_${tag}` : ''}.${ext}`).uri)
+  return toPath(new File(currentLoopDir(), `${offroad ? OFFROAD : 'LOOP_'}${stamp()}${tag ? `_${tag}` : ''}.${ext}`).uri)
 }
 
 /**
@@ -220,11 +224,11 @@ export function deleteKeptClip(uri: string) {
 }
 
 /** „Șterge tot”: golește bucla (intern + card), mai puțin clipurile care se înregistrează acum. */
-export function clearLoopClips(): { deleted: number; bytes: number } {
+export function clearLoopClips(only: (name: string) => boolean = () => true): { deleted: number; bytes: number } {
   let deleted = 0
   let bytes = 0
   for (const c of listLoopClips()) {
-    if (activeFiles.has(toPath(c.uri))) continue
+    if (activeFiles.has(toPath(c.uri)) || !only(c.name)) continue
     try {
       deleteWithTrack(c.uri)
       deleted++
@@ -287,6 +291,8 @@ export interface KeepOptions {
   label?: string
   /** prefixul din numele fișierului pentru clipurile blocate: IMPACT_… sau PARCARE_… */
   prefix?: 'IMPACT' | 'PARCARE'
+  /** poză făcută în modul Offroad: primește numele OffRoad_… (clipurile îl au de la înregistrare) */
+  offroad?: boolean
 }
 
 /** Mută un fișier într-un folder; între volume (intern <-> card) cade pe copiere + ștergere. */
@@ -317,10 +323,17 @@ export async function keepFile(pathOrUri: string, opts: KeepOptions = {}): Promi
   let path = toPath(src.uri)
   if (!path.startsWith(toPath(destDir.uri))) {
     let track = new File(toUri(trackPathFor(path)))
-    if (opts.prefix && src.name.startsWith('LOOP_')) {
-      // numele spune de ce e blocat: IMPACT_20261207_…mp4
+    if (opts.offroad && !isOffroadName(src.name)) {
       try {
-        const base = src.name.replace(/^LOOP_/, `${opts.prefix}_`)
+        src.rename(`${OFFROAD}${stamp()}${/\.\w+$/.exec(src.name)?.[0] ?? ''}`)
+      } catch (e) {
+        console.warn('Redenumirea a eșuat', e)
+      }
+    }
+    if (opts.prefix && /^(LOOP_|OffRoad_\d)/.test(src.name)) {
+      // numele spune de ce e blocat: IMPACT_20261207_…mp4, OffRoad_IMPACT_20261207_…mp4
+      try {
+        const base = isOffroadName(src.name) ? src.name.replace(OFFROAD, `${OFFROAD}${opts.prefix}_`) : src.name.replace(/^LOOP_/, `${opts.prefix}_`)
         const hadTrack = track.exists
         src.rename(base)
         if (hadTrack) {
@@ -464,10 +477,10 @@ function clearKept(list: SavedClip[]): { deleted: number; bytes: number } {
 }
 
 /** „Șterge tot” din Salvate (intern + card). Clipurile de impact nu se ating. Copiile din galerie rămân. */
-export const clearSavedClips = () => clearKept(listSavedClips())
+export const clearSavedClips = (only: (name: string) => boolean = () => true) => clearKept(listSavedClips().filter((c) => only(c.name)))
 export const listImpactClips = () => listMedia(allImpactDirs())
 /** „Șterge tot” din Impact: doar la cererea omului, după dublă confirmare. */
-export const clearImpactClips = () => clearKept(listImpactClips())
+export const clearImpactClips = (only: (name: string) => boolean = () => true) => clearKept(listImpactClips().filter((c) => only(c.name)))
 
 /** Ora de start din numele fișierului (LOOP_AAAALLZZ_HHMMSS, IMPACT_…), sau null. */
 function startFromName(name: string): number | null {
@@ -478,7 +491,7 @@ function startFromName(name: string): number | null {
 /** Când s-a filmat. Data modificării nu e bună la clipurile salvate: ștampila și mutarea pe card o schimbă. */
 export const recordedAt = (name: string, modifiedMs: number): number =>
   // copiile de pe GoPro (GOPRO-AAAALLZZ-HHMMSS-…) au cratimă, ca durata să nu fie socotită din ora copierii
-  startFromName(name.replace(/^GOPRO-(\d{8})-(\d{6})/, '$1_$2')) ?? modifiedMs
+  startFromName(name.replace(/^(?:OffRoad_)?GOPRO-(\d{8})-(\d{6})/, '$1_$2')) ?? modifiedMs
 
 /**
  * Durata unui clip din buclă, fără să-l deschidem: numele are ora de start,

@@ -1,4 +1,5 @@
 import { clipStats } from './clipinfo'
+import { isOffroadName } from './storage'
 import { type Journal, type JournalBase, routeFacts } from './journal'
 import type { ObdTripLog } from './obd/history'
 import type { ObdKey } from './obd/pids'
@@ -103,6 +104,9 @@ export function sliceJournal(track: ClipTrack, base: JournalBase | null, obd: Ob
 
   const st = clipStats({ ...track, samples: cleanRoute(own.length > 1 ? own : (route as ClipTrack['samples'])) })
   const g = (track.g ?? []).filter((x) => inside(start + x[0]))
+  // fără jurnal, numele clipului spune că e din Offroad
+  const from = base?.offroad?.tiltFrom
+  const offroad = base ? base.offroad && (from != null ? { tiltFrom: Math.max(0, from + off) } : {}) : clipNames.some(isOffroadName) ? {} : undefined
   const temps = base?.temps?.filter((x) => inside(x[0]))
   const pauses = cut(base?.summary?.pauses)
   return {
@@ -146,6 +150,7 @@ export function sliceJournal(track: ClipTrack, base: JournalBase | null, obd: Ob
     nightMs: facts.nightMs,
     longestStintMs: facts.longestStintMs,
     mode: base?.mode,
+    ...(offroad && { offroad }),
     ...(log ? { obd: log } : {}),
   }
 }

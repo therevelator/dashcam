@@ -58,6 +58,8 @@ export const OffroadMap = memo(function OffroadMap({
   headingUp = true,
   meters,
   trail = NONE,
+  painted,
+  pad = 80,
   route = null,
   obstacles = CLEAR,
   feet = false,
@@ -79,6 +81,10 @@ export const OffroadMap = memo(function OffroadMap({
   /** raza din jurul mașinii, m. Lipsește = zoomul îl alege omul, cu degetele */
   meters?: number
   trail?: readonly TrailPoint[]
+  /** traseul în bucăți colorate (pantă, viteză…); ia locul liniei portocalii */
+  painted?: readonly { color: string; line: [number, number][] }[]
+  /** marginea liberă din jurul lui `start`, în puncte */
+  pad?: number
   route?: readonly LatLon[] | null
   obstacles?: readonly MapObstacle[]
   feet?: boolean
@@ -167,12 +173,17 @@ export const OffroadMap = memo(function OffroadMap({
   }
 
   const cut = Math.floor(trail.length / CHUNK) * CHUNK
-  const old = useMemo(() => line(parts(trail, 0, Math.min(cut + 1, trail.length))), [trail, cut])
+  const plain = !painted
+  const old = useMemo(() => line(plain ? parts(trail, 0, Math.min(cut + 1, trail.length)) : []), [trail, cut, plain])
   const fresh = useMemo(
-    () => line(parts(trail, cut, trail.length)),
+    () => line(plain ? parts(trail, cut, trail.length) : []),
     // tabloul de puncte crește pe loc: lungimea spune că s-a schimbat
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [trail, cut, trail.length],
+    [trail, cut, trail.length, plain],
+  )
+  const paint = useMemo(
+    () => collection((painted ?? []).map(({ color, line }) => ({ type: 'Feature', properties: { color }, geometry: { type: 'LineString', coordinates: line } }))),
+    [painted],
   )
   const back = useMemo(() => line(route ? [route.map((p) => [p.lon, p.lat])] : []), [route])
   const first = trail[0]
@@ -181,7 +192,7 @@ export const OffroadMap = memo(function OffroadMap({
   const me = useMemo(() => collection(pos && !arrow ? [point(pos, { heading: heading ?? 0, icon: heading == null ? 'dot' : 'me' })] : []), [pos, heading, arrow])
 
   if (!style) return <View style={[StyleSheet.absoluteFill, { backgroundColor: PALETTES[theme].land }]} />
-  const initial = start ? { bounds: start, padding: { top: 90, right: 70, bottom: 90, left: 70 } } : { center: (pos ? [pos.lon, pos.lat] : [25, 45.9]) as [number, number], zoom: pos ? zoom.current : 6, bearing: headingUp ? heading ?? 0 : 0, padding: { top: follow ? lookAhead : 0, right: 0, bottom: 0, left: 0 } }
+  const initial = start ? { bounds: start, padding: { top: pad, right: pad, bottom: pad, left: pad } } : { center: (pos ? [pos.lon, pos.lat] : [25, 45.9]) as [number, number], zoom: pos ? zoom.current : 6, bearing: headingUp ? heading ?? 0 : 0, padding: { top: follow ? lookAhead : 0, right: 0, bottom: 0, left: 0 } }
   return (
     <View style={StyleSheet.absoluteFill} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <Map
@@ -216,6 +227,10 @@ export const OffroadMap = memo(function OffroadMap({
         <GeoJSONSource id="trail-new" data={fresh}>
           <Layer id="trail-new-case" type="line" layout={ROUND} paint={{ 'line-color': '#fff', 'line-width': 8 }} />
           <Layer id="trail-new" type="line" layout={ROUND} paint={{ 'line-color': TRAIL, 'line-width': 5 }} />
+        </GeoJSONSource>
+        <GeoJSONSource id="painted" data={paint}>
+          <Layer id="painted-case" type="line" layout={ROUND} paint={{ 'line-color': '#fff', 'line-width': 8 }} />
+          <Layer id="painted" type="line" layout={ROUND} paint={{ 'line-color': ['get', 'color'], 'line-width': 5 }} />
         </GeoJSONSource>
         <GeoJSONSource id="route" data={back}>
           <Layer id="route-case" type="line" layout={ROUND} paint={{ 'line-color': '#fff', 'line-width': 9 }} />

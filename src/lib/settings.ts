@@ -162,7 +162,6 @@ export interface AppSettings {
   devOverlay: boolean
   /** la export: „Cu overlay” pornit (ultima alegere, ținută minte); lipsă = pornit */
   exportOverlay?: boolean
-  engine: EngineSettings
   obd: ObdSettings
   gopro: GoproSettings
   /** ecranul rămâne aprins (fără ecran negru / economisire) în modurile de condus; parcarea nu e atinsă */
@@ -634,25 +633,6 @@ export type TelegramEvent =
   | 'appStart'
   | 'obd'
 
-/** Motorul pornit / oprit fără să ne bazăm pe încărcare (telefonul e alimentat permanent). */
-export interface EngineSettings {
-  /** trece singur pe Parcare când mașina stă (motor oprit) și înapoi pe condus la plecare */
-  autoParking: boolean
-  /** după câte minute pe loc (fără alte semne de motor pornit) trecem pe Parcare */
-  parkAfterMin: number
-  /** Bluetooth-ul mașinii (dispozitivul din Pornire automată) = contact pus */
-  useBluetooth: boolean
-  /** vibrațiile motorului simțite de accelerometru (după calibrare) */
-  vibration: boolean
-  /** nivelul de vibrații măsurat cu motorul pornit / oprit (calibrare); null = necalibrat */
-  vibOn: number | null
-  vibOff: number | null
-  /** OBD-II: turație / tensiune / viteză de la mașină, când adaptorul e conectat */
-  useObd: boolean
-  /** modul de condus în care revenim la plecare (ultimul folosit înainte de parcare) */
-  driveModeId: string
-}
-
 /** Adaptorul OBD-II (ELM327) și profilurile mașinilor. */
 export interface ObdSettings {
   enabled: boolean
@@ -925,16 +905,6 @@ export const defaultSettings = (): AppSettings => ({
   },
   offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, rollLimit: 30, pitchLimit: 35, zero: null },
   devOverlay: true,
-  engine: {
-    autoParking: true,
-    parkAfterMin: 10,
-    useBluetooth: true,
-    vibration: false,
-    vibOn: null,
-    vibOff: null,
-    useObd: true,
-    driveModeId: 'zi',
-  },
   obd: {
     enabled: false,
     address: '',
@@ -997,6 +967,18 @@ function readParsed(): Partial<AppSettings> | null {
   return null
 }
 
+/**
+ * Din Offroad nu se intră în Parcare, oricine ar cere-o. O schimbare de mod se anulează; dacă Offroad a
+ * pornit din Parcare, se trece pe un mod de condus.
+ */
+function withoutOffroadParking(next: AppSettings, prev: AppSettings): AppSettings {
+  const parking = (id: string) => !!next.modes.find((m) => m.id === id)?.isParking
+  if (!next.offroad.enabled || !parking(next.activeModeId)) return next
+  const back = parking(prev.activeModeId) ? next.modes.find((m) => !m.isParking)?.id : prev.activeModeId
+  // fără niciun mod de condus nu avem unde trece
+  return back ? { ...next, activeModeId: back } : next
+}
+
 function load(): AppSettings {
   try {
     const parsed = readParsed()
@@ -1005,7 +987,6 @@ function load(): AppSettings {
     const d = defaultSettings()
     merged.telegram = { ...d.telegram, ...(parsed.telegram ?? {}) }
     merged.telegram.events = { ...d.telegram.events, ...(parsed.telegram?.events ?? {}) }
-    merged.engine = { ...d.engine, ...(parsed.engine ?? {}) }
     merged.obd = { ...d.obd, ...(parsed.obd ?? {}) }
     merged.gopro = { ...d.gopro, ...(parsed.gopro ?? {}) }
     merged.batterySaver = { ...d.batterySaver, ...(parsed.batterySaver ?? {}) }
@@ -1098,7 +1079,7 @@ function load(): AppSettings {
       )
       merged.nightSynced = true
     }
-    return merged
+    return withoutOffroadParking(merged, merged)
   } catch {
     return defaultSettings()
   }
@@ -1149,7 +1130,7 @@ export function getSettings(): AppSettings {
 
 export function updateSettings(fn: (s: AppSettings) => AppSettings) {
   const prev = state
-  let next = fn(state)
+  let next = withoutOffroadParking(fn(state), prev)
   // un toggle din preset schimbat de mână (presetul în sine neschimbat) => Custom
   if (next.hudPreset !== 'custom' && next.hudPreset === prev.hudPreset && !matchesPreset(next, next.hudPreset)) {
     next = { ...next, hudPreset: 'custom' }

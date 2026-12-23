@@ -27,6 +27,8 @@ interface Options {
   videoOutput: CameraVideoOutput | null
   /** sufix în numele fișierului, ca două recordere pornite în aceeași secundă să nu se calce */
   fileTag?: string
+  /** filmat în modul Offroad: intră în numele segmentelor care încep de acum */
+  offroad?: boolean
   /** eticheta din ștampila arsă în clip (ex. „FAȚĂ”) */
   label?: string
   /** fără toast-uri (pentru recorderul secundar din modul dual) */
@@ -171,7 +173,7 @@ export function useLoopRecorder(opts: Options) {
     const old = handoff ? current.current : null
     try {
       enforceLoopLimit(o.maxLoopBytes, previousPath.current ? [previousPath.current] : [])
-      const path = newLoopFilePath('mp4', o.fileTag)
+      const path = newLoopFilePath('mp4', o.fileTag, o.offroad)
       const recorder = await o.videoOutput.createRecorder({
         filePath: path,
         maxDuration: o.segmentSec,
@@ -361,6 +363,20 @@ export function useLoopRecorder(opts: Options) {
     } else setIsRecording(false)
   }, [])
 
+  /** Închide segmentul curent și pornește altul, fără gol în filmare. */
+  const cut = useCallback(() => {
+    const overlap = optsRef.current.overlapSec ?? 0
+    const cur = current.current
+    if (!cur) return
+    stoppedByUs.current.add(cur.id)
+    if (overlap > 0) {
+      // pornim segmentul nou, iar pe cel vechi îl oprim după suprapunere
+      void startSegment(true).then(() => {
+        setTimeout(() => cur.recorder.stopRecording().catch(() => {}), overlap * 1000)
+      })
+    } else cur.recorder.stopRecording().catch(() => {})
+  }, [startSegment])
+
   /** Salvează evenimentul: clipul anterior acum, cel curent după postEventSec. */
   const saveEvent = useCallback(
     (reason: string, quiet = false) => {
@@ -386,20 +402,11 @@ export function useLoopRecorder(opts: Options) {
       if (cutTimer.current) clearTimeout(cutTimer.current)
       cutTimer.current = setTimeout(() => {
         cutTimer.current = null
-        const overlap = optsRef.current.overlapSec ?? 0
-        const cur = current.current
-        if (!cur) return
-        stoppedByUs.current.add(cur.id)
-        if (overlap > 0) {
-          // tăiem fără gol: pornim segmentul nou, iar pe cel cu evenimentul îl oprim după suprapunere
-          void startSegment(true).then(() => {
-            setTimeout(() => cur.recorder.stopRecording().catch(() => {}), overlap * 1000)
-          })
-        } else cur.recorder.stopRecording().catch(() => {})
+        cut()
       }, postEventSec * 1000)
       if (!optsRef.current.silent && !quiet) notify(tr('{reason}: se salvează clipul (+{postEventSec}s)', { reason, postEventSec }), 'save')
     },
-    [exportClip, startSegment],
+    [exportClip, cut],
   )
 
   // Schimbare de cameră / rezoluție / stare: închidem segmentul vechi și pornim altul.
@@ -440,5 +447,5 @@ export function useLoopRecorder(opts: Options) {
     [],
   )
 
-  return { isRecording, segmentStartedAt, savingUntil, start, stop, saveEvent, wantsRecording: want }
+  return { isRecording, segmentStartedAt, savingUntil, start, stop, cut, saveEvent, wantsRecording: want }
 }

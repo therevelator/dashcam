@@ -3,7 +3,8 @@ import { Directory, File, Paths } from 'expo-file-system'
 import { beepSequence, softBeep } from '../hooks/useSpeedAlert'
 import type { GpsFix } from '../hooks/useLocation'
 import { lang, N_, t as tr } from '../i18n'
-import { attitudeUp, watchAttitude } from './attitude'
+import { attitudeUp, currentTilt, watchAttitude } from './attitude'
+import type { Tilt } from './attitudeCore'
 import { notify } from './events'
 import { hudAlert, type AlertTone } from './hudAlerts'
 import {
@@ -370,6 +371,25 @@ let tiltUsers = 0
 let stopTilt: (() => void) | null = null
 export const currentCarTilt = () => tiltState
 
+/** de când se măsoară față de zero-ul de acum: 0 = dinainte de deschiderea aplicației */
+let zeroAt = 0
+/** De când are telemetria înclinarea mașinii, nu a telefonului; null = nu o are. */
+export const carTiltSince = () => {
+  const s = getSettings().offroad
+  return s.phoneIn === 'mount' && s.zero ? zeroAt : null
+}
+/** Unghiurile care intră în telemetrie: în Offroad ale mașinii, când se pot măsura. */
+export function teleTilt(): Pick<Tilt, 'pitch' | 'roll'> | null {
+  const s = getSettings().offroad
+  if (!s.enabled) return currentTilt()
+  // un telefon din buzunar nu spune nimic despre mașină
+  if (s.phoneIn !== 'mount') return null
+  if (!s.zero) return currentTilt()
+  const up = attitudeUp()
+  const t = up && carTilt(up, s.zero)
+  return t && Math.max(Math.abs(t.roll), Math.abs(t.pitch)) <= PHONE_MOVED_DEG ? t : null
+}
+
 function tiltTick() {
   const up = attitudeUp()
   const s = getSettings().offroad
@@ -437,6 +457,7 @@ export function saveZero(): boolean {
   const up = attitudeUp()
   if (!up) return false
   const zero = carZero(up, vehicleFrame.forward)
+  zeroAt = Date.now()
   alarm.reset()
   // unghiurile de dinainte erau față de altă poziție
   history.roll.clear()
@@ -457,7 +478,7 @@ export function fmtDist(m: number): string {
 export const fmtAlt = (m: number) => (getSettings().speedUnit === 'mph' ? `${Math.round(m * 3.28084)} ft` : `${Math.round(m)} m`)
 
 /** Obstacolele de pe traseu (cel mult 60 m de el). */
-export const obstaclesOn = (pts: readonly TrailPoint[]) => obstacles.filter((o) => pts.some((p) => Math.abs(p.lat - o.lat) < 0.001 && distM(p, o) < 60))
+export const obstaclesOn = (pts: readonly TrailPoint[]) => (loadOffroad(), obstacles).filter((o) => pts.some((p) => Math.abs(p.lat - o.lat) < 0.001 && distM(p, o) < 60))
 
 export async function shareTrail(pts: readonly TrailPoint[]) {
   if (pts.length < 2) return notify(tr('Traseul e încă gol'), 'error')

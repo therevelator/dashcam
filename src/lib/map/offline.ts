@@ -104,6 +104,8 @@ export function useOfflineMap(): OfflineMap {
 export function offlineMapUrl(m: OfflineMap): string | null {
   return m.file ? `pmtiles://${dataFile(m.file).uri}` : null
 }
+/** Aceeași adresă, pentru cine nu e ecran. */
+export const savedMapUrl = () => (load(), offlineMapUrl(state))
 
 async function fetchLatest(): Promise<MapVersion> {
   // în cache ar rămâne versiunea de luna trecută

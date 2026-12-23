@@ -29,7 +29,8 @@ export function QuickActions({
   agitated: boolean
   /** Mod Supraveghere pornit: semn discret (cine conduce trebuie să știe) */
   surveillance?: boolean
-  onPark: () => void
+  /** lipsește în Offroad: de acolo nu se intră în Parcare */
+  onPark?: () => void
   onResume: () => void
   onToggleAlerts: () => void
   /** presetul Drive: Parcare / Alerte strânse într-un singur buton cu meniu (în Parcare „Reia condusul” rămâne la vedere) */
@@ -71,7 +72,7 @@ export function QuickActions({
       {parking ? (
         <Btn icon="car-sport" label={t('Reia condusul')} sub={resumeLeftMin != null ? t('drumul continuă {resumeLeftMin} min', { resumeLeftMin }) : undefined} tone="go" onPress={onResume} />
       ) : (
-        <Btn icon="pause-circle" label={t('Parcare')} onPress={act(onPark)} />
+        onPark && <Btn icon="pause-circle" label={t('Parcare')} onPress={act(onPark)} />
       )}
       <Btn
         icon={muted ? 'notifications-off' : 'notifications'}

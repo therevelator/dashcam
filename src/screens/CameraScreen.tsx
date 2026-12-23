@@ -123,8 +123,7 @@ import { telegramReady } from '../lib/telegram'
 import { alertAsync, setTelegramLive, startTelegramQueue } from '../lib/telegramQueue'
 import { useTelegramWatch } from '../hooks/useTelegramWatch'
 import { useDriveBackup } from '../hooks/useDriveBackup'
-import { useEngineDetect } from '../hooks/useEngineDetect'
-import { matchesCar } from '../hooks/useAutoRecord'
+import { useParkingExit } from '../hooks/useParkingExit'
 import { obdKick, obdRestart, obdStop, obdSummaryLine, setObdAlertHandler } from '../lib/obd/obd'
 import { t as tr, useLang, N_ } from '../i18n'
 
@@ -178,6 +177,7 @@ const PARK_LINK_WAIT_MS = 40_000
 const TRIP_RESUME_MS = 5 * 60_000
 
 /** mesajele de Parcare / Alerte trec prin slotul de alertă (prioritate 40); fără el, toast */
+const noOffroadParking = () => notify(tr('Din Offroad nu se intră în Parcare. Oprește întâi modul Offroad.'))
 const parkingNote = (m: string, k: 'info' | 'error' = 'info') => parkingAlert(m, k, notify)
 
 export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive, onOpenObd, onOpenOffroad }: Props) {
@@ -298,6 +298,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const heavyOld = IS_OLD_ANDROID && !isDual && Math.min(videoTarget.width, videoTarget.height) > 1080
   const parking = mode.isParking
   const detect = parking && settings.parking.detection
+  const offroad = settings.offroad.enabled
   const audio = mode.recordAudio && mic.hasPermission
   // recorderul nativ s-a blocat (nu pornește / nu se închide): refacem output-urile video de la zero
   const [outputGen, setOutputGen] = useState(0)
@@ -376,7 +377,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const stoppedRef = useRef(false)
   // o cameră: al treilea output; Spate+Față: imaginea preview-ului din spate (fața nu se analizează)
   const signs = useSignRecognizer(
-    SIGNS_SUPPORTED && settings.signs.enabled && !parking && !signsPaused,
+    SIGNS_SUPPORTED && settings.signs.enabled && !parking && !offroad && !signsPaused,
     signsDiag,
     // Android vechi peste 1080p: tot din preview, fără al treilea flux YUV (vezi heavyOld)
     isDual || heavyOld ? 'preview' : 'frames',
@@ -401,7 +402,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   }, [settings.signs.enabled])
   // indicatorul de stare al semnelor: rulează sau de ce nu rulează (null = oprite din Setări)
   const signsStatus: SignStatus | null = (() => {
-    if (!SIGNS_SUPPORTED || !settings.signs.enabled) return null
+    if (!SIGNS_SUPPORTED || !settings.signs.enabled || offroad) return null
     const m = signs.modelStatus
     if (m.state === 'missing') return { tone: 'warn', text: tr('Semne: model lipsă (Setări → Semne)') }
     if (m.state === 'downloading') return { tone: 'warn', text: tr('Semne: se descarcă modelul…') }
@@ -752,6 +753,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     fileTag: frontShot ? 'FATA' : undefined, // i18n-ignore: eticheta din numele fișierului
     configKey,
     ready,
+    offroad,
     segmentSec: mode.segmentSec,
     postEventSec: settings.postEventSec,
     maxLoopBytes: loopBytes,
@@ -769,12 +771,23 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     postEventSec: settings.postEventSec,
     maxLoopBytes: loopBytes,
     overlapSec: OVERLAP_SEC,
+    offroad,
     fileTag: 'FATA',
     label: tr('FAȚĂ'),
     silent: true,
     onClipKept: onClipKept('Habitaclu'),
     onStuck,
   })
+  // clipul de pe drum se încheie când pornește Offroad și invers, ca numele lui să fie adevărat. Când se
+  // opresc și semnele, camera se reconfigurează și taie ea clipul.
+  const cutFor = useRef({ offroad, configKey })
+  useEffect(() => {
+    const was = cutFor.current
+    cutFor.current = { offroad, configKey }
+    if (was.offroad === offroad || was.configKey !== configKey) return
+    loop.cut()
+    frontLoop.cut()
+  }, [offroad, configKey, loop, frontLoop])
   // GoPro (camera din spate, prin Bluetooth): filmează cât filmează telefonul
   useGopro({ enabled: settings.gopro.enabled, parking, recording: loop.isRecording })
   const startAll = useCallback(() => {
@@ -978,8 +991,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   orientRef.current = orient
   // modul Offroad: traseul, întoarcerea, obstacolele și avertizarea de răsturnare, pe orice ecran
   useOffroad(gps, orientRef, parking)
-  // limita drumului din harta descărcată (OSM), după GPS: nu depinde de cameră / lumină
-  const mapLimit = useMapSpeedLimit(gps, settings.speedMap.enabled && !parking)
+  // limita drumului din harta descărcată (OSM), după GPS: nu depinde de cameră / lumină; în Offroad, fără semne și limite
+  const mapLimit = useMapSpeedLimit(gps, settings.speedMap.enabled && !parking && !offroad)
   // harta lipsește (funcția e pornită implicit, dar fișierul nu venea decât la apăsarea butonului)
   useEffect(() => {
     if (settings.speedMap.enabled) ensureSpeedMap()
@@ -1196,6 +1209,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const autoStopped = useRef(false)
   const tripSummaryOn = useRef(settings.tripSummary)
   tripSummaryOn.current = settings.tripSummary
+  /** drumul deschis acum e unul offroad */
+  const tripOffroad = useRef(false)
   useEffect(() => {
     const resumeMs = getSettings().parking.resumeMin * 60_000
     // ieșire din Parcare (butonul „Reia condusul” sau alt mod) în timpul pauzei: același drum
@@ -1206,10 +1221,25 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       // până repornește filmarea pe modul de condus, călătoria rămâne deschisă
       if (!loop.isRecording) autoStopped.current = true
     }
+    const close = (reason: string, show = true) => {
+      const s = endTrip()
+      const j = journalEnd(s, reason)
+      if (s && show && tripSummaryOn.current) setTrip(s)
+      // rezumatul pleacă și pe Telegram, sub comutatorul general de alerte
+      const sv = getSettings().surveillance
+      // Supraveghere: raportul complet (traseu, scor, opriri, PDF) în locul rezumatului scurt
+      if (j && sv.enabled && sv.report && telegramReady()) void sendSurveillanceReport(j, getSettings().speedUnit === 'mph')
+      else if (s && telegramReady()) alertAsync(tripTelegramText(s, getSettings().speedUnit === 'mph'), undefined, { event: 'trip', plain: true })
+    }
+    // partea de șosea și cea offroad sunt două drumuri, fiecare cu rezumatul ei
+    if (tripActive() && tripOffroad.current !== offroad) close(offroad ? tr('a început modul Offroad') : tr('modul Offroad s-a încheiat'), !offroad)
     if (loop.isRecording && !parking) {
       autoStopped.current = false
-      if (!tripActive()) journalStart(modeNameRef.current)
-      startTrip()
+      if (!tripActive()) {
+        tripOffroad.current = offroad
+        journalStart(modeNameRef.current, offroad)
+        startTrip(offroad)
+      }
       return
     }
     if (!tripActive()) return
@@ -1227,22 +1257,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const t = setTimeout(() => {
       // trecerea pe 1080p la cald oprește și repornește filmarea: același drum
       if (hotSwitch.current) return
-      const s = endTrip()
-      const j = journalEnd(
-        s,
+      const reason =
         stopReason.current ??
-          (paused != null ? tr('pauză mai lungă de {0} min', { 0: Math.round(resumeMs / 60_000) }) : parking ? tr('intrare în parcare') : tr('oprită manual')),
-      )
+        (paused != null ? tr('pauză mai lungă de {0} min', { 0: Math.round(resumeMs / 60_000) }) : parking ? tr('intrare în parcare') : tr('oprită manual'))
       stopReason.current = null
-      if (s && tripSummaryOn.current) setTrip(s)
-      // rezumatul pleacă și pe Telegram, sub comutatorul general de alerte
-      const sv = getSettings().surveillance
-      // Supraveghere: raportul complet (traseu, scor, opriri, PDF) în locul rezumatului scurt
-      if (j && sv.enabled && sv.report && telegramReady()) void sendSurveillanceReport(j, getSettings().speedUnit === 'mph')
-      else if (s && telegramReady()) alertAsync(tripTelegramText(s, settings.speedUnit === 'mph'), undefined, { event: 'trip', plain: true })
+      close(reason)
     }, delay)
     return () => clearTimeout(t)
-  }, [loop.isRecording, parking, settings.parking.resumeMin])
+  }, [loop.isRecording, parking, offroad, settings.parking.resumeMin])
 
   // ---- butonul Parcare / Reia condusul + Alerte (ecranul principal) ----
   /** modul de condus din care am intrat în Parcare (la „Reia condusul” revenim pe el) */
@@ -1250,6 +1272,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   if (!parking) lastDriveMode.current = mode.id
   const goParking = useCallback(() => {
     const s = getSettings()
+    if (s.offroad.enabled) return noOffroadParking()
     const pm = s.modes.find((m) => m.isParking)
     if (!pm) {
       notify(tr('Nu există niciun mod Parcare. Setări → Moduri'), 'error')
@@ -1562,7 +1585,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   }, [parking, appActive, ready, loop.isRecording])
 
   // ---- pornire/oprire automată: încărcător / Bluetooth mașină ----
-  const autoRec = useAutoRecord({
+  useAutoRecord({
     settings: settings.autoRecord,
     ready,
     parking,
@@ -1622,14 +1645,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     if (loop.isRecording) obdKick()
   }, [loop.isRecording])
 
-  // ---- motor pornit / oprit (fără încărcare: telefonul e mereu în priză) -> Parcare automată ----
-  useEngineDetect({
+  // ---- în Parcare se intră doar de mână; din ea scoate și mersul mașinii ----
+  useParkingExit({
     speedKmh: speed != null ? speed * 3.6 : null,
-    // doar mașina aleasă în Pornire automată (căștile BT nu înseamnă motor pornit)
-    carBt: settings.autoRecord.btDevice ? matchesCar(autoRec.btDevices, settings.autoRecord.btDevice) : null,
     parking,
-    activeModeId: settings.activeModeId,
     ready,
+    driveModeRef: lastDriveMode,
     gpsRef,
   })
 
@@ -1915,7 +1936,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         const img = await view.takeSnapshot()
         const path = await img.saveToTemporaryFileAsync('jpg', 92)
         const at = Date.now()
-        const kept = await keepFile(path)
+        const kept = await keepFile(path, { offroad: getSettings().offroad.enabled })
         savePhotoMeta(kept.path, at)
         notify(tr('Poză salvată din preview ({width}×{height})', { width: img.width, height: img.height }), 'save')
       } catch (e) {
@@ -1926,7 +1947,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     try {
       const at = Date.now()
       const file = await photoOutput.capturePhotoToFile({ flashMode: 'off', enableShutterSound: false }, {})
-      const kept = await keepFile(file.filePath)
+      const kept = await keepFile(file.filePath, { offroad: getSettings().offroad.enabled })
       // poziția, viteza, semnul și OBD-ul din clipa pozei: overlay-ul se alege la export
       savePhotoMeta(kept.path, at)
       notify(tr('Poză salvată ({width}×{height})', { width: file.width, height: file.height }), 'save')
@@ -1965,7 +1986,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       // blițul vine după captură, ca să nu iasă alb în imagine
       setFlash(true)
       setTimeout(() => setFlash(false), 90)
-      await keepFile(r.path)
+      await keepFile(r.path, { offroad: getSettings().offroad.enabled })
       notify(
         Platform.OS === 'ios' && !photoPath
           ? tr('Captură de ecran salvată (fără imaginea camerei în modul acesta)')
@@ -2028,6 +2049,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     (id: string) => {
       touch()
       setPicker(null)
+      if (getSettings().offroad.enabled && settings.modes.find((m) => m.id === id)?.isParking) return noOffroadParking()
       updateSettings((s) => ({ ...s, activeModeId: id }))
       notify(tr('Mod: {0}', { 0: tr(settings.modes.find((m) => m.id === id)?.name ?? '') }))
     },
@@ -2326,7 +2348,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
               muted={settings.alertsMuted}
               agitated={agitated}
               surveillance={surv}
-              onPark={() => (touch(), goParking())}
+              onPark={offroad ? undefined : () => (touch(), goParking())}
               onResume={() => (touch(), resumeDriving())}
               onToggleAlerts={() => (touch(), toggleAlerts())}
               collapsed={settings.quickCollapsed}
@@ -2373,7 +2395,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           muted: settings.alertsMuted,
           agitated,
           surveillance: surv,
-          onPark: () => (touch(), goParking()),
+          onPark: offroad ? undefined : () => (touch(), goParking()),
           onResume: () => (touch(), resumeDriving()),
           onToggleAlerts: () => (touch(), toggleAlerts()),
         }}

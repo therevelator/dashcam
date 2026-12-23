@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { type ComponentProps, type ComponentRef, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { EngineAlert } from '../components/obd/EngineAlert'
@@ -11,6 +11,7 @@ import { LensControls, LensZoom } from '../components/offroad/LensControls'
 import { type Metric, MetricDetail, Telemetry, TiltChart } from '../components/offroad/Telemetry'
 import { MapScreen } from '../components/offroad/MapScreen'
 import { OffroadMap } from '../components/offroad/OffroadMap'
+import { TrailReport } from '../components/offroad/TrailReport'
 import { Sheet } from '../components/offroad/Sheet'
 import { colors } from '../components/ui'
 import { useSunDark } from '../hooks/useAutoNight'
@@ -40,10 +41,12 @@ import {
   stopBacktrack,
   stopTrail,
   type TiltState,
+  type TrailInfo,
   watchTilt,
 } from '../lib/offroad'
 import { distM, type LatLon, type TrailPoint } from '../lib/offroadCore'
 import { notify } from '../lib/events'
+import { ALL_ORIENTATIONS } from '../lib/orientations'
 import { type LensRect, setLens, useCameraLive } from '../lib/lens'
 import { tileMode } from '../lib/offroadTiles'
 import { offroadTilt, updateSettings, useSettings } from '../lib/settings'
@@ -119,6 +122,8 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
   const [scale, setScale] = useState(1)
   const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | 'config' | null>(null)
   const [metric, setMetric] = useState<Metric | null>(null)
+  /** traseul salvat cu rezumatul deschis */
+  const [report, setReport] = useState<TrailInfo | null>(null)
   const [map, setMap] = useState<{ saved: readonly TrailPoint[] | null } | null>(null)
 
   const lat = fix?.latitude
@@ -186,9 +191,15 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
     else notify(tr('Traseul e prea scurt ca să te întorci pe el'), 'error')
   }
   const endTrail = () =>
-    Alert.alert(tr('Închei traseul?'), tr('Rămâne în Trasee, cu hartă, GPX și întoarcere.'), [
+    Alert.alert(tr('Închei traseul?'), tr('Rămâne în Trasee, cu rezumat, hartă, GPX și întoarcere.'), [
       { text: tr('Nu'), style: 'cancel' },
-      { text: tr('Încheie'), onPress: () => notify(stopTrail() ? tr('Traseu salvat') : tr('Traseu prea scurt sau nesalvat')) },
+      {
+        text: tr('Încheie'),
+        onPress: () => {
+          if (!stopTrail()) return notify(tr('Traseu prea scurt sau nesalvat'))
+          setReport(savedTrails()[0])
+        },
+      },
     ])
   const zero = () =>
     Alert.alert(tr('Mașina e oprită pe loc drept?'), tr('Înclinarea de acum devine zero. Pune telefonul în suport așa cum rămâne la drum și repetă dacă îl muți.'), [
@@ -515,6 +526,7 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
                   {fmtDist(x.meters)} · ↗ {fmtAlt(x.climb)}
                 </Text>
               </View>
+              <Small icon="stats-chart-outline" text={tr('Rezumat')} onPress={() => setReport(x)} />
               <Small icon="map-outline" text={tr('Hartă')} onPress={() => showMap(readTrail(x.start))} />
               <Small icon="return-up-back" text={tr('Înapoi')} onPress={() => goBack(readTrail(x.start))} />
               <Small icon="share-outline" text="GPX" onPress={() => void shareTrail(readTrail(x.start))} />
@@ -523,6 +535,10 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
           ))}
         </Sheet>
       )}
+
+      <Modal visible={!!report} animationType="slide" supportedOrientations={ALL_ORIENTATIONS} onRequestClose={() => setReport(null)}>
+        {report && <TrailReport start={report.start} end={report.end} onClose={() => setReport(null)} />}
+      </Modal>
 
       {metric && (
         <Sheet title={metric.label} onClose={() => setMetric(null)} portrait={portrait} bottom={insets.bottom}>

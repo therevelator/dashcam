@@ -29,6 +29,7 @@ export function MapScreen({
   altitude,
   speed,
   trail,
+  painted,
   route,
   obstacles,
   whole = false,
@@ -43,12 +44,15 @@ export function MapScreen({
   /** m/s */
   speed: number | null
   trail: readonly TrailPoint[]
+  /** traseul colorat, vezi OffroadMap */
+  painted?: ComponentProps<typeof OffroadMap>['painted']
   route: readonly LatLon[] | null
   obstacles: readonly MapObstacle[]
   /** deschisă pentru un traseu salvat: întâi traseul întreg, nu mașina */
   whole?: boolean
   portrait: boolean
-  onMark: () => void
+  /** lipsește la un drum încheiat: nu ești acolo ca să marchezi */
+  onMark?: () => void
   onClose: () => void
 }) {
   useLang()
@@ -82,6 +86,7 @@ export function MapScreen({
           follow={follow}
           headingUp={headingUp && follow}
           trail={trail}
+          painted={painted}
           route={route}
           obstacles={obstacles}
           feet={mph}
@@ -95,11 +100,11 @@ export function MapScreen({
       <View pointerEvents="box-none" style={[st.over, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 10, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]}>
         <View pointerEvents="box-none" style={st.top}>
           <Round icon="chevron-back" label={tr('Înapoi')} onPress={onClose} />
-          <View style={st.info}>
+          {pos ? <View style={st.info}>
             <Value v={speed != null ? String(Math.round(speed * (mph ? 2.23694 : 3.6))) : '—'} unit={mph ? 'mph' : 'km/h'} />
             <Value v={altitude != null ? fmtAlt(altitude) : '—'} unit={tr('altitudine')} />
             <Value v={heading != null ? `${Math.round(heading) % 360}°` : '—'} unit={heading != null ? windName(heading) : tr('direcție')} />
-          </View>
+          </View> : <View style={{ flex: 1 }} />}
           <Round icon="layers-outline" label={tr('Hărți offline')} onPress={() => setSheet('maps')} />
         </View>
 
@@ -114,7 +119,7 @@ export function MapScreen({
         <View pointerEvents="none" style={{ flex: 1 }} />
         <View pointerEvents="box-none" style={st.bottom}>
           <View pointerEvents="box-none" style={{ flex: 1, gap: 8, alignItems: 'flex-start', justifyContent: 'flex-end' }}>
-            <Round icon="warning" color="#ffd23f" label={tr('Marchează un obstacol')} onPress={onMark} />
+            {onMark && <Round icon="warning" color="#ffd23f" label={tr('Marchează un obstacol')} onPress={onMark} />}
             <Round icon="help" label={tr('Legenda hărții')} onPress={() => setSheet('legend')} />
             {source && (
               <Text style={[st.credit, { color: PALETTES[theme].roadText, backgroundColor: PALETTES[theme].halo }]} numberOfLines={2}>
@@ -127,6 +132,8 @@ export function MapScreen({
             <Round icon="remove" label={tr('Depărtează')} onPress={() => map.current?.zoomBy(-1)} />
             {follow ? (
               <Round icon={headingUp ? 'navigate' : 'compass-outline'} label={headingUp ? tr('Nordul în sus') : tr('Direcția de mers în sus')} onPress={() => setHeadingUp((x) => !x)} />
+            ) : !pos && start ? (
+              <Round icon="scan" label={tr('Tot traseul')} onPress={() => map.current?.fit(start)} />
             ) : (
               <Round icon="locate" color="#4aa8ff" label={tr('Înapoi la mașină')} onPress={() => setFollow(true)} />
             )}

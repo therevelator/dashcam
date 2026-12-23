@@ -4,6 +4,11 @@
 import {
   acceptPoint, angDiff, bearing, bridge, carTilt, carZero, distM, ObstacleWatch, RouteGuide, SteadyPeak, TiltAlarm, TimeRing, trailGpx, trailStats, withoutLoops,
 } from '../../src/lib/offroadCore.ts'
+import { registerHooks } from 'node:module'
+
+// în aplicație importurile sunt fără extensie; Node o cere
+registerHooks({ resolve: (id, ctx, next) => next(/^\.\/\w+$/.test(id) ? `${id}.ts` : id, ctx) })
+const { GRADE_STEPS, painted, profileAt, profileChart, summarize } = await import('../../src/lib/offroadSummary.ts')
 
 let bad = 0
 const ok = (c, what, extra = '') => {
@@ -140,6 +145,47 @@ const gap = [at(0, 0, 800, 0), at(10, 0, 801, 1000), at(900, 0, null, 900_000), 
 const x = trailGpx('A & B', gap, [{ ...rock, name: 'Bolovan <mare>' }])
 ok((x.match(/<trkseg>/g) ?? []).length === 2 && (x.match(/<trkpt/g) ?? []).length === 4, 'GPX: gol de GPS = altă bucată')
 ok(x.includes('A &amp; B') && x.includes('Bolovan &lt;mare&gt;') && x.indexOf('<wpt') < x.indexOf('<trk>'), 'GPX: texte și ordine')
+
+// rezumatul drumului: 1 km drept, 500 m urcare de 20%, 500 m coborâre de 10%, cu altitudine zgomotoasă
+{
+  const pts = []
+  const tilt = []
+  let seed = 7
+  const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2
+  for (let i = 0; i <= 400; i++) {
+    const x = i * 5
+    const alt = 800 + (x <= 1000 ? 0 : x <= 1500 ? (x - 1000) * 0.2 : 100 - (x - 1500) * 0.1)
+    pts.push({ ...at(x, 0, alt + noise(), 1.7e12 + i * 1000), spd: 5 })
+    tilt.push([1.7e12 + i * 1000, 0, i === 250 ? 24 : i === 100 ? -12 : 0])
+  }
+  // 60 s pe loc, cu GPS-ul care tremură
+  const last = pts[pts.length - 1]
+  for (let i = 1; i <= 60; i++) pts.push({ ...at(2000 + noise() * 2, noise() * 2, last.alt, last.t + i * 1000), spd: 0 })
+  const s = summarize(pts, tilt)
+  near(s.meters, 2000, 5, 'lungimea, fără tremurul de pe loc')
+  near(s.climb, 100, 8, 'urcarea')
+  near(s.descent, 50, 8, 'coborârea')
+  near(s.stoppedMs, 60_000, 0, 'timpul pe loc')
+  near(s.steepUp.value, 20, 3, 'cea mai mare pantă la urcare')
+  near(-s.steepDown.value, 10, 3, 'cea mai mare pantă la coborâre')
+  near(s.high.value, 900, 4, 'cel mai înalt loc')
+  near(s.gradeM.reduce((a, b) => a + b, 0), 2000, 20, 'treptele de pantă acoperă tot drumul')
+  near(s.gradeM[GRADE_STEPS.indexOf(25)], 500, 70, 'metri la 15–25%')
+  ok(s.climbs.length === 1 && Math.abs(s.climbs[0].gain - 100) < 6, 'o singură urcare mare', JSON.stringify(s.climbs.map((c) => Math.round(c.gain))))
+  ok(s.tilt.right.value === 24 && s.tilt.left.value === 12 && !s.tilt.up, 'înclinarea maximă pe fiecare parte')
+  near((s.tilt.right.lon - O.lon) * K * Math.cos((O.lat * Math.PI) / 180), 1250, 10, 'locul înclinării maxime')
+  const c = profileChart(s, 300, 80)
+  ok(c.areas.length >= 3 && !/NaN/.test(c.line + c.areas.map((a) => a.d).join('')), 'graficul profilului')
+  near(profileAt(s, 0.5).d, 1000, 6, 'mijlocul profilului')
+  ok(painted(s, 'grade').length >= 3 && painted(s, 'roll').some((x) => x.color !== painted(s, 'roll')[0].color), 'traseul colorat')
+  // semnal pierdut 5 minute și 3 km: nu e drum și nu e pantă
+  const far = pts.slice(0, 100).map((p, i) => ({ ...p, ...at(5000 + i * 5, 0), alt: 1400, t: last.t + 360_000 + i * 1000 }))
+  const g = summarize([...pts, ...far])
+  near(g.meters, 2495, 15, 'golul de semnal nu se adună')
+  ok(g.steepUp.value < 30, 'golul de semnal nu e pantă', g.steepUp.value.toFixed(0))
+  ok(profileChart(g, 300, 80).line.split('M').length === 3, 'linia se rupe la gol')
+  ok(summarize(pts.slice(0, 1)) === null, 'un singur punct nu e drum')
+}
 
 if (bad) {
   console.log(`${bad} probleme`)

@@ -11,6 +11,7 @@ import { formatDuration, tripAvg, tripObdLines } from './trip'
 import { JAM_COLOR, jamKmhLabel, jamText, mapLegendItems, MARK, POTHOLE_COLOR, routeProfile } from './tripView'
 import { metricLabel, PID_BY_KEY } from './obd/pids'
 import type { ObdTripLog } from './obd/history'
+import { offroadSection } from './offroadReport'
 import type { TeleTuple } from './telemetry'
 import { decSep, lang, locale, t as tr } from '../i18n'
 
@@ -98,7 +99,7 @@ export const routeTiles = (j: Pick<Journal, 'route'>): Promise<MapTiles | null> 
  * Traseul ca SVG, cu aceleași semne ca harta din aplicație: viteza pe culori, evenimentele,
  * porțiunile aglomerate, gropile și viteza maximă. `tiles` = harta de dedesubt (fără ele, doar traseul).
  */
-export function routeSvg(j: Pick<Journal, 'start' | 'route' | 'events'>, holes: readonly Pothole[] = [], tiles: MapTiles | null = null): string {
+export function routeSvg(j: Pick<Journal, 'start' | 'route' | 'events' | 'offroad'>, holes: readonly Pothole[] = [], tiles: MapTiles | null = null): string {
   const w = MAP_W
   const h = MAP_H
   const r = cleanRoute(j.route ?? [])
@@ -129,7 +130,7 @@ export function routeSvg(j: Pick<Journal, 'start' | 'route' | 'events'>, holes: 
     const c = kmh < 30 ? '#34c759' : kmh < 50 ? '#8bd450' : kmh < 90 ? '#e0b000' : kmh < 130 ? '#ff9500' : '#ff3b30'
     segs.push(`<line x1="${X(a[2])}" y1="${Y(a[1])}" x2="${X(b[2])}" y2="${Y(b[1])}" stroke="${c}"/>`)
   }
-  const jams = findJams(r).map(
+  const jams = (j.offroad ? [] : findJams(r)).map(
     (x) =>
       `<polyline points="${r
         .filter((p) => p[0] >= x.from && p[0] <= x.to)
@@ -301,13 +302,15 @@ ${lines.length ? `<p>${lines.map(esc).join('<br>')}</p>` : ''}
 }
 
 /** Tangajul și ruliul telefonului pe tot drumul: tabel + câte un grafic (linia = media, banda = min–max). */
-export function attitudeSection(tele: readonly TeleTuple[] | undefined, start: number, span: number): string {
-  const xs = tele ?? []
+export function attitudeSection(tele: readonly TeleTuple[] | undefined, start: number, span: number, carFrom?: number): string {
+  // offroad: de la `carFrom` ms unghiurile sunt ale mașinii, altfel ale telefonului
+  const car = carFrom != null
+  const xs = (tele ?? []).filter((p) => p[0] >= (carFrom ?? 0))
   const w = 540
   const h = 60
   const parts = (
     [
-      [tr('Tangaj'), tr('Tangaj (sus: camera spre cer, jos: spre drum)'), PITCH, '#1e88e5'],
+      [tr('Tangaj'), car ? tr('Tangaj (sus: urcare, jos: coborâre)') : tr('Tangaj (sus: camera spre cer, jos: spre drum)'), PITCH, '#1e88e5'],
       [tr('Ruliu'), tr('Ruliu (sus: spre dreapta, jos: spre stânga)'), ROLL, '#fb8c00'],
     ] as const
   ).flatMap(([name, title, axis, color]) => {
@@ -328,7 +331,7 @@ export function attitudeSection(tele: readonly TeleTuple[] | undefined, start: n
   })
   const body = parts.length
     ? `<table><tr><th></th><th>${esc(tr('Media'))}</th><th>${esc(tr('Minim'))}</th><th>${esc(tr('Maxim'))}</th></tr>${parts.map((p) => p.row).join('')}</table>${parts.map((p) => p.chart).join('')}
-<p class="muted">${esc(tr('Unghiurile telefonului față de orizontală: includ și cum stă în suport, și panta drumului.'))}</p>`
+<p class="muted">${esc(car ? tr('Înclinarea mașinii față de poziția de zero aleasă pe loc drept.') : tr('Unghiurile telefonului față de orizontală: includ și cum stă în suport, și panta drumului.'))}</p>`
     : `<p style="color:#888">${esc(tr('Fără istoric de tangaj și ruliu: drum înregistrat înainte de această funcție sau cu telemetria oprită.'))}</p>`
   return `<h2>${esc(tr('Tangaj și ruliu'))}</h2>${body}`
 }
@@ -353,6 +356,8 @@ export interface JournalReportOptions {
   plates?: readonly { t: number; plate: string }[]
   /** clipul mai există pe telefon? (lipsește = nu scriem nimic) */
   clipExists?: (path: string) => boolean
+  /** harta cu curbe de nivel a unui drum offroad (`terrainImage`) */
+  terrain?: string | null
   /** raportul acoperă doar un clip; `trip` = drumul din care face parte */
   clip?: { trip?: { start: number; end: number } | null }
 }
@@ -386,7 +391,8 @@ export function journalHtml(j: Journal, mph: boolean, o: JournalReportOptions = 
   const route = j.route ?? []
   const tele = j.tele ?? []
   const g = gStats(tele)
-  const jams = findJams(route)
+  // pe un drum forestier mersul încet nu e aglomerație
+  const jams = j.offroad ? [] : findJams(route)
   const prof = routeProfile(j)
   /** ultima trecere din drumul ăsta prin fiecare groapă */
   const passOf = (p: Pothole) => p.hits?.filter((x) => x[2] >= j.start && x[2] <= j.end).pop()
@@ -407,14 +413,14 @@ export function journalHtml(j: Journal, mph: boolean, o: JournalReportOptions = 
     const hc = harshCounts(j.tele, j.route)
     stats.push(stat(tr('Impacturi / frânări'), `${s.impacts} / ${Math.max(s.brakes, hc.brakes)}`))
     stats.push(stat(tr('Accelerări / viraje'), `${Math.max(s.accels ?? 0, hc.accels)} / ${Math.max(s.turns ?? 0, hc.turns)}`))
-    stats.push(stat(tr('Peste limită'), s.overLimitMs ? `${journalDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)} km/h` : '—'))
+    if (!j.offroad) stats.push(stat(tr('Peste limită'), s.overLimitMs ? `${journalDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)} km/h` : '—'))
     stats.push(stat(tr('Urcare / coborâre'), `${Math.round(s.climb ?? 0)} / ${Math.round(s.descent ?? 0)} m`))
     if (s.pauses?.length) stats.push(stat(tr('Pauze (Parcare)'), `${s.pauses.length}× · ${dur(s.pauses.reduce((a, p) => a + p.end - p.start, 0))}`))
   }
   stats.push(stat(tr('Forță g maximă'), `${f2(j.gMax)} g`))
   stats.push(stat(tr('Opriri'), String(j.halts.length)))
   if (jams.length) stats.push(stat(tr('În aglomerat'), `${formatDuration(jams.reduce((a, x) => a + x.to - x.from, 0))} · ${jams.length}×`))
-  stats.push(stat(tr('Semne văzute'), String(j.signs.length)))
+  if (!j.offroad) stats.push(stat(tr('Semne văzute'), String(j.signs.length)))
   stats.push(stat(tr('Gropi'), String(holes.length)))
   const degrees = (j.temps ?? []).map((x) => x[1]).filter((x): x is number => x != null)
   if (degrees.length) stats.push(stat(tr('Temperatură'), `${Math.min(...degrees).toFixed(0)}–${Math.max(...degrees).toFixed(0)} °C`))
@@ -521,16 +527,21 @@ export function journalHtml(j: Journal, mph: boolean, o: JournalReportOptions = 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 ${REPORT_CSS}
 tr,svg,.ch,.band{page-break-inside:avoid}h2{page-break-after:avoid}.ch{margin-top:8px}</style></head><body>
-<h1>${tr('Detalii călătorie')} · ${esc(dateLong(j.start))}</h1>
+<h1>${tr(j.offroad ? 'Rezumat Offroad' : 'Detalii călătorie')} · ${esc(dateLong(j.start))}</h1>
 <div class="sub">${clock(j.start)} – ${clock(j.end)}${j.mode ? tr(' · mod {0}', { 0: esc(tr(j.mode)) }) : ''}${
     j.places?.from || j.places?.to ? `<br>${esc(j.places?.from ?? '?')} → ${esc(j.places?.to ?? '?')}` : ''
   }${o.clip ? `<br>${esc(tr('Doar bucata de drum din clip. Toate cifrele sunt calculate pe acest interval.'))}` : ''}${
     trip ? `<br>${esc(tr('Drumul întreg: {0} – {1}', { 0: clock(trip.start), 1: clock(trip.end) }))}` : ''
   }</div>
-<span class="score" style="background:${sc.total >= 85 ? '#2e7d32' : sc.total >= 70 ? '#f9a825' : '#c62828'}">${sc.total}/100</span>
-<span style="margin-left:8px">${esc(scoreWord(sc.total))}</span>
+${
+    j.offroad
+      ? ''
+      : `<span class="score" style="background:${sc.total >= 85 ? '#2e7d32' : sc.total >= 70 ? '#f9a825' : '#c62828'}">${sc.total}/100</span>
+<span style="margin-left:8px">${esc(scoreWord(sc.total))}</span>`
+  }
 ${routeSvg(j, holes, o.tiles)}
 ${grid(stats)}
+${j.offroad ? offroadSection(j, o.terrain ?? null) : ''}
 ${prof.maxAt ? `<p>${esc(tr('Viteza maximă'))} <b>${spd(prof.maxAt.v)}</b> ${esc(tr('la'))} <b>${clock(prof.maxAt.t)}</b> · ${maps(prof.maxAt.lat, prof.maxAt.lon)}</p>` : ''}
 ${speedCols.some((x) => x) ? section(`${tr('Viteza pe parcurs')} (max ${Math.round(Math.max(...speedCols))} ${unit})`, barsSvg(speedCols, 540, 70, '#1e88e5') + axis) : ''}
 ${alts.length > 1 ? section(`${tr('Altitudine')} (${Math.round(altMin)}–${Math.round(altMax)} m)`, barsSvg(altBars(route, span, fit(alts.length), altMin), 540, 50, '#5c8ddb') + axis) : ''}
@@ -538,10 +549,10 @@ ${bandTotal ? section(tr('Timp pe trepte de viteză'), bands) : ''}
 ${jams.length ? section(`${tr('Porțiuni aglomerate (')}${jams.length})`, `<p class="muted">${esc(tr('Mers sub'))} ${jamKmhLabel(mph)} ${esc(tr('în medie, cel puțin 2 minute. Pe hartă: dungile roșii.'))}</p>${table(jamRows)}`) : ''}
 ${section(tr('Accelerare și frânare'), accel)}
 ${section(tr('Forța g'), force)}
-${attitudeSection(j.tele, j.start, span)}
+${attitudeSection(j.tele, j.start, span, j.offroad?.tiltFrom)}
 ${obdSection(j)}
 ${section(tr('Gropi'), table(holeRows, [tr('Ora'), tr('Mărime'), tr('Șoc'), tr('Viteză'), tr('Treceri'), tr('Loc')]))}
-${section(tr('Scor șofer'), table(comps))}
+${j.offroad ? '' : section(tr('Scor șofer'), table(comps))}
 ${section(`${tr('Cronologie')} (${j.events.length})`, table(events))}
 ${section(tr('Opriri'), table(halts))}
 ${section(tr('Stop și Cedează'), table(checks))}
