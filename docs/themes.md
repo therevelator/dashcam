@@ -43,7 +43,7 @@ One layout (`src/components/hud/dials/`), four looks. `art.ts` has no React: `pl
 
 ## Responsive layout 🧪 on iPhone
 
-`src/components/hud/layout.tsx`: each theme reports its fixed blocks (`useSlot('top' | 'bottom')`), and `HudLayer` computes the free band per column. The Park button sits under Record in every theme (`hud/ParkButton.tsx`). The left stack (Alerts, compass, limit, OBD left/top, g-force) and the right stack (OBD right, exposure, zoom) live in that band. `FitBox` scales a block down only when it does not fit. Nothing is cut off or overlaps, in any orientation. OBD widget position (top / left / right) works in every theme.
+`src/components/hud/layout.tsx`: each theme reports its fixed blocks (`useSlot('top' | 'bottom')`), and `HudLayer` computes the free band per column. The Park button sits next to Record in horizontal bars and under it in vertical ones, drawn with the theme's own button style (`hud/ParkButton.tsx`). The left stack (Alerts, compass, limit, OBD left/top, g-force) and the right stack (OBD right, exposure, zoom) live in that band. `FitBox` scales a block down only when it does not fit. Nothing is cut off or overlaps, in any orientation. OBD widget position (top / left / right) works in every theme.
 
 Rules for new UI:
 
