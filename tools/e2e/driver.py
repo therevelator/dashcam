@@ -1,6 +1,7 @@
 """Unelte pentru testele pe emulator: atingeri după text, GPS și senzori simulați, poze, jurnal."""
-import json, os, re, subprocess, threading, time, math, traceback
+import io, json, os, re, subprocess, threading, time, math, traceback
 import uiautomator2 as u2
+from PIL import Image
 
 PKG = 'com.dashcam.app'
 FILES = f'/data/data/{PKG}/files'
@@ -46,10 +47,12 @@ class App:
 
     def shot(self, name):
         self.n += 1
-        raw = f'{self.out}/{self.n:03d}-{name}.png'
-        open(raw, 'wb').write(adb('exec-out', 'screencap', '-p', binary=True))
-        subprocess.run(['convert', raw, '-resize', '50%', '-quality', '82', raw[:-4] + '.jpg'])
-        os.remove(raw) if os.path.exists(raw[:-4] + '.jpg') else None
+        png = adb('exec-out', 'screencap', '-p', binary=True)
+        try:
+            im = Image.open(io.BytesIO(png)).convert('RGB')
+            im.resize((im.width // 2, im.height // 2)).save(f'{self.out}/{self.n:03d}-{name}.jpg', quality=82)
+        except Exception as e:
+            self.say('poza nu a ieșit', name, e)
 
     # ---- ecran ----
     def nodes(self):
