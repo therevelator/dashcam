@@ -29,6 +29,7 @@ jobs:
       - name: Teste HUD (zone, coada de alerte), impact, secrete și protocolul GoPro
         run: |
           node --experimental-strip-types tools/hud/check_hud.mts
+          node --experimental-strip-types tools/layout/check_layout.mts
           node --experimental-strip-types tools/impact/check_impact.mts
           node --experimental-strip-types tools/attitude/check_attitude.mts
           node --experimental-strip-types tools/offroad/check_offroad.mts

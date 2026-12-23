@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors } from '../components/ui'
 import { type Lang, LANGS } from '../i18n'
+import { Text } from '../components/scaled'
 
 /** Prima pornire: alegerea limbii (engleza e preselectată). Se poate schimba oricând din Setări → Afișaj. */
 export function LanguageScreen({ onDone }: { onDone: (lang: Lang) => void }) {
@@ -10,27 +11,31 @@ export function LanguageScreen({ onDone }: { onDone: (lang: Lang) => void }) {
   const [sel, setSel] = useState<Lang>('en')
   return (
     <View style={[styles.wrap, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }]}>
-      <Text style={styles.title}>{sel === 'ro' ? 'Alege limba' /* i18n-ignore */ : 'Choose your language'}</Text>
-      <Text style={styles.sub}>
-        {sel === 'ro' ? 'O poți schimba oricând din Setări → Afișaj.' /* i18n-ignore */ : 'You can change it anytime in Settings → Display.'}
-      </Text>
-      <View style={styles.list}>
-        {LANGS.map((l) => (
-          <Pressable key={l.id} onPress={() => setSel(l.id)} style={[styles.opt, sel === l.id && styles.optOn]}>
-            <Text style={[styles.optText, sel === l.id && styles.optTextOn]}>{l.label}</Text>
-            <View style={[styles.radio, sel === l.id && styles.radioOn]} />
-          </Pressable>
-        ))}
+      <View style={styles.box}>
+        <Text style={styles.title}>{sel === 'ro' ? 'Alege limba' /* i18n-ignore */ : 'Choose your language'}</Text>
+        <Text style={styles.sub}>
+          {sel === 'ro' ? 'O poți schimba oricând din Setări → Afișaj.' /* i18n-ignore */ : 'You can change it anytime in Settings → Display.'}
+        </Text>
+        <View style={styles.list}>
+          {LANGS.map((l) => (
+            <Pressable key={l.id} onPress={() => setSel(l.id)} style={[styles.opt, sel === l.id && styles.optOn]}>
+              <Text style={[styles.optText, sel === l.id && styles.optTextOn]}>{l.label}</Text>
+              <View style={[styles.radio, sel === l.id && styles.radioOn]} />
+            </Pressable>
+          ))}
+        </View>
+        <Pressable style={styles.btn} onPress={() => onDone(sel)}>
+          <Text style={styles.btnText}>{sel === 'ro' ? 'Continuă' /* i18n-ignore */ : 'Continue'}</Text>
+        </Pressable>
       </View>
-      <Pressable style={styles.btn} onPress={() => onDone(sel)}>
-        <Text style={styles.btnText}>{sel === 'ro' ? 'Continuă' /* i18n-ignore */ : 'Continue'}</Text>
-      </Pressable>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 28, justifyContent: 'center' },
+  /** pe tabletă rămâne o coloană în mijloc */
+  box: { width: '100%', maxWidth: 560, alignSelf: 'center' },
   title: { color: colors.text, fontSize: 26, fontWeight: '800', marginBottom: 6 },
   sub: { color: colors.muted, fontSize: 15, marginBottom: 28 },
   list: { gap: 12 },

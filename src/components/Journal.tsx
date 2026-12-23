@@ -1,9 +1,8 @@
-import { Ionicons } from '@expo/vector-icons'
 import { File, Paths } from 'expo-file-system'
 import * as Print from 'expo-print'
 import { shareFile } from '../lib/share'
-import { type ComponentProps, useEffect, useMemo, useState } from 'react'
-import { Alert, FlatList, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { type ReactNode, type ComponentProps, useEffect, useMemo, useState } from 'react'
+import { Alert, FlatList, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { notify } from '../lib/events'
 import {
@@ -37,6 +36,8 @@ import { type MapMarker, type MapSegment, RouteMap } from './RouteMap'
 import { BigNum, colors } from './ui'
 import { locale, N_, t as tr, useLang, decSep } from '../i18n'
 import { ALL_ORIENTATIONS } from '../lib/orientations'
+import { Ionicons, Text } from './scaled'
+import { useScreenLayout } from '../hooks/useScreenLayout'
 
 type IconName = ComponentProps<typeof Ionicons>['name']
 
@@ -121,52 +122,62 @@ export function JournalList({ onPlay, openStart }: { onPlay: (uri: string) => vo
   const openItem = open ? items.find((x) => x.id === open.id) : undefined
   const dayStarts = useMemo(() => items.map((x) => x.start), [items])
 
+  const { split, contentW } = useScreenLayout()
+  const listW = Math.min(440, Math.round(contentW * 0.39))
+  // pe tabletă o călătorie e mereu deschisă în dreapta: cea aleasă sau ultima
+  const shown = openItem ?? (split ? items[0] : undefined)
+  const reload = () => {
+    setOpen(null)
+    setRev((r) => r + 1)
+  }
+  const detail = (t: TripItem, w?: number) =>
+    t.summaryOnly ? (
+      <SummaryOnlyDetail key={t.id} t={t.summaryOnly} onClose={() => setOpen(null)} embedded={w != null} />
+    ) : (
+      <JournalDetail key={t.id} id={t.id} focus={open?.focus} onPlay={onPlay} onClose={reload} onDeleted={reload} embeddedW={w} />
+    )
+
+  const list = (
+    <FlatList
+      initialNumToRender={12}
+      windowSize={7}
+      maxToRenderPerBatch={10}
+      removeClippedSubviews
+      data={items}
+      keyExtractor={(j) => j.id}
+      contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}
+      ListHeaderComponent={
+        items.length ? (
+          <>
+            <Totals items={items} mph={mph} />
+            <DayReportBar starts={dayStarts} />
+          </>
+        ) : undefined
+      }
+      ListEmptyComponent={
+        <Text style={styles.empty}>
+          {settings.journal.enabled
+            ? tr('Nicio călătorie încă. Se salvează singure cât înregistrezi la condus (drumurile sub un minut nu intră): traseul pe hartă, vitezele, scorul, evenimentele, opririle și clipurile.')
+            : tr('Jurnalul e oprit din Setări → Jurnal de călătorie, deci se păstrează doar rezumatul.')}
+        </Text>
+      }
+      renderItem={({ item }) => <JournalRow item={item} mph={mph} on={split && item.id === shown?.id} onPress={() => setOpen({ id: item.id })} />}
+    />
+  )
+
+  if (split && shown)
+    return (
+      <View style={styles.split}>
+        <View style={[styles.splitList, { width: listW }]}>{list}</View>
+        <View style={{ flex: 1, minWidth: 0 }}>{detail(shown, contentW - listW)}</View>
+      </View>
+    )
+
   return (
     <>
-      <FlatList
-          initialNumToRender={12}
-          windowSize={7}
-          maxToRenderPerBatch={10}
-          removeClippedSubviews
-        data={items}
-        keyExtractor={(j) => j.id}
-        contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}
-        ListHeaderComponent={
-          items.length ? (
-            <>
-              <Totals items={items} mph={mph} />
-              <DayReportBar starts={dayStarts} />
-            </>
-          ) : undefined
-        }
-        ListEmptyComponent={
-          <Text style={styles.empty}>
-            {settings.journal.enabled
-              ? tr('Nicio călătorie încă. Se salvează singure cât înregistrezi la condus (drumurile sub un minut nu intră): traseul pe hartă, vitezele, scorul, evenimentele, opririle și clipurile.')
-              : tr('Jurnalul e oprit din Setări → Jurnal de călătorie, deci se păstrează doar rezumatul.')}
-          </Text>
-        }
-        renderItem={({ item }) => <JournalRow item={item} mph={mph} onPress={() => setOpen({ id: item.id })} />}
-      />
-      <Modal visible={!!open} animationType="slide" onRequestClose={() => setOpen(null)} supportedOrientations={ALL_ORIENTATIONS}>
-        {open &&
-          (openItem?.summaryOnly ? (
-            <SummaryOnlyDetail t={openItem.summaryOnly} onClose={() => setOpen(null)} />
-          ) : (
-            <JournalDetail
-              id={open.id}
-              focus={open.focus}
-              onPlay={onPlay}
-              onClose={() => {
-                setOpen(null)
-                setRev((r) => r + 1)
-              }}
-              onDeleted={() => {
-                setOpen(null)
-                setRev((r) => r + 1)
-              }}
-            />
-          ))}
+      {list}
+      <Modal visible={!!openItem} animationType="slide" onRequestClose={() => setOpen(null)} supportedOrientations={ALL_ORIENTATIONS}>
+        {openItem && detail(openItem)}
       </Modal>
     </>
   )
@@ -210,13 +221,13 @@ function Totals({ items, mph }: { items: TripItem[]; mph: boolean }) {
   )
 }
 
-function JournalRow({ item, mph, onPress }: { item: TripItem; mph: boolean; onPress: () => void }) {
+function JournalRow({ item, mph, on, onPress }: { item: TripItem; mph: boolean; /** deschisă acum în dreapta (tabletă) */ on?: boolean; onPress: () => void }) {
   useLang()
   const km = mph ? item.distance / 1609.34 : item.distance / 1000
   const spd = (v?: number) => `${Math.round((v ?? 0) * (mph ? 2.23694 : 3.6))}`
   const route = item.from || item.to ? `${item.from ?? '?'} → ${item.to ?? '?'}` : null
   return (
-    <Pressable style={styles.card} onPress={onPress}>
+    <Pressable style={[styles.card, on && styles.cardOn]} onPress={onPress}>
       <View style={{ flex: 1 }}>
         <Text style={styles.cardTitle}>
           {dateLong(item.start)}
@@ -245,14 +256,14 @@ function JournalRow({ item, mph, onPress }: { item: TripItem; mph: boolean; onPr
 }
 
 /** Călătorie fără jurnal (doar rezumatul): cifrele, fără hartă. */
-function SummaryOnlyDetail({ t, onClose }: { t: TripSummary; onClose: () => void }) {
+function SummaryOnlyDetail({ t, onClose, embedded }: { t: TripSummary; onClose: () => void; embedded?: boolean }) {
   useLang()
   const insets = useSafeAreaInsets()
   const mph = useSettings().speedUnit === 'mph'
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
   return (
-    <View style={[styles.fill, { paddingTop: insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
-      <Head title={tr('Călătorie')} onClose={onClose} />
+    <View style={[styles.fill, { paddingTop: embedded ? 0 : insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
+      {!embedded && <Head title={tr('Călătorie')} onClose={onClose} />}
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }}>
         <Text style={styles.h1}>{dateLong(t.start)}</Text>
         <Text style={styles.sub}>
@@ -294,6 +305,7 @@ export function JournalDetail({
   onClose,
   onPlay,
   onDeleted,
+  embeddedW,
 }: {
   id: string
   /** momentul venit din Scor șofer: evenimentele din jurul lui sunt evidențiate și listate sus */
@@ -301,9 +313,15 @@ export function JournalDetail({
   onClose: () => void
   onPlay?: (uri: string) => void
   onDeleted?: () => void
+  /** pe tabletă stă lângă listă, cu lățimea asta; fără = tot ecranul, cu „înapoi” */
+  embeddedW?: number
 }) {
   useLang()
   const insets = useSafeAreaInsets()
+  const { tablet, contentW } = useScreenLayout()
+  const embedded = embeddedW != null
+  // loc destul: harta și graficele în stânga, cifrele și cronologia în dreapta
+  const two = tablet && (embeddedW ?? contentW) >= 760
   const settings = useSettings()
   const [j, setJ] = useState(() => readJournal(id))
   // plecarea / sosirea ca adrese: dacă la închidere n-a fost internet, încercăm acum
@@ -338,8 +356,8 @@ export function JournalDetail({
 
   if (!j)
     return (
-      <View style={[styles.fill, { paddingTop: insets.top + 8 }]}>
-        <Head title={tr('Jurnal')} onClose={onClose} />
+      <View style={[styles.fill, { paddingTop: embedded ? 0 : insets.top + 8 }]}>
+        {!embedded && <Head title={tr('Jurnal')} onClose={onClose} />}
         <Text style={styles.empty}>{tr('Jurnalul nu mai există.')}</Text>
       </View>
     )
@@ -365,9 +383,301 @@ export function JournalDetail({
       },
     ])
 
+  const mapPart = (
+    <>
+      {track && (
+        <>
+          <Pressable style={[styles.mapBox, tablet && { height: 380 }]} onPress={() => setMap(true)}>
+            <View pointerEvents="none" style={{ flex: 1 }}>
+              <RouteMap track={track} markers={markers} segments={jamSegs} embedded />
+            </View>
+            <View style={styles.mapHint}>
+              <Text style={styles.chipText}>{tr('Atinge pentru harta completă')}</Text>
+            </View>
+          </Pressable>
+          <MapLegend />
+        </>
+      )}
+    </>
+  )
+  const focusPart = (
+    <>
+      {focused.length > 0 && (
+        <>
+          <Text style={styles.section}>{tr('Momentul marcat')}</Text>
+          {focused.map((e, i) => (
+            <EventRow key={`f${i}`} e={e} hl />
+          ))}
+        </>
+      )}
+    </>
+  )
+  const statsPart = (
+    <>
+      <View style={styles.grid}>
+        {s && (
+          <>
+            <Stat label={tr('Distanță')} value={mph ? `${(s.distance / 1609.34).toFixed(1)} mi` : `${(s.distance / 1000).toFixed(1)} km`} />
+            <Stat label={tr('Durată')} value={formatDuration(s.end - s.start)} />
+            <Stat label={tr('În mișcare')} value={formatDuration(s.movingMs)} />
+            <Stat label={tr('Viteză medie')} value={spd(tripAvg(s))} />
+            {s.movingMs > 0 && <Stat label={tr('Medie în mișcare')} value={spd(s.movingAvgSpeed ?? s.distance / (s.movingMs / 1000))} />}
+            <Stat label={tr('Viteză maximă')} value={spd(s.maxSpeed)} />
+            <Stat label={tr('Impacturi / frânări')} value={`${s.impacts} / ${s.brakes}`} />
+            <Stat label={tr('Accelerări / viraje')} value={`${s.accels ?? 0} / ${s.turns ?? 0}`} />
+            <Stat
+              label={tr('Peste limită')}
+              value={s.overLimitMs ? `${journalDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)}` : '—'}
+            />
+            <Stat label={tr('Urcare / coborâre')} value={`${Math.round(s.climb ?? 0)} / ${Math.round(s.descent ?? 0)} m`} />
+            {!!s.pauses?.length && (
+              <Stat label={tr('Pauze (Parcare)')} value={`${s.pauses.length}× · ${formatDuration(s.pauses.reduce((a, p) => a + p.end - p.start, 0))}`} />
+            )}
+          </>
+        )}
+        <Stat label={tr('Forță g maximă')} value={`${j.gMax.toFixed(2)} g`} />
+        <Stat label={tr('Opriri')} value={`${j.halts.length}`} />
+        {jams.length > 0 && (
+          <Stat label={tr('În aglomerat')} value={`${formatDuration(jams.reduce((a, x) => a + x.to - x.from, 0))} · ${jams.length}×`} />
+        )}
+        <Stat label={tr('Semne văzute')} value={`${j.signs.length}`} />
+        {tMax != null && <Stat label={tr('Temperatură')} value={`${tMin!.toFixed(0)}–${tMax.toFixed(0)} °C`} />}
+        {batt.length > 0 && <Stat label={tr('Baterie')} value={`${batt[0][3]}% → ${batt[batt.length - 1][3]}%`} />}
+        {j.longestStintMs > 0 && <Stat label={tr('Cel mai lung fără pauză')} value={formatDuration(j.longestStintMs)} />}
+        {j.nightMs > 0 && <Stat label={tr('Condus noaptea')} value={formatDuration(j.nightMs)} />}
+      </View>
+    </>
+  )
+  const speedPart = (
+    <>
+      {prof?.maxAt && (
+        <View style={[styles.evRow, { marginTop: 10 }]}>
+          <Ionicons name="speedometer-outline" size={16} color={colors.accent} style={{ marginTop: 2 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.evText}>
+              {tr('Viteza maximă')}{' '}{spd(prof.maxAt.v)} {tr('la')} <Text style={styles.time}>{clock(prof.maxAt.t)}</Text>
+            </Text>
+            <MapsLink lat={prof.maxAt.lat} lon={prof.maxAt.lon} />
+          </View>
+        </View>
+      )}
+
+      {prof && prof.speed.length > 1 && (
+        <>
+          <Text style={styles.section}>{tr('Viteza pe parcurs')}</Text>
+          <Profile values={prof.speed.map((v) => v * (mph ? 2.23694 : 3.6))} color={speedColor} unit={mph ? 'mph' : 'km/h'} />
+          <View style={styles.chartAxis}>
+            <Text style={styles.muted}>{clock(j.start).slice(0, 5)}</Text>
+            <Text style={styles.muted}>{clock(j.end).slice(0, 5)}</Text>
+          </View>
+        </>
+      )}
+      {prof && prof.alt.length > 1 && (
+        <>
+          <Text style={styles.section}>{tr('Altitudine')}</Text>
+          <Profile values={prof.alt} base={Math.min(...prof.alt)} color={() => '#5c8ddb'} unit="m" />
+        </>
+      )}
+      {prof && prof.bands.some((b) => b.ms > 0) && (
+        <>
+          <Text style={styles.section}>{tr('Timp pe trepte de viteză')}</Text>
+          {prof.bands.map((b) => {
+            const tot = prof.bands.reduce((a, x) => a + x.ms, 0) || 1
+            return (
+              <View key={b.label} style={styles.band}>
+                <Text style={styles.bandLabel}>{tr(mph ? b.labelMph : b.label)}</Text>
+                <View style={styles.bandBar}>
+                  <View style={{ width: `${(100 * b.ms) / tot}%`, height: '100%', backgroundColor: b.color }} />
+                </View>
+                <Text style={styles.bandVal}>{formatDuration(b.ms)}</Text>
+              </View>
+            )
+          })}
+        </>
+      )}
+    </>
+  )
+  const jamsPart = (
+    <>
+      {jams.length > 0 && (
+        <>
+          <Text style={styles.section}>{tr('Porțiuni aglomerate (')}{jams.length})</Text>
+          <Text style={[styles.muted, { marginBottom: 4 }]}>
+            {tr('Mers sub')}{' '}{jamKmhLabel(mph)}{' '}{tr('în medie, cel puțin 2 minute. Pe hartă: dungile roșii.')}
+          </Text>
+          {jams.map((x, i) => (
+            <View key={i} style={styles.evRow}>
+              <Ionicons name="car-outline" size={16} color={JAM_COLOR} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.evText}>
+                  <Text style={styles.time}>
+                    {clock(j.start + x.from)} – {clock(j.start + x.to)}
+                  </Text>
+                  {'  '}
+                  {jamText(x, mph)}
+                </Text>
+                <MapsLink lat={x.lat} lon={x.lon} />
+              </View>
+            </View>
+          ))}
+        </>
+      )}
+    </>
+  )
+  const sensorPart = (
+    <>
+      {j.route && j.route.length > 2 && <AccelChart route={j.route} start={j.start} />}
+
+      {j.tele && j.tele.length > 1 && <GForceSection j={j} />}
+
+      <AttitudeSection tele={j.tele} start={j.start} end={j.end} />
+
+      <TripObdSection log={j.obd} span={j.end - j.start} />
+    </>
+  )
+  const listPart = (
+    <>
+      <View style={styles.actions}>
+        {score && (
+          <Pressable style={styles.btn} onPress={() => setShowScore((x) => !x)}>
+            <Text style={styles.btnText}>
+              {tr('Scor șofer')}{' '}{score.total}/100 {showScore ? '▲' : '▼'}
+            </Text>
+          </Pressable>
+        )}
+        {track && (
+          <Pressable style={styles.btn} onPress={() => setMap(true)}>
+            <Text style={styles.btnText}>{tr('Traseul pe hartă')}</Text>
+          </Pressable>
+        )}
+        <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'txt')}>
+          <Text style={styles.btnText}>{tr('Trimite ca text')}</Text>
+        </Pressable>
+        {track && (
+          <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'gpx')}>
+            <Text style={styles.btnText}>GPX</Text>
+          </Pressable>
+        )}
+        <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'json')}>
+          <Text style={styles.btnText}>JSON</Text>
+        </Pressable>
+        <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'csv')}>
+          <Text style={styles.btnText}>CSV</Text>
+        </Pressable>
+        <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'pdf')}>
+          <Text style={styles.btnText}>{tr('Raport PDF')}</Text>
+        </Pressable>
+      </View>
+      {showScore && score && <ScoreBreakdown score={score} />}
+
+      <Text style={styles.section}>{tr('Cronologie (')}{j.events.length})</Text>
+      {/* drumurile lungi au mii de evenimente (semne, opriri): primele 150, restul la cerere */}
+      {(allEvents ? j.events : j.events.slice(0, EVENTS_PAGE)).map((e, i) => (
+        <EventRow key={i} e={e} hl={near(e)} clip={onPlay ? clipFor(j, e) : null} onPlay={onPlay} />
+      ))}
+      {!allEvents && j.events.length > EVENTS_PAGE && (
+        <Pressable style={[styles.btn, { alignSelf: 'flex-start', marginTop: 6 }]} onPress={() => setAllEvents(true)}>
+          <Text style={styles.btnText}>{tr('Arată toate cele')}{' '}{j.events.length}</Text>
+        </Pressable>
+      )}
+
+      {j.halts.length > 0 && (
+        <>
+          <Text style={styles.section}>{tr('Opriri')}</Text>
+          {j.halts.map((h, i) => (
+            <View key={i} style={styles.evRow}>
+              <Ionicons name="pause-circle-outline" size={16} color={colors.muted} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.evText}>
+                  <Text style={styles.time}>
+                    {clock(h.start)} – {clock(h.end)}
+                  </Text>
+                  {'  '}
+                  {journalDuration(h.end - h.start)}
+                </Text>
+                <MapsLink lat={h.lat} lon={h.lon} />
+              </View>
+            </View>
+          ))}
+        </>
+      )}
+
+      {j.signChecks.length > 0 && (
+        <>
+          <Text style={styles.section}>{tr('Stop și Cedează')}</Text>
+          {j.signChecks.map((c, i) => (
+            <Text key={i} style={styles.row}>
+              <Text style={styles.time}>{clock(c.t)}</Text>  {tr(c.sign)}{tr(': minim')}{' '}{c.minKmh} km/h{' '}
+              <Text style={{ color: c.ok ? colors.ok : colors.accent }}>{c.ok ? tr('✓ respectat') : tr('✗ nerespectat')}</Text>
+            </Text>
+          ))}
+        </>
+      )}
+
+      {settings.plates.save && settings.journal.plates && (
+        <>
+          <Text style={styles.section}>{tr('Numere de înmatriculare')}</Text>
+          {plates.length ? (
+            plates.map((p, i) => (
+              <Text key={i} style={styles.row}>
+                <Text style={styles.time}>{clock(p.t)}</Text>  <Text style={styles.plate}>{p.plate}</Text>
+              </Text>
+            ))
+          ) : (
+            <Text style={styles.muted}>{tr('Niciun număr găsit în clipurile drumului (se caută din detaliile clipului).')}</Text>
+          )}
+        </>
+      )}
+
+      {temps.length > 0 && (
+        <>
+          <Text style={styles.section}>{tr('Temperatură și baterie')}</Text>
+          {(j.temps ?? [])
+            .filter((_, i, a) => i % 5 === 0 || i === a.length - 1)
+            .map((x, i) => (
+              <Text key={i} style={styles.row}>
+                <Text style={styles.time}>{clock(x[0])}</Text>  {x[1] != null ? `${x[1].toFixed(1)} °C` : '—'}
+                {x[3] != null ? tr(' · baterie {0}%', { 0: x[3] }) : ''}
+                {x[4] ? tr(' · la încărcat') : tr(' · pe baterie')}
+              </Text>
+            ))}
+        </>
+      )}
+
+      {j.clips.length > 0 && (
+        <>
+          <Text style={styles.section}>{tr('Clipuri păstrate')}</Text>
+          {j.clips.map((c, i) => {
+            const uri = toUri(c.path)
+            const exists = (() => {
+              try {
+                return new File(uri).exists
+              } catch {
+                return false
+              }
+            })()
+            return (
+              <Pressable key={i} style={styles.evRow} disabled={!exists || !onPlay} onPress={() => onPlay?.(uri)}>
+                <Ionicons name="film-outline" size={16} color={exists ? colors.text : colors.muted} style={{ marginTop: 2 }} />
+                <Text style={[styles.evText, !exists && { color: colors.muted }]}>
+                  <Text style={styles.time}>{clock(c.t)}</Text>  {tr(c.label)} · {tr(c.reason)}
+                  {exists ? '' : tr(' (șters)')}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </>
+      )}
+
+      <Pressable style={[styles.btn, { marginTop: 24, alignSelf: 'flex-start' }]} onPress={del}>
+        <Text style={[styles.btnText, { color: colors.accent }]}>{tr('Șterge jurnalul')}</Text>
+      </Pressable>
+    </>
+  )
+
   return (
-    <View style={[styles.fill, { paddingTop: insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
-      <Head title={tr('Detalii călătorie')} onClose={onClose} />
+    <View style={[styles.fill, { paddingTop: embedded ? 0 : insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
+      {!embedded && <Head title={tr('Detalii călătorie')} onClose={onClose} />}
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }}>
         <Text style={styles.h1}>{dateLong(j.start)}</Text>
         <Text style={styles.sub}>
@@ -388,275 +698,31 @@ export function JournalDetail({
             {score && <BigNum label={tr('Scor')} value={String(score.total)} color={scoreColor(score.total)} />}
           </View>
         )}
-        {track && (
-          <>
-            <Pressable style={styles.mapBox} onPress={() => setMap(true)}>
-              <View pointerEvents="none" style={{ flex: 1 }}>
-                <RouteMap track={track} markers={markers} segments={jamSegs} embedded />
-              </View>
-              <View style={styles.mapHint}>
-                <Text style={styles.chipText}>{tr('Atinge pentru harta completă')}</Text>
-              </View>
-            </Pressable>
-            <MapLegend />
-          </>
-        )}
-
-        {focused.length > 0 && (
-          <>
-            <Text style={styles.section}>{tr('Momentul marcat')}</Text>
-            {focused.map((e, i) => (
-              <EventRow key={`f${i}`} e={e} hl />
-            ))}
-          </>
-        )}
-
-        <View style={styles.grid}>
-          {s && (
-            <>
-              <Stat label={tr('Distanță')} value={mph ? `${(s.distance / 1609.34).toFixed(1)} mi` : `${(s.distance / 1000).toFixed(1)} km`} />
-              <Stat label={tr('Durată')} value={formatDuration(s.end - s.start)} />
-              <Stat label={tr('În mișcare')} value={formatDuration(s.movingMs)} />
-              <Stat label={tr('Viteză medie')} value={spd(tripAvg(s))} />
-              {s.movingMs > 0 && <Stat label={tr('Medie în mișcare')} value={spd(s.movingAvgSpeed ?? s.distance / (s.movingMs / 1000))} />}
-              <Stat label={tr('Viteză maximă')} value={spd(s.maxSpeed)} />
-              <Stat label={tr('Impacturi / frânări')} value={`${s.impacts} / ${s.brakes}`} />
-              <Stat label={tr('Accelerări / viraje')} value={`${s.accels ?? 0} / ${s.turns ?? 0}`} />
-              <Stat
-                label={tr('Peste limită')}
-                value={s.overLimitMs ? `${journalDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)}` : '—'}
-              />
-              <Stat label={tr('Urcare / coborâre')} value={`${Math.round(s.climb ?? 0)} / ${Math.round(s.descent ?? 0)} m`} />
-              {!!s.pauses?.length && (
-                <Stat label={tr('Pauze (Parcare)')} value={`${s.pauses.length}× · ${formatDuration(s.pauses.reduce((a, p) => a + p.end - p.start, 0))}`} />
-              )}
-            </>
-          )}
-          <Stat label={tr('Forță g maximă')} value={`${j.gMax.toFixed(2)} g`} />
-          <Stat label={tr('Opriri')} value={`${j.halts.length}`} />
-          {jams.length > 0 && (
-            <Stat label={tr('În aglomerat')} value={`${formatDuration(jams.reduce((a, x) => a + x.to - x.from, 0))} · ${jams.length}×`} />
-          )}
-          <Stat label={tr('Semne văzute')} value={`${j.signs.length}`} />
-          {tMax != null && <Stat label={tr('Temperatură')} value={`${tMin!.toFixed(0)}–${tMax.toFixed(0)} °C`} />}
-          {batt.length > 0 && <Stat label={tr('Baterie')} value={`${batt[0][3]}% → ${batt[batt.length - 1][3]}%`} />}
-          {j.longestStintMs > 0 && <Stat label={tr('Cel mai lung fără pauză')} value={formatDuration(j.longestStintMs)} />}
-          {j.nightMs > 0 && <Stat label={tr('Condus noaptea')} value={formatDuration(j.nightMs)} />}
-        </View>
-
-        {prof?.maxAt && (
-          <View style={[styles.evRow, { marginTop: 10 }]}>
-            <Ionicons name="speedometer-outline" size={16} color={colors.accent} style={{ marginTop: 2 }} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.evText}>
-                {tr('Viteza maximă')}{' '}{spd(prof.maxAt.v)} {tr('la')} <Text style={styles.time}>{clock(prof.maxAt.t)}</Text>
-              </Text>
-              <MapsLink lat={prof.maxAt.lat} lon={prof.maxAt.lon} />
+        {two ? (
+          <View style={styles.cols}>
+            <View style={styles.colHalf}>
+              {mapPart}
+              {speedPart}
+              {sensorPart}
+            </View>
+            <View style={styles.colHalf}>
+              {focusPart}
+              {statsPart}
+              {jamsPart}
+              {listPart}
             </View>
           </View>
-        )}
-
-        {prof && prof.speed.length > 1 && (
+        ) : (
           <>
-            <Text style={styles.section}>{tr('Viteza pe parcurs')}</Text>
-            <Profile values={prof.speed.map((v) => v * (mph ? 2.23694 : 3.6))} color={speedColor} unit={mph ? 'mph' : 'km/h'} />
-            <View style={styles.chartAxis}>
-              <Text style={styles.muted}>{clock(j.start).slice(0, 5)}</Text>
-              <Text style={styles.muted}>{clock(j.end).slice(0, 5)}</Text>
-            </View>
+            {mapPart}
+            {focusPart}
+            {statsPart}
+            {speedPart}
+            {jamsPart}
+            {sensorPart}
+            {listPart}
           </>
         )}
-        {prof && prof.alt.length > 1 && (
-          <>
-            <Text style={styles.section}>{tr('Altitudine')}</Text>
-            <Profile values={prof.alt} base={Math.min(...prof.alt)} color={() => '#5c8ddb'} unit="m" />
-          </>
-        )}
-        {prof && prof.bands.some((b) => b.ms > 0) && (
-          <>
-            <Text style={styles.section}>{tr('Timp pe trepte de viteză')}</Text>
-            {prof.bands.map((b) => {
-              const tot = prof.bands.reduce((a, x) => a + x.ms, 0) || 1
-              return (
-                <View key={b.label} style={styles.band}>
-                  <Text style={styles.bandLabel}>{tr(mph ? b.labelMph : b.label)}</Text>
-                  <View style={styles.bandBar}>
-                    <View style={{ width: `${(100 * b.ms) / tot}%`, height: '100%', backgroundColor: b.color }} />
-                  </View>
-                  <Text style={styles.bandVal}>{formatDuration(b.ms)}</Text>
-                </View>
-              )
-            })}
-          </>
-        )}
-
-        {jams.length > 0 && (
-          <>
-            <Text style={styles.section}>{tr('Porțiuni aglomerate (')}{jams.length})</Text>
-            <Text style={[styles.muted, { marginBottom: 4 }]}>
-              {tr('Mers sub')}{' '}{jamKmhLabel(mph)}{' '}{tr('în medie, cel puțin 2 minute. Pe hartă: dungile roșii.')}
-            </Text>
-            {jams.map((x, i) => (
-              <View key={i} style={styles.evRow}>
-                <Ionicons name="car-outline" size={16} color={JAM_COLOR} style={{ marginTop: 2 }} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.evText}>
-                    <Text style={styles.time}>
-                      {clock(j.start + x.from)} – {clock(j.start + x.to)}
-                    </Text>
-                    {'  '}
-                    {jamText(x, mph)}
-                  </Text>
-                  <MapsLink lat={x.lat} lon={x.lon} />
-                </View>
-              </View>
-            ))}
-          </>
-        )}
-
-        {j.route && j.route.length > 2 && <AccelChart route={j.route} start={j.start} />}
-
-        {j.tele && j.tele.length > 1 && <GForceSection j={j} />}
-
-        <AttitudeSection tele={j.tele} start={j.start} end={j.end} />
-
-        <TripObdSection log={j.obd} span={j.end - j.start} />
-
-        <View style={styles.actions}>
-          {score && (
-            <Pressable style={styles.btn} onPress={() => setShowScore((x) => !x)}>
-              <Text style={styles.btnText}>
-                {tr('Scor șofer')}{' '}{score.total}/100 {showScore ? '▲' : '▼'}
-              </Text>
-            </Pressable>
-          )}
-          {track && (
-            <Pressable style={styles.btn} onPress={() => setMap(true)}>
-              <Text style={styles.btnText}>{tr('Traseul pe hartă')}</Text>
-            </Pressable>
-          )}
-          <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'txt')}>
-            <Text style={styles.btnText}>{tr('Trimite ca text')}</Text>
-          </Pressable>
-          {track && (
-            <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'gpx')}>
-              <Text style={styles.btnText}>GPX</Text>
-            </Pressable>
-          )}
-          <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'json')}>
-            <Text style={styles.btnText}>JSON</Text>
-          </Pressable>
-          <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'csv')}>
-            <Text style={styles.btnText}>CSV</Text>
-          </Pressable>
-          <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'pdf')}>
-            <Text style={styles.btnText}>{tr('Raport PDF')}</Text>
-          </Pressable>
-        </View>
-        {showScore && score && <ScoreBreakdown score={score} />}
-
-        <Text style={styles.section}>{tr('Cronologie (')}{j.events.length})</Text>
-        {/* drumurile lungi au mii de evenimente (semne, opriri): primele 150, restul la cerere */}
-        {(allEvents ? j.events : j.events.slice(0, EVENTS_PAGE)).map((e, i) => (
-          <EventRow key={i} e={e} hl={near(e)} clip={onPlay ? clipFor(j, e) : null} onPlay={onPlay} />
-        ))}
-        {!allEvents && j.events.length > EVENTS_PAGE && (
-          <Pressable style={[styles.btn, { alignSelf: 'flex-start', marginTop: 6 }]} onPress={() => setAllEvents(true)}>
-            <Text style={styles.btnText}>{tr('Arată toate cele')}{' '}{j.events.length}</Text>
-          </Pressable>
-        )}
-
-        {j.halts.length > 0 && (
-          <>
-            <Text style={styles.section}>{tr('Opriri')}</Text>
-            {j.halts.map((h, i) => (
-              <View key={i} style={styles.evRow}>
-                <Ionicons name="pause-circle-outline" size={16} color={colors.muted} style={{ marginTop: 2 }} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.evText}>
-                    <Text style={styles.time}>
-                      {clock(h.start)} – {clock(h.end)}
-                    </Text>
-                    {'  '}
-                    {journalDuration(h.end - h.start)}
-                  </Text>
-                  <MapsLink lat={h.lat} lon={h.lon} />
-                </View>
-              </View>
-            ))}
-          </>
-        )}
-
-        {j.signChecks.length > 0 && (
-          <>
-            <Text style={styles.section}>{tr('Stop și Cedează')}</Text>
-            {j.signChecks.map((c, i) => (
-              <Text key={i} style={styles.row}>
-                <Text style={styles.time}>{clock(c.t)}</Text>  {tr(c.sign)}{tr(': minim')}{' '}{c.minKmh} km/h{' '}
-                <Text style={{ color: c.ok ? colors.ok : colors.accent }}>{c.ok ? tr('✓ respectat') : tr('✗ nerespectat')}</Text>
-              </Text>
-            ))}
-          </>
-        )}
-
-        {settings.plates.save && settings.journal.plates && (
-          <>
-            <Text style={styles.section}>{tr('Numere de înmatriculare')}</Text>
-            {plates.length ? (
-              plates.map((p, i) => (
-                <Text key={i} style={styles.row}>
-                  <Text style={styles.time}>{clock(p.t)}</Text>  <Text style={styles.plate}>{p.plate}</Text>
-                </Text>
-              ))
-            ) : (
-              <Text style={styles.muted}>{tr('Niciun număr găsit în clipurile drumului (se caută din detaliile clipului).')}</Text>
-            )}
-          </>
-        )}
-
-        {temps.length > 0 && (
-          <>
-            <Text style={styles.section}>{tr('Temperatură și baterie')}</Text>
-            {(j.temps ?? [])
-              .filter((_, i, a) => i % 5 === 0 || i === a.length - 1)
-              .map((x, i) => (
-                <Text key={i} style={styles.row}>
-                  <Text style={styles.time}>{clock(x[0])}</Text>  {x[1] != null ? `${x[1].toFixed(1)} °C` : '—'}
-                  {x[3] != null ? tr(' · baterie {0}%', { 0: x[3] }) : ''}
-                  {x[4] ? tr(' · la încărcat') : tr(' · pe baterie')}
-                </Text>
-              ))}
-          </>
-        )}
-
-        {j.clips.length > 0 && (
-          <>
-            <Text style={styles.section}>{tr('Clipuri păstrate')}</Text>
-            {j.clips.map((c, i) => {
-              const uri = toUri(c.path)
-              const exists = (() => {
-                try {
-                  return new File(uri).exists
-                } catch {
-                  return false
-                }
-              })()
-              return (
-                <Pressable key={i} style={styles.evRow} disabled={!exists || !onPlay} onPress={() => onPlay?.(uri)}>
-                  <Ionicons name="film-outline" size={16} color={exists ? colors.text : colors.muted} style={{ marginTop: 2 }} />
-                  <Text style={[styles.evText, !exists && { color: colors.muted }]}>
-                    <Text style={styles.time}>{clock(c.t)}</Text>  {tr(c.label)} · {tr(c.reason)}
-                    {exists ? '' : tr(' (șters)')}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </>
-        )}
-
-        <Pressable style={[styles.btn, { marginTop: 24, alignSelf: 'flex-start' }]} onPress={del}>
-          <Text style={[styles.btnText, { color: colors.accent }]}>{tr('Șterge jurnalul')}</Text>
-        </Pressable>
       </ScrollView>
       <Modal visible={map} animationType="slide" onRequestClose={() => setMap(false)} supportedOrientations={ALL_ORIENTATIONS}>
         {map && track && <RouteMap track={track} markers={markers} segments={jamSegs} onClose={() => setMap(false)} />}
@@ -821,8 +887,9 @@ function Head({ title, onClose }: { title: string; onClose: () => void }) {
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
+  const { tablet, k } = useScreenLayout()
   return (
-    <View style={styles.stat}>
+    <View style={[styles.stat, tablet && { width: 'auto', flexGrow: 1, flexBasis: 130 * k }]}>
       <Text style={styles.statLabel}>{label}</Text>
       <Text style={styles.statValue}>{value}</Text>
     </View>
@@ -866,6 +933,24 @@ function ScoreBreakdown({ score, onMoment }: { score: DriverScore; onMoment?: (t
           )}
         </View>
       ))}
+    </View>
+  )
+}
+
+/** Pe tabletă, două coloane alăturate; pe telefon, una sub alta. */
+function Cols({ a, b }: { a: ReactNode; b: ReactNode }) {
+  const { split } = useScreenLayout()
+  if (!split)
+    return (
+      <>
+        {a}
+        {b}
+      </>
+    )
+  return (
+    <View style={styles.cols}>
+      <View style={styles.colHalf}>{a}</View>
+      <View style={styles.colHalf}>{b}</View>
     </View>
   )
 }
@@ -942,55 +1027,65 @@ export function DriverScoreView({ onPlay }: { onPlay: (uri: string) => void }) {
               </View>
             </View>
 
-            <Text style={styles.section}>{tr('Tendință (ultimele')}{' '}{last.length}{' '}{tr('drumuri)')}</Text>
-            <View style={styles.chart}>
-              {last.map((s) => (
-                <Pressable key={s.item.id} style={styles.chartCol} onPress={() => setOpen(s.item.id)}>
-                  <View style={[styles.chartBar, { height: `${Math.max(4, s.score.total)}%`, backgroundColor: scoreColor(s.score.total) }]} />
-                </Pressable>
-              ))}
-            </View>
-            <View style={styles.chartAxis}>
-              <Text style={styles.muted}>{last.length ? dateShort(last[0].item.start) : ''}</Text>
-              <Text style={styles.muted}>{last.length ? dateShort(last[last.length - 1].item.start) : ''}</Text>
-            </View>
-
-            <Text style={styles.section}>{tr('Pe componente (30 de zile)')}</Text>
-            {comps.map((c) => (
-              <View key={c.key} style={styles.comp}>
-                <View style={styles.compHead}>
-                  <Text style={styles.compLabel}>
-                    {tr(c.label)} <Text style={styles.muted}>· {c.weight}%</Text>
-                  </Text>
-                  <Text style={[styles.compScore, { color: c.avg == null ? colors.muted : scoreColor(c.avg) }]}>
-                    {c.avg ?? tr('nemăsurat')}
-                  </Text>
-                </View>
-                {c.avg != null && (
-                  <View style={styles.barBg}>
-                    <View style={[styles.barFg, { width: `${c.avg}%`, backgroundColor: scoreColor(c.avg) }]} />
+            <Cols
+              a={
+                <>
+                  <Text style={styles.section}>{tr('Tendință (ultimele')}{' '}{last.length}{' '}{tr('drumuri)')}</Text>
+                  <View style={styles.chart}>
+                    {last.map((s) => (
+                      <Pressable key={s.item.id} style={styles.chartCol} onPress={() => setOpen(s.item.id)}>
+                        <View style={[styles.chartBar, { height: `${Math.max(4, s.score.total)}%`, backgroundColor: scoreColor(s.score.total) }]} />
+                      </Pressable>
+                    ))}
                   </View>
-                )}
-              </View>
-            ))}
-
-            <Text style={styles.section}>{tr('Drumuri')}</Text>
-            {scored.map((s) => {
-              const worst = s.score.components
-                .filter((c) => c.score != null && (c.score as number) < 100)
-                .sort((a, b) => (a.score as number) - (b.score as number))[0]
-              return (
-                <Pressable key={s.item.id} style={styles.card} onPress={() => setOpen(s.item.id)}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.cardTitle}>
-                      {dateShort(s.item.start)} · {clock(s.item.start)} · {(s.item.distance / 1000).toFixed(1)} km
-                    </Text>
-                    <Text style={styles.cardHint}>{worst ? tr('A scăzut la: {0} ({score})', { 0: worst.label.toLowerCase(), score: worst.score }) : tr('Fără scăderi')}</Text>
+                  <View style={styles.chartAxis}>
+                    <Text style={styles.muted}>{last.length ? dateShort(last[0].item.start) : ''}</Text>
+                    <Text style={styles.muted}>{last.length ? dateShort(last[last.length - 1].item.start) : ''}</Text>
                   </View>
-                  <ScorePill score={s.score.total} />
-                </Pressable>
-              )
-            })}
+
+                  <Text style={styles.section}>{tr('Pe componente (30 de zile)')}</Text>
+                  {comps.map((c) => (
+                    <View key={c.key} style={styles.comp}>
+                      <View style={styles.compHead}>
+                        <Text style={styles.compLabel}>
+                          {tr(c.label)} <Text style={styles.muted}>· {c.weight}%</Text>
+                        </Text>
+                        <Text style={[styles.compScore, { color: c.avg == null ? colors.muted : scoreColor(c.avg) }]}>
+                          {c.avg ?? tr('nemăsurat')}
+                        </Text>
+                      </View>
+                      {c.avg != null && (
+                        <View style={styles.barBg}>
+                          <View style={[styles.barFg, { width: `${c.avg}%`, backgroundColor: scoreColor(c.avg) }]} />
+                        </View>
+                      )}
+                    </View>
+                  ))}
+
+                </>
+              }
+              b={
+                <>
+                  <Text style={styles.section}>{tr('Drumuri')}</Text>
+                  {scored.map((s) => {
+                    const worst = s.score.components
+                      .filter((c) => c.score != null && (c.score as number) < 100)
+                      .sort((a, b) => (a.score as number) - (b.score as number))[0]
+                    return (
+                      <Pressable key={s.item.id} style={styles.card} onPress={() => setOpen(s.item.id)}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.cardTitle}>
+                            {dateShort(s.item.start)} · {clock(s.item.start)} · {(s.item.distance / 1000).toFixed(1)} km
+                          </Text>
+                          <Text style={styles.cardHint}>{worst ? tr('A scăzut la: {0} ({score})', { 0: worst.label.toLowerCase(), score: worst.score }) : tr('Fără scăderi')}</Text>
+                        </View>
+                        <ScorePill score={s.score.total} />
+                      </Pressable>
+                    )
+                  })}
+                </>
+              }
+            />
           </>
         )}
 
@@ -1050,10 +1145,11 @@ export function DriverScoreView({ onPlay }: { onPlay: (uri: string) => void }) {
 function TripScore({ s, onClose, onJournal }: { s: Scored; onClose: () => void; onJournal: (focus?: number) => void }) {
   useLang()
   const insets = useSafeAreaInsets()
+  const { tablet } = useScreenLayout()
   return (
     <View style={[styles.fill, { paddingTop: insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <Head title={tr('Scor șofer')} onClose={onClose} />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 30 }}>
+      <ScrollView contentContainerStyle={{ ...(tablet && { width: '100%', maxWidth: 860, alignSelf: 'center' }), padding: 16, paddingBottom: insets.bottom + 30 }}>
         <View style={styles.scoreTop}>
           <ScorePill score={s.score.total} big />
           <View style={{ flex: 1 }}>
@@ -1216,6 +1312,11 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 10,
   },
+  cardOn: { backgroundColor: colors.chip, borderLeftWidth: 3, borderLeftColor: colors.green, paddingLeft: 11 },
+  split: { flex: 1, flexDirection: 'row' },
+  splitList: { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.border },
+  cols: { flexDirection: 'row', gap: 28 },
+  colHalf: { flex: 1, minWidth: 0 },
   cardTitle: { color: colors.text, fontSize: 15, fontWeight: '700', textTransform: 'capitalize' },
   cardHint: { color: colors.muted, fontSize: 12, marginTop: 3 },
   cardRoute: { color: colors.text, fontSize: 13, marginTop: 3 },

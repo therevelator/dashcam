@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Linking, Share, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, Linking, Share, StyleSheet, View } from 'react-native'
 import { driveBackupStatus, forgetDriveBackup, onDriveBackup, runDriveBackup } from '../lib/driveBackup'
 import { connectGoogleNative, type DeviceCode, disconnectDrive, driveClient, driveConfigured, driveConnected, nativeGoogle, startDriveLogin } from '../lib/gdrive'
 import { DEV_TOOLS } from '../lib/device'
@@ -7,6 +7,7 @@ import { formatBytes } from '../lib/storage'
 import { type DriveSettings, updateSettings, useSettings } from '../lib/settings'
 import { ChoiceRow, colors, FieldRow, Row, Section, TextButton, ToggleRow } from './ui'
 import { locale, t, useLang } from '../i18n'
+import { Text, TextInput } from './scaled'
 
 const say = (msg: string) => Alert.alert(t('Google Drive'), msg)
 

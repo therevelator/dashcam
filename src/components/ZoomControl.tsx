@@ -136,6 +136,7 @@ export function ZoomButtons({
   onPick,
   variant = 'column',
   accent = '#ffd60a',
+  k = 1,
 }: {
   range: ZoomRange
   value: number
@@ -145,6 +146,8 @@ export function ZoomButtons({
   variant?: 'column' | 'pill'
   /** culoarea treptei alese (a temei) */
   accent?: string
+  /** mărirea pe tabletă */
+  k?: number
 }) {
   const shown = value * range.scale
   const presets = zoomPresets(range)
@@ -166,7 +169,7 @@ export function ZoomButtons({
   const near = presets.reduce((a, b) => (Math.abs(b - shown) < Math.abs(a - shown) ? b : a))
   const exact = Math.abs(near - shown) < 0.05
   return (
-    <View pointerEvents="box-none" style={[s.col, style]}>
+    <View pointerEvents="box-none" style={[s.col, k !== 1 && { borderRadius: 24 * k }, style]}>
       {[...presets].reverse().map((p) => {
         const on = p === near
         return (
@@ -177,9 +180,9 @@ export function ZoomButtons({
               setTouchedAt(Date.now())
               onPick(clampZoom(p / range.scale, range))
             }}
-            style={[s.btn, on && [s.btnOn, { borderColor: accent }]]}
+            style={[s.btn, k !== 1 && { width: 40 * k, height: 40 * k, borderRadius: 20 * k }, on && [s.btnOn, { borderColor: accent }]]}
           >
-            <Text style={[s.txt, on && [s.txtOn, { color: accent }]]}>{on && !exact ? zoomLabel(shown) : zoomLabel(p)}</Text>
+            <Text style={[s.txt, on && [s.txtOn, { color: accent }], k !== 1 && { fontSize: 13 * k }]}>{on && !exact ? zoomLabel(shown) : zoomLabel(p)}</Text>
           </Pressable>
         )
       })}

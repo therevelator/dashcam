@@ -17,7 +17,7 @@ import {
   usePhotoOutput,
   VisionCamera,
 } from 'react-native-vision-camera'
-import { isDeckTheme, isDialTheme, LiveHud, pipFrame } from '../components/hud'
+import { classicScale, hudScale, isDeckTheme, isDialTheme, LiveHud, pipFrame } from '../components/hud'
 import { SKINS } from '../components/hud/deck/skins'
 import { TripCard, WarningBanner } from '../components/TripCard'
 import { hasZoom, ZoomButtons, ZoomTapLayer, type ZoomRange } from '../components/ZoomControl'
@@ -188,7 +188,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const portrait = winH > winW
   const settings = useSettings()
   // chenarul camerei din față (dual): poziția temei, mutabil cu degetul
-  const pipBase = pipFrame(settings.uiTheme, portrait, insets, winW)
+  // pe tabletă HUD-ul crește; temele vechi se măresc cu totul în HudLayer, deci piesele lor rămân 1:1
+  const deckHud = isDeckTheme(settings.uiTheme) && !settings.hudTextOnly
+  const hudK = (deckHud ? hudScale : classicScale)(winW, winH)
+  const partK = deckHud ? hudK : 1
+  const pipBase = pipFrame(settings.uiTheme, portrait, insets, winW, hudK)
   const pipDrag = usePipDrag(pipBase, winW, winH, portrait)
   const { right: _pipRight, ...pipRest } = pipBase
   const pip = { ...pipRest, left: winW - pipBase.right - pipBase.width }
@@ -2212,7 +2216,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           winH={winH}
           // același loc cu camera din față, dedesubt dacă e și ea pe ecran
           top={pip.top + (isDual ? pip.height + 10 : 0)}
-          right={isDeckTheme(settings.uiTheme) ? winW - insets.left - 12 - (portrait ? 150 : 170) : pipBase.right}
+          right={isDeckTheme(settings.uiTheme) ? winW - insets.left - (12 + (portrait ? 150 : 170)) * hudK : pipBase.right}
+          k={hudK}
           // prin busolă se vede doar când e aleasă drept cameră
           show={(lensBox ? goproFull : visible && !black) && appActive}
           lens={lensBox && lens}
@@ -2278,7 +2283,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
               limit={mapSign ?? (useMapLimit ? null : signs.limit)}
               estimated={!!mapSign && !mapLimit?.explicit}
               over={speedOver && roadLimit > 0}
-              size={portrait ? 44 : 40}
+              size={(portrait ? 44 : 40) * partK}
             />
           ) : null
         }
@@ -2339,6 +2344,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
               }}
               variant={settings.hudCompact ? 'pill' : 'column'}
               accent={isDeckTheme(settings.uiTheme) ? (SKINS[settings.uiTheme].zoom ?? SKINS[settings.uiTheme].accent) : undefined}
+              k={partK}
               style={{ position: 'relative' }}
             />
           ) : null
@@ -2398,6 +2404,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         diagOn={signsDiag}
         chipsInHud={settings.showSpeed}
         topOffset={isDeckTheme(settings.uiTheme) ? (portrait ? (isDialTheme(settings.uiTheme) ? 220 : 150) : 72) : undefined}
+        k={hudK}
         onToggleDiag={() => {
           touch()
           updateSettings((x) => ({ ...x, signs: { ...x.signs, debug: !x.signs.debug } }))

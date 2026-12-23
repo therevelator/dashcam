@@ -1,6 +1,5 @@
-import { Ionicons } from '@expo/vector-icons'
 import { useMemo } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WebView } from 'react-native-webview'
 import { MAP_USER_AGENT } from '../lib/mapTiles'
@@ -8,6 +7,7 @@ import { getSettings } from '../lib/settings'
 import { cleanRoute } from '../lib/routeStats'
 import { readTrack, type ClipTrack } from '../lib/track'
 import { locale, t as tr, useLang } from '../i18n'
+import { Ionicons, Text } from './scaled'
 
 /** distanța în metri între două puncte (haversine) */
 function dist(a: [number, number], b: [number, number]) {

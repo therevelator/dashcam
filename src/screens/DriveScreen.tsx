@@ -1,6 +1,5 @@
-import { Ionicons } from '@expo/vector-icons'
 import { type ComponentProps, useEffect, useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getThermal } from '../../modules/dashcam-storage/src'
 import { AttitudeSection } from '../components/AttitudeSection'
@@ -16,9 +15,11 @@ import { frameStatus, getLive, type LiveTele, onFrameStatus, onLive, teleBetween
 import { lastSample, samplesBetween } from '../lib/track'
 import { formatDuration, liveTrip } from '../lib/trip'
 import { lang, locale, t as tr, useLang } from '../i18n'
+import { Ionicons, Text } from '../components/scaled'
+import { BottomNav, type NavTarget } from '../components/NavFrame'
+import { useScreenLayout } from '../hooks/useScreenLayout'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
-export type NavTarget = 'camera' | 'drive' | 'obd' | 'offroad' | 'trips' | 'clips' | 'settings'
 
 const fmt1 = (v: number) => v.toFixed(1)
 
@@ -31,6 +32,8 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
   useLang()
   const insets = useSafeAreaInsets()
   const settings = useSettings()
+  // pe tabletă: acum și statisticile în stânga, călătoria cu graficele ei în dreapta
+  const { split } = useScreenLayout()
   const mph = settings.speedUnit === 'mph'
   const k = mph ? 2.23694 : 3.6
   const su = mph ? 'mph' : 'km/h'
@@ -81,6 +84,141 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
   const volt = obdValue('moduleVoltage') ?? obdValue('adapterVoltage')
   const rpm = obdValue('rpm')
 
+  const nowPart = (
+    <>
+      <View style={st.cards}>
+        <View style={st.outline}>
+          <Text style={st.outTitle}>{tr('Telefon în suport')}</Text>
+          <Text style={[st.outSub, { color: frame.learned ? colors.green : colors.orange }]}>
+            {frame.learned ? tr('✓ axă învățată') : tr('învăț axa {0}%', { 0: Math.round(frame.progress * 100) })}
+            {frame.leveled ? tr(' · nivel salvat') : ''}
+          </Text>
+        </View>
+        <Pressable style={({ pressed }) => [st.outline, pressed && { opacity: 0.6 }]} onPress={() => onNav('obd')}>
+          <Text style={st.outTitle}>OBD-II  ›</Text>
+          <Text style={[st.outSub, { color: obd.status === 'ready' ? colors.green : colors.muted }]} numberOfLines={1}>
+            {obd.status === 'ready' ? '✓ ' : '⚡ '}
+            {obdLine}
+          </Text>
+        </Pressable>
+      </View>
+
+      <Text style={st.h}>
+        {tr('Acum')}{' '}<Text style={st.hSmall}>{obd.status === 'ready' ? tr('telefon + mașină') : tr('telemetrie live')}</Text>
+      </Text>
+      <View style={st.row}>
+        <BigNum label={tr('Viteză')} value={fresh && fresh.spd >= 0 ? String(Math.round(fresh.spd * k)) : '—'} unit={su} color={colors.green} />
+        <BigNum label={tr('Forță g')} value={gNow != null ? gNow.toFixed(2) : '—'} color={gNow != null && gNow > 0.4 ? colors.red : colors.text} />
+        <BigNum label={tr('Altitudine')} value={fresh && Number.isFinite(fresh.alt) ? String(Math.round(fresh.alt)) : '—'} unit="m" />
+        <BigNum
+          label={tr('Telefon')}
+          value={th.batteryTempC != null ? String(Math.round(th.batteryTempC)) : '—'}
+          unit="°"
+          color={th.batteryTempC != null && th.batteryTempC >= settings.thermal.warmC ? colors.orange : colors.text}
+        />
+      </View>
+      {obd.status === 'ready' && (
+        <View style={[st.row, { marginTop: 14 }]}>
+          {coolant != null && <BigNum label={tr('Motor')} value={String(Math.round(coolant))} unit="°C" color={coolant > 105 ? colors.red : colors.green} />}
+          {fuel != null && <BigNum label={tr('Combustibil')} value={String(Math.round(fuel))} unit="%" color={fuel < 15 ? colors.orange : colors.text} />}
+          {volt != null && <BigNum label={tr('Baterie')} value={fmt1(volt)} unit="V" color={volt < 12 ? colors.orange : colors.text} />}
+          {rpm != null && <BigNum label={tr('Turație')} value={String(Math.round(rpm))} unit="rpm" />}
+        </View>
+      )}
+      {obd.dtcs.length > 0 && (
+        <Text style={[st.muted, { color: colors.orange, marginTop: 8 }]}>{tr('Erori motor:')}{' '}{obd.dtcs.join(', ')}</Text>
+      )}
+    </>
+  )
+  const tripPart = (
+    <>
+      <View style={st.hRow}>
+        <Text style={st.h}>
+          {tr('Călătoria curentă')}{' '}
+          <Text style={[st.hSmall, { color: trip ? colors.green : colors.muted }]}>{trip ? tr('în desfășurare') : tr('nicio călătorie')}</Text>
+        </Text>
+        {trip && <Text style={st.muted}>{tr('Pornită')}{' '}{new Date(trip.start).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</Text>}
+      </View>
+      <Card>
+        {trip && tripData ? (
+          <>
+            <View style={[st.row, { alignItems: 'flex-end' }]}>
+              <Ionicons name="car-sport-outline" size={28} color={colors.muted} />
+              <BigNum label={tr('Durată')} {...durParts(Date.now() - trip.start)} size={20} />
+              <BigNum label={tr('Distanță')} value={((mph ? trip.distance / 1609.34 : trip.distance / 1000)).toFixed(1)} unit={mph ? 'mi' : 'km'} size={20} />
+              <BigNum label={tr('Media')} value={String(Math.round(trip.avgSpeed * k))} unit={su} size={20} color={colors.orange} />
+            </View>
+            <Spark values={tripData.sp.map((v) => v * k)} unit={su} />
+            <View style={[st.row, { gap: 14, marginTop: 8 }]}>
+              <Text style={st.small}>
+                {tr('▲ acc')}{' '}<Text style={st.b}>{tripData.g.maxAccel.toFixed(2)} g</Text>
+              </Text>
+              <Text style={[st.small, { color: colors.red }]}>
+                {tr('▼ frână')}{' '}<Text style={st.b}>{tripData.g.maxBrake.toFixed(2)} g</Text>
+              </Text>
+              <Text style={st.small}>
+                ◀▶ <Text style={st.b}>{Math.max(tripData.g.maxLeft, tripData.g.maxRight).toFixed(2)} g</Text>
+              </Text>
+              <Text style={st.small}>
+                max <Text style={st.b}>{Math.round(trip.maxSpeed * k)} {su}</Text>
+              </Text>
+            </View>
+          </>
+        ) : (
+          <Text style={st.muted}>
+            {tr('Călătoria pornește singură cu înregistrarea în modurile de condus. Aici vezi durata, distanța, media, graficul vitezei și forța g, live.')}
+          </Text>
+        )}
+        <View style={st.btns}>
+          <OutBtn icon="videocam-outline" text={tr('Cameră')} onPress={() => onNav('camera')} />
+          <OutBtn icon="information-circle-outline" text={tr('Călătorii')} onPress={() => onNav('trips')} />
+        </View>
+      </Card>
+
+      {trip && tripData && tripData.tl.length > 1 && (
+        <>
+          <GForceSection j={{ start: trip.start, tele: tripData.tl } as unknown as Journal} />
+          <AttitudeSection tele={tripData.tl} start={trip.start} end={tripData.now} />
+        </>
+      )}
+    </>
+  )
+  const weekPart = (
+    <>
+      <Text style={st.h}>
+        {tr('Statistici')}{' '}<Text style={st.hSmall}>{tr('ultimele 7 zile')}</Text>
+      </Text>
+      <View style={st.row}>
+        <BigNum label={tr('Distanță')} value={String(Math.round(mph ? week.dist / 1609.34 : week.dist / 1000))} unit={mph ? 'mi' : 'km'} />
+        <BigNum label={tr('Drumuri')} value={String(week.n)} />
+        <BigNum label={tr('Scor mediu')} value={week.score != null ? String(week.score) : '—'} color={week.score != null ? scoreColor(week.score) : colors.text} />
+      </View>
+      <View style={st.week}>
+        {week.days.map((d, i) => (
+          <View key={i} style={st.weekCol}>
+            <View style={st.weekBarBox}>
+              <View
+                style={[
+                  st.weekBar,
+                  { height: `${week.maxDay ? Math.max(d.m ? 4 : 0, (100 * d.m) / week.maxDay) : 0}%`, backgroundColor: i === 6 ? colors.green : '#4b5059' },
+                ]}
+              />
+            </View>
+            <Text style={st.weekLbl}>{d.label}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={[st.row, { marginTop: 8, gap: 14 }]}>
+        <Text style={st.muted}>
+          {tr('Record viteză')}{' '}<Text style={st.b}>{Math.round(week.vmax * k)} {su}</Text>
+        </Text>
+        <Text style={st.muted}>
+          {tr('În mișcare')}{' '}<Text style={st.b}>{formatDuration(week.ms)}</Text>
+        </Text>
+      </View>
+    </>
+  )
+
   return (
     <View style={[st.fill, { paddingLeft: insets.left, paddingRight: insets.right }]}>
       <View style={[st.head, { paddingTop: insets.top + 10 }]}>
@@ -88,136 +226,28 @@ export function DriveScreen({ onNav }: { onNav: (t: NavTarget) => void }) {
           <Ionicons name="videocam-outline" size={22} color={colors.text} />
         </Pressable>
         <Text style={st.brand}>
-          Dash<Text style={{ color: colors.green }}>{'.cam' /* i18n-ignore: marcă */}</Text>
+          IronGate <Text style={{ color: colors.green }}>{'Drive' /* i18n-ignore: marcă */}</Text>
         </Text>
         <View style={st.headSide} />
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 30 }}>
-        <View style={st.cards}>
-          <View style={st.outline}>
-            <Text style={st.outTitle}>{tr('Telefon în suport')}</Text>
-            <Text style={[st.outSub, { color: frame.learned ? colors.green : colors.orange }]}>
-              {frame.learned ? tr('✓ axă învățată') : tr('învăț axa {0}%', { 0: Math.round(frame.progress * 100) })}
-              {frame.leveled ? tr(' · nivel salvat') : ''}
-            </Text>
+        {split ? (
+          <View style={{ flexDirection: 'row', gap: 32 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              {nowPart}
+              {weekPart}
+            </View>
+            {/* titlul coloanei din dreapta pornește de la aceeași linie cu cardurile din stânga */}
+            <View style={{ flex: 1, minWidth: 0, marginTop: -22 }}>{tripPart}</View>
           </View>
-          <Pressable style={({ pressed }) => [st.outline, pressed && { opacity: 0.6 }]} onPress={() => onNav('obd')}>
-            <Text style={st.outTitle}>OBD-II  ›</Text>
-            <Text style={[st.outSub, { color: obd.status === 'ready' ? colors.green : colors.muted }]} numberOfLines={1}>
-              {obd.status === 'ready' ? '✓ ' : '⚡ '}
-              {obdLine}
-            </Text>
-          </Pressable>
-        </View>
-
-        <Text style={st.h}>
-          {tr('Acum')}{' '}<Text style={st.hSmall}>{obd.status === 'ready' ? tr('telefon + mașină') : tr('telemetrie live')}</Text>
-        </Text>
-        <View style={st.row}>
-          <BigNum label={tr('Viteză')} value={fresh && fresh.spd >= 0 ? String(Math.round(fresh.spd * k)) : '—'} unit={su} color={colors.green} />
-          <BigNum label={tr('Forță g')} value={gNow != null ? gNow.toFixed(2) : '—'} color={gNow != null && gNow > 0.4 ? colors.red : colors.text} />
-          <BigNum label={tr('Altitudine')} value={fresh && Number.isFinite(fresh.alt) ? String(Math.round(fresh.alt)) : '—'} unit="m" />
-          <BigNum
-            label={tr('Telefon')}
-            value={th.batteryTempC != null ? String(Math.round(th.batteryTempC)) : '—'}
-            unit="°"
-            color={th.batteryTempC != null && th.batteryTempC >= settings.thermal.warmC ? colors.orange : colors.text}
-          />
-        </View>
-        {obd.status === 'ready' && (
-          <View style={[st.row, { marginTop: 14 }]}>
-            {coolant != null && <BigNum label={tr('Motor')} value={String(Math.round(coolant))} unit="°C" color={coolant > 105 ? colors.red : colors.green} />}
-            {fuel != null && <BigNum label={tr('Combustibil')} value={String(Math.round(fuel))} unit="%" color={fuel < 15 ? colors.orange : colors.text} />}
-            {volt != null && <BigNum label={tr('Baterie')} value={fmt1(volt)} unit="V" color={volt < 12 ? colors.orange : colors.text} />}
-            {rpm != null && <BigNum label={tr('Turație')} value={String(Math.round(rpm))} unit="rpm" />}
-          </View>
-        )}
-        {obd.dtcs.length > 0 && (
-          <Text style={[st.muted, { color: colors.orange, marginTop: 8 }]}>{tr('Erori motor:')}{' '}{obd.dtcs.join(', ')}</Text>
-        )}
-
-        <View style={st.hRow}>
-          <Text style={st.h}>
-            {tr('Călătoria curentă')}{' '}
-            <Text style={[st.hSmall, { color: trip ? colors.green : colors.muted }]}>{trip ? tr('în desfășurare') : tr('nicio călătorie')}</Text>
-          </Text>
-          {trip && <Text style={st.muted}>{tr('Pornită')}{' '}{new Date(trip.start).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</Text>}
-        </View>
-        <Card>
-          {trip && tripData ? (
-            <>
-              <View style={[st.row, { alignItems: 'flex-end' }]}>
-                <Ionicons name="car-sport-outline" size={28} color={colors.muted} />
-                <BigNum label={tr('Durată')} {...durParts(Date.now() - trip.start)} size={20} />
-                <BigNum label={tr('Distanță')} value={((mph ? trip.distance / 1609.34 : trip.distance / 1000)).toFixed(1)} unit={mph ? 'mi' : 'km'} size={20} />
-                <BigNum label={tr('Media')} value={String(Math.round(trip.avgSpeed * k))} unit={su} size={20} color={colors.orange} />
-              </View>
-              <Spark values={tripData.sp.map((v) => v * k)} unit={su} />
-              <View style={[st.row, { gap: 14, marginTop: 8 }]}>
-                <Text style={st.small}>
-                  {tr('▲ acc')}{' '}<Text style={st.b}>{tripData.g.maxAccel.toFixed(2)} g</Text>
-                </Text>
-                <Text style={[st.small, { color: colors.red }]}>
-                  {tr('▼ frână')}{' '}<Text style={st.b}>{tripData.g.maxBrake.toFixed(2)} g</Text>
-                </Text>
-                <Text style={st.small}>
-                  ◀▶ <Text style={st.b}>{Math.max(tripData.g.maxLeft, tripData.g.maxRight).toFixed(2)} g</Text>
-                </Text>
-                <Text style={st.small}>
-                  max <Text style={st.b}>{Math.round(trip.maxSpeed * k)} {su}</Text>
-                </Text>
-              </View>
-            </>
-          ) : (
-            <Text style={st.muted}>
-              {tr('Călătoria pornește singură cu înregistrarea în modurile de condus. Aici vezi durata, distanța, media, graficul vitezei și forța g, live.')}
-            </Text>
-          )}
-          <View style={st.btns}>
-            <OutBtn icon="videocam-outline" text={tr('Cameră')} onPress={() => onNav('camera')} />
-            <OutBtn icon="information-circle-outline" text={tr('Călătorii')} onPress={() => onNav('trips')} />
-          </View>
-        </Card>
-
-        {trip && tripData && tripData.tl.length > 1 && (
+        ) : (
           <>
-            <GForceSection j={{ start: trip.start, tele: tripData.tl } as unknown as Journal} />
-            <AttitudeSection tele={tripData.tl} start={trip.start} end={tripData.now} />
+            {nowPart}
+            {tripPart}
+            {weekPart}
           </>
         )}
-
-        <Text style={st.h}>
-          {tr('Statistici')}{' '}<Text style={st.hSmall}>{tr('ultimele 7 zile')}</Text>
-        </Text>
-        <View style={st.row}>
-          <BigNum label={tr('Distanță')} value={String(Math.round(mph ? week.dist / 1609.34 : week.dist / 1000))} unit={mph ? 'mi' : 'km'} />
-          <BigNum label={tr('Drumuri')} value={String(week.n)} />
-          <BigNum label={tr('Scor mediu')} value={week.score != null ? String(week.score) : '—'} color={week.score != null ? scoreColor(week.score) : colors.text} />
-        </View>
-        <View style={st.week}>
-          {week.days.map((d, i) => (
-            <View key={i} style={st.weekCol}>
-              <View style={st.weekBarBox}>
-                <View
-                  style={[
-                    st.weekBar,
-                    { height: `${week.maxDay ? Math.max(d.m ? 4 : 0, (100 * d.m) / week.maxDay) : 0}%`, backgroundColor: i === 6 ? colors.green : '#4b5059' },
-                  ]}
-                />
-              </View>
-              <Text style={st.weekLbl}>{d.label}</Text>
-            </View>
-          ))}
-        </View>
-        <View style={[st.row, { marginTop: 8, gap: 14 }]}>
-          <Text style={st.muted}>
-            {tr('Record viteză')}{' '}<Text style={st.b}>{Math.round(week.vmax * k)} {su}</Text>
-          </Text>
-          <Text style={st.muted}>
-            {tr('În mișcare')}{' '}<Text style={st.b}>{formatDuration(week.ms)}</Text>
-          </Text>
-        </View>
       </ScrollView>
 
       <BottomNav at="drive" onNav={onNav} bottom={insets.bottom} />
@@ -289,32 +319,6 @@ function OutBtn({ icon, text, onPress }: { icon: Icon; text: string; onPress: ()
   )
 }
 
-/** Bara de jos a temei Drive: Condus, Călătorii, Clipuri, Setări (+ camera). */
-export function BottomNav({ at, onNav, bottom }: { at: NavTarget; onNav: (t: NavTarget) => void; bottom: number }) {
-  useLang()
-  const s = useSettings()
-  const obdOn = s.obd.enabled
-  const items: [NavTarget, Icon, string][] = [
-    ['camera', 'videocam-outline', tr('Cameră')],
-    ['drive', 'speedometer-outline', tr('Condus')],
-    ...(obdOn || at === 'obd' ? ([['obd', 'pulse-outline', 'OBD']] as [NavTarget, Icon, string][]) : []),
-    ...(s.offroad.enabled ? ([['offroad', 'compass-outline', tr('Offroad')]] as [NavTarget, Icon, string][]) : []),
-    ['trips', 'map-outline', tr('Călătorii')],
-    ['clips', 'film-outline', tr('Clipuri')],
-    ['settings', 'settings-outline', tr('Setări')],
-  ]
-  return (
-    <View style={[st.nav, { paddingBottom: bottom + 10 }]}>
-      {items.map(([t, icon, label]) => (
-        <Pressable key={t} style={st.navItem} onPressIn={() => t !== at && onNav(t)} hitSlop={6}>
-          <Ionicons name={icon} size={20} color={t === at ? colors.text : colors.muted} />
-          <Text style={[st.navText, t === at && { color: colors.text }]}>{label}</Text>
-        </Pressable>
-      ))}
-    </View>
-  )
-}
-
 const st = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.header, paddingHorizontal: 16, paddingBottom: 14 },
@@ -342,7 +346,4 @@ const st = StyleSheet.create({
   weekBarBox: { flex: 1, width: '100%', justifyContent: 'flex-end' },
   weekBar: { width: '100%', borderRadius: 3 },
   weekLbl: { color: colors.muted, fontSize: 10, marginTop: 4 },
-  nav: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: colors.header, paddingTop: 10 },
-  navItem: { alignItems: 'center', minWidth: 56 },
-  navText: { color: colors.muted, fontSize: 11, marginTop: 3 },
 })

@@ -1,7 +1,7 @@
-import { Ionicons } from '@expo/vector-icons'
 import { createContext, useContext, useEffect, useState, type ComponentProps, type ReactNode } from 'react'
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native'
 import { t, useLang } from '../i18n'
+import { Ionicons, Text } from './scaled'
 
 /** Tema „Drive”: gri-antracit, carduri puțin mai deschise, verde = bine, portocaliu = atenție, roșu = rău. */
 export const colors = {

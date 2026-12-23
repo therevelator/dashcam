@@ -1,9 +1,11 @@
 import { memo, useMemo } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { gColumns, gStats } from '../lib/gstats'
 import type { Journal } from '../lib/journal'
 import { colors } from './ui'
 import { locale, t, useLang, decSep } from '../i18n'
+import { Text } from './scaled'
+import { useScreenLayout } from '../hooks/useScreenLayout'
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 const f2 = (v: number) => v.toFixed(2).replace('.', decSep())
@@ -66,8 +68,9 @@ export const GForceSection = memo(function GForceSection({ j }: { j: Journal }) 
 })
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  const { k } = useScreenLayout()
   return (
-    <View style={styles.stat}>
+    <View style={[styles.stat, { width: 150 * k }]}>
       <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>
         {label}

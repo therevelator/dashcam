@@ -127,7 +127,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
 
   const top = <TopBar p={p} skin={skin} u={u} tells />
   const freeW = mid.w - (portrait && hasSide ? sideW + pad : 0)
-  const alertW = Math.min(ALERT_MAX_W, freeW)
+  const alertW = Math.min(ALERT_MAX_W * (base.tablet ? u : 1), freeW)
   const middle = (
     <View
       pointerEvents="box-none"
@@ -139,7 +139,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
         {settings.obd.deck === 'info' && !!p.obdKeys?.length && mid.w > 0 && <ObdWidgets keys={p.obdKeys} layout="row" onPress={p.onObd} maxW={Math.max(80, freeW)} />}
       </FitBox>
       {portrait && side}
-      {alertsOn && mid.w > 0 && <AlertSlot x={(freeW - alertW) / 2} y={2} w={alertW} engine={p.engineAlert} />}
+      {alertsOn && mid.w > 0 && <AlertSlot x={(freeW - alertW) / 2} y={2} w={alertW} k={base.tablet ? u : 1} engine={p.engineAlert} />}
     </View>
   )
 

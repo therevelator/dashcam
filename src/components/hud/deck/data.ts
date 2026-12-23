@@ -83,8 +83,8 @@ export function useCarExtras() {
 const FILL: ObdKey[] = ['rpm', 'coolant', 'adapterVoltage', 'load', 'fuelRate', 'throttle', 'fuelLevel', 'intake', 'oilTemp', 'boost', 'map', 'ambient', 'moduleVoltage']
 const NONE: readonly ObdKey[] = []
 
-/** Valorile OBD pentru zona de jos: întâi cele alese, apoi cele uzuale care chiar au date. null = nu vin date. */
-export function useDeckObd(enabled: boolean): ObdHudItem[] | null {
+/** Valorile OBD pentru zona de jos: întâi cele alese, apoi cele uzuale care chiar au date. null = nu vin date. `min` = câte încap oricum (tabletă). */
+export function useDeckObd(enabled: boolean, min = 0): ObdHudItem[] | null {
   const { hudKeys, deckCount } = useSettings().obd
   const ready = useObd().status === 'ready'
   const chosen = hudKeys ?? NONE
@@ -103,5 +103,5 @@ export function useDeckObd(enabled: boolean): ObdHudItem[] | null {
   }, [live])
   if (!enabled || (!live && !seenAt)) return null
   const all = items ?? []
-  return [...all.filter((i) => chosen.includes(i.key)), ...all.filter((i) => !chosen.includes(i.key) && i.value != null)].slice(0, deckCount)
+  return [...all.filter((i) => chosen.includes(i.key)), ...all.filter((i) => !chosen.includes(i.key) && i.value != null)].slice(0, Math.max(deckCount, min))
 }

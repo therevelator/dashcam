@@ -1,11 +1,12 @@
-import { memo, useMemo } from 'react'
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { memo, useMemo, useState } from 'react'
+import { StyleSheet, View } from 'react-native'
 import type { ObdTripLog } from '../../lib/obd/history'
 import { metricLabel, PID_BY_KEY } from '../../lib/obd/pids'
 import { useSettings } from '../../lib/settings'
 import { colors } from '../ui'
 import { LineChart, themeOf } from './Gauges'
 import { t, useLang } from '../../i18n'
+import { Text } from '../scaled'
 
 const COLS = 90
 
@@ -15,10 +16,10 @@ const COLS = 90
  */
 export const TripObdSection = memo(function TripObdSection({ log, span }: { log?: ObdTripLog; span: number }) {
   useLang()
-  const { width } = useWindowDimensions()
+  const [width, setWidth] = useState(0)
   const th = themeOf(useSettings().obd.gaugeTheme)
-  const cols = width >= 700 ? 2 : 1
-  const w = Math.min(560, (width - 32 - (cols - 1) * 12) / cols)
+  const cols = width >= 668 ? 2 : 1
+  const w = Math.floor(Math.min(560, (width - (cols - 1) * 12) / cols))
   const data = useMemo(() => {
     if (!log?.rows.length) return []
     return log.keys
@@ -55,8 +56,8 @@ export const TripObdSection = memo(function TripObdSection({ log, span }: { log?
   return (
     <>
       <Text style={s.section}>OBD-II</Text>
-      <View style={s.grid}>
-        {data.map((d) => {
+      <View style={s.grid} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+        {width > 0 && data.map((d) => {
           const def = PID_BY_KEY[d.k]
           const f = (v: number) => v.toFixed(def?.digits ?? 0)
           const pad = (d.max - d.min) * 0.1 || 1

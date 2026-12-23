@@ -1,10 +1,11 @@
 import { memo, useMemo, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import Svg, { Line, Path } from 'react-native-svg'
 import { angleChart, angleStats, deg, PITCH, ROLL } from '../lib/attitudeStats'
 import type { TeleTuple } from '../lib/telemetry'
 import { decSep, locale, t, useLang } from '../i18n'
 import { colors } from './ui'
+import { Text } from './scaled'
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 const f1 = (v: number) => deg(v).replace('.', decSep())

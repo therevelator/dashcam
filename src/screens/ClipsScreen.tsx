@@ -1,7 +1,6 @@
-import { Ionicons } from '@expo/vector-icons'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ExportSheet, type ExportTarget } from '../components/ExportSheet'
 import { RouteMap } from '../components/RouteMap'
@@ -33,6 +32,8 @@ import {
 import { hasRoute, readTrack } from '../lib/track'
 import { locale, N_, t as tr, useLang } from '../i18n'
 import { ALL_ORIENTATIONS } from '../lib/orientations'
+import { Ionicons, Text } from '../components/scaled'
+import { useScreenLayout } from '../hooks/useScreenLayout'
 
 export type ClipsTab = 'impact' | 'saved' | 'loop' | 'journal' | 'score' | 'potholes'
 const TAB_LABELS: Record<ClipsTab, string> = {
@@ -68,15 +69,27 @@ export function ClipsScreen({
   onBack,
   initialTab,
   openTrip,
+  onTab,
 }: {
   onBack: () => void
   initialTab?: ClipsTab
   /** startul unei călătorii de deschis direct (din rezumatul de la final de drum) */
   openTrip?: number
+  /** tabul ales, ca bara de navigare a tabletei să arate Călătorii sau Clipuri */
+  onTab?: (tab: ClipsTab) => void
 }) {
   useLang()
   const insets = useSafeAreaInsets()
   const [tab, setTab] = useState<ClipsTab>(initialTab ?? 'saved')
+  useEffect(() => {
+    if (initialTab) setTab(initialTab)
+  }, [initialTab])
+  const pick = (t: ClipsTab) => {
+    setTab(t)
+    onTab?.(t)
+  }
+  const { split, landscape } = useScreenLayout()
+  const cols = split && landscape ? 2 : 1
   const [loop, setLoop] = useState<ClipItem[]>([])
   const [saved, setSaved] = useState<ClipItem[] | null>(null)
   const [impact, setImpact] = useState<ClipItem[]>([])
@@ -120,7 +133,7 @@ export function ClipsScreen({
             {(['journal', 'impact', 'saved', 'loop', 'score', 'potholes'] as ClipsTab[]).map((t) => (
               <Pressable
                 key={t}
-                onPress={() => setTab(t)}
+                onPress={() => pick(t)}
                 style={[styles.tab, tab === t && (t === 'impact' ? styles.tabImpact : styles.tabOn)]}
               >
                 <Text style={[styles.tabText, tab === t && t !== 'impact' && styles.tabTextOn]}>
@@ -142,8 +155,9 @@ export function ClipsScreen({
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.text} />
       ) : (
         <ClipList
-          key={tab}
+          key={`${tab}${cols}`}
           tab={tab}
+          cols={cols}
           data={tab === 'impact' ? impact : tab === 'saved' ? saved : all}
           bottom={insets.bottom}
           onPlay={setPlaying}
@@ -188,6 +202,7 @@ export function ClipsScreen({
 
 function ClipList({
   tab,
+  cols,
   data,
   bottom,
   onPlay,
@@ -198,6 +213,8 @@ function ClipList({
   refresh,
 }: {
   tab: ClipKind
+  /** pe tabletă, două clipuri pe rând */
+  cols: number
   data: ClipItem[]
   bottom: number
   onPlay: (uri: string) => void
@@ -209,6 +226,7 @@ function ClipList({
   refresh: () => Promise<void>
 }) {
   useLang()
+  const { k } = useScreenLayout()
   const loopItems = tab === 'loop' ? data.filter((c) => c.kind === 'loop') : []
   const remove = (item: ClipItem) => {
     if (item.kind === 'loop') {
@@ -344,6 +362,8 @@ function ClipList({
       windowSize={7}
       maxToRenderPerBatch={10}
       removeClippedSubviews
+      numColumns={cols}
+      columnWrapperStyle={cols > 1 ? { gap: 12 } : undefined}
       data={data}
       keyExtractor={(c) => c.uri}
       contentContainerStyle={{ padding: 16, paddingBottom: bottom + 24 }}
@@ -387,8 +407,8 @@ function ClipList({
         const impact = item.kind === 'impact'
         const kept = item.kind !== 'loop'
         return (
-          <View style={[styles.item, item.kind === 'saved' && styles.itemSaved, impact && styles.itemImpact]}>
-            <Pressable style={styles.itemMain} onPress={() => (item.isVideo ? onPlay(item.uri) : onView(item.uri))}>
+          <View style={[styles.item, cols > 1 && styles.itemHalf, item.kind === 'saved' && styles.itemSaved, impact && styles.itemImpact]}>
+            <Pressable style={[styles.itemMain, { flexBasis: 230 * k }]} onPress={() => (item.isVideo ? onPlay(item.uri) : onView(item.uri))}>
               <Ionicons
                 name={impact ? 'warning' : !item.isVideo ? 'image' : kept ? 'videocam' : 'play-circle'}
                 size={26}
@@ -499,7 +519,7 @@ function Player({ uri, onClose }: { uri: string; onClose: () => void }) {
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
   tabs: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderRadius: 10, padding: 3 },
-  tab: { height: 32, paddingHorizontal: 12, borderRadius: 8, justifyContent: 'center' },
+  tab: { minHeight: 32, paddingVertical: 4, paddingHorizontal: 12, borderRadius: 8, justifyContent: 'center' },
   tabOn: { backgroundColor: colors.text },
   tabTextOn: { color: colors.header, fontWeight: '700' },
   tabImpact: { backgroundColor: '#c62828' },
@@ -514,6 +534,8 @@ const styles = StyleSheet.create({
   empty: { color: colors.muted, textAlign: 'center', marginTop: 40, paddingHorizontal: 40 },
   // pe ecran îngust butoanele trec pe rândul de jos, ca data și numele să nu se înghesuie
   item: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 18, rowGap: 10, backgroundColor: colors.card, borderRadius: 8, borderWidth: 2, borderColor: 'transparent', padding: 12, marginBottom: 8 },
+  // nu crește: ultimul clip, dacă rămâne singur pe rând, are aceeași lățime
+  itemHalf: { width: '50%', flexShrink: 1 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 18, marginLeft: 'auto' },
   itemMain: { flexGrow: 1, flexShrink: 1, flexBasis: 230, flexDirection: 'row', alignItems: 'center', gap: 12 },
   itemTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },

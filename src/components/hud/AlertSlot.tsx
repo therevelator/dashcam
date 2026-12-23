@@ -20,7 +20,7 @@ import { Z } from './zones'
  * O singură alertă vizibilă, după prioritate (lib/hudAlerts.ts); maximum 2 rânduri, tap = textul
  * lung. Toast-urile (notify) intră aici ca „info” cât slotul e pe ecran.
  */
-export function AlertSlot({ x, y, w, engine }: { x: number; y: number; w: number; engine?: ReactNode }) {
+export function AlertSlot({ x, y, w, engine, k = 1 }: { x: number; y: number; w: number; engine?: ReactNode; /** mărirea textului pe tabletă */ k?: number }) {
   const q = useSyncExternalStore(subscribeAlerts, getAlerts)
   const [open, setOpen] = useState<string | null>(null)
 
@@ -70,7 +70,7 @@ export function AlertSlot({ x, y, w, engine }: { x: number; y: number; w: number
         style={[st.box, st[a.tone]]}
         accessibilityRole="alert"
       >
-        <Text style={st.text} numberOfLines={expanded ? 8 : 2}>
+        <Text style={[st.text, k !== 1 && { fontSize: 14 * k }]} numberOfLines={expanded ? 8 : 2}>
           {expanded ? a.detail : a.short}
         </Text>
       </Pressable>

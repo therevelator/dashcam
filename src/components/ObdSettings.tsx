@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Linking, Platform, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, Linking, Platform, StyleSheet, View } from 'react-native'
 import { obdAvailable } from '../../modules/dashcam-storage/src/obd'
 import { useEngineInfo } from '../hooks/useEngineDetect'
 import { measureVibe, onVibe, startVibe, vibeThreshold } from '../lib/engineVibe'
@@ -21,6 +21,7 @@ import { dtcTitle } from '../lib/obd/engineHealth'
 import { type ObdCarProfile, updateSettings, useSettings } from '../lib/settings'
 import { ChoiceRow, colors, FieldRow, Row, Section, TextButton, ToggleRow } from './ui'
 import { locale, N_, t, useLang, decSep } from '../i18n'
+import { Text, TextInput } from './scaled'
 
 const STATUS_TEXT = {
   off: N_('Oprit'),

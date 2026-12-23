@@ -28,6 +28,8 @@ interface Props {
   diagOn?: boolean
   /** distanța de sus; lipsă = locul obișnuit */
   topOffset?: number
+  /** mărirea pe tabletă */
+  k?: number
   /** true = varianta mică e desenată lângă viteză (de HUD); false = viteza e ascunsă, o punem sus */
   chipsInHud?: boolean
 }
@@ -208,16 +210,16 @@ export function SignChips({ sign, limit, over, size = 44, estimated }: ChipsProp
  * Semn nou: apare mare, sus la mijloc, câteva secunde (BIG_MS), apoi rămâne mic lângă viteză
  * (SignChips, desenat de HUD). În modul diagnostic, dedesubt și starea: rulează / de ce nu.
  */
-export function SignBadge({ sign, limit, over, portrait, insets, status, onToggleDiag, diagOn, chipsInHud, topOffset }: Props) {
+export function SignBadge({ sign, limit, over, portrait, insets, status, onToggleDiag, diagOn, chipsInHud, topOffset, k = 1 }: Props) {
   const other = sign && !sign.limit ? sign : null
   const freshLimit = useFresh(limit)
   const freshOther = useFresh(other)
   if (!status) return null
   const bigLimit = limit && freshLimit ? limit : null
   const bigOther = other && freshOther ? other : null
-  const size = portrait ? 112 : 96
+  const size = (portrait ? 112 : 96) * k
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + (topOffset ?? (portrait ? 74 : 10)) }]}>
+    <View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + (topOffset ?? (portrait ? 74 : 10)) * k }]}>
       {(bigLimit || bigOther) && (
         <View pointerEvents="none" style={styles.row}>
           {bigLimit ? <PopIcon classId={bigLimit.classId} size={size} halo={over} /> : null}

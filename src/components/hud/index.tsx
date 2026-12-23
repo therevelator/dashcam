@@ -15,7 +15,7 @@ import { computeZones, MIN_SCALE, RAIL_RIGHT, SAFE_PAD } from './zones'
 import { t, useLang } from '../../i18n'
 import { DeckHud } from './deck'
 import { DialHud } from './dials'
-import { isDeckTheme, isDialTheme } from './deck/skins'
+import { classicScale, isDeckTheme, isDialTheme } from './deck/skins'
 
 export type UiTheme = 'frost' | 'neon' | 'crystal' | 'military' | 'carbon' | 'retro' | 'drive' | 'glass' | 'cluster' | 'hud'
 export type { HudProps } from './types'
@@ -37,7 +37,16 @@ export const UI_THEMES: { value: UiTheme; label: string }[] = [
  * Poziția camerei din față (PiP) pentru fiecare temă. Preview-ul e desenat de ecranul camerei,
  * nu de temă, ca la schimbarea temei / orientării să se mute doar chenarul, fără remontare.
  */
-export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; right: number; left: number }, winW: number) {
+export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; right: number; left: number }, winW: number, k = 1) {
+  // pe tabletă totul crește odată cu HUD-ul (k), măsurat de la marginile sigure
+  if (k !== 1) {
+    const f = pipBase(theme, portrait, { top: 0, right: 0, left: 0 }, winW / k)
+    return { ...f, width: f.width * k, height: f.height * k, top: i.top + f.top * k, right: isDeckTheme(theme) ? winW - i.left - (12 + f.width) * k : i.right + f.right * k }
+  }
+  return pipBase(theme, portrait, i, winW)
+}
+
+function pipBase(theme: UiTheme, portrait: boolean, i: { top: number; right: number; left: number }, winW: number) {
   // temele cu panouri jos: în stânga, sub banda de stare (în dreapta stau viteza, expunerea și zoom-ul)
   if (isDeckTheme(theme)) {
     const size = portrait ? { width: 96, height: 128 } : { width: 150, height: 84 }
@@ -57,14 +66,23 @@ export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; ri
 }
 
 export { RAIL_RIGHT } from './zones'
-export { isDeckTheme, isDialTheme } from './deck/skins'
+export { classicScale, hudScale, isDeckTheme, isDialTheme } from './deck/skins'
 
 export function HudLayer(p: HudProps & { theme: UiTheme; alertsOn?: boolean }) {
   const textOnly = useSettings().hudTextOnly
   const { theme } = p
+  const win = useWindowDimensions()
   if (isDialTheme(theme) && !textOnly) return <DialHud {...p} theme={theme} />
   if ((theme === 'frost' || theme === 'neon') && !textOnly) return <DeckHud {...p} theme={theme} />
-  return <ClassicHud {...p} />
+  const k = classicScale(win.width, win.height)
+  if (k === 1) return <ClassicHud {...p} />
+  // temele mai vechi au mărimi fixe, de telefon: pe tabletă se așază ca pe un ecran mai mic și se măresc
+  const i = p.insets
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, width: win.width / k, height: win.height / k, transform: [{ scale: k }], transformOrigin: 'top left' }}>
+      <ClassicHud {...p} insets={{ top: i.top / k, bottom: i.bottom / k, left: i.left / k, right: i.right / k }} />
+    </View>
+  )
 }
 
 function ClassicHud({ theme, alertsOn, ...p }: HudProps & { theme: UiTheme; alertsOn?: boolean }) {
@@ -191,8 +209,8 @@ function LeftStack({
   useLang()
   const obdPos = useSettings().obd.widgetPos ?? 'top'
   const drive = theme === 'drive'
-  const { height: winH } = useWindowDimensions()
-  const topHere = obdPos === 'top' && !(drive && obdTopInStatus(p.portrait, winH))
+  const { width: winW, height: winH } = useWindowDimensions()
+  const topHere = obdPos === 'top' && !(drive && obdTopInStatus(p.portrait, winH / classicScale(winW, winH)))
   const obdAll = !!p.obdKeys?.length && (obdPos === 'left' || topHere) ? p.obdKeys : null
   // ce nu încape (sub MIN_SCALE) se ascunde în ordinea: busolă → forța g → OBD peste 2 → Parcare / Alerte
   const hasCompass = !drive && !!p.compass
