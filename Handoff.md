@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-23. Covers `main` up to `43eef58` (the app is now called IronGate Drive).
+**Last updated:** 2026-12-23. Covers `main` up to `48b75bf` (new Offroad screen, offline map, phone and tablet mode).
 
 ## Keep this file current
 
@@ -27,7 +27,7 @@ The repository is **public**. Never write keys, tokens, passwords, Live links, e
 
 **IronGate Drive** (called DashCam until build 124): a dashcam app for Android 7+ and iPhone, with an English and Romanian interface. It records in a loop, saves clips on impact or on demand, and adds speed limits and traffic signs, trips and reports, parking alerts on Telegram, OBD-II data, a Live page in the browser and Google Drive backup. Recognition and scoring run on the phone. Proprietary license (IronGate Software LTD).
 
-Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, TypeScript, plus a local native module in Kotlin and Swift.
+Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/maplibre-react-native`, Offroad map), TypeScript, plus a local native module in Kotlin and Swift.
 
 ## Layout
 
@@ -35,14 +35,14 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, TypeScript, plus a local 
 |---|---|
 | `App.tsx` | Entry: permissions, orientation, and switching screens with plain state |
 | `src/screens/` | Camera, Clips, Drive, OBD, Offroad, Settings, System status, Language |
-| `src/components/` | UI pieces. `hud/` = camera-screen themes; `hud/deck/` = Frost, Neon; `hud/dials/` = Crystal, Military, Carbon, Retro. `offroad/` = compass, inclinometer |
+| `src/components/` | UI pieces. `hud/` = camera-screen themes; `hud/deck/` = Frost, Neon; `hud/dials/` = Crystal, Military, Carbon, Retro. `offroad/` = compass, inclinometer, value cards, map. `NavFrame.tsx` = navigation bar; `scaled.tsx` = text and icons that grow on a tablet |
 | `src/hooks/` | Camera engine, loop recorder, sensors, sign recognition, Live, parking, Telegram |
-| `src/lib/` | Logic: settings, secrets, trips, reports, signs, speed map, score, integrity, pitch and roll (`attitude*.ts`), Offroad (`offroad*.ts`), `obd/` |
+| `src/lib/` | Logic: settings, secrets, trips, reports, signs, speed map, score, integrity, pitch and roll (`attitude*.ts`), Offroad (`offroad*.ts`), offline map (`map/`), phone / tablet rule (`screenLayout.ts`), `obd/` |
 | `src/i18n/` | Translations. The key is the Romanian text; `en.ts` maps it to English |
 | `modules/dashcam-storage/` | Native code: storage, Live server and page, tunnel and relay, video export, plate blur, OBD |
-| `tools/` | Check scripts, model training, speed map, Cloudflare Live relay, evidence verifier |
+| `tools/` | Check scripts, model training, speed map, offroad map, Cloudflare Live relay, evidence verifier |
 | `patches/` | Fixes to VisionCamera and fast-tflite, applied by `npm ci` |
-| `.github/workflows/` | `build.yml` (app), model training, monthly speed map |
+| `.github/workflows/` | `build.yml` (app), `native-check.yml` (trial compile on branches), model training, monthly speed map and offroad map |
 
 ## Traps
 
@@ -53,7 +53,10 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, TypeScript, plus a local 
 - **Secrets never go in `settings.json`.** Use `src/lib/secrets.ts` (Keychain / Keystore). Do not add `expo-secure-store`.
 - **Every `Modal` uses `ALL_ORIENTATIONS`**, otherwise iOS crashes in locked landscape.
 - **Edit `patches/` by hand.** Regenerating a patch can lose older fixes.
-- **Pushing some paths on a `claude/**` branch starts a long workflow:** `tools/plates-model/**`, `tools/speed-map/**`, `plates-model.yml` or `speed-map.yml`. Sign model v4 trains only on demand.
+- **Pushing some paths on a `claude/**` branch starts a long workflow:** `tools/plates-model/**`, `tools/speed-map/**`, `plates-model.yml` or `speed-map.yml`. The offroad map does the same: `tools/offroad-map/**` and `offroad-map.yml`. Sign model v4 trains only on demand.
+- **Never run `build.yml` on a branch as a trial:** it publishes the Live relay. Use `native-check.yml`, which only compiles both apps.
+- **`metro.config.js` is needed:** it lets the map fonts (`.pbf`) into the app. Text on the map disappears without it.
+- **A new map file gets a new version in its name:** the map engine remembers the old file's directory by address.
 - **Native classes looked up by name need a keep rule** in `modules/dashcam-storage/android/consumer-rules.pro`. R8 renamed `PreviewView` in release builds and Live had no video; `build.yml` now checks the APK for it.
 - **Local HTTP to 127.0.0.1 from Kotlin must use a plain socket:** release builds block HttpURLConnection and OkHttp over `http://`.
 - **The old name stays in the ids on purpose:** `com.dashcam.app`, the `dashcam://` scheme, the slug, storage and keychain ids, module names. Changing them would install a second app without the owner's clips and settings. `expo prebuild` names the iOS project `IronGateDrive`, and `build.yml` uses that name.
@@ -71,7 +74,9 @@ All the work that started on 2026-12-21 and is on `main`:
 - **New name, IronGate Drive**, everywhere the user sees it: icon label, texts, permissions, reports, Telegram, Live page, stamp on video, file names of the APK and IPA. The Google Drive folder `DashCam` is renamed in place, so its files and links stay. New gallery copies go to an album with the new name; older copies stay in `DashCam`.
 - **Themes:** Frost (default) and Neon with panels at the bottom; Crystal, Military, Carbon and Retro with two dials. Cockpit is gone and a saved Cockpit setting becomes Carbon. Satellite count (Android; GPS signal quality on iPhone), OBD values in the bottom area, top bar Permanent / Collapsed, zoom capped at 3x. See [docs/themes.md](docs/themes.md).
 - **Text-only HUD:** the buttons are back (record, settings, quick access, save, photo). In build 113 it had none, so there was no way out of it.
-- **Offroad mode**, off by default, always reachable from Quick access: large compass, recorded track with backtrack and GPX, obstacles, inclinometer with rollover warning, OBD values, and a choice for a phone in the mount or in a pocket. See [docs/offroad.md](docs/offroad.md).
+- **Offroad mode**, off by default, always reachable from Quick access; turning it on opens its screen. The live camera is a circle inside the compass, with the camera controls and the normal recorder, so clips go to the usual place. Value cards with charts over time are beside it, next to a new inclinometer. *Settings* in its bottom bar chooses the data sources and what is shown. Track with backtrack and GPX, obstacles, rollover warning, and a choice for a phone in the mount or in a pocket stay. See [docs/offroad.md](docs/offroad.md).
+- **Offroad topographic map that works without signal:** relief contours, tracks coloured by grade, fords. The Romania file (495 MB) is downloaded once in the app from release `offroad-map-ro-v1`, which `offroad-map.yml` rebuilds monthly; areas of other countries can be saved separately, and there is an online fallback. See [docs/offroad-map.md](docs/offroad-map.md).
+- **Phone and tablet mode**, chosen automatically (tablet = short side of the window at least 600 dp), portrait and landscape. On a tablet the HUD and text are larger, navigation stays on screen, and trips show the list and the details side by side.
 - **Pitch and roll** on the real axes of the phone, with history in trip details, the Drive screen, clip details and the PDF reports. Older trips have no history. See [docs/telemetry.md](docs/telemetry.md).
 - **Traffic signs:** several signs per frame, yellow temporary signs, a filter for signs of other roads, the map limit after a turn, the limit in exported video follows the drive, "wrong way" is never shown. Each sign is announced once. A 30 limit ends 50 m after the sign unless it is repeated, then the previous limit returns. Faster analysis on Android 9 and older (up to 4 threads, image conversion in native code). A limit that cannot exist on the current road (120 on a national road, 5 / 10 from a factory entrance) is ignored, as is the map limit of a service road above about 40 km/h, and only one speed limit is shown at a time. See [docs/driving.md](docs/driving.md).
 - **Exported overlay:** signs are at most 1/9 of the frame height (video and photos); Stop, Yield and keep-right / left signs leave it after 12 s. See [docs/overlay-export.md](docs/overlay-export.md).
@@ -92,6 +97,8 @@ All the work that started on 2026-12-21 and is on `main`:
 
 From the latest pushes:
 
+- **New Offroad screen, camera inside the compass and the offline map:** type check, check scripts and drawings in desktop Chromium, with the real Romania file. The camera circle, the map engine, the 495 MB download and use without signal were never tried on a phone or iPad.
+- **Phone and tablet mode:** screenshots in a desktop browser at iPad, Android tablet and phone sizes only. On an iPad the Drive, Glass, Cluster and HUD themes are enlarged as a whole and text may look slightly soft.
 - **`trip_details.pdf` and the fuller trip PDF:** checked in desktop Chromium with synthetic data. Never made on a phone, and the real street map in the PDF was not seen.
 - **New name:** type check, translation check and `expo prebuild` for both platforms only. Renaming the Google Drive folder was never run on a real account.
 - **English texts, new score weights, app icon, map limit of service roads:** checks and type check only.
@@ -100,7 +107,6 @@ From the latest pushes:
 - **Stable Live video and the tunnel fallback:** checked on a desktop with simulated networks. On build 118 the owner saw video only some of the time.
 - **Clips list, Delete all, impact without potholes, hard braking in Saved:** type-checked; simulated shocks pass the check script.
 - **Signs announced once, the 30 limit ending after 50 m, the search for newer models, faster analysis on Android 9:** type-checked only. The last one changes C++ in `patches/react-native-fast-tflite+3.0.1.patch`.
-- **Offroad in Quick access.**
 - **GoPro:** never tried with a real camera. To check first: *Settings → GoPro → Test*, the live image while recording, and copying and deleting over Wi-Fi.
 - **Dial themes Crystal, Military, Carbon, Retro:** type-checked, never run on a device or simulator.
 - **Text-only HUD buttons.**
@@ -131,6 +137,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
+| 2026-12-23 | `48b75bf` | 126 (check Actions) | New Offroad screen with the camera in the compass, charts and its own settings, offline topographic map of Romania, automatic phone and tablet mode |
 | 2026-12-23 | `43eef58` | 125 | New name, IronGate Drive, in the app, reports, Telegram, Live page, build files |
 | 2026-12-22 | `9c16c58` | 124 | Full trip report in the evidence ZIP and trip PDF, whole app in English, driver score weights, Cloudflare Live link works in release builds, both Live links on Telegram, new app icon |
 | 2026-12-22 | `477f286` | 123 | One speed limit at a time, implausible limits ignored, smaller signs in the overlay |
