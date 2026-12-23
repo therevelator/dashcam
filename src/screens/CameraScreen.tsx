@@ -928,7 +928,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const k = Math.cos((gps.latitude * Math.PI) / 180)
     const d = Math.hypot((gps.latitude - p.lat) * 111_320, (gps.longitude - p.lon) * 111_320 * k)
     // salturi de GPS (tunel, fix nou) nu se adună; nici tremuratul poziției cât stăm pe loc, altfel o
-    // limită de 30 (50 m) ar expira la semafor
+    // limită de 30 (300 m) ar expira la semafor
     if (d < 300 && (kmh == null || kmh >= 3)) roadCtx.current.odoM += d
   }, [gps])
   roadCtx.current.country = country

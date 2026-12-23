@@ -40,6 +40,8 @@ jobs:
           node --experimental-strip-types tools/gopro/check_gopro.mts
           node --experimental-strip-types tools/parking/check_parking.mts
           node --experimental-strip-types tools/signs-model/check_signs_load.mts
+          node --experimental-strip-types tools/signs-model/check_sign_filter.mts
+          node --experimental-strip-types tools/signs-model/check_sign_track.mts
       - name: Pagina Live (scriptul valid în ro și en)
         run: node tools/live-page/check_live_page.mjs
       - name: Texte românești netraduse (avertisment, nu oprește build-ul)
