@@ -25,6 +25,8 @@ object LiveServer {
   private const val TAG = "DashcamLive"
   /** un browser ține până la 6 conexiuni, iar cele moarte de pe un tunel mai stau o vreme agățate */
   private const val MAX_CLIENTS = 24
+  /** antet în fiecare răspuns: tunelul își recunoaște telefonul (LiveTunnel.askSelf) */
+  const val MARK = "X-Dashcam"
   private const val BOUNDARY = "dashcamframe"
 
   @Volatile private var server: ServerSocket? = null
@@ -153,7 +155,7 @@ object LiveServer {
   private fun adapt(limited: Boolean, delay: Long, fps: Double) {
     val slow = delay > SLOW_MS
     autoFps = if (slow) (fps * 1.2 + 1).toInt().coerceIn(4, AUTO_FPS_MAX) else (autoFps + 1).coerceAtMost(AUTO_FPS_MAX)
-    if ((slow || (limited && delay > 1_000)) && fps < 8) {
+    if ((slow || (limited && delay > 1_000)) && fps < SMOOTH_FPS) {
       good = 0
       if (++bad >= 3 && level < SCALE.size - 1) {
         level++
@@ -173,6 +175,8 @@ object LiveServer {
   /** peste atât, cadrele se adună pe drum: rețeaua nu duce */
   private const val SLOW_MS = 1_600L
   private const val AUTO_FPS_MAX = 15
+  /** sub atât se vede cadru cu cadru: pe rețea slabă micșorăm imaginea, nu ritmul */
+  private const val SMOOTH_FPS = 11.0
   private val SCALE = doubleArrayOf(1.0, 0.75, 0.55, 0.42, 0.32)
 
   /** cu cât se micșorează cadrul față de rezoluția cerută (1 = deloc) */
@@ -445,7 +449,7 @@ val r = if (cleanPath != r0.path) Req(r0.method, cleanPath, r0.query, r0.headers
       else -> "Service Unavailable"
     }
     val head = "HTTP/1.1 $code $status\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\n" +
-      "Cache-Control: no-store\r\nConnection: close\r\n$extra\r\n"
+      "Cache-Control: no-store\r\n$MARK: 1\r\nConnection: close\r\n$extra\r\n"
     out.write(head.toByteArray())
     out.write(body)
     out.flush()

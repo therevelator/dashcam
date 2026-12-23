@@ -5,6 +5,7 @@ import { NitroModules } from 'react-native-nitro-modules'
 import { loadImage, type Image } from 'react-native-nitro-image'
 import { useFrameOutput, type CameraOutput, type Frame, type PreviewView } from 'react-native-vision-camera'
 import { createWorkletRuntime, scheduleOnRN, scheduleOnRuntime } from 'react-native-worklets'
+import { previewPixels } from '../../modules/dashcam-storage/src'
 import { IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { notify } from '../lib/events'
 import { journalEvent } from '../lib/journal'
@@ -902,8 +903,9 @@ export function useSignRecognizer(
         const t = Date.now()
         startedAt = t
         try {
-          const img = await view.takeSnapshot()
-          const imgBox = NitroModules.box(img) as unknown as Boxed<Image>
+          // Android: pixelii micșorați, direct; altfel (iPhone sau preview negăsit) poza preview-ului
+          const px = await previewPixels(1280)
+          const imgBox = px ? null : (NitroModules.box(await view.takeSnapshot()) as unknown as Boxed<Image>)
           const det = detBox
           const cls = clsBox
           const lay = layout
@@ -916,17 +918,23 @@ export function useSignRecognizer(
             let nb = 0
             let hit = false
             try {
-              let im = imgBox.unbox()
-              // cel mult 1280 pe latura lungă: destul pentru semne, mai rapid de citit
-              const k = Math.min(1, 1280 / Math.max(im.width, im.height))
-              if (k < 1) im = im.resize(Math.round(im.width * k), Math.round(im.height * k))
-              const raw = im.toRawPixelData()
-              const fmt = raw.pixelFormat as string
+              let raw: { buffer: Uint8Array; width: number; height: number }
+              let fmt = 'RGBA'
+              if (px) raw = { buffer: px.rgba, width: px.width, height: px.height }
+              else {
+                let im = imgBox!.unbox()
+                // cel mult 1280 pe latura lungă: destul pentru semne, mai rapid de citit
+                const k = Math.min(1, 1280 / Math.max(im.width, im.height))
+                if (k < 1) im = im.resize(Math.round(im.width * k), Math.round(im.height * k))
+                const d = im.toRawPixelData()
+                fmt = d.pixelFormat as string
+                raw = { buffer: new Uint8Array(d.buffer), width: d.width, height: d.height }
+              }
               const bpp = fmt.length
               const ch = [fmt.indexOf('R'), fmt.indexOf('G'), fmt.indexOf('B')]
               fdesc = `preview ${raw.width}×${raw.height} ${fmt}`
               const r = analyzePixels(
-                new Uint8Array(raw.buffer),
+                raw.buffer,
                 [raw.width, raw.height, raw.width * bpp, bpp, 0],
                 ch,
                 det.unbox(),

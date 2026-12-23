@@ -94,6 +94,17 @@ export function linkLines(links: PublicLink[]): string[] {
   return links.map((l) => (l.kind === 'serveo' ? tr('🌍 Serveo: {0}', { 0: l.url }) : tr('🌍 Tunel de rezervă: {0}', { 0: l.url })))
 }
 
+/** subdomeniul cerut la tunel: al acestui telefon, aleator, ca să nu se ciocnească cu al altcuiva */
+function tunnelName(): string | null {
+  const cur = getSettings().live.tunnelName
+  if (cur) return cur
+  const id = live.newKey()?.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14)
+  if (!id || id.length < 10) return null
+  const name = `ig${id}`
+  updateSettings((s) => ({ ...s, live: { ...s.live, tunnelName: name } }))
+  return name
+}
+
 /** cheie nouă: linkurile vechi nu mai merg */
 export function resetLiveKey() {
   const k = live.newKey()
@@ -256,7 +267,7 @@ export function useLive(o: Options): LiveStatus {
     // portul real (dacă cel din setări era ocupat, serverul a luat altul)
     const t = setTimeout(() => {
       const p = live.info()?.port
-      if (p) live.tunnelStart(p)
+      if (p) live.tunnelStart(p, tunnelName())
     }, 500)
     return () => {
       clearTimeout(t)
@@ -270,8 +281,14 @@ export function useLive(o: Options): LiveStatus {
     // video doar cu aplicația pe ecran: în fundal preview-ul nu mai produce cadre
     if (!supported || !o.active || !o.video || !watching || !o.foreground) return
     let stop = false
-    /** cadre native ratate la rând (preview negăsit) */
+    /** 5 = calea nativă nu găsește preview-ul, mergem pe rezervă */
     let missed = 0
+    /** cerut din pagină (0 = Auto, cât duc telefonul și rețeaua); telefon încins = 1/s */
+    const wantedFps = () => {
+      if (ref.current.slow) return 1
+      const i = live.info()
+      return i?.fps || (i?.autoFps ?? AUTO_FPS_CAP)
+    }
     const grab = async (view: PreviewView | null, push: (b: Uint8Array) => void) => {
       if (!view) return
       const q = QUALITY[live.info()?.quality ?? '720'] ?? QUALITY['720']
@@ -291,8 +308,6 @@ export function useLive(o: Options): LiveStatus {
           const fv = ref.current.frontView?.current
           const front = !!ref.current.dual && want === 'front' && !!fv
           const src = front ? fv : ref.current.previewView.current
-          // Android: cadrul se face nativ, mic (takeSnapshot citea tot ecranul pe firul UI de câteva
-          // ori pe secundă și scăpa cadre din înregistrare cât se uita cineva)
           const q = QUALITY[live.info()?.quality ?? '720'] ?? QUALITY['720']
           // rezoluția cerută e maximul: pe rețea slabă serverul o coboară, ca imaginea să curgă
           const scale = live.info()?.scale ?? 1
@@ -300,27 +315,33 @@ export function useLive(o: Options): LiveStatus {
           const jpeg = Math.round(q.jpeg - (1 - scale) * 20)
           // GoPro fără imagine: nu trimitem altă cameră în locul ei, pagina spune ce lipsește
           const gopro = want === 'gopro' && !!ref.current.gopro
-          if (gopro) await live.pushGopro(width, jpeg)
-          const pushed = gopro ? true : Platform.OS === 'android' ? await live.pushPreview(width, jpeg, front) : null
-          missed = pushed === false ? missed + 1 : 0
-          // rezervă: calea nativă nu există sau nu găsește preview-ul de câteva ori la rând
-          if (pushed == null || missed >= 5) await grab(src, live.frame)
+          if (gopro) {
+            live.previewStop()
+            await live.pushGopro(width, jpeg)
+          } else {
+            // Android: ritmul îl ține partea nativă; aici doar îi spunem ce vrea pagina acum
+            const ran = Platform.OS === 'android' ? live.previewRun(width, jpeg, front, wantedFps()) : null
+            if (ran === true) {
+              missed = 0
+              await new Promise((r) => setTimeout(r, 300))
+              continue
+            }
+            // rezervă: calea nativă nu există sau nu găsește preview-ul
+            missed = ran === false ? 5 : 0
+            await grab(src, live.frame)
+          }
         } catch (e) {
           // preview oprit / în reconfigurare: încercăm la următorul pas
           console.warn('Live: cadru', (e as Error)?.message)
         }
-        // fps cerut din pagină (0 = Auto -> cât poate telefonul); încins = 1/s. Pașii mici sunt
-        // oricum limitați de timpul de snapshot+encodare, iar pagina coboară singură pe Auto dacă
-        // rețeaua nu ține (vezi LivePage). req schimbat din pagină se aplică imediat (citit în buclă).
-        const req = live.info()?.fps ?? 0
-        const want = ref.current.slow ? 1 : req > 0 ? req : live.info()?.autoFps ?? AUTO_FPS_CAP
         // takeSnapshot citește tot ecranul pe firul UI: pe Android rar, să nu piardă cadre înregistrarea
-        const fps = missed >= 5 ? Math.min(want, 2) : want
+        const fps = missed >= 5 ? Math.min(wantedFps(), 2) : wantedFps()
         await new Promise((r) => setTimeout(r, Math.max(10, 1000 / fps - (Date.now() - t0))))
       }
     })()
     return () => {
       stop = true
+      live.previewStop()
     }
   }, [supported, o.active, o.video, watching, o.slow, o.foreground])
 
