@@ -66,7 +66,7 @@ Boulder, ditch, water, mud, fallen tree, steep slope, other. Saved at the car's 
 
 ## Inclinometer and rollover warning
 
-- Angles of the **car**: pitch and roll measured from the position saved with *Set to zero*, on level ground with the phone in its mount. The forward axis is the one learned from GPS (see [telemetry.md](telemetry.md)); without it, forward is where the rear camera points. No warning before the zero is set.
+- Angles of the **car**: pitch and roll measured from the position saved with *Set to zero*, on level ground with the phone in its mount. The level screen (the camera's `HorizonLevel`) opens by itself when you enter Offroad with the car stopped, and closes when you drive off; the orange message and the *Set to zero* button open it again. The forward axis is the one learned from GPS (see [telemetry.md](telemetry.md)); without it, forward is where the rear camera points. No warning before the zero is set.
 - Caution from 70% of the chosen limit, alarm at the limit after 0.4 s, repeated every 4 s, at most 5 times. The limits are set by the user; the app does not know the car's real rollover angle.
 - Above 65° the phone is assumed to have moved in the mount.
 - *Alerts off* silences the sounds; messages and vibration stay.

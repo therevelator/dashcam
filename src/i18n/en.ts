@@ -2462,9 +2462,6 @@ export const en: Record<string, string> = {
   'Încheie': 'Finish',
   'Traseu salvat': 'Track saved',
   'Traseu prea scurt sau nesalvat': 'Track too short or not saved',
-  'Mașina e oprită pe loc drept?': 'Is the car stopped on level ground?',
-  'Înclinarea de acum devine zero. Pune telefonul în suport așa cum rămâne la drum și repetă dacă îl muți.': 'The current tilt becomes zero. Put the phone in the mount the way it stays while driving, and repeat if you move it.',
-  'Da, pune la zero': 'Yes, set to zero',
   'Pune la zero': 'Set to zero',
   'Înclinometru pus la zero': 'Inclinometer set to zero',
   'Telefonul s-a mișcat în suport. Pune înclinometrul la zero pe loc drept.': 'The phone moved in the mount. Set the inclinometer to zero on level ground.',
@@ -2850,4 +2847,7 @@ export const en: Record<string, string> = {
   "{0}° stânga": "{0}° left",
   "{0} pe {1}": "{0} over {1}",
   'output video': 'video output',
+  'Pune inclinometrul la zero': 'Set the inclinometer to zero',
+  'Oprește mașina pe loc drept, cu telefonul în suport așa cum rămâne la drum. Repetă dacă îl muți.': 'Stop the car on level ground, with the phone in the mount the way it stays while driving. Repeat if you move it.',
+  'Acum: ruliu {0}°, tangaj {1}°': 'Now: roll {0}°, pitch {1}°',
 }

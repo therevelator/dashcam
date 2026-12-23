@@ -3,6 +3,7 @@ import { type ComponentProps, type ComponentRef, memo, useCallback, useEffect, u
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { HorizonLevel } from '../components/hud/HorizonLevel'
 import { EngineAlert } from '../components/obd/EngineAlert'
 import { DataConfig } from '../components/offroad/DataConfig'
 import { Compass, HOLE } from '../components/offroad/Compass'
@@ -60,6 +61,9 @@ type Icon = ComponentProps<typeof Ionicons>['name']
 /** raza hărții din mijlocul busolei, m */
 const SCALES = [100, 250, 500, 1000, 2500]
 const FIX_STALE_MS = 6000
+/** sub viteza asta mașina e oprită; peste a doua, sigur merge (m/s) */
+const STILL_MS = 1.5
+const DRIVING_MS = 3
 
 /** ce se vede din înclinare: 10 citiri pe secundă, re-randare doar la schimbare de o jumătate de grad */
 function useCarTilt(on: boolean): TiltState | null {
@@ -201,11 +205,15 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
         },
       },
     ])
-  const zero = () =>
-    Alert.alert(tr('Mașina e oprită pe loc drept?'), tr('Înclinarea de acum devine zero. Pune telefonul în suport așa cum rămâne la drum și repetă dacă îl muți.'), [
-      { text: tr('Nu'), style: 'cancel' },
-      { text: tr('Da, pune la zero'), onPress: () => (saveZero() ? notify(tr('Înclinometru pus la zero')) : notify(tr('Lipsesc datele de la accelerometru'), 'error')) },
-    ])
+  // nivela apare la intrarea în Offroad cât mașina stă pe loc și se închide singură când pleacă
+  const [level, setLevel] = useState(() => tiltOn && !((offroadFix()?.speed ?? 0) > STILL_MS))
+  const zero = () => setLevel(true)
+  const saveLevel = () => {
+    const ok = saveZero()
+    if (ok) notify(tr('Înclinometru pus la zero'))
+    else notify(tr('Lipsesc datele de la accelerometru'), 'error')
+    return ok
+  }
 
   // telefonul nu e fix (sau nu are magnetometru): direcția vine doar din mersul GPS și rămâne ultima când stai
   const gpsHeading = free || orient.hasMag === false
@@ -215,6 +223,10 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
   const hdg = gpsHeading ? lastHdg.current : orient.heading
   const alt = orient.altitude ?? (fresh ? fix?.altitude ?? null : null)
   const speed = fresh ? fix?.speed ?? null : null
+  const driving = (speed ?? 0) > DRIVING_MS
+  useEffect(() => {
+    if (driving) setLevel(false)
+  }, [driving])
 
   // un singur mesaj sub busolă: cel mai important
   const banner: { text: string; color: string; onPress?: () => void } | null =
@@ -308,6 +320,12 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
       {banner && (
         <Pressable disabled={!banner.onPress} onPress={banner.onPress} style={[st.banner, { borderColor: banner.color }, tilt?.level === 2 && { backgroundColor: colors.red }]}>
           <Text style={[st.bannerText, { color: tilt?.level === 2 ? '#fff' : banner.color }]}>{banner.text}</Text>
+          {banner.onPress && (
+            <View style={st.bannerBtn}>
+              <Ionicons name="locate-outline" size={18} color="#202328" />
+              <Text style={st.bannerBtnText}>{tr('Pune la zero')}</Text>
+            </View>
+          )}
         </Pressable>
       )}
       {g && (
@@ -540,6 +558,16 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
         {report && <TrailReport start={report.start} end={report.end} onClose={() => setReport(null)} />}
       </Modal>
 
+      {level && tiltOn && (
+        <HorizonLevel
+          onClose={() => setLevel(false)}
+          offroad={{
+            onZero: saveLevel,
+            car: tilt && !tilt.moved ? tr('Acum: ruliu {0}°, tangaj {1}°', { 0: Math.round(tilt.roll), 1: Math.round(tilt.pitch) }) : null,
+          }}
+        />
+      )}
+
       {metric && (
         <Sheet title={metric.label} onClose={() => setMetric(null)} portrait={portrait} bottom={insets.bottom}>
           <MetricDetail m={metric} width={Math.min(win.width, 620) - 28} minutes={o.chartMin} now={now} />
@@ -567,8 +595,9 @@ const Mask = memo(function Mask({ w, h, lens }: { w: number; h: number; lens: Le
 function Btn({ icon, text, onPress, color = colors.text, big }: { icon: Icon; text: string; onPress: () => void; color?: string; big?: boolean }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [st.btn, big && st.btnBig, pressed && { opacity: 0.6 }]}>
-      <Ionicons name={icon} size={big ? 26 : 18} color={color} />
-      <Text style={[st.btnText, big && { fontSize: 13, textAlign: 'center' }]} numberOfLines={2}>
+      <Ionicons name={icon} size={big ? 26 : 20} color={color} />
+      {/* un singur cuvânt nu se rupe pe două rânduri: se micșorează */}
+      <Text style={[st.btnText, big && { fontSize: 13 }]} numberOfLines={text.includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.2}>
         {text}
       </Text>
     </Pressable>
@@ -625,14 +654,16 @@ const st = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 12, fontWeight: '500' },
   banner: { borderWidth: 1.5, borderRadius: 10, padding: 10 },
   bannerText: { fontSize: 14, fontWeight: '700', textAlign: 'center' },
+  bannerBtn: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 6, marginTop: 8, borderRadius: 8, backgroundColor: colors.orange, paddingHorizontal: 16, paddingVertical: 9 },
+  bannerBtnText: { color: '#202328', fontSize: 14, fontWeight: '800' },
   guide: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderRadius: 12, padding: 12 },
   guideBig: { color: colors.text, fontSize: 24, fontWeight: '800' },
   guideStop: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 8, backgroundColor: colors.chip },
   gauges: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
   row: { flexDirection: 'row', gap: 8 },
-  btn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, paddingVertical: 11, paddingHorizontal: 6 },
-  btnBig: { flexDirection: 'column', gap: 3, minHeight: 64, paddingVertical: 8, backgroundColor: colors.chip },
-  btnText: { flexShrink: 1, color: colors.text, fontSize: 14, fontWeight: '700' },
+  btn: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, paddingVertical: 8, paddingHorizontal: 4 },
+  btnBig: { minHeight: 64, paddingVertical: 8, backgroundColor: colors.chip },
+  btnText: { color: colors.text, fontSize: 12, fontWeight: '700', textAlign: 'center' },
   foot: { paddingHorizontal: 10, paddingTop: 10, backgroundColor: colors.header },
   kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   kind: { flexGrow: 1, flexBasis: '30%', minHeight: 92, borderRadius: 12, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 6 },
