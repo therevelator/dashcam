@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-23. Covers the code up to `dfb5368` (exposure pill at the top in portrait, on top of `6bbb5eb`: separate Offroad, automatic Parking after 5 minutes, Signs button, auto exposure, Serveo link, all merged) on top of `6fa2beb` (Cloudflare removed).
+**Last updated:** 2026-12-23. Covers the code up to `1540984` (fast Auto exposure for high beams, screen stays at the phone's brightness, Camera off button) on top of `dfb5368`.
 
 ## Keep this file current
 
@@ -54,6 +54,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 - **New text goes through `t()`** and needs an entry in `src/i18n/en.ts`. The Live page puts translations inside JavaScript strings in `LivePage.kt`: an unescaped apostrophe once broke the whole English page. `node tools/live-page/check_live_page.mjs` catches this.
 - **Secrets never go in `settings.json`.** Use `src/lib/secrets.ts` (Keychain / Keystore). Do not add `expo-secure-store`.
 - **Every `Modal` uses `ALL_ORIENTATIONS`**, otherwise iOS crashes in locked landscape.
+- **`LumaSampler.swift` and `LumaRequest.swift` talk through notifications** (`DashcamLumaWant`, `DashcamLuma`), because the two native modules do not see each other. Rename both sides together.
 - **Exposure is in EV on both platforms** only because of `ExposureEv.kt` in the VisionCamera patch. When upgrading VisionCamera, check that Android still converts EV to the CameraX index.
 - **Edit `patches/` by hand.** Regenerating a patch can lose older fixes.
 - **Pushing some paths on a `claude/**` branch starts a long workflow:** `tools/plates-model/**`, `tools/speed-map/**`, `plates-model.yml` or `speed-map.yml`. The offroad map does the same: `tools/offroad-map/**` and `offroad-map.yml`. Sign model v4 trains only on demand.
@@ -102,9 +103,11 @@ All the work that started on 2026-12-21 and is on `main`:
 - **English:** about 330 texts that stayed in Romanian are translated, including evidence file names, sign names, mode and clip reasons in trips already saved.
 - **Telegram off means no warning:** with Telegram alerts switched off, the app no longer says that no token is set (at startup, when Parking starts, in Surveillance settings). The confirmation shown when Surveillance is turned on still mentions it.
 - **App icon:** a dashcam over a night road.
-- **Auto exposure:** on Android the exposure value now reaches the camera in real EV (VisionCamera sent it as a tiny step index, so Auto and the slider did almost nothing). By day Auto lowers down to −2 EV while the sky is blown out and the road stays visible, faster than before, and ignores the black bars around the preview. At night it goes from −1 to +2 EV, starting at +1. See [docs/recording.md](docs/recording.md).
+- **Auto exposure:** on Android the exposure value now reaches the camera in real EV (VisionCamera sent it as a tiny step index, so Auto and the slider did almost nothing). By day Auto lowers down to −2 EV while the sky is blown out and the road stays visible, faster than before, and ignores the black bars around the preview. At night it goes from −1 to +2 EV, starting at +1. It now measures about 5 times a second on both platforms (on iPhone it had no measurements before), and at night an oncoming car's high beams cut the exposure by up to 3 EV at once, so its plate has a chance to be readable. See [docs/recording.md](docs/recording.md).
 - **Secrets** moved from `settings.json` to Keychain / Keystore.
 - **Serveo link and old Android:** without an account Serveo closes the tunnel after 10 minutes; the app now reconnects at once with the same name, so the link stays valid. On Android 9 and older, sign analysis and Live frames leave more processor time for the recording. Without internet, Telegram errors no longer show on the screen. See [docs/live.md](docs/live.md).
+- **Camera off button** on the camera screen, in every mode and theme and in Offroad. Nothing but the user turns the camera back on. See [docs/recording.md](docs/recording.md).
+- **Screen brightness:** the app no longer lowers it while driving, day or night. Only a hot phone still dims it; Parking goes dark as before.
 - **Live page:** the English page starts again; the video, missing in Android release builds, is fixed, and changing camera or resolution no longer restarts the stream. The same fix restores the sky exposure measurement. The video now adapts to a weak network and resumes by itself after an interruption.
 - **Live link:** only through the free tunnel (serveo first, then the backup services); the address changes on reconnect and the new one is sent on Telegram. The Cloudflare relay is gone from the app, its settings, the native code and CI, at the owner's request (too hard for an ordinary user): do not bring it back. The app deletes the old Cloudflare token from the phone at start. See [docs/live.md](docs/live.md).
 - **GoPro Hero 6 as a second (rear) camera**, off until paired in *Settings → GoPro*: starts and stops with the phone over Bluetooth, marks impacts, brakes and saves, live image over the camera Wi-Fi, on the camera screen and on the Live page (Android). It records on its own card; impact and manually saved videos are copied to the phone after the drive. See [docs/gopro.md](docs/gopro.md).
@@ -120,6 +123,7 @@ From the latest pushes:
 - **The P button, parking clip clean-up, Offroad summary and sections in Clips:** type check, check scripts, a JavaScript bundle, and browser pictures with made-up data (P button in all ten themes, Offroad summary, PDF). The map inside the summary, the contour image in the PDF, cutting the clip when a mode changes and automatic deletion were never run on a phone.
 - **Signs button in Quick access and the automatic turn-off:** type check and a check script with simulated load. The thresholds (a quarter of the time stuck, or under about 22 fps on Android 9 and older) were never tried on a phone.
 - **Serveo link after 10 minutes and smoother recording on old Android:** the reconnection was tried only against a test server on a computer, not with Serveo or on a phone. That sign analysis caused the stutter on Android 9 is a guess from the code.
+- **Fast Auto exposure and high beams, Camera off, screen brightness:** simulated scenes, type check and a trial compile only. To look at: an oncoming car with high beams at night, and whether the picture pulses in city lights. The iPhone measurement (`LumaSampler.swift`) never ran on a phone.
 - **Auto exposure:** checked on simulated scenes and by type check only. To look at on the road: sky and road by day, entering and leaving a tunnel, and night in the city, where Android gets more real compensation than before.
 - **Telegram warning hidden when alerts are off, and the "Terrain" title on the English Offroad screen:** type check and translation check only.
 - **New Offroad screen, camera inside the compass and the offline map:** type check, check scripts and drawings in desktop Chromium, with the real Romania file. The camera circle, the map engine, the 495 MB download and use without signal were never tried on a phone or iPad.
@@ -163,7 +167,8 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| 2026-12-23 | `dfb5368` | next one, see Actions | In portrait the exposure pill moved from beside the zoom column to the top |
+| 2026-12-23 | `1540984` | next one, see Actions | Auto exposure measures about 5 times a second and cuts at once for oncoming high beams at night, first Auto measurements on iPhone, no screen dimming while driving (*Screen on* is on from the start), Camera off button in every theme and in Offroad |
+| 2026-12-23 | `dfb5368` | 131 | In portrait the exposure pill moved from beside the zoom column to the top |
 | 2026-12-23 | `6bbb5eb` | 130 | Offroad as a separate area with its own recording, *Finish* summary and history, nothing starts at app launch, Parking after 5 minutes at 0 km/h and back to driving when the car moves, P button under Record, own section and clean-up for parking clips, `OffRoad_` clips in their own section, Offroad trip summary with contour map, no traffic signs in Offroad, status notes no longer cover buttons ("Resume driving" was blocked); Signs button and automatic turn-off when the phone cannot keep up; auto exposure in real EV on Android; the Serveo link keeps its address after 10 minutes; smoother preview and recording on old Android; no Telegram "fetch failed" message without internet |
 | 2026-12-23 | `6fa2beb` | none (128 was cancelled; ships in the next build) | Cloudflare removed completely (relay, settings, texts, native code, CI job); the Live link stays on the free tunnel (Serveo first) |
 | 2026-12-23 | `a1b3666` | 127 (APK only, no macOS runner was free) | No "Telegram not set up" warning while Telegram alerts are off, "Terrain" title on the English Offroad screen |
@@ -172,4 +177,3 @@ Do not start these unless the owner asks:
 | 2026-12-22 | `9c16c58` | 124 | Full trip report in the evidence ZIP and trip PDF, whole app in English, driver score weights, Cloudflare Live link works in release builds, both Live links on Telegram, new app icon |
 | 2026-12-22 | `477f286` | 123 | One speed limit at a time, implausible limits ignored, smaller signs in the overlay |
 | 2026-12-22 | `7d1b133` | 122 | GoPro Hero 6 as a second camera |
-| 2026-12-22 | `cc82f02` | 121 (APK only, no macOS runner was free) | Stable Live video and tunnel fallback, clips list with colors and Delete all, impact without potholes, signs announced once, 30 limit ends after 50 m, faster signs on Android 9, newer models at start, Offroad in Quick access |

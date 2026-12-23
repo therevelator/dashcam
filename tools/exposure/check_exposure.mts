@@ -2,7 +2,7 @@
 // Verifică expunerea Auto pe scene simulate: cerul nu rămâne ars cât drumul se vede, expunerea se
 // așază (nu pulsează), revine în tunel, iar benzile negre din preview nu strică măsurătoarea.
 // node --experimental-strip-types tools/exposure/check_exposure.mts
-import { DAY_RANGE, NIGHT_RANGE, measureSky, SKY_IDLE, skyGuardStep } from '../../src/lib/exposureCore.ts'
+import { DAY_RANGE, GLARE_FLOOR, GLARE_IDLE, GLARE_ON, glareStep, measureSky, NIGHT_RANGE, SKY_IDLE, skyGuardStep, withGlare } from '../../src/lib/exposureCore.ts'
 
 let bad = 0
 const check = (ok, what, extra = '') => {
@@ -62,5 +62,28 @@ for (const road of [-3, -2, -1, 0, 0.5]) {
   check(r.stable, `noapte, drum ${road}: se așază`, `${r.s.ev.toFixed(2)} luma ${r.last.road.toFixed(0)}`)
   check(r.last.road < NIGHT_RANGE.hot, '  nu e supraexpus')
 }
+
+// farurile unei mașini din față, o imagine la 200 ms; pata lor scade cu expunerea (halou)
+function drive(ev, size, ms) {
+  let g = GLARE_IDLE
+  const cuts = []
+  for (let t = 0; t < ms; t += 200) {
+    g = glareStep(g, size(t) * 2 ** (-0.6 * g.cut), t)
+    cuts.push(g.cut)
+  }
+  return { cuts, evs: cuts.map((c) => withGlare(ev, c)) }
+}
+const changes = (a) => a.filter((v, i) => i && v !== a[i - 1]).length
+const pass = drive(1.67, (t) => (t >= 1000 && t < 4000 ? 0.03 : 0), 8000)
+check(pass.cuts[5] === 3 && pass.cuts[4] === 0, 'fază lungă: jos 3 EV la prima imagine')
+check(pass.cuts[19] === 3, '  ține cât trece mașina')
+check(pass.cuts[23] === 0 && changes(pass.cuts) === 2, '  revine în sub o secundă după ea, o singură dată')
+const near = drive(1, (t) => (t < 5000 ? GLARE_ON * 2 ** (t / 1000) : 0), 8000)
+check(near.cuts.every((c, i) => !i || c >= near.cuts[i - 1] || c === 0), 'mașină care se apropie: tăierea doar crește', near.cuts.slice(0, 25).join(' '))
+check(Math.min(...drive(-0.5, () => 0.05, 3000).evs) >= GLARE_FLOOR, 'nu coboară sub minim')
+check(drive(1, () => 0.02, 20000).cuts.at(-1) === 1, 'lumină care stă în cadru: rămâne doar tăierea mică')
+const column = drive(1, (t) => (t % 1500 < 700 ? 0.02 : 0), 20000)
+check(changes(column.cuts.slice(30)) <= 4, 'coloană de mașini: nu pulsează', `${changes(column.cuts.slice(30))} schimbări în 14 s`)
+check(frame(0, { sky: -4, road: -2 }).glare === 0, 'noapte fără faruri: nimic ars în zona mașinilor')
 console.log(bad ? `${bad} probleme` : 'totul e în regulă')
 process.exit(bad ? 1 : 0)

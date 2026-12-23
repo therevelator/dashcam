@@ -32,6 +32,7 @@ export function HudTheme(p: HudProps) {
       </Pressable>
     </RecordPark>,
     <Ring key="photo" icon="camera-outline" onPress={p.onPhoto} />,
+    <Ring key="power" icon={p.cameraOff ? 'videocam-off' : 'videocam-outline'} color={p.cameraOff ? '#ff4a4a' : undefined} onPress={p.onCameraPower} />,
   ]
   return (
     <>

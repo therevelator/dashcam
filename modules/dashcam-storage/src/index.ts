@@ -424,9 +424,10 @@ export function uiFrames(): { ms: number; frames: number; stuckMs: number } | nu
 }
 
 /**
- * Android: imaginea preview-ului principal micșorată la cel mult `maxW` lățime, ca luminanță (un octet
- * pe pixel, base64). Ieftin: GPU-ul desenează direct în bitmap-ul mic (nu citește tot ecranul).
- * null = nu e disponibil (iOS, preview încă negru, modul nativ vechi).
+ * Imaginea camerei din spate micșorată la cel mult `maxW` lățime, dreaptă, ca luminanță (un octet pe
+ * pixel, base64). Android: GPU-ul desenează preview-ul direct în bitmap-ul mic (nu citește tot ecranul).
+ * iOS: pixeli aleși dintr-un cadru al înregistrării (LumaSampler.swift, în patch-ul VisionCamera).
+ * null = nu e disponibil (camera oprită, preview încă negru, modul nativ vechi).
  */
 export async function previewLuma(maxW: number): Promise<{ width: number; height: number; luma: Uint8Array } | null> {
   if (!native?.previewLuma) return null

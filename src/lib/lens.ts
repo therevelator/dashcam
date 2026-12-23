@@ -21,6 +21,8 @@ export interface CameraLive {
   savingUntil: number
   camera: string
   micOn: boolean
+  /** oprită din butonul „Camera off” */
+  off: boolean
   parking: boolean
   zoom: number
   zoomRange: ZoomRange | null
@@ -32,6 +34,7 @@ export interface CameraActions {
   photo: () => void
   save: () => void
   mic: () => void
+  power: () => void
   zoom: (z: number) => void
 }
 
