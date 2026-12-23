@@ -391,9 +391,22 @@ export function useCameraEngine(o: Options) {
     if (!main || !running) return
     safe(() => main.setZoom(o.zoom))
   }, [main, running, o.zoom])
+  /** ultima valoare trimisă camerei de acum: o expunere deja trimisă direct nu se mai trimite la randare */
+  const sentExposure = useRef<{ main: CameraController; ev: number } | null>(null)
+  const setExposureNow = (ev: number) => {
+    if (!main || !running || (sentExposure.current?.main === main && sentExposure.current.ev === ev)) return
+    sentExposure.current = { main, ev }
+    safe(
+      () => main.setExposureBias(ev),
+      () => {
+        if (sentExposure.current?.ev === ev) sentExposure.current = null
+      },
+    )
+  }
   useEffect(() => {
-    if (!main || !running) return
-    safe(() => main.setExposureBias(o.exposure))
+    if (!running) sentExposure.current = null
+    setExposureNow(o.exposure)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [main, running, o.exposure])
   // ---- zona de măsurare a expunerii (AE) ----
   // Doar AE: focalizarea și balansul de alb rămân automate pe tot cadrul. Pe Android rămâne activă
@@ -493,6 +506,8 @@ export function useCameraEngine(o: Options) {
 
   return {
     setZoomNow,
+    /** expunerea, direct pe cameră (Auto la faruri); randarea vine după */
+    setExposureNow,
     /** null cât camera nu rulează */
     zoomInfo,
     /** sesiunea e legată exact pe configurația cerută, aplicația e în față și camera merge */

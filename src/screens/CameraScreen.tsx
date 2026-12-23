@@ -75,6 +75,7 @@ import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { useLocation } from '../hooks/useLocation'
 import { useOffroad } from '../hooks/useOffroad'
 import { setOffroad } from '../lib/offroad'
+import { cameraIsOff, setCameraOff, useCameraOff } from '../lib/cameraPower'
 import { cameraActions, type LensRect, setCameraLive, useLens } from '../lib/lens'
 import { useMapSpeedLimit } from '../hooks/useMapSpeedLimit'
 import { ensureSpeedMap } from '../lib/speedMap'
@@ -367,6 +368,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const sub = AppState.addEventListener('change', (s) => setAppActive(s === 'active'))
     return () => sub.remove()
   }, [])
+  // butonul „Camera off”: întâi se închide clipul, abia apoi camera (camClosed)
+  const camOff = useCameraOff()
+  const [camClosed, setCamClosed] = useState(camOff)
   // semnele de circulație: tot pe al treilea output, doar în mers (în parcare are prioritate detecția)
   // În față + spate camera din spate are doar preview + video (vezi mai jos), deci semnele nu au cadre
   // cald (45 °C): semne la 1/s; fierbinte (48 °C): semne oprite
@@ -384,7 +388,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const signsAutoOff = useSignsAutoOff()
   const [signsRunning, setSignsRunning] = useState(false)
   const signsMs = useRef(0)
-  const signsLoad = useSignsLoad(signsRunning && visible && appActive, () => signsMs.current)
+  const signsLoad = useSignsLoad(signsRunning && visible && appActive && !camOff, () => signsMs.current)
   // o cameră: al treilea output; Spate+Față: imaginea preview-ului din spate (fața nu se analizează)
   const signs = useSignRecognizer(
     SIGNS_SUPPORTED && settings.signs.enabled && !signsAutoOff && !parking && !offroad && !signsPaused,
@@ -392,7 +396,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     // Android vechi peste 1080p: tot din preview, fără al treilea flux YUV (vezi heavyOld)
     isDual || heavyOld ? 'preview' : 'frames',
     backPreviewView,
-    signsLoad === 'normal' && (signsSlow || stoppedRef.current) ? 'slow' : signsLoad,
+    // camera oprită: ultima imagine rămâne în preview, nu o analizăm la nesfârșit
+    camOff ? 'hold' : signsLoad === 'normal' && (signsSlow || stoppedRef.current) ? 'slow' : signsLoad,
     roadCtx,
   )
   signsMs.current = signs.stats?.ms ?? 0
@@ -415,7 +420,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // indicatorul de stare al semnelor: rulează sau de ce nu rulează (null = oprite din Setări)
   const signsStatus: SignStatus | null = (() => {
     // în Parcare pauza e normală, iar pastila Parcare o spune deja
-    if (!SIGNS_SUPPORTED || !settings.signs.enabled || signsAutoOff || offroad || parking) return null
+    if (!SIGNS_SUPPORTED || !settings.signs.enabled || signsAutoOff || offroad || parking || camOff) return null
     const m = signs.modelStatus
     if (m.state === 'missing') return { tone: 'warn', text: tr('Semne: model lipsă (Setări → Semne)') }
     if (m.state === 'downloading') return { tone: 'warn', text: tr('Semne: se descarcă modelul…') }
@@ -505,17 +510,19 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const sunDark = useSunDark(gpsRef)
   const autoNightEv = nightMode || sunDark
   const lightEv = useLightExposure(settings.sensors.lightExposure && !parking && autoExpo && !autoNightEv)
+  const exposureNow = useRef<((auto: number) => void) | null>(null)
   const sky = useSkyGuard(
-    autoExpo && !parking && !!device?.supportsExposureBias,
-    backPreviewView,
-    signsSlow || stoppedRef.current,
+    autoExpo && !parking && !camOff && !!device?.supportsExposureBias,
+    // doar căldura o rărește: și pe loc vin mașini cu faza lungă
+    thermal.level >= 1,
     autoNightEv,
     expo.skyGuard,
+    exposureNow,
   )
   const autoEv = sky.active || autoNightEv ? sky.ev : lightEv
-  const exposure = device?.supportsExposureBias
-    ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure + (autoExpo ? autoEv : expo.comp ?? 0)))
-    : 0
+  const exposureFor = (ev: number) =>
+    device?.supportsExposureBias ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure + ev)) : 0
+  const exposure = exposureFor(autoExpo ? autoEv : expo.comp ?? 0)
   // măsurarea pe drum: la condus (nu în parcare, unde camera supraveghează tot cadrul)
   const meterZone = expo.roadMetering && !parking ? ROAD_ZONE : null
   // zoom-ul ales pe camera curentă (ciupire / butoane), ținut separat pe fiecare cameră; implicit cel al
@@ -561,7 +568,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const engine = useCameraEngine({
     connections,
     configKey,
-    isActive: appActive && !!device,
+    isActive: appActive && !!device && !(camOff && camClosed),
     zoom,
     exposure,
     meterZone,
@@ -617,6 +624,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     }
   }, [mode.cameraKey, detectedPair])
   const ready = engine.ready
+  exposureNow.current = (auto) => engine.setExposureNow(exposureFor(auto))
 
   // ---- alerte Telegram ----
   // linkul Live curent (completat mai jos, după useLive): intră în alertele de incident
@@ -816,9 +824,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     if (offroad) {
       driveWaits.current = on
       // din buzunar n-are ce filma
-      if (!on && getSettings().offroad.phoneIn === 'mount') all('start')
+      if (!on && !cameraIsOff() && getSettings().offroad.phoneIn === 'mount') all('start')
     } else if (driveWaits.current) {
-      if (!on) all('start')
+      if (!on && !cameraIsOff()) all('start')
     } else if (on) {
       offroadStop.current = true
       all('stop')
@@ -827,6 +835,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // GoPro (camera din spate, prin Bluetooth): filmează cât filmează telefonul
   useGopro({ enabled: settings.gopro.enabled, parking, recording: loop.isRecording })
   const startAll = useCallback(() => {
+    // oprită din buton: nimic nu o pornește singur (încărcător, parcare, răcire…), doar tu
+    if (cameraIsOff()) return
     loop.start()
     frontLoop.start()
   }, [loop, frontLoop])
@@ -834,6 +844,22 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     loop.stop()
     frontLoop.stop()
   }, [loop, frontLoop])
+  useEffect(() => {
+    if (!camOff) {
+      setCamClosed(false)
+      return
+    }
+    if (loop.wantsRecording.current || frontLoop.wantsRecording.current) stopAll()
+    if (!loop.isRecording && !frontLoop.isRecording) {
+      setCamClosed(true)
+      return
+    }
+    // plasă: recorderul nu confirmă oprirea
+    const t = setTimeout(() => setCamClosed(true), 5000)
+    return () => clearTimeout(t)
+    // loop / frontLoop sunt obiecte noi la fiecare randare: ar reporni plasa la nesfârșit
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [camOff, loop.isRecording, frontLoop.isRecording])
   /** re-blochează segmentele curente fără alertă nouă (parcare: cât timp e cineva acolo) */
   const relock = useCallback(
     (reason: string) => {
@@ -954,7 +980,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const liveExtraRef = useRef<object>({})
   const liveStatus = useLive({
     active: liveOn,
-    video: parking || settings.live.videoWhileDriving || (surv && settings.surveillance.video),
+    // camera oprită: altfel pagina ar primi la nesfârșit ultima imagine, ca și cum ar fi de acum
+    video: !camOff && (parking || settings.live.videoWhileDriving || (surv && settings.surveillance.video)),
     foreground: appActive,
     telegram: settings.live.telegramLocation || (surv && settings.surveillance.liveLocation),
     // de la prima treaptă termică (cald, 45 °C) video-ul Live merge la 1 cadru/s
@@ -1419,6 +1446,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       relock(reason)
       return
     }
+    // camera oprită din buton: alerta a plecat, clip nu avem
+    if (cameraIsOff()) return
     pendingParkingEvent.current = reason
     notify(tr('{reason}: înregistrarea pornește', { reason }), 'save')
     startAll()
@@ -1607,7 +1636,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // camera nu pornește în parcare (ex. combinație de fluxuri refuzată): spunem o dată, senzorii merg în continuare
   const camWarned = useRef(false)
   useEffect(() => {
-    if (!parking || !appActive || ready || loop.isRecording) {
+    if (!parking || !appActive || ready || loop.isRecording || camOff) {
       if (ready) camWarned.current = false
       return
     }
@@ -1621,7 +1650,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       })
     }, 30_000)
     return () => clearTimeout(t)
-  }, [parking, appActive, ready, loop.isRecording])
+  }, [parking, appActive, ready, loop.isRecording, camOff])
 
   // ---- pornire/oprire automată: încărcător / Bluetooth mașină ----
   useAutoRecord({
@@ -1651,13 +1680,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const was = wasRecording.current
     wasRecording.current = loop.isRecording
     // în Offroad oprești și pornești filmarea când vrei, iar la Finish se oprește singură
-    if (!was || loop.isRecording || parking || stopReason.current || offroad) return
+    if (!was || loop.isRecording || parking || stopReason.current || offroad || cameraIsOff()) return
     if (offroadStop.current) {
       offroadStop.current = false
       return
     }
     const t = setTimeout(() => {
-      if (isRecRef.current || parkingRef.current || stopReason.current) return
+      if (isRecRef.current || parkingRef.current || stopReason.current || cameraIsOff()) return
       journalEvent('stop', tr('Înregistrarea s-a oprit (la condus)'), 1)
       void whereNow().then((g) =>
         alertAsync(
@@ -1855,7 +1884,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   useEffect(() => {
     const t = setInterval(() => {
       const a = pendingAction.current
-      if (!a || !ready) return
+      if (!a) return
+      if (cameraIsOff()) {
+        // „pornește” / „salvează” cerute de tine din widget pornesc și camera; restul merg și fără ea
+        if (a !== 'stop' && a !== 'parking') return setCameraOff(false)
+      } else if (!ready) return
       pendingAction.current = null
       actionRef.current(a)
     }, 400)
@@ -1922,7 +1955,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // ecranul încălzește și el: moderat -> cel mult 30%, sever și peste -> 15%. La 5% (cât era)
   // imaginea părea neagră ziua, în mașină, iar atingerea nu ajuta. Acum o atingere dă ecranul
   // normal pentru un minut, chiar și cu telefonul încins.
-  const [touchedRecently, setTouchedRecently] = useState(false)
+  const [touchedRecently, setTouchedRecently] = useState(true)
   useEffect(() => {
     setTouchedRecently(true)
     const t = setTimeout(() => setTouchedRecently(false), 60_000)
@@ -1957,6 +1990,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const [flash, setFlash] = useState(false)
   const takePhoto = useCallback(async () => {
     touch()
+    if (cameraIsOff()) {
+      notify(tr('Camera e oprită'), 'info')
+      return
+    }
     if (detect) {
       notify(tr('În Parcare camera este folosită pentru detecție; fotografiile nu sunt disponibile'), 'info')
       return
@@ -2202,22 +2239,32 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     // „vreau să înregistrez” contează ca pornit: un al doilea tap oprește, nu se pierde
     if (isRecording || loop.wantsRecording.current) stopAll()
     else {
+      setCameraOff(false)
       if (!ready) notify(tr('Camera pornește; înregistrarea începe imediat ce este pregătită'))
       startAll()
     }
+  }
+  const onCameraPower = () => {
+    touch()
+    const next = !cameraIsOff()
+    setCameraOff(next)
+    const text = next ? tr('Camera e oprită') : tr('Camera pornește')
+    journalEvent('mode', text)
+    notify(text, 'info')
   }
   const onSave = () => (touch(), save('Buton')) // i18n-ignore: motivul salvat în date
   // imaginea din mijlocul busolei Offroad: aceeași cameră, aceleași comenzi
   const lens = useLens()
   const lensBox = lens && !visible ? { position: 'absolute' as const, left: lens.x, top: lens.y, width: lens.size, height: lens.size } : null
   useEffect(() => {
-    cameraActions.current = { record: onRecord, switchCamera: cycleCamera, photo: () => void takePhoto(), save: onSave, mic: toggleMic, zoom: commitZoom }
+    cameraActions.current = { record: onRecord, switchCamera: cycleCamera, photo: () => void takePhoto(), save: onSave, mic: toggleMic, power: onCameraPower, zoom: commitZoom }
     setCameraLive({
       recording: isRecording,
       startedAt: loop.segmentStartedAt,
       savingUntil: loop.savingUntil,
       camera: camLabel,
       micOn: audio,
+      off: camOff,
       parking,
       zoom,
       zoomRange,
@@ -2276,6 +2323,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         onLive={engine.setZoomNow}
         onCommit={commitZoom}
       />
+      {camOff && (
+        // acoperă ultima imagine, care ar rămâne înghețată pe ecran
+        <View style={[lensBox ?? StyleSheet.absoluteFill, styles.camOff]}>
+          <Pressable onPress={onCameraPower} accessibilityRole="button" style={({ pressed }) => [styles.camOffBtn, pressed && { opacity: 0.6 }]}>
+            <Ionicons name="videocam-off" size={34} color="#fff" />
+            <Text style={styles.camOffTitle}>{tr('Camera e oprită')}</Text>
+            <Text style={styles.camOffText}>{tr('Atinge ca să o pornești')}</Text>
+          </Pressable>
+        </View>
+      )}
       {/* mânerul de tragere al chenarului din față: deasupra zonei de tap, același loc cu chenarul */}
       {isDual && (
         <Animated.View
@@ -2294,7 +2351,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           right={isDeckTheme(settings.uiTheme) ? winW - insets.left - (12 + (portrait ? 150 : 170)) * hudK : pipBase.right}
           k={hudK}
           // prin busolă se vede doar când e aleasă drept cameră
-          show={(lensBox ? goproFull : visible && !black) && appActive}
+          show={(lensBox ? goproFull : visible && !black) && appActive && !camOff}
           lens={lensBox && lens}
           full={goproFull}
           watched={goproWatched}
@@ -2333,6 +2390,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         onRecord={onRecord}
         onSave={onSave}
         onPhoto={takePhoto}
+        cameraOff={camOff}
+        onCameraPower={onCameraPower}
         onSettings={() => (touch(), onOpenSettings())}
         onQuick={() => (touch(), setQuick(true))}
         obdOn={settings.obd.enabled ? settings.obd.showInHud : null}
@@ -2344,7 +2403,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         parkingState={
           !parking
             ? null
-            : isRecording
+            : camOff
+              ? tr('camera oprită')
+              : isRecording
               ? tr('înregistrare')
               : !settings.parking.detection
                 ? tr('supraveghere: impact')
@@ -2578,6 +2639,10 @@ const styles = StyleSheet.create({
   toastText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   savingBorder: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 4, borderColor: '#34c759' },
   black: { backgroundColor: '#000' },
+  camOff: { backgroundColor: '#0b0d10', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  camOffBtn: { alignItems: 'center', gap: 6, padding: 20 },
+  camOffTitle: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  camOffText: { color: 'rgba(255,255,255,0.7)', fontSize: 13 },
   pipFrame: { position: 'absolute', overflow: 'hidden', borderWidth: 2, backgroundColor: '#111' },
   pipHandle: { position: 'absolute', backgroundColor: 'transparent' },
   pickerBackdrop: { backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },

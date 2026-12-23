@@ -26,7 +26,7 @@ export const LensControls = memo(function LensControls({ column }: { column?: bo
     return () => clearInterval(id)
   }, [ticking])
   if (!c) return null
-  const act = (k: 'record' | 'switchCamera' | 'photo' | 'save' | 'mic') => () => cameraActions.current?.[k]()
+  const act = (k: 'record' | 'switchCamera' | 'photo' | 'save' | 'mic' | 'power') => () => cameraActions.current?.[k]()
   const secs = Math.max(0, Math.floor((now - c.startedAt) / 1000))
   const saving = c.savingUntil > now
   return (
@@ -46,6 +46,7 @@ export const LensControls = memo(function LensControls({ column }: { column?: bo
       </Pressable>
       <Round bare={column} icon={saving ? 'checkmark' : 'bookmark-outline'} label={tr('Salvează clipul')} text={saving ? tr('Se salvează') : tr('Salvează')} color={saving ? colors.green : undefined} onPress={act('save')} />
       <Round bare={column} icon={c.micOn ? 'mic-outline' : 'mic-off-outline'} label={tr('Microfon')} text={c.micOn ? tr('Cu sunet') : tr('Fără sunet')} color={c.micOn ? undefined : colors.muted} onPress={act('mic')} /* i18n-ignore: nume de comandă */ />
+      <Round bare={column} icon={c.off ? 'videocam-off' : 'videocam-outline'} label={c.off ? tr('Pornește camera') : tr('Oprește camera')} text={c.off ? tr('Cameră oprită') : tr('Cameră')} color={c.off ? colors.red : undefined} onPress={act('power')} /* i18n-ignore: nume de comandă */ />
     </View>
   )
 })

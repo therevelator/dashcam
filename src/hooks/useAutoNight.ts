@@ -19,7 +19,7 @@ const SUN_LIGHT_DEG = 0
 /**
  * Cu senzor: cât timp soarele e mai sus de atât, e zi și nu trecem pe Noapte orice ar zice senzorul.
  * Pe suport, senzorul de lângă camera frontală e des acoperit sau în umbră și citea „întuneric”
- * ziua în amiaza mare (iar modul Noapte are luminozitate 8% + ecran negru după 30 s).
+ * ziua în amiaza mare (iar modul Noapte are altă expunere).
  */
 const SUN_DAY_DEG = 6
 

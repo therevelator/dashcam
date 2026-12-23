@@ -11,6 +11,8 @@ export interface SkySample {
   skyNear: number
   /** luminozitatea medie a drumului (50–85% din înălțime, 15–85% din lățime), 0..255 */
   road: number
+  /** fracția arsă din zona în care vin mașinile din față (30–80% din înălțime): farurile, noaptea */
+  glare: number
 }
 
 /** alb în imagine; multe telefoane opresc cerul ars la 240–250, nu la 255 */
@@ -21,6 +23,8 @@ const SKY_BOTTOM = 0.35
 const ROAD_TOP = 0.5
 const ROAD_BOTTOM = 0.85
 const ROAD_SIDE = 0.15
+const GLARE_TOP = 0.3
+const GLARE_BOTTOM = 0.8
 /** sub atât e bandă neagră (preview-ul e „contain”: imaginea 16:9 nu umple ecranul) */
 const BAR_LUMA = 2
 
@@ -88,7 +92,12 @@ export function measureSky(buf: Uint8Array, w: number, h: number, stride: number
       n++
     }
   }
-  return { skyClipped: skyN ? clipped / skyN : 0, skyNear: skyN ? near / skyN : 0, road: n ? sum / n : 0 }
+  const g0 = top + Math.floor(ih * GLARE_TOP)
+  const g1 = top + Math.floor(ih * GLARE_BOTTOM)
+  let burnt = 0
+  for (let y = g0; y < g1; y++) for (let x = left; x < right; x++) if (luma(x, y) >= CLIP_LUMA) burnt++
+  const glareN = (g1 - g0) * iw
+  return { skyClipped: skyN ? clipped / skyN : 0, skyNear: skyN ? near / skyN : 0, road: n ? sum / n : 0, glare: glareN ? burnt / glareN : 0 }
 }
 
 /** cât schimbăm la o treaptă; dublu când imaginea e departe de ce trebuie */
@@ -124,7 +133,7 @@ export const DAY_RANGE: AutoRange = { lo: -2, hi: 1, base: 0, dark: 60, hot: 175
 export const NIGHT_RANGE: AutoRange = { lo: -1, hi: 2, base: 1, dark: 105, hot: 145, skyClip: 0.3, roadMin: 75, roadLow: 55 }
 export const autoRange = (night: boolean) => (night ? NIGHT_RANGE : DAY_RANGE)
 
-/** câte imagini la rând trebuie să confirme o schimbare (o imagine la ~2 s) */
+/** câte imagini la rând trebuie să confirme o schimbare (după o schimbare, imaginile se numără din nou abia când s-a văzut efectul ei) */
 const DOWN_AFTER = 2
 const UP_AFTER = 2
 /** revenirea spre valoarea de bază e mai lentă (să nu oscileze) */
@@ -146,7 +155,7 @@ const snap = (v: number) => Math.round(v * 3) / 3
 /**
  * Un pas al expunerii Auto, pe o imagine din preview:
  * - prea luminos (cerul ars și drumul încă se vede, sau drumul ars) -> în jos după 2 imagini; cu
- *   mult cer ars, 2/3 EV la fiecare imagine (de la 0 la −2 în ~8 s);
+ *   mult cer ars, 2/3 EV la fiecare imagine (de la 0 la −2 în 2–3 s);
  * - prea întunecat (drumul sub `dark` și cerul are loc, sau drumul sub `roadLow`) -> în sus după 2
  *   imagini, cu 2/3 EV dacă drumul e foarte întunecat (tunel);
  * - altfel, după 3 imagini, un pas înapoi spre `range.base`, dacă imaginea suportă pasul.
@@ -189,3 +198,58 @@ export function skyGuardStep(s: SkyGuardState, m: SkySample, range: AutoRange = 
   if (Math.abs(ev) < eps) ev = 0
   return { ev, over, under, drift }
 }
+
+// ---- farurile din față, noaptea ----
+
+/** de la atât din zona mașinilor ars în alb coborâm (o pereche de faruri aproape, cu halou) */
+export const GLARE_ON = 0.004
+/** fază lungă în plin: tăiem tot */
+const GLARE_FULL = 0.03
+/** sub atât farurile au trecut; mult sub prag, pentru că la expunerea coborâtă pata lor e mai mică */
+export const GLARE_OFF = 0.001
+const CUT_MIN = 1
+const CUT_MAX = 3
+/** sub atât (Auto, pe scara riglei) nu coborâm nici pentru faruri */
+export const GLARE_FLOOR = -2
+/** cât așteptăm după ce au trecut; se dublează dacă apar iar imediat, ca să nu pulseze într-o coloană */
+const HOLD_MS = 500
+const HOLD_MAX_MS = 4000
+const AGAIN_MS = 2500
+/** o lumină care stă acolo mai mult de atât nu e o mașină care trece: rămâne doar tăierea mică */
+const GLARE_STATIC_MS = 6000
+
+export interface GlareState {
+  /** cu cât e coborâtă acum expunerea pentru faruri, EV */
+  cut: number
+  /** de când durează */
+  since: number
+  /** ultima imagine cu faruri */
+  seen: number
+  hold: number
+  released: number
+}
+
+export const GLARE_IDLE: GlareState = { cut: 0, since: 0, seen: 0, hold: HOLD_MS, released: -AGAIN_MS }
+
+/**
+ * Farurile unei mașini din față (fază lungă) ard numărul ei. Spre deosebire de restul expunerii Auto,
+ * aici reacționăm la prima imagine și dintr-odată, apoi revenim imediat ce au trecut.
+ */
+export function glareStep(s: GlareState, glare: number, now: number): GlareState {
+  const lit = glare >= (s.cut > 0 ? GLARE_OFF : GLARE_ON)
+  if (lit) {
+    const fresh = s.cut === 0
+    const hold = !fresh ? s.hold : now - s.released < AGAIN_MS ? Math.min(HOLD_MAX_MS, s.hold * 2) : HOLD_MS
+    const since = fresh ? now : s.since
+    const f = Math.log(Math.max(glare, GLARE_ON) / GLARE_ON) / Math.log(GLARE_FULL / GLARE_ON)
+    const want = snap(CUT_MIN + (CUT_MAX - CUT_MIN) * Math.min(1, f))
+    // la expunerea coborâtă pata e mai mică: tăierea doar crește cât țin farurile
+    const cut = now - since > GLARE_STATIC_MS ? CUT_MIN : Math.max(s.cut, want)
+    return { cut, since, seen: now, hold, released: s.released }
+  }
+  if (s.cut === 0 || now - s.seen < s.hold) return s
+  return { ...s, cut: 0, released: now }
+}
+
+/** expunerea Auto cu tot cu tăierea pentru faruri */
+export const withGlare = (ev: number, cut: number) => (cut > 0 ? Math.min(ev, Math.max(GLARE_FLOOR, ev - cut)) : ev)

@@ -4,7 +4,7 @@
 
 Day / Night / Parking plus any modes you create. Each mode has: screen brightness, black screen after X s, camera, resolution, segment length, sound, exposure, low light boost, impact sensitivity.
 
-- Day and Night share the recording settings (camera, resolution etc.); Night adds +1 EV.
+- Day and Night share the recording settings (camera, resolution etc.); Night adds +1 EV. Neither changes the screen brightness by default.
 - **Auto night** (`autoNight`): switches Day ↔ Night by the sun position.
 - 🧪 **Nothing starts by itself when the app opens**, neither driving nor Parking: you press Record or P (`resetAtLaunch`). If the app was closed in Parking it opens in a driving mode, not recording. The optional start by charger or car Bluetooth reacts only to a new connection, not to one that already existed.
 - 🧪 Five minutes at 0 km/h while recording switch to Parking, and driving off switches back to Day/Night and records, see [parking.md](parking.md).

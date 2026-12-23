@@ -1706,7 +1706,7 @@ function TripScreenRow() {
       label={tr('Ecranul în timpul călătoriei')}
       hint={
         s.keepScreenOn
-          ? tr('Rămâne aprins tot drumul, la luminozitatea modului (Noapte: 8%). Doar telefonul încins mai coboară luminozitatea. În Parcare se stinge ca de obicei.')
+          ? tr('Rămâne aprins tot drumul, la luminozitatea telefonului sau la cea aleasă în mod. Doar telefonul încins mai coboară luminozitatea. În Parcare se stinge ca de obicei.')
           : tr('După o vreme fără atingere scade luminozitatea (Economisire baterie) sau se înnegrește (ecranul negru din mod). Înregistrarea continuă; o atingere îl aprinde.')
       }
       value={s.keepScreenOn}
@@ -2266,7 +2266,7 @@ function ExposureSection() {
       />
       <ToggleRow
         label={tr('Protecție cer ars')}
-        hint={tr('În Auto: la 2 s aplicația verifică imaginea; dacă o parte din cer e albă (arsă), coboară singură expunerea, până la −2 EV, dar nu sub o luminozitate minimă a drumului. Revine singură când cerul e în regulă sau drumul se întunecă (tunel). Oprită, Auto se uită doar la drum.')}
+        hint={tr('În Auto: de câteva ori pe secundă aplicația verifică imaginea; dacă o parte din cer e albă (arsă), coboară singură expunerea, până la −2 EV, dar nu sub o luminozitate minimă a drumului. Revine singură când cerul e în regulă sau drumul se întunecă (tunel). Oprită, Auto se uită doar la drum. Noaptea, când o mașină din față are faza lungă, imaginea se întunecă imediat, ca să i se poată citi numărul, și revine după ce trece.')}
         value={e.skyGuard}
         onChange={(skyGuard) => set({ skyGuard })}
       />

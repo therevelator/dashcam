@@ -183,6 +183,8 @@ export interface AppSettings {
   systemStatusSeen?: boolean
   /** o dată: modul Noapte preia setările de înregistrare ale modului Zi și expunerea nouă (+1 EV) */
   nightSynced?: boolean
+  /** o dată: aplicația nu mai coboară singură luminozitatea în Zi și Noapte */
+  brightMigrated?: boolean
   /** limba interfeței; lipsă = încă nealeasă (ecranul de alegere la prima pornire), se folosește engleza */
   language?: 'en' | 'ro'
   /**
@@ -727,7 +729,7 @@ export const defaultModes = (): Mode[] => [
   {
     id: 'noapte', // i18n-ignore
     name: 'Noapte', // i18n-ignore: tradus la afișare
-    brightness: 0.08,
+    brightness: null,
     blackScreenAfterSec: 30,
     cameraKey: '',
     videoResolution: 'max',
@@ -924,7 +926,7 @@ export const defaultSettings = (): AppSettings => ({
     chartMin: 2,
   },
   gopro: { enabled: false, address: '', name: '', ssid: '', password: '', preview: true, res: 'camera', fps: 'camera', loop: 'app', copy: 'saved' },
-  keepScreenOn: false,
+  keepScreenOn: true,
   overlayMigrated: true,
   thermalMigrated: true,
   orientationMigrated: true,
@@ -1077,6 +1079,12 @@ function load(): AppSettings {
           : m,
       )
       merged.nightSynced = true
+    }
+    // o dată: la condus ecranul rămâne la luminozitatea telefonului, ziua și noaptea
+    if (!parsed.brightMigrated) {
+      merged.modes = merged.modes.map((m) => (isDayNight(m.id) ? { ...m, brightness: null } : m))
+      merged.keepScreenOn = true
+      merged.brightMigrated = true
     }
     return withoutOffroadParking(merged, merged)
   } catch {

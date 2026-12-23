@@ -64,10 +64,17 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 ## Exposure 🧪
 
 - Metering on the road area (lower half of the image), not the sky (`exposureCtl.roadMetering`).
-- **Auto**: a loop samples the preview every 2 s (black bars around the image are ignored). Day range −2…+1 EV: lowers when 12 % of the sky area is white, 2/3 EV per sample when 40 % is, as long as the road stays visible; raises in tunnels. Night range −1…+2 EV, starts at +1 and follows the road brightness. Thresholds are in `src/lib/exposureCore.ts`, checked by `tools/exposure/check_exposure.mts`. Night = Night mode or sun below −3°.
+- **Auto**: a loop measures a tiny camera image about 5 times a second (3 on old Android, once when the phone is hot; black bars around the image are ignored) and waits 0.5 s after each change to see its effect. Android reads the preview (`PreviewSampler.kt`). iPhone picks pixels from the recording frames (`LumaSampler.swift` in the VisionCamera patch, `LumaRequest.swift`); before that Auto had no measurements on iPhone at all. Day range −2…+1 EV: lowers when 12 % of the sky area is white, 2/3 EV per sample when 40 % is, as long as the road stays visible; raises in tunnels. Night range −1…+2 EV, starts at +1 and follows the road brightness. Thresholds are in `src/lib/exposureCore.ts`, checked by `tools/exposure/check_exposure.mts`. Night = Night mode or sun below −3°.
+- **Oncoming headlights**, only at night in Auto: when 0.4 % or more of the traffic area is burnt white, the exposure drops 1–3 EV at the first image (never below −2 on the Auto scale), so the plate has a chance to be readable, and comes back half a second after the lights are gone. In a column of cars it holds up to 4 s instead of pulsing. A light that stays longer than 6 s keeps only the 1 EV cut. The value goes straight to the camera, before the screen renders. How fast the picture follows still depends on the phone's camera.
 - Manual compensation −2…+2 EV in 1/3 steps: slider in *Settings → Exposure* and the ☀ pill on the camera screen (long press = Auto). In portrait the pill is at the top: in the status row (panel and dial themes) or above the zoom column (the others). In landscape it stays next to the zoom.
 - Exposure is in EV on both platforms. On Android, VisionCamera passed the number to CameraX as a raw step index (1/10 to 1/2 EV each) until the fix in `patches/` (`ExposureEv.kt`), so neither Auto nor the slider had a visible effect.
 - HDR video (`hdrVideo`) is experimental, single camera only.
+
+## Camera off 🧪
+
+- Button with a video camera icon on the camera screen, in every theme, mode and in Offroad. It closes the current clip, then the camera; the same button, the message in the middle of the screen or Record turns it back on. Turning it on does not start recording; Record does.
+- While it is off nothing else starts it (charger, driving off from Parking, cooling down). In Parking the accelerometer still sends alerts, without a clip. The Live page gets no video. GoPro stops with the recording.
+- Not saved: after a restart of the app the camera is on (`src/lib/cameraPower.ts`).
 
 ## Storage
 
@@ -94,6 +101,7 @@ Based on battery temperature (iPhone: system thermal state). Steps relative to *
 
 ## Screen and battery
 
-- *Screen during the trip* (`keepScreenOn`): always on, or dims/blacks out per mode.
+- The app does not lower the brightness while driving, day or night: *Screen during the trip* (`keepScreenOn`) is *Always on* by default and Night uses the phone's brightness. Both were set once on existing installs (`brightMigrated`). Only a hot phone still dims the screen, see above. Parking goes dark as before.
+- *Screen during the trip* can be set back to dim / black out per mode.
 - Battery saver: after 30 s without touch the brightness drops to 30 % (both adjustable).
 - Startup check: warns about low space or battery.

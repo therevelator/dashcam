@@ -189,6 +189,11 @@ public class DashcamStorageModule: Module {
       }
     }
 
+    // imaginea mică a camerei (luminanță), pentru expunerea Auto; vezi LumaRequest
+    AsyncFunction("previewLuma") { (maxW: Int, promise: Promise) in
+      LumaRequest.run(maxW: min(640, max(16, maxW))) { promise.resolve($0) }
+    }
+
     // captura ecranului cu tot overlay-ul (dublu tap); vezi ScreenCapture.swift
     AsyncFunction("captureScreen") { (output: String, quality: Int, cameraImage: String?, promise: Promise) in
       DispatchQueue.main.async {

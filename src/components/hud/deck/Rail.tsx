@@ -95,6 +95,7 @@ export function Rail({ p, skin, z, noRecord, menuFirst }: { p: HudProps; skin: S
       </RecordPark>
     ),
     btn('photo', 'camera-outline', p.onPhoto, t('Fotografie')),
+    btn('power', p.cameraOff ? 'videocam-off' : 'videocam-outline', p.onCameraPower, p.cameraOff ? t('Pornește camera') : t('Oprește camera'), p.cameraOff ? '#ff4a4a' : skin.icon),
   ].filter(Boolean)
   return (
     <View pointerEvents="box-none" style={p.portrait ? { height: rail } : { width: rail }}>

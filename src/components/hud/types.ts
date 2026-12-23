@@ -54,6 +54,9 @@ export interface HudProps {
   onRecord: () => void
   onSave: () => void
   onPhoto: () => void
+  /** camera oprită din buton (în orice mod); același buton o pornește */
+  cameraOff: boolean
+  onCameraPower: () => void
   /** meniul (hamburger) cu toate setările */
   onSettings: () => void
   /** panoul de acces rapid (microfon, alerte, ce apare pe ecran, temă…) */

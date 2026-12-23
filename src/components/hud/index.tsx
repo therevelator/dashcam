@@ -342,6 +342,7 @@ function TextRail(p: HudProps) {
       </Pressable>
     </RecordPark>,
     btn('photo', 'camera-outline', p.onPhoto, t('Fotografie')),
+    btn('power', p.cameraOff ? 'videocam-off' : 'videocam-outline', p.onCameraPower, p.cameraOff ? t('Pornește camera') : t('Oprește camera'), p.cameraOff ? '#ff4a4a' : '#fff'),
   ].filter(Boolean)
   return (
     <FitBox

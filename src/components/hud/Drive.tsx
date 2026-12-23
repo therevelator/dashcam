@@ -52,6 +52,7 @@ export function DriveHud(p: HudProps) {
       </Pressable>
     </RecordPark>,
     <Btn key="photo" icon="camera-outline" onPress={p.onPhoto} />,
+    <Btn key="power" icon={p.cameraOff ? 'videocam-off' : 'videocam-outline'} color={p.cameraOff ? '#ff4a4a' : undefined} onPress={p.onCameraPower} />,
   ].filter(Boolean)
 
   return (
