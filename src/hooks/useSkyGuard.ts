@@ -6,7 +6,8 @@ import type { Image } from 'react-native-nitro-image'
 import type { PreviewView } from 'react-native-vision-camera'
 import { createWorkletRuntime, scheduleOnRN, scheduleOnRuntime } from 'react-native-worklets'
 import { devSet } from '../lib/devMetrics'
-import { autoRange, evLabel, measureSky, SKY_IDLE, skyGuardStep, type SkyGuardState, type SkySample } from '../lib/exposure'
+import { evLabel } from '../lib/exposure'
+import { autoRange, measureSky, SKY_IDLE, skyGuardStep, type SkyGuardState, type SkySample } from '../lib/exposureCore'
 import { journalEvent } from '../lib/journal'
 import { t } from '../i18n'
 
@@ -25,8 +26,8 @@ interface Boxed<T> {
 /**
  * Expunerea Auto: la ~2 s ia imaginea preview-ului camerei din spate (Android: o copie mică făcută
  * de GPU, vezi PreviewSampler.kt; iOS: takeSnapshot), măsoară cât din cer e alb de tot și cât de
- * luminos e drumul, și mută compensarea cu câte 1/3 EV în plaja zilei (−1…+1, bază 0) sau a nopții
- * (+1…+2, bază +1,7), vezi skyGuardStep. Nu atinge sesiunea camerei (nu oprește înregistrarea).
+ * luminos e drumul, și mută compensarea cu 1/3–2/3 EV în plaja zilei (−2…+1, bază 0) sau a nopții
+ * (−1…+2, bază +1), vezi skyGuardStep. Nu atinge sesiunea camerei (nu oprește înregistrarea).
  * La trecerea zi <-> noapte sare direct pe baza noii plaje.
  *
  * Întoarce `ev` (valoarea Auto, pe scara riglei) și `active` = are măsurători proaspete.
@@ -44,7 +45,7 @@ export function useSkyGuard(
   const lastOk = useRef(0)
   const opts = useRef({ night, skyGuard })
   opts.current = { night, skyGuard }
-  // zi <-> noapte: direct pe baza noii plaje (noaptea în oraș +1,7 din prima, nu în trepte)
+  // zi <-> noapte: direct pe baza noii plaje (noaptea +1 din prima, nu în trepte)
   useEffect(() => {
     const base = autoRange(night).base
     state.current = { ...SKY_IDLE, ev: base }

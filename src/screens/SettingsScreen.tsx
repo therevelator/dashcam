@@ -2254,7 +2254,7 @@ function ExposureSection() {
       <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
         <Text style={{ color: colors.text, fontSize: 16 }}>{tr('Compensare')}</Text>
         <Text style={{ color: colors.muted, fontSize: 13, marginTop: 2 }}>
-          {tr('Auto = aplicația potrivește singură luminozitatea după imaginea camerei: ziua între −1 și +1 (cer ars în jos, tunel în sus), noaptea între +1 și +2, pornind de la +1,7 (oraș cu iluminat public). Pastila ☀ de pe ecranul camerei arată cât a pus Auto. Mută rigla ca să fixezi tu compensarea (se adună la cea a modului, ex. Noapte +1); corecțiile automate se opresc. Apăsare lungă pe pastilă = înapoi pe Auto.')}
+          {tr('Auto = aplicația potrivește singură luminozitatea după imaginea camerei: ziua între −2 și +1 (cer ars în jos, tunel în sus), noaptea între −1 și +2, pornind de la +1. Pastila ☀ de pe ecranul camerei arată cât a pus Auto. Mută rigla ca să fixezi tu compensarea (se adună la cea a modului, ex. Noapte +1); corecțiile automate se opresc. Apăsare lungă pe pastilă = înapoi pe Auto.')}
         </Text>
         <EvSlider value={e.comp} onChange={(comp) => set({ comp })} />
       </View>
@@ -2266,7 +2266,7 @@ function ExposureSection() {
       />
       <ToggleRow
         label={tr('Protecție cer ars')}
-        hint={tr('În Auto: la 2 s aplicația verifică imaginea; dacă peste 30% din cer e alb de tot, coboară expunerea cu câte 1/3 EV, dar nu sub o luminozitate minimă a drumului. Revine singură când cerul e în regulă sau drumul se întunecă (tunel). Oprită, Auto se uită doar la drum.')}
+        hint={tr('În Auto: la 2 s aplicația verifică imaginea; dacă o parte din cer e albă (arsă), coboară singură expunerea, până la −2 EV, dar nu sub o luminozitate minimă a drumului. Revine singură când cerul e în regulă sau drumul se întunecă (tunel). Oprită, Auto se uită doar la drum.')}
         value={e.skyGuard}
         onChange={(skyGuard) => set({ skyGuard })}
       />

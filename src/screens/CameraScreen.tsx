@@ -497,8 +497,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // imaginea preview-ului. În parcare detecția rămâne (ecranul e stins oricum).
   const backThird = isDual && !detect ? null : thirdOutput
   // ---- expunerea (vezi lib/exposure) ----
-  // Auto: expunerea modului + valoarea Auto din preview (useSkyGuard: ziua −1…+1, noaptea +1…+2,
-  // pornind de la +1,7). Fără măsurători: noaptea direct baza nopții, ziua senzorul de lumină.
+  // Auto: expunerea modului + valoarea Auto din preview (useSkyGuard: ziua −2…+1, noaptea −1…+2,
+  // pornind de la +1). Fără măsurători: noaptea direct baza nopții, ziua senzorul de lumină.
   // Compensare de mână: expunerea modului + valoarea aleasă, fără corecții automate.
   const autoExpo = expo.comp == null
   const nightMode = mode.id === 'noapte' // i18n-ignore: id

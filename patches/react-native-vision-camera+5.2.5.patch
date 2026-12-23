@@ -197,3 +197,99 @@ index 14eca90..801c135 100644
      self.assetWriter = try AVAssetWriter(outputURL: fileURL, fileType: fileType.toAVFileType())
      self.assetWriter.shouldOptimizeForNetworkUse = false
      self.queue = DispatchQueue(
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/ExposureEv.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/ExposureEv.kt
+new file mode 100644
+index 0000000..fc8e461
+--- /dev/null
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/ExposureEv.kt
+@@ -0,0 +1,23 @@
++package com.margelo.nitro.camera.hybrids
++
++import androidx.camera.core.ExposureState
++import kotlin.math.roundToInt
++
++// [dashcam patch] VisionCamera documents the exposure bias in EV, but on Android it passed the number
++// straight to CameraX as a compensation *index* (toInt()). One index is only 1/10 EV (Samsung) to 1/2 EV,
++// and -0.67 became 0, so changing the exposure did almost nothing. iOS already works in EV.
++
++private val ExposureState.stepEv: Double
++  get() = exposureCompensationStep.toDouble().let { if (it.isFinite() && it > 0.0) it else 1.0 }
++
++internal val ExposureState.minEv: Double
++  get() = exposureCompensationRange.lower * stepEv
++
++internal val ExposureState.maxEv: Double
++  get() = exposureCompensationRange.upper * stepEv
++
++internal val ExposureState.compensationEv: Double
++  get() = exposureCompensationIndex * stepEv
++
++internal fun ExposureState.evToIndex(ev: Double): Int =
++  (ev / stepEv).roundToInt().coerceIn(exposureCompensationRange.lower, exposureCompensationRange.upper)
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/HybridCameraController.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/HybridCameraController.kt
+index 337601a..fc482d5 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/HybridCameraController.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/HybridCameraController.kt
+@@ -79,8 +79,8 @@ class HybridCameraController(
+ 
+   override val exposureBias: Double
+     get() =
+-      camera.cameraInfo.exposureState.exposureCompensationIndex
+-        .toDouble()
++      // [dashcam patch] EV, not the raw compensation index (see ExposureEv.kt)
++      camera.cameraInfo.exposureState.compensationEv
+ 
+   override val isLowLightBoostEnabled: Boolean
+     get() = camera.cameraInfo.lowLightBoostState.value != LowLightBoostState.OFF
+@@ -201,7 +201,7 @@ class HybridCameraController(
+   override fun setExposureBias(exposure: Double): Promise<Unit> {
+     return Promise.async {
+       camera.cameraControl
+-        .setExposureCompensationIndex(exposure.toInt())
++        .setExposureCompensationIndex(camera.cameraInfo.exposureState.evToIndex(exposure))
+         .await()
+     }
+   }
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/HybridCameraSession.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/HybridCameraSession.kt
+index ab21e76..b4febbb 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/HybridCameraSession.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/HybridCameraSession.kt
+@@ -168,7 +168,8 @@ class HybridCameraSession(
+       camera.cameraControl.setZoomRatio(initialZoom.toFloat())
+     }
+     if (initialExposureBias != null) {
+-      camera.cameraControl.setExposureCompensationIndex(initialExposureBias.toInt())
++      // [dashcam patch] EV -> compensation index (see ExposureEv.kt)
++      camera.cameraControl.setExposureCompensationIndex(camera.cameraInfo.exposureState.evToIndex(initialExposureBias))
+     }
+   }
+ 
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/inputs/HybridCameraDevice.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/inputs/HybridCameraDevice.kt
+index a00188f..c5876f8 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/inputs/HybridCameraDevice.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/inputs/HybridCameraDevice.kt
+@@ -43,6 +43,8 @@ import com.margelo.nitro.camera.extensions.modelID
+ import com.margelo.nitro.camera.extensions.position
+ import com.margelo.nitro.camera.extensions.supportsDistortionCorrection
+ import com.margelo.nitro.camera.extensions.zoomLensSwitchFactors
++import com.margelo.nitro.camera.hybrids.maxEv
++import com.margelo.nitro.camera.hybrids.minEv
+ import com.margelo.nitro.camera.public.NativeCameraDevice
+ import com.margelo.nitro.camera.public.NativeCameraOutput
+ import com.margelo.nitro.camera.public.NativeCameraSessionConfig
+@@ -140,12 +142,11 @@ class HybridCameraDevice(
+     get() = cameraInfo.exposureState.isExposureCompensationSupported
+   override val minExposureBias: Double
+     get() =
+-      cameraInfo.exposureState.exposureCompensationRange.lower
+-        .toDouble()
++      // [dashcam patch] EV, not the raw compensation index (see ExposureEv.kt)
++      cameraInfo.exposureState.minEv
+   override val maxExposureBias: Double
+     get() =
+-      cameraInfo.exposureState.exposureCompensationRange.upper
+-        .toDouble()
++      cameraInfo.exposureState.maxEv
+ 
+   override val supportsSmoothAutoFocus: Boolean
+     get() = false
