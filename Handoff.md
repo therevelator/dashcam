@@ -156,7 +156,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| not pushed yet | `dfb5368` | next build | In portrait the exposure pill moved from beside the zoom column to the top |
+| 2026-12-23 | `dfb5368` | next one, see Actions | In portrait the exposure pill moved from beside the zoom column to the top |
 | 2026-12-23 | `6bbb5eb` | 130 | Offroad as a separate area with its own recording, *Finish* summary and history, nothing starts at app launch, Parking after 5 minutes at 0 km/h and back to driving when the car moves, P button under Record, own section and clean-up for parking clips, `OffRoad_` clips in their own section, Offroad trip summary with contour map, no traffic signs in Offroad, status notes no longer cover buttons ("Resume driving" was blocked); Signs button and automatic turn-off when the phone cannot keep up; auto exposure in real EV on Android; the Serveo link keeps its address after 10 minutes; smoother preview and recording on old Android; no Telegram "fetch failed" message without internet |
 | 2026-12-23 | `6fa2beb` | none (128 was cancelled; ships in the next build) | Cloudflare removed completely (relay, settings, texts, native code, CI job); the Live link stays on the free tunnel (Serveo first) |
 | 2026-12-23 | `a1b3666` | 127 (APK only, no macOS runner was free) | No "Telegram not set up" warning while Telegram alerts are off, "Terrain" title on the English Offroad screen |
