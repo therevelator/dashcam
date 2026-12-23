@@ -23,9 +23,9 @@ const old = () => ({
   volume: 3,
   telegram: { token: 'TG', chatId: '42' },
   drive: { refreshToken: 'RT', clientSecret: 'CS', account: 'a@b' },
-  live: { key: 'LK', relayId: 'id1', relaySecret: 'RS', sentUrl: 'https://x/?k=LK' },
+  live: { key: 'LK', port: 8080, sentUrl: 'https://x/?k=LK' },
 })
-const SECRETS = ['TG', 'RT', 'CS', 'RS', 'LK']
+const SECRETS = ['TG', 'RT', 'CS', 'LK']
 const leaks = (o) => SECRETS.filter((x) => JSON.stringify(o).includes(`"${x}"`) || JSON.stringify(o).includes(`k=${x}`))
 
 {
@@ -35,7 +35,7 @@ const leaks = (o) => SECRETS.filter((x) => JSON.stringify(o).includes(`"${x}"`) 
   check(JSON.stringify(mem) === JSON.stringify(old()), 'migrare: în memorie nu se schimbă nimic')
   const disk = v.strip(old())
   check(leaks(disk).length === 0 && !hasSecrets(disk), 'migrare: niciun secret pe disc')
-  check(disk.telegram.chatId === '42' && disk.live.relayId === 'id1' && disk.volume === 3, 'migrare: restul setărilor rămân')
+  check(disk.telegram.chatId === '42' && disk.live.port === 8080 && disk.volume === 3, 'migrare: restul setărilor rămân')
   const again = createVault(st).load(disk)
   check(JSON.stringify(again) === JSON.stringify(old()), 'repornire: secretele revin din stocare')
 }
@@ -76,6 +76,11 @@ const leaks = (o) => SECRETS.filter((x) => JSON.stringify(o).includes(`"${x}"`) 
   v.clear()
   check(st.m.size === 0, 'instalare nouă: valorile vechi din Keychain se șterg')
   check(v.load({ telegram: { token: '' } }).telegram.token === '', 'instalare nouă: pornește fără token')
+}
+{
+  const st = fakeStore({ cloudflare_api_token: 'CF', live_relay_secret: 'RS', live_key: 'LK' })
+  createVault(st).load({ live: { key: '' } })
+  check(!st.m.has('cloudflare_api_token') && !st.m.has('live_relay_secret') && st.m.get('live_key') === 'LK', 'Cloudflare scos: tokenul și secretul vechi se șterg, cheia Live rămâne')
 }
 console.log(bad ? `${bad} verificări au picat` : 'toate au trecut')
 process.exit(bad ? 1 : 0)

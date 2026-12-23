@@ -26,7 +26,7 @@
 
 ## Secrets in Keychain / Keystore 🧪
 
-The Google Drive refresh token and client secret, the Live relay secret, the Live key and the last Live link sent (it contains the key) use the same secure storage as the Telegram token. In memory they stay in `AppSettings`; only the write to disk separates them (`src/lib/secrets.ts`).
+The Google Drive refresh token and client secret, the Live key and the last Live link sent (it contains the key) use the same secure storage as the Telegram token. In memory they stay in `AppSettings`; only the write to disk separates them (`src/lib/secrets.ts`).
 
 - **Migration**: on the first start after the update, secrets found in `settings.json` are moved to secure storage and read back. Only then are `settings.json` and `settings.bak.json` rewritten without them.
 - **Fallback**: if secure storage refuses a value, it stays in the file instead of being lost, and the move is retried on the next start.

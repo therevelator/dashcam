@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Alert, Linking, Platform, StyleSheet, View } from 'react-native'
 import { obdAvailable } from '../../modules/dashcam-storage/src/obd'
 import {

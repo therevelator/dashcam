@@ -1,5 +1,5 @@
 /**
- * Secretele din setări (token Telegram, tokenurile Google, secretul și cheia Live) stau în stocarea
+ * Secretele din setări (token Telegram, tokenurile Google, cheia Live) stau în stocarea
  * securizată a telefonului (iOS Keychain / Android Keystore), nu în settings.json: pe iPhone fișierul
  * e în Documents/, vizibil în aplicația Fișiere.
  *
@@ -12,12 +12,14 @@ export const SECRET_FIELDS = [
   ['telegram', 'token', 'telegram_bot_token'],
   ['drive', 'refreshToken', 'drive_refresh_token'],
   ['drive', 'clientSecret', 'drive_client_secret'],
-  ['live', 'relaySecret', 'live_relay_secret'],
   ['live', 'key', 'live_key'],
   // ultimul link trimis: conține cheia Live
   ['live', 'sentUrl', 'live_sent_url'],
   ['gopro', 'password', 'gopro_wifi_password'],
 ] as const
+
+/** chei ale unor funcții scoase (linkul Live prin Cloudflare): se șterg de pe telefon la pornire */
+const RETIRED_KEYS = ['cloudflare_api_token', 'live_relay_secret']
 
 export interface SecretStore {
   get(key: string): string | null
@@ -65,6 +67,7 @@ export function createVault(store: SecretStore) {
      * scriere securizată eșuată) e cea mai nouă, deci câștigă și se mută în stocare.
      */
     load<T extends object>(s: T): T {
+      for (const key of RETIRED_KEYS) if (store.get(key) != null) store.remove(key)
       let out = s
       for (const [sec, field, key] of SECRET_FIELDS) {
         const fromFile = read(s, sec, field)
@@ -91,6 +94,7 @@ export function createVault(store: SecretStore) {
     /** Instalare nouă: pe iPhone, Keychain-ul supraviețuiește dezinstalării. */
     clear() {
       for (const [, , key] of SECRET_FIELDS) store.remove(key)
+      for (const key of RETIRED_KEYS) store.remove(key)
       saved.clear()
     },
   }

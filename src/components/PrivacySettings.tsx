@@ -101,7 +101,7 @@ export function PrivacySection() {
         />
         <Row
           label={t('Live')}
-          hint={t('Nu se salvează nimic pe relay; imaginea trece prin Cloudflare (criptată pe drum, dar relay-ul o vede). Oricine are linkul se poate uita: îl schimbi din Live → Cheie nouă. Cât se uită cineva, pe ecranul camerei apare „Live: N se uită”.')}
+          hint={t('Linkul public trece printr-un serviciu gratuit de tunel (Serveo sau unul de rezervă): imaginea e criptată pe drum, dar serviciul o poate vedea. Oricine are linkul se poate uita: îl schimbi din Live → Cheie nouă. Cât se uită cineva, pe ecranul camerei apare „Live: N se uită”.')}
         />
         <Row
           label={t('Telegram')}

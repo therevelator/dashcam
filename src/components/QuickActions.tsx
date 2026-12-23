@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { type ComponentProps, useEffect, useState } from 'react'
+import type { ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { t, useLang } from '../i18n'
 
@@ -7,7 +7,7 @@ type Icon = ComponentProps<typeof Ionicons>['name']
 
 /**
  * Butoanele rapide de pe ecranul principal, la fel în toate temele:
- * „Parcare” / „Reia condusul” și „Alerte” (pornite / oprite). Dedesubt, discret,
+ * „Alerte” (pornite / oprite) și, în Parcare, „Reia condusul”. Parcare stă sub Record (hud/ParkButton). Dedesubt, discret,
  * semnul de condus mai agitat (fără sunet, doar ca informație).
  */
 export function QuickActions({
@@ -16,7 +16,6 @@ export function QuickActions({
   muted,
   agitated,
   surveillance,
-  onPark,
   onResume,
   onToggleAlerts,
   collapsed,
@@ -29,32 +28,23 @@ export function QuickActions({
   agitated: boolean
   /** Mod Supraveghere pornit: semn discret (cine conduce trebuie să știe) */
   surveillance?: boolean
-  /** lipsește în Offroad: de acolo nu se intră în Parcare */
-  onPark?: () => void
   onResume: () => void
   onToggleAlerts: () => void
-  /** presetul Drive: Parcare / Alerte strânse într-un singur buton cu meniu (în Parcare „Reia condusul” rămâne la vedere) */
+  /** presetul Drive: Alerte doar ca pictogramă (în Parcare „Reia condusul” rămâne la vedere) */
   collapsed?: boolean
   style: ViewStyle
 }) {
   useLang()
-  const [open, setOpen] = useState(false)
-  // meniul se închide singur după câteva secunde fără atingere
-  useEffect(() => {
-    if (!open) return
-    const t = setTimeout(() => setOpen(false), 5000)
-    return () => clearTimeout(t)
-  }, [open])
-  if (collapsed && !parking && !open)
+  if (collapsed && !parking)
     return (
       <View style={[s.wrap, style]} pointerEvents="box-none">
         <Pressable
-          onPress={() => setOpen(true)}
+          onPress={onToggleAlerts}
           hitSlop={6}
-          accessibilityLabel={t('Parcare')}
+          accessibilityLabel={muted ? t('Alerte oprite') : t('Alerte')}
           style={({ pressed }) => [s.round, muted && s.warn, pressed && { opacity: 0.7 }]}
         >
-          <Ionicons name={muted ? 'notifications-off' : 'ellipsis-horizontal'} size={20} color={muted ? '#202328' : '#fff'} />
+          <Ionicons name={muted ? 'notifications-off' : 'notifications'} size={20} color={muted ? '#202328' : '#fff'} />
         </Pressable>
         {surveillance && (
           <View style={s.agit} pointerEvents="none">
@@ -63,22 +53,16 @@ export function QuickActions({
         )}
       </View>
     )
-  const act = (fn: () => void) => () => {
-    setOpen(false)
-    fn()
-  }
   return (
     <View style={[s.wrap, style]} pointerEvents="box-none">
-      {parking ? (
+      {parking && (
         <Btn icon="car-sport" label={t('Reia condusul')} sub={resumeLeftMin != null ? t('drumul continuă {resumeLeftMin} min', { resumeLeftMin }) : undefined} tone="go" onPress={onResume} />
-      ) : (
-        onPark && <Btn icon="pause-circle" label={t('Parcare')} onPress={act(onPark)} />
       )}
       <Btn
         icon={muted ? 'notifications-off' : 'notifications'}
         label={muted ? t('Alerte oprite') : t('Alerte')}
         tone={muted ? 'warn' : undefined}
-        onPress={act(onToggleAlerts)}
+        onPress={onToggleAlerts}
       />
       {surveillance && (
         <View style={s.agit} pointerEvents="none">

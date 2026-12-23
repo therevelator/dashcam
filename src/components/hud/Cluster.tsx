@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { RecordPark } from './ParkButton'
 import { gpsText, gText as fmtG, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
 import { FitBox, useSlot } from './layout'
@@ -124,9 +125,12 @@ export function ClusterHud(p: HudProps) {
 
 function RecBtn(p: HudProps) {
   return (
-    <Pressable onPress={p.onRecord} style={s.recBtn} hitSlop={6}>
-      <View style={p.isRecording ? s.recStop : s.recDot} />
-    </Pressable>
+    // banda din landscape are 76 pe înălțime: Record se micșorează ca să încapă amândouă
+    <RecordPark p={p} size={58} scale={p.portrait ? 1 : 0.7} w={p.portrait ? 54 : 44} h={p.portrait ? 32 : 26}>
+      <Pressable onPress={p.onRecord} style={s.recBtn} hitSlop={p.portrait ? 6 : 2}>
+        <View style={p.isRecording ? s.recStop : s.recDot} />
+      </Pressable>
+    </RecordPark>
   )
 }
 

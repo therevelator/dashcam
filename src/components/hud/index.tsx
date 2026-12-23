@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { type ComponentProps, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { RecordPark } from './ParkButton'
 import { useGForce } from '../../hooks/useGForce'
 import { ClusterHud } from './Cluster'
 import { DriveHud } from './Drive'
@@ -297,6 +298,8 @@ function RightStack({
 
 /** grosimea barei de butoane din modul doar text */
 const TEXT_RAIL = 60
+/** în portret are Record și, sub el, Parcare */
+const TEXT_RAIL_H = 84
 
 /**
  * Butoanele din modul doar text: fără ele nu se mai poate înregistra și nici ieși din mod.
@@ -314,17 +317,18 @@ function TextRail(p: HudProps) {
     btn('quick', 'options-outline', p.onQuick, t('Acces rapid')),
     p.obdOn != null ? btn('obd', 'hardware-chip-outline', p.onObdToggle, t('Widgeturi OBD'), p.obdOn ? '#6ff0a4' : 'rgba(255,255,255,0.5)') : null,
     btn('save', 'bookmark-outline', p.onSave, t('Salvează clipul')),
-    <Pressable
-      key="rec"
-      onPress={p.onRecord}
-      hitSlop={4}
-      accessibilityLabel={p.isRecording ? t('Oprește') : t('Pornește')}
-      accessibilityRole="button"
-      style={({ pressed }) => [st.railRec, pressed && { opacity: 0.7 }]}
-    >
-      {/* pătrat = filmează (atingerea oprește), cerc = oprit */}
-      <View style={p.isRecording ? st.railStop : st.railStart} />
-    </Pressable>,
+    <RecordPark key="rec" p={p} size={56} scale={p.portrait ? 0.82 : 1} w={48} h={p.portrait ? 28 : 34}>
+      <Pressable
+        onPress={p.onRecord}
+        hitSlop={4}
+        accessibilityLabel={p.isRecording ? t('Oprește') : t('Pornește')}
+        accessibilityRole="button"
+        style={({ pressed }) => [st.railRec, pressed && { opacity: 0.7 }]}
+      >
+        {/* pătrat = filmează (atingerea oprește), cerc = oprit */}
+        <View style={p.isRecording ? st.railStop : st.railStart} />
+      </Pressable>
+    </RecordPark>,
     btn('photo', 'camera-outline', p.onPhoto, t('Fotografie')),
   ].filter(Boolean)
   return (
@@ -349,7 +353,7 @@ function TextOnlyHud({
   ...p
 }: HudProps & { top: number; bottom: number; left: number; right: number }) {
   // textele se opresc înaintea barei de butoane
-  const bottom = p.portrait ? edge + TEXT_RAIL + 8 : edge
+  const bottom = p.portrait ? edge + TEXT_RAIL_H + 8 : edge
   const right = p.portrait ? rightEdge : rightEdge + TEXT_RAIL + 8
   const gPos = useSettings().gForcePos ?? 'left'
   const gVal = p.gforce ? `${p.gforce.g.toFixed(2)}g` : null
@@ -425,7 +429,7 @@ function TextOnlyHud({
         pointerEvents="box-none"
         style={
           p.portrait
-            ? { position: 'absolute', left, right: rightEdge, bottom: edge, height: TEXT_RAIL, flexDirection: 'row' }
+            ? { position: 'absolute', left, right: rightEdge, bottom: edge, height: TEXT_RAIL_H, flexDirection: 'row' }
             : { position: 'absolute', right: rightEdge, top, bottom: edge, width: TEXT_RAIL, flexDirection: 'column' }
         }
       >

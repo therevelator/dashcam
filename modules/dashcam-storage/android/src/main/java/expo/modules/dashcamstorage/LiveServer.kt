@@ -60,7 +60,7 @@ object LiveServer {
   /**
    * Un vizitator, după `sid`-ul paginii. Pagina spune la fiecare /state ultimul cadru AFIȘAT (`got`),
    * deci știm câți octeți sunt încă pe drum. Fără asta, pe date mobile se adunau secunde întregi de
-   * cadre vechi în tunel / relay: imaginea rămânea în urmă, /state nu mai trecea și totul se rupea.
+   * cadre vechi în tunel: imaginea rămânea în urmă, /state nu mai trecea și totul se rupea.
    */
   private class Viewer {
     private class Sent(val seq: Long, val bytes: Int, val at: Long)

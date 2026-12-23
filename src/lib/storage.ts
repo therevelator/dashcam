@@ -67,7 +67,7 @@ function allSavedDirs(): Directory[] {
   return sd ? [internalSavedDir, new Directory(toUri(sd.savedPath))] : [internalSavedDir]
 }
 
-/** Clipurile de impact (și evenimentele din parcare): blocate, nu le atinge nimic automat. */
+/** Clipurile de impact, pe care nu le atinge nimic automat, și evenimentele din parcare, care au limita lor. */
 export const internalImpactDir = new Directory(Paths.document, 'impact')
 
 function currentImpactDir(): Directory {
@@ -122,9 +122,16 @@ const OFFROAD = 'OffRoad_'
 /** Filmat în modul Offroad? O spune numele: așa rămâne și după salvare, mutare pe card sau copiere pe Drive. */
 export const isOffroadName = (name: string) => name.startsWith(OFFROAD)
 
-export function newLoopFilePath(ext: string, tag?: string, offroad?: boolean) {
+const PARKING = 'PARCARE_' // i18n-ignore: prefix de fișier
+/** Filmat în modul Parcare? Tot din nume. */
+export const isParkingName = (name: string) => name.startsWith(PARKING)
+
+/** unde s-a filmat clipul; fără = pe drum */
+export type ClipPlace = 'offroad' | 'parking'
+
+export function newLoopFilePath(ext: string, tag?: string, place?: ClipPlace) {
   ensureDirs()
-  return toPath(new File(currentLoopDir(), `${offroad ? OFFROAD : 'LOOP_'}${stamp()}${tag ? `_${tag}` : ''}.${ext}`).uri)
+  return toPath(new File(currentLoopDir(), `${place === 'offroad' ? OFFROAD : place === 'parking' ? PARKING : 'LOOP_'}${stamp()}${tag ? `_${tag}` : ''}.${ext}`).uri)
 }
 
 /**
@@ -185,13 +192,41 @@ export function listLoopClips(): LoopClip[] {
  */
 export function enforceLoopLimit(maxBytes: number, protect: string[] = []) {
   const keep = new Set([...protect.map(toPath), ...activeFiles])
-  const clips = listLoopClips().reverse() // cele mai vechi primele
+  // cele din parcare au limita lor
+  const clips = listLoopClips().filter((c) => !isParkingName(c.name)).reverse() // cele mai vechi primele
   let total = clips.reduce((s, c) => s + c.size, 0)
   let freed = 0
   const minFree = Math.max(0.5, getSettings().minFreeGb || 0) * 1024 ** 3
   for (const c of clips) {
     if (total <= maxBytes && currentFreeBytes() + freed >= minFree) break
     if (keep.has(toPath(c.uri))) continue
+    try {
+      deleteWithTrack(c.uri)
+      total -= c.size
+      freed += c.size
+    } catch (e) {
+      console.warn('Ștergerea a eșuat', c.name, e)
+    }
+  }
+}
+
+/**
+ * Clipurile din parcare au locul lor: când nu mai încap (limita din Setări sau spațiul liber minim), se
+ * șterg cele mai vechi. Rămân cel mai nou și cele puse de om în Salvate.
+ */
+export function enforceParkingLimit() {
+  const clips = [...listLoopClips(), ...listImpactClips()]
+    .filter((c) => isParkingName(c.name))
+    .sort((a, b) => recordedAt(a.name, a.modified) - recordedAt(b.name, b.modified))
+  const s = getSettings()
+  const maxBytes = s.parking.maxGb * 1024 ** 3
+  const minFree = Math.max(0.5, s.minFreeGb || 0) * 1024 ** 3
+  let total = clips.reduce((a, c) => a + c.size, 0)
+  let freed = 0
+  for (const c of clips.slice(0, -1)) {
+    if (total <= maxBytes && currentFreeBytes() + freed >= minFree) break
+    const path = toPath(c.uri)
+    if (activeFiles.has(path) || processing.has(path)) continue
     try {
       deleteWithTrack(c.uri)
       total -= c.size
@@ -218,7 +253,7 @@ export function deleteLoopClip(uri: string) {
   } catch {}
 }
 
-/** Ștergere manuală din Salvate / Impact (clipurile de impact dispar doar la cererea omului). */
+/** Ștergere manuală din Salvate / Impact / Parcare (clipurile de impact de pe drum dispar doar la cererea omului). */
 export function deleteKeptClip(uri: string) {
   deleteWithTrack(uri)
 }
@@ -289,8 +324,8 @@ export interface KeepOptions {
   impact?: boolean
   /** eticheta din ștampilă (ex. „FAȚĂ” pentru camera din habitaclu) */
   label?: string
-  /** prefixul din numele fișierului pentru clipurile blocate: IMPACT_… sau PARCARE_… */
-  prefix?: 'IMPACT' | 'PARCARE'
+  /** prefixul din numele fișierului pentru clipurile blocate: IMPACT_… (cele din parcare au PARCARE_… de la înregistrare) */
+  prefix?: 'IMPACT'
   /** poză făcută în modul Offroad: primește numele OffRoad_… (clipurile îl au de la înregistrare) */
   offroad?: boolean
 }

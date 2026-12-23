@@ -295,7 +295,8 @@ export function plan(
       edge: top + cy - r * (theme === 'retro' ? 0.35 : theme === 'carbon' ? 0.86 : 0.8),
       mid: { x: cx - midW / 2, y: top + cy - r, w: midW, h: 2 * r },
       info: [{ x: i.left + mx, y: H - low - strip, w: inner - 2 * mx, h: strip }],
-      rail: i.top + Math.round(60 * u),
+      // Record cu Parcare sub el cere o bară mai înaltă; la Crystal și Carbon stau separat, în dreapta
+      rail: i.top + Math.round((theme === 'crystal' || theme === 'carbon' ? 60 : 82) * u),
     }
   }
   const rail = Math.round(70 * u) + i.right

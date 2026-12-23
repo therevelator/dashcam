@@ -10,6 +10,7 @@ import { Spark } from '../deck/cards'
 import { useDeckObd, useSpeedHistory } from '../deck/data'
 import { type Icon, T } from '../deck/parts'
 import { Limit, Rail, RecordButton } from '../deck/Rail'
+import { RecordPark } from '../ParkButton'
 import { deckSize, SKINS } from '../deck/skins'
 import { TopBar } from '../deck/TopBar'
 import { FitBox } from '../layout'
@@ -121,7 +122,11 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
         {p.exposure}
         {p.zoom}
       </View>
-      {freeRec && <RecordButton p={p} skin={skin} u={u} />}
+      {freeRec && (
+        <RecordPark p={p} size={56 * u} w={50 * u} h={32 * u}>
+          <RecordButton p={p} skin={skin} u={u} />
+        </RecordPark>
+      )}
     </FitBox>
   )
 
@@ -143,7 +148,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
     </View>
   )
 
-  const z = { ...base, rail: Math.round((portrait ? 56 : 66) * u) }
+  const z = { ...base, rail: Math.round((!portrait ? 66 : freeRec ? 56 : 78) * u) }
   const railView = <Rail p={p} skin={skin} z={z} noRecord={freeRec} menuFirst={theme === 'carbon'} />
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>

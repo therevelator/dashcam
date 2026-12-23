@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { t } from '../../../i18n'
 import { FitBox } from '../layout'
+import { RecordPark } from '../ParkButton'
 import type { HudProps } from '../types'
 import { Frame } from './Frame'
 import { type Icon, T } from './parts'
@@ -88,7 +89,11 @@ export function Rail({ p, skin, z, noRecord, menuFirst }: { p: HudProps; skin: S
         <Ionicons name="bookmark-outline" size={23 * u} color={skin.icon} />
       </Pressable>
     ),
-    noRecord ? null : <RecordButton key="rec" p={p} skin={skin} u={u} />,
+    noRecord ? null : (
+      <RecordPark key="rec" p={p} size={56 * u} scale={p.portrait ? 0.82 : 1} w={48 * u} h={(p.portrait ? 27 : 32) * u}>
+        <RecordButton p={p} skin={skin} u={u} />
+      </RecordPark>
+    ),
     btn('photo', 'camera-outline', p.onPhoto, t('Fotografie')),
   ].filter(Boolean)
   return (

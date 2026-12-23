@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { RecordPark } from './ParkButton'
 import { gpsText, gRatio, gText, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
 import { FitBox, useSlot } from './layout'
@@ -25,9 +26,11 @@ export function HudTheme(p: HudProps) {
     <Pressable key="save" onPress={p.onSave} style={s.save} hitSlop={6}>
       <Ionicons name="bookmark-outline" size={24} color="#111" />
     </Pressable>,
-    <Pressable key="rec" onPress={p.onRecord} style={s.rec} hitSlop={6}>
-      <View style={p.isRecording ? s.recStop : s.recDot} />
-    </Pressable>,
+    <RecordPark key="rec" p={p} size={72} {...(portrait ? { scale: 0.86, w: 58, h: 30 } : { w: 52, h: 36 })}>
+      <Pressable onPress={p.onRecord} style={s.rec} hitSlop={6}>
+        <View style={p.isRecording ? s.recStop : s.recDot} />
+      </Pressable>
+    </RecordPark>,
     <Ring key="photo" icon="camera-outline" onPress={p.onPhoto} />,
   ]
   return (
@@ -105,7 +108,7 @@ export function HudTheme(p: HudProps) {
       >
         {portrait ? [...controls].reverse() : controls}
       </FitBox>
-      {portrait && <View pointerEvents="none" onLayout={barSlot} style={{ position: 'absolute', left: 0, right: 0, bottom: i.bottom + 24, height: 72 }} />}
+      {portrait && <View pointerEvents="none" onLayout={barSlot} style={{ position: 'absolute', left: 0, right: 0, bottom: i.bottom + 24, height: 100 }} />}
     </>
   )
 }

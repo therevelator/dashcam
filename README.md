@@ -15,7 +15,7 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 - **Telemetry** ([docs](docs/telemetry.md)): g-meter, car axis learning, horizon level, compass, barometer, CSV.
 - **Overlay and export** ([docs](docs/overlay-export.md)): clean clips with the overlay chosen at export, plate blur, evidence pack, photo stamp, Google Drive backup.
 - **Telegram** ([docs](docs/telegram.md)): alerts only in Parking, with location, Live link and a short clip; offline queue; trip and daily summaries.
-- **Live** ([docs](docs/live.md)): video + telemetry in any browser, camera switch, zoom, quality, flash, tunnel from anywhere, fixed link through your own Cloudflare relay, full overlay with OBD. **Supervision mode** for when someone else drives (alerts and report on Telegram).
+- **Live** ([docs](docs/live.md)): video + telemetry in any browser, camera switch, zoom, quality, flash, tunnel from anywhere, full overlay with OBD. **Supervision mode** for when someone else drives (alerts and report on Telegram).
 - **Settings and themes** ([settings](docs/settings.md), [themes](docs/themes.md)): searchable menu, quick panel, system status check, widget and shortcuts, Drive / Glass / Cluster / HUD themes with a responsive layout.
 
 ## Build
@@ -47,6 +47,5 @@ IronGate Drive e o aplicație de dashcam pentru Android și iPhone: înregistrar
 
 - Descărcare: [ultimul release](https://github.com/therevelator/dashcam/releases/latest) (APK pentru Android, IPA nesemnat pentru iPhone cu Sideloadly / AltStore).
 - Documentația completă, pe teme, e în [docs/](docs/README.md) (în engleză). Funcțiile încă neverificate pe telefon sunt marcate 🧪, cele în lucru 🚧.
-- Pentru linkul Live stabil (în lucru) e nevoie de un cont gratuit Cloudflare: https://dash.cloudflare.com/sign-up
 
 **Licență:** Copyright © 2026 IronGate Software LTD. Toate drepturile rezervate. Nu e open-source: copierea, modificarea, redistribuirea sau lucrările derivate sunt interzise fără permisiunea scrisă a IronGate Software LTD. Detalii în [LICENSE](LICENSE).

@@ -52,7 +52,7 @@ import { tileMode } from '../lib/offroadTiles'
 import { offroadTilt, updateSettings, useSettings } from '../lib/settings'
 import { useSteadySource } from '../lib/map/source'
 import type { MapTheme } from '../lib/map/style'
-import { locale, N_, t as tr, useLang, windName } from '../i18n'
+import { locale, t as tr, useLang, windName } from '../i18n'
 
 /** elementul nativ al unui View */
 type ViewRef = ComponentRef<typeof View>

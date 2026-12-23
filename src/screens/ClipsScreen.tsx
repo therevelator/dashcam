@@ -20,6 +20,7 @@ import {
   formatBytes,
   formatDuration,
   isOffroadName,
+  isParkingName,
   isProcessing,
   keepFile,
   listImpactClips,
@@ -30,18 +31,20 @@ import {
   recordedAt,
   type SavedClip,
 } from '../lib/storage'
+import { useSettings } from '../lib/settings'
 import { hasRoute, readTrack } from '../lib/track'
 import { locale, N_, t as tr, useLang } from '../i18n'
 import { ALL_ORIENTATIONS } from '../lib/orientations'
 import { Ionicons, Text } from '../components/scaled'
 import { useScreenLayout } from '../hooks/useScreenLayout'
 
-export type ClipsTab = 'impact' | 'saved' | 'loop' | 'offroad' | 'journal' | 'score' | 'potholes'
+export type ClipsTab = 'impact' | 'saved' | 'loop' | 'offroad' | 'parking' | 'journal' | 'score' | 'potholes'
 const TAB_LABELS: Record<ClipsTab, string> = {
   impact: N_('Impact'),
   saved: N_('Salvate'),
   loop: N_('Buclă'),
   offroad: N_('Offroad'),
+  parking: N_('Parcare'),
   journal: N_('Călătorii'),
   score: N_('Scor șofer'),
   potholes: N_('Gropi'),
@@ -49,8 +52,9 @@ const TAB_LABELS: Record<ClipsTab, string> = {
 
 /** Unde stă fișierul: în buclă, în Salvate sau în Impact. Lista „Buclă” le arată pe toate, fără copii. */
 type ClipKind = 'loop' | 'saved' | 'impact'
-/** Clipurile filmate în Offroad stau doar în tabul lor, oriunde ar fi fișierul. */
-type ListTab = ClipKind | 'offroad'
+/** Clipurile filmate în Offroad și în Parcare stau doar în tabul lor, oriunde ar fi fișierul. */
+type ListTab = ClipKind | 'offroad' | 'parking'
+const placeOf = (name: string) => (isOffroadName(name) ? 'offroad' : isParkingName(name) ? 'parking' : 'road')
 type ClipItem = SavedClip & { kind: ClipKind; at: number }
 
 /** Ordine cronologică după ora filmării (din nume), cele mai noi primele. */
@@ -121,11 +125,11 @@ export function ClipsScreen({
     [refresh],
   )
   // „Buclă” = toate clipurile de drum la un loc; Salvate și Impact rămân filtre peste aceleași fișiere,
-  // iar cele din Offroad se văd doar în tabul lor
+  // iar cele din Offroad și din Parcare se văd doar în tabul lor
   const lists = useMemo<Record<ListTab, ClipItem[]>>(() => {
     const all = [...loop, ...(saved ?? []), ...impact].sort((a, b) => b.at - a.at)
-    const road = (xs: ClipItem[]) => xs.filter((c) => !isOffroadName(c.name))
-    return { loop: road(all), saved: road(saved ?? []), impact: road(impact), offroad: all.filter((c) => isOffroadName(c.name)) }
+    const road = (xs: ClipItem[], place = 'road') => xs.filter((c) => placeOf(c.name) === place)
+    return { loop: road(all), saved: road(saved ?? []), impact: road(impact), offroad: road(all, 'offroad'), parking: road(all, 'parking') }
   }, [loop, saved, impact])
 
   useEffect(() => {
@@ -139,7 +143,7 @@ export function ClipsScreen({
         onBack={onBack}
         right={
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexShrink: 1, marginLeft: 8 }} contentContainerStyle={styles.tabs}>
-            {(['journal', 'impact', 'saved', 'loop', 'offroad', 'score', 'potholes'] as ClipsTab[]).map((t) => (
+            {(['journal', 'impact', 'saved', 'loop', 'parking', 'offroad', 'score', 'potholes'] as ClipsTab[]).map((t) => (
               <Pressable
                 key={t}
                 onPress={() => pick(t)}
@@ -236,9 +240,10 @@ function ClipList({
 }) {
   useLang()
   const { k } = useScreenLayout()
+  const { maxGb } = useSettings().parking
   const loopItems = tab === 'loop' || tab === 'offroad' ? data.filter((c) => c.kind === 'loop') : []
-  // ștergerea atinge doar ce se vede în tab: clipurile din Offroad nu dispar cu bucla, nici invers
-  const inTab = (name: string) => isOffroadName(name) === (tab === 'offroad')
+  // ștergerea atinge doar ce se vede în tab: clipurile din Offroad și din Parcare nu dispar cu bucla, nici invers
+  const inTab = (name: string) => placeOf(name) === (tab === 'offroad' || tab === 'parking' ? tab : 'road')
   const remove = (item: ClipItem) => {
     if (item.kind === 'loop') {
       Alert.alert(tr('Ștergi clipul?'), item.name, [
@@ -261,6 +266,13 @@ function ClipList({
         notify(tr('Ștergerea a eșuat: {message}', { message: (e as Error).message }), 'error')
       }
       void refresh()
+    }
+    if (item.kind === 'impact' && placeOf(item.name) === 'parking') {
+      Alert.alert(tr('Ștergi clipul?'), item.name, [
+        { text: tr('Nu'), style: 'cancel' },
+        { text: tr('Șterge'), style: 'destructive', onPress: doDelete },
+      ])
+      return
     }
     if (item.kind === 'saved') {
       Alert.alert(tr('Ștergi clipul salvat?'), tr('{name}\nCopia din galeria telefonului, dacă există, rămâne.', { name: item.name }), [
@@ -320,6 +332,19 @@ function ClipList({
       ],
     )
 
+  const askParking = () => {
+    const all = () => wipe(() => clearLoopClips(inTab), () => clearSavedClips(inTab), () => clearImpactClips(inTab))
+    const mine = data.filter((c) => c.kind === 'saved').length
+    Alert.alert(
+      tr('Ștergi toate clipurile din parcare?'),
+      tr('{length} fișiere, {0}, cu tot cu loviturile din parcare și cele salvate de tine ({n}). Nu se mai pot recupera.', { ...size, n: mine }),
+      [
+        { text: tr('Nu'), style: 'cancel' },
+        { text: tr('Șterge tot'), style: 'destructive', onPress: all },
+      ],
+    )
+  }
+
   // în Buclă se văd toate, deci întrebăm ce anume se șterge
   const askLoop = () => {
     const onlyLoop = loopItems.length === data.length
@@ -359,7 +384,8 @@ function ClipList({
     const impact = item.kind === 'impact'
     try {
       await moveKept(item.uri, !impact)
-      notify(impact ? tr('Mutat în Salvate') : tr('Blocat în Impact'), 'save')
+      const parked = placeOf(item.name) === 'parking'
+      notify(parked ? (impact ? tr('Păstrat: nu se mai șterge singur') : tr('Se poate șterge singur când nu mai e loc')) : impact ? tr('Mutat în Salvate') : tr('Blocat în Impact'), 'save')
       void refresh()
     } catch (e) {
       notify(tr('Eroare: {message}', { message: (e as Error).message }), 'error')
@@ -383,9 +409,11 @@ function ClipList({
             ? tr('Niciun clip în buclă.')
             : tab === 'offroad'
               ? tr('Niciun clip din Offroad. Aici apar toate clipurile filmate cu modul Offroad pornit, cu OffRoad în nume.')
-              : tab === 'impact'
-                ? tr('Niciun clip de impact. Aici apar clipurile de la impact și din parcare. Sunt protejate și nu se șterg automat.')
-                : tr('Niciun clip salvat. Atinge de trei ori imaginea în timpul înregistrării (sau butonul de salvare) pentru a salva un clip.')}
+              : tab === 'parking'
+                ? tr('Niciun clip din parcare. Aici apar clipurile filmate în modul Parcare. Când nu mai încap, cele mai vechi se șterg singure.')
+                : tab === 'impact'
+                  ? tr('Niciun clip de impact. Aici apar clipurile de la impact. Sunt protejate și nu se șterg automat.')
+                  : tr('Niciun clip salvat. Atinge de trei ori imaginea în timpul înregistrării (sau butonul de salvare) pentru a salva un clip.')}
         </Text>
       }
       ListHeaderComponent={
@@ -402,6 +430,7 @@ function ClipList({
               <Text style={styles.itemHint}>
                 {data.length}{' '}{tr('fișiere ·')}{' '}{formatBytes(totalBytes(data))}
               </Text>
+              {tab === 'parking' && <Text style={styles.itemHint}>{tr('Cele mai vechi se șterg singure când nu mai încap în {gb} GB. Cele cu verde, păstrate de tine, rămân.', { gb: maxGb })}</Text>}
               {(tab === 'loop' || tab === 'offroad') && (
                 <View style={styles.legend}>
                   <View style={[styles.legendBox, styles.itemSaved]} />
@@ -411,24 +440,26 @@ function ClipList({
                 </View>
               )}
             </View>
-            <ClearButton label={tr('Șterge tot')} onPress={tab === 'saved' ? askSaved : askLoop} />
+            <ClearButton label={tr('Șterge tot')} onPress={tab === 'saved' ? askSaved : tab === 'parking' ? askParking : askLoop} />
           </View>
         )
       }
       renderItem={({ item }) => {
-        const impact = item.kind === 'impact'
+        const parked = placeOf(item.name) === 'parking'
+        // în Parcare toate sunt evenimente: roșul ar fi peste tot și n-ar spune nimic
+        const impact = item.kind === 'impact' && !parked
         const kept = item.kind !== 'loop'
         return (
           <View style={[styles.item, cols > 1 && styles.itemHalf, item.kind === 'saved' && styles.itemSaved, impact && styles.itemImpact]}>
             <Pressable style={[styles.itemMain, { flexBasis: 230 * k }]} onPress={() => (item.isVideo ? onPlay(item.uri) : onView(item.uri))}>
               <Ionicons
-                name={impact ? 'warning' : !item.isVideo ? 'image' : kept ? 'videocam' : 'play-circle'}
+                name={impact ? 'warning' : !item.isVideo ? 'image' : kept && !(parked && item.kind === 'impact') ? 'videocam' : 'play-circle'}
                 size={26}
-                color={impact ? colors.accent : kept ? colors.green : colors.text}
+                color={impact ? colors.accent : item.kind === 'saved' ? colors.green : colors.text}
               />
               <View style={{ flex: 1 }}>
                 <View style={styles.titleRow}>
-                  {impact && <Text style={styles.impactBadge}>{/^PARCARE/.test(item.name) ? tr('PARCARE') : 'IMPACT'}</Text>}
+                  {impact && <Text style={styles.impactBadge}>IMPACT</Text>}
                   <Text style={styles.itemTitle}>{fmtDate(item.at)}</Text>
                 </View>
                 <Text style={styles.itemHint}>
@@ -447,7 +478,11 @@ function ClipList({
               {item.isVideo && <RouteButton uri={item.uri} onOpen={onRoute} />}
               {kept && item.isVideo && (
                 <Pressable hitSlop={8} onPress={() => void toggleLock(item)}>
-                  <Ionicons name={impact ? 'lock-closed' : 'lock-open-outline'} size={22} color={impact ? colors.accent : colors.text} />
+                  {parked ? (
+                    <Ionicons name={item.kind === 'saved' ? 'bookmark' : 'bookmark-outline'} size={22} color={item.kind === 'saved' ? colors.green : colors.text} />
+                  ) : (
+                    <Ionicons name={impact ? 'lock-closed' : 'lock-open-outline'} size={22} color={impact ? colors.accent : colors.text} />
+                  )}
                 </Pressable>
               )}
               <ShareButton onPress={() => onShare({ uri: item.uri, isVideo: item.isVideo })} />

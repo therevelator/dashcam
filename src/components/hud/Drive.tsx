@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { type ComponentProps, memo, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { RecordPark } from './ParkButton'
 import { getLive, type LiveTele, onLive } from '../../lib/telemetry'
 import { liveTrip } from '../../lib/trip'
 import { gColor, gRatio, gText, NA, obdTopInStatus, type HudProps } from './types'
@@ -45,9 +46,11 @@ export function DriveHud(p: HudProps) {
     <Pressable key="save" onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6} accessibilityLabel={tr('Salvează clipul')}>
       <Ionicons name="bookmark" size={24} color="#202328" />
     </Pressable>,
-    <Pressable key="rec" onPress={p.onRecord} style={s.rec} hitSlop={6} accessibilityLabel={p.isRecording ? tr('Oprește') : tr('Pornește')}>
-      <View style={p.isRecording ? s.recStop : s.recDot} />
-    </Pressable>,
+    <RecordPark key="rec" p={p} size={58} {...(portrait ? { scale: 0.88, w: 52, h: 30 } : { w: 46, h: 34 })}>
+      <Pressable onPress={p.onRecord} style={s.rec} hitSlop={6} accessibilityLabel={p.isRecording ? tr('Oprește') : tr('Pornește')}>
+        <View style={p.isRecording ? s.recStop : s.recDot} />
+      </Pressable>
+    </RecordPark>,
     <Btn key="photo" icon="camera-outline" onPress={p.onPhoto} />,
   ].filter(Boolean)
 

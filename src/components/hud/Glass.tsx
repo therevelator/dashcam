@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { type ComponentProps, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { RecordPark } from './ParkButton'
 import { gColor, gpsText, gRatio, gText, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
 import { FitBox, useSlot } from './layout'
@@ -29,9 +30,11 @@ export function GlassHud(p: HudProps) {
       </Pressable>
       {!portrait && <Text style={s.lbl}>{t('Salvează')}</Text>}
     </View>,
-    <Pressable key="rec" onPress={p.onRecord} style={s.rec} hitSlop={6}>
-      <View style={p.isRecording ? s.recStop : s.recDot} />
-    </Pressable>,
+    <RecordPark key="rec" p={p} size={74} {...(portrait ? { scale: 0.82, w: 58, h: 30 } : { w: 56, h: 38 })}>
+      <Pressable onPress={p.onRecord} style={s.rec} hitSlop={6}>
+        <View style={p.isRecording ? s.recStop : s.recDot} />
+      </Pressable>
+    </RecordPark>,
     <Btn key="photo" icon="camera-outline" onPress={p.onPhoto} />,
   ]
   return (

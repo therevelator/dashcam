@@ -1,7 +1,7 @@
 name: Compilare de probă
 
 # Când o ramură schimbă o bibliotecă nativă, vedem dacă aplicația se mai compilează pe Android și iPhone,
-# fără să atingem release-ul sau relay-ul Live (acelea sunt în build.yml, la push pe main).
+# fără să atingem release-ul (acela e în build.yml, la push pe main).
 on:
   push:
     branches: ['claude/**']

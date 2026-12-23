@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CameraVideoOutput, Recorder } from 'react-native-vision-camera'
 import { notify } from '../lib/events'
-import { adoptRecording, enforceLoopLimit, keepFile, markActive, newLoopFilePath, unmarkActive } from '../lib/storage'
+import { adoptRecording, type ClipPlace, enforceLoopLimit, enforceParkingLimit, isParkingName, keepFile, markActive, newLoopFilePath, unmarkActive } from '../lib/storage'
 import { writeTrack } from '../lib/track'
 import { devSegmentClosed } from '../lib/devMetrics'
 import { frameStats } from '../../modules/dashcam-storage/src'
@@ -27,8 +27,8 @@ interface Options {
   videoOutput: CameraVideoOutput | null
   /** sufix în numele fișierului, ca două recordere pornite în aceeași secundă să nu se calce */
   fileTag?: string
-  /** filmat în modul Offroad: intră în numele segmentelor care încep de acum */
-  offroad?: boolean
+  /** unde se filmează: intră în numele segmentelor care încep de acum */
+  place?: ClipPlace
   /** eticheta din ștampila arsă în clip (ex. „FAȚĂ”) */
   label?: string
   /** fără toast-uri (pentru recorderul secundar din modul dual) */
@@ -89,6 +89,7 @@ const MAX_STUCK_ROUNDS = 6
 
 const isStuckError = (e: Error) => /START_TIMEOUT|already|in progress/i.test(e.message)
 
+const isParkingReason = (reason: string) => /^(Parcare|Parking)/.test(reason)
 /** motive care duc clipul în Impact; restul (salvare manuală, frânare bruscă) merg în Salvate */
 const isImpactReason = (reason: string) => /^(Impact|Parcare|Parking)/.test(reason)
 
@@ -141,6 +142,9 @@ export function useLoopRecorder(opts: Options) {
       if (previousPath.current && toPath(previousPath.current) === path) previousPath.current = null
       return
     }
+    const parked = isParkingName(path.split('/').pop() ?? '')
+    // ultimul clip de pe drum nu e un eveniment din parcare: rămâne în buclă
+    if (!parked && isParkingReason(reason)) return
     try {
       // întâi amprenta din lanț (clipul original), apoi mutarea / ștampila
       await whenHashed(path)
@@ -148,10 +152,10 @@ export function useLoopRecorder(opts: Options) {
       const kept = await keepFile(path, {
         impact,
         label: optsRef.current.label ?? (/_FATA\.(mp4|mov)$/i.test(path) ? tr('FAȚĂ') : undefined),
-        prefix: impact ? (/^(Parcare|Parking)/.test(reason) ? 'PARCARE' : 'IMPACT') : undefined, // i18n-ignore: prefix de fișier
+        prefix: impact && !parked ? 'IMPACT' : undefined,
       })
       if (previousPath.current && toPath(previousPath.current) === path) previousPath.current = null
-      if (!optsRef.current.silent) notify(impact ? tr('Clip blocat în Impact') : tr('Clip salvat în Clipuri'), 'save')
+      if (!optsRef.current.silent) notify(parked && impact ? tr('Clip salvat în Clipuri → Parcare') : impact ? tr('Clip blocat în Impact') : tr('Clip salvat în Clipuri'), 'save')
       optsRef.current.onClipKept?.(kept.path, reason, isEventClip)
     } catch (e) {
       exported.current.delete(path)
@@ -172,8 +176,11 @@ export function useLoopRecorder(opts: Options) {
     starting.current = true
     const old = handoff ? current.current : null
     try {
+      // întâi eliberează loc clipurile de același fel cu cel care începe
+      if (o.place === 'parking') enforceParkingLimit()
       enforceLoopLimit(o.maxLoopBytes, previousPath.current ? [previousPath.current] : [])
-      const path = newLoopFilePath('mp4', o.fileTag, o.offroad)
+      if (o.place !== 'parking') enforceParkingLimit()
+      const path = newLoopFilePath('mp4', o.fileTag, o.place)
       const recorder = await o.videoOutput.createRecorder({
         filePath: path,
         maxDuration: o.segmentSec,

@@ -134,12 +134,6 @@ export function TopBar({ p, skin, u, tells }: { p: HudProps; skin: Skin; u: numb
         {text(p.resLabel)}
         {chev()}
       </Pill>
-      {!!d?.onPark && !d.parking && (
-        <Pill skin={skin} u={u} onPress={keep(d.onPark)}>
-          {icon('pause-circle', skin.accent)}
-          {text(t('Parcare'))}
-        </Pill>
-      )}
       {!!d && (
         <Pill skin={skin} u={u} onPress={keep(d.onToggleAlerts)} border={d.muted ? BAD : undefined}>
           {icon(d.muted ? 'notifications-off' : 'notifications', d.muted ? BAD : skin.accent)}

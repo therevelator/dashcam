@@ -88,7 +88,7 @@ export const TripTerrain = memo(function TripTerrain({ s }: { s: OffroadSummary 
                   cursor.alt != null && fmtAlt(cursor.alt),
                   cursor.grade != null && fmtGrade(cursor.grade),
                   cursor.spd >= 0 && fmtSpeed(cursor.spd),
-                  cursor.roll != null && Math.abs(cursor.roll) >= 1 && tr(cursor.roll > 0 ? '{0}° dreapta' : '{0}° stânga', { 0: Math.round(Math.abs(cursor.roll)) }),
+                  cursor.roll != null && Math.abs(cursor.roll) >= 1 && (cursor.roll > 0 ? tr('{0}° dreapta', { 0: Math.round(cursor.roll) }) : tr('{0}° stânga', { 0: Math.round(-cursor.roll) })),
                   clock(cursor.t),
                 ]
                   .filter(Boolean)
