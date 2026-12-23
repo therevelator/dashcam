@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-23. Covers the code up to `728cf59` (Offroad as a separate area, automatic Parking after 5 minutes, nothing starts at app launch) on top of `6fa2beb` (Cloudflare removed).
+**Last updated:** 2026-12-23. Covers the code up to `6f67c44` (Offroad as a separate area, automatic Parking after 5 minutes, nothing starts at app launch) on top of `6fa2beb` (Cloudflare removed).
 
 ## Keep this file current
 
@@ -149,7 +149,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| not pushed yet | `728cf59` | next build | Offroad as a separate area with its own recording, *Finish* summary and history, nothing starts at app launch, Parking after 5 minutes at 0 km/h and back to driving when the car moves, P button under Record, own section and clean-up for parking clips, `OffRoad_` clips in their own section, Offroad trip summary with contour map, no traffic signs in Offroad, status notes no longer cover buttons ("Resume driving" was blocked) |
+| not pushed yet | `6f67c44` | next build | Offroad as a separate area with its own recording, *Finish* summary and history, nothing starts at app launch, Parking after 5 minutes at 0 km/h and back to driving when the car moves, P button under Record, own section and clean-up for parking clips, `OffRoad_` clips in their own section, Offroad trip summary with contour map, no traffic signs in Offroad, status notes no longer cover buttons ("Resume driving" was blocked) |
 | 2026-12-23 | `6fa2beb` | none (128 was cancelled; ships in the next build) | Cloudflare removed completely (relay, settings, texts, native code, CI job); the Live link stays on the free tunnel (Serveo first) |
 | 2026-12-23 | `a1b3666` | 127 (APK only, no macOS runner was free) | No "Telegram not set up" warning while Telegram alerts are off, "Terrain" title on the English Offroad screen |
 | 2026-12-23 | `48b75bf` | 126 | New Offroad screen with the camera in the compass, charts and its own settings, offline topographic map of Romania, automatic phone and tablet mode |
