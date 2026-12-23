@@ -1621,7 +1621,6 @@ export const en: Record<string, string> = {
   'Semne: model lipsă (Setări → Semne)': 'Signs: model missing (Settings → Signs)',
   'Semne: se descarcă modelul…': 'Signs: downloading the model…',
   'Semne: descărcarea a eșuat': 'Signs: download failed',
-  'Semne: pauză în parcare': 'Signs: paused in parking',
   'Semne oprite temporar: sistemul raportează supraîncălzire (nivel „sever”). Pornesc singure după răcire.': 'Signs temporarily off: the system reports overheating (“severe” level). They turn back on after cooling down.',
   'Semne: modelul nu pornește ({0})': 'Signs: the model won\'t start ({0})',
   'Semne: se pornește modelul…': 'Signs: starting the model…',
@@ -2849,4 +2848,6 @@ export const en: Record<string, string> = {
   "🚗 Plecare: trecere pe modul {name}": "🚗 Leaving: switching to {name} mode",
   "{0}° dreapta": "{0}° right",
   "{0}° stânga": "{0}° left",
+  "{0} pe {1}": "{0} over {1}",
+  'output video': 'video output',
 }

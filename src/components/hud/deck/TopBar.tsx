@@ -89,6 +89,14 @@ export function TopBar({ p, skin, u, tells }: { p: HudProps; skin: Skin; u: numb
           {text(t('Fără GPS'))}
         </Pill>
       )}
+      {p.notes?.map((n) => (
+        <Pill key={n.key} skin={skin} u={u} border={n.color} onPress={n.onPress}>
+          <Dot size={8 * u} color={n.color} />
+          <T size={f} color={skin.text} weight="700" numberOfLines={1} style={{ maxWidth: 260 * u }}>
+            {n.text}
+          </T>
+        </Pill>
+      ))}
     </>
   )
   const row = { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 * u } as const

@@ -17,6 +17,8 @@
 
 In Drive and Glass the status line sits on a dark pill so it stays readable against a bright sky.
 
+Status notes (why signs are not running, *n watching Live*) are drawn by the HUD among its own pills, in every theme (`notes` in `HudProps`), so they never cover a button. The paused sign reading in Parking shows no note. Start-up warnings (space, battery) sit in the middle of the screen and close on tap.
+
 ## Frost, Neon 🧪
 
 One layout (`src/components/hud/deck/`), two skins (`skins.ts`). Sizes come from `deckSize()`: one unit scaled by the short side of the screen, so phones, foldables and tablets share the same code. Panels never clip or ellipsize: content that does not fit is scaled down by `FitBox`.

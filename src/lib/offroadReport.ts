@@ -68,7 +68,7 @@ export function terrainStats(s: OffroadSummary): [string, string][] {
   if (known) out.push([tr('Drum cu pantă peste 15%'), `${fmtKm(steep)} · ${Math.round((100 * steep) / known)}%`])
   if (s.climbs.length) {
     const top = s.climbs.reduce((a, b) => (b.gain > a.gain ? b : a))
-    out.push([tr('Cea mai mare urcare'), `${fmtAlt(top.gain)} ${tr('pe')} ${fmtDist(top.to - top.from)}`])
+    out.push([tr('Cea mai mare urcare'), tr('{0} pe {1}', { 0: fmtAlt(top.gain), 1: fmtDist(top.to - top.from) })])
   }
   return out
 }

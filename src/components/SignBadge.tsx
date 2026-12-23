@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native'
 import type { EdgeInsets } from 'react-native-safe-area-context'
 import type { RecognizedSign, SignDiag, SignStats } from '../hooks/useSignRecognizer'
 import { SIGNS } from '../lib/signs'
@@ -21,11 +21,6 @@ interface Props {
   over?: boolean
   portrait: boolean
   insets: EdgeInsets
-  /** indicatorul de stare; null = funcția e oprită din Setări (nu arătăm nimic) */
-  status: SignStatus | null
-  /** apăsarea pe indicator pornește / oprește modul diagnostic */
-  onToggleDiag?: () => void
-  diagOn?: boolean
   /** distanța de sus; lipsă = locul obișnuit */
   topOffset?: number
   /** mărirea pe tabletă */
@@ -170,7 +165,6 @@ function PopIcon({ classId, size, halo, pop = true }: { classId: number; size: n
 
 /**
  * Semnele recunoscute, mari, sus la mijloc: limita curentă + ultimul alt semn, ca pictograme reale.
- * În modul diagnostic (Setări → Semne), dedesubt și starea: rulează / de ce nu; apăsată, îl oprește.
  */
 interface ChipsProps {
   sign: RecognizedSign | null
@@ -208,18 +202,17 @@ export function SignChips({ sign, limit, over, size = 44, estimated }: ChipsProp
 
 /**
  * Semn nou: apare mare, sus la mijloc, câteva secunde (BIG_MS), apoi rămâne mic lângă viteză
- * (SignChips, desenat de HUD). În modul diagnostic, dedesubt și starea: rulează / de ce nu.
+ * (SignChips, desenat de HUD). Starea („rulează” / de ce nu) o arată HUD-ul, printre pastilele lui.
  */
-export function SignBadge({ sign, limit, over, portrait, insets, status, onToggleDiag, diagOn, chipsInHud, topOffset, k = 1 }: Props) {
+export function SignBadge({ sign, limit, over, portrait, insets, chipsInHud, topOffset, k = 1 }: Props) {
   const other = sign && !sign.limit ? sign : null
   const freshLimit = useFresh(limit)
   const freshOther = useFresh(other)
-  if (!status) return null
   const bigLimit = limit && freshLimit ? limit : null
   const bigOther = other && freshOther ? other : null
   const size = (portrait ? 112 : 96) * k
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + (topOffset ?? (portrait ? 74 : 10)) * k }]}>
+    <View pointerEvents="none" style={[styles.wrap, { top: insets.top + (topOffset ?? (portrait ? 74 : 10)) * k }]}>
       {(bigLimit || bigOther) && (
         <View pointerEvents="none" style={styles.row}>
           {bigLimit ? <PopIcon classId={bigLimit.classId} size={size} halo={over} /> : null}
@@ -235,20 +228,6 @@ export function SignBadge({ sign, limit, over, portrait, insets, status, onToggl
       )}
       {/* viteza e ascunsă din Setări: varianta mică stă aici, sus */}
       {!chipsInHud && <SignChips sign={sign} limit={limit} over={over} size={40} />}
-      {/* starea: mereu când ceva nu merge (pauză, eroare, fără cadre); „rulează” doar în modul diagnostic */}
-      {(diagOn || status.tone !== 'ok') && (
-        <Pressable onPress={onToggleDiag} hitSlop={10} style={[styles.pill, styles.pillDiag]}>
-          <View
-            style={[
-              styles.dot,
-              status.tone === 'ok' ? styles.dotOk : status.tone === 'warn' ? styles.dotWarn : styles.dotErr,
-            ]}
-          />
-          <Text style={styles.pillText} numberOfLines={status.tone === 'error' ? 4 : 1}>
-            {status.text}
-          </Text>
-        </Pressable>
-      )}
     </View>
   )
 }
@@ -374,21 +353,6 @@ const styles = StyleSheet.create({
     maxWidth: 220,
     overflow: 'hidden',
   },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-  },
-  pillDiag: { borderWidth: 1, borderColor: '#2ee66b' },
-  pillText: { color: '#fff', fontSize: 12, fontWeight: '700', maxWidth: 320, flexShrink: 1 },
-  dot: { width: 9, height: 9, borderRadius: 5 },
-  dotOk: { backgroundColor: '#2ee66b' },
-  dotWarn: { backgroundColor: '#ffb020' },
-  dotErr: { backgroundColor: '#ff4040' },
   dbox: { position: 'absolute', borderWidth: 3, borderRadius: 4 },
   dlabel: {
     position: 'absolute',

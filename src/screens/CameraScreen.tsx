@@ -93,6 +93,7 @@ import { speedColor } from '../lib/speedColor'
 import { useSignRecognizer, type RecognizedSign, type RoadContext } from '../hooks/useSignRecognizer'
 import { useCountry } from '../hooks/useCountry'
 import { roadTypeOfMap, type RoadType } from '../lib/trafficRules'
+import type { HudNote } from '../components/hud/types'
 import { SignBadge, SignChips, SignDiagLayer, type SignStatus } from '../components/SignBadge'
 import { DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { TurnTracker } from '../lib/signFilter'
@@ -404,12 +405,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   }, [settings.signs.enabled])
   // indicatorul de stare al semnelor: rulează sau de ce nu rulează (null = oprite din Setări)
   const signsStatus: SignStatus | null = (() => {
-    if (!SIGNS_SUPPORTED || !settings.signs.enabled || offroad) return null
+    // în Parcare pauza e normală, iar pastila Parcare o spune deja
+    if (!SIGNS_SUPPORTED || !settings.signs.enabled || offroad || parking) return null
     const m = signs.modelStatus
     if (m.state === 'missing') return { tone: 'warn', text: tr('Semne: model lipsă (Setări → Semne)') }
     if (m.state === 'downloading') return { tone: 'warn', text: tr('Semne: se descarcă modelul…') }
     if (m.state === 'error') return { tone: 'error', text: tr('Semne: descărcarea a eșuat') }
-    if (parking) return { tone: 'warn', text: tr('Semne: pauză în parcare') }
     if (signsPaused)
       return {
         tone: 'warn',
@@ -2149,6 +2150,19 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const speedText =
     speed == null ? '—' : String(Math.round(settings.speedUnit === 'kmh' ? speed * 3.6 : speed * 2.23694))
 
+  // stările stau printre pastilele HUD-ului, care se așază singure: puse separat peste ecran acopereau butoane
+  const notes: HudNote[] = []
+  if (signsStatus && (signsDiag || signsStatus.tone !== 'ok'))
+    notes.push({
+      key: 'signs',
+      color: signsStatus.tone === 'ok' ? '#2ee66b' : signsStatus.tone === 'warn' ? '#ffb020' : '#ff4040',
+      text: signsStatus.text,
+      onPress: () => {
+        touch()
+        updateSettings((x) => ({ ...x, signs: { ...x.signs, debug: !x.signs.debug } }))
+      },
+    })
+  if (liveStatus.viewers > 0) notes.push({ key: 'live', color: '#0a84ff', text: tr('Live: {0} se uită', { 0: liveStatus.viewers }) })
   const onRecord = () => {
     touch()
     // „vreau să înregistrez” contează ca pornit: un al doilea tap oprește, nu se pierde
@@ -2292,6 +2306,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           touch()
           updateSettings((x) => ({ ...x, obd: { ...x.obd, showInHud: !x.obd.showInHud } }))
         }}
+        notes={notes}
         parkingState={
           !parking
             ? null
@@ -2409,8 +2424,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         }
         telemetry={(settings.showGForce || settings.sensors.liveTelemetry) && visible ? <TelemetryWidget /> : null}
       />
-      {liveStatus.viewers > 0 && (
-        // cine e în mașină trebuie să vadă că cineva urmărește Live (și cu ecranul stins)
+      {black && liveStatus.viewers > 0 && (
+        // cine e în mașină trebuie să vadă că cineva urmărește Live și cu ecranul stins; altfel o spune HUD-ul
         <View pointerEvents="none" style={[styles.badge, styles.liveWatch, { top: insets.top + 6 }]}>
           <Ionicons name="eye" size={14} color="#fff" />
           <Text style={styles.badgeText}>{tr('Live: {0} se uită', { 0: liveStatus.viewers })}</Text>
@@ -2426,15 +2441,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         over={speedOver && roadLimit > 0}
         portrait={portrait}
         insets={insets}
-        status={signsStatus}
-        diagOn={signsDiag}
         chipsInHud={settings.showSpeed}
         topOffset={isDeckTheme(settings.uiTheme) ? (portrait ? (isDialTheme(settings.uiTheme) ? 220 : 150) : 72) : undefined}
         k={hudK}
-        onToggleDiag={() => {
-          touch()
-          updateSettings((x) => ({ ...x, signs: { ...x.signs, debug: !x.signs.debug } }))
-        }}
       />
 
       {picker && (
@@ -2454,7 +2463,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         </Pressable>
       )}
 
-      {warnings.length > 0 && <WarningBanner lines={warnings} top={insets.top + 64} onClose={hideWarnings} />}
+      {warnings.length > 0 && <WarningBanner lines={warnings} onClose={hideWarnings} />}
 
       {trip && (
         <TripCard

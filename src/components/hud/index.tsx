@@ -216,7 +216,7 @@ function LeftStack({
   // ce nu încape (sub MIN_SCALE) se ascunde în ordinea: busolă → forța g → OBD peste 2 → Parcare / Alerte
   const hasCompass = !drive && !!p.compass
   const hasLeftTele = gPos === 'left' && !!p.telemetry
-  const resetKey = [Math.round(bandH), Math.round(width), hasCompass, hasLeftTele, obdAll?.length ?? 0, !!p.quick, p.portrait].join('|')
+  const resetKey = [Math.round(bandH), Math.round(width), hasCompass, hasLeftTele, obdAll?.length ?? 0, !!p.quick, p.notes?.length ?? 0, p.portrait].join('|')
   const { hide, onScale } = useHideOnOverflow(4, resetKey, MIN_SCALE)
   const compass = hasCompass && hide < 1 ? p.compass : null
   const telemetry = hasLeftTele && hide < 2 ? p.telemetry : null
@@ -234,6 +234,14 @@ function LeftStack({
             <Text style={st.pillText}>{p.parkingState}</Text>
           </View>
         )}
+        {p.notes?.map((n) => (
+          <Pressable key={n.key} onPress={n.onPress} disabled={!n.onPress} style={[st.pill, st.note, { borderColor: n.color, maxWidth: width > 0 ? width : 220 }]}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: n.color }} />
+            <Text style={[st.pillText, { flexShrink: 1 }]} numberOfLines={2}>
+              {n.text}
+            </Text>
+          </Pressable>
+        ))}
         {!!compass && (
           <View style={[st.pill, st.compass]}>
             <Ionicons name="compass-outline" size={14} color="#fff" />
@@ -395,6 +403,11 @@ function TextOnlyHud({
             {gVal && <Text style={st.textLine}>G: {gVal} (max {(p.gforce?.peak ?? 0).toFixed(2)}g)</Text>}
             {!!p.obdKeys?.length && <ObdWidgets keys={p.obdKeys} layout="row" onPress={p.onObd} />}
             {!!p.parkingState && <Text style={st.textLine}>{p.parkingState}</Text>}
+            {p.notes?.map((n) => (
+              <Text key={n.key} style={[st.textLine, { color: n.color }]} numberOfLines={2} onPress={n.onPress}>
+                {n.text}
+              </Text>
+            ))}
           </View>
           {p.speedLimit > 0 && (
             <View style={[st.limitCircle, p.speedOver && st.overCircle]}>
@@ -445,11 +458,12 @@ const st = StyleSheet.create({
   rightRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 30, borderRadius: 15 },
   parking: { backgroundColor: 'rgba(30,90,200,0.85)' },
+  note: { height: undefined, minHeight: 30, paddingVertical: 4, borderWidth: 1, backgroundColor: 'rgba(12,14,18,0.75)' },
   compass: { backgroundColor: 'rgba(12,14,18,0.6)' },
   limit: { backgroundColor: 'rgba(12,14,18,0.6)', borderWidth: 2, borderColor: '#ff3b30', minWidth: 46, justifyContent: 'center' },
   over: { backgroundColor: '#ff3b30', minWidth: 46, justifyContent: 'center' },
   pillText: { color: '#fff', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  textBox: { backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, gap: 2 },
+  textBox: { flexShrink: 1, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, gap: 2 },
   textLine: { color: '#fff', fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
   textBig: { color: '#fff', fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
   railBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' },

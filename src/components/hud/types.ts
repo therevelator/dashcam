@@ -5,6 +5,14 @@ import type { GpsFix } from '../../hooks/useLocation'
 import { t } from '../../i18n'
 import type { ObdKey } from '../../lib/obd/pids'
 
+/** O stare de arătat printre pastilele HUD-ului. Nu se desenează separat peste ecran: ar acoperi butoane. */
+export interface HudNote {
+  key: string
+  color: string
+  text: string
+  onPress?: () => void
+}
+
 /** Tot ce afișează interfața de deasupra camerei; temele decid doar cum arată. */
 export interface HudProps {
   /** semnele recunoscute, mici, lângă viteză (null = nimic) */
@@ -54,6 +62,8 @@ export interface HudProps {
   onObdToggle: () => void
   /** modul parcare: „supraveghere”, „mișcare 3s”, „înregistrez” etc.; null = nu suntem în parcare */
   parkingState: string | null
+  /** semnele care nu merg, cineva se uită Live etc. */
+  notes?: readonly HudNote[]
   /** limita de viteză setată (km/h sau mph, cum e afișajul); 0 = fără */
   speedLimit: number
   speedOver: boolean

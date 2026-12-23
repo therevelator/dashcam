@@ -73,18 +73,20 @@ function Stat({ label, value }: { label: string; value: string }) {
   )
 }
 
-/** Banner de avertizare la pornire (spațiu / baterie). */
-export function WarningBanner({ lines, top, onClose }: { lines: string[]; top: number; onClose: () => void }) {
+/** Banner de avertizare la pornire (spațiu / baterie). La mijlocul ecranului: sus și pe margini ar acoperi butoane. */
+export function WarningBanner({ lines, onClose }: { lines: string[]; onClose: () => void }) {
   useLang()
   return (
-    <Pressable style={[styles.banner, { top }]} onPress={onClose}>
-      {lines.map((l) => (
-        <Text key={l} style={styles.bannerText}>
-          ⚠️ {l}
-        </Text>
-      ))}
-      <Text style={styles.bannerHint}>{t('Atinge pentru a ascunde')}</Text>
-    </Pressable>
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.bannerWrap]}>
+      <Pressable style={styles.banner} onPress={onClose}>
+        {lines.map((l) => (
+          <Text key={l} style={styles.bannerText}>
+            ⚠️ {l}
+          </Text>
+        ))}
+        <Text style={styles.bannerHint}>{t('Atinge pentru a ascunde')}</Text>
+      </Pressable>
+    </View>
   )
 }
 
@@ -103,7 +105,8 @@ const styles = StyleSheet.create({
   open: { marginTop: 14, alignSelf: 'flex-start', backgroundColor: '#ff3b30', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
   openText: { color: '#fff', fontWeight: '800' },
   extra: { color: '#cdd', fontSize: 13, marginTop: 6 },
-  banner: { position: 'absolute', alignSelf: 'center', maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: 'rgba(170,90,0,0.94)', gap: 2 },
+  bannerWrap: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 64 },
+  banner: { maxWidth: 420, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: 'rgba(170,90,0,0.94)', gap: 2 },
   bannerText: { color: '#fff', fontSize: 14, fontWeight: '700' },
   bannerHint: { color: 'rgba(255,255,255,0.75)', fontSize: 11, marginTop: 2 },
 })
