@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-23. Covers `main` up to `6fa2beb` (Cloudflare removed; Live from anywhere only through the free tunnel).
+**Last updated:** 2026-12-23. Covers the code up to `2ca4583` (manual Parking, parking and offroad clips in their own sections, Offroad trip summary) on top of `6fa2beb` (Cloudflare removed).
 
 ## Keep this file current
 
@@ -22,6 +22,8 @@ The repository is **public**. Never write keys, tokens, passwords, Live links, e
 - **The owner does the phone testing.** Say when something is ready and what was not tested. Never report a feature as working on a phone unless the owner confirmed it.
 - **Reply in Romanian.** Commit messages and code comments are mostly Romanian; `docs/` is in English.
 - When a feature changes, update its page in `docs/`, with ✅ / 🧪 / 🚧 as explained in [docs/README.md](docs/README.md).
+
+- **The public page follows the app:** every app change also updates the dashcam page on irongate.ie, including its settings guide. The site is not in this repository; pass on what changed and which settings were added, removed or renamed.
 
 ## What the app is
 
@@ -62,6 +64,8 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 - **The old name stays in the ids on purpose:** `com.dashcam.app`, the `dashcam://` scheme, the slug, storage and keychain ids, module names. Changing them would install a second app without the owner's clips and settings. `expo prebuild` names the iOS project `IronGateDrive`, and `build.yml` uses that name.
 - **Translations live in the single `en` object** of `src/i18n/en.ts`. A second object there is never read. `node scripts/check-i18n.js` must say OK after a merge.
 - **Trip details and the trip PDF go together:** a new section on the screen (`JournalDetail` in `src/components/Journal.tsx`) also goes in `journalHtml` (`src/lib/tripReport.ts`).
+- **The first letters of a clip's name decide its section** in Clips and which limit deletes it: `OffRoad_`, `PARCARE_`, otherwise road (`src/lib/storage.ts`). Do not rename these prefixes.
+- **Offroad and Parking exclude each other** in `updateSettings` (`withoutOffroadParking`), not only in the buttons.
 - **Pitch and roll have one source**, `src/lib/attitude.ts`. Roll is `null` when the phone lies flat.
 
 ## Current state
@@ -75,6 +79,10 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Themes:** Frost (default) and Neon with panels at the bottom; Crystal, Military, Carbon and Retro with two dials. Cockpit is gone and a saved Cockpit setting becomes Carbon. Satellite count (Android; GPS signal quality on iPhone), OBD values in the bottom area, top bar Permanent / Collapsed, zoom capped at 3x. See [docs/themes.md](docs/themes.md).
 - **Text-only HUD:** the buttons are back (record, settings, quick access, save, photo). In build 113 it had none, so there was no way out of it.
 - **Offroad mode**, off by default, always reachable from Quick access; turning it on opens its screen. The live camera is a circle inside the compass, with the camera controls and the normal recorder, so clips go to the usual place. Value cards with charts over time are beside it, next to a new inclinometer. *Settings* in its bottom bar chooses the data sources and what is shown. Track with backtrack and GPX, obstacles, rollover warning, and a choice for a phone in the mount or in a pocket stay. See [docs/offroad.md](docs/offroad.md).
+- **Offroad trip summary:** a trip filmed in Offroad, or any saved track, opens a summary with the contour map coloured by grade, speed, altitude or tilt, the elevation profile, climbs, grades, tilt and obstacles, next to the usual telemetry; the trip PDF has it too. Such trips have no driver score. Turning Offroad on or off splits the trip and the clip. Clips are named `OffRoad_…` and have their own section. Traffic signs and the map limit are off in Offroad.
+- **Parking starts only by hand,** from the P button under Record (all themes), which stops the driving recording. Never automatically and never from Offroad; the settings section *Engine and automatic Parking* is gone. Driving off (15 km/h for 5 s) still returns to driving by itself.
+- **Parking clips** have their own section in Clips with *Delete all*. The oldest are deleted when they no longer fit in *Space for parking clips* (default 5 GB); ones kept with the bookmark stay. See [docs/parking.md](docs/parking.md).
+- **Telegram at the start of a session,** when it is set up: entering Parking (also from the P button) sends the location and the Live link; the start of driving sends the Live link and location when Live is on. Unchanged on purpose, the owner asked to keep it.
 - **Offroad topographic map that works without signal:** relief contours, tracks coloured by grade, fords. The Romania file (495 MB) is downloaded once in the app from release `offroad-map-ro-v1`, which `offroad-map.yml` rebuilds monthly; areas of other countries can be saved separately, and there is an online fallback. See [docs/offroad-map.md](docs/offroad-map.md).
 - **Phone and tablet mode**, chosen automatically (tablet = short side of the window at least 600 dp), portrait and landscape. On a tablet the HUD and text are larger, navigation stays on screen, and trips show the list and the details side by side.
 - **Pitch and roll** on the real axes of the phone, with history in trip details, the Drive screen, clip details and the PDF reports. Older trips have no history. See [docs/telemetry.md](docs/telemetry.md).
@@ -98,6 +106,7 @@ All the work that started on 2026-12-21 and is on `main`:
 
 From the latest pushes:
 
+- **Manual Parking, the P button, parking clip clean-up, Offroad summary and sections in Clips:** type check, check scripts, a JavaScript bundle, and browser pictures with made-up data (P button in all ten themes, Offroad summary, PDF). The map inside the summary, the contour image in the PDF, cutting the clip when a mode changes and automatic deletion were never run on a phone.
 - **Telegram warning hidden when alerts are off, and the "Terrain" title on the English Offroad screen:** type check and translation check only.
 - **New Offroad screen, camera inside the compass and the offline map:** type check, check scripts and drawings in desktop Chromium, with the real Romania file. The camera circle, the map engine, the 495 MB download and use without signal were never tried on a phone or iPad.
 - **Phone and tablet mode:** screenshots in a desktop browser at iPad, Android tablet and phone sizes only. On an iPad the Drive, Glass, Cluster and HUD themes are enlarged as a whole and text may look slightly soft.
@@ -118,7 +127,7 @@ From the latest pushes:
 - **Secrets:** moving existing values out of `settings.json` on the first start after the update.
 - **Trip map, potholes on the map, and `raport.pdf` in the evidence ZIP.** Checked in desktop Chromium with synthetic data. No video frames in the PDF on iPhone.
 
-Older features still unconfirmed include OBD-II with a real adapter, plate blur, automatic parking, thermal protection, Supervision and Drive backup. The 🧪 marks in `docs/` are the full list.
+Older features still unconfirmed include OBD-II with a real adapter, plate blur, thermal protection, Supervision and Drive backup. The 🧪 marks in `docs/` are the full list.
 
 ## Open items
 
@@ -139,7 +148,8 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| 2026-12-23 | `6fa2beb` | 128 (check Actions) | Cloudflare removed completely (relay, settings, texts, native code, CI job); the Live link stays on the free tunnel (Serveo first) |
+| not pushed yet | `2ca4583` | next build | Parking only by hand with a P button under Record, own section and clean-up for parking clips, `OffRoad_` clips in their own section, Offroad trip summary with contour map, no traffic signs in Offroad |
+| 2026-12-23 | `6fa2beb` | none (128 was cancelled; ships in the next build) | Cloudflare removed completely (relay, settings, texts, native code, CI job); the Live link stays on the free tunnel (Serveo first) |
 | 2026-12-23 | `a1b3666` | 127 (APK only, no macOS runner was free) | No "Telegram not set up" warning while Telegram alerts are off, "Terrain" title on the English Offroad screen |
 | 2026-12-23 | `48b75bf` | 126 | New Offroad screen with the camera in the compass, charts and its own settings, offline topographic map of Romania, automatic phone and tablet mode |
 | 2026-12-23 | `43eef58` | 125 | New name, IronGate Drive, in the app, reports, Telegram, Live page, build files |
@@ -148,4 +158,3 @@ Do not start these unless the owner asks:
 | 2026-12-22 | `7d1b133` | 122 | GoPro Hero 6 as a second camera |
 | 2026-12-22 | `cc82f02` | 121 (APK only, no macOS runner was free) | Stable Live video and tunnel fallback, clips list with colors and Delete all, impact without potholes, signs announced once, 30 limit ends after 50 m, faster signs on Android 9, newer models at start, Offroad in Quick access |
 | 2026-12-22 | `2ed717b` | 118 | Four dial themes instead of Cockpit, buttons in the text-only HUD, Offroad mode, pitch and roll with history, Live video in release builds, sign model v4 trains only on demand |
-| 2026-12-21 | `c732b01` | none (`[skip ci]`) | `Handoff.md` added, and the rule in `AGENTS.md` to read and update it |
