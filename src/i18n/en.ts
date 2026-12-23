@@ -2535,7 +2535,6 @@ export const en: Record<string, string> = {
   'Oprit: dispar de pe ecran, iar avertizarea de răsturnare nu mai merge.': 'Off: they leave the screen and the rollover warning stops working.',
   'Lungimea traseului': 'Track length',
   'Cât ai urcat': 'Total climb',
-  'Telefon liber': 'Phone loose',
   'Telefon în suport: ruliul, tangajul și busola sunt pornite': 'Phone in the mount: roll, pitch and compass are on',
   'Telefon liber: fără ruliu, tangaj și avertizare de răsturnare; direcția vine din GPS': 'Phone loose: no roll, pitch or rollover warning; the direction comes from GPS',
   'pornește, ca să aflu direcția': 'start moving to get the direction',

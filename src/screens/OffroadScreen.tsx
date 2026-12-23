@@ -410,7 +410,8 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
       <View style={st.row}>
         <Btn
           icon="phone-portrait-outline"
-          text={free ? tr('Telefon liber') : tr('Telefon în suport')}
+          text={tr('Telefon în suport')}
+          on={!free}
           onPress={() => {
             updateSettings((x) => ({ ...x, offroad: { ...x.offroad, phoneIn: free ? 'mount' : 'free' } }))
             notify(free ? tr('Telefon în suport: ruliul, tangajul și busola sunt pornite') : tr('Telefon liber: fără ruliu, tangaj și avertizare de răsturnare; direcția vine din GPS'))
@@ -610,12 +611,17 @@ const Mask = memo(function Mask({ w, h, lens }: { w: number; h: number; lens: Le
   )
 })
 
-function Btn({ icon, text, onPress, color = colors.text, big }: { icon: Icon; text: string; onPress: () => void; color?: string; big?: boolean }) {
+function Btn({ icon, text, onPress, color = colors.text, big, on }: { icon: Icon; text: string; onPress: () => void; color?: string; big?: boolean; /** comutator: verde cât e activ */ on?: boolean }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [st.btn, big && st.btnBig, pressed && { opacity: 0.6 }]}>
-      <Ionicons name={icon} size={big ? 26 : 20} color={color} />
+    <Pressable
+      onPress={onPress}
+      accessibilityRole={on == null ? 'button' : 'switch'}
+      accessibilityState={on == null ? undefined : { checked: on }}
+      style={({ pressed }) => [st.btn, big && st.btnBig, on && st.btnOn, pressed && { opacity: 0.6 }]}
+    >
+      <Ionicons name={icon} size={big ? 26 : 20} color={on ? '#10140f' : color} />
       {/* un singur cuvânt nu se rupe pe două rânduri: se micșorează */}
-      <Text style={[st.btnText, big && { fontSize: 13 }]} numberOfLines={text.includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.2}>
+      <Text style={[st.btnText, big && { fontSize: 13 }, on && { color: '#10140f' }]} numberOfLines={text.includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.2}>
         {text}
       </Text>
     </Pressable>
@@ -681,6 +687,7 @@ const st = StyleSheet.create({
   gauges: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
   row: { flexDirection: 'row', gap: 8 },
   btn: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, paddingVertical: 8, paddingHorizontal: 4 },
+  btnOn: { backgroundColor: colors.green, borderColor: colors.green },
   btnBig: { minHeight: 64, paddingVertical: 8, backgroundColor: colors.chip },
   btnText: { color: colors.text, fontSize: 12, fontWeight: '700', textAlign: 'center' },
   foot: { paddingHorizontal: 10, paddingTop: 10, backgroundColor: colors.header },
