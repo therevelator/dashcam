@@ -17,6 +17,7 @@ export function Pill({
   skin,
   u,
   onPress,
+  onLongPress,
   bg,
   border,
   label,
@@ -25,6 +26,7 @@ export function Pill({
   skin: Skin
   u: number
   onPress?: () => void
+  onLongPress?: () => void
   bg?: string
   border?: string
   /** pentru cititorul de ecran */
@@ -34,6 +36,7 @@ export function Pill({
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={onLongPress}
       disabled={!onPress}
       hitSlop={5}
       accessibilityLabel={label}

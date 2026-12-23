@@ -8,6 +8,7 @@ import { DriveHud } from './Drive'
 import { GlassHud } from './Glass'
 import { HudTheme } from './Hud'
 import { obdTopInStatus, type HudProps } from './types'
+import { ExposurePill } from '../ExposureControl'
 import { ObdWidgets } from '../obd/ObdWidgets'
 import { getSettings, useSettings } from '../../lib/settings'
 import { FitBox, SlotsProvider, useHideOnOverflow, useHudSlots } from './layout'
@@ -298,8 +299,11 @@ function RightStack({
     >
       {rightTele}
       {keys && <ObdWidgets keys={keys} layout="column" onPress={p.onObd} dense={!p.portrait} maxH={bandH > 0 ? bandH : undefined} />}
-      {exposure}
-      {p.zoom}
+      {/* în portret expunerea stă deasupra zoom-ului, nu lângă el */}
+      <View pointerEvents="box-none" style={p.portrait ? { alignItems: 'flex-end', gap: 8 } : st.rightRow}>
+        {exposure && <ExposurePill {...exposure} />}
+        {p.zoom}
+      </View>
     </FitBox>
   )
 }

@@ -65,7 +65,7 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 
 - Metering on the road area (lower half of the image), not the sky (`exposureCtl.roadMetering`).
 - **Auto**: a loop samples the preview every 2 s (black bars around the image are ignored). Day range −2…+1 EV: lowers when 12 % of the sky area is white, 2/3 EV per sample when 40 % is, as long as the road stays visible; raises in tunnels. Night range −1…+2 EV, starts at +1 and follows the road brightness. Thresholds are in `src/lib/exposureCore.ts`, checked by `tools/exposure/check_exposure.mts`. Night = Night mode or sun below −3°.
-- Manual compensation −2…+2 EV in 1/3 steps: slider in *Settings → Exposure* and the ☀ pill on the camera screen (long press = Auto).
+- Manual compensation −2…+2 EV in 1/3 steps: slider in *Settings → Exposure* and the ☀ pill on the camera screen (long press = Auto). In portrait the pill is at the top: in the status row (panel and dial themes) or above the zoom column (the others). In landscape it stays next to the zoom.
 - Exposure is in EV on both platforms. On Android, VisionCamera passed the number to CameraX as a raw step index (1/10 to 1/2 EV each) until the fix in `patches/` (`ExposureEv.kt`), so neither Auto nor the slider had a visible effect.
 - HDR video (`hdrVideo`) is experimental, single camera only.
 

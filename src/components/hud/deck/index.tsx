@@ -3,6 +3,7 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useLang } from '../../../i18n'
 import { useSettings } from '../../../lib/settings'
 import { ObdWidgets } from '../../obd/ObdWidgets'
+import { ExposurePill } from '../../ExposureControl'
 import { AlertSlot } from '../AlertSlot'
 import { FitBox } from '../layout'
 import type { HudProps } from '../types'
@@ -17,9 +18,9 @@ import { TopBar } from './TopBar'
 /**
  * Temele Frost și Neon. Totul e așezat cu flex din marginile sigure, fără poziții fixe:
  *
- * landscape: [ sus: stare │ semne + viteză ]          portret: [ stare ]
+ * landscape: [ sus: stare │ semne + viteză ]          portret: [ stare, expunere ]
  *            [ mijloc liber │ expunere, zoom ] [bară]          [ semne + viteză ]
- *            [ G · GPS · busolă · drum · ADAS ]                [ mijloc liber │ expunere, zoom ]
+ *            [ G · GPS · busolă · drum · ADAS ]                [ mijloc liber │ zoom ]
  *                                                              [ panouri pe 2 rânduri ] [ bară ]
  *
  * Cât OBD-ul trimite date, ultimele trei panouri devin valorile mașinii (Setări → Widgeturi OBD).
@@ -36,7 +37,7 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: 'frost' |
   const [sideW, setSideW] = useState(0)
   const shown = p.speed != null && p.speed !== '—' ? Number(p.speed) : null
   const obd = useSettings().obd
-  const hasSide = !!p.zoom || !!p.exposure
+  const hasSide = !!p.zoom || (!portrait && !!p.exposure)
 
   const speedBox = p.speed != null && (
     <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', alignSelf: portrait ? 'flex-end' : 'flex-start', gap: 9 * u }}>
@@ -85,7 +86,7 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: 'frost' |
         </FitBox>
         {hasSide && (
           <FitBox style={{ alignItems: 'flex-end' }} contentStyle={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 * u }} origin="top right" onWidth={setSideW}>
-            {p.exposure}
+            {!portrait && p.exposure && <ExposurePill {...p.exposure} />}
             {p.zoom}
           </FitBox>
         )}

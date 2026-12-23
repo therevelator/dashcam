@@ -5,6 +5,7 @@ import { t, useLang } from '../../../i18n'
 import { type ObdHudItem, obdFmt, obdValue, useObd } from '../../../lib/obd/obd'
 import { useSettings } from '../../../lib/settings'
 import { ObdWidgets } from '../../obd/ObdWidgets'
+import { ExposurePill } from '../../ExposureControl'
 import { AlertSlot } from '../AlertSlot'
 import { Spark } from '../deck/cards'
 import { useDeckObd, useSpeedHistory } from '../deck/data'
@@ -109,7 +110,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   // în portret, la Crystal și Carbon butonul de înregistrare stă separat, în dreapta, deasupra ceasurilor
   const freeRec = portrait && (theme === 'crystal' || theme === 'carbon')
   const low = portrait && theme === 'carbon'
-  const hasSide = !!p.zoom || !!p.exposure || freeRec || (!portrait && !!signs)
+  const hasSide = !!p.zoom || freeRec || (!portrait && (!!signs || !!p.exposure))
   const side = hasSide && (
     <FitBox
       style={{ alignItems: 'flex-end', justifyContent: low ? 'flex-end' : 'flex-start' }}
@@ -119,7 +120,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
     >
       <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: low ? 'flex-end' : 'flex-start', gap: 8 * u }}>
         {!portrait && signs}
-        {p.exposure}
+        {!portrait && p.exposure && <ExposurePill {...p.exposure} />}
         {p.zoom}
       </View>
       {freeRec && (

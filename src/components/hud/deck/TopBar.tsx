@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { t, useLang } from '../../../i18n'
 import { useObd } from '../../../lib/obd/obd'
 import { useSettings } from '../../../lib/settings'
+import { ExposurePill } from '../../ExposureControl'
 import type { HudProps } from '../types'
 import { Dot, type Icon, Pill, T } from './parts'
 import type { Skin } from './skins'
@@ -101,6 +102,9 @@ export function TopBar({ p, skin, u, tells }: { p: HudProps; skin: Skin; u: numb
   )
   const row = { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 * u } as const
 
+  // în portret expunerea stă aici, nu agățată lângă coloana de zoom
+  const exposure = p.portrait && p.exposure ? <ExposurePill {...p.exposure} row={{ skin, u }} /> : null
+
   if (!full)
     return (
       <View pointerEvents="box-none" style={row}>
@@ -109,6 +113,7 @@ export function TopBar({ p, skin, u, tells }: { p: HudProps; skin: Skin; u: numb
           {text(`${p.modeName} · ${p.camLabel} · ${p.resLabel}`)}
           {chev()}
         </Pill>
+        {exposure}
         {!tells && (
           <Pill skin={skin} u={u} onPress={() => setOpenAt(Date.now())} label={t('Stare')}>
             {icon('save', skin.ok)}
@@ -142,6 +147,7 @@ export function TopBar({ p, skin, u, tells }: { p: HudProps; skin: Skin; u: numb
         {text(p.resLabel)}
         {chev()}
       </Pill>
+      {exposure}
       {!!d && (
         <Pill skin={skin} u={u} onPress={keep(d.onToggleAlerts)} border={d.muted ? BAD : undefined}>
           {icon(d.muted ? 'notifications-off' : 'notifications', d.muted ? BAD : skin.accent)}

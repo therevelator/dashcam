@@ -26,7 +26,6 @@ import { useHardBrake } from '../hooks/useHardBrake'
 import { useDrivingSensors } from '../hooks/useDrivingSensors'
 import { useLightExposure } from '../hooks/useLightExposure'
 import { useSkyGuard } from '../hooks/useSkyGuard'
-import { ExposurePill } from '../components/ExposureControl'
 import { ROAD_ZONE } from '../lib/exposure'
 import { compassText, useOrientationSensors } from '../hooks/useOrientationSensors'
 import { useParkingMotion } from '../hooks/useParkingMotion'
@@ -2426,15 +2425,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           ) : null
         }
         exposure={
-          !parking && visible && !black && !!device?.supportsExposureBias ? (
-            <ExposurePill
-              value={settings.exposureCtl.comp}
-              auto={autoEv}
-              onTouch={touch}
-              onChange={(comp) => updateSettings((x) => ({ ...x, exposureCtl: { ...x.exposureCtl, comp } }))}
-              style={{ position: 'relative' }}
-            />
-          ) : null
+          !parking && visible && !black && !!device?.supportsExposureBias
+            ? {
+                value: settings.exposureCtl.comp,
+                auto: autoEv,
+                onTouch: touch,
+                onChange: (comp) => updateSettings((x) => ({ ...x, exposureCtl: { ...x.exposureCtl, comp } })),
+              }
+            : null
         }
         deck={{
           heading: settings.sensors.compass ? orient.heading : null,

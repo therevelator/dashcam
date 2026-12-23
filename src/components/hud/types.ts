@@ -1,3 +1,4 @@
+import type { ExposureProps } from '../ExposureControl'
 import type { ReactNode } from 'react'
 import type { EdgeInsets } from 'react-native-safe-area-context'
 import type { GForce } from '../../hooks/useGForce'
@@ -79,9 +80,10 @@ export interface HudProps {
   onObd?: () => void
   /** butoanele Parcare / Alerte (sus în coloana din stânga) */
   quick?: ReactNode
-  /** treptele de zoom și expunerea (coloana din dreapta) */
+  /** treptele de zoom (coloana din dreapta) */
   zoom?: ReactNode
-  exposure?: ReactNode
+  /** pastila de expunere: lângă zoom în landscape, sus în portret; null = ascunsă */
+  exposure?: ExposureProps | null
   /** cardul problemei de motor, desenat în slotul de alertă când e rândul lui */
   engineAlert?: ReactNode
   /** datele brute pentru temele cu panouri jos și cu ceasuri, care își desenează singure butoanele */
