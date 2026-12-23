@@ -72,6 +72,7 @@ import { useDevProbes } from '../hooks/useDevProbes'
 import { devSet } from '../lib/devMetrics'
 import { TelemetryWidget } from '../components/hud/TelemetryWidget'
 import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
+import { CERTAIN_H } from '../lib/impactDetector'
 import { useLocation } from '../hooks/useLocation'
 import { useOffroad } from '../hooks/useOffroad'
 import { setOffroad } from '../lib/offroad'
@@ -836,7 +837,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     loop.stop()
     frontLoop.stop()
   }, [loop, frontLoop])
-  /** re-blochează segmentele curente fără alertă nouă (parcare: cât timp e cineva acolo) */
+  /** re-blochează segmentele curente fără alertă nouă (parcare: altă lovitură în timp ce filmăm) */
   const relock = useCallback(
     (reason: string) => {
       loop.saveEvent(reason, true)
@@ -847,15 +848,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const saveAll = useCallback(
     (reason: string) => {
       lastEventAt.current = Date.now()
-      if (!/^Impact/.test(reason) && !isBrakeReason(reason)) journalEvent('save', tr('Clip salvat: {reason}', { reason }))
+      if (!/^Impact/.test(reason)) journalEvent('save', tr('Clip salvat: {reason}', { reason }))
       loop.saveEvent(reason)
       frontLoop.saveEvent(reason)
-      // frânele bruște doar se marchează; impactul și salvările de mână se și copiază de pe GoPro
-      goproMark(!isBrakeReason(reason))
+      // impactul și salvările de mână se și copiază de pe GoPro
+      goproMark(true)
       // mesajul pleacă imediat, clipul după ce se închide segmentul (Parcare: alerta o decide parkingTrigger)
       if (!isParkingReason(reason) && wantsAlert(reason)) sendAlert(reason)
       // fără multi-cam: după ce se închide clipul din spate, trecem scurt pe camera din față
-      if (frontFallbackRef.current && (/^(Impact|Parcare|Parking)/.test(reason) || isBrakeReason(reason)) && !frontShotTimer.current) {
+      if (frontFallbackRef.current && /^(Impact|Parcare|Parking)/.test(reason) && !frontShotTimer.current) {
         frontShotTimer.current = setTimeout(() => {
           frontShotTimer.current = null
           setFrontShot(reason)
@@ -1127,6 +1128,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // impactul se simte și cu înregistrarea oprită (în orice mod): alertă + pornim camera și blocăm clipul
   // în parcare accelerometrul merge și fără cameră (sesiunea poate să nu pornească): impactul tot alertează
   useImpact(mode.impactSensitivity, loop.isRecording || ready || (parking && appActive), (g, ev) => {
+    // telefonul atins cu mașina pe loc (butonul de ieșire din Parcare, așezat în suport) nu e lovitură
+    if (Date.now() - touchedAt.current < 4000 && (speedRef.current ?? 0) * 3.6 < PARK_MOVING_KMH && (ev?.h ?? 0) < CERTAIN_H) return
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
     if (parking) parkingTrigger.current(tr('Parcare: impact {0}g', { 0: g.toFixed(1) }), 'impact')
     else {
@@ -1156,12 +1159,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       }, 10_000)
     }
   })
-  // frânare bruscă (doar la condus, cu înregistrarea pornită): clipul merge în Salvate
+  // frânare bruscă (doar la condus, cu înregistrarea pornită): se notează în călătorie, clipul nu se
+  // salvează (cerut de proprietar: doar triplu tap, butonul Salvează sau o lovitură)
   useHardBrake(settings.hardBrakeSensitivity, loop.isRecording && !parking, speedRef, (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
     tripEvent('brake')
     journalEvent('brake', tr('Frânare bruscă {0}g la {1} km/h', { 0: g.toFixed(2), 1: Math.round((speedRef.current ?? 0) * 3.6) }), 1)
-    saveAll(tr('Frânare bruscă {0}g', { 0: g.toFixed(2) }))
+    goproMark(false)
+    const reason = tr('Frânare bruscă {0}g', { 0: g.toFixed(2) })
+    if (wantsAlert(reason)) sendAlert(reason)
   })
 
   // ---- accelerometru + giroscop la condus: accelerări, viraje, gropi, accident ----
@@ -1417,11 +1423,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     } else if (fresh || d.level >= 2) {
       journalEvent('impact', tr('{what} · fără alertă: {0}', { what, 0: kind !== 'impact' ? tr('doar la atingerea mașinii') : (d.why ?? tr('alertele de parcare sunt oprite')) }), d.level >= 2 ? 2 : 1)
     }
+    // Clipul se blochează doar la lovitură. Restul (om lângă mașină, înclinare, zdruncinătură, ca
+    // atunci când urci și pleci) se filmează în Clipuri → Parcare, dar nu se salvează ca impact.
     if (isRecRef.current) {
-      relock(reason)
+      if (kind === 'impact') relock(reason)
       return
     }
-    pendingParkingEvent.current = reason
+    if (kind === 'impact') pendingParkingEvent.current = reason
     notify(tr('{reason}: înregistrarea pornește', { reason }), 'save')
     startAll()
   }
@@ -1468,19 +1476,18 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const t = setTimeout(() => saveAll(reason), 600)
     return () => clearTimeout(t)
   }, [loop.isRecording, saveAll])
-  // cât timp e activitate, ținem clipul blocat; după recordSec de liniște oprim
+  // filmăm cât timp e activitate; după recordSec de liniște oprim
   useEffect(() => {
     if (!parking || !loop.isRecording) return
     const t = setInterval(() => {
       const idle = Date.now() - lastActivity.current
-      if (idle < 5000) relock(tr('Parcare: activitate'))
-      else if (idle > settings.parking.recordSec * 1000 && Date.now() > loop.savingUntil) {
+      if (idle > settings.parking.recordSec * 1000 && Date.now() > loop.savingUntil) {
         stopAll()
         parkingNote(tr('Parcare: nicio activitate, înregistrarea s-a oprit'))
       }
     }, 5000)
     return () => clearInterval(t)
-  }, [parking, loop.isRecording, loop.savingUntil, relock, stopAll, settings.parking.recordSec])
+  }, [parking, loop.isRecording, loop.savingUntil, stopAll, settings.parking.recordSec])
   // intrare în parcare: oprim bucla de condus; ieșire din parcare: pornim normal
   const prevParking = useRef(parking)
   const parkNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1490,6 +1497,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   useEffect(() => {
     if (prevParking.current === parking) return
     prevParking.current = parking
+    // un incident rămas în așteptare nu blochează primul clip de la condus
+    if (!parking) pendingParkingEvent.current = null
     if (parking) {
       // filmarea de drum se oprește aici, și dacă tocmai pornea
       if (loop.isRecording || loop.wantsRecording.current) stopAll()

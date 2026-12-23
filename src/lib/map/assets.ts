@@ -47,14 +47,14 @@ async function install(): Promise<string> {
   // până la alfabetele asiatice, pe care motorul le desenează cu fontul telefonului
   for (let from = 0; from < 0x3000; from += 256) {
     const range = `${from}-${from + 255}`
-    if (!GLYPHS[range]) new File(fonts, `${range}.pbf`).write(emptyGlyphs(range))
+    if (!GLYPHS[range]) new File(fonts, `${range}.pbf`).writeSync(emptyGlyphs(range))
   }
   // motorul cere numele cu sau fără @2x, după ecran; imaginea e aceeași
   for (const name of ['sprite', 'sprite@2x']) {
     await unpack(SPRITE, new File(dir, `${name}.png`))
-    new File(dir, `${name}.json`).write(JSON.stringify(sprite))
+    new File(dir, `${name}.json`).writeSync(JSON.stringify(sprite))
   }
-  done.write('')
+  done.writeSync('')
   return uri
 }
 

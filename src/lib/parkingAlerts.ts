@@ -131,6 +131,6 @@ export class ParkingAlertPolicy {
   private noteSinceLast() {
     const all = [...this.held, ...this.quiet]
     if (!all.length) return null
-    return t('Înainte, fără alertă: {0} (clipurile sunt pe telefon, în Impact).', { 0: countText(all) })
+    return t('Înainte, fără alertă: {0} (clipurile sunt pe telefon, în Clipuri → Parcare).', { 0: countText(all) })
   }
 }

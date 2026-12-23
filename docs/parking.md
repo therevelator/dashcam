@@ -9,8 +9,9 @@ The phone stays in the car (on a power bank or the car's USB) with the app open,
 - **iPhone**: person detection. **Android**: motion detection (CameraX has no person detection).
 - **Far** motion (anything moving for 3 s): local recording only, no alert.
 - **Near** (largest moving blob ≥ 10 / 7 / 5 % of the frame and ≥ 40 % of its height or width; on iPhone a person box ≥ 0.4) for `presenceSec` (default 8 s): alert.
-- **Phone movement** (`parking.motion`): tilt or shake from the accelerometer; a shock peak ≥ 0.6 / 0.4 / 0.25 g counts as an impact.
+- **Phone movement** (`parking.motion`): tilt or shake from the accelerometer; a shock peak ≥ 0.6 / 0.4 / 0.25 g starts recording.
 - Recording stops after `recordSec` of quiet (default about 1 minute). Clips are named `PARCARE_…`, see [Clips](#clips-).
+- **Only a real hit** (`impactDetector.ts`, see [recording.md](recording.md#impact-and-hard-braking-)) marks the clip as an impact. Everything else (person, tilt, shake, small shock, so also getting in and driving off) is recorded unmarked.
 
 ## Smart alert filter 🧪
 

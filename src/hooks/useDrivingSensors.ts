@@ -2,6 +2,8 @@ import { Accelerometer, Gyroscope } from 'expo-sensors'
 import { useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 
+import { ImpactDetector } from '../lib/impactDetector'
+
 /** accelerare bruscă: ~0,3 g pe orizontală, ținută, cu viteza GPS crescând */
 const ACCEL_G = 0.3
 const ACCEL_SUSTAIN_MS = 600
@@ -19,6 +21,7 @@ const POTHOLE_WINDOW_MS = 250
 const POTHOLE_COOLDOWN_MS = 1000
 /** accident: șoc mare la viteză, apoi mașina stă */
 const ACCIDENT_G = 2.5
+const ACCIDENT_H = 2
 const ACCIDENT_MIN_SPEED = 25 / 3.6
 const ACCIDENT_STOP_SPEED = 5 / 3.6
 const ACCIDENT_STOP_HOLD_MS = 10_000
@@ -49,7 +52,7 @@ export interface DrivingSensorOptions {
  *   (gropi) și orizontală (accelerări);
  * - giroscopul proiectat pe verticală = cât de repede se rotește mașina; × viteza = forța laterală
  *   (viraje), indiferent cum stă telefonul în suport;
- * - accident: șoc mai mult orizontal, peste 2,5 g, la peste 25 km/h, apoi mașina oprită 10 s în următoarele 30 s.
+ * - accident: lovitură din față, spate sau lateral (aceeași formă ca la impact), peste 2,5 g, la peste 25 km/h, apoi mașina oprită 10 s în următoarele 30 s.
  * Fără giroscop virajele rămân pe GPS (vezi trip.ts); fără accelerometru nu face nimic.
  * Întoarce ce senzori are telefonul (null = încă nu știm).
  */
@@ -100,6 +103,8 @@ export function useDrivingSensors(o: DrivingSensorOptions, cbs: DrivingSensorCal
     // accident
     let crash: { at: number; g: number; v: number } | null = null
     let stillSince = 0
+    // fără verificarea poziției: la un accident telefonul poate cădea din suport
+    const crashShape = new ImpactDetector(ACCIDENT_H, false)
     // viteza din ultimele secunde (reper pentru accelerare / accident)
     const speeds: { t: number; v: number }[] = []
     const potholeThr = POTHOLE_THRESHOLDS[potholeSensitivity] ?? 0.6
@@ -158,8 +163,9 @@ export function useDrivingSensors(o: DrivingSensorOptions, cbs: DrivingSensorCal
         // ---- accident ----
         if (accident) {
           // doar lovituri orizontale: o groapă tare urmată de o oprire la semafor nu e accident
-          if (!crash && total >= ACCIDENT_G && h >= Math.abs(vert) && vMaxRecent >= ACCIDENT_MIN_SPEED) {
-            crash = { at: now, g: total, v: vMaxRecent }
+          const hit = crashShape.push(now, x, y, z)
+          if (!crash && hit != null && hit >= ACCIDENT_G && vMaxRecent >= ACCIDENT_MIN_SPEED) {
+            crash = { at: now, g: hit, v: vMaxRecent }
             stillSince = 0
           }
           if (crash) {

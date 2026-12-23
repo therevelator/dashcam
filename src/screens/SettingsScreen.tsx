@@ -662,7 +662,7 @@ function HudSection() {
         label={tr('Sensibilitate impact (mod {name})', { name: tr(activeMode(s).name) })}
         hint={
           activeMode(s).impactSensitivity
-            ? tr('Salvează automat clipul la o lovitură peste {0}g pe orizontală. Gropile (șoc scurt, vertical) nu contează.', { 0: IMPACT_THRESHOLDS[activeMode(s).impactSensitivity] })
+            ? tr('Salvează automat clipul la o lovitură peste {0}g pe orizontală. Gropile, frânele și telefonul luat în mână nu contează.', { 0: IMPACT_THRESHOLDS[activeMode(s).impactSensitivity] })
             : tr('Detecția de impact e oprită')
         }
         value={activeMode(s).impactSensitivity}
@@ -888,7 +888,7 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
       />
       <ChoiceRow
         label={tr('Detecție impact')}
-        hint={tr('La o lovitură salvează automat clipul')}
+        hint={tr('La o lovitură din față, din spate sau din lateral salvează automat clipul')}
         value={mode.impactSensitivity}
         options={[
           { value: 0, label: tr('Oprită') },
@@ -942,7 +942,7 @@ function DrivingSection() {
     <Section title={tr('Condus')}>
       <ChoiceRow
         label={tr('Frânare bruscă')}
-        hint={tr('Din accelerometru, confirmată de scăderea vitezei din GPS. Clipul merge în Salvate.')}
+        hint={tr('Din accelerometru, confirmată de scăderea vitezei din GPS. Se notează în călătorie și la scor; clipul nu se salvează.')}
         value={s.hardBrakeSensitivity}
         options={([0, 1, 2, 3] as const).map((v) => ({
           value: v,
