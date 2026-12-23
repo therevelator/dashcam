@@ -16,7 +16,7 @@ Phone mounts vary in orientation. `VehicleFrame` learns the car's axes `(forward
 
 ## 3. Harsh Driving & Kinematics (`src/lib/harshEvents.ts`, `src/lib/impactDetector.ts`)
 
-- **Hard Braking**: Longitudinal deceleration `<= -0.30 g` sustained, or a brake event from `useHardBrake` (ignored `< 7 km/h`).
+- **Hard Braking**: Longitudinal deceleration `<= -0.30 g`, or a brake event from `useHardBrake`, counted only when GPS speed drops too (ignored `< 7 km/h`).
 - **Hard Acceleration**: Longitudinal acceleration `>= +0.30 g` confirmed by GNSS speed rise (`+9 km/h`), or GNSS `+3 m/s` in `1 s` when IMU is absent.
 - **Sharp Cornering (Lateral G)**: `|lat_g| >= 0.40 g` from gyroscope yaw-rate × GNSS speed (or GNSS heading rate fallback).
 - **Impact Detection (`src/lib/impactDetector.ts`)**: High-rate accelerometer peak + duration + delta-V classification (`low` / `medium` / `high`).
@@ -40,11 +40,11 @@ Starts at 100 per component; unmeasured components (e.g., no recognized speed li
 
 | Component | Weight | Rule |
 |---|---|---|
-| Speed vs. Limit | 10% | `-2` pts per 1% time over limit (max `-60`), `-2` pts per km/h over `limit + 10` at peak (max `-40`) |
-| Braking | 20% | `-15` pts per hard brake (`>= 0.3 g`) per 100 km (min 5 km) |
-| Acceleration | 20% | `-10` pts per hard accel (`>= 0.3 g`) per 100 km |
-| Lateral G | 20% | `-10` pts per sharp turn (`>= 0.4 g`) per 100 km |
-| Impacts | 20% | `-50` pts per accelerometer impact |
+| Speed vs. Limit | 10% | `-2` pts per 1% of the time with a known limit spent over it (max `-60`), `-2` pts per km/h over `limit + 10` at peak (max `-40`). Only limits read from signs or set on the map |
+| Braking | 20% | `-4` pts per hard brake (`>= 0.3 g`, confirmed by GPS) per 100 km (min 20 km) |
+| Acceleration | 20% | `-3` pts per hard accel (`>= 0.3 g`, confirmed by GPS) per 100 km |
+| Lateral G | 20% | `-3` pts per sharp turn (`>= 0.4 g`, confirmed by GPS) per 100 km |
+| Impacts | 20% | `-50` pts per impact after which the car's speed dropped sharply |
 | Fatigue & Night | 10% | `-10` pts per 30 min over 2 h continuous (max `-60`); `-0.4` pts per 1% night driving 22:00–06:00 (max `-40`) |
 
 Stop / Yield checks are listed in the trip journal but are not part of the score. When weights or rules change, raise `SCORE_VERSION`: scores saved in the trip index are then recalculated once.
