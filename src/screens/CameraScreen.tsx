@@ -92,6 +92,7 @@ import { beepSequence, softBeep, useSpeedAlert } from '../hooks/useSpeedAlert'
 import { setEngineCriticalHandler } from '../lib/obd/engineHealth'
 import { EngineAlert, useEngineAlertQueue } from '../components/obd/EngineAlert'
 import { speedColor } from '../lib/speedColor'
+import { useSignsAutoOff, useSignsLoad } from '../hooks/useSignsLoad'
 import { useSignRecognizer, type RecognizedSign, type RoadContext } from '../hooks/useSignRecognizer'
 import { useCountry } from '../hooks/useCountry'
 import { roadTypeOfMap, type RoadType } from '../lib/trafficRules'
@@ -380,16 +381,23 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // pe loc (sub 5 km/h): o analiză pe secundă în loc de 3, telefonul se încălzește mai puțin; la
   // semafor semnele se recunosc în continuare, doar mai rar
   const stoppedRef = useRef(false)
+  // telefonul nu ține pasul: semnele merg mai rar, apoi se opresc cu mesaj (useSignsLoad)
+  const signsAutoOff = useSignsAutoOff()
+  const [signsRunning, setSignsRunning] = useState(false)
+  const signsMs = useRef(0)
+  const signsLoad = useSignsLoad(signsRunning && visible && appActive, () => signsMs.current)
   // o cameră: al treilea output; Spate+Față: imaginea preview-ului din spate (fața nu se analizează)
   const signs = useSignRecognizer(
-    SIGNS_SUPPORTED && settings.signs.enabled && !parking && !offroad && !signsPaused,
+    SIGNS_SUPPORTED && settings.signs.enabled && !signsAutoOff && !parking && !offroad && !signsPaused,
     signsDiag,
     // Android vechi peste 1080p: tot din preview, fără al treilea flux YUV (vezi heavyOld)
     isDual || heavyOld ? 'preview' : 'frames',
     backPreviewView,
-    signsSlow || stoppedRef.current,
+    signsLoad === 'normal' && (signsSlow || stoppedRef.current) ? 'slow' : signsLoad,
     roadCtx,
   )
+  signsMs.current = signs.stats?.ms ?? 0
+  useEffect(() => setSignsRunning(signs.active), [signs.active])
   // limita recunoscută, pentru statisticile de călătorie (timp peste limită)
   const limitRef = useRef(0)
   limitRef.current = signs.active ? signs.limit?.limit ?? 0 : 0
@@ -408,7 +416,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // indicatorul de stare al semnelor: rulează sau de ce nu rulează (null = oprite din Setări)
   const signsStatus: SignStatus | null = (() => {
     // în Parcare pauza e normală, iar pastila Parcare o spune deja
-    if (!SIGNS_SUPPORTED || !settings.signs.enabled || offroad || parking) return null
+    if (!SIGNS_SUPPORTED || !settings.signs.enabled || signsAutoOff || offroad || parking) return null
     const m = signs.modelStatus
     if (m.state === 'missing') return { tone: 'warn', text: tr('Semne: model lipsă (Setări → Semne)') }
     if (m.state === 'downloading') return { tone: 'warn', text: tr('Semne: se descarcă modelul…') }

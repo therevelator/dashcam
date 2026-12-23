@@ -434,7 +434,7 @@ class DashcamStorageModule : Module() {
       LiveServer.pushFrame(bytes)
     }
     Function("liveState") { json: String -> LiveServer.setState(json) }
-    Function("tunnelStart") { port: Int -> LiveTunnel.start(port) }
+    Function("tunnelStart") { port: Int, name: String? -> LiveTunnel.start(port, name) }
     Function("tunnelStop") { LiveTunnel.stop() }
     Function("tunnelInfo") { mapOf("url" to LiveTunnel.url, "error" to LiveTunnel.error) }
     Function("liveInfo") {
@@ -455,11 +455,26 @@ class DashcamStorageModule : Module() {
       )
     }
 
+    // cât de fluid se desenează ecranul, cât rulează semnele; vezi UiFrames
+    Function("uiFramesWatch") { on: Boolean -> UiFrames.set(on) }
+    Function("uiFrames") { UiFrames.read() }
+
     // imaginea mică a preview-ului (luminanță), pentru protecția cerului; vezi PreviewSampler
     AsyncFunction("previewLuma") { maxW: Int, promise: Promise ->
       Handler(Looper.getMainLooper()).post {
         try {
           promise.resolve(PreviewSampler.sampleLuma(appContext.currentActivity, maxW.coerceIn(16, 640)))
+        } catch (e: Throwable) {
+          promise.reject("ERR_PREVIEW_SAMPLE", e.message ?: e.toString(), e)
+        }
+      }
+    }
+
+    // pixelii preview-ului (RGBA) pentru recunoașterea semnelor; vezi PreviewSampler.pixels
+    AsyncFunction("previewPixels") { maxSide: Int, promise: Promise ->
+      Handler(Looper.getMainLooper()).post {
+        try {
+          PreviewSampler.pixels(appContext.currentActivity, maxSide.coerceIn(160, 1920)) { promise.resolve(it) }
         } catch (e: Throwable) {
           promise.reject("ERR_PREVIEW_SAMPLE", e.message ?: e.toString(), e)
         }
@@ -479,16 +494,11 @@ class DashcamStorageModule : Module() {
       }
     }
 
-    // Live: cadrul preview-ului micșorat de GPU și trimis direct serverului (fără takeSnapshot pe tot ecranul)
-    AsyncFunction("livePushPreview") { maxW: Int, quality: Int, front: Boolean, promise: Promise ->
-      Handler(Looper.getMainLooper()).post {
-        try {
-          LivePreviewFrames.push(appContext.currentActivity, maxW.coerceIn(160, 1920), quality, front) { promise.resolve(it) }
-        } catch (e: Throwable) {
-          promise.reject("ERR_LIVE_PREVIEW", e.message ?: e.toString(), e)
-        }
-      }
+    // Live: cadrele preview-ului, în ritmul cerut, fără să treacă prin JS; vezi LivePreviewFrames
+    Function("livePreviewRun") { maxW: Int, quality: Int, front: Boolean, fps: Double ->
+      LivePreviewFrames.run({ appContext.currentActivity }, maxW.coerceIn(160, 1920), quality, front, fps)
     }
+    Function("livePreviewStop") { LivePreviewFrames.stop() }
 
     // Live: cadrul de la GoPro, din imaginea ei live de pe ecran; false = nu are imagine acum
     AsyncFunction("livePushGopro") { maxW: Int, quality: Int, promise: Promise ->

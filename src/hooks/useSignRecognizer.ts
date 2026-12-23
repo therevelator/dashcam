@@ -5,6 +5,7 @@ import { NitroModules } from 'react-native-nitro-modules'
 import { loadImage, type Image } from 'react-native-nitro-image'
 import { useFrameOutput, type CameraOutput, type Frame, type PreviewView } from 'react-native-vision-camera'
 import { createWorkletRuntime, scheduleOnRN, scheduleOnRuntime } from 'react-native-worklets'
+import { previewPixels } from '../../modules/dashcam-storage/src'
 import { IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { notify } from '../lib/events'
 import { journalEvent } from '../lib/journal'
@@ -34,6 +35,7 @@ function loadTensorflowModel(...args: Parameters<typeof import('react-native-fas
   return lib.loadTensorflowModel(...args)
 }
 import { pushSign } from '../lib/track'
+import type { SignsPace } from '../lib/signsLoad'
 import { defaultLimit, type MapRoad, plausibleLimit, type RoadType, signLimitReachM } from '../lib/trafficRules'
 import { t as tr } from '../i18n'
 
@@ -529,13 +531,17 @@ export function useSignRecognizer(
   diag = false,
   source: SignSource = 'frames',
   previewRef?: RefObject<PreviewView | null>,
-  /** protecția termică: telefonul e „moderat”, analizăm mai rar */
-  slow = false,
+  /** 'slow' = telefon cald sau încărcat, analizăm mai rar; 'hold' = nicio analiză (proba din SignsLoad) */
+  pace: SignsPace = 'normal',
   /** țara și distanța parcursă: limita legală după tipul drumului și expirarea limitelor citite */
   ctxRef?: RefObject<RoadContext>,
 ) {
   // telefoanele sub Android 10: o analiză la ~0,6 s (la „moderat”, o dată pe secundă)
-  const intervalMs = slow ? SLOW_INTERVAL_MS : IS_OLD_ANDROID ? OLD_INTERVAL_MS : INTERVAL_MS
+  const slow = pace !== 'normal'
+  const hold = pace === 'hold'
+  const holdRef = useRef(hold)
+  holdRef.current = hold
+  const intervalMs = hold ? Number.MAX_SAFE_INTEGER : slow ? SLOW_INTERVAL_MS : IS_OLD_ANDROID ? OLD_INTERVAL_MS : INTERVAL_MS
   const modelStatus = useSignsModelStatus()
   // al treilea output nu dă cadre analizabile pe telefonul ăsta: trecem pe imaginea preview-ului
   const [fallback, setFallback] = useState(false)
@@ -892,13 +898,14 @@ export function useSignRecognizer(
     const tick = async () => {
       if (stop) return
       const view = previewRef?.current
-      if (view && !busy.current && Date.now() - startedAt >= gap) {
+      if (view && !holdRef.current && !busy.current && Date.now() - startedAt >= gap) {
         busy.current = true
         const t = Date.now()
         startedAt = t
         try {
-          const img = await view.takeSnapshot()
-          const imgBox = NitroModules.box(img) as unknown as Boxed<Image>
+          // Android: pixelii micșorați, direct; altfel (iPhone sau preview negăsit) poza preview-ului
+          const px = await previewPixels(1280)
+          const imgBox = px ? null : (NitroModules.box(await view.takeSnapshot()) as unknown as Boxed<Image>)
           const det = detBox
           const cls = clsBox
           const lay = layout
@@ -911,17 +918,23 @@ export function useSignRecognizer(
             let nb = 0
             let hit = false
             try {
-              let im = imgBox.unbox()
-              // cel mult 1280 pe latura lungă: destul pentru semne, mai rapid de citit
-              const k = Math.min(1, 1280 / Math.max(im.width, im.height))
-              if (k < 1) im = im.resize(Math.round(im.width * k), Math.round(im.height * k))
-              const raw = im.toRawPixelData()
-              const fmt = raw.pixelFormat as string
+              let raw: { buffer: Uint8Array; width: number; height: number }
+              let fmt = 'RGBA'
+              if (px) raw = { buffer: px.rgba, width: px.width, height: px.height }
+              else {
+                let im = imgBox!.unbox()
+                // cel mult 1280 pe latura lungă: destul pentru semne, mai rapid de citit
+                const k = Math.min(1, 1280 / Math.max(im.width, im.height))
+                if (k < 1) im = im.resize(Math.round(im.width * k), Math.round(im.height * k))
+                const d = im.toRawPixelData()
+                fmt = d.pixelFormat as string
+                raw = { buffer: new Uint8Array(d.buffer), width: d.width, height: d.height }
+              }
               const bpp = fmt.length
               const ch = [fmt.indexOf('R'), fmt.indexOf('G'), fmt.indexOf('B')]
               fdesc = `preview ${raw.width}×${raw.height} ${fmt}`
               const r = analyzePixels(
-                new Uint8Array(raw.buffer),
+                raw.buffer,
                 [raw.width, raw.height, raw.width * bpp, bpp, 0],
                 ch,
                 det.unbox(),
@@ -964,7 +977,7 @@ export function useSignRecognizer(
     let since = Date.now()
     const t = setInterval(() => {
       const now = Date.now()
-      if (AppState.currentState !== 'active') {
+      if (AppState.currentState !== 'active' || holdRef.current) {
         since = now
         return
       }

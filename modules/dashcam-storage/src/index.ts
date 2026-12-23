@@ -75,6 +75,9 @@ interface NativeModule {
   systemStatus?(): NativeSystemStatus | null
   captureScreen?(output: string, quality: number, cameraImage: string | null): Promise<{ path: string; width: number; height: number }>
   interfaceOrientation?(): Promise<'portrait' | 'portraitUpsideDown' | 'landscapeLeft' | 'landscapeRight' | 'unknown'>
+  uiFramesWatch?(on: boolean): void
+  uiFrames?(): { ms: number; frames: number; stuckMs: number } | null
+  previewPixels?(maxSide: number): Promise<{ width: number; height: number; rgba: Uint8Array } | null>
   previewLuma?(maxW: number): Promise<{ width: number; height: number; luma: string } | null>
   openSystemSetting?(kind: SystemSettingKind): boolean
   setSecureValue?(key: string, value: string): boolean
@@ -88,12 +91,13 @@ interface NativeModule {
   liveStop?(): void
   liveNewKey?(): string
   liveFrame?(jpeg: Uint8Array): void
-  livePushPreview?(maxW: number, quality: number, front: boolean): Promise<boolean>
+  livePreviewRun?(maxW: number, quality: number, front: boolean, fps: number): boolean
+  livePreviewStop?(): void
   livePushGopro?(maxW: number, quality: number): Promise<boolean>
   liveCam?(cam: string): void
   liveState?(json: string): void
   liveInfo?(): LiveInfo
-  tunnelStart?(port: number): void
+  tunnelStart?(port: number, name: string | null): void
   tunnelStop?(): void
   tunnelInfo?(): { url: string | null; error: string | null }
   concurrentCameraInfo?(): { api: number; feature: boolean; sets: string[] } | null
@@ -403,6 +407,22 @@ export function systemStatus(): NativeSystemStatus | null {
   }
 }
 
+/** Android: pornește / oprește numărarea cadrelor ecranului (vezi uiFrames) */
+export function uiFramesWatch(on: boolean) {
+  try {
+    native?.uiFramesWatch?.(on)
+  } catch {}
+}
+
+/** Android: de la citirea trecută, durata, cadrele desenate și timpul înțepenit; null = oprit / iOS */
+export function uiFrames(): { ms: number; frames: number; stuckMs: number } | null {
+  try {
+    return native?.uiFrames?.() ?? null
+  } catch {
+    return null
+  }
+}
+
 /**
  * Android: imaginea preview-ului principal micșorată la cel mult `maxW` lățime, ca luminanță (un octet
  * pe pixel, base64). Ieftin: GPU-ul desenează direct în bitmap-ul mic (nu citește tot ecranul).
@@ -413,6 +433,14 @@ export async function previewLuma(maxW: number): Promise<{ width: number; height
   const r = await native.previewLuma(maxW)
   if (!r) return null
   return { width: r.width, height: r.height, luma: decodeBase64(r.luma) }
+}
+
+/**
+ * Android: imaginea preview-ului (RGBA, dreaptă, cel mult `maxSide` pe latura lungă), fără
+ * takeSnapshot, care citește tot ecranul pe firul UI și scapă cadre. null = nu e disponibilă.
+ */
+export async function previewPixels(maxSide: number): Promise<{ width: number; height: number; rgba: Uint8Array } | null> {
+  return (await native?.previewPixels?.(maxSide)) ?? null
 }
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
@@ -519,12 +547,17 @@ export const live = {
     } catch {}
   },
   /**
-   * Android: cadrul preview-ului (spate sau PiP-ul din față) făcut nativ, micșorat de GPU și trimis
-   * direct serverului. null = funcția lipsește (alt build), false = preview indisponibil acum.
+   * Android: cadrele preview-ului (spate sau PiP-ul din față), făcute nativ în ritm constant. De chemat
+   * la fiecare ~300 ms cât se uită cineva; fără apel se oprește singur în 5 s.
+   * null = funcția lipsește (alt build), false = preview-ul nu se găsește acum.
    */
-  async pushPreview(maxW: number, quality: number, front: boolean): Promise<boolean | null> {
-    if (!native?.livePushPreview) return null
-    return native.livePushPreview(maxW, quality, front)
+  previewRun(maxW: number, quality: number, front: boolean, fps: number): boolean | null {
+    return native?.livePreviewRun?.(maxW, quality, front, fps) ?? null
+  },
+  previewStop() {
+    try {
+      native?.livePreviewStop?.()
+    } catch {}
   },
   /** cadrul de la GoPro; false = camera nu trimite imagine acum */
   async pushGopro(maxW: number, quality: number): Promise<boolean> {
@@ -541,10 +574,10 @@ export const live = {
       native?.liveState?.(JSON.stringify(s))
     } catch {}
   },
-  /** tunel „de oriunde” (localhost.run): adresa https apare după câteva secunde în tunnelInfo() */
-  tunnelStart(port: number) {
+  /** tunel „de oriunde”: adresa https apare după câteva secunde în tunnelInfo(). `name` = subdomeniul cerut */
+  tunnelStart(port: number, name: string | null) {
     try {
-      native?.tunnelStart?.(port)
+      native?.tunnelStart?.(port, name)
     } catch (e) {
       console.warn('Live: tunelul nu a pornit', e)
     }

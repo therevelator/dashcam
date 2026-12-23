@@ -2868,4 +2868,8 @@ export const en: Record<string, string> = {
   'Hărți pe telefon': 'Maps on the phone',
   'Trece singur pe Parcare': 'Switch to Parking by itself',
   'La condus, după atâta timp pe loc (0 km/h). Când mașina pleacă din nou, ecranul se aprinde și filmează în modul de condus ales, Zi sau Noapte. La deschiderea aplicației nu pornește nimic singur.': 'While driving, after standing still this long (0 km/h). When the car moves again, the screen lights up and it records in the driving mode you chose, Day or Night. Nothing starts by itself when you open the app.',
+  'În modul Offroad semnele sunt oprite': 'Signs are off in Offroad mode',
+  'Semne oprite: telefonul nu ține pasul': 'Signs off: the phone can\'t keep up',
+  'Semnele s-au oprit: telefonul nu ținea pasul și imaginea sacada. Le repornești din Acces rapid → Semne.': 'Sign recognition was turned off: the phone could not keep up and the picture stuttered. Turn it back on from Quick access → Signs.',
+  'Semnele s-au oprit: telefonul le citea prea încet ca să le prindă din mers. Le repornești din Acces rapid → Semne.': 'Sign recognition was turned off: the phone read signs too slowly to catch them while driving. Turn it back on from Quick access → Signs.',
 }

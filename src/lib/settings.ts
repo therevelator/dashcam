@@ -492,6 +492,8 @@ export interface LiveSettings {
   telegramLocation: boolean
   /** tunel de oriunde (serveo) cât e pornit Live-ul: linkul https vine pe Telegram */
   tunnel: boolean
+  /** numele cerut serviciului de tunel, ales o dată: linkul rămâne același după reconectare */
+  tunnelName?: string
   /** ultimul link trimis pe Telegram (se retrimite doar când se schimbă: IP, port, cheie) */
   sentUrl?: string
 }

@@ -3,6 +3,10 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import type { EdgeInsets } from 'react-native-safe-area-context'
 import { t as tr, useLang } from '../i18n'
 import { type AppSettings, applyHudPreset, DECK_OBD_OPTIONS, TOP_BAR_OPTIONS, updateSettings, useSettings } from '../lib/settings'
+import { SIGNS_SUPPORTED } from '../lib/device'
+import { notify } from '../lib/events'
+import { downloadSignsModel, useSignsModelStatus } from '../lib/signs'
+import { setSignsAutoOff, useSignsAutoOff } from '../hooks/useSignsLoad'
 import { isDeckTheme, UI_THEMES } from './hud'
 import { colors } from './ui'
 import { Ionicons, Text } from './scaled'
@@ -41,6 +45,16 @@ export function QuickPanel({
   const s = useSettings()
   const set = (fn: (x: AppSettings) => AppSettings) => updateSettings(fn)
   const obd = s.obd.enabled
+  const signsModel = useSignsModelStatus()
+  const signsAutoOff = useSignsAutoOff()
+  const signsOn = s.signs.enabled && !signsAutoOff && !s.offroad.enabled
+  const toggleSigns = () => {
+    if (s.offroad.enabled) return notify(tr('În modul Offroad semnele sunt oprite'))
+    // oprite de aplicație: apăsarea le repornește, setarea era deja pornită
+    setSignsAutoOff(false)
+    set((x) => ({ ...x, signs: { ...x.signs, enabled: !signsOn } }))
+    if (!signsOn && signsModel.state !== 'ready' && signsModel.state !== 'downloading') void downloadSignsModel()
+  }
   // temele cu panouri jos au locuri fixe pentru forța g și OBD
   const deck = isDeckTheme(s.uiTheme) && !s.hudTextOnly
 
@@ -54,6 +68,7 @@ export function QuickPanel({
       on: !s.alertsMuted,
       press: () => set((x) => ({ ...x, alertsMuted: !x.alertsMuted })),
     },
+    ...(SIGNS_SUPPORTED ? [{ key: 'signs', icon: 'eye-outline' as Icon, label: tr('Semne'), on: signsOn, press: toggleSigns }] : []),
     ...(obd
       ? [
           {
