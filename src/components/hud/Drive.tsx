@@ -46,7 +46,7 @@ export function DriveHud(p: HudProps) {
     <Pressable key="save" onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6} accessibilityLabel={tr('Salvează clipul')}>
       <Ionicons name="bookmark" size={24} color="#202328" />
     </Pressable>,
-    <RecordPark key="rec" p={p} size={58} {...(portrait ? { scale: 0.88, w: 52, h: 30 } : { w: 46, h: 34 })}>
+    <RecordPark key="rec" p={p} row={portrait} size={42} color="#fff" box={s.btn}>
       <Pressable onPress={p.onRecord} style={s.rec} hitSlop={6} accessibilityLabel={p.isRecording ? tr('Oprește') : tr('Pornește')}>
         <View style={p.isRecording ? s.recStop : s.recDot} />
       </Pressable>
@@ -103,7 +103,7 @@ export function DriveHud(p: HudProps) {
           }}
           style={[
             s.speedWrap,
-            portrait ? { left: 14, bottom: i.bottom + 128 } : { left: i.left + 14, bottom: i.bottom + 14 },
+            portrait ? { left: 14, bottom: i.bottom + 112 } : { left: i.left + 14, bottom: i.bottom + 14 },
           ]}
         >
           <View style={[s.speedBox, p.speedColor ? [s.speedOver, { borderColor: p.speedColor }] : p.speedOver && s.speedOver]}>
@@ -137,7 +137,7 @@ export function DriveHud(p: HudProps) {
       >
         {portrait ? [...rail].reverse() : rail}
       </FitBox>
-      {portrait && <View pointerEvents="none" onLayout={barSlot} style={{ position: 'absolute', left: 0, right: 0, bottom: i.bottom + 14, height: 96 }} />}
+      {portrait && <View pointerEvents="none" onLayout={barSlot} style={{ position: 'absolute', left: 0, right: 0, bottom: i.bottom + 14, height: 80 }} />}
     </>
   )
 }
@@ -170,7 +170,7 @@ const TripStrip = memo(function TripStrip({ p, leftX }: { p: HudProps; leftX: nu
       onLayout={slot}
       style={
         portrait
-          ? { position: 'absolute', left: 14, bottom: i.bottom + 214 }
+          ? { position: 'absolute', left: 14, bottom: i.bottom + 198 }
           : { position: 'absolute', left: leftX, right: i.right + 102, bottom: i.bottom + 14 }
       }
       contentStyle={s.strip}
@@ -327,7 +327,7 @@ const s = StyleSheet.create({
   chipText: { color: '#fff', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   chev: { color: 'rgba(255,255,255,0.75)', fontSize: 11 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  status: { marginTop: 7, flexWrap: 'wrap', gap: 12, alignSelf: 'flex-start', borderRadius: 14, paddingHorizontal: 11, paddingVertical: 5, backgroundColor: 'rgba(20,22,26,0.82)' },
+  status: { marginTop: 7, flexWrap: 'wrap', columnGap: 12, rowGap: 3, alignSelf: 'flex-start', borderRadius: 14, paddingHorizontal: 11, paddingVertical: 5, backgroundColor: 'rgba(20,22,26,0.82)' },
   sdot: { width: 8, height: 8, borderRadius: 4, marginRight: -3 },
   dotC: { marginRight: 0 },
   dots: { gap: 8, paddingVertical: 8 },
@@ -349,7 +349,7 @@ const s = StyleSheet.create({
   ggRing: { position: 'absolute', borderWidth: 2 },
   barV: { position: 'absolute', width: 76, borderRadius: 38, alignItems: 'center', overflow: 'visible' },
   barVIn: { alignItems: 'center', justifyContent: 'space-evenly', paddingVertical: 8, gap: 8 },
-  barH: { position: 'absolute', height: 96, borderRadius: 28, alignItems: 'center' },
+  barH: { position: 'absolute', height: 80, borderRadius: 28, alignItems: 'center' },
   barHIn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 6, gap: 6 },
   btn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
   save: { backgroundColor: '#fff', width: 50, height: 50, borderRadius: 25 },

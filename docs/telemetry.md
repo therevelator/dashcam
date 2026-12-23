@@ -2,7 +2,7 @@
 
 ## g-meter ✅ / 🧪
 
-- g-g circle (front/back × lateral) in the Drive theme and the telemetry widget. Live whenever the camera is visible, recorded only while recording.
+- g-g circle (front/back × lateral) in the Drive theme. In the other themes the separate g-g widget appears only when the theme's own g-force panel is off (*G-force* hidden); it has a fixed place, on the left. Live whenever the camera is visible, recorded only while recording.
 - Before the car axis is learned it shows a ring.
 - Max over 5 s and the impact threshold; tapping it changes the mode's impact sensitivity.
 

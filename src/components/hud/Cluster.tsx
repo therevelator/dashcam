@@ -29,7 +29,7 @@ export function ClusterHud(p: HudProps) {
       {portrait ? <RecBtn {...p} /> : null}
       <Pressable onPress={p.onSave} style={s.saveBtn} hitSlop={6}>
         <Ionicons name="bookmark-outline" size={18} color="#fff" />
-        {!portrait && <Text style={s.saveText}>{t('Salvează')}</Text>}
+        {!portrait && !narrow && <Text style={s.saveText}>{t('Salvează')}</Text>}
       </Pressable>
       {!portrait ? <RecBtn {...p} /> : null}
       <IB icon="options-outline" onPress={p.onQuick} />
@@ -78,7 +78,7 @@ export function ClusterHud(p: HudProps) {
               {gps && <Text style={[s.mini, { letterSpacing: 0 }]}>{gps}</Text>}
             </Pressable>
           </View>
-          <FitBox horizontal fill origin="left" style={{ marginTop: 12 }} contentStyle={[s.between, { gap: 8 }]}>
+          <FitBox horizontal fill origin="left" style={{ marginTop: 12 }} contentStyle={[s.between, { gap: 6 }]}>
             {buttons}
           </FitBox>
         </View>
@@ -125,9 +125,8 @@ export function ClusterHud(p: HudProps) {
 
 function RecBtn(p: HudProps) {
   return (
-    // banda din landscape are 76 pe înălțime: Record se micșorează ca să încapă amândouă
-    <RecordPark p={p} size={58} scale={p.portrait ? 1 : 0.7} w={p.portrait ? 54 : 44} h={p.portrait ? 32 : 26}>
-      <Pressable onPress={p.onRecord} style={s.recBtn} hitSlop={p.portrait ? 6 : 2}>
+    <RecordPark p={p} row size={44} color="#111" box={s.ib}>
+      <Pressable onPress={p.onRecord} style={s.recBtn} hitSlop={6}>
         <View style={p.isRecording ? s.recStop : s.recDot} />
       </Pressable>
     </RecordPark>
@@ -162,11 +161,11 @@ const s = StyleSheet.create({
   strip: { position: 'absolute', height: 76, borderRadius: 22, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, gap: 16 },
   card: { position: 'absolute', borderRadius: 24, padding: 14 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  baseline: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
+  baseline: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   big: { color: '#111', fontSize: 44, fontWeight: '800', letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
   mini: { color: 'rgba(0,0,0,0.5)', fontSize: 10, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' },
   val: { color: '#111', fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  btnRow: { flexDirection: 'row', alignItems: 'center', gap: 16, flexShrink: 0 },
+  btnRow: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 0 },
   vs: { width: 1, height: 38, backgroundColor: 'rgba(0,0,0,0.12)' },
   ib: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.06)' },
   saveBtn: { height: 44, minWidth: 44, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#111', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

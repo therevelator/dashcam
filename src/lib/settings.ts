@@ -86,8 +86,6 @@ export interface AppSettings {
   showSpeed: boolean
   /** overlay cu forța g din accelerometru */
   showGForce: boolean
-  /** Poziția widgetului G-force (cercuri) pe ecran */
-  gForcePos: 'left' | 'right' | 'top' | 'bottom'
   /** Mod doar text (păstrează cercul cu limita de viteză) */
   hudTextOnly: boolean
   /** overlay cu coordonatele GPS */
@@ -768,7 +766,6 @@ export const defaultSettings = (): AppSettings => ({
   tapWindowMs: 350,
   showSpeed: true,
   showGForce: true,
-  gForcePos: 'left',
   hudTextOnly: false,
   zoomButtons: true,
   zoom: {},

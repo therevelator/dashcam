@@ -159,7 +159,7 @@ export function deckSize(w: number, h: number, insets: { left: number; right: nu
     u,
     pad,
     gap: Math.round(6 * u),
-    rail: Math.round((portrait ? 84 : 62) * u),
+    rail: Math.round((portrait ? 68 : 62) * u),
     row: Math.round(94 * u),
     tablet,
     obdRow: Math.round(76 * u),

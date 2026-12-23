@@ -20,8 +20,9 @@
 
 /** prag pe forța orizontală, în g, pentru sensibilitate oprită / mică / medie / mare */
 export const IMPACT_THRESHOLDS = [0, 2.2, 1.5, 1.0]
-/** șoc total peste care gravitatea unui impact detectat e mare */
-export const SEVERE_TOTAL_G = 5
+/** șocul total de la care un impact detectat e mediu, respectiv puternic */
+export const MEDIUM_G = 2
+export const SEVERE_G = 4
 /** forță orizontală peste care nu mai căutăm groapă sau legănat (doar șocul mai mult vertical mai cade) */
 export const CERTAIN_H = 4
 /** vertical peste atât din orizontal = groapă sau bordură */
@@ -32,6 +33,8 @@ const ROCKING_NET = 0.4
 const ROCKING_VERTICAL = 0.35
 /** legănat aproape simetric: nu e lovitură nici fără vertical */
 const ROCKING_PURE = 0.25
+/** cât din abaterea așteptată la o forță orizontală adevărată trebuie să se vadă în mărimea totală */
+const REAL_FORCE = 0.6
 /** cât înainte de șoc mai căutăm verticalul gropii */
 const BEFORE_MS = 400
 /** după șoc: cât așteptăm și de unde măsurăm poziția în care a rămas telefonul */
@@ -56,6 +59,8 @@ export interface ImpactShape {
   hs: number[]
   /** cât din forța orizontală e într-o singură direcție, 0…1 (lipsește = necunoscut) */
   net?: number
+  /** cât s-a abătut forța simțită de la 1 g; la o simplă rotire a telefonului rămâne mică (lipsește = necunoscut) */
+  dev?: number
 }
 
 /** Decide din forma șocului dacă e impact. Pur, pentru teste. */
@@ -63,6 +68,8 @@ export function isImpact(s: ImpactShape, threshold: number): boolean {
   if (threshold <= 0) return false
   if (s.v > s.h) return false
   if (s.h < threshold) return false
+  // telefonul rotit în mână: gravitația trece pe altă axă și pare forță orizontală, dar mărimea rămâne 1 g
+  if (s.dev != null && s.dev < (Math.hypot(1, s.h) - 1) * REAL_FORCE) return false
   const n = s.hs.filter((h) => h >= threshold * 0.5).length
   if (s.h < CERTAIN_H) {
     if (s.v > s.h * POTHOLE_VERTICAL) return false
@@ -78,13 +85,14 @@ export function isImpact(s: ImpactShape, threshold: number): boolean {
 export type ImpactSeverity = 'low' | 'medium' | 'high'
 
 /**
- * Gravitatea unui impact DEJA detectat (a trecut de isImpact), din vârful orizontal. Repere cu
+ * Gravitatea unui impact DEJA detectat (a trecut de isImpact), din șocul total, adică exact numărul
+ * scris pe ecran lângă ea. Repere cu
  * telefonul în suport: frână de urgență ~1 g, atingere în parcare 1,5–3 g, coliziune urbană 3–10+ g.
  * Nu are nicio legătură cu sensibilitatea (pragul de salvare automată).
  */
-export function impactSeverity(s: { h: number; total: number }): ImpactSeverity {
-  if (s.total >= SEVERE_TOTAL_G || s.h >= 4) return 'high'
-  if (s.h >= 2.5) return 'medium'
+export function impactSeverity(s: { total: number }): ImpactSeverity {
+  if (s.total >= SEVERE_G) return 'high'
+  if (s.total >= MEDIUM_G) return 'medium'
   return 'low'
 }
 
@@ -134,6 +142,7 @@ export class ImpactDetector {
     const vert = (dx * g[0] + dy * g[1] + dz * g[2]) / gl
     const total = Math.sqrt(dx * dx + dy * dy + dz * dz)
     const h = Math.sqrt(Math.max(0, total * total - vert * vert))
+    const dev = Math.abs(Math.hypot(x, y, z) - 1)
     // forța orizontală ca vector (fără partea pe verticală)
     const hx = dx - (vert * g[0]) / gl
     const hy = dy - (vert * g[1]) / gl
@@ -145,6 +154,7 @@ export class ImpactDetector {
       e.h = Math.max(e.h, h)
       e.v = Math.max(e.v, Math.abs(vert))
       e.total = Math.max(e.total, total)
+      e.dev = Math.max(e.dev ?? 0, dev)
       e.hs.push(h)
       e.sum[0] += hx
       e.sum[1] += hy
@@ -174,7 +184,7 @@ export class ImpactDetector {
 
     if (t - this.startedAt < WARMUP_MS || t - this.last < COOLDOWN_MS) return null
     if (h >= half || total >= this.threshold) {
-      this.ev = { at: t, h, v: this.before.reduce((a, b) => Math.max(a, b.v), 0), total, hs: [h], sum: [hx, hy, hz] }
+      this.ev = { at: t, h, v: this.before.reduce((a, b) => Math.max(a, b.v), 0), total, dev, hs: [h], sum: [hx, hy, hz] }
     }
     return null
   }

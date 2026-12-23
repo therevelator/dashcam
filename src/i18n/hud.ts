@@ -12,7 +12,6 @@ export const HUD = {
   saving: N_('SALVEZ {n}s'),
   impact: N_('Impact · {sev} · {g} g'),
   impactSaved: N_('Impact · {sev} · {g} g · clip salvat'),
-  impactStarting: N_('Impact · {sev} · {g} g · pornesc înregistrarea'),
   sev: { low: N_('Ușor'), medium: N_('Mediu'), high: N_('Sever') },
   thermalWarn: N_('Telefon cald · {t} °C · 1080p în ~{min} min'),
   thermalCritical: N_('Supraîncălzire · filmare oprită'),

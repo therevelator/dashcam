@@ -25,12 +25,11 @@ export function GlassHud(p: HudProps) {
     ...(p.obdOn != null ? [<Btn key="obd" icon="hardware-chip-outline" color={p.obdOn ? '#3ccf6e' : 'rgba(255,255,255,0.45)'} onPress={p.onObdToggle} />] : []),
     ...(p.obdOn != null && p.onObd ? [<Btn key="obdscreen" icon="stats-chart-outline" onPress={p.onObd} />] : []),
     <View key="save" style={{ alignItems: 'center' }}>
-      <Pressable onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6}>
+      <Pressable onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6} accessibilityLabel={t('Salvează clipul')}>
         <Ionicons name="bookmark-outline" size={26} color="#111" />
       </Pressable>
-      {!portrait && <Text style={s.lbl}>{t('Salvează')}</Text>}
     </View>,
-    <RecordPark key="rec" p={p} size={74} {...(portrait ? { scale: 0.82, w: 58, h: 30 } : { w: 56, h: 38 })}>
+    <RecordPark key="rec" p={p} row={portrait} size={44} color="#fff">
       <Pressable onPress={p.onRecord} style={s.rec} hitSlop={6}>
         <View style={p.isRecording ? s.recStop : s.recDot} />
       </Pressable>
@@ -88,7 +87,7 @@ export function GlassHud(p: HudProps) {
         <View
           pointerEvents="box-none"
           onLayout={teleSlot}
-          style={[s.tele, portrait ? { left: 16, right: 16, bottom: i.bottom + 150 } : { left: i.left + 16, bottom: i.bottom + 16 }]}
+          style={[s.tele, portrait ? { left: 16, right: 16, bottom: i.bottom + 112 } : { left: i.left + 16, bottom: i.bottom + 16 }]}
         >
           {p.gforce !== undefined && (
             <Pressable onPress={p.onSensitivity}>
@@ -127,7 +126,7 @@ export function GlassHud(p: HudProps) {
       >
         {portrait ? [...controls].reverse() : controls}
       </FitBox>
-      {portrait && <View pointerEvents="none" onLayout={barSlot} style={{ position: 'absolute', left: 0, right: 0, bottom: i.bottom + 16, height: 104 }} />}
+      {portrait && <View pointerEvents="none" onLayout={barSlot} style={{ position: 'absolute', left: 0, right: 0, bottom: i.bottom + 16, height: 84 }} />}
     </>
   )
 }
@@ -181,7 +180,7 @@ function Chip({ text, mark, onPress }: { text: string; mark: string; onPress: ()
   )
 }
 
-function Btn({ icon, onPress, color = '#fff' }: { icon: Icon; onPress: () => void; color?: string }) {
+function Btn({ icon, onPress, color = '#fff'}: { icon: Icon; onPress: () => void; color?: string }) {
   return (
     <Pressable onPress={onPress} style={s.btn} hitSlop={6}>
       <Ionicons name={icon} size={24} color={color} />
@@ -213,14 +212,13 @@ const s = StyleSheet.create({
   bar: { width: 90, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)', marginVertical: 5, overflow: 'hidden' },
   barFill: { height: 4, borderRadius: 2 },
   sep: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.15)' },
-  barV: { position: 'absolute', width: 96, borderRadius: 30, alignItems: 'center' },
-  barVIn: { alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, gap: 8 },
-  barH: { position: 'absolute', height: 104, borderRadius: 32, alignItems: 'center' },
-  barHIn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 6, gap: 6 },
-  btn: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  save: { backgroundColor: '#fff', width: 58, height: 58, borderRadius: 29 },
-  lbl: { color: 'rgba(255,255,255,0.75)', fontSize: 10, fontWeight: '600', marginTop: 4 },
-  rec: { width: 74, height: 74, borderRadius: 37, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.25)' },
+  barV: { position: 'absolute', width: 92, borderRadius: 30, alignItems: 'center' },
+  barVIn: { alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, gap: 4 },
+  barH: { position: 'absolute', height: 84, borderRadius: 32, alignItems: 'center' },
+  barHIn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 6, gap: 4 },
+  btn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  save: { backgroundColor: '#fff', width: 50, height: 50, borderRadius: 25 },
+  rec: { width: 64, height: 64, borderRadius: 32, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.25)' },
   recStop: { width: 26, height: 26, borderRadius: 7, backgroundColor: '#ff3b30' },
-  recDot: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#ff3b30' },
+  recDot: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#ff3b30' },
 })

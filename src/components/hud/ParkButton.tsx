@@ -1,56 +1,74 @@
 import { Ionicons } from '@expo/vector-icons'
 import type { ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { t } from '../../i18n'
 import type { HudProps } from './types'
 
+interface Look {
+  /** mărimea butonului, cât celelalte pictograme din bară */
+  size: number
+  /** culoarea pictogramelor temei */
+  color: string
+  /** fundalul și marginea butoanelor din temă; fără el, doar semnul P ca pictogramă */
+  box?: StyleProp<ViewStyle>
+}
+
 /**
- * Butonul Parcare, sub Record, la fel în toate temele: oprește filmarea de drum și pornește supravegherea.
- * În Parcare același buton reia condusul. În Offroad lipsește: de acolo nu se intră în Parcare.
+ * Butonul Parcare, lângă Record, desenat ca celelalte butoane ale temei: oprește filmarea de drum și
+ * pornește supravegherea. În Parcare același buton, verde, reia condusul. În Offroad lipsește: de
+ * acolo nu se intră în Parcare.
  */
-export function ParkButton({ p, w, h }: { p: HudProps; w: number; h: number }) {
+function ParkButton({ p, size, color, box }: Look & { p: HudProps }) {
   const d = p.deck
   const go = d?.parking ? d.onResume : d?.onPark
   if (!d || !go) return null
+  const sign = Math.round(size * (box ? 0.54 : 0.6))
   return (
     <Pressable
       onPress={go}
       hitSlop={5}
       accessibilityRole="button"
       accessibilityLabel={d.parking ? t('Reia condusul') : t('Parcare')}
-      style={({ pressed }) => ({
-        width: w,
-        height: h,
-        borderRadius: h * 0.32,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderWidth: 1.5,
-        borderColor: 'rgba(255,255,255,0.85)',
-        backgroundColor: d.parking ? '#1e8c50' : '#1e5ac8',
-        opacity: pressed ? 0.7 : 1,
-      })}
+      style={({ pressed }) => [
+        { width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' },
+        box,
+        d.parking && { backgroundColor: '#1e8c50', borderColor: '#1e8c50' },
+        pressed && { opacity: 0.6 },
+      ]}
     >
       {d.parking ? (
-        <Ionicons name="car-sport" size={h * 0.72} color="#fff" />
+        <Ionicons name="car-sport" size={size * 0.56} color="#fff" />
       ) : (
-        <Text allowFontScaling={false} style={{ color: '#fff', fontSize: h * 0.68, lineHeight: h * 0.84, fontWeight: '800', includeFontPadding: false }}>
-          P
-        </Text>
+        <View style={{ width: sign, height: sign, borderRadius: sign * 0.24, borderWidth: Math.max(1.5, sign * 0.085), borderColor: color, alignItems: 'center', justifyContent: 'center' }}>
+          <Text allowFontScaling={false} style={[s.p, { color, fontSize: sign * 0.62, lineHeight: sign * 0.74 }]}>
+            P
+          </Text>
+        </View>
       )}
     </Pressable>
   )
 }
 
-/** Record cu Parcare dedesubt. În barele orizontale, `scale` face loc: Record se micșorează cât să încapă amândouă. */
-export function RecordPark({ p, size, scale = 1, w, h, children }: { p: HudProps; /** mărimea butonului Record */ size: number; scale?: number; w: number; h: number; children: ReactNode }) {
+/** Record și Parcare: în bara orizontală unul lângă altul, ca restul butoanelor; în cea verticală Parcare e dedesubt. */
+export function RecordPark({ p, row, gap = 6, children, ...look }: Look & { p: HudProps; row: boolean; gap?: number; children: ReactNode }) {
   const d = p.deck
   if (!d || !(d.parking || d.onPark)) return children
+  const park = <ParkButton p={p} {...look} />
+  if (row)
+    return (
+      <>
+        {children}
+        {park}
+      </>
+    )
   return (
-    <View style={{ alignItems: 'center', gap: Math.max(3, h * 0.16) }}>
-      <View style={{ width: size * scale, height: size * scale, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={scale === 1 ? null : { transform: [{ scale }] }}>{children}</View>
-      </View>
-      <ParkButton p={p} w={w} h={h} />
+    <View style={{ alignItems: 'center', gap }}>
+      {children}
+      {park}
     </View>
   )
 }
+
+const s = StyleSheet.create({
+  p: { fontWeight: '800', includeFontPadding: false, textAlign: 'center' },
+})

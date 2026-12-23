@@ -124,7 +124,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
         {p.zoom}
       </View>
       {freeRec && (
-        <RecordPark p={p} size={56 * u} w={50 * u} h={32 * u}>
+        <RecordPark p={p} row={false} size={42 * u} color="#fff" box={{ backgroundColor: 'rgba(12,14,18,0.6)' }}>
           <RecordButton p={p} skin={skin} u={u} />
         </RecordPark>
       )}
@@ -149,7 +149,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
     </View>
   )
 
-  const z = { ...base, rail: Math.round((!portrait ? 66 : freeRec ? 56 : 78) * u) }
+  const z = { ...base, rail: Math.round((!portrait ? 66 : freeRec ? 56 : 62) * u) }
   const railView = <Rail p={p} skin={skin} z={z} noRecord={freeRec} menuFirst={theme === 'carbon'} />
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>

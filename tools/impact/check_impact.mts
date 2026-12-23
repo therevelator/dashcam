@@ -31,6 +31,8 @@ const cases: [string, Shock, [boolean, boolean, boolean]][] = [
   // ieșirea din Parcare: urci, trântești ușa, iei telefonul în mână
   ['ușă trântită 0,6g', (t) => (t < 100 ? [0.6, 0.3, 0.1] : [0, 0, 0]), [false, false, false]],
   ['telefon scos din suport 2,4g, rămâne culcat', (t) => (t < 150 ? [0.4, 0.5, 2.4] : [0, 1, -1]), [false, false, false]],
+  ['telefon întors la 90° în mână și înapoi', (t) => (t < 250 ? [0, 1, -1] : [0, 0, 0]), [false, false, false]],
+  ['telefon întors cu 130° în mână', (t) => (t < 2500 ? [0, 1.64, 0.77] : [0, 0, 0]), [false, false, false]],
   ['frontal 3g, apoi frână de 0,6g', (t) => (t < 150 ? [0.2, 0.5, -3] : t < 2500 ? [0, 0, -0.6] : [0, 0, 0]), [true, true, true]],
   ['lovit din spate la semafor 2,4g', (t) => (t < 150 ? [0.1, 0.5, 2.4] : [0, 0, 0]), [true, true, true]],
   ['frontal 2,6g cu recul în suport', (t) => (t < 150 ? [0.3, 1.4, -2.6] : t < 300 ? [0, -0.4, 0.8] : [0, 0, 0]), [true, true, true]],
@@ -53,6 +55,7 @@ for (const [name, shock, exp] of cases)
 // severitatea (doar pentru impacturi detectate), din vârful orizontal
 const sev: [string, { h: number; total: number }, string][] = [
   ['atingere 1,6g', { h: 1.6, total: 1.7 }, 'low'],
+  ['2,4g nu e slab', { h: 2.3, total: 2.4 }, 'medium'],
   ['tamponare 2,8g', { h: 2.8, total: 3 }, 'medium'],
   ['coliziune 4,2g', { h: 4.2, total: 4.5 }, 'high'],
   ['șoc total 5,5g', { h: 2, total: 5.5 }, 'high'],

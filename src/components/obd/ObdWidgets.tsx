@@ -48,8 +48,10 @@ export const ObdWidgets = memo(function ObdWidgets({
   const perCol = layout === 'column' ? Math.max(1, Math.floor(((maxH ?? 9999) - padV * 2 + GAP) / (itemH + GAP))) : n
   const colsN = layout === 'column' ? Math.ceil(n / perCol) : 1
   const wrap = colsN > 1
+  // chenarul intră și el în lățime: fără cele 2 puncte ultima valoare de pe rând cădea dedesubt
+  const boxW = (cols: number) => cols * (itemW + GAP) - GAP + padH * 2 + 2
   // rând: câte încap unul lângă altul, restul pe rândul următor
-  const perRow = layout === 'row' && maxW ? Math.max(1, Math.floor((maxW - padH * 2 + GAP) / (itemW + GAP))) : n
+  const perRow = layout === 'row' && maxW ? Math.max(1, Math.floor((maxW - padH * 2 - 2 + GAP) / (itemW + GAP))) : n
 
   return (
     <Pressable
@@ -59,9 +61,9 @@ export const ObdWidgets = memo(function ObdWidgets({
         s.box,
         layout === 'row' ? s.row : s.column,
         { gap: GAP, paddingHorizontal: padH, paddingVertical: padV },
-        layout === 'row' && perRow < n && { flexWrap: 'wrap', width: Math.min(perRow, n) * (itemW + GAP) - GAP + padH * 2 },
+        layout === 'row' && perRow < n && { flexWrap: 'wrap', width: boxW(Math.min(perRow, n)) },
         // pe coloane: rânduri de câte `colsN`, ordinea se citește pe rând
-        wrap && { flexDirection: 'row', flexWrap: 'wrap', width: colsN * (itemW + GAP) - GAP + padH * 2 },
+        wrap && { flexDirection: 'row', flexWrap: 'wrap', width: boxW(colsN) },
       ]}
     >
       {items.map((it) => (

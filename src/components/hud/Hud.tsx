@@ -26,7 +26,7 @@ export function HudTheme(p: HudProps) {
     <Pressable key="save" onPress={p.onSave} style={s.save} hitSlop={6}>
       <Ionicons name="bookmark-outline" size={24} color="#111" />
     </Pressable>,
-    <RecordPark key="rec" p={p} size={72} {...(portrait ? { scale: 0.86, w: 58, h: 30 } : { w: 52, h: 36 })}>
+    <RecordPark key="rec" p={p} row={portrait} size={44} gap={8} color="#fff" box={s.ring}>
       <Pressable onPress={p.onRecord} style={s.rec} hitSlop={6}>
         <View style={p.isRecording ? s.recStop : s.recDot} />
       </Pressable>
@@ -41,7 +41,8 @@ export function HudTheme(p: HudProps) {
           <View pointerEvents="none" style={[s.corner, { bottom: i.bottom + 12, left: i.left + 12, borderBottomWidth: 2, borderLeftWidth: 2 }]} />
         </>
       )}
-      <View pointerEvents="box-none" onLayout={topSlot} style={[s.top, { top: i.top + 22, left: i.left + (portrait ? 20 : 36), right: i.right + 100 }]}>
+      <View pointerEvents="box-none" onLayout={topSlot} style={[s.top, { top: i.top + (portrait ? 14 : 18), left: i.left + (portrait ? 14 : 26), right: i.right + (portrait ? 14 : 100) }]}>
+        <View pointerEvents="box-none" style={s.back}>
         <View pointerEvents="box-none" style={s.row}>
           <Text style={[s.txt, { color: p.isRecording ? '#ff3b30' : '#aaa' }]}>● {p.isRecording ? `REC ${p.elapsed}` : t('OPRIT')}</Text>
           <Pressable onPress={p.onMode} hitSlop={8}>
@@ -58,6 +59,7 @@ export function HudTheme(p: HudProps) {
         <Text style={[s.txt, s.dim, { marginTop: 4, textTransform: 'uppercase' }]}>
           {`${p.storageLabel} · ${t('Telegram')} ${p.telegramOn ? t('pornit') : t('oprit')}`}
         </Text>
+        </View>
       </View>
 
 
@@ -65,7 +67,7 @@ export function HudTheme(p: HudProps) {
         <View
           pointerEvents="none"
           onLayout={speedSlot}
-          style={portrait ? [s.abs, { left: 20, bottom: i.bottom + 140 }] : [s.abs, { left: '30%', right: '30%', bottom: i.bottom + 18, alignItems: 'center' }]}
+          style={portrait ? [s.abs, s.back, { left: 14, bottom: i.bottom + 108 }] : [s.abs, { left: '30%', right: '30%', bottom: i.bottom + 18, alignItems: 'center' }]}
         >
           <Text style={[s.speed, portrait && { fontSize: 56 }, p.speedColor ? { color: p.speedColor } : null]}>{p.speed}</Text>
           <Text style={[s.txt, { color: AMBER, fontSize: 11 }]}>{p.speedUnit}</Text>
@@ -77,11 +79,11 @@ export function HudTheme(p: HudProps) {
         <Pressable
           onPress={p.onSensitivity}
           onLayout={gSlot}
-          style={portrait ? [s.abs, { right: 20, bottom: i.bottom + 146, alignItems: 'flex-end' }] : [s.abs, { left: i.left + 36, bottom: i.bottom + 28 }]}
+          style={portrait ? [s.abs, s.back, { right: 14, bottom: i.bottom + 112, alignItems: 'flex-end' }] : [s.abs, s.back, { left: i.left + 26, bottom: i.bottom + 22 }]}
         >
           {p.gforce !== undefined && (
             <>
-              <Text style={[s.txt, s.dim]}>{t('G · max')}{' '}{gText(p.gforce?.peak)} · {p.sensitivityLabel}</Text>
+              <Text style={[s.txt, s.dim, portrait && { textAlign: 'right' }]}>{t('G · max')}{' '}{gText(p.gforce?.peak)}{portrait ? '\n' : ' · '}{p.sensitivityLabel}</Text>
               <Text style={s.gval}>
                 {gText(p.gforce?.g)}
                 <Text style={{ fontSize: 13 }}> g</Text>
@@ -108,7 +110,7 @@ export function HudTheme(p: HudProps) {
       >
         {portrait ? [...controls].reverse() : controls}
       </FitBox>
-      {portrait && <View pointerEvents="none" onLayout={barSlot} style={{ position: 'absolute', left: 0, right: 0, bottom: i.bottom + 24, height: 100 }} />}
+      {portrait && <View pointerEvents="none" onLayout={barSlot} style={{ position: 'absolute', left: 0, right: 0, bottom: i.bottom + 24, height: 72 }} />}
     </>
   )
 }
@@ -134,10 +136,12 @@ function Ring({ icon, onPress, color = '#fff' }: { icon: Icon; onPress: () => vo
   )
 }
 
-const shadow = { textShadowColor: 'rgba(0,0,0,0.85)', textShadowRadius: 6 }
+const shadow = { textShadowColor: 'rgba(0,0,0,0.85)', textShadowRadius: 3 }
 const s = StyleSheet.create({
   abs: { position: 'absolute' },
-  top: { position: 'absolute' },
+  top: { position: 'absolute', alignItems: 'flex-start' },
+  /** fundal discret: textul se citește și pe cer luminos */
+  back: { backgroundColor: 'rgba(8,10,12,0.5)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap' },
   txt: { color: '#fff', fontSize: 12, fontWeight: '700', letterSpacing: 1.5, textTransform: 'uppercase', fontVariant: ['tabular-nums'], ...shadow },
   dim: { opacity: 0.7, fontSize: 10 },
@@ -146,11 +150,11 @@ const s = StyleSheet.create({
   gval: { color: '#fff', fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'], ...shadow },
   gbar: { width: 120, height: 3, backgroundColor: 'rgba(255,255,255,0.2)', marginTop: 6 },
   gfill: { height: 3, backgroundColor: AMBER },
-  rowH: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', gap: 10, paddingHorizontal: 4 },
-  colV: { justifyContent: 'center', alignItems: 'center', gap: 16 },
-  ring: { width: 48, height: 48, borderRadius: 24, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.15)' },
-  save: { width: 58, height: 58, borderRadius: 29, backgroundColor: AMBER, alignItems: 'center', justifyContent: 'center' },
-  rec: { width: 72, height: 72, borderRadius: 36, borderWidth: 2, borderColor: AMBER, alignItems: 'center', justifyContent: 'center' },
-  recDot: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#ff3b30' },
+  rowH: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', gap: 5, paddingHorizontal: 4 },
+  colV: { justifyContent: 'space-evenly', alignItems: 'center', gap: 8 },
+  ring: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.4)' },
+  save: { width: 48, height: 48, borderRadius: 24, backgroundColor: AMBER, alignItems: 'center', justifyContent: 'center' },
+  rec: { width: 62, height: 62, borderRadius: 31, borderWidth: 2, borderColor: AMBER, alignItems: 'center', justifyContent: 'center' },
+  recDot: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#ff3b30' },
   recStop: { width: 26, height: 26, borderRadius: 6, backgroundColor: '#ff3b30' },
 })

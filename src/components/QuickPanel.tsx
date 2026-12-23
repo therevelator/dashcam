@@ -173,19 +173,6 @@ export function QuickPanel({
             ]}
             onChange={(v) => set((x) => ({ ...x, hudTextOnly: v === 'text' }))}
           />
-          {!deck && (s.showGForce || s.sensors.liveTelemetry) && (
-            <Chips
-              label={tr('Poziție G-force')}
-              value={s.gForcePos ?? 'left'}
-              options={[
-                { value: 'left' as const, label: tr('Stânga') },
-                { value: 'right' as const, label: tr('Dreapta') },
-                { value: 'top' as const, label: tr('Sus') },
-                { value: 'bottom' as const, label: tr('Jos') },
-              ]}
-              onChange={(gForcePos) => set((x) => ({ ...x, gForcePos }))}
-            />
-          )}
           <Chips
             label={tr('Orientare')}
             value={s.orientation}

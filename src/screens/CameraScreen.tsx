@@ -1118,16 +1118,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     if (horizon && horizonMode === 'auto' && (speed ?? 0) > 3) setHorizon(false)
   }, [horizon, horizonMode, speed])
   // ultimul impact real: 10 s severitatea lui în locul etichetei „Salvare auto ≥…”
-  const [lastImpact, setLastImpact] = useState<{ text: string; at: number } | null>(null)
+  const [lastImpact, setLastImpact] = useState<{ text: string; g: number; at: number } | null>(null)
   useEffect(() => {
     if (!lastImpact) return
     const id = setTimeout(() => setLastImpact(null), Math.max(0, lastImpact.at + 10_000 - Date.now()))
     return () => clearTimeout(id)
   }, [lastImpact])
-  // în parcare accelerometrul ascultă și cu înregistrarea oprită: un impact trezește camera
-  // impactul se simte și cu înregistrarea oprită (în orice mod): alertă + pornim camera și blocăm clipul
+  // Doar cât filmăm sau în Parcare. Cu înregistrarea oprită telefonul e de obicei în mână: nu e lovitură
+  // și nimic nu pornește singur (cerut de proprietar).
   // în parcare accelerometrul merge și fără cameră (sesiunea poate să nu pornească): impactul tot alertează
-  useImpact(mode.impactSensitivity, loop.isRecording || ready || (parking && appActive), (g, ev) => {
+  useImpact(mode.impactSensitivity, loop.isRecording || (parking && appActive), (g, ev) => {
     // telefonul atins cu mașina pe loc (butonul de ieșire din Parcare, așezat în suport) nu e lovitură
     if (Date.now() - touchedAt.current < 4000 && (speedRef.current ?? 0) * 3.6 < PARK_MOVING_KMH && (ev?.h ?? 0) < CERTAIN_H) return
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
@@ -1135,28 +1135,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     else {
       const reason = tr('Impact {0}g', { 0: g.toFixed(1) })
       tripEvent('impact')
-      journalEvent('impact', loop.isRecording ? reason : tr('{reason} (înregistrarea era oprită)', { reason }), 2)
+      journalEvent('impact', reason, 2)
       // severitatea apare doar acum, după un impact real (10 s), în slotul de alertă și lângă forța g
       const sev = tr(HUD.sev[ev?.severity ?? 'low'])
-      const recOn = loop.isRecording || loop.wantsRecording.current
-      setLastImpact({ text: tr(HUD.impact, { sev, g: num(g) }), at: Date.now() })
-      hudAlert('impact', tr(recOn ? HUD.impactSaved : HUD.impactStarting, { sev, g: num(g) }), {
+      setLastImpact({ text: tr(HUD.impact, { sev, g: num(g) }), g, at: Date.now() })
+      hudAlert('impact', tr(HUD.impactSaved, { sev, g: num(g) }), {
         fallback: (m) => notify(m, 'save'),
       })
-      if (recOn) {
-        saveAll(reason)
-        return
-      }
-      // fără REC: pornim și salvăm imediat ce merge (alerta pleacă atunci, cu clipul); dacă nu
-      // pornește în câteva secunde, alerta pleacă oricum, doar cu textul și locul
-      pendingParkingEvent.current = tr('{reason} (REC era oprit)', { reason })
-      startAll()
-      setTimeout(() => {
-        if (pendingParkingEvent.current === tr('{reason} (REC era oprit)', { reason })) {
-          pendingParkingEvent.current = null
-          if (wantsAlert(reason)) sendAlert(tr('{reason} · înregistrarea era oprită și n-a pornit', { reason }))
-        }
-      }, 10_000)
+      saveAll(reason)
     }
   })
   // frânare bruscă (doar la condus, cu înregistrarea pornită): se notează în călătorie, clipul nu se
@@ -2321,6 +2307,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         segmentStartedAt={loop.segmentStartedAt}
         savingUntil={loop.savingUntil}
         gforceOn={settings.showGForce && visible}
+        impactG={lastImpact?.g}
         portrait={portrait}
         insets={insets}
         isRecording={isRecording}
@@ -2466,7 +2453,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
             <EngineAlert inline portrait={portrait} onOpen={onOpenObd ? () => (touch(), onOpenObd()) : undefined} onTouch={touch} />
           ) : null
         }
-        telemetry={(settings.showGForce || settings.sensors.liveTelemetry) && visible ? <TelemetryWidget /> : null}
+        // cercul g doar când tema nu arată altfel forța g (Drive îl are în banda de jos)
+        telemetry={settings.sensors.liveTelemetry && !settings.showGForce && visible && (settings.uiTheme !== 'drive' || settings.hudTextOnly) ? <TelemetryWidget /> : null}
       />
       {black && liveStatus.viewers > 0 && (
         // cine e în mașină trebuie să vadă că cineva urmărește Live și cu ecranul stins; altfel o spune HUD-ul

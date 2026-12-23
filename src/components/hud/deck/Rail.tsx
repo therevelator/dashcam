@@ -90,7 +90,7 @@ export function Rail({ p, skin, z, noRecord, menuFirst }: { p: HudProps; skin: S
       </Pressable>
     ),
     noRecord ? null : (
-      <RecordPark key="rec" p={p} size={56 * u} scale={p.portrait ? 0.82 : 1} w={48 * u} h={(p.portrait ? 27 : 32) * u}>
+      <RecordPark key="rec" p={p} row={p.portrait} size={40 * u} color={skin.icon}>
         <RecordButton p={p} skin={skin} u={u} />
       </RecordPark>
     ),

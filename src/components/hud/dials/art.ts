@@ -253,6 +253,9 @@ export interface Plan {
 }
 
 export const LINE = 15
+/** Retro: placa metalică dintre ceasuri, în raze: cât urcă peste centru și cât de înaltă e */
+const RETRO_UP = 0.8
+const RETRO_H = 1.62
 
 const R_PORTRAIT: Record<DialTheme, number> = { crystal: 82, military: 63, carbon: 56, retro: 62 }
 const R_LAND: Record<DialTheme, number> = { crystal: 62, military: 53, carbon: 56, retro: 56 }
@@ -292,11 +295,12 @@ export function plan(
       cx1: cx - gap / 2 - r,
       cx2: cx + gap / 2 + r,
       cy: top + cy,
-      edge: top + cy - r * (theme === 'retro' ? 0.35 : theme === 'carbon' ? 0.86 : 0.8),
-      mid: { x: cx - midW / 2, y: top + cy - r, w: midW, h: 2 * r },
+      edge: top + cy - r * (theme === 'retro' ? 0.92 : theme === 'carbon' ? 0.86 : 0.8),
+      // la Retro martorii stau în placa metalică, mai joasă decât ceasurile
+      mid: theme === 'retro' ? { x: cx - midW / 2, y: top + cy - r * RETRO_UP, w: midW, h: r * RETRO_H } : { x: cx - midW / 2, y: top + cy - r, w: midW, h: 2 * r },
       info: [{ x: i.left + mx, y: H - low - strip, w: inner - 2 * mx, h: strip }],
       // Record cu Parcare sub el cere o bară mai înaltă; la Crystal și Carbon stau separat, în dreapta
-      rail: i.top + Math.round((theme === 'crystal' || theme === 'carbon' ? 60 : 82) * u),
+      rail: i.top + Math.round((theme === 'crystal' || theme === 'carbon' ? 60 : 66) * u),
     }
   }
   const rail = Math.round(70 * u) + i.right
@@ -600,7 +604,7 @@ export function dashArt(look: Look, p: Plan, u: number): Drawing {
 
   if (look.theme === 'retro') {
     const R = r + 2.5 * u
-    const panel: Rect = { x: p.cx1, y: cy - r * 0.8, w: p.cx2 - p.cx1, h: r * 1.62 }
+    const panel: Rect = { x: p.cx1, y: cy - r * RETRO_UP, w: p.cx2 - p.cx1, h: r * RETRO_H }
     return {
       shapes: [
         { d: bumps(w, h, y, xs, cy, R, 0), fill: '@wood' },

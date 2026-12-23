@@ -93,7 +93,6 @@ function ClassicHud({ theme, alertsOn, ...p }: HudProps & { theme: UiTheme; aler
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [rightW, setRightW] = useState(60)
   const stSettings = useSettings()
-  const gPos = stSettings.gForcePos ?? 'left'
   const textOnly = stSettings.hudTextOnly
   const Theme = theme === 'drive' ? DriveHud : theme === 'cluster' ? ClusterHud : theme === 'hud' ? HudTheme : GlassHud
   const right = portrait ? i.right + SAFE_PAD + 2 : i.right + RAIL_RIGHT[theme]
@@ -129,18 +128,8 @@ function ClassicHud({ theme, alertsOn, ...p }: HudProps & { theme: UiTheme; aler
           <TextOnlyHud {...p} top={i.top + SAFE_PAD} bottom={i.bottom + SAFE_PAD} left={L} right={i.right + SAFE_PAD} />
         ) : (
           <>
-            <LeftStack {...p} theme={theme} band={lb} bandH={size.h - lb.top - lb.bottom} left={L} width={leftEnd - L} right={size.w > 0 ? size.w - leftEnd : '48%'} gPos={gPos} />
-            <RightStack {...p} theme={theme} band={rb} bandH={size.h - rb.top - rb.bottom} right={right} onWidth={setRightW} gPos={gPos} />
-            {gPos === 'top' && !!p.telemetry && (
-              <View pointerEvents="none" style={{ position: 'absolute', top: lb.top, alignSelf: 'center' }}>
-                {p.telemetry}
-              </View>
-            )}
-            {gPos === 'bottom' && !!p.telemetry && (
-              <View pointerEvents="none" style={{ position: 'absolute', bottom: lb.bottom, alignSelf: 'center' }}>
-                {p.telemetry}
-              </View>
-            )}
+            <LeftStack {...p} theme={theme} band={lb} bandH={size.h - lb.top - lb.bottom} left={L} width={leftEnd - L} right={size.w > 0 ? size.w - leftEnd : '48%'} />
+            <RightStack {...p} theme={theme} band={rb} bandH={size.h - rb.top - rb.bottom} right={right} onWidth={setRightW} />
           </>
         )}
         {alertsOn && size.w > 0 && <AlertSlot x={alertX} y={ab.top} w={alertW} engine={p.engineAlert} />}
@@ -163,6 +152,7 @@ export function LiveHud({
   segmentStartedAt,
   savingUntil,
   gforceOn,
+  impactG,
   ...p
 }: Omit<HudProps, 'elapsed' | 'savingLeft' | 'gforce'> & {
   theme: UiTheme
@@ -170,6 +160,8 @@ export function LiveHud({
   savingUntil: number
   /** forța g pe ecran (setarea + ecranul vizibil) */
   gforceOn: boolean
+  /** ultima lovitură (10 s): „max” nu arată mai puțin decât ea */
+  impactG?: number
   /** slotul de alertă pe ecran (camera vizibilă) */
   alertsOn?: boolean
 }) {
@@ -181,7 +173,8 @@ export function LiveHud({
     const t = setInterval(() => setNow(Date.now()), 500)
     return () => clearInterval(t)
   }, [ticking, savingUntil])
-  const gforce = useGForce(gforceOn)
+  const live = useGForce(gforceOn)
+  const gforce = live && impactG ? { ...live, peak: Math.max(live.peak, impactG) } : live
   const saving = savingUntil > now
   return (
     <HudLayer
@@ -205,9 +198,8 @@ function LeftStack({
   left,
   width,
   right,
-  gPos,
   ...p
-}: HudProps & { theme: UiTheme; band: { top: number; bottom: number }; bandH: number; left: number; width: number; right: number | `${number}%`; gPos: 'left' | 'right' | 'top' | 'bottom' }) {
+}: HudProps & { theme: UiTheme; band: { top: number; bottom: number }; bandH: number; left: number; width: number; right: number | `${number}%` }) {
   useLang()
   const obdPos = useSettings().obd.widgetPos ?? 'top'
   const drive = theme === 'drive'
@@ -216,7 +208,7 @@ function LeftStack({
   const obdAll = !!p.obdKeys?.length && (obdPos === 'left' || topHere) ? p.obdKeys : null
   // ce nu încape (sub MIN_SCALE) se ascunde în ordinea: busolă → forța g → OBD peste 2 → Parcare / Alerte
   const hasCompass = !drive && !!p.compass
-  const hasLeftTele = gPos === 'left' && !!p.telemetry
+  const hasLeftTele = !!p.telemetry
   const resetKey = [Math.round(bandH), Math.round(width), hasCompass, hasLeftTele, obdAll?.length ?? 0, !!p.quick, p.notes?.length ?? 0, p.portrait].join('|')
   const { hide, onScale } = useHideOnOverflow(4, resetKey, MIN_SCALE)
   const compass = hasCompass && hide < 1 ? p.compass : null
@@ -268,27 +260,25 @@ function LeftStack({
 
 const hasRight = (p: HudProps) => {
   const s = getSettings()
-  return !!p.zoom || !!p.exposure || (!!p.obdKeys?.length && s.obd.widgetPos === 'right') || ((s.gForcePos ?? 'left') === 'right' && !!p.telemetry)
+  return !!p.zoom || !!p.exposure || (!!p.obdKeys?.length && s.obd.widgetPos === 'right')
 }
 
-/** Coloana din dreapta (lângă bara de comenzi): OBD-ul pus „în dreapta”, forța g, expunerea și zoom-ul. */
+/** Coloana din dreapta (lângă bara de comenzi): OBD-ul pus „în dreapta”, expunerea și zoom-ul. */
 function RightStack({
   band,
   right,
   onWidth,
   bandH,
-  gPos,
   ...p
-}: HudProps & { theme: UiTheme; band: { top: number; bottom: number }; bandH: number; right: number; onWidth: (w: number) => void; gPos: 'left' | 'right' | 'top' | 'bottom' }) {
+}: HudProps & { theme: UiTheme; band: { top: number; bottom: number }; bandH: number; right: number; onWidth: (w: number) => void }) {
   const obdPos = useSettings().obd.widgetPos ?? 'top'
   const obdOn = !!p.obdKeys?.length && obdPos === 'right'
-  const rightTele = gPos === 'right' ? p.telemetry : null
   // ascundere sub MIN_SCALE: OBD peste 2 → expunerea (zoom-ul rămâne, pinch merge oricum)
-  const resetKey = [Math.round(bandH), obdOn ? p.obdKeys?.length : 0, !!rightTele, !!p.exposure, !!p.zoom, p.portrait].join('|')
+  const resetKey = [Math.round(bandH), obdOn ? p.obdKeys?.length : 0, !!p.exposure, !!p.zoom, p.portrait].join('|')
   const { hide, onScale } = useHideOnOverflow(2, resetKey, MIN_SCALE)
   const keys = obdOn && p.obdKeys ? (hide >= 1 ? p.obdKeys.slice(0, 2) : p.obdKeys) : null
   const exposure = hide < 2 ? p.exposure : null
-  if (!keys && !rightTele && !p.zoom && !exposure) return null
+  if (!keys && !p.zoom && !exposure) return null
   return (
     <FitBox
       style={{ position: 'absolute', right, top: band.top, bottom: band.bottom, alignItems: 'flex-end' }}
@@ -297,7 +287,6 @@ function RightStack({
       onWidth={onWidth}
       onScale={onScale}
     >
-      {rightTele}
       {keys && <ObdWidgets keys={keys} layout="column" onPress={p.onObd} dense={!p.portrait} maxH={bandH > 0 ? bandH : undefined} />}
       {/* în portret expunerea stă deasupra zoom-ului, nu lângă el */}
       <View pointerEvents="box-none" style={p.portrait ? { alignItems: 'flex-end', gap: 8 } : st.rightRow}>
@@ -310,8 +299,8 @@ function RightStack({
 
 /** grosimea barei de butoane din modul doar text */
 const TEXT_RAIL = 60
-/** în portret are Record și, sub el, Parcare */
-const TEXT_RAIL_H = 84
+/** înălțimea ei în portret */
+const TEXT_RAIL_H = 66
 
 /**
  * Butoanele din modul doar text: fără ele nu se mai poate înregistra și nici ieși din mod.
@@ -329,7 +318,7 @@ function TextRail(p: HudProps) {
     btn('quick', 'options-outline', p.onQuick, t('Acces rapid')),
     p.obdOn != null ? btn('obd', 'hardware-chip-outline', p.onObdToggle, t('Widgeturi OBD'), p.obdOn ? '#6ff0a4' : 'rgba(255,255,255,0.5)') : null,
     btn('save', 'bookmark-outline', p.onSave, t('Salvează clipul')),
-    <RecordPark key="rec" p={p} size={56} scale={p.portrait ? 0.82 : 1} w={48} h={p.portrait ? 28 : 34}>
+    <RecordPark key="rec" p={p} row={p.portrait} size={44} color="#fff" box={st.railBtn}>
       <Pressable
         onPress={p.onRecord}
         hitSlop={4}
@@ -367,7 +356,6 @@ function TextOnlyHud({
   // textele se opresc înaintea barei de butoane
   const bottom = p.portrait ? edge + TEXT_RAIL_H + 8 : edge
   const right = p.portrait ? rightEdge : rightEdge + TEXT_RAIL + 8
-  const gPos = useSettings().gForcePos ?? 'left'
   const gVal = p.gforce ? `${p.gforce.g.toFixed(2)}g` : null
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
@@ -395,9 +383,9 @@ function TextOnlyHud({
             {p.speed != null && (
               <Text style={st.textBig}>
                 {p.speed} {p.speedUnit}
-                {p.compass ? ` · ${p.compass}` : ''}
               </Text>
             )}
+            {!!p.compass && <Text style={st.textLine}>{p.compass}</Text>}
             {p.gps && (
               <Text style={st.textLine}>
                 {p.gps.latitude.toFixed(5)}°, {p.gps.longitude.toFixed(5)}°
@@ -422,13 +410,7 @@ function TextOnlyHud({
         {p.quick}
       </View>
       {!!p.telemetry && (
-        <View
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            ...(gPos === 'top' ? { top: top + 90, alignSelf: 'center' } : gPos === 'bottom' ? { bottom: bottom + 64, alignSelf: 'center' } : gPos === 'right' ? { right, bottom: bottom + 64 } : { left, bottom: bottom + 64 }),
-          }}
-        >
+        <View pointerEvents="none" style={{ position: 'absolute', left, bottom: bottom + 64 }}>
           {p.telemetry}
         </View>
       )}
@@ -462,7 +444,7 @@ const st = StyleSheet.create({
   rightRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 30, borderRadius: 15 },
   parking: { backgroundColor: 'rgba(30,90,200,0.85)' },
-  note: { height: undefined, minHeight: 30, paddingVertical: 4, borderWidth: 1, backgroundColor: 'rgba(12,14,18,0.75)' },
+  note: { height: 'auto', minHeight: 30, paddingVertical: 4, borderWidth: 1, backgroundColor: 'rgba(12,14,18,0.75)' },
   compass: { backgroundColor: 'rgba(12,14,18,0.6)' },
   limit: { backgroundColor: 'rgba(12,14,18,0.6)', borderWidth: 2, borderColor: '#ff3b30', minWidth: 46, justifyContent: 'center' },
   over: { backgroundColor: '#ff3b30', minWidth: 46, justifyContent: 'center' },
