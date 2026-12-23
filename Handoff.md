@@ -39,8 +39,8 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 | `src/hooks/` | Camera engine, loop recorder, sensors, sign recognition, Live, parking, Telegram |
 | `src/lib/` | Logic: settings, secrets, trips, reports, signs, speed map, score, integrity, pitch and roll (`attitude*.ts`), Offroad (`offroad*.ts`), offline map (`map/`), phone / tablet rule (`screenLayout.ts`), `obd/` |
 | `src/i18n/` | Translations. The key is the Romanian text; `en.ts` maps it to English |
-| `modules/dashcam-storage/` | Native code: storage, Live server and page, tunnel and relay, video export, plate blur, OBD |
-| `tools/` | Check scripts, model training, speed map, offroad map, Cloudflare Live relay, evidence verifier |
+| `modules/dashcam-storage/` | Native code: storage, Live server and page, tunnel, video export, plate blur, OBD |
+| `tools/` | Check scripts, model training, speed map, offroad map, evidence verifier |
 | `patches/` | Fixes to VisionCamera and fast-tflite, applied by `npm ci` |
 | `.github/workflows/` | `build.yml` (app), `native-check.yml` (trial compile on branches), model training, monthly speed map and offroad map |
 
@@ -54,7 +54,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 - **Every `Modal` uses `ALL_ORIENTATIONS`**, otherwise iOS crashes in locked landscape.
 - **Edit `patches/` by hand.** Regenerating a patch can lose older fixes.
 - **Pushing some paths on a `claude/**` branch starts a long workflow:** `tools/plates-model/**`, `tools/speed-map/**`, `plates-model.yml` or `speed-map.yml`. The offroad map does the same: `tools/offroad-map/**` and `offroad-map.yml`. Sign model v4 trains only on demand.
-- **Never run `build.yml` on a branch as a trial:** it publishes the Live relay. Use `native-check.yml`, which only compiles both apps.
+- **For a trial compile on a branch** use `native-check.yml`, which only compiles both apps. `build.yml` is for `main`.
 - **`metro.config.js` is needed:** it lets the map fonts (`.pbf`) into the app. Text on the map disappears without it.
 - **A new map file gets a new version in its name:** the map engine remembers the old file's directory by address.
 - **Native classes looked up by name need a keep rule** in `modules/dashcam-storage/android/consumer-rules.pro`. R8 renamed `PreviewView` in release builds and Live had no video; `build.yml` now checks the APK for it.
@@ -90,7 +90,7 @@ All the work that started on 2026-12-21 and is on `main`:
 - **App icon:** a dashcam over a night road.
 - **Secrets** moved from `settings.json` to Keychain / Keystore.
 - **Live page:** the English page starts again; the video, missing in Android release builds, is fixed, and changing camera or resolution no longer restarts the stream. The same fix restores the sky exposure measurement. The video now adapts to a weak network and resumes by itself after an interruption.
-- **Live link:** with Cloudflare set up, Telegram gets both links (Cloudflare and the free tunnel, serveo first); without it, only the tunnel. The Cloudflare link never worked in Android release builds up to 122, because Android blocks cleartext HTTP to 127.0.0.1; the relay now uses a plain socket and the phone checks its own public link. The app republishes the Worker by itself when its code changes. See [docs/live.md](docs/live.md).
+- **Live link:** only through the free tunnel (serveo first, then the backup services); the address changes on reconnect and the new one is sent on Telegram. The Cloudflare relay is gone from the app, its settings, the native code and CI, at the owner's request (too hard for an ordinary user): do not bring it back. The app deletes the old Cloudflare token from the phone at start. See [docs/live.md](docs/live.md).
 - **GoPro Hero 6 as a second (rear) camera**, off until paired in *Settings → GoPro*: starts and stops with the phone over Bluetooth, marks impacts, brakes and saves, live image over the camera Wi-Fi, on the camera screen and on the Live page (Android). It records on its own card; impact and manually saved videos are copied to the phone after the drive. See [docs/gopro.md](docs/gopro.md).
 - **CI:** check scripts for GoPro, pitch and roll, Offroad, secrets, the Live page and the public Live links; a check for `PreviewView` in the APK.
 
@@ -104,7 +104,7 @@ From the latest pushes:
 - **`trip_details.pdf` and the fuller trip PDF:** checked in desktop Chromium with synthetic data. Never made on a phone, and the real street map in the PDF was not seen.
 - **New name:** type check, translation check and `expo prebuild` for both platforms only. Renaming the Google Drive folder was never run on a real account.
 - **English texts, new score weights, app icon, map limit of service roads:** checks and type check only.
-- **Cloudflare Live link and both links on Telegram:** checked on a desktop only, with frozen connections and the Android HTTP block simulated.
+- **Live without Cloudflare:** type check and check scripts. Deleting the old token and the link through the tunnel were not tried on a phone.
 - **Implausible limits and smaller overlay signs:** type-checked; the limit rules were tried on a few cases on a desktop. The Kotlin and Swift drawing code was compiled only by CI. The limit is stored in the clip, so a wrong one in an older clip stays there.
 - **Stable Live video and the tunnel fallback:** checked on a desktop with simulated networks. On build 118 the owner saw video only some of the time.
 - **Clips list, Delete all, impact without potholes, hard braking in Saved:** type-checked; simulated shocks pass the check script.
@@ -118,7 +118,7 @@ From the latest pushes:
 - **Secrets:** moving existing values out of `settings.json` on the first start after the update.
 - **Trip map, potholes on the map, and `raport.pdf` in the evidence ZIP.** Checked in desktop Chromium with synthetic data. No video frames in the PDF on iPhone.
 
-Older features still unconfirmed include OBD-II with a real adapter, plate blur, the Cloudflare relay, automatic parking, thermal protection, Supervision and Drive backup. The 🧪 marks in `docs/` are the full list.
+Older features still unconfirmed include OBD-II with a real adapter, plate blur, automatic parking, thermal protection, Supervision and Drive backup. The 🧪 marks in `docs/` are the full list.
 
 ## Open items
 

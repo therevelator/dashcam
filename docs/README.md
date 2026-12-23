@@ -14,7 +14,7 @@ Detailed docs for every feature of the app, one page per topic. The top-level [R
 | [telemetry.md](telemetry.md) | g-meter, vehicle axis learning, horizon level, extra sensors, telemetry CSV |
 | [overlay-export.md](overlay-export.md) | Overlay at export, plate blur, evidence pack, photo stamp, screenshots, sharing, Google Drive backup |
 | [telegram.md](telegram.md) | Telegram bot setup, which events are sent and when, offline queue |
-| [live.md](live.md) | Live page (video + telemetry in a browser), tunnels, remote controls, Cloudflare relay (fixed link), full overlay with OBD, Supervision mode |
+| [live.md](live.md) | Live page (video + telemetry in a browser), tunnel, remote controls, full overlay with OBD, Supervision mode |
 | [privacy.md](privacy.md) | Retention of personal data, SHA-256 hash chain and evidence manifest, what Live / Telegram / Drive send, blur limits |
 | [settings.md](settings.md) | Settings menu and search, main screen, quick panel, language, system status, widget and shortcuts, developer build |
 | [themes.md](themes.md) | Drive, Glass, Cluster, HUD themes and the responsive layout |

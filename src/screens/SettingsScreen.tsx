@@ -4,7 +4,7 @@ import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from '
 import { POTHOLE_THRESHOLDS } from '../hooks/useDrivingSensors'
 import { Alert, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native'
 import { dualUnsupportedReason, getBluetoothAudioDevices, live } from '../../modules/dashcam-storage/src'
-import { BUILT_IN_RELAY, liveKey, liveUrls, linkLines, publicLinks, relayBase, resetLiveKey } from '../hooks/useLive'
+import { liveKey, liveUrls, linkLines, publicLinks, resetLiveKey } from '../hooks/useLive'
 import { DETECTION_KIND } from '../hooks/useParkingDetector'
 import { testBeep } from '../hooks/useSpeedAlert'
 import { thermalSteps } from '../hooks/useThermalGuard'
@@ -51,7 +51,6 @@ import {
 } from '../lib/settings'
 import { formatBytes, listLoopClips, requestGalleryPermission, sdProblem, sdVolume } from '../lib/storage'
 import { TelegramClient } from '../lib/telegramClient'
-import { clearCloudflareRelay, deployCloudflareRelay, getSavedCloudflareToken } from '../lib/cloudflareDeploy'
 import { clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
 import { queueDailySummary } from '../hooks/useTelegramWatch'
 import { EngineSection, ObdSection } from '../components/ObdSettings'
@@ -1554,7 +1553,6 @@ function LiveSection() {
   const key = l.key || null
   const pub = info?.running && key ? publicLinks(key) : null
   const urls = info?.running && key ? [...(pub?.links.map((x) => x.url) ?? []), ...liveUrls(info.port, key, info.addresses)] : []
-  const relayOn = !!relayBase()
   return (
     <Section title={tr('Live (video, hartă, viteză)')}>
       <ToggleRow
@@ -1570,37 +1568,9 @@ function LiveSection() {
         onChange={(videoWhileDriving) => set({ videoWhileDriving })}
       />
       <ChoiceRow label={tr('Cadre pe secundă')} value={l.fps} options={[1, 2, 3, 5].map((v) => ({ value: v, label: String(v) }))} onChange={(fps) => set({ fps })} />
-      <FieldRow
-        label={tr('Configurare automată Cloudflare (link fix, 0 €)')}
-        hint={tr('Creează un cont gratuit Cloudflare, generează un API Token (template „Edit Cloudflare Workers”), lipește-l aici și apasă Configurează. Aplicația creează automat subdomeniul și urcă relay-ul — fără PC.')}
-      >
-        <CloudflareRelaySetup currentUrl={l.relayUrl} />
-      </FieldRow>
-      <FieldRow
-        label={tr('Relay propriu (link fix)')}
-        hint={BUILT_IN_RELAY ? tr('Aplicația are deja relay-ul inclus: linkul public e fix și merge prin orice rețea mobilă. Completează doar dacă vrei alt relay.') : tr('Adresa Worker-ului tău Cloudflare (gratuit), ex. https://dashcam-live.numele-tau.workers.dev. Cu el, linkul public nu se mai schimbă niciodată și merge prin orice rețea mobilă. Gol = tunelul gratuit de mai jos. Pașii: tools/live-relay/README.md din repo.')}
-      >
-        <TextInput
-          value={l.relayUrl}
-          onChangeText={(relayUrl) => set({ relayUrl: relayUrl.trim() })}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          placeholder={BUILT_IN_RELAY || 'https://dashcam-live.….workers.dev'}
-          placeholderTextColor={colors.muted}
-          numberOfLines={1}
-          style={[styles.input, styles.inputBlock]}
-        />
-      </FieldRow>
-      {relayOn && (
-        <Row
-          label={tr('Linkul fix')}
-          hint={l.relayId && key ? `${relayBase()}/v/${l.relayId}/?k=${key}` : tr('Apare după prima pornire a Live-ului.')}
-        />
-      )}
       <ToggleRow
         label={tr('Live de oriunde (tunel)')}
-        hint={tr('Când telefonul din mașină e pe date mobile, nu poate fi accesat direct din internet. Cu tunelul (serveo, gratuit, fără cont) primești pe Telegram o adresă https care merge de oriunde. Dacă ai configurat Cloudflare, primești ambele linkuri. Adresa tunelului se poate schimba la reconectare; linkul nou vine singur. Consumă date doar cât se uită cineva (~0,5–1 GB/oră de video).')}
+        hint={tr('Când telefonul din mașină e pe date mobile, nu poate fi accesat direct din internet. Cu tunelul (serveo, gratuit, fără cont) primești pe Telegram o adresă https care merge de oriunde. Adresa tunelului se poate schimba la reconectare; linkul nou vine singur. Consumă date doar cât se uită cineva (~0,5–1 GB/oră de video).')}
         value={l.tunnel}
         onChange={(tunnel) => set({ tunnel })}
       />
@@ -1642,54 +1612,6 @@ function LiveSection() {
         />
       </View>
     </Section>
-  )
-}
-
-function CloudflareRelaySetup({ currentUrl }: { currentUrl: string }) {
-  useLang()
-  const [cfToken, setCfToken] = useState(() => getSavedCloudflareToken())
-  const [busy, setBusy] = useState(false)
-  return (
-    <View style={{ gap: 8 }}>
-      <View style={styles.fieldLine}>
-        <TextInput
-          value={cfToken}
-          onChangeText={setCfToken}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="Cloudflare API Token"
-          placeholderTextColor={colors.muted}
-          numberOfLines={1}
-          style={[styles.input, styles.inputFull]}
-        />
-        <TextButton
-          title={busy ? tr('Se configurează…') : tr('Configurează')}
-          onPress={async () => {
-            if (!cfToken.trim()) return Alert.alert('Cloudflare', tr('Pune întâi API Token-ul Cloudflare'))
-            setBusy(true)
-            try {
-              const url = await deployCloudflareRelay(cfToken)
-              Alert.alert('Cloudflare', tr('Relay configurat: {url}\n\nO adresă nouă poate avea nevoie de câteva minute. Până răspunde, primești linkul prin tunelul de rezervă.', { url }))
-            } catch (e) {
-              Alert.alert('Cloudflare', (e as Error).message)
-            } finally {
-              setBusy(false)
-            }
-          }}
-        />
-      </View>
-      {!!currentUrl && (
-        <TextButton
-          title={tr('Șterge configurarea Cloudflare')}
-          danger
-          onPress={() => {
-            clearCloudflareRelay()
-            setCfToken('')
-          }}
-        />
-      )}
-    </View>
   )
 }
 

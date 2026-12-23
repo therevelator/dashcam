@@ -208,7 +208,7 @@ function setVid(on){if(on&&document.hidden)on=false;if(vidOn===on)return;vidOn=o
 document.addEventListener('visibilitychange',function(){if(document.hidden)setVid(false);else tick()});
 
 function paintCam(c){cam=c;el('tb').className=c==='back'?'on':'';el('tf').className=c==='front'?'on':'';el('tg').className=c==='gopro'?'on':''}
-// fluxul continuă cu cadrele noi: reluat la fiecare apăsare, relay-ul îl refuza (prea multe deodată)
+// fluxul continuă cu cadrele noi: reluat la fiecare apăsare, tunelul îl refuza (prea multe deodată)
 var pickAt=0;
 function pick(c){if(cam===c)return;pickAt=Date.now();paintCam(c);fetch('cam?to='+c+kq('&'),{cache:'no-store'})}
 el('tb').onclick=function(){pick('back')};

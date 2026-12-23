@@ -55,7 +55,7 @@ export function SurveillanceSection() {
     <Section title={t('Supraveghere')}>
       <ToggleRow
         label={t('Mod Supraveghere')}
-        hint={t('Pentru când dai mașina altcuiva. Cât e pornit: Live mereu activ (cu linkul fix prin relay), poziția pe hartă în Telegram, alertele de mai jos și raportul la final de drum. Doar în acest mod pleacă pe Telegram mesaje și la condus. Pe ecranul camerei apare un semn discret „Supraveghere”, ca șoferul să știe.')}
+        hint={t('Pentru când dai mașina altcuiva. Cât e pornit: Live mereu activ (cu linkul public), poziția pe hartă în Telegram, alertele de mai jos și raportul la final de drum. Doar în acest mod pleacă pe Telegram mesaje și la condus. Pe ecranul camerei apare un semn discret „Supraveghere”, ca șoferul să știe.')}
         value={v.enabled}
         onChange={turnOn}
       />

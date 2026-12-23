@@ -492,19 +492,10 @@ export interface LiveSettings {
   fps: number
   /** poziție live pe Telegram (hartă care se mișcă în chat) + viteza, cât e pornit */
   telegramLocation: boolean
-  /** tunel de oriunde (localhost.run) cât e pornit Live-ul: linkul https vine pe Telegram */
+  /** tunel de oriunde (serveo) cât e pornit Live-ul: linkul https vine pe Telegram */
   tunnel: boolean
   /** ultimul link trimis pe Telegram (se retrimite doar când se schimbă: IP, port, cheie) */
   sentUrl?: string
-  /**
-   * Relay propriu (Cloudflare Worker, tools/live-relay): link fix, care nu se schimbă la reconectare.
-   * url gol = nefolosit (rămân tunelurile SSH). id + secret se generează o dată pe telefon.
-   */
-  relayUrl: string
-  relayId?: string
-  relaySecret?: string
-  /** versiunea Worker-ului publicat din aplicație (WORKER_VERSION) */
-  relayVersion?: string
 }
 
 /**
@@ -893,7 +884,7 @@ export const defaultSettings = (): AppSettings => ({
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
   privacy: { rawTelemetryDays: 30, platesDays: 7, driveDays: 0, integrity: true, liveObd: true, liveTelemetry: true },
   drive: { autoBackup: true, clientId: '', clientSecret: '', refreshToken: '', nativeLinked: false, account: '', maxGb: 10, deleteLocal: false, publicLinks: false },
-  live: { enabled: true, whileDriving: false, videoWhileDriving: true, port: 8080, key: '', fps: 3, telegramLocation: true, tunnel: true, relayUrl: '' },
+  live: { enabled: true, whileDriving: false, videoWhileDriving: true, port: 8080, key: '', fps: 3, telegramLocation: true, tunnel: true },
   surveillance: {
     enabled: false,
     speedKmh: 0,
@@ -1032,6 +1023,8 @@ function load(): AppSettings {
     merged.offroad.show = { ...d.offroad.show, ...(parsed.offroad?.show ?? {}) }
     merged.exposureCtl = { ...d.exposureCtl, ...(parsed.exposureCtl ?? {}) }
     merged.live = { ...d.live, ...(parsed.live ?? {}) }
+    // linkul fix prin Cloudflare a fost scos: ce a rămas din el nu se mai păstrează
+    for (const k of ['relayUrl', 'relayId', 'relaySecret', 'relayVersion']) delete (merged.live as unknown as Record<string, unknown>)[k]
     merged.surveillance = { ...d.surveillance, ...(parsed.surveillance ?? {}) }
     merged.drive = { ...d.drive, ...(parsed.drive ?? {}) }
     merged.zoom = { ...(parsed.zoom ?? {}) }

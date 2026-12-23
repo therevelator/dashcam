@@ -44,13 +44,13 @@ Verify on a computer: `node tools/evidence/verify.js <unzipped folder>` (no depe
 
 ## What leaves the phone 🧪
 
-- **Live**: two toggles decide what the page shows: *OBD values and engine* and *g-force, tilt and trip*. With OBD off the app also stops reading every PID for the viewer. While a video viewer is connected the camera screen shows a blue **"Live: N watching"** badge (also on the black battery-saver screen). The relay stores nothing.
+- **Live**: two toggles decide what the page shows: *OBD values and engine* and *g-force, tilt and trip*. With OBD off the app also stops reading every PID for the viewer. While a video viewer is connected the camera screen shows a blue **"Live: N watching"** badge (also on the black battery-saver screen). The public link goes through a free tunnel service (Serveo or a backup one), which can see the video.
 - **Telegram / Drive**: explained in the same screen (Telegram keeps what we send; Drive sees only app files, public links off).
 - **Blur**: the export sheet and the privacy screen say what automatic blur can miss (small/angled/dirty plates, night, faces, audio, car, street names, house numbers) and that the person publishing is responsible under GDPR. Local recordings are never blurred.
 - **Map in PDF reports**: making a trip or evidence PDF downloads the few OpenStreetMap tiles around the route (as the in-app map does) and asks the phone's geocoder for the start and end address.
 
 ## Still open
 
-- Live key in the URL fragment instead of `?k=` (needs a bootstrap page on the phone server and on the relay).
+- Live key in the URL fragment instead of `?k=` (needs a bootstrap page on the phone server).
 - VIN masking in exports / journal text.
 - "Remove audio" on export.
