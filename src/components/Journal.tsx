@@ -1,8 +1,9 @@
 import { File, Paths } from 'expo-file-system'
 import * as Print from 'expo-print'
+import { zipFiles } from '../../modules/dashcam-storage/src'
 import { shareFile } from '../lib/share'
 import { type ReactNode, type ComponentProps, useEffect, useMemo, useState } from 'react'
-import { Alert, FlatList, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, Alert, FlatList, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { notify } from '../lib/events'
 import {
@@ -18,10 +19,11 @@ import {
   listJournalsFull,
   readJournal,
 } from '../lib/journal'
-import { NOT_MEASURED, SCORE_RULES, scoreColor, scoreJournal, scoreWord, type DriverScore } from '../lib/score'
+import { NOT_MEASURED, SCORE_RULES, scoreColor, scoreJournal, scoreWord, summaryJournal, type DriverScore } from '../lib/score'
 import { getSettings, useSettings } from '../lib/settings'
-import { toUri } from '../lib/storage-paths'
-import type { ClipTrack } from '../lib/track'
+import { harshCounts } from '../lib/harshEvents'
+import { toPath, toUri } from '../lib/storage-paths'
+import { type ClipTrack, trackPathFor } from '../lib/track'
 import { formatDuration, listTrips, tripAvg, tripPausesText, tripScore, type TripSummary } from '../lib/trip'
 import { journalCsv, journalHtml, routeTiles } from '../lib/tripReport'
 import { climbText, journalSummary, moments, terrainImage, terrainStats } from '../lib/offroadReport'
@@ -97,7 +99,7 @@ export function allTrips(): TripItem[] {
       end: t.end,
       distance: t.distance,
       events: t.impacts + t.brakes + (t.accels ?? 0) + (t.turns ?? 0),
-      score: tripScore(t),
+      score: tripScore(t) ?? undefined,
       movingMs: t.movingMs,
       avgSpeed: t.avgSpeed,
       maxSpeed: t.maxSpeed,
@@ -264,6 +266,8 @@ function SummaryOnlyDetail({ t, onClose, embedded }: { t: TripSummary; onClose: 
   const insets = useSafeAreaInsets()
   const mph = useSettings().speedUnit === 'mph'
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
+  const j = useMemo(() => summaryJournal(t), [t])
+  const score = useMemo(() => scoreJournal(j), [j])
   return (
     <View style={[styles.fill, { paddingTop: embedded ? 0 : insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
       {!embedded && <Head title={tr('Călătorie')} onClose={onClose} />}
@@ -278,12 +282,13 @@ function SummaryOnlyDetail({ t, onClose, embedded }: { t: TripSummary; onClose: 
           <Stat label={tr('În mișcare')} value={formatDuration(t.movingMs)} />
           <Stat label={tr('Viteză medie')} value={spd(tripAvg(t))} />
           <Stat label={tr('Viteză maximă')} value={spd(t.maxSpeed)} />
-          <Stat label={tr('Scor')} value={`${tripScore(t)}/100`} />
           <Stat label={tr('Impacturi / frânări')} value={`${t.impacts} / ${t.brakes}`} />
-          <Stat label={tr('Accelerări / viraje')} value={`${t.accels ?? 0} / ${t.turns ?? 0}`} />
-          <Stat label={tr('Urcare / coborâre')} value={`${Math.round(t.climb ?? 0)} / ${Math.round(t.descent ?? 0)} m`} />
+          <Stat label={tr('Accelerări / viraje')} value={`${t.accels ?? '—'} / ${t.turns ?? '—'}`} />
+          <Stat label={tr('Urcare / coborâre')} value={t.climb == null ? '—' : `${Math.round(t.climb)} / ${Math.round(t.descent ?? 0)} m`} />
         </View>
         {!!t.pauses?.length && <Text style={[styles.muted, { marginTop: 12 }]}>{tripPausesText(t)}</Text>}
+        <ExportBar j={j} />
+        <ScoreSection score={score} />
         <Text style={[styles.muted, { marginTop: 16 }]}>
           {tr('Pentru acest drum există doar rezumatul (jurnalul era oprit sau drumul e mai vechi), deci fără traseu și cronologie.')}
         </Text>
@@ -343,6 +348,7 @@ export function JournalDetail({
   const jamSegs = useMemo(() => jamSegments(jams, j?.start ?? 0, settings.speedUnit === 'mph'), [jams, j, settings.speedUnit])
   const score = useMemo(() => (j && !j.offroad ? scoreJournal(j) : null), [j])
   const terrain = useMemo(() => (j?.offroad ? journalSummary(j) : null), [j])
+  const harsh = useMemo(() => harshCounts(j?.tele, j?.route), [j])
   const plates = useMemo(() => (j ? journalPlates(j) : []), [j])
   // același obiect între randări, ca harta să nu se refacă
   const track = useMemo<ClipTrack | null>(
@@ -353,7 +359,6 @@ export function JournalDetail({
     [j],
   )
   const [map, setMap] = useState(false)
-  const [showScore, setShowScore] = useState(false)
   const [allEvents, setAllEvents] = useState(false)
   const mph = settings.speedUnit === 'mph'
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
@@ -429,18 +434,21 @@ export function JournalDetail({
             <Stat label={tr('Viteză medie')} value={spd(tripAvg(s))} />
             {s.movingMs > 0 && <Stat label={tr('Medie în mișcare')} value={spd(s.movingAvgSpeed ?? s.distance / (s.movingMs / 1000))} />}
             <Stat label={tr('Viteză maximă')} value={spd(s.maxSpeed)} />
-            <Stat label={tr('Impacturi / frânări')} value={`${s.impacts} / ${s.brakes}`} />
-            <Stat label={tr('Accelerări / viraje')} value={`${s.accels ?? 0} / ${s.turns ?? 0}`} />
+            <Stat label={tr('Impacturi / frânări')} value={`${s.impacts} / ${Math.max(s.brakes, harsh.brakes)}`} />
+            <Stat
+              label={tr('Accelerări / viraje')}
+              value={`${s.accels == null && !harsh.source ? '—' : Math.max(s.accels ?? 0, harsh.accels)} / ${s.turns == null && !harsh.source ? '—' : Math.max(s.turns ?? 0, harsh.turns)}`}
+            />
             {!j.offroad && (
               <Stat label={tr('Peste limită')} value={s.overLimitMs ? `${journalDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)}` : '—'} />
             )}
-            <Stat label={tr('Urcare / coborâre')} value={`${Math.round(s.climb ?? 0)} / ${Math.round(s.descent ?? 0)} m`} />
+            <Stat label={tr('Urcare / coborâre')} value={s.climb == null ? '—' : `${Math.round(s.climb)} / ${Math.round(s.descent ?? 0)} m`} />
             {!!s.pauses?.length && (
               <Stat label={tr('Pauze')} value={`${s.pauses.length}× · ${formatDuration(s.pauses.reduce((a, p) => a + p.end - p.start, 0))}`} />
             )}
           </>
         )}
-        <Stat label={tr('Forță g maximă')} value={`${j.gMax.toFixed(2)} g`} />
+        <Stat label={tr('Forță g maximă')} value={j.gMax ? `${j.gMax.toFixed(2)} g` : '—'} />
         <Stat label={tr('Opriri')} value={`${j.halts.length}`} />
         {jams.length > 0 && (
           <Stat label={tr('În aglomerat')} value={`${formatDuration(jams.reduce((a, x) => a + x.to - x.from, 0))} · ${jams.length}×`} />
@@ -543,38 +551,11 @@ export function JournalDetail({
   )
   const listPart = (
     <>
-      <View style={styles.actions}>
-        {score && (
-          <Pressable style={styles.btn} onPress={() => setShowScore((x) => !x)}>
-            <Text style={styles.btnText}>
-              {tr('Scor șofer')}{' '}{score.total}/100 {showScore ? '▲' : '▼'}
-            </Text>
-          </Pressable>
-        )}
-        {track && (
-          <Pressable style={styles.btn} onPress={() => setMap(true)}>
-            <Text style={styles.btnText}>{tr('Traseul pe hartă')}</Text>
-          </Pressable>
-        )}
-        <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'txt')}>
-          <Text style={styles.btnText}>{tr('Trimite ca text')}</Text>
+      {track && (
+        <Pressable style={[styles.btn, { alignSelf: 'flex-start', marginTop: 16 }]} onPress={() => setMap(true)}>
+          <Text style={styles.btnText}>{tr('Traseul pe hartă')}</Text>
         </Pressable>
-        {track && (
-          <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'gpx')}>
-            <Text style={styles.btnText}>GPX</Text>
-          </Pressable>
-        )}
-        <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'json')}>
-          <Text style={styles.btnText}>JSON</Text>
-        </Pressable>
-        <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'csv')}>
-          <Text style={styles.btnText}>CSV</Text>
-        </Pressable>
-        <Pressable style={styles.btn} onPress={() => void exportJournal(j, 'pdf')}>
-          <Text style={styles.btnText}>{tr('Raport PDF')}</Text>
-        </Pressable>
-      </View>
-      {showScore && score && <ScoreBreakdown score={score} />}
+      )}
 
       <Text style={styles.section}>{tr('Cronologie (')}{j.events.length})</Text>
       {/* drumurile lungi au mii de evenimente (semne, opriri): primele 150, restul la cerere */}
@@ -704,6 +685,8 @@ export function JournalDetail({
             {score && <BigNum label={tr('Scor')} value={String(score.total)} color={scoreColor(score.total)} />}
           </View>
         )}
+        <ExportBar j={j} />
+        {score && <ScoreSection score={score} />}
         {two ? (
           <View style={styles.cols}>
             <View style={styles.colHalf}>
@@ -902,9 +885,60 @@ function Stat({ label, value }: { label: string; value: string }) {
   )
 }
 
+/** Toate formatele în care pleacă o călătorie, sus în pagină. Un drum fără traseu nu are GPX și CSV. */
+function ExportBar({ j }: { j: Journal }) {
+  useLang()
+  const [busy, setBusy] = useState<ExportKind | null>(null)
+  const route = (j.route?.length ?? 0) > 1
+  const kinds: [ExportKind, string, IconName][] = [
+    ['pdf', 'PDF', 'document-text-outline'],
+    ['zip', tr('ZIP cu clipurile'), 'archive-outline'],
+    ...(route ? ([['gpx', 'GPX', 'map-outline'], ['csv', 'CSV', 'grid-outline']] as [ExportKind, string, IconName][]) : []),
+    ['json', 'JSON', 'code-slash-outline'],
+    ['txt', 'Text', 'reader-outline'],
+  ]
+  const run = async (kind: ExportKind) => {
+    if (busy) return
+    setBusy(kind)
+    await exportJournal(j, kind)
+    setBusy(null)
+  }
+  return (
+    <>
+      <Text style={styles.section}>{tr('Trimite călătoria')}</Text>
+      <View style={[styles.actions, { marginTop: 0 }]}>
+        {kinds.map(([kind, label, icon]) => (
+          <Pressable key={kind} style={[styles.btn, styles.exportBtn, !!busy && busy !== kind && { opacity: 0.5 }]} disabled={!!busy} onPress={() => void run(kind)}>
+            {busy === kind ? <ActivityIndicator size="small" color={colors.text} /> : <Ionicons name={icon} size={17} color={colors.text} />}
+            <Text style={styles.btnText}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </>
+  )
+}
+
 // ---- scorul pe componente ----
 
-function ScoreBreakdown({ score, onMoment }: { score: DriverScore; onMoment?: (t: number) => void }) {
+/** Scorul drumului cu toți parametrii lui, la vedere; regulile de calcul se deschid la cerere. */
+function ScoreSection({ score }: { score: DriverScore }) {
+  useLang()
+  const [rules, setRules] = useState(false)
+  return (
+    <>
+      <Text style={styles.section}>
+        {tr('Scor șofer')}: {score.total}/100 · {scoreWord(score.total)}
+      </Text>
+      <Text style={styles.muted}>{tr('Media ponderată a componentelor măsurate pe acest drum. Ce nu s-a putut măsura nu intră în calcul.')}</Text>
+      <ScoreBreakdown score={score} rules={rules} />
+      <Text style={[styles.link, { marginTop: 8 }]} onPress={() => setRules((x) => !x)}>
+        {rules ? tr('Ascunde regulile') : tr('Cum se calculează')}
+      </Text>
+    </>
+  )
+}
+
+function ScoreBreakdown({ score, rules, onMoment }: { score: DriverScore; rules?: boolean; onMoment?: (t: number) => void }) {
   useLang()
   return (
     <View style={{ marginTop: 12 }}>
@@ -928,6 +962,7 @@ function ScoreBreakdown({ score, onMoment }: { score: DriverScore; onMoment?: (t
               • {w}
             </Text>
           ))}
+          {rules && <Text style={[styles.muted, { marginTop: 2 }]}>{c.rule}</Text>}
           {c.moments.length > 0 && (
             <View style={styles.chips}>
               {c.moments.slice(0, 12).map((t) => (
@@ -1179,6 +1214,7 @@ function TripScore({ s, onClose, onJournal }: { s: Scored; onClose: () => void; 
 
 export function journalText(j: Journal, mph: boolean): string {
   const s = j.summary
+  const hc = harshCounts(j.tele, j.route)
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
   const out: string[] = []
   out.push(tr('JURNAL DE CĂLĂTORIE · {0}', { 0: dateLong(j.start) }))
@@ -1188,11 +1224,15 @@ export function journalText(j: Journal, mph: boolean): string {
     out.push(tr('Distanță: {0}', { 0: mph ? `${(s.distance / 1609.34).toFixed(1)} mi` : `${(s.distance / 1000).toFixed(1)} km` }))
     out.push(tr('Durată: {0} (în mișcare {1})', { 0: formatDuration(s.end - s.start), 1: formatDuration(s.movingMs) }))
     out.push(tr('Viteză medie: {0} (în mișcare {1}) · maximă: {2}', { 0: spd(tripAvg(s)), 1: spd(s.movingAvgSpeed ?? (s.movingMs > 0 ? s.distance / (s.movingMs / 1000) : 0)), 2: spd(s.maxSpeed) }))
-    out.push(tr('Impacturi: {impacts} · Frânări bruște: {brakes} · Accelerări bruște: {0} · Viraje strânse: {1}', { impacts: s.impacts, brakes: s.brakes, 0: s.accels ?? 0, 1: s.turns ?? 0 }))
+    out.push(tr('Impacturi: {impacts} · Frânări bruște: {brakes} · Accelerări bruște: {0} · Viraje strânse: {1}', {
+      impacts: s.impacts,
+      brakes: Math.max(s.brakes, hc.brakes),
+      0: s.accels == null && !hc.source ? '—' : Math.max(s.accels ?? 0, hc.accels),
+      1: s.turns == null && !hc.source ? '—' : Math.max(s.turns ?? 0, hc.turns),
+    }))
     if (s.overLimitMs) out.push(tr('Peste limită: {0}, maxim +{1} km/h', { 0: journalDuration(s.overLimitMs), 1: Math.round(s.maxOverKmh ?? 0) }))
-    out.push(tr('Urcare: {0} m · Coborâre: {1} m', { 0: Math.round(s.climb ?? 0), 1: Math.round(s.descent ?? 0) }))
+    if (s.climb != null) out.push(tr('Urcare: {0} m · Coborâre: {1} m', { 0: Math.round(s.climb ?? 0), 1: Math.round(s.descent ?? 0) }))
     if (s.pauses?.length) out.push(tripPausesText(s))
-    if (!j.offroad) out.push(tr('Scor (rezumat): {0}/100', { 0: tripScore(s) }))
   }
   const terrain = j.offroad ? journalSummary(j) : null
   if (terrain) {
@@ -1205,9 +1245,8 @@ export function journalText(j: Journal, mph: boolean): string {
     out.push(tr('Scor șofer: {total}/100 ({0})', { total: sc.total, 0: scoreWord(sc.total) }))
     for (const c of sc.components) out.push(`  ${c.label}: ${c.score ?? tr('nemăsurat')}${c.why.length ? ` — ${c.why.join('; ')}` : ''}`)
   }
-  out.push(tr('Forță g maximă: {0} g', { 0: j.gMax.toFixed(2) }))
-  out.push('')
-  out.push(tr('CRONOLOGIE'))
+  if (j.gMax) out.push(tr('Forță g maximă: {0} g', { 0: j.gMax.toFixed(2) }))
+  if (j.events.length) out.push('', tr('CRONOLOGIE'))
   for (const e of j.events)
     out.push(`${clock(e.t)}  ${tr(e.text)}${e.lat != null && e.lon != null ? `  ${gmaps(e.lat, e.lon)}` : ''}`)
   if (j.halts.length) {
@@ -1269,43 +1308,85 @@ ${pts}
 }
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-async function exportJournal(j: Journal, kind: 'txt' | 'gpx' | 'json' | 'csv' | 'pdf') {
+type ExportKind = 'txt' | 'gpx' | 'json' | 'csv' | 'pdf' | 'zip'
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+/** data și ora plecării, în ora telefonului, pentru numele fișierelor */
+const fileStamp = (ms: number) => {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}_${pad2(d.getHours())}-${pad2(d.getMinutes())}`
+}
+const fileExists = (path: string) => {
+  try {
+    return new File(toUri(path)).exists
+  } catch {
+    return false
+  }
+}
+
+/** Raportul PDF al călătoriei, în cache. */
+async function journalPdf(j: Journal, mph: boolean): Promise<File> {
+  const html = journalHtml(j, mph, {
+    tiles: await routeTiles(j),
+    terrain: await terrainImage(j),
+    // aceeași regulă ca pe ecran
+    plates: getSettings().plates.save ? journalPlates(j) : [],
+    clipExists: fileExists,
+  })
+  const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 })
+  const dest = new File(Paths.cache, `calatorie_${fileStamp(j.start)}.pdf`)
+  if (dest.exists) dest.delete()
+  new File(uri).moveSync(dest)
+  return dest
+}
+
+function journalFile(j: Journal, kind: 'txt' | 'gpx' | 'json' | 'csv', mph: boolean): File {
+  const f = new File(Paths.cache, `jurnal_${fileStamp(j.start)}.${kind}`)
+  const body = {
+    txt: () => journalText(j, mph),
+    gpx: () => journalGpx(j),
+    csv: () => journalCsv(j),
+    json: () => JSON.stringify({ ...j, plates: journalPlates(j) }, null, 1),
+  }[kind]()
+  f.writeSync(body)
+  return f
+}
+
+/** Tot drumul într-o arhivă: raportul în toate formatele și clipurile păstrate, cu traseul lor. */
+async function journalZip(j: Journal, mph: boolean): Promise<File> {
+  const files = [await journalPdf(j, mph), journalFile(j, 'txt', mph), journalFile(j, 'json', mph)]
+  if ((j.route?.length ?? 0) > 1) files.push(journalFile(j, 'gpx', mph), journalFile(j, 'csv', mph))
+  const entries = files.map((f) => ({ path: toPath(f.uri), name: f.name }))
+  const seen = new Set<string>()
+  for (const c of j.clips) {
+    for (const path of [c.path, trackPathFor(c.path)]) {
+      const name = path.split('/').pop() ?? path
+      if (seen.has(name) || !fileExists(path)) continue
+      seen.add(name)
+      entries.push({ path: toPath(path), name: `${tr('clipuri')}/${name}` })
+    }
+  }
+  const out = new File(Paths.cache, `calatorie_${fileStamp(j.start)}.zip`)
+  if (out.exists) out.delete()
+  await zipFiles(entries, toPath(out.uri), `trip${Date.now().toString(36)}`)
+  return out
+}
+
+async function exportJournal(j: Journal, kind: ExportKind) {
   try {
     const mph = getSettings().speedUnit === 'mph'
-    const stamp = new Date(j.start).toISOString().slice(0, 16).replace(/[:T]/g, '-')
     if (kind === 'pdf') {
-      const html = journalHtml(j, mph, {
-        tiles: await routeTiles(j),
-        terrain: await terrainImage(j),
-        // aceeași regulă ca pe ecran
-        plates: getSettings().plates.save ? journalPlates(j) : [],
-        clipExists: (path) => {
-          try {
-            return new File(toUri(path)).exists
-          } catch {
-            return false
-          }
-        },
-      })
-      const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 })
-      const dest = new File(Paths.cache, `calatorie_${stamp}.pdf`)
-      if (dest.exists) dest.delete()
-      new File(uri).move(dest)
-      await shareFile(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: tr('Trimite raportul') })
+      const f = await journalPdf(j, mph)
+      await shareFile(f.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: tr('Trimite raportul') })
       return
     }
-    const f = new File(Paths.cache, `jurnal_${stamp}.${kind}`)
-    const body =
-      kind === 'txt'
-        ? journalText(j, mph)
-        : kind === 'gpx'
-          ? journalGpx(j)
-          : kind === 'csv'
-            ? journalCsv(j)
-            : JSON.stringify({ ...j, plates: journalPlates(j) }, null, 1)
-    f.write(body)
+    if (kind === 'zip') {
+      const f = await journalZip(j, mph)
+      await shareFile(f.uri, { mimeType: 'application/zip', dialogTitle: tr('Trimite jurnalul') })
+      return
+    }
     const mime = { txt: 'text/plain', gpx: 'application/gpx+xml', csv: 'text/csv', json: 'application/json' }[kind]
-    await shareFile(f.uri, { mimeType: mime, dialogTitle: tr('Trimite jurnalul') })
+    await shareFile(journalFile(j, kind, mph).uri, { mimeType: mime, dialogTitle: tr('Trimite jurnalul') })
   } catch (e) {
     notify(tr('Exportul jurnalului a eșuat: {message}', { message: (e as Error).message }), 'error')
   }
@@ -1367,6 +1448,7 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 12 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16 },
   btn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.chip },
+  exportBtn: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   btnText: { color: colors.text, fontWeight: '700' },
   comp: { marginBottom: 14 },
   compHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },

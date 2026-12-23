@@ -222,8 +222,21 @@ export function useObdLine(enabled: boolean): string | null {
   )
 }
 
-/** valoarea, doar dacă e proaspătă (implicit sub 10 s); după o deconectare, cel mult 2 s */
+/** ultimul răspuns al mașinii (nu al adaptorului) */
+let ecuAt = 0
+/**
+ * Mașina chiar răspunde? Adaptorul se leagă și singur (rămâne alimentat cu contactul luat) și dă o
+ * tensiune măsurată de el: fără mașină, nu arătăm și nu scriem nimic ca date OBD.
+ */
+const carAnswers = () => state.status === 'ready' && Date.now() - ecuAt < 30_000
+
+/** valoarea, doar dacă e proaspătă (implicit sub 10 s) și mașina răspunde; după o deconectare, cel mult 2 s */
 export function obdValue(key: ObdKey, maxAgeMs = 10_000): number | null {
+  if (key === 'adapterVoltage' && !carAnswers()) return null
+  return freshValue(key, maxAgeMs)
+}
+
+function freshValue(key: ObdKey, maxAgeMs: number): number | null {
   const v = state.values[key]
   const t = state.at[key] ?? 0
   const now = Date.now()
@@ -233,7 +246,7 @@ export function obdValue(key: ObdKey, maxAgeMs = 10_000): number | null {
 
 /** Se arată valori: legat la mașină, sau legătura tocmai s-a rupt (ultimele 2 s, estompate). */
 function showing(): boolean {
-  if (state.status === 'ready' || state.status === 'ecuOff') return true
+  if (carAnswers()) return true
   return !!state.linkLostAt && Date.now() - state.linkLostAt <= HOLD_AFTER_LOSS_MS
 }
 
@@ -253,7 +266,7 @@ export function obdQuality(key: ObdKey): ObdQuality | null {
 /**
  * De unde vine valoarea: `ecu` = citită de la mașină (PID, valoare brută decodată cu formula
  * standard), `adapter` = măsurată de adaptor (tensiunea de pe pinul 16, nu de la mașină),
- * `calc` = calculată de aplicație (consumul din MAF, l/100 km).
+ * `calc` = calculată din două valori citite de la mașină (l/100 km = debit de combustibil / viteză).
  */
 export function obdSource(key: ObdKey | 'consumption'): ObdSource {
   if (key === 'adapterVoltage') return 'adapter'
@@ -261,11 +274,11 @@ export function obdSource(key: ObdKey | 'consumption'): ObdSource {
   return 'ecu'
 }
 
-/** Consumul instantaneu: din PID 5E (ECU) sau calculat din MAF (benzină). */
+/** Consumul instantaneu, din PID 5E. */
 export function obdConsumption(): { lph: number; source: ObdSource } | null {
-  const lph = litersPerHour(state.values, state.car?.fuel ?? 'unknown')
+  const lph = litersPerHour(state.values)
   if (lph == null) return null
-  return { lph, source: state.values.fuelRate != null ? 'ecu' : 'calc' }
+  return { lph, source: 'ecu' }
 }
 
 /**
@@ -423,12 +436,10 @@ export function obdSummaryLine(): string | null {
   if (v != null) parts.push(`${v.toFixed(1)} V`)
   const hv = obdValue('hybridBattery', 120_000)
   if (hv != null) parts.push(`⚡${Math.round(hv)}%`)
-  const lph = litersPerHour(state.values, state.car?.fuel ?? 'unknown')
+  const lph = litersPerHour(state.values)
   if (lph != null && obdValue('speed') != null) {
     const spd = obdValue('speed') ?? 0
-    // „≈” = calculat de aplicație din debitul de aer (MAF), nu citit de la mașină (PID 5E)
-    const approx = state.values.fuelRate == null ? '≈' : ''
-    parts.push(spd > 5 ? `${approx}${((lph / spd) * 100).toFixed(1)} l/100` : `${approx}${lph.toFixed(1)} L/h`)
+    parts.push(spd > 5 ? `${((lph / spd) * 100).toFixed(1)} l/100` : `${lph.toFixed(1)} L/h`)
   }
   if (state.dtcs.length) parts.push(`⚠️ ${state.dtcs.length} ${state.dtcs.length === 1 ? tr('eroare') : tr('erori')}`)
   if (!parts.length) return state.status === 'ecuOff' ? tr('🔧 OBD: contact oprit') : null
@@ -702,6 +713,7 @@ function applyPid(pid: string, d: number[], tReq: number, tResp: number, values:
   const sampleMono = Math.round((tReq + tResp) / 2)
   nodataCount.set(pid, 0)
   answered.add(pid)
+  ecuAt = now
   for (const def of defsOfPid(pid)) {
     if (d.length < def.bytes) continue
     const value = def.decode(d)
@@ -834,7 +846,7 @@ async function readVoltage() {
   const ok = v != null && v > 5 && v < 20
   logObdRow({ tReq: r.tReq, tResp: r.kind === 'timeout' ? 0 : r.tResp, wall: lastVoltAt, mode: 'AT', pid: 'RV', raw: '', key: 'adapterVoltage', value: ok ? v : null, unit: 'V', q: ok ? '' : 'invalid' })
   if (ok) {
-    pushHistory('adapterVoltage', v)
+    if (carAnswers()) pushHistory('adapterVoltage', v)
     set({
       values: { ...state.values, adapterVoltage: v },
       at: { ...state.at, adapterVoltage: lastVoltAt },
@@ -939,7 +951,7 @@ async function cycle(): Promise<'ok' | 'noecu'> {
     )
   } else if (budget.samples % 20 === 0) set({ latencyMs: Math.round(budget.rttMs) })
   checkGateway(now)
-  logValues(state.values, state.at)
+  if (carAnswers()) logValues(state.values, state.at)
   // pragurile live ale motorului (supraîncălzire, ulei, încărcare); tensiunea doar cu turație citită
   const rpmNow = obdValue('rpm', 8000)
   evaluateLive(
@@ -954,8 +966,8 @@ async function cycle(): Promise<'ok' | 'noecu'> {
   // consum / maxime pentru călătorie
   const dt = lastCycleAt ? (now - lastCycleAt) / 3600_000 : 0
   lastCycleAt = now
-  const lph = litersPerHour(state.values, state.car?.fuel ?? 'unknown')
-  tripObd({
+  const lph = litersPerHour(state.values)
+  if (carAnswers()) tripObd({
     litersDelta: lph != null && dt > 0 && dt < 0.01 ? lph * dt : undefined,
     rpm: obdValue('rpm') ?? undefined,
     coolant: obdValue('coolant', 60_000) ?? undefined,
@@ -1061,7 +1073,8 @@ let lowSince = 0
 let lowAlertAt = 0
 function watchVoltage() {
   const lim = getSettings().obd.lowVoltage
-  const v = obdValue('adapterVoltage', 60_000)
+  // alerta de baterie descărcată e tocmai pentru mașina parcată, cu contactul luat
+  const v = freshValue('adapterVoltage', 60_000)
   const rpm = obdValue('rpm')
   if (!lim || v == null || (rpm != null && rpm > 300) || v >= 13) {
     lowSince = 0
@@ -1094,6 +1107,7 @@ function becameReady() {
   answered.clear()
   declaredAtReady = state.polling.length
   readySince = Date.now()
+  ecuAt = Date.now()
   set({ status: 'ready', message: '', multiPid: multiMax, gateway: !!car?.gateway })
 }
 

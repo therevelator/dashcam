@@ -7,6 +7,7 @@ import type { TripSummary } from './trip'
 import { carTiltSince } from './offroad'
 import { obdLogBetween, type ObdTripLog } from './obd/history'
 import { cleanRoute } from './routeStats'
+import { measuredSpeeds, topSpeed } from './speedCore'
 import { t as tr } from '../i18n'
 
 /**
@@ -82,6 +83,10 @@ export interface Journal {
   events: JournalEvent[]
   /** [ms de la start, lat, lon, viteză m/s sau -1, altitudine m sau -9999, direcție sau -1] */
   route?: [number, number, number, number, number, number][]
+  /** 2 = vitezele din traseu sunt verificate (speedCore); lipsește la drumurile vechi */
+  speeds?: 2
+  /** făcut din rezumatul drumului (jurnalul era oprit): opririle, semnele și cronologia nu se știu */
+  summaryOnly?: true
   halts: JournalHalt[]
   /** [timp absolut, semn] */
   signs: [number, string][]
@@ -286,7 +291,9 @@ export function journalEnd(summary: TripSummary | null, reason?: string): Journa
   const o = getSettings().journal
   const during = spans(l.start, end, l.gaps)
   const inside = (t: number) => !l.gaps.some(([a, b]) => t > a && t < b)
-  const samples = during.flatMap(([a, b]) => samplesBetween(a, b))
+  const raw = during.flatMap(([a, b]) => samplesBetween(a, b))
+  const spds = measuredSpeeds(raw)
+  const samples = raw.map((s, i) => ({ ...s, spd: spds[i] }))
   const route = samples.map(
     (s) =>
       [
@@ -316,6 +323,7 @@ export function journalEnd(summary: TripSummary | null, reason?: string): Journa
     end,
     summary,
     events,
+    speeds: 2,
     ...(o.route ? { route } : {}),
     halts,
     signs,
@@ -632,12 +640,39 @@ function withTranslatedEvents(j: Journal): Journal {
   return { ...j, events }
 }
 
+/**
+ * Un drum vechi, adus la regulile de acum: vitezele verificate și viteza maximă luată din ele (cea
+ * salvată putea veni dintr-un salt de poziție), fără tensiunea de la un adaptor fără mașină.
+ */
+function verified(j: Journal): Journal {
+  let out = j
+  if (j.speeds !== 2 && j.route && j.route.length > 1) {
+    const xs = cleanRoute(j.route).map((p) => ({ t: p[0], lat: p[1], lon: p[2], spd: p[3] }))
+    const at = new Map(measuredSpeeds(xs).map((v, i) => [xs[i].t, v]))
+    const top = topSpeed(xs)
+    out = {
+      ...out,
+      route: j.route.map((p) => [p[0], p[1], p[2], at.get(p[0]) ?? -1, p[4], p[5]]),
+      summary: j.summary && {
+        ...j.summary,
+        maxSpeed: top?.v ?? 0,
+        maxAt: top ? { t: j.start + xs[top.i].t, lat: xs[top.i].lat, lon: xs[top.i].lon } : undefined,
+      },
+    }
+  }
+  if (j.obd && !j.obd.keys.some((k) => k !== 'adapterVoltage')) {
+    out = { ...out }
+    delete out.obd
+  }
+  return out
+}
+
 export function readJournal(id: string): Journal | null {
   try {
     const f = new File(dir(), `${id}.json`)
     if (!f.exists) return null
     const j = JSON.parse(f.textSync()) as Journal
-    return j?.v === 1 ? withTranslatedEvents(j) : null
+    return j?.v === 1 ? verified(withTranslatedEvents(j)) : null
   } catch {
     return null
   }

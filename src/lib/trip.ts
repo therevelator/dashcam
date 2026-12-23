@@ -1,6 +1,9 @@
 import { File, Paths } from 'expo-file-system'
 import { journalEvent } from './journal'
+import { scoreSummary } from './score'
 import { getSettings, type TripStatsSettings } from './settings'
+import { topSpeed } from './speedCore'
+import { samplesBetween } from './track'
 import { locale, t as tr, decSep } from '../i18n'
 
 /**
@@ -17,8 +20,10 @@ export interface TripSummary {
   avgSpeed: number
   /** m/s, media doar pe timpul în mișcare (peste ~3 km/h); lipsește la călătoriile vechi */
   movingAvgSpeed?: number
-  /** m/s */
+  /** m/s, numai măsurată (speedCore) */
   maxSpeed: number
+  /** unde și când s-a atins; lipsește la călătoriile vechi */
+  maxAt?: { t: number; lat: number; lon: number }
   /** ms în mișcare (peste ~3 km/h) */
   movingMs: number
   impacts: number
@@ -29,6 +34,10 @@ export interface TripSummary {
   /** ms peste limita recunoscută și depășirea maximă, km/h */
   overLimitMs?: number
   maxOverKmh?: number
+  /** ms de mers cu limita cunoscută (semn sau hartă, nu estimată); lipsește la călătoriile vechi */
+  limitMs?: number
+  /** scorul din jurnal, 0–100 */
+  score?: number
   /** gropi simțite pe drum (accelerometru) */
   potholes?: number
   /** de unde vin accelerările / virajele: senzori (accelerometru + giroscop) sau GPS */
@@ -54,7 +63,7 @@ export interface TripPause {
 }
 
 export interface TripObd {
-  /** litri, din PID 5E sau din MAF (doar benzină); lipsește dacă mașina nu dă nimic din care să-l calculăm */
+  /** litri, din PID 5E; lipsește dacă mașina nu raportează consumul */
   fuelL?: number
   maxRpm?: number
   maxCoolant?: number
@@ -73,19 +82,8 @@ const ACCEL_MS2 = 3
 const TURN_MS2 = 4
 const EVENT_COOLDOWN_MS = 5000
 
-/** Scor 0–100: pornim de la 100 și scădem pentru evenimente și pentru timpul peste limită. */
-export function tripScore(t: TripSummary): number {
-  const minOver = (t.overLimitMs ?? 0) / 60000
-  const s =
-    100 -
-    10 * t.impacts -
-    5 * t.brakes -
-    3 * (t.accels ?? 0) -
-    3 * (t.turns ?? 0) -
-    Math.min(30, minOver * 2) -
-    Math.min(15, (t.maxOverKmh ?? 0) / 2)
-  return Math.max(0, Math.min(100, Math.round(s)))
-}
+/** Scorul drumului: cel din jurnal; fără jurnal, după aceleași reguli, din rezumat. null = nimic de judecat. */
+export const tripScore = (t: TripSummary): number | null => t.score ?? scoreSummary(t)
 
 /**
  * Viteza medie a unei călătorii: distanța / toată durata, ca la orice calculator de drum.
@@ -165,6 +163,7 @@ export function startTrip(offroad = false) {
     potholes: 0,
     overLimitMs: 0,
     maxOverKmh: 0,
+    limitMs: 0,
     climb: 0,
     descent: 0,
     altWin: [],
@@ -258,13 +257,13 @@ export function tripSample(
   lon: number,
   speed: number | null,
   accuracy?: number | null,
-  extra: { altitude?: number | null; heading?: number | null; limitKmh?: number } = {},
+  extra: { altitude?: number | null; heading?: number | null; limitKmh?: number; t?: number } = {},
 ) {
   if (!cur || cur.pausedAt) return
-  const t = Date.now()
+  const t = extra.t ?? Date.now()
   // poziție prea imprecisă: o sărim, altfel distanța „crește” cu omul pe loc
   if (accuracy != null && accuracy > 50) return
-  if (cur.lastT != null && t - cur.lastT < 900) return
+  if (cur.lastT != null && t - cur.lastT < 800) return
   if (cur.lastLat != null && cur.lastLon != null && cur.lastT != null) {
     const dt = (t - cur.lastT) / 1000
     const d = hav(cur.lastLat, cur.lastLon, lat, lon)
@@ -275,7 +274,9 @@ export function tripSample(
         cur.movingMs += dt * 1000
       }
     }
-    if (v < MAX_JUMP_SPEED) cur.maxSpeed = Math.max(cur.maxSpeed, v)
+    // pentru ecran, cât mergem: doar viteza GPS, susținută de proba dinainte. La final, endTrip o ia din tot traseul
+    if (speed != null && speed >= 0 && cur.lastSpd != null && dt < 5 && Math.abs(speed - cur.lastSpd) <= 8 * dt + 1)
+      cur.maxSpeed = Math.max(cur.maxSpeed, Math.min(speed, cur.lastSpd + 8 * dt))
     if (dt < 3 && v < MAX_JUMP_SPEED) {
       // accelerare bruscă: din viteza GPS
       if (!sensorAccels && cur.lastSpd != null && speed != null && speed > 2 && (speed - cur.lastSpd) / dt >= ACCEL_MS2) {
@@ -302,6 +303,7 @@ export function tripSample(
       }
       // peste limita recunoscută
       const lim = extra.limitKmh ?? 0
+      if (lim > 0 && speed != null && speed >= MOVING_MS) cur.limitMs = (cur.limitMs ?? 0) + dt * 1000
       if (lim > 0 && speed != null && speed * 3.6 > lim) {
         cur.overLimitMs = (cur.overLimitMs ?? 0) + dt * 1000
         cur.maxOverKmh = Math.max(cur.maxOverKmh ?? 0, speed * 3.6 - lim)
@@ -391,6 +393,9 @@ export function endTrip(endAt?: number): TripSummary | null {
   if (!c) return null
   // o pauză nereluată la timp închide drumul în momentul opririi, nu acum
   const end = endAt ?? c.pausedAt ?? Date.now()
+  // din aceleași probe ca traseul, deci aceeași cifră în antet, pe grafic și pe hartă
+  const fixes = samplesBetween(c.start, end).filter((x) => !c.pauses?.some((p) => x.t > p.start && x.t < p.end))
+  const top = topSpeed(fixes)
   const s: TripSummary = {
     start: c.start,
     end,
@@ -398,7 +403,8 @@ export function endTrip(endAt?: number): TripSummary | null {
     movingMs: c.movingMs,
     avgSpeed: tripAvg({ distance: c.distance, start: c.start, end, pauses: c.pauses }),
     movingAvgSpeed: c.movingMs > 0 ? c.distance / (c.movingMs / 1000) : 0,
-    maxSpeed: c.maxSpeed,
+    maxSpeed: top?.v ?? 0,
+    ...(top && { maxAt: { t: fixes[top.i].t, lat: fixes[top.i].lat, lon: fixes[top.i].lon } }),
     impacts: c.impacts,
     brakes: c.brakes,
     accels: c.accels,
@@ -407,6 +413,7 @@ export function endTrip(endAt?: number): TripSummary | null {
     motionSource: sensorAccels || sensorTurns ? 'sensors' : 'gps',
     overLimitMs: c.overLimitMs,
     maxOverKmh: c.maxOverKmh,
+    limitMs: c.limitMs,
     climb: c.climb,
     descent: c.descent,
     obd: c.obd,
@@ -428,6 +435,14 @@ export function listTrips(): TripSummary[] {
   } catch {
     return []
   }
+}
+
+/** Scorul calculat din jurnal, pus pe rezumatul abia salvat. */
+export function setTripScore(s: TripSummary, score: number) {
+  s.score = score
+  try {
+    file.write(JSON.stringify(listTrips().map((t) => (t.start === s.start ? { ...t, score } : t))))
+  } catch {}
 }
 
 function saveTrip(s: TripSummary) {
@@ -478,7 +493,8 @@ export function tripPausesText(t: Pick<TripSummary, 'pauses'>): string {
 /** Rândurile cu date de la mașină (OBD), doar ce s-a citit efectiv. */
 export function tripObdLines(t: TripSummary): string[] {
   const o = t.obd
-  if (!o) return []
+  // tensiunea o măsoară adaptorul și fără mașină: singură nu înseamnă că mașina era conectată
+  if (!o || (!o.fuelL && !o.maxRpm && o.maxCoolant == null && o.hvEnd == null)) return []
   const out: string[] = []
   if (o.fuelL != null && o.fuelL > 0.05) {
     const per100 = t.distance > 2000 ? ` · ${((o.fuelL / (t.distance / 1000)) * 100).toFixed(1).replace('.', decSep())} l/100 km` : ''
@@ -511,7 +527,8 @@ export function tripExtraLines(t: TripSummary, mph: boolean, o: TripStatsSetting
     )
   }
   if (o.elevation && t.climb != null) out.push(tr('Urcare: {0} m · Coborâre: {1} m', { 0: Math.round(t.climb), 1: Math.round(t.descent ?? 0) }))
-  if (o.score && !t.offroad) out.push(tr('Scor de condus: {0}/100', { 0: tripScore(t) }))
+  const score = o.score && !t.offroad ? tripScore(t) : null
+  if (score != null) out.push(tr('Scor de condus: {0}/100', { 0: score }))
   out.push(...tripObdLines(t))
   return out
 }

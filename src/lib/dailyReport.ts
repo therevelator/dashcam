@@ -230,7 +230,8 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
   const km = trips.reduce((a, t) => a + t.distance, 0)
   const moving = trips.reduce((a, t) => a + t.movingMs, 0)
   const total = trips.reduce((a, t) => a + (t.end - t.start), 0)
-  const maxV = trips.reduce((a, t) => Math.max(a, t.maxSpeed), 0)
+  // jurnalul are viteza verificată și la drumurile vechi
+  const maxV = trips.reduce((a, t) => Math.max(a, journals.find((j) => Math.abs(j.start - t.start) < 10_000)?.summary?.maxSpeed ?? t.maxSpeed), 0)
   const sum = (k: 'impacts' | 'brakes' | 'accels' | 'turns' | 'potholes') => trips.reduce((a, t) => a + (t[k] ?? 0), 0)
   const avg = total ? tripAvg({ distance: km, start: 0, end: total }) : 0
 

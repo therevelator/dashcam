@@ -42,7 +42,7 @@ import {
   pauseTrip,
   resumeTrip,
   setTripSensorEvents,
-  setTripAside,
+  setTripAside, setTripScore,
   startTrip,
   takeTripBack,
   tripActive,
@@ -104,6 +104,7 @@ import { checkSignsModel, limitClassOf, SIGNS } from '../lib/signs'
 import { captureScreen, onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
 import { File, Paths } from 'expo-file-system'
 import { lastSample, pushSample, pushSign } from '../lib/track'
+import { scoreJournal } from '../lib/score'
 import {
   cameraCycle,
   DUAL_KEY,
@@ -399,6 +400,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   useEffect(() => setSignsRunning(signs.active), [signs.active])
   // limita recunoscută, pentru statisticile de călătorie (timp peste limită)
   const limitRef = useRef(0)
+  const limitKnown = useRef(true)
   limitRef.current = signs.active ? signs.limit?.limit ?? 0 : 0
   // la pornire (și la revenirea în aplicație): a apărut un model mai nou? Cel vechi merge până vine tot
   useEffect(() => {
@@ -882,7 +884,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
 
   // ---- senzori ----
   // GPS-ul merge mereu: din el se face traseul clipului și ștampila
-  const gps = useLocation(true)
+  // fiecare probă intră în traseu și în călătorie direct, nu prin randare (vezi useLocation)
+  const eachFix = useRef<(g: GpsFix, t: number) => void>(() => {})
+  const gps = useLocation(true, (g, t) => eachFix.current(g, t))
   const speed = gps?.speed ?? null
   gpsRef.current = gps
   const gpsFixRef = useRef<GpsFix | null>(null)
@@ -1055,6 +1059,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const signExplicit = signKmh > 0 && !signs.limit?.implied
   const useMapLimit = mapKmh > 0 && !signExplicit && (!!mapLimit?.explicit || !signKmh)
   limitRef.current = useMapLimit ? mapKmh : signKmh
+  // depășirile din raport și scor se judecă doar după o limită citită sau pusă în hartă, nu estimată
+  limitKnown.current = !useMapLimit || !!mapLimit?.explicit
   // în Jurnal: fiecare limită nouă din hartă, cu drumul și sursa (ca să se poată verifica după drum)
   const loggedMap = useRef('')
   useEffect(() => {
@@ -1076,22 +1082,23 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const lc = limitClassOf(mapKmh)
     if (lc >= 0) pushSign(SIGNS[lc].label)
   }, [mapKmh])
-  useEffect(() => {
-    if (!gps) return
+  eachFix.current = (gps, t) => {
+    speedRef.current = gps.speed
     // altitudinea barometrică (legată de GPS) e mult mai liniștită; direcția pe loc vine din busolă
     const o = orientRef.current
     const altitude = o.altitude ?? gps.altitude
     const heading = gps.heading ?? (o.headingSrc === 'mag' ? o.heading : null)
-    pushSample(gps.latitude, gps.longitude, gps.speed, altitude, heading, limitRef.current)
+    pushSample(gps.latitude, gps.longitude, gps.speed, altitude, heading, limitRef.current, { t, accuracy: gps.accuracy })
     // variația vitezei din GPS învață axa „înainte” a telefonului (telemetria pe axele mașinii)
-    vehicleFrame.gps(gps.speed, gps.heading ?? -1, Date.now())
+    vehicleFrame.gps(gps.speed, gps.heading ?? -1, t)
     attitudeGps(gps.speed)
     tripSample(gps.latitude, gps.longitude, gps.speed, gps.accuracy, {
       altitude,
       heading: gps.heading,
-      limitKmh: limitRef.current,
+      limitKmh: limitKnown.current ? limitRef.current : 0,
+      t,
     })
-  }, [gps])
+  }
   // forța g intră în traseul clipului (pentru pachetul de probă); g-metrul live merge cât ecranul e vizibil
   useGLog(loop.isRecording || tracking, settings.sensors.telemetry, visible)
   // nivela de orizont: cerută din Setări, mereu, sau „auto” = la intrarea pe cameră cât mașina stă (30 s), până e salvat nivelul
@@ -1158,7 +1165,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   useHardBrake(settings.hardBrakeSensitivity, loop.isRecording && !parking, speedRef, (g) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
     tripEvent('brake')
-    journalEvent('brake', tr('Frânare bruscă {0}g la {1} km/h', { 0: g.toFixed(2), 1: Math.round((speedRef.current ?? 0) * 3.6) }), 1)
+    const v = speedRef.current
+    journalEvent('brake', v != null ? tr('Frânare bruscă {0}g la {1} km/h', { 0: g.toFixed(2), 1: Math.round(v * 3.6) }) : tr('Frânare bruscă {0}g', { 0: g.toFixed(2) }), 1)
     saveAll(tr('Frânare bruscă {0}g', { 0: g.toFixed(2) }))
   })
 
@@ -1250,6 +1258,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const close = (reason: string) => {
       const s = endTrip()
       const j = journalEnd(s, reason)
+      // același scor peste tot: card, listă, Telegram, detalii
+      if (s && j && !j.offroad) setTripScore(s, scoreJournal(j).total)
       // la Finish, Offroad își deschide singur rezumatul complet
       if (s && !s.offroad && tripSummaryOn.current) setTrip(s)
       // rezumatul pleacă și pe Telegram, sub comutatorul general de alerte

@@ -1,5 +1,6 @@
 import * as Location from 'expo-location'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { FixClock } from '../lib/speedCore'
 
 export interface GpsFix {
   /** m/s, sau null dacă GPS-ul nu raportează viteză */
@@ -14,9 +15,16 @@ export interface GpsFix {
   heading: number | null
 }
 
-/** Poziția și viteza din GPS, sau null dacă nu avem fix / permisiune. */
-export function useLocation(enabled: boolean): GpsFix | null {
+/**
+ * Poziția și viteza din GPS, sau null dacă nu avem fix / permisiune.
+ *
+ * `onFix` primește fiecare probă, cu ora ei. Starea întoarsă e doar pentru ecran: când telefonul e
+ * ocupat, React sare peste valori, iar drumul pierdea tocmai vitezele mari.
+ */
+export function useLocation(enabled: boolean, onFix?: (fix: GpsFix, t: number) => void): GpsFix | null {
   const [fix, setFix] = useState<GpsFix | null>(null)
+  const each = useRef(onFix)
+  each.current = onFix
 
   useEffect(() => {
     if (!enabled) {
@@ -25,6 +33,7 @@ export function useLocation(enabled: boolean): GpsFix | null {
     }
     let sub: Location.LocationSubscription | null = null
     let cancelled = false
+    const clock = new FixClock()
     let staleTimer: ReturnType<typeof setTimeout> | null = null
     ;(async () => {
       // permisiunea s-a cerut la prima pornire; aici doar verificăm, fără dialog
@@ -34,14 +43,16 @@ export function useLocation(enabled: boolean): GpsFix | null {
         { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 0 },
         (loc) => {
           const s = loc.coords.speed
-          setFix({
+          const next: GpsFix = {
             speed: s != null && s >= 0 ? s : null,
             latitude: loc.coords.latitude,
             longitude: loc.coords.longitude,
             accuracy: loc.coords.accuracy ?? null,
             altitude: loc.coords.altitude ?? null,
             heading: loc.coords.heading != null && loc.coords.heading >= 0 ? loc.coords.heading : null,
-          })
+          }
+          each.current?.(next, clock.time(loc.timestamp, Date.now()))
+          setFix(next)
           if (staleTimer) clearTimeout(staleTimer)
           staleTimer = setTimeout(() => setFix(null), 5000)
         },

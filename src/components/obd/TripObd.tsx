@@ -12,7 +12,7 @@ const COLS = 90
 
 /**
  * Datele OBD-II ale unei călătorii (detaliile din Călătorii): câte un grafic pe valoare, cu
- * min / medie / max. Fără date: „OBD indisponibil”.
+ * min / medie / max. Fără date, secțiunea lipsește.
  */
 export const TripObdSection = memo(function TripObdSection({ log, span }: { log?: ObdTripLog; span: number }) {
   useLang()
@@ -46,13 +46,8 @@ export const TripObdSection = memo(function TripObdSection({ log, span }: { log?
       .filter((x) => x.n > 0)
   }, [log, span])
 
-  if (!data.length)
-    return (
-      <>
-        <Text style={s.section}>OBD-II</Text>
-        <Text style={s.muted}>{t('OBD indisponibil: adaptorul nu a fost conectat în această călătorie.')}</Text>
-      </>
-    )
+  // fără OBD conectat nu arătăm nimic despre OBD
+  if (!data.length) return null
   return (
     <>
       <Text style={s.section}>OBD-II</Text>
@@ -82,7 +77,6 @@ export const TripObdSection = memo(function TripObdSection({ log, span }: { log?
 
 const s = StyleSheet.create({
   section: { color: colors.text, fontSize: 15, fontWeight: '700', marginTop: 22, marginBottom: 6 },
-  muted: { color: colors.muted, fontSize: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   card: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 4 },
   label: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },

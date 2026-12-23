@@ -392,12 +392,8 @@ export function fuelFromPid51(v: number): 'petrol' | 'diesel' | 'ev' | 'unknown'
   return 'unknown'
 }
 
-/** Benzină: AFR stoechiometric 14,7 și densitate ~745 g/L. Motorina merge sărac: MAF-ul nu dă consumul. */
-export function litersPerHour(values: Partial<Record<ObdKey, number>>, fuel: string): number | null {
-  if (values.fuelRate != null) return values.fuelRate
-  if (fuel === 'petrol' && values.maf != null) return (values.maf * 3600) / (14.7 * 745)
-  return null
-}
+/** Consumul: numai cel raportat de mașină (PID 5E). Din debitul de aer ieșea o estimare, deci nu îl mai calculăm. */
+export const litersPerHour = (values: Partial<Record<ObdKey, number>>): number | null => values.fuelRate ?? null
 
 // ---- coduri de eroare (mod 03 / 07) ----
 

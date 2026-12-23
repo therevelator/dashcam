@@ -29,7 +29,8 @@ export function telePerSecond(tele: readonly TeleTuple[]): TeleTuple[] {
 /** Doar coloanele OBD care au valori în interval. */
 function compactObd(log: ObdTripLog): ObdTripLog | null {
   const used = log.keys.map((_, i) => i).filter((i) => log.rows.some((r) => r[i + 1] != null))
-  return used.length ? { keys: used.map((i) => log.keys[i]), rows: log.rows.map((r) => [r[0], ...used.map((i) => r[i + 1])]) } : null
+  // doar tensiunea adaptorului = mașina n-a răspuns, deci OBD-ul nu era conectat
+  return used.some((i) => log.keys[i] !== 'adapterVoltage') ? { keys: used.map((i) => log.keys[i]), rows: log.rows.map((r) => [r[0], ...used.map((i) => r[i + 1])]) } : null
 }
 
 function obdSummary(log: ObdTripLog | null, car: string | undefined): TripObd | undefined {

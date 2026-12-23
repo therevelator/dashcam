@@ -247,8 +247,7 @@ const OBD_COLORS = ['#1e88e5', '#e53935', '#43a047', '#fb8c00', '#8e24aa', '#008
 /** Secțiunea OBD-II a raportului: rezumatul, tabelul min/medie/max și câte un grafic pe valoare. */
 export function obdSection(j: Journal): string {
   const log = j.obd
-  if (!log || !log.rows.length)
-    return `<h2>OBD-II</h2><p style="color:#888">${esc(tr('OBD indisponibil: adaptorul nu a fost conectat în această călătorie.'))}</p>`
+  if (!log || !log.rows.length) return ''
   const span = Math.max(1, j.end - j.start)
   // la clipuri / drumuri scurte: mai puține coloane, altfel cele goale rup linia
   const n = Math.max(2, Math.min(120, Math.ceil(log.rows.length / 2)))
@@ -412,15 +411,15 @@ export function journalHtml(j: Journal, mph: boolean, o: JournalReportOptions = 
     stats.push(stat(tr('Viteză maximă'), spd(s.maxSpeed)))
     const hc = harshCounts(j.tele, j.route)
     stats.push(stat(tr('Impacturi / frânări'), `${s.impacts} / ${Math.max(s.brakes, hc.brakes)}`))
-    stats.push(stat(tr('Accelerări / viraje'), `${Math.max(s.accels ?? 0, hc.accels)} / ${Math.max(s.turns ?? 0, hc.turns)}`))
+    stats.push(stat(tr('Accelerări / viraje'), `${s.accels == null && !hc.source ? '—' : Math.max(s.accels ?? 0, hc.accels)} / ${s.turns == null && !hc.source ? '—' : Math.max(s.turns ?? 0, hc.turns)}`))
     if (!j.offroad) stats.push(stat(tr('Peste limită'), s.overLimitMs ? `${journalDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)} km/h` : '—'))
-    stats.push(stat(tr('Urcare / coborâre'), `${Math.round(s.climb ?? 0)} / ${Math.round(s.descent ?? 0)} m`))
+    stats.push(stat(tr('Urcare / coborâre'), s.climb == null ? '—' : `${Math.round(s.climb)} / ${Math.round(s.descent ?? 0)} m`))
     if (s.pauses?.length) stats.push(stat(tr('Pauze'), `${s.pauses.length}× · ${dur(s.pauses.reduce((a, p) => a + p.end - p.start, 0))}`))
   }
-  stats.push(stat(tr('Forță g maximă'), `${f2(j.gMax)} g`))
-  stats.push(stat(tr('Opriri'), String(j.halts.length)))
+  stats.push(stat(tr('Forță g maximă'), j.gMax ? `${f2(j.gMax)} g` : '—'))
+  if (!j.summaryOnly) stats.push(stat(tr('Opriri'), String(j.halts.length)))
   if (jams.length) stats.push(stat(tr('În aglomerat'), `${formatDuration(jams.reduce((a, x) => a + x.to - x.from, 0))} · ${jams.length}×`))
-  if (!j.offroad) stats.push(stat(tr('Semne văzute'), String(j.signs.length)))
+  if (!j.offroad && !j.summaryOnly) stats.push(stat(tr('Semne văzute'), String(j.signs.length)))
   stats.push(stat(tr('Gropi'), String(holes.length)))
   const degrees = (j.temps ?? []).map((x) => x[1]).filter((x): x is number => x != null)
   if (degrees.length) stats.push(stat(tr('Temperatură'), `${Math.min(...degrees).toFixed(0)}–${Math.max(...degrees).toFixed(0)} °C`))
@@ -503,7 +502,7 @@ export function journalHtml(j: Journal, mph: boolean, o: JournalReportOptions = 
     (c) =>
       `<tr><td>${esc(c.label)} <span class="muted">${esc(tr('· pondere'))} ${c.weight}%</span></td><td>${c.score ?? esc(tr('nemăsurat'))}</td><td>${esc(c.why.join('; '))}${
         c.moments.length ? `<br><span class="muted">${c.moments.slice(0, 12).map(clock).join(' · ')}</span>` : ''
-      }</td></tr>`,
+      }<br><span class="muted">${esc(c.rule)}</span></td></tr>`,
   )
   const halts = j.halts.map((x) => `<tr><td>${clock(x.start)} – ${clock(x.end)}</td><td>${journalDuration(x.end - x.start)}</td><td>${maps(x.lat, x.lon)}</td></tr>`)
   const checks = j.signChecks.map(
@@ -539,6 +538,7 @@ ${
       : `<span class="score" style="background:${sc.total >= 85 ? '#2e7d32' : sc.total >= 70 ? '#f9a825' : '#c62828'}">${sc.total}/100</span>
 <span style="margin-left:8px">${esc(scoreWord(sc.total))}</span>`
   }
+${j.offroad ? '' : section(tr('Scor șofer'), table(comps))}
 ${routeSvg(j, holes, o.tiles)}
 ${grid(stats)}
 ${j.offroad ? offroadSection(j, o.terrain ?? null) : ''}
@@ -549,10 +549,9 @@ ${bandTotal ? section(tr('Timp pe trepte de viteză'), bands) : ''}
 ${jams.length ? section(`${tr('Porțiuni aglomerate (')}${jams.length})`, `<p class="muted">${esc(tr('Mers sub'))} ${jamKmhLabel(mph)} ${esc(tr('în medie, cel puțin 2 minute. Pe hartă: dungile roșii.'))}</p>${table(jamRows)}`) : ''}
 ${section(tr('Accelerare și frânare'), accel)}
 ${section(tr('Forța g'), force)}
-${attitudeSection(j.tele, j.start, span, j.offroad?.tiltFrom)}
+${j.summaryOnly ? '' : attitudeSection(j.tele, j.start, span, j.offroad?.tiltFrom)}
 ${obdSection(j)}
 ${section(tr('Gropi'), table(holeRows, [tr('Ora'), tr('Mărime'), tr('Șoc'), tr('Viteză'), tr('Treceri'), tr('Loc')]))}
-${j.offroad ? '' : section(tr('Scor șofer'), table(comps))}
 ${section(`${tr('Cronologie')} (${j.events.length})`, table(events))}
 ${section(tr('Opriri'), table(halts))}
 ${section(tr('Stop și Cedează'), table(checks))}

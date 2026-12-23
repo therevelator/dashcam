@@ -1,0 +1,155 @@
+// @ts-nocheck (rulat doar cu Node, nu face parte din aplicație)
+// Verifică viteza maximă, scorul și raportul unei călătorii, cu codul adevărat al aplicației și un drum
+// simulat a cărui viteză o știm. Viteza maximă se verifică de două ori: față de drumul simulat și față de
+// distanța dintre pozițiile salvate, împărțită la timp.
+// node --experimental-transform-types tools/trip/check_trip.mts
+import './app_in_node.mts'
+
+const { FixClock, topSpeed } = await import('../../src/lib/speedCore.ts')
+const { pushSample } = await import('../../src/lib/track.ts')
+const { startTrip, tripSample, endTrip, tripObdLines } = await import('../../src/lib/trip.ts')
+const { journalStart, journalEnd, readJournal, listJournals } = await import('../../src/lib/journal.ts')
+const { scoreJournal, summaryJournal } = await import('../../src/lib/score.ts')
+const { routeProfile } = await import('../../src/lib/tripView.ts')
+const { journalHtml, journalCsv } = await import('../../src/lib/tripReport.ts')
+
+let bad = 0
+const ok = (c, what, extra = '') => {
+  if (!c) bad++
+  console.log(c ? 'ok ' : 'RĂU', what, extra)
+}
+const kmh = (v) => v * 3.6
+const near = (v, want, tol, what) => ok(Math.abs(v - want) <= tol, what, `${v?.toFixed(1)} așteptat ${want}`)
+
+// aceleași „întâmplări” la fiecare rulare
+let seed = 7
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+const noise = (s) => (rnd() + rnd() + rnd() + rnd() - 2) * s
+const realNow = Date.now
+let now = Date.UTC(2026, 0, 5, 9)
+Date.now = () => now
+
+const M_LAT = 111_320
+/** Drum drept spre nord, o probă pe secundă; `speed(s)` = viteza adevărată, km/h. */
+function fixes(secs, speed, { pos = 3, spd = 0.3 } = {}) {
+  let y = 0
+  const out = []
+  for (let s = 0; s < secs; s++) {
+    y += speed(s) / 3.6
+    out.push({ t: s * 1000, lat: 45 + (y + noise(pos)) / M_LAT, lon: 25 + noise(pos) / (M_LAT * Math.SQRT1_2), spd: Math.max(0, speed(s) / 3.6 + noise(spd)), acc: 5 })
+  }
+  return out
+}
+/** Trece probele prin aplicație, exact ca ecranul camerei. `late(s)` = cu cât întârzie proba, ms. */
+function record(xs, { late = () => 0, limit = 0 } = {}) {
+  now += 3600_000
+  const start = now
+  const clock = new FixClock()
+  startTrip()
+  journalStart('Șosea')
+  let arrived = start
+  xs.forEach((x, i) => {
+    now = arrived = Math.max(arrived, start + x.t + 200 + late(i))
+    const t = clock.time(start + x.t, now)
+    pushSample(x.lat, x.lon, x.spd < 0 ? null : x.spd, 100, x.hdg ?? 0, limit, { t, accuracy: x.acc })
+    tripSample(x.lat, x.lon, x.spd < 0 ? null : x.spd, x.acc, { altitude: 100, heading: x.hdg ?? 0, limitKmh: limit, t })
+  })
+  now = start + xs[xs.length - 1].t + 1000
+  const s = endTrip()
+  const j = journalEnd(s)
+  return { s, j }
+}
+/** a doua verificare, separată de aplicație: cea mai mare viteză medie pe 10 s, din poziții */
+function byDistance(route) {
+  let best = 0
+  for (let i = 0, k = 0; k < route.length; k++) {
+    while (route[k][0] - route[i][0] > 10_000) i++
+    const dt = (route[k][0] - route[i][0]) / 1000
+    if (dt >= 9) best = Math.max(best, Math.hypot((route[k][1] - route[i][1]) * M_LAT, (route[k][2] - route[i][2]) * M_LAT * Math.SQRT1_2) / dt)
+  }
+  return best
+}
+
+// ---- viteza maximă ----
+// 26 km cu 25 s la 134 km/h, frânare și plecare liniștite
+const profile = (s) => (s < 20 ? s * 3 : s < 600 ? 60 : s < 660 ? 60 + ((s - 600) * 74) / 60 : s < 685 ? 134 : s < 745 ? 134 - ((s - 685) * 74) / 60 : s < 1440 ? 62 : Math.max(0, 62 - (s - 1440) * 3))
+const base = fixes(1462, profile)
+const a = record(base)
+near(kmh(a.s.maxSpeed), 134, 2.5, 'vârful de 134 km/h rămâne în raport')
+near(kmh(byDistance(a.j.route)), 134, 4, 'a doua verificare: distanța pe 10 s din pozițiile salvate')
+ok(a.s.maxSpeed === a.j.summary.maxSpeed && Math.abs(routeProfile(a.j).maxAt.v - a.s.maxSpeed) < 1e-9, 'aceeași cifră în antet, pe grafic și pe hartă')
+ok(a.s.maxAt.t - a.s.start > 655_000 && a.s.maxAt.t - a.s.start < 690_000, 'momentul vitezei maxime')
+near(a.s.distance / 1000, base.length && 26.4, 1, 'distanța, km')
+
+// telefon ocupat: probele vin grămadă, cu până la 12 s întârziere
+const b = record(base, { late: (i) => (i % 13 === 0 ? 12_000 : 0) })
+near(kmh(b.s.maxSpeed), 134, 2.5, 'probele venite grămadă nu pierd vârful')
+ok(b.j.route.length > base.length * 0.95, 'probele venite grămadă rămân în traseu', `${b.j.route.length} din ${base.length}`)
+
+// poziția sare 900 m pentru 3 s, fără viteză de la GPS
+const jump = base.map((x, i) => (i >= 300 && i < 303 ? { ...x, lat: x.lat + 900 / M_LAT, spd: -1 } : x)).filter((_, i) => i < 590 || i > 760)
+near(kmh(record(jump).s.maxSpeed), 62, 3, 'un salt de poziție nu devine viteză maximă')
+// o singură probă greșită a GPS-ului
+near(kmh(record(base.slice(0, 590).map((x, i) => (i === 300 ? { ...x, spd: 55 } : x))).s.maxSpeed), 60, 2, 'o probă singură de 198 km/h nu e crezută')
+// GPS care nu dă viteza deloc: cel puțin cât arată distanța, niciodată mai mult
+const c = record(base.map((x) => ({ ...x, spd: -1 })))
+ok(kmh(c.s.maxSpeed) > 120 && kmh(c.s.maxSpeed) <= 136, 'fără viteză de la GPS: din distanță, nu peste adevăr', kmh(c.s.maxSpeed).toFixed(1))
+// GPS care rămâne pe 60 cât mașina merge cu 134
+const stuck = record(base.map((x) => ({ ...x, spd: Math.min(x.spd, 60 / 3.6) })))
+ok(kmh(stuck.s.maxSpeed) > 120 && kmh(stuck.s.maxSpeed) <= 136, 'viteza GPS rămasă în urmă e corectată din distanță', kmh(stuck.s.maxSpeed).toFixed(1))
+// telefon pe loc, poziție care tremură
+ok(kmh(topSpeed(fixes(300, () => 0, { pos: 8, spd: 0 }))?.v ?? 0) < 2, 'pe loc nu apare viteză')
+
+// ---- drumuri salvate de versiunile vechi ----
+const id = listJournals()[0].id
+const file = [...globalThis.__disk.keys()].find((k) => k.endsWith(`${id}.json`))
+const old = JSON.parse(globalThis.__disk.get(file))
+delete old.speeds
+old.summary = { ...old.summary, maxSpeed: 60 / 3.6 }
+delete old.summary.maxAt
+old.route = a.j.route
+old.start = a.j.start
+old.obd = { keys: ['adapterVoltage'], rows: [[0, 12.4], [2000, 12.4]] }
+globalThis.__disk.set(file, JSON.stringify(old))
+const back = readJournal(id)
+near(kmh(back.summary.maxSpeed), 134, 2.5, 'drum vechi: maximul se ia din traseu, nu din cifra salvată')
+ok(!back.obd, 'drum vechi: 12,4 V de la adaptor, fără mașină, nu mai apare')
+
+// ---- scorul ----
+const total = (j) => scoreJournal(j).total
+const part = (j, key) => scoreJournal(j).components.find((x) => x.key === key).score
+ok(total(a.j) >= 95, 'drum liniștit de 26 km', total(a.j))
+// gropi: vârfuri de 0,3–0,6 g la fiecare 4 s, la viteză constantă
+const holes = a.j.route.map((p, i) => [p[0], i % 8 === 0 ? -0.5 : i % 4 === 0 ? 0.45 : 0.05, i % 6 === 0 ? 0.55 : 0.02, 0.6, 0.6])
+ok(total({ ...a.j, tele: holes }) >= 95, 'gropile nu se numără ca frânări, accelerări și viraje', total({ ...a.j, tele: holes }))
+// două frânări adevărate: 100 -> 40 km/h în 4 s
+const hard = (s) => (s < 30 ? s * 2 : s % 600 < 300 ? 60 : s % 600 < 340 ? 60 + (s % 600) - 300 : s % 600 < 400 ? 100 : s % 600 < 404 ? 100 - ((s % 600) - 399) * 15 : 40 + Math.min(20, (s % 600) - 404))
+const d = record(fixes(1500, hard, { spd: 0.1 }))
+const tele = d.j.route.map((p, i) => [p[0], (d.j.route[i + 1]?.[3] - p[3]) / 9.81 || 0, 0, 0, 0])
+const brakes = part({ ...d.j, tele }, 'brakes')
+ok(brakes < 100 && brakes >= 60, 'două frânări bruște adevărate scad, dar nu la zero', brakes)
+ok(scoreJournal(d.j).components.length === 6 && scoreJournal(d.j).components.every((x) => x.rule && x.weight), 'toți parametrii scorului, cu regulă și pondere')
+const shock = { ...a.j, events: [{ t: a.j.start + 300_000, kind: 'impact', text: 'Impact 3g' }] }
+ok(part(shock, 'impacts') === 100, 'un șoc după care mașina merge la fel nu scade scorul')
+const stop = a.j.route.map((p) => (p[0] > 300_000 ? [...p.slice(0, 3), 0, ...p.slice(4)] : p))
+ok(part({ ...shock, route: stop }, 'impacts') === 50, 'un impact care oprește mașina scade scorul')
+ok(part(a.j, 'speed') === null, 'fără limită sigură, viteza e „nemăsurat”')
+const lim = record(base, { limit: 90 })
+ok(part(lim.j, 'speed') < 100 && part(lim.j, 'speed') > 0, 'cu limita de 90 cunoscută, depășirea scade', part(lim.j, 'speed'))
+
+// ---- nimic ghicit ----
+const alone = summaryJournal(a.s)
+ok(scoreJournal(alone).components.filter((x) => x.score == null).length >= 2, 'drum doar cu rezumat: ce nu se știe e „nemăsurat”')
+ok(tripObdLines({ ...a.s, obd: { minVolt: 12.4, maxVolt: 12.4 } }).length === 0, 'doar tensiunea adaptorului = fără OBD în rezumat')
+
+// ---- raportul ----
+const html = journalHtml(a.j, false)
+ok(html.includes(`${Math.round(kmh(a.s.maxSpeed))} km/h`), 'raportul PDF are viteza maximă')
+ok(scoreJournal(a.j).components.every((x) => html.includes(x.label)), 'raportul PDF are toți parametrii scorului')
+ok(!/OBD|12,4 V|undefined|NaN/.test(html), 'raportul PDF nu are OBD fără OBD și nici valori lipsă')
+ok(!/undefined|NaN/.test(journalHtml(alone, false)), 'raportul PDF al unui drum doar cu rezumat')
+ok(journalCsv(a.j).split('\n').length > 1400, 'CSV cu toate secundele')
+
+Date.now = realNow
+console.log(bad ? `Călătoria: ${bad} probleme` : 'Călătoria: în regulă')
+process.exit(bad ? 1 : 0)

@@ -1,4 +1,5 @@
 import { distM, isGap, trailStats, type TrailPoint } from './offroadCore'
+import { topSpeed } from './speedCore'
 
 /**
  * Rezumatul unui drum offroad: profilul de altitudine pe distanță, pantele, urcările, înclinarea mașinii.
@@ -255,7 +256,8 @@ export function summarize(all: readonly SummaryPoint[], tilt: readonly TiltSampl
     ...plain(trailStats(pts)),
     movingMs: 0,
     stoppedMs: 0,
-    maxSpeed: 0,
+    // doar viteza măsurată: un salt de poziție nu devine viteză maximă
+    maxSpeed: topSpeed(all)?.v ?? 0,
     high: null,
     low: null,
     profile,
@@ -271,7 +273,6 @@ export function summarize(all: readonly SummaryPoint[], tilt: readonly TiltSampl
     const v = all[i].spd >= 0 ? all[i].spd : distM(all[i - 1], all[i]) / (dt / 1000)
     if (v >= MOVING) s.movingMs += dt
     else s.stoppedMs += dt
-    if (v < 70) s.maxSpeed = Math.max(s.maxSpeed, v)
   }
   const moment = (value: number, p: ProfilePoint): Moment => ({ value, t: p.t, lat: p.lat, lon: p.lon })
   profile.forEach((p, i) => {

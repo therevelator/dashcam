@@ -218,7 +218,7 @@ export function ObdSection({ onOpenObd }: { onOpenObd?: () => void } = {}) {
               </FieldRow>
               <ChoiceRow
                 label={t('Combustibil')}
-                hint={t('Pentru consum: din PID 5E dacă mașina îl dă, altfel din debitul de aer doar la benzină (la motorină debitul de aer nu indică consumul, deci nu se afișează). Electrică: fără consum, cu % baterie dacă e PID 5B.')}
+                hint={t('Consumul se arată doar dacă mașina îl trimite (PID 5E). Electrică: fără consum, cu % baterie dacă e PID 5B.')}
                 value={car.fuel}
                 options={FUEL}
                 onChange={(fuel) => setCar(car.id, { fuel })}

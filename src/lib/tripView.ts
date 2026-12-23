@@ -53,7 +53,7 @@ const BANDS = [
   { max: Infinity, label: N_('peste 130'), labelMph: N_('peste 81'), color: '#ff5a4f' },
 ]
 /** Profilul drumului din traseu: viteza și altitudinea pe ~80 de coloane, treptele de viteză, momentul vitezei maxime. */
-export function routeProfile(j: Pick<Journal, 'start' | 'route'>) {
+export function routeProfile(j: Pick<Journal, 'start' | 'route'> & { summary?: Journal['summary'] }) {
   const r = j.route ?? []
   const COLS = 80
   const speed: number[] = []
@@ -68,7 +68,7 @@ export function routeProfile(j: Pick<Journal, 'start' | 'route'>) {
   for (let i = 0; i < r.length; i++) {
     const [ms, lat, lon, v, a] = r[i]
     const c = Math.min(COLS - 1, Math.floor(((ms - r[0][0]) / span) * COLS))
-    if (v >= 0 && v < 70) {
+    if (v >= 0) {
       sMax[c] = Math.max(sMax[c], v)
       if (!maxAt || v > maxAt.v) maxAt = { t: j.start + ms, v, lat, lon }
       if (i > 0) {
@@ -92,5 +92,8 @@ export function routeProfile(j: Pick<Journal, 'start' | 'route'>) {
       alt.push(last)
     }
   }
+  // aceeași cifră ca în antet
+  const s = j.summary
+  if (s?.maxAt) maxAt = { ...s.maxAt, v: s.maxSpeed }
   return { speed, alt, bands, maxAt }
 }
