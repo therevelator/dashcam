@@ -88,7 +88,7 @@ export function listPotholes(): Pothole[] {
 function save(list: Pothole[]) {
   cache = list
   try {
-    file().write(JSON.stringify(list))
+    file().writeSync(JSON.stringify(list))
   } catch (e) {
     console.warn('Gropile nu au putut fi salvate', e)
   }

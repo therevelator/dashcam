@@ -68,6 +68,8 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 - **The first letters of a clip's name decide its section** in Clips and which limit deletes it: `OffRoad_`, `PARCARE_`, otherwise road (`src/lib/storage.ts`). Do not rename these prefixes.
 - **Offroad and Parking exclude each other** in `updateSettings` (`withoutOffroadParking`), not only in the buttons.
 - **Pitch and roll have one source**, `src/lib/attitude.ts`. Roll is `null` when the phone lies flat.
+- **File writes:** in `expo-file-system` 58 `write`, `move` and `copy` return promises. Without `await` the next line reads or shares a file that is not there yet, and TypeScript says nothing. Use `writeSync` / `moveSync` / `copySync` or `await`; `node scripts/check-file-writes.js` checks it in CI.
+- **Real runs:** `.github/workflows/emulator.yml` runs the release APK on Android emulators with simulated GPS and sensors (`tools/e2e`), on pushes to `claude/**` that touch `tools/e2e`.
 
 ## Current state
 

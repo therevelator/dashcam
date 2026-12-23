@@ -25,12 +25,24 @@ class LiveForegroundService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    // repornit de sistem după ce procesul a murit: serverul Live nu mai există, deci notificarea ar minți
+    if (intent == null) {
+      stopSelf()
+      return START_NOT_STICKY
+    }
     val n = buildNotification()
     // Android 10+ cere tipul la startForeground (altfel cade pe Android 14+ cu targetSdk nou)
-    if (Build.VERSION.SDK_INT >= 29) {
-      startForeground(NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-    } else {
-      startForeground(NOTIF_ID, n)
+    try {
+      if (Build.VERSION.SDK_INT >= 29) {
+        startForeground(NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+      } else {
+        startForeground(NOTIF_ID, n)
+      }
+    } catch (e: Exception) {
+      // refuzat din fundal sau cu cele 6 ore folosite: Live merge mai departe cât aplicația e pe ecran
+      android.util.Log.w("DashcamLive", "serviciul Live nu a pornit", e)
+      stopSelf()
+      return START_NOT_STICKY
     }
     if (wakeLock == null) {
       val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -39,8 +51,12 @@ class LiveForegroundService : Service() {
         acquire(6 * 3600_000L)
       }
     }
-    // dacă sistemul îl oprește, îl repornim (cât timp Live e activ)
-    return START_STICKY
+    return START_NOT_STICKY
+  }
+
+  /** Android 15+: cel mult 6 ore pe zi în fundal; dacă nu ne oprim singuri, sistemul închide aplicația */
+  override fun onTimeout(startId: Int, fgsType: Int) {
+    stopSelf()
   }
 
   override fun onDestroy() {
@@ -82,7 +98,12 @@ class LiveForegroundService : Service() {
 
     fun start(ctx: Context) {
       val i = Intent(ctx, LiveForegroundService::class.java)
-      if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+      try {
+        if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+      } catch (e: Exception) {
+        // Android 12+ nu lasă pornirea din fundal; serverul Live rămâne pornit și fără serviciu
+        android.util.Log.w("DashcamLive", "serviciul Live nu poate porni acum", e)
+      }
     }
 
     fun stop(ctx: Context) {

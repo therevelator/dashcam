@@ -25,7 +25,7 @@ const fmtClock = (ms: number) =>
 async function shareCsv(uri: string, track: ClipTrack) {
   try {
     const f = new File(Paths.cache, nameOf(uri).replace(/\.(mp4|mov)$/i, '') + '_telemetrie.csv')
-    f.write(clipCsv(track))
+    f.writeSync(clipCsv(track))
     await shareFile(f.uri, { mimeType: 'text/csv', dialogTitle: t('Telemetria clipului') })
   } catch (e) {
     notify(t('Exportul telemetriei a eșuat: {message}', { message: (e as Error).message }), 'error')

@@ -173,7 +173,7 @@ function flush() {
     ensureDir()
     const f = currentFile()
     if (!f.exists) f.create()
-    f.write(pending, { append: true })
+    f.writeSync(pending, { append: true })
     pending = ''
     lastFlush = Date.now()
   } catch (e) {
@@ -204,10 +204,10 @@ export function stopTrail(): boolean {
     ensureDir()
     if (keep) {
       const start = c.pts[0].t
-      trailFile(start).write(c.pts.map(row).join(''))
+      trailFile(start).writeSync(c.pts.map(row).join(''))
       const { meters, climb, descent } = c.meter
       const next = [{ start, end: c.pts[c.pts.length - 1].t, meters, climb, descent }, ...saved.filter((x) => x.start !== start)]
-      indexFile().write(JSON.stringify(next))
+      indexFile().writeSync(JSON.stringify(next))
       saved = next
     }
     const f = currentFile()
@@ -235,7 +235,7 @@ export function readTrail(start: number): TrailPoint[] {
 export function deleteTrail(start: number) {
   try {
     const next = saved.filter((x) => x.start !== start)
-    indexFile().write(JSON.stringify(next))
+    indexFile().writeSync(JSON.stringify(next))
     saved = next
     const f = trailFile(start)
     if (f.exists) f.delete()
@@ -256,7 +256,7 @@ function addPoint(g: GpsFix) {
     trail.pts = trail.pts.filter((_, i) => i % 2 === 0 || i === trail!.pts.length - 1)
     try {
       ensureDir()
-      currentFile().write(trail.pts.map(row).join(''))
+      currentFile().writeSync(trail.pts.map(row).join(''))
       pending = ''
     } catch {}
   }
@@ -340,7 +340,7 @@ export function stopBacktrack() {
 const saveObstacles = (next: Obstacle[]): boolean => {
   try {
     ensureDir()
-    obstacleFile().write(JSON.stringify(next))
+    obstacleFile().writeSync(JSON.stringify(next))
     obstacles = next
     emit()
     return true
@@ -533,7 +533,7 @@ export async function shareTrail(pts: readonly TrailPoint[]) {
     const p2 = (n: number) => String(n).padStart(2, '0')
     const stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${p2(d.getHours())}-${p2(d.getMinutes())}`
     const f = new File(Paths.cache, `offroad_${stamp}.gpx`)
-    f.write(trailGpx(`Offroad ${d.toLocaleString(lang() === 'ro' ? 'ro-RO' : 'en-GB')}`, pts, obstaclesOn(pts).map((o) => ({ ...o, name: tr(obstacleInfo(o.kind).label) }))))
+    f.writeSync(trailGpx(`Offroad ${d.toLocaleString(lang() === 'ro' ? 'ro-RO' : 'en-GB')}`, pts, obstaclesOn(pts).map((o) => ({ ...o, name: tr(obstacleInfo(o.kind).label) }))))
     await shareFile(f.uri, { mimeType: 'application/gpx+xml', UTI: 'com.topografix.gpx', dialogTitle: tr('Trimite traseul') })
   } catch (e) {
     notify(tr('Exportul GPX a eșuat: {0}', { 0: errorText(e) }), 'error')

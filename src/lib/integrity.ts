@@ -64,9 +64,9 @@ function append(e: ChainEntry) {
   const line = JSON.stringify(e) + '\n'
   // expo-file-system nu are append: rescriem fișierul zilei (mic, o linie pe segment)
   const prev = f.exists ? f.textSync() : ''
-  f.write(prev + line)
+  f.writeSync(prev + line)
   head = { seq: e.seq, hash: e.hash }
-  headFile().write(JSON.stringify(head))
+  headFile().writeSync(JSON.stringify(head))
 }
 
 /** amprentele în lucru, după cale: salvarea clipului (mutarea în Impact/Salvate) așteaptă după ele */

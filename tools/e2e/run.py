@@ -114,6 +114,20 @@ def record(a):
     a.check(bool(a.find('130|13[3-7]')), 'viteza maximă din rezumat e în jur de 135')
 
 
+def killed(a):
+    """aplicația închisă în plin drum: la pornire drumul e în Călătorii și nu pornește nimic singur"""
+    import json
+    trips = lambda: json.loads(sh(f'cat {FILES}/trips.json 2>/dev/null') or '[]')
+    a.wait('^Pornește$', 25); n0 = len(trips())
+    a.gps.kmh = 60; a.tap('^Pornește$'); time.sleep(75)
+    a.check('trip-open.json' in sh(f'ls {FILES}'), 'drumul în curs are copie de siguranță')
+    a.stop(); time.sleep(2); a.gps.kmh = 0; a.start()
+    a.check(bool(a.wait('^Pornește$', 40)), 'după închidere forțată nu filmează singură'); a.shot('dupa-inchidere-fortata')
+    after = trips(); a.say(after[:1])
+    a.check(len(after) == n0 + 1, 'drumul întrerupt e în Călătorii')
+    a.check('trip-open.json' not in sh(f'ls {FILES}'), 'copia de siguranță e ștearsă')
+
+
 def clips_screen(a):
     a.put(lambda s: None); a.wait('^Pornește$', 25)
     a.tap('^Setări$')
@@ -169,7 +183,7 @@ def offroad(a):
 
 SUITES = {
     'screens': [first_run, quick, settings_pages, themes],
-    'drive': [first_run, record, clips_screen, parking, live],
+    'drive': [first_run, record, killed, clips_screen, parking, live],
     'offroad': [first_run, offroad],
 }
 if __name__ == '__main__':

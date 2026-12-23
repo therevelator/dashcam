@@ -148,9 +148,9 @@ export function adoptRecording(actual: string, intended: string): string {
     if (!src.exists) return want
     const dest = new File(toUri(want))
     try {
-      src.move(dest)
+      src.moveSync(dest)
     } catch {
-      src.copy(dest)
+      src.copySync(dest)
       try {
         src.delete()
       } catch {}

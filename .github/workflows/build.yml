@@ -42,6 +42,8 @@ jobs:
           node --experimental-strip-types tools/signs-model/check_signs_load.mts
       - name: Pagina Live (scriptul valid în ro și en)
         run: node tools/live-page/check_live_page.mjs
+      - name: Scrieri de fișiere fără await
+        run: node scripts/check-file-writes.js
       - name: Texte românești netraduse (avertisment, nu oprește build-ul)
         run: node scripts/check-i18n.js
         continue-on-error: true

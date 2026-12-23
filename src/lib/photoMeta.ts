@@ -61,7 +61,7 @@ export function savePhotoMeta(photoPath: string, at = Date.now()) {
       }
       if (vals.length) meta.obd = vals
     }
-    new File(toUri(photoMetaPath(photoPath))).write(JSON.stringify(meta))
+    new File(toUri(photoMetaPath(photoPath))).writeSync(JSON.stringify(meta))
   } catch (e) {
     console.warn('Datele pozei nu au putut fi salvate', e)
   }

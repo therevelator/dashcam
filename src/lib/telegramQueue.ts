@@ -106,7 +106,7 @@ function load(): Job[] {
 
 function save() {
   try {
-    QUEUE_FILE.write(JSON.stringify(jobs))
+    QUEUE_FILE.writeSync(JSON.stringify(jobs))
   } catch (e) {
     console.warn('Coada Telegram nu s-a salvat', e)
   }

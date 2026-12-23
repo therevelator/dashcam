@@ -499,7 +499,7 @@ export function buildEvidence(
     const hashes: ManifestFile[] = []
     const text = (name: string, body: string, role = 'data') => {
       const f = cacheFile(`${id}_${name}`)
-      f.write(body)
+      f.writeSync(body)
       entries.push({ path: toPath(f.uri), name })
       hashes.push({ path: name, sha256: sha256Hex(body), size: utf8Len(body), role })
     }
@@ -538,7 +538,7 @@ export function buildEvidence(
     const pdf = async (name: string, html: string) => {
       const { uri: made } = await Print.printToFileAsync({ html, width: 595, height: 842 })
       const f = cacheFile(`${id}_${name}`)
-      new File(made).move(f)
+      new File(made).moveSync(f)
       const done = new File(f.uri)
       hashes.push({ path: name, sha256: await done.digest('SHA-256'), size: done.size ?? 0, role: 'report' })
       entries.push({ path: toPath(done.uri), name })

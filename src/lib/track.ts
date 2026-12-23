@@ -88,6 +88,17 @@ export function pushSample(
   if (buffer.length > MAX_SAMPLES) buffer.splice(0, buffer.length - MAX_SAMPLES)
 }
 
+/** probele de după `t`, pentru copia de siguranță a drumului */
+export function samplesSince(t: number): TrackSample[] {
+  let i = buffer.length
+  while (i > 0 && buffer[i - 1].t > t) i--
+  return buffer.slice(i)
+}
+/** probele unui drum neîncheiat, puse la loc la pornire (înaintea celor noi) */
+export function restoreSamples(s: TrackSample[]) {
+  if (!buffer.length) buffer.push(...s.slice(-MAX_SAMPLES))
+}
+
 const MAX_G = 4 * 10 * 3600
 const gBuffer: { t: number; g: number }[] = []
 
@@ -157,14 +168,14 @@ function writeJson(clipPathOrUri: string, data: ClipTrack) {
   const tmp = new File(dest.uri + '.tmp')
   try {
     if (tmp.exists) tmp.delete()
-    tmp.write(JSON.stringify(data))
-    tmp.move(dest, { overwrite: true })
+    tmp.writeSync(JSON.stringify(data))
+    tmp.moveSync(dest, { overwrite: true })
   } catch (e) {
     try {
       if (tmp.exists) tmp.delete()
     } catch {}
     // a doua șansă: scriere directă
-    dest.write(JSON.stringify(data))
+    dest.writeSync(JSON.stringify(data))
     console.warn('Traseu scris direct (mutarea .tmp a eșuat)', e)
   }
 }

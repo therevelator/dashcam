@@ -57,7 +57,7 @@ export async function sendSurveillanceReport(j: Journal, mph: boolean) {
     const stamp = new Date(full.start).toISOString().slice(0, 16).replace(/[:T]/g, '-')
     const dest = new File(Paths.cache, `supraveghere_${stamp}.pdf`) // i18n-ignore: nume de fișier
     if (dest.exists) dest.delete()
-    new File(uri).move(dest)
+    new File(uri).moveSync(dest)
     document = { path: toPath(dest.uri), mime: 'application/pdf' }
   } catch (e) {
     console.warn('Supraveghere: PDF-ul raportului nu a mers', e)

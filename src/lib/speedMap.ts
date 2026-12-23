@@ -119,7 +119,7 @@ export async function downloadSpeedMap(): Promise<boolean> {
     if (!dir.exists) dir.create({ intermediates: true })
     const dest = mapFile()
     if (dest.exists) dest.delete()
-    f.move(dest)
+    f.moveSync(dest)
     statusInit = false
     setStatus(getStatus())
     return true

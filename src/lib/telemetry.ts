@@ -101,7 +101,7 @@ function loadFrame(): FrameState | null {
 export const vehicleFrame = new VehicleFrame(loadFrame())
 vehicleFrame.onChange = (s) => {
   try {
-    calibFile().write(JSON.stringify(s))
+    calibFile().writeSync(JSON.stringify(s))
   } catch {}
   emitStatus()
 }

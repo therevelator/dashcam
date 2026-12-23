@@ -47,7 +47,7 @@ export function armCameraBoot(modeId: string, cameraKey: string) {
   // camera implicită nu are la ce reveni
   if (!cameraKey) return clearCameraBoot()
   try {
-    file.write(JSON.stringify({ modeId, cameraKey, at: Date.now() } satisfies Marker))
+    file.writeSync(JSON.stringify({ modeId, cameraKey, at: Date.now() } satisfies Marker))
   } catch {}
 }
 

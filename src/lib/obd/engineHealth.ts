@@ -338,7 +338,7 @@ function loadHistory(): IssueHistoryEntry[] {
 
 function saveHistory() {
   try {
-    histFile().write(JSON.stringify(history ?? []))
+    histFile().writeSync(JSON.stringify(history ?? []))
   } catch (e) {
     console.warn('obd-issues', e)
   }

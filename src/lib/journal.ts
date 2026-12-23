@@ -270,6 +270,12 @@ export function journalClip(path: string, label: string, reason: string, event: 
   }
 }
 
+/** Jurnalul drumului normal în curs, pentru copia de siguranță (lib/tripRecovery.ts). */
+export const journalSnapshot = () => (live && !live.offroad ? live : null)
+export function journalRestore(j: NonNullable<ReturnType<typeof journalSnapshot>>) {
+  if (!live) live = j
+}
+
 /** Un drum offroad început la `start`, cu ce se știe acum despre înclinarea lui. */
 function offroadInfo(start: number): NonNullable<Journal['offroad']> {
   const since = carTiltSince()
@@ -277,11 +283,11 @@ function offroadInfo(start: number): NonNullable<Journal['offroad']> {
 }
 
 /** Închide jurnalul. Drumurile sub un minut nu se păstrează (teste, porniri scurte). */
-export function journalEnd(summary: TripSummary | null, reason?: string): Journal | null {
+export function journalEnd(summary: TripSummary | null, reason?: string, endAt?: number): Journal | null {
   const l = live
   live = null
   if (!l) return null
-  const end = Date.now()
+  const end = endAt ?? Date.now()
   if (end - l.start < 60_000) return null
   const o = getSettings().journal
   const during = spans(l.start, end, l.gaps)
@@ -497,7 +503,7 @@ function writeJournal(j: Journal) {
   try {
     const d = dir()
     if (!d.exists) d.create({ intermediates: true })
-    new File(d, `${j.id}.json`).write(JSON.stringify(j))
+    new File(d, `${j.id}.json`).writeSync(JSON.stringify(j))
     const idx = listJournals().filter((x) => x.id !== j.id)
     idx.unshift({
       id: j.id,
@@ -510,7 +516,7 @@ function writeJournal(j: Journal) {
       ...indexExtra(j),
     })
     idx.sort((a, b) => b.start - a.start)
-    indexFile().write(JSON.stringify(idx))
+    indexFile().writeSync(JSON.stringify(idx))
   } catch (e) {
     console.warn('Jurnalul nu a putut fi salvat', e)
   }
@@ -550,7 +556,7 @@ export function listJournalsFull(): JournalIndexItem[] {
   })
   if (changed)
     try {
-      indexFile().write(JSON.stringify(out))
+      indexFile().writeSync(JSON.stringify(out))
     } catch {}
   return out
 }
@@ -651,7 +657,7 @@ export function deleteJournal(id: string) {
   try {
     const f = new File(dir(), `${id}.json`)
     if (f.exists) f.delete()
-    indexFile().write(JSON.stringify(listJournals().filter((x) => x.id !== id)))
+    indexFile().writeSync(JSON.stringify(listJournals().filter((x) => x.id !== id)))
   } catch (e) {
     console.warn('Jurnalul nu a putut fi șters', e)
   }

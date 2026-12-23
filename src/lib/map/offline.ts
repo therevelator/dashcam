@@ -62,7 +62,7 @@ const drop = (f: File) => {
 function save(next: Saved) {
   saved = next
   dir.create({ intermediates: true, idempotent: true })
-  stateFile.write(JSON.stringify(next))
+  stateFile.writeSync(JSON.stringify(next))
 }
 
 function load(): Saved {

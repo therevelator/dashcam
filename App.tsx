@@ -24,6 +24,7 @@ import { ALL_ORIENTATIONS } from './src/lib/orientations'
 import { useOffroadState } from './src/hooks/useOffroad'
 import { TrailReport } from './src/components/offroad/TrailReport'
 import { ensureDirs } from './src/lib/storage'
+import { recoverOpenTrip } from './src/lib/tripRecovery'
 import { startRetention } from './src/lib/retention'
 import { lang, t as tr, useLang } from './src/i18n'
 import { setNativeLanguage } from './modules/dashcam-storage/src'
@@ -34,6 +35,8 @@ type Screen = 'camera' | 'settings' | 'clips' | 'drive' | 'obd' | 'offroad' | 's
 
 // o dată, înainte de primul ecran: nimic nu pornește singur la deschidere
 resetAtLaunch()
+// drumul rămas neîncheiat (aplicație închisă, baterie moartă) ajunge în Călătorii
+recoverOpenTrip()
 
 export default function App() {
   useLang()
