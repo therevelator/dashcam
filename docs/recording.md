@@ -40,7 +40,7 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 
 ## Photos
 
-- Photo button while recording, at the sensor's maximum resolution (`photoMaxResolution`). In Rear + Front mode the photo is a snapshot of the preview.
+- Photo button while recording, at the sensor's maximum resolution (`photoMaxResolution`). In Rear + Front mode, and on Android while sign recognition is running, the photo is a snapshot of the preview, so it is smaller.
 - Each photo gets a `.json` sidecar (location, speed, OBD values) so the overlay can be chosen at export, see [overlay-export.md](overlay-export.md).
 
 ## Cameras ✅
@@ -78,6 +78,8 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 - 🧪 Recording never starts just because the app was opened.
 - **Auto start** (off unless you turn it on) on charger and/or when the car's Bluetooth connects (pick the car from the list). Stops 20 s after disconnect, never in Parking.
 - **Graceful stop**: when power is lost, it keeps recording 5–30 s (default 10) and closes the segment cleanly. If power comes back in that window, recording continues and the interruption goes into the journal.
+
+If the app is killed during a drive (swiped away, dead battery, stopped by the system), the trip is not lost: `src/lib/tripRecovery.ts` writes it to disk every 30 s and the next launch closes it at its last sample and puts it in Trips. Nothing starts by itself. 🧪
 
 ## Thermal protection 🧪
 

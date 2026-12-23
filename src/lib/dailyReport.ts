@@ -334,7 +334,7 @@ ${jamRows ? `<h2>${tr('Aglomerat')}</h2><table>${jamRows}</table>` : ''}
   const name = `${tr('Rezumat')}_${dayStamp(new Date(from))}.pdf`
   const dest = new File(Paths.cache, name)
   if (dest.exists) dest.delete()
-  new File(uri).move(dest)
+  new File(uri).moveSync(dest)
 
   const evCount = sum('impacts') + sum('brakes') + sum('accels') + sum('turns')
   const caption = trips.length

@@ -288,7 +288,7 @@ export async function downloadSignsModel(quiet = false, newest = 0): Promise<boo
     for (const name of FILES) {
       const dest = new File(dir, name)
       if (dest.exists) dest.delete()
-      new File(tmp, name).move(dest)
+      new File(tmp, name).moveSync(dest)
     }
     applyExtras()
     setStatus({ state: 'ready', version: localModelVersion() })

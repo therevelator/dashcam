@@ -65,7 +65,7 @@ function load(): State {
 }
 function save() {
   try {
-    STATE_FILE.write(JSON.stringify(state))
+    STATE_FILE.writeSync(JSON.stringify(state))
   } catch {}
   listeners.forEach((l) => l())
 }

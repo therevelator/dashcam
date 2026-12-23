@@ -17,7 +17,7 @@ export function loadOwn(): OwnClip[] {
 
 export function saveOwn(own: readonly OwnClip[]) {
   try {
-    FILE.write(JSON.stringify(own))
+    FILE.writeSync(JSON.stringify(own))
   } catch (e) {
     console.warn('GoPro: evidența filmărilor nu s-a salvat', e)
   }

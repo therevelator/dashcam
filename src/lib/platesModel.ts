@@ -52,7 +52,7 @@ async function download(url: string, name: string): Promise<string | null> {
     if (!dir.exists) dir.create({ intermediates: true })
     const dest = new File(dir, name)
     if (dest.exists) dest.delete()
-    got.move(dest)
+    got.moveSync(dest)
     return toPath(dest.uri)
   } catch {
     try {

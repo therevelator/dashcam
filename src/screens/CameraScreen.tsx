@@ -51,9 +51,11 @@ import {
   tripEvent,
   tripPausedAt,
   tripSample,
+  tripSnapshot,
   tripTelegramText,
   type TripSummary,
 } from '../lib/trip'
+import { dropOpenTrip, saveOpenTrip } from '../lib/tripRecovery'
 import { QuickActions } from '../components/QuickActions'
 import { QuickPanel } from '../components/QuickPanel'
 import { QuickPicker } from '../components/Overlay'
@@ -1242,8 +1244,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       if (!loop.isRecording) autoStopped.current = true
     }
     const close = (reason: string, endAt?: number) => {
+      const normal = !!tripSnapshot()
       const s = endTrip()
       const j = journalEnd(s, reason, endAt)
+      if (normal) dropOpenTrip()
       // la Finish se vede doar rezumatul Offroad, deschis de el
       if (s && !s.offroad && endAt == null && tripSummaryOn.current) setTrip(s)
       // rezumatul pleacă și pe Telegram, sub comutatorul general de alerte
@@ -1297,6 +1301,18 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     return () => clearTimeout(t)
     // și wantsRecording: după Finish filmarea se închide abia peste o clipă, iar REC poate fi apăsat între timp
   }, [loop.isRecording, loop.wantsRecording.current, parking, offroad, tracking, settings.parking.resumeMin])
+
+  // copia de siguranță a drumului, dacă aplicația e închisă fără oprire
+  useEffect(() => {
+    const id = setInterval(saveOpenTrip, 30_000)
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') saveOpenTrip()
+    })
+    return () => {
+      clearInterval(id)
+      sub.remove()
+    }
+  }, [])
 
   // ---- butonul Parcare / Reia condusul + Alerte (ecranul principal) ----
   /** modul de condus din care am intrat în Parcare (la „Reia condusul” revenim pe el) */
@@ -1958,14 +1974,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       notify(tr('În Parcare camera este folosită pentru detecție; fotografiile nu sunt disponibile'), 'info')
       return
     }
-    if (signs.output) {
+    // semnele țin locul output-ului de poze; pe Android poza iese atunci din preview, ca în față + spate
+    if (signs.output && Platform.OS !== 'android') {
       notify(tr('Cât timp recunoașterea semnelor e activă, camera e ocupată și nu se pot face fotografii'), 'info')
       return
     }
     setFlash(true)
     setTimeout(() => setFlash(false), 120)
-    if (isDual) {
-      // în față + spate nu avem output de poze pe camera din spate: salvăm imaginea preview-ului
+    if (isDual || signs.output) {
+      // fără output de poze pe camera din spate: salvăm imaginea preview-ului
       try {
         const view = backPreviewView.current
         if (!view || Platform.OS !== 'android') throw new Error(tr('în modul Spate + Față fotografiile sunt disponibile doar pe Android'))

@@ -30,7 +30,7 @@ function readState(): { lastDaily?: string } {
 }
 function writeState(s: { lastDaily?: string }) {
   try {
-    STATE_FILE.write(JSON.stringify(s))
+    STATE_FILE.writeSync(JSON.stringify(s))
   } catch {}
 }
 
@@ -85,7 +85,7 @@ export async function queueDailySummary(d = new Date(), event?: 'daily', force =
     dir.create({ intermediates: true, idempotent: true })
     const dest = new File(dir, rep.name)
     if (dest.exists) dest.delete()
-    new File(toUri(rep.path)).copy(dest)
+    new File(toUri(rep.path)).copySync(dest)
     const old = dir
       .list()
       .filter((f): f is File => f instanceof File && /\.pdf$/i.test(f.name))

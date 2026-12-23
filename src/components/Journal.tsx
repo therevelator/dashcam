@@ -1290,7 +1290,7 @@ async function exportJournal(j: Journal, kind: 'txt' | 'gpx' | 'json' | 'csv' | 
       const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 })
       const dest = new File(Paths.cache, `calatorie_${stamp}.pdf`)
       if (dest.exists) dest.delete()
-      new File(uri).move(dest)
+      new File(uri).moveSync(dest)
       await shareFile(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: tr('Trimite raportul') })
       return
     }
@@ -1303,7 +1303,7 @@ async function exportJournal(j: Journal, kind: 'txt' | 'gpx' | 'json' | 'csv' | 
           : kind === 'csv'
             ? journalCsv(j)
             : JSON.stringify({ ...j, plates: journalPlates(j) }, null, 1)
-    f.write(body)
+    f.writeSync(body)
     const mime = { txt: 'text/plain', gpx: 'application/gpx+xml', csv: 'text/csv', json: 'application/json' }[kind]
     await shareFile(f.uri, { mimeType: mime, dialogTitle: tr('Trimite jurnalul') })
   } catch (e) {

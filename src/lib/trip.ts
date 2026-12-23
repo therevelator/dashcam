@@ -366,6 +366,13 @@ export function tripEvent(kind: 'impact' | 'brake' | 'accel' | 'turn' | 'pothole
   else cur.potholes = (cur.potholes ?? 0) + 1
 }
 
+/** Drumul normal în curs, pentru copia de siguranță (lib/tripRecovery.ts); null = niciunul sau Offroad. */
+export const tripSnapshot = () => (cur && !cur.offroad ? cur : null)
+/** Pune la loc un drum rămas neîncheiat când aplicația a fost închisă, ca să poată fi salvat. */
+export function tripRestore(t: NonNullable<ReturnType<typeof tripSnapshot>>) {
+  if (!cur) cur = t
+}
+
 /** Călătoria în desfășurare (pentru ecran), sau null. */
 export function liveTrip(): (Pick<TripSummary, 'start' | 'distance' | 'movingMs' | 'maxSpeed' | 'brakes' | 'impacts'> & { avgSpeed: number }) | null {
   const c = cur
@@ -431,7 +438,7 @@ export function listTrips(): TripSummary[] {
 function saveTrip(s: TripSummary) {
   try {
     const all = [s, ...listTrips()].slice(0, MAX_TRIPS)
-    file.write(JSON.stringify(all))
+    file.writeSync(JSON.stringify(all))
   } catch (e) {
     console.warn('Călătoria nu a putut fi salvată', e)
   }

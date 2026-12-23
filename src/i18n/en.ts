@@ -1667,6 +1667,7 @@ export const en: Record<string, string> = {
   'Pauză încheiată după {0} min; călătoria continuă': 'Break ended after {0} min; the trip continues',
   'pauză mai lungă de {0} min': 'break longer than {0} min',
   'intrare în parcare': 'entering parking',
+  'aplicația a fost închisă în timpul drumului': 'the app was closed during the trip',
   'oprită manual': 'stopped manually',
   'Nu există niciun mod Parcare. Setări → Moduri': 'There\'s no Parking mode. Settings → Modes',
   'Pauză (Parcare): călătoria continuă dacă reiei condusul în {resumeMin} min': 'Break (Parking): the trip continues if you resume driving within {resumeMin} min',

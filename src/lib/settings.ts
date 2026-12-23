@@ -1088,8 +1088,8 @@ const vault = createVault({ get: getSecureValue, set: setSecureValue, remove: de
 
 function writeFiles(json: string) {
   // întâi copia, apoi fișierul principal: oricând s-ar opri aplicația, unul din ele e întreg
-  backup.write(json)
-  file.write(json)
+  backup.writeSync(json)
+  file.writeSync(json)
 }
 
 /** true dacă fișierul are secrete în clar (sau e stricat și nu putem ști) */
