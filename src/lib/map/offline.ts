@@ -48,6 +48,8 @@ let state: OfflineMap = { file: null, job: null, latest: null, error: null }
 let task: DownloadTask | null = null
 /** a fost apăsat Pauză sau Șterge, deci oprirea nu e o eroare */
 let stopping: 'pause' | 'delete' | null = null
+/** eliberează descărcarea ștearsă: pe Android sistemul uită uneori să spună că s-a oprit */
+let letGo: (() => void) | null = null
 const listeners = new Set<() => void>()
 
 const set = (patch: Partial<OfflineMap>) => {
@@ -158,12 +160,13 @@ async function run(): Promise<void> {
   set({ error: null, job: { running: true, got: state.job?.got ?? 0, total: state.job?.total ?? 0 } })
   try {
     const v = await fetchLatest()
+    if (stopping === 'delete') return
     if (s.next?.version !== v.version || s.next.bytes !== v.bytes) {
       drop(partFile())
       save({ file: s.file, next: v })
     }
     const total = v.bytes
-    if (Paths.availableDiskSpace < total - gotSoFar(saved!) + KEEP_FREE) throw new Error(tr('Nu e destul loc pe telefon: harta are {0} MB.', { 0: Math.round(total / 1e6) }))
+    if (Paths.availableDiskSpace < total - gotSoFar(saved!) + KEEP_FREE) throw new Error(tr('Nu e destul loc pe telefon: harta are {0} MB, iar {1} MB trebuie să rămână liberi pentru filmări. Acum sunt liberi {2} MB.', { 0: Math.round(total / 1e6), 1: Math.round(KEEP_FREE / 1e6), 2: Math.round(Paths.availableDiskSpace / 1e6) }))
     const url = `${BASE}/${DATA}`
     let got = gotSoFar(saved!)
     set({ job: { running: true, got, total } })
@@ -180,8 +183,8 @@ async function run(): Promise<void> {
         // un fișier rămas fără urmă de continuare ar opri descărcarea nouă
         if (!from) drop(partFile())
         task = from ? DownloadTask.fromSavable(from, { onProgress }) : File.createDownloadTask(url, partFile(), { onProgress })
-        const done = from ? await task.resumeAsync() : await task.downloadAsync()
-        if (done) break
+        const done = await Promise.race([from ? task.resumeAsync() : task.downloadAsync(), new Promise<null>((r) => (letGo = () => r(null)))])
+        if (done || stopping === 'delete') break
         if (task.state === 'paused') save({ ...saved!, resume: task.savable() })
         break
       } catch (e) {
@@ -193,6 +196,7 @@ async function run(): Promise<void> {
         await new Promise((r) => setTimeout(r, 3000 * (attempt + 1)))
       } finally {
         task = null
+        letGo = null
       }
     }
     if (stopping === 'delete') {
@@ -237,6 +241,7 @@ export function deleteOfflineMap() {
   try {
     task?.cancel()
   } catch {}
+  letGo?.()
   drop(partFile())
   if (s.file) drop(dataFile(s.file))
   save({})

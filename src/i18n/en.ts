@@ -2744,7 +2744,6 @@ export const en: Record<string, string> = {
   'Curbă de nivel: la 20 m, groasă la 100 m': 'Contour line: every 20 m, thick every 100 m',
   'Un forestier mai șters e închis sau privat pe hartă. Gradele vin de la voluntarii OpenStreetMap și lipsesc sau greșesc uneori: starea drumului de azi o vezi doar tu.': 'A fainter track is closed or private on the map. Grades come from OpenStreetMap volunteers and are sometimes missing or wrong: only you can see the road\'s condition today.',
   'Harta României nu e publicată încă.': 'The map of Romania is not published yet.',
-  'Nu e destul loc pe telefon: harta are {0} MB.': 'Not enough space on the phone: the map is {0} MB.',
   'Fișierul hărții a venit stricat. Încearcă din nou.': 'The map file arrived damaged. Try again.',
   'Zona trece de 50 MB. Alege una mai mică.': 'The area is over 50 MB. Choose a smaller one.',
   'Arată harta în busolă': 'Show the map in the compass',
@@ -2872,4 +2871,6 @@ export const en: Record<string, string> = {
   'Semne oprite: telefonul nu ține pasul': 'Signs off: the phone can\'t keep up',
   'Semnele s-au oprit: telefonul nu ținea pasul și imaginea sacada. Le repornești din Acces rapid → Semne.': 'Sign recognition was turned off: the phone could not keep up and the picture stuttered. Turn it back on from Quick access → Signs.',
   'Semnele s-au oprit: telefonul le citea prea încet ca să le prindă din mers. Le repornești din Acces rapid → Semne.': 'Sign recognition was turned off: the phone read signs too slowly to catch them while driving. Turn it back on from Quick access → Signs.',
+  'Nu e destul loc pe telefon: harta are {0} MB, iar {1} MB trebuie să rămână liberi pentru filmări. Acum sunt liberi {2} MB.': 'Not enough space on the phone: the map is {0} MB, and {1} MB must stay free for recordings. {2} MB are free now.',
+  'Harta României pe telefon, pentru Offroad fără semnal': 'Map of Romania on the phone, for Offroad with no signal',
 }

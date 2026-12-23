@@ -58,6 +58,7 @@ import { ObdSection } from '../components/ObdSettings'
 import { GoproSection } from '../components/GoproSettings'
 import { DriveSection } from '../components/DriveSettings'
 import { SurveillanceSection } from '../components/SurveillanceSettings'
+import { MapDownloads } from '../components/offroad/MapDownloads'
 import { OffroadSection } from '../components/offroad/OffroadSettings'
 import { PrivacySection } from '../components/PrivacySettings'
 import { Paths } from 'expo-file-system'
@@ -158,6 +159,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       pages: [
         ...(onOpenDrive ? [{ id: 'dash', title: N_('Panou de bord'), icon: 'speedometer-outline' as IconName, hint: N_('Călătoria live, viteza, forța g, pe tot ecranul'), go: onOpenDrive }] : []),
         { id: 'offroad', title: N_('Offroad'), icon: 'compass-outline', hint: N_('Busolă mare, înclinometru, întoarcere pe traseu, obstacole'), render: () => <OffroadSection onOpen={onOpenOffroad} /> },
+        { id: 'maps', title: N_('Hărți offline'), icon: 'map-outline', hint: N_('Harta României pe telefon, pentru Offroad fără semnal'), render: () => <Section title={tr('Hărți offline')}><MapDownloads /></Section> },
         { id: 'driving', title: N_('Condus'), icon: 'car-outline', hint: N_('Frână bruscă, mod noapte automat, scor, rezumatul drumului'), render: () => <DrivingSection /> },
         { id: 'alerts', title: N_('Alerte la condus'), icon: 'notifications-outline', hint: N_('Bip peste viteză, oboseală, condus agitat'), render: () => <AlertsSection /> },
         { id: 'speedmap', title: N_('Limite de viteză din hartă'), icon: 'speedometer-outline', hint: N_('Harta offline cu limitele drumurilor'), render: () => <SpeedMapSection /> },

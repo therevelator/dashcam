@@ -27,6 +27,7 @@ export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
           onOpen?.()
         }}
       />
+      <MapDownloads />
       {o.enabled && (
         <>
           {onOpen && <TextButton title={tr('Deschide ecranul Offroad')} onPress={onOpen} />}
@@ -40,7 +41,6 @@ export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
             ]}
             onChange={(phoneIn) => set({ phoneIn })}
           />
-          <MapDownloads />
           <ThemeChoice />
           <DataConfig />
           <ToggleRow

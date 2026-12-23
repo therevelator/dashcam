@@ -16,7 +16,7 @@ Topographic map for [Offroad mode](offroad.md), drawn by MapLibre Native from on
 - `src/lib/map/offline.ts`: Romania file: progress, pause, resume, update, delete. The old map stays until the new one is complete. The version is in the file name, because MapLibre remembers a file's directory by its address.
 - `src/lib/map/zones.ts`: areas. OpenFreeMap allows at most 3,000 tiles and 50 MB per download, started by the user, so the limit is about 70 by 70 km.
 - `src/lib/map/assets.ts`: copies the fonts and icons from the app to files; MapLibre reads letters only from an address. Letters outside Latin and Cyrillic are not drawn.
-- `src/components/offroad/OffroadMap.tsx`: the map itself, used by the compass and by the full screen (`MapScreen.tsx`). `MapDownloads.tsx` is the download list, also in Settings.
+- `src/components/offroad/OffroadMap.tsx`: the map itself, used by the compass and by the full screen (`MapScreen.tsx`). `MapDownloads.tsx` is the download list, also in *Settings → Offline maps* and *Settings → Offroad*, with Offroad mode on or off. The download needs the size of the map plus 500 MB free.
 
 ## Colours
 
