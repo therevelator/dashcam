@@ -51,7 +51,7 @@ export function savePhotoMeta(photoPath: string, at = Date.now()) {
       else meta.sign = label
     }
     const st = getObd()
-    if (st.status === 'ready' || st.status === 'ecuOff') {
+    if (st.status === 'ready') {
       const hud = getSettings().obd.hudKeys ?? []
       const keys = [...hud, ...METRICS.map((m) => m.key).filter((k) => !hud.includes(k))]
       const vals: [ObdKey, number][] = []

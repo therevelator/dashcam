@@ -681,7 +681,7 @@ export interface ObdCarProfile {
   protocol?: string
   /** PID-urile mod 01 pe care mașina zice că le are (din 0100/0120/…), hex „0C”, „0D”… */
   pids: string[]
-  /** combustibil, pentru consumul din MAF: benzină / motorină / electric (fără consum) */
+  /** combustibilul mașinii */
   fuel: 'petrol' | 'diesel' | 'ev' | 'unknown'
   /** ultima dată când s-a conectat */
   lastSeen?: number

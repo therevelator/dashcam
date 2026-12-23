@@ -1,5 +1,6 @@
 import { gradesOf } from './overlay'
 import { SIGNS } from './signs'
+import { topSpeed } from './speedCore'
 import type { ClipTrack } from './track'
 
 /** Statisticile unui clip, din fișierul de traseu salvat lângă el (fără să atingem video-ul). */
@@ -42,10 +43,9 @@ const hav = (lat1: number, lon1: number, lat2: number, lon2: number) => {
 export function clipStats(t: ClipTrack): ClipStats {
   const s = t.samples
   let distance = 0
-  let maxSpeed = 0
+  const maxSpeed = topSpeed(s.map((p) => ({ t: p[0], lat: p[1], lon: p[2], spd: p[3] })))?.v ?? 0
   let moving = 0
   for (let i = 0; i < s.length; i++) {
-    if (s[i][3] >= 0) maxSpeed = Math.max(maxSpeed, s[i][3])
     if (i > 0) {
       const d = hav(s[i - 1][1], s[i - 1][2], s[i][1], s[i][2])
       const dt = (s[i][0] - s[i - 1][0]) / 1000

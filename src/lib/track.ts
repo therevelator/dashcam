@@ -24,6 +24,8 @@ export interface TrackSample {
   alt: number
   /** direcție grade, -1 = necunoscută */
   hdg: number
+  /** precizia poziției, m */
+  acc?: number
   /** limita de viteză aplicată în momentul ăsta (semn sau hartă, ca pe ecran), km/h; 0 = necunoscută */
   lim: number
 }
@@ -71,11 +73,13 @@ export function pushSample(
   heading: number | null = null,
   /** limita de viteză aplicată acum (cea de pe ecran), km/h; 0 = necunoscută */
   limitKmh = 0,
+  /** ora probei (nu a sosirii) și precizia ei */
+  at: { t?: number; accuracy?: number | null } = {},
 ) {
-  const t = Date.now()
+  const t = at.t ?? Date.now()
   const last = buffer[buffer.length - 1]
-  // GPS-ul poate raporta mai des de 1/s; păstrăm cel mult o probă la 900 ms
-  if (last && t - last.t < 900) return
+  // GPS-ul poate raporta mai des de 1/s; păstrăm cel mult o probă la 800 ms
+  if (last && t - last.t < 800) return
   buffer.push({
     t,
     lat,
@@ -84,6 +88,7 @@ export function pushSample(
     alt: altitude ?? NaN,
     hdg: heading != null && heading >= 0 ? heading : -1,
     lim: limitKmh > 0 ? Math.round(limitKmh) : 0,
+    ...(at.accuracy != null && { acc: at.accuracy }),
   })
   if (buffer.length > MAX_SAMPLES) buffer.splice(0, buffer.length - MAX_SAMPLES)
 }

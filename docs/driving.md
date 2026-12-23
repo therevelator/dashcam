@@ -48,15 +48,18 @@ Priority order: **sign read by the camera (yellow temporary signs included) > ex
 - *Recordings → Trips*: map with event markers, speed/altitude profile, speed bands, departure → arrival addresses, acceleration chart, traffic jams (average under 15 km/h for ≥ 2 min and 150 m, red stripes on the map).
 - Average speed = distance / total duration; *Moving average* separately.
 - Trip summary on screen and on Telegram at the end.
-- PDF report and CSV per second from the trip (`src/lib/tripReport.ts`), including OBD charts if the adapter was connected. The PDF has every section of *Trip details*, in the same order: add new sections in both places (shared parts are in `src/lib/tripView.ts`). The street map under the route (`src/lib/mapTiles.ts`) needs internet when the PDF is made; without it only the route is drawn.
+- **Speeds are only measured ones** (`src/lib/speedCore.ts`). Every GPS fix goes to the trip with its own time, not through React rendering, so a busy phone doesn't lose the fast ones. The maximum is taken from the saved route: a single GPS spike that its neighbours contradict is dropped, a position jump never becomes a speed, and if the GPS speed is missing or stuck, the distance between positions over 10 s gives a lower bound. Unknown stays unknown. Older trips are recomputed from their saved route when opened; fixes that were never saved can't be recovered.
+- 🧪 **Exports are at the top of *Trip details***, under the big numbers: PDF, ZIP (PDF, text, JSON, GPX, CSV and the kept clips with their track files), GPX, CSV, JSON, text. A trip with only a summary (journal off, or very old) has PDF, ZIP, JSON and text.
+- Nothing about OBD is shown, on screen or in the PDF, if the car didn't answer during the trip.
+- PDF report and CSV per second from the trip (`src/lib/tripReport.ts`), including OBD charts if the car answered. The PDF has every section of *Trip details*, in the same order: add new sections in both places (shared parts are in `src/lib/tripView.ts`). The street map under the route (`src/lib/mapTiles.ts`) needs internet when the PDF is made; without it only the route is drawn.
 
 ## Journal
 
-Every trip, everything except video: events with time to the second and place, stops with duration and Google Maps link, signs, Stop/Yield checks, temperatures, battery, power, plates, clips, OBD values. Export as text / GPX / JSON. Stored in `Documents/journal/`.
+Every trip, everything except video: events with time to the second and place, stops with duration and Google Maps link, signs, Stop/Yield checks, temperatures, battery, power, plates, clips, OBD values. Exports: see Trips. Stored in `Documents/journal/`.
 
 ## Driver score
 
-0–100 with fixed weights: speed vs limit 10 %, braking 20 %, acceleration 20 %, cornering 20 %, impacts 20 %, fatigue and night 10 %. Stop/Yield checks stay in the trip journal but do not count. Harsh events are counted from telemetry (≥ 0.3 g front/back, ≥ 0.4 g lateral, ignored under 7 km/h). Unmeasured components are left out of the average. Trend over trips and 7/30 days, explanation of every deduction. Rules: `src/lib/score.ts`, and in the app (*How it is calculated*).
+0–100 with fixed weights: speed vs limit 10 %, braking 20 %, acceleration 20 %, cornering 20 %, impacts 20 %, fatigue and night 10 %. Stop/Yield checks stay in the trip journal but do not count. Per 100 km (a trip under 20 km counts as 20 km): −4 per hard braking, −3 per hard acceleration or sharp turn; −50 per impact. Harsh events are counted from telemetry (≥ 0.3 g front/back, ≥ 0.4 g lateral, ignored under 7 km/h) **only when GPS shows the same manoeuvre**, so potholes shaking the phone don't count; a shock after which the car keeps its speed isn't an impact. Speed is judged only where the limit came from a sign or was set on the map; an estimated limit is still shown on the camera screen but doesn't count. Unmeasured components are left out of the average. All six components are open near the top of *Trip details*. After changing a rule raise `SCORE_VERSION`. Checked by `tools/trip/check_trip.mts`. Trend over trips and 7/30 days, explanation of every deduction. Rules: `src/lib/score.ts`, and in the app (*How it is calculated*).
 
 ## Potholes 🧪
 

@@ -1,8 +1,9 @@
 import { File, Paths } from 'expo-file-system'
 import { t as tr } from '../i18n'
 import { journalEnd, journalRestore, journalSnapshot } from './journal'
+import { scoreJournal } from './score'
 import { restoreSamples, samplesSince, type TrackSample } from './track'
-import { endTrip, tripActive, tripRestore, tripSnapshot } from './trip'
+import { endTrip, setTripScore, tripActive, tripRestore, tripSnapshot } from './trip'
 
 /**
  * Drumul în curs stă în memorie. Dacă aplicația e închisă din lista de aplicații, telefonul rămâne fără
@@ -74,7 +75,9 @@ export function recoverOpenTrip() {
     restoreSamples(samples)
     tripRestore(trip)
     if (journal) journalRestore(journal)
-    journalEnd(endTrip(end), tr('aplicația a fost închisă în timpul drumului'), end)
+    const s = endTrip(end)
+    const j = journalEnd(s, tr('aplicația a fost închisă în timpul drumului'), end)
+    if (s && j) setTripScore(s, scoreJournal(j).total)
   } catch (e) {
     console.warn('Drumul rămas deschis nu s-a putut citi', e)
   }

@@ -64,6 +64,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 - **Local HTTP to 127.0.0.1 from Kotlin must use a plain socket:** release builds block HttpURLConnection and OkHttp over `http://`.
 - **The old name stays in the ids on purpose:** `com.dashcam.app`, the `dashcam://` scheme, the slug, storage and keychain ids, module names. Changing them would install a second app without the owner's clips and settings. `expo prebuild` names the iOS project `IronGateDrive`, and `build.yml` uses that name.
 - **Translations live in the single `en` object** of `src/i18n/en.ts`. A second object there is never read. `node scripts/check-i18n.js` must say OK after a merge.
+- **Never show a guessed value.** The owner asked for this in the whole app: what isn't measured is "—", *not measured* or missing.
 - **Trip details and the trip PDF go together:** a new section on the screen (`JournalDetail` in `src/components/Journal.tsx`) also goes in `journalHtml` (`src/lib/tripReport.ts`).
 - **The first letters of a clip's name decide its section** in Clips and which limit deletes it: `OffRoad_`, `PARCARE_`, otherwise road (`src/lib/storage.ts`). Do not rename these prefixes.
 - **Offroad and Parking exclude each other** in `updateSettings` (`withoutOffroadParking`), not only in the buttons.
@@ -95,8 +96,9 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Newer models:** at app start the app looks for a newer sign model and, on Android, plate model, and downloads it in the background.
 - **Clips screen:** Loop lists every clip in chronological order, saved ones with a green border and impact ones with a red border; Saved and Impact show only their own. *Delete all* in all three lists; anything that touches impact clips asks twice. See [docs/recording.md](docs/recording.md).
 - **Impact:** only hits from the side, front or back are saved. Potholes and other mostly vertical shocks never are. Hard braking clips go to Saved.
+- **Trip numbers are only measured ones:** maximum speed comes from the saved route, every GPS fix is recorded with its own time, OBD appears only when the car answered, fuel consumption only from PID 5E. The exports (PDF, ZIP with clips, GPX, CSV, JSON, text) and the six score components are at the top of *Trip details*. See [docs/driving.md](docs/driving.md).
 - **Trips and reports:** the trip map no longer frames an empty area and shows potholes. The trip PDF has everything *Trip details* shows, with streets under the route when there is internet. The evidence ZIP holds a full `report.pdf` and `trip_details.pdf`, the trip report cut to exactly the clip's interval. See [docs/privacy.md](docs/privacy.md).
-- **Driver score:** weights are speed 10, braking 20, acceleration 20, turns 20, impacts 20, fatigue and night 10. Stop / Yield no longer counts, but stays listed in the trip.
+- **Driver score:** milder deductions, potholes no longer count as harsh manoeuvres, estimated limits don't count, and lists, Telegram and details use the same formula. Weights are speed 10, braking 20, acceleration 20, turns 20, impacts 20, fatigue and night 10. Stop / Yield no longer counts, but stays listed in the trip.
 - **English:** about 330 texts that stayed in Romanian are translated, including evidence file names, sign names, mode and clip reasons in trips already saved.
 - **Telegram off means no warning:** with Telegram alerts switched off, the app no longer says that no token is set (at startup, when Parking starts, in Surveillance settings). The confirmation shown when Surveillance is turned on still mentions it.
 - **App icon:** a dashcam over a night road.
@@ -111,6 +113,8 @@ All the work that started on 2026-12-21 and is on `main`:
 ## Not tested on a phone
 
 From the latest pushes:
+
+- **Maximum speed, driver score, exports at the top of *Trip details*, trip ZIP, no OBD without the car:** type check, `tools/trip/check_trip.mts` (simulated drives through the real trip code) and browser pictures. The cause of the wrong maximum (130 driven, 60 reported) is deduced from the code. To check on the road: maximum speed against the dashboard, the score of a normal trip, and every export button.
 
 - **Separate Offroad, automatic Parking and return to driving:** type check, check scripts and browser pictures of the Offroad screens. Pausing and resuming the trip, starting and stopping the recording around Offroad, the 5-minute switch and the wake-up when the car moves were never run on a phone.
 - **The P button, parking clip clean-up, Offroad summary and sections in Clips:** type check, check scripts, a JavaScript bundle, and browser pictures with made-up data (P button in all ten themes, Offroad summary, PDF). The map inside the summary, the contour image in the PDF, cutting the clip when a mode changes and automatic deletion were never run on a phone.
