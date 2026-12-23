@@ -114,7 +114,7 @@ map.fitBounds(L.latLngBounds(all),{padding:[40,40],maxZoom:16});
         list.length > 0 && (
           <View style={[styles.bar, { bottom: insets.bottom + 12 }]}>
             <Text style={styles.text}>
-              {list.length}{' '}{t('gropi ·')}{' '}<Text style={{ color: LEVEL_COLOR[2] }}>{counts[2]}{' '}{t('mari')}</Text> ·{' '}
+              {list.length}{' '}{list.length === 1 ? t('groapă ·') : t('gropi ·')}{' '}<Text style={{ color: LEVEL_COLOR[2] }}>{counts[2]}{' '}{t('mari')}</Text> ·{' '}
               <Text style={{ color: LEVEL_COLOR[1] }}>{counts[1]}{' '}{t('medii')}</Text> ·{' '}
               <Text style={{ color: LEVEL_COLOR[0] }}>{counts[0]}{' '}{t('mici')}</Text>
               {'\n'}

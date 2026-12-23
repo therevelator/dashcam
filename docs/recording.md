@@ -40,6 +40,7 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 
 ## Photos
 
+- File names start with `FOTO_` and the date; in Offroad with `OffRoad_`.
 - Photo button while recording, at the sensor's maximum resolution (`photoMaxResolution`). In Rear + Front mode, and on Android while sign recognition is running, the photo is a snapshot of the preview, so it is smaller.
 - Each photo gets a `.json` sidecar (location, speed, OBD values) so the overlay can be chosen at export, see [overlay-export.md](overlay-export.md).
 

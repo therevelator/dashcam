@@ -436,7 +436,7 @@ function ClipList({
         !data.length ? undefined : tab === 'impact' ? (
           <View style={styles.listHeader}>
             <Text style={[styles.itemHint, { flex: 1 }]}>
-              {data.length}{' '}{tr('clipuri blocate ·')}{' '}{formatBytes(totalBytes(data))}{' '}{tr('· se șterg doar manual')}
+              {data.length}{' '}{data.length === 1 ? tr('clip blocat ·') : tr('clipuri blocate ·')}{' '}{formatBytes(totalBytes(data))}{' '}{tr('· se șterg doar manual')}
             </Text>
             <ClearButton label={tr('Șterge tot')} onPress={askImpact} />
           </View>

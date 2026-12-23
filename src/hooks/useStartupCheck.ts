@@ -9,6 +9,7 @@ import { t } from '../i18n'
 /** sub atât spațiu liber (peste minimul setat) avertizăm: abia încap câteva minute la rezoluție mare */
 const LOW_SPACE_EXTRA = 1.5 * 1024 ** 3
 const LOW_BATTERY = 0.2
+const SHOW_MS = 20_000
 
 /**
  * O singură verificare la pornire: spațiu liber pe volumul curent, baterie și dacă există token Telegram.
@@ -55,5 +56,11 @@ export function useStartupCheck(): [string[], () => void] {
       cancelled = true
     }
   }, [])
+  // stă peste imagine: pe drum nu trebuie atins ca să dispară
+  useEffect(() => {
+    if (!lines.length) return
+    const id = setTimeout(() => setLines([]), SHOW_MS)
+    return () => clearTimeout(id)
+  }, [lines])
   return [lines, () => setLines([])]
 }

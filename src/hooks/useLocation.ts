@@ -15,6 +15,8 @@ export interface GpsFix {
   heading: number | null
 }
 
+const RETRY_MS = 3000
+
 /**
  * Poziția și viteza din GPS, sau null dacă nu avem fix / permisiune.
  *
@@ -35,16 +37,24 @@ export function useLocation(enabled: boolean, onFix?: (fix: GpsFix, t: number) =
     let cancelled = false
     const clock = new FixClock()
     let staleTimer: ReturnType<typeof setTimeout> | null = null
-    ;(async () => {
+    let retryTimer: ReturnType<typeof setTimeout> | null = null
+    // La prima instalare ecranul camerei pornește înaintea răspunsului la permisiune, iar locația poate fi
+    // oprită din sistem: mai încercăm până merge, altfel n-am avea GPS până la următoarea pornire.
+    const retry = () => {
+      if (!cancelled) retryTimer = setTimeout(() => void watch(false).catch(retry), RETRY_MS)
+    }
+    /** `ask`: Android poate propune o singură dată pornirea locației din sistem */
+    const watch = async (ask: boolean) => {
       // permisiunea s-a cerut la prima pornire; aici doar verificăm, fără dialog
       const perm = await Location.getForegroundPermissionsAsync()
-      if (cancelled || perm.status !== 'granted') return
-      sub = await Location.watchPositionAsync(
-        { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 0 },
+      if (cancelled) return
+      if (perm.status !== 'granted') return retry()
+      const s = await Location.watchPositionAsync(
+        { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 0, mayShowUserSettingsDialog: ask },
         (loc) => {
-          const s = loc.coords.speed
+          const speed = loc.coords.speed
           const next: GpsFix = {
-            speed: s != null && s >= 0 ? s : null,
+            speed: speed != null && speed >= 0 ? speed : null,
             latitude: loc.coords.latitude,
             longitude: loc.coords.longitude,
             accuracy: loc.coords.accuracy ?? null,
@@ -57,12 +67,15 @@ export function useLocation(enabled: boolean, onFix?: (fix: GpsFix, t: number) =
           staleTimer = setTimeout(() => setFix(null), 5000)
         },
       )
-      if (cancelled) sub.remove()
-    })().catch(() => {})
+      if (cancelled) s.remove()
+      else sub = s
+    }
+    watch(true).catch(retry)
     return () => {
       cancelled = true
       sub?.remove()
       if (staleTimer) clearTimeout(staleTimer)
+      if (retryTimer) clearTimeout(retryTimer)
     }
   }, [enabled])
 

@@ -122,6 +122,7 @@ const OFFROAD = 'OffRoad_'
 /** Filmat în modul Offroad? O spune numele: așa rămâne și după salvare, mutare pe card sau copiere pe Drive. */
 export const isOffroadName = (name: string) => name.startsWith(OFFROAD)
 
+const PHOTO = 'FOTO_' // i18n-ignore: prefix de fișier
 const PARKING = 'PARCARE_' // i18n-ignore: prefix de fișier
 /** Filmat în modul Parcare? Tot din nume. */
 export const isParkingName = (name: string) => name.startsWith(PARKING)
@@ -361,6 +362,14 @@ export async function keepFile(pathOrUri: string, opts: KeepOptions = {}): Promi
     if (opts.offroad && !isOffroadName(src.name)) {
       try {
         src.rename(`${OFFROAD}${stamp()}${/\.\w+$/.exec(src.name)?.[0] ?? ''}`)
+      } catch (e) {
+        console.warn('Redenumirea a eșuat', e)
+      }
+    }
+    // pozele ies din cameră cu nume de fișier temporar
+    else if (/^VisionCamera_.*\.jpe?g$/i.test(src.name)) {
+      try {
+        src.rename(`${PHOTO}${stamp()}.jpg`)
       } catch (e) {
         console.warn('Redenumirea a eșuat', e)
       }

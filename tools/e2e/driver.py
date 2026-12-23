@@ -25,7 +25,8 @@ class App:
         self.fail = []
         adb('root'); time.sleep(3); adb('wait-for-device')
         print(adb('install', '-r', apk, timeout=300))
-        sh('settings put system screen_off_timeout 1800000')
+        # ferestrele sistemului (mod ecran complet, „nu răspunde”) acoperă aplicația
+        sh('settings put system screen_off_timeout 1800000; settings put secure immersive_mode_confirmations confirmed; settings put global hide_error_dialogs 1; settings put secure location_mode 3')
         sh('logcat -G 16M; logcat -c')
         self.lc = subprocess.Popen(['adb', 'logcat', '-v', 'time'], stdout=open(f'{out}/logcat.txt', 'wb'))
         self.d = u2.connect()
@@ -89,7 +90,15 @@ class App:
     def wait(self, pat, sec=10):
         end = time.time() + sec
         while True:
-            n = self.find(pat)
+            all = self.nodes()
+            n = self.find(pat, all)
+            if not n:
+                # dialogurile altora: „X isn't responding”, precizia locației Google
+                for t in ('Close app', 'NO THANKS', 'No, thanks', 'Got it', 'GOT IT'):
+                    b = self.find(f'^{t}$', all)
+                    if b:
+                        self.say('închid dialogul sistemului', t)
+                        sh(f"input tap {(b['b'][0] + b['b'][2]) // 2} {(b['b'][1] + b['b'][3]) // 2}")
             if n or time.time() > end:
                 return n
             time.sleep(0.4)
@@ -102,7 +111,8 @@ class App:
                 self.say('  pe ecran:', self.texts()[:60])
             return False
         x, y = (n['b'][0] + n['b'][2]) // 2, (n['b'][1] + n['b'][3]) // 2
-        sh(f'input tap {x} {y}')
+        # 90 ms, ca un deget: „input tap” ridică după 5 ms
+        sh(f'input swipe {x} {y} {x} {y} 90')
         time.sleep(0.8)
         return True
 
