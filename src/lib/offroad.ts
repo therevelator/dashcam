@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics'
+import { Alert } from 'react-native'
 import { Directory, File, Paths } from 'expo-file-system'
 import { beepSequence, softBeep } from '../hooks/useSpeedAlert'
 import type { GpsFix } from '../hooks/useLocation'
@@ -261,6 +262,20 @@ function addPoint(g: GpsFix) {
   }
 }
 
+/**
+ * La deschiderea aplicației nu pornește singur nici condusul, nici Parcarea, nici Offroad. Rămâne doar
+ * un traseu Offroad neîncheiat (aplicația s-a închis pe drum): el se termină la Finish.
+ */
+export function resetAtLaunch() {
+  const s = getSettings()
+  const parking = s.modes.find((m) => m.id === s.activeModeId)?.isParking
+  const drive = s.modes.find((m) => !m.isParking)
+  if (s.offroad.enabled) loadOffroad()
+  const enabled = s.offroad.enabled && !!trail
+  if (enabled !== s.offroad.enabled || (parking && drive))
+    updateSettings((x) => ({ ...x, activeModeId: parking && drive ? drive.id : x.activeModeId, offroad: { ...x.offroad, enabled } }))
+}
+
 /** Pornește / oprește modul Offroad. La oprire traseul în curs se salvează, nu rămâne agățat. */
 export function setOffroad(enabled: boolean) {
   if (!enabled) {
@@ -268,6 +283,37 @@ export function setOffroad(enabled: boolean) {
     stopTrail()
   }
   updateSettings((x) => ({ ...x, offroad: { ...x.offroad, enabled } }))
+}
+
+/** traseul abia încheiat, cu rezumatul de arătat */
+let finished: TrailInfo | null = null
+export const finishedTrail = () => finished
+export const closeFinished = () => {
+  finished = null
+  emit()
+}
+
+/**
+ * Finish: încheie traseul, oprește Offroad și deschide rezumatul complet. Doar de aici se iese din
+ * Offroad; oprirea filmării nu încheie nimic.
+ */
+export function askFinish() {
+  if (!trail) return setOffroad(false)
+  Alert.alert(tr('Închei traseul?'), tr('Înregistrarea Offroad se oprește, vezi rezumatul complet și revii la condus. Traseul rămâne în Trasee.'), [
+    { text: tr('Nu'), style: 'cancel' },
+    {
+      text: tr('Încheie'),
+      onPress: () => {
+        const keep = stopTrail()
+        // nu s-a putut scrie: mesajul a apărut, iar traseul rămâne deschis
+        if (trail) return
+        setOffroad(false)
+        if (keep) finished = saved[0]
+        else notify(tr('Traseu sub 50 m: nu s-a păstrat'))
+        emit()
+      },
+    },
+  ])
 }
 
 // ---------------------------------------------------------------- întoarcerea

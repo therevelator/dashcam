@@ -12,6 +12,7 @@ export function useOffroadState() {
 /**
  * Partea de fundal a modului Offroad, în CameraScreen (mereu montat): traseul, întoarcerea,
  * obstacolele și avertizarea de răsturnare merg pe orice ecran al aplicației. Oprit = nu face nimic.
+ * Întoarce true cât e un traseu în curs.
  */
 export function useOffroad(gps: GpsFix | null, altitude: { current: { altitude: number | null } }, parking: boolean) {
   const o = useSettings().offroad
@@ -32,4 +33,5 @@ export function useOffroad(gps: GpsFix | null, altitude: { current: { altitude: 
   // senzorii de înclinare merg doar cât înregistrezi un traseu (ecranul Offroad îi pornește și el)
   const tilt = o.enabled && offroadTilt(o) && o.tiltAlerts && !!o.zero && tracking && !parking
   useEffect(() => (tilt ? watchTilt() : undefined), [tilt])
+  return tracking && o.enabled
 }

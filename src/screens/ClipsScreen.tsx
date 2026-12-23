@@ -1,4 +1,3 @@
-import { useVideoPlayer, VideoView } from 'expo-video'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -6,6 +5,8 @@ import { ExportSheet, type ExportTarget } from '../components/ExportSheet'
 import { RouteMap } from '../components/RouteMap'
 import { ClipDetails } from '../components/ClipDetails'
 import { DriverScoreView, JournalList } from '../components/Journal'
+import { TrailHistory } from '../components/offroad/History'
+import { Player } from '../components/Player'
 import { PotholeMap } from '../components/PotholeMap'
 import { colors, Header } from '../components/ui'
 import { notify } from '../lib/events'
@@ -98,6 +99,8 @@ export function ClipsScreen({
   }
   const { split, landscape } = useScreenLayout()
   const cols = split && landscape ? 2 : 1
+  /** Offroad e altă zonă: traseele ei stau aici, nu la Călătorii */
+  const [offroadPart, setOffroadPart] = useState<'trails' | 'clips'>('trails')
   const [loop, setLoop] = useState<ClipItem[]>([])
   const [saved, setSaved] = useState<ClipItem[] | null>(null)
   const [impact, setImpact] = useState<ClipItem[]>([])
@@ -158,12 +161,25 @@ export function ClipsScreen({
           </ScrollView>
         }
       />
+      {tab === 'offroad' && (
+        <View style={[styles.tabs, styles.parts]}>
+          {(['trails', 'clips'] as const).map((x) => (
+            <Pressable key={x} onPress={() => setOffroadPart(x)} accessibilityRole="button" style={[styles.tab, { flex: 1, alignItems: 'center' }, offroadPart === x && styles.tabOn]}>
+              <Text style={[styles.tabText, offroadPart === x && styles.tabTextOn]}>{x === 'trails' ? tr('Trasee') : tr('Clipuri')}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
       {tab === 'potholes' ? (
         <PotholeMap />
       ) : tab === 'journal' ? (
         <JournalList onPlay={setPlaying} openStart={openTrip} />
       ) : tab === 'score' ? (
         <DriverScoreView onPlay={setPlaying} />
+      ) : tab === 'offroad' && offroadPart === 'trails' ? (
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 8 }}>
+          <TrailHistory />
+        </ScrollView>
       ) : saved == null ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.text} />
       ) : (
@@ -538,34 +554,10 @@ function ShareButton({ onPress }: { onPress: () => void }) {
   )
 }
 
-/**
- * Bara de sus stă în afara video-ului: controalele native ale player-ului înghițeau atingerile
- * de pe butonul de închidere pus peste ele. Back-ul telefonului închide și el (onRequestClose).
- */
-function Player({ uri, onClose }: { uri: string; onClose: () => void }) {
-  useLang()
-  const insets = useSafeAreaInsets()
-  const player = useVideoPlayer(uri, (p) => p.play())
-  const name = decodeURIComponent(uri.split('/').pop() ?? '')
-  return (
-    <View style={{ flex: 1, backgroundColor: '#000', paddingLeft: insets.left, paddingRight: insets.right }}>
-      <View style={[styles.playerBar, { paddingTop: insets.top + 4 }]}>
-        <Pressable onPressIn={onClose} style={styles.playerBack} hitSlop={16}>
-          <Ionicons name="chevron-back" size={28} color="#fff" />
-          <Text style={styles.playerBackText}>{tr('Înapoi')}</Text>
-        </Pressable>
-        <Text style={styles.playerName} numberOfLines={1}>
-          {name}
-        </Text>
-      </View>
-      <VideoView player={player} style={{ flex: 1 }} nativeControls contentFit="contain" />
-    </View>
-  )
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
   tabs: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderRadius: 10, padding: 3 },
+  parts: { marginHorizontal: 16, marginTop: 12 },
   tab: { minHeight: 32, paddingVertical: 4, paddingHorizontal: 12, borderRadius: 8, justifyContent: 'center' },
   tabOn: { backgroundColor: colors.text },
   tabTextOn: { color: colors.header, fontWeight: '700' },
@@ -590,10 +582,6 @@ const styles = StyleSheet.create({
   listHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 10 },
   clearBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.accent, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 },
   clearText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  playerBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingBottom: 4, backgroundColor: '#000' },
-  playerBack: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingRight: 12 },
-  playerBackText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  playerName: { flex: 1, color: '#aaa', fontSize: 13 },
 })
 
 /** Poza pe tot ecranul; atinge oriunde (sau Înapoi) ca să închizi. */

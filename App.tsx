@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar'
 import * as Location from 'expo-location'
 import * as MediaLibrary from 'expo-media-library'
 import { useEffect, useRef, useState } from 'react'
-import { BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { BackHandler, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera'
 import { colors } from './src/components/ui'
@@ -19,6 +19,10 @@ import { NavFrame, type NavTarget } from './src/components/NavFrame'
 import { ObdScreen } from './src/screens/ObdScreen'
 import { OffroadScreen } from './src/screens/OffroadScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
+import { closeFinished, finishedTrail, resetAtLaunch } from './src/lib/offroad'
+import { ALL_ORIENTATIONS } from './src/lib/orientations'
+import { useOffroadState } from './src/hooks/useOffroad'
+import { TrailReport } from './src/components/offroad/TrailReport'
 import { ensureDirs } from './src/lib/storage'
 import { startRetention } from './src/lib/retention'
 import { lang, t as tr, useLang } from './src/i18n'
@@ -28,16 +32,33 @@ import './src/lib/stamp'
 
 type Screen = 'camera' | 'settings' | 'clips' | 'drive' | 'obd' | 'offroad' | 'status'
 
+// o dată, înainte de primul ecran: nimic nu pornește singur la deschidere
+resetAtLaunch()
+
 export default function App() {
   useLang()
   const camera = useCameraPermission()
   const mic = useMicrophonePermission()
   const [asked, setAsked] = useState(false)
-  const [screen, setScreen] = useState<Screen>('camera')
+  const offroad = useSettings().offroad.enabled
+  /** Offroad e altă zonă: cât e pornit, ecranul lui ține locul camerei și al panoului de bord */
+  const home: Screen = offroad ? 'offroad' : 'camera'
+  const [screen, setScreen] = useState<Screen>(home)
+  const was = useRef(offroad)
+  useEffect(() => {
+    if (was.current === offroad) return
+    was.current = offroad
+    if (offroad) setScreen('offroad')
+    else setScreen((x) => (x === 'offroad' ? 'camera' : x))
+  }, [offroad])
+  useOffroadState()
+  const finished = finishedTrail()
   /** cu ce tab se deschide Clipuri (și ce călătorie, din rezumatul de la final de drum) */
   const [clipsAt, setClipsAt] = useState<{ tab?: ClipsTab; trip?: number; fromMenu?: boolean }>({})
   /** „înapoi” în meniu: închide căutarea / pagina deschisă înainte să iasă din meniu */
   const menuBack = useRef<(() => boolean) | null>(null)
+  /** la fel, pe ecranul Offroad: închide foaia / harta, apoi întreabă dacă închei traseul */
+  const offroadBack = useRef<(() => boolean) | null>(null)
   /** Stare sistem deschisă automat (prima pornire): „Continuă” duce la cameră, nu înapoi în Setări */
   const [statusFirstRun, setStatusFirstRun] = useState(false)
   /** limba se alege o dată, la prima pornire (înaintea permisiunilor), apoi din Setări → Afișaj */
@@ -93,7 +114,7 @@ export default function App() {
     } else if (t === 'clips') {
       setClipsAt({ tab: 'saved' })
       setScreen('clips')
-    } else setScreen(t)
+    } else setScreen(t === 'camera' || t === 'drive' ? (offroad ? 'offroad' : t) : t)
   }
 
   useEffect(() => {
@@ -107,15 +128,16 @@ export default function App() {
         setScreen('settings')
         return true
       }
-      if (screen !== 'camera') {
+      if (screen === 'offroad' && offroadBack.current?.()) return true
+      if (screen !== home) {
         setStatusFirstRun(false)
-        setScreen('camera')
+        setScreen(home)
         return true
       }
       return false
     })
     return () => sub.remove()
-  }, [screen, statusFirstRun, clipsAt])
+  }, [screen, statusFirstRun, clipsAt, home])
 
   if (!langChosen)
     return (
@@ -166,7 +188,7 @@ export default function App() {
             {screen !== 'camera' && screen !== 'status' && (
               <View style={StyleSheet.absoluteFill}>
                 {screen === 'offroad' ? (
-                  <OffroadScreen onBack={() => setScreen('camera')} onOpenObd={() => setScreen('obd')} onOpenSettings={() => (openSettingsPage('offroad'), setScreen('settings'))} />
+                  <OffroadScreen backRef={offroadBack} onOpenObd={() => setScreen('obd')} onOpenSettings={() => (openSettingsPage('offroad'), setScreen('settings'))} />
                 ) : (
                   <NavFrame at={screen === 'clips' && clipsAt.tab === 'journal' ? 'trips' : screen} onNav={nav}>
                     {screen === 'drive' ? (
@@ -175,10 +197,10 @@ export default function App() {
                       <ObdScreen onNav={nav} />
                     ) : screen === 'settings' ? (
                       <SettingsScreen
-                        onBack={() => setScreen('camera')}
+                        onBack={() => setScreen(home)}
                         onOpenStatus={() => setScreen('status')}
                         onOpenObd={() => setScreen('obd')}
-                        onOpenDrive={() => setScreen('drive')}
+                        onOpenDrive={() => nav('drive')}
                         onOpenOffroad={() => setScreen('offroad')}
                         onOpenClips={(tab) => {
                           setClipsAt({ tab, fromMenu: true })
@@ -187,7 +209,7 @@ export default function App() {
                         backRef={menuBack}
                       />
                     ) : (
-                      <ClipsScreen onBack={() => setScreen(clipsAt.fromMenu ? 'settings' : 'camera')} initialTab={clipsAt.tab} openTrip={clipsAt.trip} onTab={(tab) => setClipsAt((c) => ({ tab, fromMenu: c.fromMenu }))} />
+                      <ClipsScreen onBack={() => setScreen(clipsAt.fromMenu ? 'settings' : home)} initialTab={clipsAt.tab} openTrip={clipsAt.trip} onTab={(tab) => setClipsAt((c) => ({ tab, fromMenu: c.fromMenu }))} />
                     )}
                   </NavFrame>
                 )}
@@ -202,7 +224,7 @@ export default function App() {
               <SystemStatusScreen
                 firstRun
                 onBack={() => {
-                  setScreen('camera')
+                  setScreen(home)
                   setStatusFirstRun(false)
                 }}
               />
@@ -213,6 +235,10 @@ export default function App() {
             )}
           </View>
         )}
+        {/* Finish: rezumatul complet al traseului, peste ce ecran urmează */}
+        <Modal visible={!!finished} animationType="slide" supportedOrientations={ALL_ORIENTATIONS} onRequestClose={closeFinished}>
+          {finished && <TrailReport fresh start={finished.start} end={finished.end} onClose={closeFinished} />}
+        </Modal>
         <Toasts />
       </View>
     </SafeAreaProvider>

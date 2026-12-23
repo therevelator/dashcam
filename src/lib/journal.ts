@@ -140,14 +140,19 @@ const ORPHAN_MS = 3 * 60_000
 const dir = () => new Directory(Paths.document, 'journal')
 const indexFile = () => new File(Paths.document, 'journal', 'index.json')
 
-let live: {
+interface Running {
   start: number
   events: JournalEvent[]
   temps: NonNullable<Journal['temps']>
   clips: JournalClip[]
   mode?: string
   offroad: boolean
-} | null = null
+  /** cât a fost pornit Offroad: ce s-a măsurat atunci e al traseului, nu al drumului */
+  gaps: [number, number][]
+}
+let live: Running | null = null
+/** drumul normal, ținut deoparte cât e pornit Offroad */
+let aside: { run: Running; since: number } | null = null
 /** evenimente fără drum deschis (ex. curentul a revenit chiar înainte de pornire) */
 let orphans: JournalEvent[] = []
 /** ultimul jurnal închis: clipurile salvate după oprire (post-eveniment) se mai lipesc de el */
@@ -167,9 +172,39 @@ export function journalStart(mode?: string, offroad = false) {
     clips: [],
     mode,
     offroad,
+    gaps: [],
   }
   orphans = []
-  journalEvent('start', tr('Pornire înregistrare{0}', { 0: mode ? ` (${tr(mode)})` : '' }))
+  journalEvent('start', offroad ? tr('Traseu Offroad pornit') : tr('Pornire înregistrare{0}', { 0: mode ? ` (${tr(mode)})` : '' }))
+}
+
+/** Începe Offroad: jurnalul drumului normal așteaptă. */
+export function setJournalAside() {
+  if (!live) return
+  journalEvent('halt', tr('Pauză: început traseu Offroad'))
+  aside = { run: live, since: Date.now() }
+  live = null
+}
+
+/** S-a terminat Offroad: jurnalul drumului normal continuă. */
+export function takeJournalBack() {
+  if (live || !aside) return
+  live = aside.run
+  live.gaps.push([aside.since, Date.now()])
+  aside = null
+  journalEvent('halt', tr('Drumul continuă după traseul Offroad'))
+}
+
+/** Bucățile unui drum, fără cât a fost pornit Offroad. */
+function spans(from: number, to: number, gaps: [number, number][]): [number, number][] {
+  const out: [number, number][] = []
+  let a = from
+  for (const [g0, g1] of gaps) {
+    if (g0 > a) out.push([a, Math.min(g0, to)])
+    a = Math.max(a, g1)
+  }
+  if (a < to) out.push([a, to])
+  return out
 }
 
 type JournalListener = (kind: JournalKind, text: string, sev: 0 | 1 | 2) => void
@@ -218,12 +253,18 @@ export function journalTemp(tempC: number | null, status: number | null, battery
 /** Un clip păstrat (salvat / impact / parcare). */
 export function journalClip(path: string, label: string, reason: string, event: boolean) {
   const c: JournalClip = { t: Date.now(), path, label, reason, event }
-  if (live) {
+  const offroad = /(^|\/)OffRoad_/.test(path) // i18n-ignore: prefix de fișier
+  // ultimul clip Offroad se închide după ce drumul normal a reînceput: e tot al traseului
+  if (live?.offroad && !offroad && aside) {
+    aside.run.clips.push(c)
+    return
+  }
+  if (live && !(offroad && !live.offroad)) {
     live.clips.push(c)
     return
   }
   // clipul post-eveniment se închide după oprire: îl lipim de drumul abia încheiat
-  if (lastClosed && Date.now() - lastClosed.end < 5 * 60_000) {
+  if (lastClosed && !!lastClosed.offroad === offroad && Date.now() - lastClosed.end < 5 * 60_000) {
     lastClosed.clips.push(c)
     writeJournal(lastClosed)
   }
@@ -243,7 +284,9 @@ export function journalEnd(summary: TripSummary | null, reason?: string): Journa
   const end = Date.now()
   if (end - l.start < 60_000) return null
   const o = getSettings().journal
-  const samples = samplesBetween(l.start, end)
+  const during = spans(l.start, end, l.gaps)
+  const inside = (t: number) => !l.gaps.some(([a, b]) => t > a && t < b)
+  const samples = during.flatMap(([a, b]) => samplesBetween(a, b))
   const route = samples.map(
     (s) =>
       [
@@ -256,12 +299,12 @@ export function journalEnd(summary: TripSummary | null, reason?: string): Journa
       ] as [number, number, number, number, number, number],
   )
   const halts = findHalts(samples)
-  const signs = signsIn(l.start, end)
+  const signs = during.flatMap(([a, b]) => signsIn(a, b))
   const lastS = samples[samples.length - 1]
   const stop: JournalEvent = {
     t: end,
     kind: 'stop',
-    text: tr('Oprire înregistrare{0}', { 0: reason ? `: ${reason}` : '' }),
+    text: l.offroad ? tr('Traseu Offroad încheiat') : tr('Oprire înregistrare{0}', { 0: reason ? `: ${reason}` : '' }),
     ...(lastS ? { lat: lastS.lat, lon: lastS.lon } : {}),
     sev: 0,
   }
@@ -277,9 +320,9 @@ export function journalEnd(summary: TripSummary | null, reason?: string): Journa
     halts,
     signs,
     signChecks: checkSigns(samples, signs),
-    gPeaks: gPeaks(l.start, end, 0.3),
-    gMax: gMax(l.start, end),
-    ...(getSettings().sensors.telemetry ? { tele: teleBetween(l.start, end, 1000) } : {}),
+    gPeaks: during.flatMap(([a, b]) => gPeaks(a, b, 0.3)),
+    gMax: Math.max(0, ...during.map(([a, b]) => gMax(a, b))),
+    ...(getSettings().sensors.telemetry ? { tele: teleBetween(l.start, end, 1000).filter((x) => inside(l.start + x[0])) } : {}),
     ...(o.temps ? { temps: l.temps } : {}),
     clips: l.clips,
     nightMs: nightMs(samples),
@@ -288,7 +331,7 @@ export function journalEnd(summary: TripSummary | null, reason?: string): Journa
     ...(l.offroad && { offroad: offroadInfo(l.start) }),
   }
   const obd = obdLogBetween(l.start, end)
-  if (obd) j.obd = obd
+  if (obd) j.obd = l.gaps.length ? { ...obd, rows: obd.rows.filter((r) => inside(l.start + (r[0] ?? 0))) } : obd
   writeJournal(j)
   lastClosed = j
   prune()
@@ -320,17 +363,24 @@ export function routeFacts(samples: S[], signs: [number, string][]) {
   return { halts, signChecks: checkSigns(samples, signs), nightMs: nightMs(samples), longestStintMs: longestStint(samples, halts) }
 }
 
+/** Drumul neîncheiat din care face parte un moment. */
+function openAt(t: number): Running | null {
+  if (live && t >= live.start && !live.gaps.some(([a, b]) => t > a && t < b)) return live
+  return aside && t >= aside.run.start && t < aside.since ? aside.run : null
+}
+
 /** Drumul din care face parte un interval, cât se știe acum: cel salvat sau cel în curs. */
 export type JournalBase = Pick<Journal, 'events' | 'halts' | 'signChecks' | 'temps' | 'clips' | 'mode'> &
   Partial<Pick<Journal, 'start' | 'end' | 'route' | 'tele' | 'obd' | 'summary' | 'offroad'>>
 
 export function journalAround(start: number, end: number): JournalBase | null {
-  if (live && live.start < end) {
-    const now = Date.now()
-    const samples = samplesBetween(live.start, now)
-    const signs = signsIn(live.start, now)
+  const l = openAt((start + end) / 2)
+  if (l) {
+    const during = spans(l.start, Date.now(), l.gaps)
+    const samples = during.flatMap(([a, b]) => samplesBetween(a, b))
+    const signs = during.flatMap(([a, b]) => signsIn(a, b))
     const { halts, signChecks } = routeFacts(samples, signs)
-    return { events: allEvents(live.events, samples, halts, signs, live.clips), halts, signChecks, temps: live.temps, clips: live.clips, mode: live.mode, start: live.start, ...(live.offroad && { offroad: offroadInfo(live.start) }) }
+    return { events: allEvents(l.events, samples, halts, signs, l.clips), halts, signChecks, temps: l.temps, clips: l.clips, mode: l.mode, start: l.start, ...(l.offroad && { offroad: offroadInfo(l.start) }) }
   }
   const it = listJournals().find((x) => x.start < end && x.end > start)
   return it ? readJournal(it.id) : null
@@ -595,7 +645,7 @@ export function readJournal(id: string): Journal | null {
 
 /** Drumul offroad (încheiat sau în curs) din care face parte un moment. */
 export const offroadAt = (t: number): boolean =>
-  live && t >= live.start ? live.offroad : listJournals().some((x) => !!x.offroad && x.start <= t && x.end >= t)
+  openAt(t)?.offroad ?? listJournals().some((x) => !!x.offroad && x.start <= t && x.end >= t)
 
 export function deleteJournal(id: string) {
   try {

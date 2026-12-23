@@ -428,11 +428,6 @@ function RecordingSection() {
   return (
     <Section title={tr('Înregistrare')}>
       <ToggleRow
-        label={tr('Pornește înregistrarea la deschidere')}
-        value={s.autoStartRecording}
-        onChange={(v) => updateSettings((x) => ({ ...x, autoStartRecording: v }))}
-      />
-      <ToggleRow
         label={tr('Triplu tap pe imagine salvează clipul')}
         hint={tr('Salvează clipul anterior și pe cel curent, inclusiv câteva secunde de după. O singură atingere nu mai salvează nimic.')}
         value={s.tapToSave}
@@ -1446,6 +1441,13 @@ function ParkingSection() {
   const set = (patch: Partial<typeof p>) => updateSettings((x) => ({ ...x, parking: { ...x.parking, ...patch } }))
   return (
     <Section title={tr('Parcare')}>
+      <ChoiceRow
+        label={tr('Trece singur pe Parcare')}
+        hint={tr('La condus, după atâta timp pe loc (0 km/h). Când mașina pleacă din nou, ecranul se aprinde și filmează în modul de condus ales, Zi sau Noapte. La deschiderea aplicației nu pornește nimic singur.')}
+        value={p.autoMin}
+        options={[...[3, 5, 10, 15].map((v) => ({ value: v, label: `${v} min` })), { value: 0, label: tr('Niciodată') }]}
+        onChange={(autoMin) => set({ autoMin })}
+      />
       <ChoiceRow
         label={tr('Butonul Parcare: drumul continuă dacă reiei în')}
         hint={tr('Butonul Parcare de pe ecranul principal pornește supravegherea (restaurant, benzinărie). Dacă apeși Reia condusul în acest interval, călătoria continuă și oprirea apare doar ca pauză. După interval, următorul drum e o călătorie nouă.')}

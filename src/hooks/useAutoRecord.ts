@@ -51,7 +51,7 @@ export function usePowerAndBluetooth(enabled: boolean) {
 }
 
 /**
- * Pornire / oprire automată: când se pune încărcătorul sau se conectează mașina pe Bluetooth
+ * Pornire / oprire automată: când se pune încărcătorul (nu când era deja pus la deschiderea aplicației) sau se conectează mașina pe Bluetooth
  * pornim înregistrarea; când dispar o oprim, dar niciodată în modul parcare. Camera merge doar
  * cu aplicația deschisă pe ecran.
  *
@@ -86,6 +86,8 @@ export function useAutoRecord(opts: {
   const movingAt = useRef(0)
   if (opts.speedKmh != null && opts.speedKmh >= MOVING_KMH) movingAt.current = Date.now()
   const prev = useRef<boolean | null>(null)
+  /** semnalul a venit înainte să fie camera gata */
+  const waiting = useRef(false)
   const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lostAt = useRef(0)
 
@@ -117,8 +119,10 @@ export function useAutoRecord(opts: {
         notify(tr('Alimentarea a revenit, înregistrarea continuă'))
       }
       stopTimer.current = null
-      // la prima citire pornim doar dacă nu înregistrează deja (pornirea automată la deschidere o face oricum)
-      if (was !== true && ref.current.ready && !ref.current.isRecording && !ref.current.parking) ref.current.start()
+      // prima citire e starea de la deschidere: aplicația nu pornește singură să filmeze
+      if (was !== false || ref.current.isRecording || ref.current.parking) return
+      if (ref.current.ready) ref.current.start()
+      else waiting.current = true
     } else if (was === true && settings.stopOnDisconnect) {
       if (stopTimer.current) clearTimeout(stopTimer.current)
       const o0 = ref.current
@@ -144,7 +148,8 @@ export function useAutoRecord(opts: {
 
   // dacă trigger-ul a venit înainte să fie camera gata, pornim când devine gata
   useEffect(() => {
-    if (opts.ready && trigger && !opts.isRecording && !opts.parking && prev.current === true) {
+    if (opts.ready && trigger && waiting.current) {
+      waiting.current = false
       const t = setTimeout(() => {
         const o = ref.current
         if (o.ready && !o.isRecording && !o.parking) o.start()

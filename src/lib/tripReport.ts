@@ -415,7 +415,7 @@ export function journalHtml(j: Journal, mph: boolean, o: JournalReportOptions = 
     stats.push(stat(tr('Accelerări / viraje'), `${Math.max(s.accels ?? 0, hc.accels)} / ${Math.max(s.turns ?? 0, hc.turns)}`))
     if (!j.offroad) stats.push(stat(tr('Peste limită'), s.overLimitMs ? `${journalDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)} km/h` : '—'))
     stats.push(stat(tr('Urcare / coborâre'), `${Math.round(s.climb ?? 0)} / ${Math.round(s.descent ?? 0)} m`))
-    if (s.pauses?.length) stats.push(stat(tr('Pauze (Parcare)'), `${s.pauses.length}× · ${dur(s.pauses.reduce((a, p) => a + p.end - p.start, 0))}`))
+    if (s.pauses?.length) stats.push(stat(tr('Pauze'), `${s.pauses.length}× · ${dur(s.pauses.reduce((a, p) => a + p.end - p.start, 0))}`))
   }
   stats.push(stat(tr('Forță g maximă'), `${f2(j.gMax)} g`))
   stats.push(stat(tr('Opriri'), String(j.halts.length)))

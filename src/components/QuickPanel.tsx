@@ -3,7 +3,6 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import type { EdgeInsets } from 'react-native-safe-area-context'
 import { t as tr, useLang } from '../i18n'
 import { type AppSettings, applyHudPreset, DECK_OBD_OPTIONS, TOP_BAR_OPTIONS, updateSettings, useSettings } from '../lib/settings'
-import { setOffroad } from '../lib/offroad'
 import { isDeckTheme, UI_THEMES } from './hud'
 import { colors } from './ui'
 import { Ionicons, Text } from './scaled'
@@ -66,8 +65,6 @@ export function QuickPanel({
           },
         ]
       : []),
-    // pornirea intră direct pe ecranul Offroad
-    { key: 'offroad', icon: 'trail-sign-outline', label: tr('Mod Offroad'), on: s.offroad.enabled, press: () => (s.offroad.enabled || !onOpenOffroad ? setOffroad(!s.offroad.enabled) : onOpenOffroad()) },
     ...(s.gopro.address
       ? [{ key: 'gopro', icon: 'camera-reverse-outline' as Icon, label: 'GoPro', on: s.gopro.enabled, press: () => set((x) => ({ ...x, gopro: { ...x.gopro, enabled: !x.gopro.enabled } })) }]
       : []),
@@ -106,7 +103,7 @@ export function QuickPanel({
         <ScrollView contentContainerStyle={{ paddingBottom: 8 }}>
           {onOpenOffroad && (
             <View style={[st.links, { marginTop: 6, marginBottom: 6 }]}>
-              <Link icon="compass-outline" label={tr('Ecranul Offroad')} onPress={onOpenOffroad} />
+              <Link icon="compass-outline" label={tr('Mod Offroad')} onPress={onOpenOffroad} />
             </View>
           )}
           <View style={st.grid}>

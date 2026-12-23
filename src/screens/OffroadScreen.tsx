@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { type ComponentProps, type ComponentRef, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { HorizonLevel } from '../components/hud/HorizonLevel'
@@ -12,7 +12,8 @@ import { LensControls, LensZoom } from '../components/offroad/LensControls'
 import { type Metric, MetricDetail, Telemetry, TiltChart } from '../components/offroad/Telemetry'
 import { MapScreen } from '../components/offroad/MapScreen'
 import { OffroadMap } from '../components/offroad/OffroadMap'
-import { TrailReport } from '../components/offroad/TrailReport'
+import { TrailHistory } from '../components/offroad/History'
+import { MapDownloads } from '../components/offroad/MapDownloads'
 import { Sheet } from '../components/offroad/Sheet'
 import { colors } from '../components/ui'
 import { useSunDark } from '../hooks/useAutoNight'
@@ -20,12 +21,11 @@ import { useOffroadState } from '../hooks/useOffroad'
 import { useOrientationSensors } from '../hooks/useOrientationSensors'
 import type { GpsFix } from '../hooks/useLocation'
 import {
+  askFinish,
   currentCarTilt,
   currentGuide,
   currentTrail,
   deleteObstacle,
-  deleteTrail,
-  fmtAlt,
   fmtDist,
   listObstacles,
   loadOffroad,
@@ -33,26 +33,23 @@ import {
   obstacleInfo,
   OBSTACLES,
   offroadFix,
-  readTrail,
   savedTrails,
   saveZero,
   shareTrail,
   startBacktrack,
   startTrail,
   stopBacktrack,
-  stopTrail,
   type TiltState,
-  type TrailInfo,
   watchTilt,
 } from '../lib/offroad'
 import { distM, type LatLon, type TrailPoint } from '../lib/offroadCore'
 import { notify } from '../lib/events'
-import { ALL_ORIENTATIONS } from '../lib/orientations'
 import { type LensRect, setLens, useCameraLive } from '../lib/lens'
 import { tileMode } from '../lib/offroadTiles'
 import { offroadTilt, updateSettings, useSettings } from '../lib/settings'
-import { useSteadySource } from '../lib/map/source'
+import { useOnline, useSteadySource } from '../lib/map/source'
 import type { MapTheme } from '../lib/map/style'
+import { ONLINE_JSON } from '../lib/map/zones'
 import { locale, t as tr, useLang, windName } from '../i18n'
 
 /** elementul nativ al unui View */
@@ -91,7 +88,7 @@ const BLACK_THEMES: readonly string[] = ['neon', 'hud', 'cluster']
  * Ecranul Offroad: busola mare cu traseul în mijloc, înclinarea mașinii cu avertizare, întoarcerea
  * pe același drum și marcarea obstacolelor. Camera rămâne montată dedesubt și înregistrează.
  */
-export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: () => void; onOpenSettings: () => void; onOpenObd: () => void }) {
+export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „înapoi” de pe telefon */ backRef?: { current: (() => boolean) | null }; onOpenSettings: () => void; onOpenObd: () => void }) {
   useLang()
   useOffroadState()
   const insets = useSafeAreaInsets()
@@ -124,10 +121,8 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
   const tilt = useCarTilt(tiltOn)
 
   const [scale, setScale] = useState(1)
-  const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | 'config' | null>(null)
+  const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | 'config' | 'maps' | null>(null)
   const [metric, setMetric] = useState<Metric | null>(null)
-  /** traseul salvat cu rezumatul deschis */
-  const [report, setReport] = useState<TrailInfo | null>(null)
   const [map, setMap] = useState<{ saved: readonly TrailPoint[] | null } | null>(null)
 
   const lat = fix?.latitude
@@ -194,17 +189,6 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
     if (startBacktrack(pts)) setSheet(null)
     else notify(tr('Traseul e prea scurt ca să te întorci pe el'), 'error')
   }
-  const endTrail = () =>
-    Alert.alert(tr('Închei traseul?'), tr('Rămâne în Trasee, cu rezumat, hartă, GPX și întoarcere.'), [
-      { text: tr('Nu'), style: 'cancel' },
-      {
-        text: tr('Încheie'),
-        onPress: () => {
-          if (!stopTrail()) return notify(tr('Traseu prea scurt sau nesalvat'))
-          setReport(savedTrails()[0])
-        },
-      },
-    ])
   // nivela apare la intrarea în Offroad cât mașina stă pe loc și se închide singură când pleacă
   const [level, setLevel] = useState(() => tiltOn && !((offroadFix()?.speed ?? 0) > STILL_MS))
   const zero = () => setLevel(true)
@@ -227,6 +211,16 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
   useEffect(() => {
     if (driving) setLevel(false)
   }, [driving])
+
+  if (backRef)
+    backRef.current = () => {
+      if (metric) setMetric(null)
+      else if (sheet) setSheet(null)
+      else if (level && tiltOn) setLevel(false)
+      else if (map) setMap(null)
+      else askFinish()
+      return true
+    }
 
   // un singur mesaj sub busolă: cel mai important
   const banner: { text: string; color: string; onPress?: () => void } | null =
@@ -256,7 +250,31 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
   // în mijlocul busolei: camera, harta sau, fără nicio hartă, doar traseul desenat
   const source = useSteadySource(pos)
   const [mapBroken, setMapBroken] = useState(false)
-  useEffect(() => setMapBroken(false), [source])
+  const online = useOnline()
+  useEffect(() => setMapBroken(false), [source, online])
+  // MapLibre tace când serverul hărții nu răspunde și lasă fundalul gol: întrebăm noi, cât e nevoie de el
+  const needsNet = !lensOn && source?.kind === 'online' && !mapBroken
+  useEffect(() => {
+    if (!needsNet) return
+    const stop = new AbortController()
+    const late = setTimeout(() => stop.abort(), 12_000)
+    let on = true
+    fetch(ONLINE_JSON, { signal: stop.signal })
+      .then((r) => on && !r.ok && setMapBroken(true))
+      .catch(() => on && setMapBroken(true))
+      .finally(() => clearTimeout(late))
+    return () => {
+      on = false
+      clearTimeout(late)
+      stop.abort()
+    }
+  }, [needsNet])
+  // și mai încearcă singură, că semnalul se întoarce
+  useEffect(() => {
+    if (!mapBroken) return
+    const id = setTimeout(() => setMapBroken(false), 45_000)
+    return () => clearTimeout(id)
+  }, [mapBroken])
   const mapOn = !lensOn && !!source && !!pos && !mapBroken
   const middle = Math.round(dial * HOLE)
 
@@ -315,8 +333,20 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
     </View>
   )
 
+  // harta cerută, dar fără de unde să vină: spunem de ce și ce se poate face
+  const noMap = o.center === 'camera' || mapOn || (!pos && !!source) ? null : source ? tr('Harta nu s-a încărcat de pe internet. Cu harta României descărcată în telefon merge și fără semnal.') : tr('Nu ai harta pe telefon și nici internet, deci se vede doar traseul. Descarcă harta României (cam 500 MB), ca să meargă și fără semnal.')
+
   const notices = (
     <>
+      {noMap && (
+        <Pressable onPress={() => (source ? setMapBroken(false) : setSheet('maps'))} style={[st.banner, { borderColor: colors.orange }]}>
+          <Text style={[st.bannerText, { color: colors.orange }]}>{noMap}</Text>
+          <View style={st.bannerBtn}>
+            <Ionicons name={source ? 'refresh' : 'download-outline'} size={18} color="#202328" />
+            <Text style={st.bannerBtnText}>{source ? tr('Încearcă din nou') : tr('Descarcă harta')}</Text>
+          </View>
+        </Pressable>
+      )}
       {banner && (
         <Pressable disabled={!banner.onPress} onPress={banner.onPress} style={[st.banner, { borderColor: banner.color }, tilt?.level === 2 && { backgroundColor: colors.red }]}>
           <Text style={[st.bannerText, { color: tilt?.level === 2 ? '#fff' : banner.color }]}>{banner.text}</Text>
@@ -399,8 +429,8 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
   const actions = (
     <View style={st.row}>
       <Btn icon="warning" text={tr('Obstacol')} color="#ffd23f" big={!low} onPress={() => setSheet('mark')} />
-      <Btn icon="return-up-back" text={g ? tr('Oprește') : tr('Înapoi pe traseu')} color="#37d5ff" big={!low} onPress={() => (g ? stopBacktrack() : goBack())} />
-      <Btn icon={trail ? 'stop' : 'play'} text={trail ? tr('Încheie') : tr('Traseu')} color={trail ? colors.red : colors.green} big={!low} onPress={() => (trail ? endTrail() : startTrail())} />
+      <Btn icon="return-up-back" text={g ? tr('Oprește') : tr('Întoarcere')} color="#37d5ff" big={!low} onPress={() => (g ? stopBacktrack() : goBack())} />
+      <Btn icon={trail ? 'stop' : 'play'} text={trail ? tr('Încheie') : tr('Traseu')} color={trail ? colors.red : colors.green} big={!low} onPress={() => (trail ? askFinish() : startTrail())} />
       <Btn icon="options" text={tr('Setări')} big={!low} onPress={() => setSheet('config')} />
     </View>
   )
@@ -409,8 +439,9 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
     <View ref={root} collapsable={false} style={[st.fill, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }, lens && { backgroundColor: 'transparent' }]}>
       {lens && <Mask w={win.width} h={win.height} lens={lens} />}
       <View style={st.head}>
-        <Pressable hitSlop={14} onPressIn={onBack} style={st.headBtn}>
-          <Ionicons name="videocam-outline" size={24} color={colors.text} />
+        <Pressable hitSlop={14} onPress={askFinish} style={st.exit} accessibilityRole="button" accessibilityLabel={tr('Ieși din Offroad')}>
+          <Ionicons name="chevron-back" size={22} color={colors.text} />
+          <Text style={st.btnText}>{tr('Condus')}</Text>
         </Pressable>
         <Text style={st.title}>{tr('Offroad')}</Text>
         {trail && (
@@ -496,6 +527,12 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
         </Sheet>
       )}
 
+      {sheet === 'maps' && (
+        <Sheet title={tr('Hărți pe telefon')} onClose={() => setSheet(null)} portrait={portrait} bottom={insets.bottom}>
+          <MapDownloads />
+        </Sheet>
+      )}
+
       {sheet === 'config' && (
         <Sheet title={tr('Ce se vede pe ecran')} onClose={() => setSheet(null)} portrait={portrait} bottom={insets.bottom}>
           <DataConfig onOpenObd={onOpenObd} />
@@ -535,28 +572,9 @@ export function OffroadScreen({ onBack, onOpenSettings, onOpenObd }: { onBack: (
               <Small icon="share-outline" text="GPX" onPress={() => void shareTrail(trail.pts)} />
             </View>
           )}
-          {!trail && !savedTrails().length && <Text style={st.muted}>{tr('Niciun traseu salvat.')}</Text>}
-          {savedTrails().map((x) => (
-            <View key={x.start} style={st.item}>
-              <View style={{ flex: 1 }}>
-                <Text style={st.itemTitle}>{new Date(x.start).toLocaleString(locale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</Text>
-                <Text style={st.muted}>
-                  {fmtDist(x.meters)} · ↗ {fmtAlt(x.climb)}
-                </Text>
-              </View>
-              <Small icon="stats-chart-outline" text={tr('Rezumat')} onPress={() => setReport(x)} />
-              <Small icon="map-outline" text={tr('Hartă')} onPress={() => showMap(readTrail(x.start))} />
-              <Small icon="return-up-back" text={tr('Înapoi')} onPress={() => goBack(readTrail(x.start))} />
-              <Small icon="share-outline" text="GPX" onPress={() => void shareTrail(readTrail(x.start))} />
-              <Del title={tr('Ștergi traseul?')} onYes={() => deleteTrail(x.start)} />
-            </View>
-          ))}
+          <TrailHistory onMap={showMap} onBacktrack={goBack} />
         </Sheet>
       )}
-
-      <Modal visible={!!report} animationType="slide" supportedOrientations={ALL_ORIENTATIONS} onRequestClose={() => setReport(null)}>
-        {report && <TrailReport start={report.start} end={report.end} onClose={() => setReport(null)} />}
-      </Modal>
 
       {level && tiltOn && (
         <HorizonLevel
@@ -634,6 +652,7 @@ function Del({ title, onYes }: { title: string; onYes: () => void }) {
 const st = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 48, backgroundColor: colors.header },
+  exit: { flexDirection: 'row', alignItems: 'center', minHeight: 40, paddingRight: 6 },
   headBtn: { width: 36, alignItems: 'center' },
   title: { color: colors.text, fontSize: 19, fontWeight: '700' },
   rec: { flexDirection: 'row', alignItems: 'center', gap: 5 },

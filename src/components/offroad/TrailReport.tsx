@@ -1,27 +1,66 @@
-import { useMemo, useState } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { useEffect, useMemo, useState } from 'react'
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { listJournals, readJournal } from '../../lib/journal'
+import { deleteTrail, readTrail, shareTrail } from '../../lib/offroad'
 import { trailSummary } from '../../lib/offroadReport'
 import { ALL_ORIENTATIONS } from '../../lib/orientations'
 import { useScreenLayout } from '../../hooks/useScreenLayout'
 import { locale, t as tr, useLang } from '../../i18n'
 import { JournalDetail } from '../Journal'
+import { Player } from '../Player'
 import { Ionicons, Text } from '../scaled'
 import { colors } from '../ui'
 import { TripFigures, TripTerrain } from './TripSummary'
 
 const hm = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 
-/** Rezumatul unui traseu salvat. Dacă ai filmat în timpul lui, de aici se ajunge la toată telemetria drumului. */
-export function TrailReport({ start, end, onClose }: { start: number; end: number; onClose: () => void }) {
+/** jurnalul se scrie imediat după Finish: cât îl așteptăm */
+const JOURNAL_WAIT_MS = 3000
+/** mai mult de atât lipsă la capete = aplicația a fost închisă pe traseu, jurnalul nu îl are pe tot */
+const EDGE_MS = 2 * 60_000
+
+/**
+ * Rezumatul complet al unui traseu: relief, telemetrie, mașină, clipuri și export, ca la o călătorie.
+ * Fără jurnal (oprit din Setări sau traseu sub un minut) rămân cifrele și relieful din GPX.
+ */
+export function TrailReport({ start, end, fresh, onClose }: { start: number; end: number; /** abia încheiat */ fresh?: boolean; onClose: () => void }) {
   useLang()
   const insets = useSafeAreaInsets()
   const { tablet, contentW } = useScreenLayout()
   const [trip, setTrip] = useState<string | null>(null)
-  const trips = useMemo(() => listJournals().filter((x) => x.offroad && x.start < end && x.end > start), [start, end])
+  const [playing, setPlaying] = useState<string | null>(null)
+  const [rev, setRev] = useState(0)
+  const trips = useMemo(
+    () => listJournals().filter((x) => x.offroad && x.start < end && x.end > start),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [start, end, rev],
+  )
+  const wait = !!fresh && !trips.length && rev < JOURNAL_WAIT_MS / 300
+  useEffect(() => {
+    if (!wait) return
+    const id = setTimeout(() => setRev((r) => r + 1), 300)
+    return () => clearTimeout(id)
+  }, [wait, rev])
   const s = useMemo(() => trailSummary(start, trips.flatMap((x) => readJournal(x.id) ?? [])), [start, trips])
   const two = tablet && contentW >= 760
+  const gone = () => {
+    deleteTrail(start)
+    onClose()
+  }
+  const player = (
+    <Modal visible={!!playing} animationType="fade" supportedOrientations={ALL_ORIENTATIONS} onRequestClose={() => setPlaying(null)}>
+      {playing && <Player uri={playing} onClose={() => setPlaying(null)} />}
+    </Modal>
+  )
+  // un singur jurnal, de la un cap la altul, ca de obicei: direct tot ce s-a măsurat
+  if (trips.length === 1 && trips[0].start - start < EDGE_MS && end - trips[0].end < EDGE_MS)
+    return (
+      <>
+        <JournalDetail id={trips[0].id} onClose={onClose} onPlay={setPlaying} onDeleted={gone} />
+        {player}
+      </>
+    )
   return (
     <View style={[st.fill, { paddingTop: insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <View style={st.head}>
@@ -40,7 +79,14 @@ export function TrailReport({ start, end, onClose }: { start: number; end: numbe
             <Text style={st.btnText}>{tr('Toată telemetria filmată, {0} – {1}', { 0: hm(x.start), 1: hm(x.end) })}</Text>
           </Pressable>
         ))}
-        {!s ? (
+        {!!s && (
+          <Pressable style={st.btn} onPress={() => void shareTrail(readTrail(start))}>
+            <Text style={st.btnText}>{tr('Trimite GPX')}</Text>
+          </Pressable>
+        )}
+        {wait ? (
+          <ActivityIndicator style={{ marginTop: 40 }} color={colors.text} />
+        ) : !s ? (
           <Text style={[st.muted, { marginTop: 20 }]}>{tr('Traseul e prea scurt pentru un rezumat.')}</Text>
         ) : two ? (
           <View style={{ flexDirection: 'row', gap: 28 }}>
@@ -59,8 +105,9 @@ export function TrailReport({ start, end, onClose }: { start: number; end: numbe
         )}
       </ScrollView>
       <Modal visible={!!trip} animationType="slide" supportedOrientations={ALL_ORIENTATIONS} onRequestClose={() => setTrip(null)}>
-        {trip && <JournalDetail id={trip} onClose={() => setTrip(null)} onDeleted={() => (setTrip(null), onClose())} />}
+        {trip && <JournalDetail id={trip} onClose={() => setTrip(null)} onPlay={setPlaying} onDeleted={() => (setTrip(null), setRev((r) => r + 1))} />}
       </Modal>
+      {player}
     </View>
   )
 }

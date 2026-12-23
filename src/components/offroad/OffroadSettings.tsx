@@ -1,4 +1,4 @@
-import { setOffroad } from '../../lib/offroad'
+import { askFinish, setOffroad } from '../../lib/offroad'
 import { type OffroadSettings, offroadTilt, updateSettings, useSettings } from '../../lib/settings'
 import { t as tr, useLang } from '../../i18n'
 import { ChoiceRow, Section, TextButton, ToggleRow } from '../ui'
@@ -19,11 +19,12 @@ export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
     <Section title={tr('Offroad')}>
       <ToggleRow
         label={tr('Mod Offroad')}
-        hint={tr('Se pornește și din Acces rapid. Ecranul Offroad apare și în bara de jos a panoului de bord. Camera înregistrează în continuare. Aplicația trebuie să rămână deschisă pe ecran.')}
+        hint={tr('Se pornește și din Acces rapid. E separat de condus: drumul normal intră în pauză, iar traseul se înregistrează aparte, fără semne și limite de viteză. Se termină cu Încheie. Aplicația trebuie să rămână deschisă pe ecran.')}
         value={o.enabled}
         onChange={(on) => {
-          setOffroad(on)
-          if (on) onOpen?.()
+          if (!on) return askFinish()
+          setOffroad(true)
+          onOpen?.()
         }}
       />
       {o.enabled && (
@@ -50,7 +51,7 @@ export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
           />
           <ToggleRow
             label={tr('Anunță obstacolele marcate')}
-            hint={tr('Bip și mesaj când te apropii de un obstacol din față, pe orice ecran al aplicației.')}
+            hint={tr('Bip și mesaj când te apropii de un obstacol din față, doar cât e pornit Offroad.')}
             value={o.obstacleAlerts}
             onChange={(obstacleAlerts) => set({ obstacleAlerts })}
           />

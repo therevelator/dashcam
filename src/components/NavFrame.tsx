@@ -16,10 +16,14 @@ function useNavItems(at: NavTarget): [NavTarget, Icon, string][] {
   useLang()
   const s = useSettings()
   return [
-    ['camera', 'videocam-outline', tr('Cameră')],
-    ['drive', 'speedometer-outline', tr('Condus')],
+    // Offroad e altă zonă: cât e pornit, ține locul camerei și al panoului de bord
+    ...((s.offroad.enabled
+      ? [['offroad', 'compass-outline', tr('Offroad')]]
+      : [
+          ['camera', 'videocam-outline', tr('Cameră')],
+          ['drive', 'speedometer-outline', tr('Condus')],
+        ]) as [NavTarget, Icon, string][]),
     ...(s.obd.enabled || at === 'obd' ? ([['obd', 'pulse-outline', 'OBD']] as [NavTarget, Icon, string][]) : []),
-    ...(s.offroad.enabled ? ([['offroad', 'compass-outline', tr('Offroad')]] as [NavTarget, Icon, string][]) : []),
     ['trips', 'map-outline', tr('Călătorii')],
     ['clips', 'film-outline', tr('Clipuri')],
     ['settings', 'settings-outline', tr('Setări')],

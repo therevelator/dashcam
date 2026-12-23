@@ -77,7 +77,6 @@ export interface AppSettings {
   loopGb1080: number
   /** câte secunde mai înregistrăm după un eveniment înainte să închidem clipul salvat */
   postEventSec: number
-  autoStartRecording: boolean
   /** triplu tap pe imagine = salvează clipul (numele vechi: înainte era o singură atingere) */
   tapToSave: boolean
   /** dublu tap pe imagine = captură de ecran cu tot overlay-ul */
@@ -578,6 +577,8 @@ export interface ParkingSettings {
   liveLink: boolean
   /** butonul Parcare: dacă reiei condusul în atâtea minute, călătoria continuă (oprirea e o pauză) */
   resumeMin: number
+  /** la condus, după atâtea minute pe loc se trece singur pe Parcare; 0 = niciodată */
+  autoMin: number
   /** cât loc au clipurile din parcare; peste, cele mai vechi se șterg singure */
   maxGb: number
   /** migrarea la alertele „inteligente” (presenceSec 5 -> 8) s-a făcut */
@@ -758,7 +759,6 @@ export const defaultSettings = (): AppSettings => ({
   loopGb4k: 16,
   loopGb1080: 8,
   postEventSec: 15,
-  autoStartRecording: true,
   tapToSave: true,
   doubleTapShot: true,
   tapWindowMs: 350,
@@ -832,6 +832,7 @@ export const defaultSettings = (): AppSettings => ({
     quietHours: { enabled: false, from: 23, to: 6 },
     liveLink: true,
     resumeMin: 20,
+    autoMin: 5,
     maxGb: 5,
     alertsV2: true,
   },

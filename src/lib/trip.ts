@@ -38,7 +38,7 @@ export interface TripSummary {
   descent?: number
   /** OBD-II (doar ce a raportat mașina): combustibil consumat (L), turație și temperaturi maxime */
   obd?: TripObd
-  /** opririle cu butonul Parcare reluate la timp (restaurant, benzinărie): nu intră în viteza medie */
+  /** opririle în Parcare reluate la timp (restaurant, benzinărie) și traseele Offroad: nu intră în viteza medie */
   pauses?: TripPause[]
   /** drum cu modul Offroad pornit: are rezumatul lui, fără scor de condus și fără limite */
   offroad?: true
@@ -49,6 +49,8 @@ export interface TripPause {
   end: number
   lat?: number
   lon?: number
+  /** în pauza asta s-a mers pe un traseu Offroad, care are rezumatul lui */
+  offroad?: true
 }
 
 export interface TripObd {
@@ -108,29 +110,30 @@ export function setTripSensorEvents(accels: boolean, turns: boolean) {
   sensorTurns = turns
 }
 
-let cur:
-  | (TripSummary & {
-      lastLat?: number
-      lastLon?: number
-      lastT?: number
-      lastSpd?: number
-      lastHdg?: number
-      altRef?: number
-      altWin: number[]
-      lastAccelAt: number
-      lastTurnAt: number
-      /** episodul curent peste limită: de când și dacă l-am trecut deja în jurnal */
-      overSince: number
-      overLogged: boolean
-      /** momentele evenimentelor bruște (frânări, accelerări, viraje), pentru „condus mai agitat” */
-      harsh: number[]
-      /** pauza în curs (butonul Parcare) */
-      pausedAt?: number
-      pausePos?: { lat: number; lon: number }
-      /** de când conducem fără pauză (start sau finalul ultimei pauze) */
-      drivingSince: number
-    })
-  | null = null
+type Running = TripSummary & {
+  lastLat?: number
+  lastLon?: number
+  lastT?: number
+  lastSpd?: number
+  lastHdg?: number
+  altRef?: number
+  altWin: number[]
+  lastAccelAt: number
+  lastTurnAt: number
+  /** episodul curent peste limită: de când și dacă l-am trecut deja în jurnal */
+  overSince: number
+  overLogged: boolean
+  /** momentele evenimentelor bruște (frânări, accelerări, viraje), pentru „condus mai agitat” */
+  harsh: number[]
+  /** pauza în curs (butonul Parcare) */
+  pausedAt?: number
+  pausePos?: { lat: number; lon: number }
+  /** de când conducem fără pauză (start sau finalul ultimei pauze) */
+  drivingSince: number
+}
+let cur: Running | null = null
+/** drumul normal, ținut deoparte cât e pornit Offroad */
+let aside: Running | null = null
 
 const hav = (lat1: number, lon1: number, lat2: number, lon2: number) => {
   const R = 6371000
@@ -181,18 +184,18 @@ const harshMark = (t = Date.now()) => {
   if (cur.harsh.length > 400) cur.harsh.shift()
 }
 
-/** Butonul Parcare: călătoria rămâne deschisă, dar nu mai adună nimic până la reluare. */
-export function pauseTrip() {
+/** Parcare: călătoria rămâne deschisă, dar nu mai adună nimic până la reluare. `at` = de când stă mașina. */
+export function pauseTrip(at = Date.now()) {
   if (!cur || cur.pausedAt) return
-  cur.pausedAt = Date.now()
+  cur.pausedAt = Math.max(cur.start, at)
   cur.pausePos = cur.lastLat != null && cur.lastLon != null ? { lat: cur.lastLat, lon: cur.lastLon } : undefined
 }
 
 /** Reluare la timp: oprirea rămâne în traseu ca pauză, iar condusul continuu se numără de la zero. */
-export function resumeTrip() {
+export function resumeTrip(offroad = false) {
   if (!cur || !cur.pausedAt) return
   const now = Date.now()
-  const p: TripPause = { start: cur.pausedAt, end: now }
+  const p: TripPause = { start: cur.pausedAt, end: now, ...(offroad && { offroad }) }
   if (cur.pausePos) {
     p.lat = +cur.pausePos.lat.toFixed(6)
     p.lon = +cur.pausePos.lon.toFixed(6)
@@ -200,11 +203,29 @@ export function resumeTrip() {
   ;(cur.pauses ??= []).push(p)
   cur.pausedAt = undefined
   cur.pausePos = undefined
-  cur.drivingSince = now
+  // un traseu Offroad nu odihnește pe nimeni
+  if (!offroad) cur.drivingSince = now
   // proba următoare nu se leagă de ultima dinainte de pauză (fără salt de distanță / viteză)
   cur.lastLat = cur.lastLon = cur.lastT = cur.lastSpd = cur.lastHdg = undefined
   cur.altWin = []
   cur.altRef = undefined
+}
+
+/** Începe Offroad: drumul normal intră în pauză și face loc traseului. */
+export function setTripAside() {
+  if (!cur) return
+  pauseTrip()
+  aside = cur
+  cur = null
+}
+
+/** S-a terminat Offroad: drumul normal continuă de unde a rămas. false = nu era niciunul. */
+export function takeTripBack(): boolean {
+  if (cur || !aside) return false
+  cur = aside
+  aside = null
+  resumeTrip(true)
+  return true
 }
 
 /** momentul în care a început pauza în curs, sau null */
