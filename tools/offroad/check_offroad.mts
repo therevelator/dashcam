@@ -2,7 +2,7 @@
 // Verifică modul Offroad: întoarcerea pe traseu, obstacolele, înclinarea mașinii, avertizarea și GPX.
 // node --experimental-strip-types tools/offroad/check_offroad.mts
 import {
-  acceptPoint, angDiff, bearing, bridge, carTilt, carZero, distM, ObstacleWatch, RouteGuide, SteadyPeak, TiltAlarm, TimeRing, trailGpx, trailStats, withoutLoops,
+  acceptPoint, angDiff, bearing, bridge, carTilt, carZero, distM, ObstacleWatch, RouteGuide, SteadyPeak, TiltAlarm, TiltGuard, TimeRing, trailGpx, trailStats, withoutLoops, withZero,
 } from '../../src/lib/offroadCore.ts'
 import { registerHooks } from 'node:module'
 
@@ -140,6 +140,37 @@ al.feed({ roll: -28, pitch: 0 }, 30, 35, 91_000)
 ok(al.level === 2, '28° după 32°: încă pericol')
 al.feed({ roll: -25, pitch: 0 }, 30, 35, 91_100)
 ok(al.level === 1, '25°: atenție')
+
+// telefonul zero în landscape, apoi ținut în mână în portret: nu e o mașină răsturnată
+{
+  const upOf = (turn, back) => rot(rot([0, 1, 0], [1, 0, 0], back), [0, 0, 1], turn)
+  const land = carZero(upOf(90, 10), null)
+  const zeros = [land]
+  const g = new TiltGuard()
+  /** ce s-ar auzi în 10 s cu telefonul ținut așa */
+  const heard = (up) => {
+    const a = new TiltAlarm()
+    let n = 0
+    for (let t = 0; t < 10_000; t += 100) {
+      const z = g.pick(up, zeros)
+      if (z && g.armed && a.feed(carTilt(up, z), 30, 35, t)) n++
+    }
+    return n
+  }
+  for (const back of [0, 20, 40, 60]) ok(!heard(upOf(0, back)) && !g.zero, `intrare în portret, lăsat pe spate ${back}°: tace`)
+  ok(!heard(upOf(90, 45)), 'intrare în landscape, în mână: tace până pleacă mașina')
+  g.pick(upOf(90, 10), zeros)
+  for (let t = 1; t < 5000; t += 1000) g.gps(5, 5, t)
+  ok(g.armed && heard(upOf(90 + 33, 10)) > 0, 'în suport, din mers, 33° pe o parte: sună')
+  ok(!heard(upOf(0, 40)) && !g.armed, 'rotit apoi în portret: tace')
+  const both = withZero(zeros, carZero(upOf(0, 10), null))
+  ok(both.length === 2 && withZero(both, carZero(upOf(0, 15), null)).length === 2, 'portret și landscape se țin minte separat')
+  g.reset()
+  const p = g.pick(upOf(0, 12), both), l = new TiltGuard().pick(upOf(90, 12), both)
+  ok(p === both[0] && l === land && Math.abs(carTilt(upOf(0, 10), p).roll) < 0.1, 'fiecare poziție cu zero-ul ei')
+  g.set(both[0])
+  ok(g.pick(upOf(35, 10), both) === both[0] && Math.abs(carTilt(upOf(35, 10), both[0]).roll) > 30, 'pus la zero: 35° se măsoară în continuare')
+}
 
 const gap = [at(0, 0, 800, 0), at(10, 0, 801, 1000), at(900, 0, null, 900_000), at(910, 0, 802, 901_000)]
 const x = trailGpx('A & B', gap, [{ ...rock, name: 'Bolovan <mare>' }])

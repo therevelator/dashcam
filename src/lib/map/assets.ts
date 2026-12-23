@@ -28,7 +28,11 @@ function emptyGlyphs(range: string): Uint8Array {
 }
 
 async function unpack(module: number, to: File) {
-  const a = await Asset.fromModule(module).downloadAsync()
+  let a = Asset.fromModule(module)
+  // pe Android, la o imagine expo-asset dă doar numele resursei din APK și zice că e gata; fără
+  // dimensiuni o scoate într-un fișier, ca pe fonturi
+  if (a.localUri && !a.localUri.includes(':')) a = new Asset({ name: a.name, type: a.type, hash: a.hash, uri: a.uri })
+  await a.downloadAsync()
   if (!a.localUri) throw new Error(to.name)
   await new File(a.localUri).copy(to, { overwrite: true })
 }

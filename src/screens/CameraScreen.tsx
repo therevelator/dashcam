@@ -797,15 +797,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   useEffect(() => {
     const was = cutFor.current
     cutFor.current = { place, configKey }
-    if (was.place === place || place === 'parking' || was.configKey !== configKey) return
+    // la ieșirea din Offroad filmarea se oprește, nu începe alt clip
+    if (was.place === place || place === 'parking' || was.place === 'offroad' || was.configKey !== configKey) return
     loop.cut()
     frontLoop.cut()
   }, [place, configKey, loop, frontLoop])
-  // intrarea în Offroad oprește înregistrarea drumului și o pornește pe cea a traseului; la Finish, invers.
-  // Clipul îl taie efectul de mai sus; aici doar pornim ce nu filma sau oprim ce n-are de ce să continue.
+  // intrarea în Offroad oprește înregistrarea drumului și o pornește pe cea a traseului (clipul îl taie
+  // efectul de mai sus). La Finish se oprește tot: condusul sau Parcarea le pornești tu.
   const wasOffroad = useRef(offroad)
-  /** se filma drumul când a început Offroad, deci continuă după el */
-  const driveWaits = useRef(false)
   const offroadStop = useRef(false)
   useEffect(() => {
     if (wasOffroad.current === offroad) return
@@ -814,13 +813,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const all = (go: 'start' | 'stop') => (loop[go](), frontLoop[go]())
     offroadStop.current = false
     if (offroad) {
-      driveWaits.current = on
       // din buzunar n-are ce filma
       if (!on && getSettings().offroad.phoneIn === 'mount') all('start')
-    } else if (driveWaits.current) {
-      if (!on) all('start')
-    } else if (on) {
-      offroadStop.current = true
+    } else {
+      // nici repornirile care așteaptă (rezoluție la cald, răcire) nu mai au ce porni
+      hotSwitch.current = null
+      if (thermalStopped.current) {
+        thermalStopped.current = false
+        clearAlert('thermal_critical')
+      }
+      offroadStop.current = loop.isRecording
       all('stop')
     }
   }, [offroad, loop, frontLoop])
@@ -1247,18 +1249,18 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       // până repornește filmarea pe modul de condus, călătoria rămâne deschisă
       if (!loop.isRecording) autoStopped.current = true
     }
-    const close = (reason: string) => {
+    const close = (reason: string, endAt?: number) => {
       const s = endTrip()
-      const j = journalEnd(s, reason)
-      // la Finish, Offroad își deschide singur rezumatul complet
-      if (s && !s.offroad && tripSummaryOn.current) setTrip(s)
+      const j = journalEnd(s, reason, endAt)
+      // la Finish se vede doar rezumatul Offroad, deschis de el
+      if (s && !s.offroad && endAt == null && tripSummaryOn.current) setTrip(s)
       // rezumatul pleacă și pe Telegram, sub comutatorul general de alerte
       const sv = getSettings().surveillance
       // Supraveghere: raportul complet (traseu, scor, opriri, PDF) în locul rezumatului scurt
       if (j && sv.enabled && sv.report && telegramReady()) void sendSurveillanceReport(j, getSettings().speedUnit === 'mph')
       else if (s && telegramReady()) alertAsync(tripTelegramText(s, getSettings().speedUnit === 'mph'), undefined, { event: 'trip', plain: true })
     }
-    // Offroad e altă zonă: drumul normal intră în pauză cât ține traseul și continuă după el
+    // Offroad e altă zonă: drumul normal intră în pauză cât ține traseul, iar la Finish se încheie la momentul pauzei
     if (tripOffroad.current !== offroad) {
       tripOffroad.current = offroad
       if (offroad) {
@@ -1266,13 +1268,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         setJournalAside()
       } else {
         if (tripActive()) close(tr('traseu încheiat'))
-        takeJournalBack()
-        // până repornește filmarea, drumul rămâne deschis
-        if (takeTripBack() && !loop.isRecording) autoStopped.current = true
+        const since = takeJournalBack()
+        if (takeTripBack()) close(tr('a început un traseu Offroad'), since ?? undefined)
       }
     }
     // traseul Offroad ține până la Finish, chiar dacă oprești filmarea
-    if (offroad ? tracking || loop.isRecording : loop.isRecording && !parking) {
+    if (offroad ? tracking || loop.isRecording : loop.isRecording && loop.wantsRecording.current && !parking) {
       autoStopped.current = false
       if (!tripActive()) {
         journalStart(offroad ? undefined : modeNameRef.current, offroad)
@@ -1302,7 +1303,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       close(reason)
     }, delay)
     return () => clearTimeout(t)
-  }, [loop.isRecording, parking, offroad, tracking, settings.parking.resumeMin])
+    // și wantsRecording: după Finish filmarea se închide abia peste o clipă, iar REC poate fi apăsat între timp
+  }, [loop.isRecording, loop.wantsRecording.current, parking, offroad, tracking, settings.parking.resumeMin])
 
   // ---- butonul Parcare / Reia condusul + Alerte (ecranul principal) ----
   /** modul de condus din care am intrat în Parcare (la „Reia condusul” revenim pe el) */

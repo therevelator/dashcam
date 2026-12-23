@@ -387,6 +387,8 @@ export interface OffroadSettings {
   pitchLimit: number
   /** poziția telefonului cu mașina pe loc drept; null = nepusă, avertizarea de răsturnare stă oprită */
   zero: { up: [number, number, number]; fwd: [number, number, number] } | null
+  /** toate pozițiile puse la zero (portret, landscape…), cea mai nouă prima; gol la cine a pus zero înainte să existe lista */
+  zeros: { up: [number, number, number]; fwd: [number, number, number] }[]
 }
 
 /** Înclinarea mașinii se poate citi doar cu telefonul fix în suport */
@@ -900,7 +902,7 @@ export const defaultSettings = (): AppSettings => ({
     liveTelemetry: true,
     horizon: 'auto',
   },
-  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, rollLimit: 30, pitchLimit: 35, zero: null },
+  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, rollLimit: 30, pitchLimit: 35, zero: null, zeros: [] },
   devOverlay: true,
   obd: {
     enabled: false,

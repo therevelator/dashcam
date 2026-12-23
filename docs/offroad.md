@@ -3,11 +3,11 @@
 *Quick access → Offroad mode* or *Settings → Driving → Offroad*. Off by default. A separate area of the app: while it is on, its screen takes the place of the camera screen and the dashboard. The app must stay open on the screen: there is no background GPS.
 
 - **Entering** pauses the normal trip, closes its clip and records the track on its own (recording starts if the phone is in the mount).
-- **Stopping the recording does not end the track.** Only *Finish* does (also reached from *Driving* at the top, the phone's back button and the switch in Settings, always with a question). Offroad recording then stops, the full summary opens and the normal trip continues. Drive records again only if it was recording before Offroad.
+- **Stopping the recording does not end the track.** Only *Finish* does (also reached from *Exit* at the top, the phone's back button and the switch in Settings, always with a question). All recording then stops and the full summary opens. Nothing starts by itself afterwards, not even a drive that was recording before Offroad: that trip is closed at the moment Offroad began.
 - No traffic signs, speed limits, speed beeps or fatigue alert. Obstacle and rollover warnings, with sound, exist only here.
 - When the app opens, Offroad is off, unless a track younger than 6 h was left unfinished.
 
-`trip.ts` and `journal.ts` keep the normal trip aside (`setTripAside`, `setJournalAside`); the time spent in Offroad is cut out of its samples.
+`trip.ts` and `journal.ts` keep the normal trip aside (`setTripAside`, `setJournalAside`) and close it at *Finish*, with the end at the moment it was set aside.
 
 Code: `src/lib/offroadCore.ts` (calculations, runs in Node), `src/lib/offroad.ts` (state, files, warnings), `src/hooks/useOffroad.ts` (mounted in `CameraScreen`, so it works on every screen), `src/screens/OffroadScreen.tsx`, `src/components/offroad/`.
 
@@ -15,7 +15,7 @@ Code: `src/lib/offroadCore.ts` (calculations, runs in Node), `src/lib/offroad.ts
 
 *Settings → Offroad → Where the phone is*, also the *Phone in mount* button on the Offroad screen, green while it is on. **In the mount** uses everything. **In a pocket or elsewhere** turns off roll, pitch, the rollover warning and the magnetometer, because they describe the phone and not the car; the heading then comes only from GPS above 1 m/s and keeps the last value when stopped. A phone without a magnetometer uses the same GPS heading. Track, backtrack and obstacles work in both.
 
-*Settings* in the bottom bar of the Offroad screen (the same list is in Settings → Driving → Offroad) shows each data source with its state (phone sensors, GPS, car) and lets you hide each value, show it as a number, or as a number with a chart. The first choice is ours (`src/lib/offroadTiles.ts`); values from OBD beyond the usual ones are in the same list. With OBD-II on, the screen shows car values, the connection state and engine problems; they come over Bluetooth, so they work wherever the phone is. The app still needs the screen on: a locked phone records no track.
+*Settings* in the bottom bar is the only settings entry on the Offroad screen: offline map, phone and warnings, what is on screen, and a link to all app settings. The same list (`OffroadOptions`) is in Settings → Driving → Offroad. It shows each data source with its state (phone sensors, GPS, car) and lets you hide each value, show it as a number, or as a number with a chart. The first choice is ours (`src/lib/offroadTiles.ts`); values from OBD beyond the usual ones are in the same list. With OBD-II on, the screen shows car values, the connection state and engine problems; they come over Bluetooth, so they work wherever the phone is. The app still needs the screen on: a locked phone records no track.
 
 ## Phone and tablet
 
@@ -75,7 +75,8 @@ Boulder, ditch, water, mud, fallen tree, steep slope, other. Saved at the car's 
 
 - Angles of the **car**: pitch and roll measured from the position saved with *Set to zero*, on level ground with the phone in its mount. The level screen (the camera's `HorizonLevel`) opens by itself when you enter Offroad with the car stopped, and closes when you drive off; the orange message and the *Set to zero* button open it again. The forward axis is the one learned from GPS (see [telemetry.md](telemetry.md)); without it, forward is where the rear camera points. No warning before the zero is set.
 - Caution from 70% of the chosen limit, alarm at the limit after 0.4 s, repeated every 4 s, at most 5 times. The limits are set by the user; the app does not know the car's real rollover angle.
-- Above 65° the phone is assumed to have moved in the mount.
+- Zeros are kept per phone position, so portrait and landscape are each set once. A saved zero is used only when the phone sits within 25° of it, and dropped beyond 65°. Without a matching zero there are no angles and no warning, only the orange message.
+- The warning stays silent after entering Offroad, or after the phone was taken out or turned, until you set the zero or the car drives above 9 km/h for 3 s. A phone held in the hand is not a tilted car (`TiltGuard`).
 - *Alerts off* silences the sounds; messages and vibration stay.
 
 Check: `node --experimental-strip-types tools/offroad/check_offroad.mts`.

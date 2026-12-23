@@ -209,9 +209,11 @@ export function useLoopRecorder(opts: Options) {
         recorder.cancelRecording().catch(() => {})
         throw e
       }
-      if (!want.current && !handoff) {
+      if (!want.current) {
         // s-a apăsat stop cât porneam: nu lăsăm o înregistrare „fantomă” pornită
+        if (old && current.current?.id === old.id) retiring.current = old
         current.current = seg
+        stoppedByUs.current.add(seg.id)
         recorder.stopRecording().catch(() => {})
         return
       }
@@ -423,6 +425,8 @@ export function useLoopRecorder(opts: Options) {
       retiring.current?.recorder.stopRecording().catch(() => {})
       const seg = current.current
       current.current = null
+      // oprită chiar când se reconfigurează camera: segmentul nu mai anunță el sfârșitul
+      if (!want.current) setIsRecording(false)
       if (seg) {
         seg.recorder
           .stopRecording()

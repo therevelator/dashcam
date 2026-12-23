@@ -7,7 +7,7 @@ import { decSep, lang, N_, t as tr } from '../i18n'
 import { attitudeUp, currentTilt, watchAttitude } from './attitude'
 import type { Tilt } from './attitudeCore'
 import { notify } from './events'
-import { hudAlert, type AlertTone } from './hudAlerts'
+import { clearAlert, hudAlert, type AlertTone } from './hudAlerts'
 import {
   acceptPoint,
   type CarTilt,
@@ -20,18 +20,19 @@ import {
   type Obstacle,
   type ObstacleKind,
   ObstacleWatch,
-  PHONE_MOVED_DEG,
   RouteGuide,
   SteadyPeak,
   TiltAlarm,
+  TiltGuard,
   type TiltLevel,
   TimeRing,
   trailGpx,
   TrailMeter,
   type TrailPoint,
   withoutLoops,
+  withZero,
 } from './offroadCore'
-import { getSettings, offroadTilt, updateSettings } from './settings'
+import { getSettings, type OffroadSettings, offroadTilt, updateSettings } from './settings'
 import { errorText, shareFile } from './share'
 import { vehicleFrame } from './telemetry'
 
@@ -281,7 +282,10 @@ export function setOffroad(enabled: boolean) {
   if (!enabled) {
     stopBacktrack()
     stopTrail()
+    clearAlert('offroad')
   }
+  alarm.reset()
+  guard.reset()
   updateSettings((x) => ({ ...x, offroad: { ...x.offroad, enabled } }))
 }
 
@@ -299,7 +303,7 @@ export const closeFinished = () => {
  */
 export function askFinish() {
   if (!trail) return setOffroad(false)
-  Alert.alert(tr('Închei traseul?'), tr('Înregistrarea Offroad se oprește, vezi rezumatul complet și revii la condus. Traseul rămâne în Trasee.'), [
+  Alert.alert(tr('Închei traseul?'), tr('Înregistrarea se oprește și vezi rezumatul complet. După aceea nu mai filmează nimic până nu pornești tu. Traseul rămâne în Trasee.'), [
     { text: tr('Nu'), style: 'cancel' },
     {
       text: tr('Încheie'),
@@ -379,6 +383,7 @@ export function offroadGps(g: GpsFix, altitude: number | null) {
   const s = getSettings().offroad
   fix = { ...g, altitude: altitude ?? g.altitude, t: Date.now() }
   const here: LatLon = { lat: g.latitude, lon: g.longitude }
+  guard.gps(g.speed, g.accuracy, fix.t)
   addPoint(fix)
   history.altitude.push(fix.altitude, fix.t)
   history.speed.push(g.speed, fix.t)
@@ -408,11 +413,13 @@ export function offroadGps(g: GpsFix, altitude: number | null) {
 
 export interface TiltState extends CarTilt {
   level: TiltLevel
-  /** prea înclinat ca să fie mașina: telefonul a fost scos sau rotit din suport */
+  /** telefonul stă altfel decât la orice punere la zero: scos sau rotit din suport, unghiurile nu spun nimic */
   moved: boolean
 }
 let tiltState: TiltState | null = null
 const alarm = new TiltAlarm()
+const guard = new TiltGuard()
+const savedZeros = (s: OffroadSettings) => (s.zeros.length || !s.zero ? s.zeros : [s.zero])
 let tiltUsers = 0
 let stopTilt: (() => void) | null = null
 export const currentCarTilt = () => tiltState
@@ -432,8 +439,8 @@ export function teleTilt(): Pick<Tilt, 'pitch' | 'roll'> | null {
   if (s.phoneIn !== 'mount') return null
   if (!s.zero) return currentTilt()
   const up = attitudeUp()
-  const t = up && carTilt(up, s.zero)
-  return t && Math.max(Math.abs(t.roll), Math.abs(t.pitch)) <= PHONE_MOVED_DEG ? t : null
+  const zero = up && guard.pick(up, savedZeros(s))
+  return zero && carTilt(up, zero)
 }
 
 function tiltTick() {
@@ -446,21 +453,23 @@ function tiltTick() {
     peaks.pitch.pause()
     return
   }
-  const t = carTilt(up, s.zero)
-  const moved = Math.max(Math.abs(t.roll), Math.abs(t.pitch)) > PHONE_MOVED_DEG
-  if (moved) {
+  const zero = guard.pick(up, savedZeros(s))
+  if (!zero) {
     alarm.reset()
     peaks.roll.pause()
     peaks.pitch.pause()
-  } else {
-    const at = Date.now()
-    history.roll.push(t.roll, at)
-    history.pitch.push(t.pitch, at)
-    peaks.roll.feed(t.roll)
-    peaks.pitch.feed(t.pitch)
+    tiltState = { roll: 0, pitch: 0, level: 0, moved: true }
+    return
   }
-  const say = moved ? 0 : alarm.feed(t, s.rollLimit, s.pitchLimit, Date.now())
-  tiltState = { ...t, moved, level: alarm.level }
+  const t = carTilt(up, zero)
+  const at = Date.now()
+  history.roll.push(t.roll, at)
+  history.pitch.push(t.pitch, at)
+  peaks.roll.feed(t.roll)
+  peaks.pitch.feed(t.pitch)
+  if (!guard.armed) alarm.reset()
+  const say = guard.armed ? alarm.feed(t, s.rollLimit, s.pitchLimit, at) : 0
+  tiltState = { ...t, moved: false, level: alarm.level }
   if (!say || !s.enabled || !s.tiltAlerts) return
   const side = Math.abs(t.roll) / s.rollLimit >= Math.abs(t.pitch) / s.pitchLimit
   const deg = Math.round(Math.abs(side ? t.roll : t.pitch))
@@ -505,12 +514,13 @@ export function saveZero(): boolean {
   const zero = carZero(up, vehicleFrame.forward)
   zeroAt = Date.now()
   alarm.reset()
+  guard.set(zero)
   // unghiurile de dinainte erau față de altă poziție
   history.roll.clear()
   history.pitch.clear()
   peaks.roll = new SteadyPeak()
   peaks.pitch = new SteadyPeak()
-  updateSettings((x) => ({ ...x, offroad: { ...x.offroad, zero } }))
+  updateSettings((x) => ({ ...x, offroad: { ...x.offroad, zero, zeros: withZero(savedZeros(x.offroad), zero) } }))
   return true
 }
 

@@ -5,7 +5,7 @@ import Svg, { Path } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { HorizonLevel } from '../components/hud/HorizonLevel'
 import { EngineAlert } from '../components/obd/EngineAlert'
-import { DataConfig } from '../components/offroad/DataConfig'
+import { OffroadOptions } from '../components/offroad/OffroadSettings'
 import { Compass, HOLE } from '../components/offroad/Compass'
 import { Inclinometer } from '../components/offroad/Inclinometer'
 import { LensControls, LensZoom } from '../components/offroad/LensControls'
@@ -15,7 +15,7 @@ import { OffroadMap } from '../components/offroad/OffroadMap'
 import { TrailHistory } from '../components/offroad/History'
 import { MapDownloads } from '../components/offroad/MapDownloads'
 import { Sheet } from '../components/offroad/Sheet'
-import { colors } from '../components/ui'
+import { colors, TextButton } from '../components/ui'
 import { useSunDark } from '../hooks/useAutoNight'
 import { useOffroadState } from '../hooks/useOffroad'
 import { useOrientationSensors } from '../hooks/useOrientationSensors'
@@ -227,7 +227,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
     tilt?.level === 2
       ? { text: tr('PERICOL DE RĂSTURNARE'), color: colors.red }
       : tilt?.moved
-        ? { text: tr('Telefonul s-a mișcat în suport. Pune înclinometrul la zero pe loc drept.'), color: colors.orange, onPress: zero }
+        ? { text: tr('Telefonul stă altfel decât când ai pus înclinometrul la zero. Pune-l la zero și așa, pe loc drept.'), color: colors.orange, onPress: zero }
         : tilt?.level === 1
           ? { text: tr('Atenție la înclinare'), color: colors.orange }
           : !fresh
@@ -334,7 +334,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
   )
 
   // harta cerută, dar fără de unde să vină: spunem de ce și ce se poate face
-  const noMap = o.center === 'camera' || mapOn || (!pos && !!source) ? null : source ? tr('Harta nu s-a încărcat de pe internet. Cu harta României descărcată în telefon merge și fără semnal.') : tr('Nu ai harta pe telefon și nici internet, deci se vede doar traseul. Descarcă harta României (cam 500 MB), ca să meargă și fără semnal.')
+  const noMap = o.center === 'camera' || mapOn || (!pos && !!source) ? null : source && source.kind !== 'online' ? tr('Harta de pe telefon nu s-a putut deschide.') : source ? tr('Harta nu s-a încărcat de pe internet. Cu harta României descărcată în telefon merge și fără semnal.') : tr('Nu ai harta pe telefon și nici internet, deci se vede doar traseul. Descarcă harta României (cam 500 MB), ca să meargă și fără semnal.')
 
   const notices = (
     <>
@@ -442,7 +442,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
       <View style={st.head}>
         <Pressable hitSlop={14} onPress={askFinish} style={st.exit} accessibilityRole="button" accessibilityLabel={tr('Ieși din Offroad')}>
           <Ionicons name="chevron-back" size={22} color={colors.text} />
-          <Text style={st.btnText}>{tr('Condus')}</Text>
+          <Text style={st.btnText}>{tr('Ieși')}</Text>
         </Pressable>
         <Text style={st.title}>{tr('Offroad')}</Text>
         {trail && (
@@ -451,10 +451,6 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
             <Text style={st.muted}>{tr('traseu')}</Text>
           </View>
         )}
-        <View style={{ flex: 1 }} />
-        <Pressable hitSlop={14} onPress={onOpenSettings} style={st.headBtn}>
-          <Ionicons name="settings-outline" size={22} color={colors.text} />
-        </Pressable>
       </View>
       {portrait ? (
         <>
@@ -535,8 +531,9 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
       )}
 
       {sheet === 'config' && (
-        <Sheet title={tr('Ce se vede pe ecran')} onClose={() => setSheet(null)} portrait={portrait} bottom={insets.bottom}>
-          <DataConfig onOpenObd={onOpenObd} />
+        <Sheet title={tr('Setări Offroad')} onClose={() => setSheet(null)} portrait={portrait} bottom={insets.bottom}>
+          <OffroadOptions onOpenObd={onOpenObd} />
+          <TextButton title={tr('Toate setările aplicației')} onPress={onOpenSettings} />
         </Sheet>
       )}
 
@@ -659,7 +656,6 @@ const st = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 48, backgroundColor: colors.header },
   exit: { flexDirection: 'row', alignItems: 'center', minHeight: 40, paddingRight: 6 },
-  headBtn: { width: 36, alignItems: 'center' },
   title: { color: colors.text, fontSize: 19, fontWeight: '700' },
   rec: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   recDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#ff9f1c' },

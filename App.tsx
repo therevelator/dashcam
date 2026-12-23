@@ -11,7 +11,7 @@ import { colors } from './src/components/ui'
 import { Toasts } from './src/components/Toasts'
 import { CameraScreen } from './src/screens/CameraScreen'
 import { ClipsScreen, type ClipsTab } from './src/screens/ClipsScreen'
-import { openSettingsPage, SettingsScreen } from './src/screens/SettingsScreen'
+import { SettingsScreen } from './src/screens/SettingsScreen'
 import { SystemStatusScreen } from './src/screens/SystemStatusScreen'
 import { LanguageScreen } from './src/screens/LanguageScreen'
 import { DriveScreen } from './src/screens/DriveScreen'
@@ -188,7 +188,7 @@ export default function App() {
             {screen !== 'camera' && screen !== 'status' && (
               <View style={StyleSheet.absoluteFill}>
                 {screen === 'offroad' ? (
-                  <OffroadScreen backRef={offroadBack} onOpenObd={() => setScreen('obd')} onOpenSettings={() => (openSettingsPage('offroad'), setScreen('settings'))} />
+                  <OffroadScreen backRef={offroadBack} onOpenObd={() => setScreen('obd')} onOpenSettings={() => setScreen('settings')} />
                 ) : (
                   <NavFrame at={screen === 'clips' && clipsAt.tab === 'journal' ? 'trips' : screen} onNav={nav}>
                     {screen === 'drive' ? (
