@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-23. Covers `main` up to `48b75bf` (new Offroad screen, offline map, phone and tablet mode).
+**Last updated:** 2026-12-23. Covers `main` up to `a1b3666` (no Telegram token warning when alerts are off, "Terrain" title in English).
 
 ## Keep this file current
 
@@ -86,6 +86,7 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Trips and reports:** the trip map no longer frames an empty area and shows potholes. The trip PDF has everything *Trip details* shows, with streets under the route when there is internet. The evidence ZIP holds a full `report.pdf` and `trip_details.pdf`, the trip report cut to exactly the clip's interval. See [docs/privacy.md](docs/privacy.md).
 - **Driver score:** weights are speed 10, braking 20, acceleration 20, turns 20, impacts 20, fatigue and night 10. Stop / Yield no longer counts, but stays listed in the trip.
 - **English:** about 330 texts that stayed in Romanian are translated, including evidence file names, sign names, mode and clip reasons in trips already saved.
+- **Telegram off means no warning:** with Telegram alerts switched off, the app no longer says that no token is set (at startup, when Parking starts, in Surveillance settings). The confirmation shown when Surveillance is turned on still mentions it.
 - **App icon:** a dashcam over a night road.
 - **Secrets** moved from `settings.json` to Keychain / Keystore.
 - **Live page:** the English page starts again; the video, missing in Android release builds, is fixed, and changing camera or resolution no longer restarts the stream. The same fix restores the sky exposure measurement. The video now adapts to a weak network and resumes by itself after an interruption.
@@ -97,6 +98,7 @@ All the work that started on 2026-12-21 and is on `main`:
 
 From the latest pushes:
 
+- **Telegram warning hidden when alerts are off, and the "Terrain" title on the English Offroad screen:** type check and translation check only.
 - **New Offroad screen, camera inside the compass and the offline map:** type check, check scripts and drawings in desktop Chromium, with the real Romania file. The camera circle, the map engine, the 495 MB download and use without signal were never tried on a phone or iPad.
 - **Phone and tablet mode:** screenshots in a desktop browser at iPad, Android tablet and phone sizes only. On an iPad the Drive, Glass, Cluster and HUD themes are enlarged as a whole and text may look slightly soft.
 - **`trip_details.pdf` and the fuller trip PDF:** checked in desktop Chromium with synthetic data. Never made on a phone, and the real street map in the PDF was not seen.
@@ -137,7 +139,8 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| 2026-12-23 | `48b75bf` | 126 (check Actions) | New Offroad screen with the camera in the compass, charts and its own settings, offline topographic map of Romania, automatic phone and tablet mode |
+| 2026-12-23 | `a1b3666` | 127 (check Actions) | No "Telegram not set up" warning while Telegram alerts are off, "Terrain" title on the English Offroad screen |
+| 2026-12-23 | `48b75bf` | 126 | New Offroad screen with the camera in the compass, charts and its own settings, offline topographic map of Romania, automatic phone and tablet mode |
 | 2026-12-23 | `43eef58` | 125 | New name, IronGate Drive, in the app, reports, Telegram, Live page, build files |
 | 2026-12-22 | `9c16c58` | 124 | Full trip report in the evidence ZIP and trip PDF, whole app in English, driver score weights, Cloudflare Live link works in release builds, both Live links on Telegram, new app icon |
 | 2026-12-22 | `477f286` | 123 | One speed limit at a time, implausible limits ignored, smaller signs in the overlay |
@@ -146,4 +149,3 @@ Do not start these unless the owner asks:
 | 2026-12-22 | `2ed717b` | 118 | Four dial themes instead of Cockpit, buttons in the text-only HUD, Offroad mode, pitch and roll with history, Live video in release builds, sign model v4 trains only on demand |
 | 2026-12-21 | `c732b01` | none (`[skip ci]`) | `Handoff.md` added, and the rule in `AGENTS.md` to read and update it |
 | 2026-12-21 | `700b10c` | 113 | Live page: English version works again, video restarts after a network pause, CI check for the page script |
-| 2026-12-21 | `5da4bfe` | 112 (cancelled, included in 113) | New themes, traffic signs, secrets in Keychain / Keystore, trip map, potholes and PDF report |
