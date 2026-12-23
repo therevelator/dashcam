@@ -52,6 +52,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 - **New text goes through `t()`** and needs an entry in `src/i18n/en.ts`. The Live page puts translations inside JavaScript strings in `LivePage.kt`: an unescaped apostrophe once broke the whole English page. `node tools/live-page/check_live_page.mjs` catches this.
 - **Secrets never go in `settings.json`.** Use `src/lib/secrets.ts` (Keychain / Keystore). Do not add `expo-secure-store`.
 - **Every `Modal` uses `ALL_ORIENTATIONS`**, otherwise iOS crashes in locked landscape.
+- **Exposure is in EV on both platforms** only because of `ExposureEv.kt` in the VisionCamera patch. When upgrading VisionCamera, check that Android still converts EV to the CameraX index.
 - **Edit `patches/` by hand.** Regenerating a patch can lose older fixes.
 - **Pushing some paths on a `claude/**` branch starts a long workflow:** `tools/plates-model/**`, `tools/speed-map/**`, `plates-model.yml` or `speed-map.yml`. The offroad map does the same: `tools/offroad-map/**` and `offroad-map.yml`. Sign model v4 trains only on demand.
 - **For a trial compile on a branch** use `native-check.yml`, which only compiles both apps. `build.yml` is for `main`.
@@ -88,6 +89,7 @@ All the work that started on 2026-12-21 and is on `main`:
 - **English:** about 330 texts that stayed in Romanian are translated, including evidence file names, sign names, mode and clip reasons in trips already saved.
 - **Telegram off means no warning:** with Telegram alerts switched off, the app no longer says that no token is set (at startup, when Parking starts, in Surveillance settings). The confirmation shown when Surveillance is turned on still mentions it.
 - **App icon:** a dashcam over a night road.
+- **Auto exposure:** on Android the exposure value now reaches the camera in real EV (VisionCamera sent it as a tiny step index, so Auto and the slider did almost nothing). By day Auto lowers down to −2 EV while the sky is blown out and the road stays visible, faster than before, and ignores the black bars around the preview. At night it goes from −1 to +2 EV, starting at +1. See [docs/recording.md](docs/recording.md).
 - **Secrets** moved from `settings.json` to Keychain / Keystore.
 - **Live page:** the English page starts again; the video, missing in Android release builds, is fixed, and changing camera or resolution no longer restarts the stream. The same fix restores the sky exposure measurement. The video now adapts to a weak network and resumes by itself after an interruption.
 - **Live link:** only through the free tunnel (serveo first, then the backup services); the address changes on reconnect and the new one is sent on Telegram. The Cloudflare relay is gone from the app, its settings, the native code and CI, at the owner's request (too hard for an ordinary user): do not bring it back. The app deletes the old Cloudflare token from the phone at start. See [docs/live.md](docs/live.md).
@@ -98,6 +100,7 @@ All the work that started on 2026-12-21 and is on `main`:
 
 From the latest pushes:
 
+- **Auto exposure:** checked on simulated scenes and by type check only. To look at on the road: sky and road by day, entering and leaving a tunnel, and night in the city, where Android gets more real compensation than before.
 - **Telegram warning hidden when alerts are off, and the "Terrain" title on the English Offroad screen:** type check and translation check only.
 - **New Offroad screen, camera inside the compass and the offline map:** type check, check scripts and drawings in desktop Chromium, with the real Romania file. The camera circle, the map engine, the 495 MB download and use without signal were never tried on a phone or iPad.
 - **Phone and tablet mode:** screenshots in a desktop browser at iPad, Android tablet and phone sizes only. On an iPad the Drive, Glass, Cluster and HUD themes are enlarged as a whole and text may look slightly soft.
