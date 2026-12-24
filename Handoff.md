@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-24. Covers the code up to `5d289b6`: map and sensor dashboard with the camera off, debug log with *Send log*, themes alike in both orientations, full-screen Offroad map.
+**Last updated:** 2026-12-24. Covers the code up to `4ba1aa0`: Live private on new installs, clips that overlap on Android, GPU plate blur also for Telegram and Live, signed evidence, export without sound, hidden VIN, dashboard tiles moved with the finger.
 
 ## Keep this file current
 
@@ -189,6 +189,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
+| 2026-12-24 | `4ba1aa0` | 136 | Live, its public link and the Parking link off on new installs, with *Who can watch?* when turned on; clips overlap by 1 s on Android; GPU plate blur, also on Telegram clips and Live; evidence signed by the phone; export without sound; VIN hidden; dashboard tiles moved by touch and hold; the app no longer closes when Live stops while starting |
 | 2026-12-24 | `5d289b6` | 135 | With the camera off the screen shows the Offroad map or a sensor dashboard (Day, Night, Parking, Offroad), values chosen in Settings; no more error when the camera is turned off during a photo; debug log of the last 7 days with *Send log* in Settings; themes alike in portrait and landscape; full-screen Offroad map with compass tape and way back; build number in *About* |
 | 2026-12-24 | `bc73d3e` | 134 | No more closing at first start on Android 9; GPS right after the first install, without a restart; a recording that receives no picture is noticed after 15 s and the camera restarted (Android); Offroad buttons no longer cut in portrait; Back closes Quick access; the startup warning hides after 20 s; photos named `FOTO_`; button names for screen readers in the older themes |
 | 2026-12-24 | `f544dd4` | 133 | Offroad map visible on Android, one Offroad settings screen, rollover alarm silent until zeroed, nothing records after *Finish*; clips saved only on triple tap, Save or a real hit; impacts only while recording or in Parking, severity from the shown g; P button and all themes redrawn, no g-force position setting; 30 limit for 300 m, truck and side-road signs filtered; measured maximum speed, new score rules, all exports at the top of *Trip details*, OBD only when the car answers; files written before they are used, trip saved after a force close; fast Auto exposure for high beams, no screen dimming (*Screen on* by default), Camera off button |
@@ -198,4 +199,3 @@ Do not start these unless the owner asks:
 | 2026-12-23 | `a1b3666` | 127 (APK only, no macOS runner was free) | No "Telegram not set up" warning while Telegram alerts are off, "Terrain" title on the English Offroad screen |
 | 2026-12-23 | `48b75bf` | 126 | New Offroad screen with the camera in the compass, charts and its own settings, offline topographic map of Romania, automatic phone and tablet mode |
 | 2026-12-23 | `43eef58` | 125 | New name, IronGate Drive, in the app, reports, Telegram, Live page, build files |
-| 2026-12-22 | `9c16c58` | 124 | Full trip report in the evidence ZIP and trip PDF, whole app in English, driver score weights, Cloudflare Live link works in release builds, both Live links on Telegram, new app icon |
