@@ -495,6 +495,8 @@ export interface LiveSettings {
   fps: number
   /** poziție live pe Telegram (hartă care se mișcă în chat) + viteza, cât e pornit */
   telegramLocation: boolean
+  /** s-a răspuns o dată la „Cine poate vedea?” */
+  asked?: boolean
   /** tunel de oriunde (serveo) cât e pornit Live-ul: linkul https vine pe Telegram */
   tunnel: boolean
   /** numele cerut serviciului de tunel, ales o dată: linkul rămâne același după reconectare */
@@ -645,6 +647,10 @@ export interface CameraOffSettings {
   tiles: Partial<Record<DashTile, boolean>>
   /** valorile OBD din panou; se văd și se aleg doar cu OBD pornit */
   obdKeys: ObdKey[]
+  /** ordinea casetelor (`obd:rpm` pentru valorile mașinii); cele care lipsesc vin la sfârșit */
+  order: string[]
+  /** viteza stă jos (în lat: în dreapta) */
+  speedEnd: boolean
 }
 
 export interface ObdSettings {
@@ -848,7 +854,7 @@ export const defaultSettings = (): AppSettings => ({
     alertCooldownMin: 10,
     alertFar: false,
     quietHours: { enabled: false, from: 23, to: 6 },
-    liveLink: true,
+    liveLink: false,
     resumeMin: 20,
     autoMin: 5,
     maxGb: 5,
@@ -886,7 +892,8 @@ export const defaultSettings = (): AppSettings => ({
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
   privacy: { rawTelemetryDays: 30, platesDays: 7, driveDays: 0, integrity: true, liveObd: true, liveTelemetry: true },
   drive: { autoBackup: true, clientId: '', clientSecret: '', refreshToken: '', nativeLinked: false, account: '', maxGb: 10, deleteLocal: false, publicLinks: false },
-  live: { enabled: true, whileDriving: false, videoWhileDriving: true, port: 8080, key: '', fps: 3, telegramLocation: true, tunnel: true },
+  // la o instalare nouă nu pleacă nimic din telefon până nu cere omul (vezi liveAsk)
+  live: { enabled: false, whileDriving: false, videoWhileDriving: true, port: 8080, key: '', fps: 3, telegramLocation: true, tunnel: false },
   surveillance: {
     enabled: false,
     speedKmh: 0,
@@ -940,7 +947,7 @@ export const defaultSettings = (): AppSettings => ({
     chartMin: 2,
   },
   gopro: { enabled: false, address: '', name: '', ssid: '', password: '', preview: true, res: 'camera', fps: 'camera', loop: 'app', copy: 'saved' },
-  cameraOff: { view: 'map', tiles: {}, obdKeys: ['rpm', 'coolant', 'fuelLevel', 'load'] },
+  cameraOff: { view: 'map', tiles: {}, obdKeys: ['rpm', 'coolant', 'fuelLevel', 'load'], order: [], speedEnd: false },
   keepScreenOn: true,
   overlayMigrated: true,
   thermalMigrated: true,
@@ -993,6 +1000,9 @@ function withoutOffroadParking(next: AppSettings, prev: AppSettings): AppSetting
   return back ? { ...next, activeModeId: back } : next
 }
 
+/** cum pornea Live până la build 135 */
+const LIVE_BEFORE = { enabled: true, tunnel: true }
+
 function load(): AppSettings {
   try {
     const parsed = readParsed()
@@ -1006,7 +1016,7 @@ function load(): AppSettings {
     merged.gopro = { ...d.gopro, ...(parsed.gopro ?? {}) }
     merged.batterySaver = { ...d.batterySaver, ...(parsed.batterySaver ?? {}) }
     merged.autoRecord = { ...d.autoRecord, ...(parsed.autoRecord ?? {}) }
-    merged.parking = { ...d.parking, ...(parsed.parking ?? {}) }
+    merged.parking = { ...d.parking, liveLink: true, ...(parsed.parking ?? {}) }
     merged.parking.quietHours = { ...d.parking.quietHours, ...(parsed.parking?.quietHours ?? {}) }
     // alertele noi: „prezența” înseamnă acum cineva LÂNGĂ mașină; 3–5 s prindea și trecătorii (o dată)
     if (!parsed.parking?.alertsV2) {
@@ -1027,7 +1037,8 @@ function load(): AppSettings {
     merged.offroad = { ...d.offroad, ...(parsed.offroad ?? {}) }
     merged.offroad.show = { ...d.offroad.show, ...(parsed.offroad?.show ?? {}) }
     merged.exposureCtl = { ...d.exposureCtl, ...(parsed.exposureCtl ?? {}) }
-    merged.live = { ...d.live, ...(parsed.live ?? {}) }
+    // cine folosea deja aplicația rămâne cu Live pornit, cum era înainte să devină oprit din start
+    merged.live = { ...d.live, ...LIVE_BEFORE, ...(parsed.live ?? {}) }
     // linkul fix prin Cloudflare a fost scos: ce a rămas din el nu se mai păstrează
     for (const k of ['relayUrl', 'relayId', 'relaySecret', 'relayVersion']) delete (merged.live as unknown as Record<string, unknown>)[k]
     merged.surveillance = { ...d.surveillance, ...(parsed.surveillance ?? {}) }

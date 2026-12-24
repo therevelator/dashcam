@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { Paths } from 'expo-file-system'
 import * as Battery from 'expo-battery'
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { getThermal } from '../../modules/dashcam-storage/src'
@@ -16,8 +16,9 @@ import { PALETTES } from '../lib/map/style'
 import { useObdHudItems, useObdKeys } from '../lib/obd/obd'
 import { metricLabel, type ObdKey, PID_BY_KEY } from '../lib/obd/pids'
 import { currentCarTilt, watchTilt } from '../lib/offroad'
-import { type DashTile, offroadTilt, updateSettings, useSettings } from '../lib/settings'
+import { type CameraOffSettings, type DashTile, offroadTilt, updateSettings, useSettings } from '../lib/settings'
 import { formatDuration, liveTrip } from '../lib/trip'
+import { DragGrid, DragSide } from './DragTiles'
 import { AlertSlot } from './hud/AlertSlot'
 import { isDeckTheme, SKINS } from './hud/deck/skins'
 import { OffroadMap, type OffroadMapRef } from './offroad/OffroadMap'
@@ -41,7 +42,35 @@ export const DASH_TILES: { id: DashTile; label: string; icon: Icon; on: boolean;
 ]
 export const dashTileOn = (tiles: Partial<Record<DashTile, boolean>>, id: DashTile) => tiles[id] ?? DASH_TILES.find((x) => x.id === id)?.on ?? false
 
-export const setOffView = (view: 'map' | 'dash') => updateSettings((x) => ({ ...x, cameraOff: { ...x.cameraOff, view } }))
+/** O casetă a panoului: o valoare a telefonului sau una din OBD. */
+export type DashItem = DashTile | `obd:${ObdKey}`
+
+/**
+ * Casetele pornite, în ordinea aleasă. Una pornită după ce s-a făcut ordinea își ia locul la sfârșit.
+ * Viteza nu e aici: stă mereu mare, prima.
+ */
+export function dashOrder(c: CameraOffSettings, obd: boolean): DashItem[] {
+  const shown: DashItem[] = [
+    ...DASH_TILES.filter((x) => x.id !== 'speed' && dashTileOn(c.tiles, x.id)).map((x) => x.id),
+    ...(obd ? c.obdKeys.map((k) => `obd:${k}` as const) : []),
+  ]
+  const placed = c.order.filter((x): x is DashItem => (shown as string[]).includes(x))
+  return [...placed, ...shown.filter((x) => !placed.includes(x))]
+}
+export const dashItemLabel = (x: DashItem) => {
+  if (!x.startsWith('obd:')) return tr(DASH_TILES.find((d) => d.id === x)?.label ?? x)
+  const def = PID_BY_KEY[x.slice(4) as ObdKey]
+  return def ? metricLabel(def) : x.slice(4)
+}
+
+/** Noua ordine a celor de pe ecran; cele ascunse acum (înclinarea, în afara Offroad) își țin locul. */
+export function placeShown(all: readonly DashItem[], shown: readonly DashItem[]): DashItem[] {
+  let i = 0
+  return all.map((x) => (shown.includes(x) ? shown[i++] : x))
+}
+
+const setOff = (patch: Partial<CameraOffSettings>) => updateSettings((x) => ({ ...x, cameraOff: { ...x.cameraOff, ...patch } }))
+export const setOffView = (view: 'map' | 'dash') => setOff({ view })
 
 const BG = 'rgba(24,26,30,0.92)'
 const NONE: readonly ObdKey[] = []
@@ -161,13 +190,17 @@ export function CameraOffDash({
   const tablet = Math.min(win.width, win.height) >= 600
   const obdKeys = s.obd.enabled ? conf.obdKeys : NONE
 
-  const ids = DASH_TILES.filter((x) => x.id !== 'speed' && on(x.id) && (!x.offroad || tiltOn))
-  const n = ids.length + obdKeys.length
+  useObdKeys(obdKeys)
+  const items = dashOrder(conf, s.obd.enabled).filter((x) => x !== 'tilt' || tiltOn)
+  const n = items.length
   const hero = on('speed')
+  // până la prima mutare spunem că se poate
+  const hint = !conf.order.length && !conf.speedEnd && n > 1
+  const [bodyH, setBodyH] = useState(h - HEAD - GAP - (note || alert ? NOTE : 0) - (hint ? NOTE : 0))
   const heroW = portrait || !n ? w : Math.round(w * 0.34)
-  const heroH = !hero ? 0 : !portrait || !n ? h - HEAD - GAP : Math.round(Math.min(h * 0.26, 300))
+  const heroH = !hero ? 0 : !portrait || !n ? bodyH : Math.round(Math.min(h * 0.26, 300))
   const gridW = portrait || !hero ? w : w - heroW - GAP
-  const gridH = h - HEAD - GAP - (portrait && hero ? heroH + GAP : 0) - (note || alert ? NOTE : 0)
+  const gridH = bodyH - (portrait && hero ? heroH + GAP : 0)
   const cols = Math.max(2, Math.min(portrait ? (tablet ? 3 : 2) : 5, Math.floor(gridW / (tablet ? 190 : 138)), Math.ceil(Math.sqrt(n * (gridW / gridH)))))
   const rows = Math.max(1, Math.ceil(n / cols))
   const tileW = Math.floor((gridW - 1 - GAP * (cols - 1)) / cols)
@@ -183,9 +216,9 @@ export function CameraOffDash({
   const unit = s.speedUnit === 'mph' ? 'mph' : 'km/h'
   const big = Math.min(heroH * (portrait ? 0.62 : 0.42), heroW * 0.42, 210)
 
-  const render = (id: DashTile, last: boolean) => {
+  const render = (id: DashTile, tw: number) => {
     const def = DASH_TILES.find((x) => x.id === id)!
-    const base = { ...box, w: last ? lastW : tileW, icon: def.icon, label: tr(def.label) }
+    const base = { ...box, w: tw, icon: def.icon, label: tr(def.label) }
     switch (id) {
       case 'compass':
         return <Tile {...base} value={heading != null ? `${Math.round(heading) % 360}°` : '—'} sub={heading != null ? windName(heading) : undefined} art={<Needle deg={heading} size={artSize(tileH)} color={accent} />} />
@@ -205,7 +238,7 @@ export function CameraOffDash({
   }
 
   const heroView = hero && (
-    <View style={[st.tile, { width: heroW, height: heroH, alignItems: 'center', justifyContent: 'center' }]}>
+    <View style={[st.tile, { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' }]}>
       <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1} style={{ color: speedColor ?? '#fff', fontSize: big, lineHeight: big * 1.08, fontWeight: '800', letterSpacing: -big * 0.03, fontVariant: ['tabular-nums'] }}>
         {speed}
       </Text>
@@ -241,19 +274,34 @@ export function CameraOffDash({
         </View>
       )}
       {!!note && !alert && <Text style={[st.sub, { textAlign: 'center' }]}>{note}</Text>}
-      <View style={{ flex: 1, flexDirection: portrait ? 'column' : 'row', gap: GAP }}>
-        {heroView}
+      <View style={{ flex: 1 }} onLayout={(e) => setBodyH(e.nativeEvent.layout.height)}>
         {n > 0 ? (
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={st.grid} showsVerticalScrollIndicator={false} alwaysBounceVertical={false}>
-            {ids.map((x, i) => (
-              <View key={x.id}>{render(x.id, i === n - 1)}</View>
-            ))}
-            {obdKeys.length > 0 && <ObdTiles {...box} lastW={lastW} keys={obdKeys} onPress={onObd} />}
-          </ScrollView>
+          <View style={{ position: 'absolute', width: gridW, height: gridH, left: !portrait && hero && !conf.speedEnd ? heroW + GAP : 0, top: portrait && hero && !conf.speedEnd ? heroH + GAP : 0 }}>
+            <DragGrid
+              items={items}
+              cols={cols}
+              tileW={tileW}
+              tileH={tileH}
+              lastW={lastW}
+              gap={GAP}
+              label={dashItemLabel}
+              onPress={(x) => (x.startsWith('obd:') ? onObd : undefined)}
+              onOrder={(next) => setOff({ order: placeShown(dashOrder(conf, s.obd.enabled), next) })}
+              render={(x, tw) =>
+                x.startsWith('obd:') ? <ObdTile {...box} w={tw} metric={x.slice(4) as ObdKey} label={dashItemLabel(x)} /> : render(x as DashTile, tw)
+              }
+            />
+          </View>
         ) : (
           !hero && <Text style={[st.sub, { textAlign: 'center', marginTop: 40 }]}>{tr('Alege ce vrei să vezi din Setări → Ecran și temă → Când camera e oprită.')}</Text>
         )}
+        {hero && (
+          <DragSide atEnd={n > 0 && conf.speedEnd} row={!portrait} w={heroW} h={heroH} spanW={w} spanH={bodyH} onSide={(speedEnd) => setOff({ speedEnd })}>
+            {heroView}
+          </DragSide>
+        )}
       </View>
+      {hint && <Text numberOfLines={1} style={[st.sub, { textAlign: 'center', height: NOTE - GAP }]}>{tr('Ține apăsat pe o casetă ca să o muți')}</Text>}
       {alerts && <AlertSlot x={insets.left + PAD + (portrait ? 0 : w * 0.2)} y={insets.top + PAD + HEAD + 8} w={portrait ? w : w * 0.6} engine={engine} />}
     </View>
   )
@@ -356,32 +404,26 @@ function SlowTile({ id, mph, ...p }: TileBox & { id: DashTile; mph: boolean }) {
   return <Tile {...p} value={now.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })} sub={now.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })} />
 }
 
-function ObdTiles({ keys, onPress, lastW, ...box }: { w: number; lastW: number; h: number; accent: string; keys: readonly ObdKey[]; onPress?: () => void }) {
-  useObdKeys(keys)
+function ObdTile({ metric, ...box }: Omit<TileBox, 'icon'> & { metric: ObdKey }) {
+  const keys = useMemo(() => [metric], [metric])
   const items = useObdHudItems(keys)
-  return keys.map((key, i) => {
-    const def = PID_BY_KEY[key]
-    const it = items?.find((x) => x.key === key)
-    const [lo, hi] = def?.range ?? [0, 100]
-    const color = it?.level === 2 ? '#ff5a4f' : it?.level === 1 ? '#ffb020' : undefined
-    const has = it?.value != null
-    return (
-      <Pressable key={key} disabled={!onPress} onPress={onPress}>
-        <Tile
-          {...box}
-          w={i === keys.length - 1 ? lastW : box.w}
-          icon="hardware-chip-outline"
-          label={def ? metricLabel(def) : key}
-          value={has ? it.text : '—'}
-          unit={it?.unit}
-          color={color}
-          faded={it?.stale}
-          sub={has ? undefined : items ? tr('mașina nu o trimite') : tr('OBD neconectat')}
-          bar={has && !def?.fmt ? { at: (it.value! - lo) / (hi - lo || 1), color: color ?? box.accent } : undefined}
-        />
-      </Pressable>
-    )
-  })
+  const def = PID_BY_KEY[metric]
+  const it = items?.find((x) => x.key === metric)
+  const [lo, hi] = def?.range ?? [0, 100]
+  const color = it?.level === 2 ? '#ff5a4f' : it?.level === 1 ? '#ffb020' : undefined
+  const has = it?.value != null
+  return (
+      <Tile
+        {...box}
+        icon="hardware-chip-outline"
+        value={has ? it.text : '—'}
+        unit={it?.unit}
+        color={color}
+        faded={it?.stale}
+        sub={has ? undefined : items ? tr('mașina nu o trimite') : tr('OBD neconectat')}
+        bar={has && !def?.fmt ? { at: (it.value! - lo) / (hi - lo || 1), color: color ?? box.accent } : undefined}
+      />
+  )
 }
 
 function Needle({ deg, size, color }: { deg: number | null; size: number; color: string }) {
@@ -411,7 +453,6 @@ const st = StyleSheet.create({
   power: { flexShrink: 1, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, backgroundColor: '#1c1214', borderWidth: 1, borderColor: 'rgba(255,107,107,0.5)' },
   powerText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   alert: { borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: BG },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   tile: { backgroundColor: '#12161c', borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
   label: { color: MUTED, fontSize: 12, fontWeight: '600' },
   sub: { color: MUTED, fontSize: 12, fontWeight: '500', fontVariant: ['tabular-nums'] },

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Alert, Platform, View } from 'react-native'
 import * as Location from 'expo-location'
+import { askWhoSees } from '../lib/liveAsk'
 import { telegramReady } from '../lib/telegram'
 import { type SurveillanceSettings, updateSettings, useSettings } from '../lib/settings'
 import { ChoiceRow, Row, Section, TextButton, ToggleRow } from './ui'
@@ -27,7 +28,7 @@ export function SurveillanceSection() {
       tgOk ? msg : `${msg}\n\n${t('Atenție: Telegram nu e setat încă (Setări → Alerte Telegram), deci nu va pleca nimic până nu pui token-ul și Chat ID-ul.')}`,
       [
         { text: t('Anulează'), style: 'cancel' },
-        { text: t('Pornește'), onPress: () => set({ enabled: true }) },
+        { text: t('Pornește'), onPress: () => askWhoSees(() => set({ enabled: true })) },
       ],
     )
   }

@@ -666,8 +666,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const u = localLinkRef.current
     if (!parkingRef.current) return u ? tr('📺 Live (video doar cât e deschis linkul): {u}', { u }) : ''
     const st = getSettings()
-    if (!liveOnRef.current) return tr('📺 Live: link indisponibil (linkul Live în Parcare e oprit în Setări)')
-    const why = !st.live.tunnel ? tr('linkul public e oprit în Setări → Live') : (tunnelErrRef.current ?? tr('tunelul nu s-a ridicat încă'))
+    // oprit din Setări: nu e o problemă de anunțat la fiecare mesaj
+    if (!liveOnRef.current) return ''
+    if (!st.live.tunnel) return u ? tr('📺 Live, doar din aceeași rețea Wi-Fi: {u}', { u }) : ''
+    const why = tunnelErrRef.current ?? tr('tunelul nu s-a ridicat încă')
     return u
       ? tr('📺 Live: linkul public nu e disponibil ({why}); doar din aceeași rețea Wi-Fi: {u}', { why, u })
       : tr('📺 Live: link indisponibil ({why})', { why })

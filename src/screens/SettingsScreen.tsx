@@ -61,6 +61,7 @@ import { OffroadSection } from '../components/offroad/OffroadSettings'
 import { PrivacySection } from '../components/PrivacySettings'
 import { Paths } from 'expo-file-system'
 import { setSignsAutoOff } from '../hooks/useSignsLoad'
+import { askWhoSees } from '../lib/liveAsk'
 import { DASH_TILES, dashTileOn } from '../components/CameraOff'
 import { useObd } from '../lib/obd/obd'
 import { metricLabel, METRICS, type ObdKey } from '../lib/obd/pids'
@@ -619,6 +620,12 @@ function CameraOffSection() {
         />
       </Section>
       <Section title={tr('Ce arată panoul cu senzori')}>
+        <Row
+          label={tr('Ordinea casetelor')}
+          hint={tr('Pe panou, ține apăsat pe o casetă și trage-o unde vrei. Viteza se mută sus sau jos, iar cu telefonul în lat, la stânga sau la dreapta.')}
+        >
+          {(c.order.length > 0 || c.speedEnd) && <TextButton title={tr('Ordinea inițială')} onPress={() => set({ order: [], speedEnd: false })} />}
+        </Row>
         {DASH_TILES.map((x) => (
           <ToggleRow
             key={x.id}
@@ -1581,7 +1588,7 @@ function ParkingSection() {
         label={tr('Link Live în alerte')}
         hint={tr('Fiecare alertă din Parcare are butonul „Vezi live”. Video-ul pornește doar cât e deschisă pagina, deci nu consumă date sau baterie în rest. Merge și dacă Live e oprit pentru condus.')}
         value={p.liveLink}
-        onChange={(liveLink) => set({ liveLink })}
+        onChange={(liveLink) => (liveLink ? askWhoSees(() => set({ liveLink })) : set({ liveLink }))}
       />
       <ChoiceRow
         label={tr('Înregistrare după ultima detecție')}
@@ -1617,7 +1624,7 @@ function LiveSection() {
         label={tr('Live (hartă, viteză, video)')}
         hint={tr('Cât e aplicația deschisă, telefonul servește o pagină cu harta, viteza și (în Parcare) imaginea camerei din spate. Linkul public (tunelul de mai jos) merge de pe orice telefon; cel local doar din aceeași rețea Wi-Fi / hotspot. Video se trimite doar cât se uită cineva (~3 cadre/s, 640 px). Linkul are o cheie secretă; nu-l da mai departe.')}
         value={l.enabled}
-        onChange={(enabled) => set({ enabled })}
+        onChange={(enabled) => (enabled ? askWhoSees(() => set({ enabled })) : set({ enabled }))}
       />
       <ToggleRow
         label={tr('Video și în modurile de condus (Zi, Noapte)')}
@@ -1630,7 +1637,7 @@ function LiveSection() {
         label={tr('Live de oriunde (tunel)')}
         hint={tr('Când telefonul din mașină e pe date mobile, nu poate fi accesat direct din internet. Cu tunelul (serveo, gratuit, fără cont) primești pe Telegram o adresă https care merge de oriunde. Adresa tunelului se poate schimba la reconectare; linkul nou vine singur. Consumă date doar cât se uită cineva (~0,5–1 GB/oră de video).')}
         value={l.tunnel}
-        onChange={(tunnel) => set({ tunnel })}
+        onChange={(tunnel) => set({ tunnel, asked: true })}
       />
       <ToggleRow
         label={tr('Poziție live pe Telegram')}
@@ -1645,7 +1652,9 @@ function LiveSection() {
             ? urls.length
               ? `${urls.join('\n')}${pub?.enabled && pub.pending ? tr('\nLink public: {0}', { 0: pub.error ? tr('eroare ({error}), reîncearcă singur', { error: pub.error }) : tr('se conectează…') }) : ''}`
               : tr('Telefonul nu are nicio rețea (Wi-Fi / hotspot).')
-            : tr('Pornește singur cât e aplicația deschisă. Linkul vine pe Telegram.')
+            : l.enabled
+              ? tr('Pornește singur cât e aplicația deschisă. Linkul vine pe Telegram.')
+              : tr('Nimeni nu poate vedea camera până nu pornești Live.')
         }
       />
       <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
