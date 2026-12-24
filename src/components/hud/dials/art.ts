@@ -78,72 +78,40 @@ const DARK = {
   arc: '#ffab3d',
 }
 
-/** Crystal își schimbă și scrisul: alb pe sticlă fumurie în portret, bleumarin pe sticlă albă în landscape. */
-export function lookOf(theme: DialTheme, portrait: boolean): Look {
+/** Culorile unei teme: aceleași în portret și în landscape. */
+export function lookOf(theme: DialTheme): Look {
   if (theme === 'crystal')
-    return portrait
-      ? {
-          theme,
-          ink: '#ffffff',
-          soft: 'rgba(255,255,255,0.78)',
-          hot: '#8ff5e2',
-          unit: '#7ff3de',
-          ok: '#8ff5e2',
-          warn: '#ffd36b',
-          tellOk: '#ffffff',
-          tellInfo: '#ffffff',
-          tellMic: '#ffffff',
-          tellOff: 'rgba(255,255,255,0.42)',
-          arc: '#5ff0d6',
-          arc2: '#5ff0d6',
-          needle: '#f2f8fa',
-          tick: '#ffffff',
-          face: [
-            [0, '#8b9094', 0.5],
-            [1, '#4b4f53', 0.62],
-          ],
-          hub: [
-            [0, '#8ea6b0', 0.62],
-            [1, '#5a6d77', 0.7],
-          ],
-          hubEdge: '#9fe9de',
-          bezel: [
-            [0, '#ffffff', 0.75],
-            [1, '#ffffff', 0.35],
-          ],
-          ring: 0.014,
-        }
-      : {
-          theme,
-          ink: '#1b2a49',
-          soft: '#43526b',
-          hot: '#17647f',
-          unit: '#12796c',
-          ok: '#0f7f68',
-          warn: '#a85400',
-          tellOk: '#1b2a49',
-          tellInfo: '#1b2a49',
-          tellMic: '#1f6f96',
-          tellOff: 'rgba(27,42,73,0.35)',
-          arc: '#25a58b',
-          arc2: '#1fc4d6',
-          needle: '#ff4639',
-          tick: '#1b2a49',
-          face: [
-            [0, '#ffffff', 0.8],
-            [1, '#e3e6ea', 0.76],
-          ],
-          hub: [
-            [0, '#ffffff', 0.92],
-            [1, '#eef1f4', 0.88],
-          ],
-          hubEdge: '#ffffff',
-          bezel: [
-            [0, '#ffffff', 0.9],
-            [1, '#c3c8ce', 0.8],
-          ],
-          ring: 0.045,
-        }
+    return {
+      theme,
+      ink: '#1b2a49',
+      soft: '#43526b',
+      hot: '#17647f',
+      unit: '#12796c',
+      ok: '#0f7f68',
+      warn: '#a85400',
+      tellOk: '#1b2a49',
+      tellInfo: '#1b2a49',
+      tellMic: '#1f6f96',
+      tellOff: 'rgba(27,42,73,0.35)',
+      arc: '#25a58b',
+      arc2: '#1fc4d6',
+      needle: '#ff4639',
+      tick: '#1b2a49',
+      face: [
+        [0, '#ffffff', 0.8],
+        [1, '#e3e6ea', 0.76],
+      ],
+      hub: [
+        [0, '#ffffff', 0.92],
+        [1, '#eef1f4', 0.88],
+      ],
+      hubEdge: '#ffffff',
+      bezel: [
+        [0, '#ffffff', 0.9],
+        [1, '#c3c8ce', 0.8],
+      ],
+      ring: 0.045,
+    }
   if (theme === 'military')
     return {
       ...DARK,
@@ -253,12 +221,25 @@ export interface Plan {
 }
 
 export const LINE = 15
+/** cât urcă muchia planșei peste centrul ceasurilor, în raze */
+const EDGE: Record<DialTheme, number> = { crystal: 0.8, military: 1.02, carbon: 0.86, retro: 0.92 }
+/** spațiul dintre ceasuri: martorii și busola, la fel în portret și în landscape */
+const GAP: Record<DialTheme, number> = { crystal: 88, military: 96, carbon: 118, retro: 96 }
+/** cât loc rămâne deasupra ceasurilor */
+const HEAD: Record<DialTheme, number> = { crystal: 7, military: 11, carbon: 17, retro: 9 }
 /** Retro: placa metalică dintre ceasuri, în raze: cât urcă peste centru și cât de înaltă e */
 const RETRO_UP = 0.8
 const RETRO_H = 1.62
 
-const R_PORTRAIT: Record<DialTheme, number> = { crystal: 82, military: 63, carbon: 56, retro: 62 }
+const R_PORTRAIT: Record<DialTheme, number> = { crystal: 72, military: 63, carbon: 56, retro: 62 }
 const R_LAND: Record<DialTheme, number> = { crystal: 62, military: 53, carbon: 56, retro: 56 }
+
+/** Locul martorilor și al busolei, între ceasuri. */
+function midOf(theme: DialTheme, x: number, gap: number, cy: number, r: number, u: number): Rect {
+  // Retro: în placa metalică, mai joasă decât ceasurile; Crystal: în puntea de sticlă dintre ele
+  const [up, h] = theme === 'retro' ? [RETRO_UP, RETRO_H] : theme === 'crystal' ? [0.84, 1.68] : [1, 2]
+  return { x: x + 5 * u, y: cy - r * up, w: gap - 10 * u, h: r * h }
+}
 
 export function plan(
   theme: DialTheme,
@@ -273,47 +254,42 @@ export function plan(
   if (portrait) {
     const inner = W - i.left - i.right
     const mx = 9 * u
-    // spațiul dintre ceasuri: la Crystal martorii stau în golurile dintre cercuri
-    const gapMin = theme === 'crystal' ? 14 * u : theme === 'carbon' ? 118 * u : 92 * u
+    const gapMin = GAP[theme] * u
     const r = Math.min(R_PORTRAIT[theme] * u, (inner - 2 * mx - gapMin) / 4)
-    const gap = Math.min(theme === 'crystal' ? 40 * u : 170 * u, inner - 2 * mx - 4 * r)
+    const gap = Math.min(170 * u, inner - 2 * mx - 4 * r)
     const cx = i.left + inner / 2
-    const pad = { crystal: 2, military: 11, carbon: 17, retro: 9 }[theme] * u
-    const cy = pad + r
+    const cy = HEAD[theme] * u + r
     const strip = textH(lines[0] ?? 0)
     // liniuța de jos a iPhone-ului e subțire: păstrăm doar cât să n-o acopere textul
     const low = Math.max(7 * u, i.bottom - 14)
     const h = cy + r + (theme === 'crystal' ? 7 : 8) * u + strip + low
     const top = H - h
-    const midW = theme === 'crystal' ? 70 * u : gap - 10 * u
+    const cx1 = cx - gap / 2 - r
     return {
       portrait,
       w: W,
       top,
       h,
       r,
-      cx1: cx - gap / 2 - r,
+      cx1,
       cx2: cx + gap / 2 + r,
       cy: top + cy,
-      edge: top + cy - r * (theme === 'retro' ? 0.92 : theme === 'carbon' ? 0.86 : 0.8),
-      // la Retro martorii stau în placa metalică, mai joasă decât ceasurile
-      mid: theme === 'retro' ? { x: cx - midW / 2, y: top + cy - r * RETRO_UP, w: midW, h: r * RETRO_H } : { x: cx - midW / 2, y: top + cy - r, w: midW, h: 2 * r },
+      edge: top + cy - r * EDGE[theme],
+      mid: midOf(theme, cx1 + r, gap, top + cy, r, u),
       info: [{ x: i.left + mx, y: H - low - strip, w: inner - 2 * mx, h: strip }],
-      // Record cu Parcare sub el cere o bară mai înaltă; la Crystal și Carbon stau separat, în dreapta
-      rail: i.top + Math.round((theme === 'crystal' || theme === 'carbon' ? 60 : 66) * u),
+      rail: i.top + Math.round(66 * u),
     }
   }
   const rail = Math.round(70 * u) + i.right
   const w = W - rail
   const inner = w - i.left
-  const gap = (theme === 'crystal' ? 88 : 96) * u
+  const gap = GAP[theme] * u
   const r = Math.min(R_LAND[theme] * u, H * 0.19)
   const cx = i.left + inner / 2
   const low = Math.max(5 * u, i.bottom - 12)
   // multe valori OBD: textul se strânge în înălțimea ceasurilor, bordul nu urcă peste imagine
-  const side = Math.min(textH(Math.max(0, ...lines)), 2.1 * r)
-  const pad = (theme === 'carbon' ? 15 : 7) * u
-  const h = Math.max(pad + 2 * r + r * 0.08, side + 7 * u) + low
+  const side = Math.min(textH(Math.max(0, ...lines)), theme === 'crystal' ? 2.1 * r : (EDGE[theme] + 1.08) * r - 8 * u)
+  const h = Math.max(HEAD[theme] * u + 2 * r + r * 0.08, side + 7 * u) + low
   const top = H - h
   const cy = H - low - r * 1.08
   const cx1 = cx - gap / 2 - r
@@ -325,15 +301,16 @@ export function plan(
   const lw = Math.min(wMax, cx1 - r - m - (i.left + m))
   return {
     portrait,
-    w,
+    // planșa intră puțin sub consola cu butoane, care are marginea rotunjită
+    w: w + 18 * u,
     top,
     h,
     r,
     cx1,
     cx2,
     cy,
-    edge: y - 4 * u,
-    mid: { x: cx1 + r + 5 * u, y: cy - r * 0.84, w: gap - 10 * u, h: r * 1.76 },
+    edge: cy - r * EDGE[theme],
+    mid: midOf(theme, cx1 + r, gap, cy, r, u),
     info: [
       { x: theme === 'crystal' ? cx1 - r - m - lw : i.left + m, y, w: lw, h: side },
       { x: cx2 + r + m, y, w: Math.min(wMax, w - m - (cx2 + r + m)), h: side },
@@ -529,22 +506,19 @@ export function dashArt(look: Look, p: Plan, u: number): Drawing {
   const xs = [p.cx1, p.cx2]
   const mid = move(p.mid)
   const info = p.info.map(move).filter((q) => q.h > 0 && q.w > 0)
-  const wide = !p.portrait
 
   if (look.theme === 'crystal') {
     const shapes: Shape[] = []
-    // legătura dintre ceasuri, doar în landscape (în portret golul rămâne liber)
-    if (wide) {
-      const x = r * Math.cos(rad(62))
-      const y1 = cy - r * Math.sin(rad(62))
-      const y2 = 2 * cy - y1
-      shapes.push({
-        d: `M${n(p.cx1 + x)},${n(y1)} H${n(p.cx2 - x)} A${n(r)},${n(r)} 0 0 0 ${n(p.cx2 - x)},${n(y2)} H${n(p.cx1 + x)} A${n(r)},${n(r)} 0 0 0 ${n(p.cx1 + x)},${n(y1)} Z`,
-        fill: '@glass',
-        stroke: '#ffffff',
-        sw: 1,
-      })
-    }
+    // puntea de sticlă dintre ceasuri
+    const x = r * Math.cos(rad(62))
+    const y1 = cy - r * Math.sin(rad(62))
+    const y2 = 2 * cy - y1
+    shapes.push({
+      d: `M${n(p.cx1 + x)},${n(y1)} H${n(p.cx2 - x)} A${n(r)},${n(r)} 0 0 0 ${n(p.cx2 - x)},${n(y2)} H${n(p.cx1 + x)} A${n(r)},${n(r)} 0 0 0 ${n(p.cx1 + x)},${n(y1)} Z`,
+      fill: '@glass',
+      stroke: '#ffffff',
+      sw: 1,
+    })
     for (const q of info) shapes.push({ d: rrect(q, 12 * u), fill: '@glass', stroke: '#ffffff', sw: 1.1 })
     return {
       shapes,
@@ -552,15 +526,10 @@ export function dashArt(look: Look, p: Plan, u: number): Drawing {
         {
           id: 'glass',
           kind: 'v',
-          stops: p.portrait
-            ? [
-                [0, '#7e8488', 0.66],
-                [1, '#4a4e52', 0.78],
-              ]
-            : [
-                [0, '#ffffff', 0.8],
-                [1, '#e2e6ea', 0.74],
-              ],
+          stops: [
+            [0, '#ffffff', 0.8],
+            [1, '#e2e6ea', 0.74],
+          ],
         },
       ],
     }
@@ -572,31 +541,22 @@ export function dashArt(look: Look, p: Plan, u: number): Drawing {
     const cell = (k: number, m = 3 * u): Rect => ({ x: mid.x, y: mid.y + rows * k + m, w: mid.w, h: rows - 2 * m })
     return {
       shapes: [
-        { d: bumps(w, h, y, xs, cy, R, p.portrait ? 16 * u : 0), fill: '@plate' },
-        { d: bumps(w, h, y, xs, cy, R, p.portrait ? 16 * u : 0, false), stroke: '#a3a682', sw: 1.4 * u, o: 0.75 },
-        ...(wide
-          ? [{ d: `M0,${n(y + 5 * u)} H${n(p.cx1 - R)} M${n(p.cx2 + R)},${n(y + 5 * u)} H${n(w)}`, stroke: '#a3a682', sw: 1.6 * u, dash: `${n(6 * u)} ${n(4 * u)}`, o: 0.5 } as Shape]
-          : []),
+        { d: bumps(w, h, y, xs, cy, R, 16 * u), fill: '@plate' },
+        { d: bumps(w, h, y, xs, cy, R, 16 * u, false), stroke: '#a3a682', sw: 1.4 * u, o: 0.75 },
         // șuruburile din colțurile ceasurilor
-        ...(p.portrait ? screws(xs.flatMap((x) => [x - r * 0.98, x + r * 0.98]).filter((x) => x > 5 * u && x < w - 5 * u), [cy - r * 0.62, cy + r * 0.86], 4.4 * u) : []),
-        ...(p.portrait ? [0, 1, 2].map((k) => box(cell(k), 8, u, '#20221a', '#6f7357')) : [box(mid, 6, u, '#20221a', '#6f7357')]),
-        ...(p.portrait ? info.map((q) => box(q, 8, u, '#20221a', '#6f7357')) : []),
+        ...screws(xs.flatMap((x) => [x - r * 0.98, x + r * 0.98]).filter((x) => x > 5 * u && x < w - 5 * u), [cy - r * 0.62, cy + r * 0.86], 4.4 * u),
+        ...[0, 1, 2].map((k) => box(cell(k), 8, u, '#20221a', '#6f7357')),
+        ...info.map((q) => box(q, 8, u, '#20221a', '#6f7357')),
       ],
       grads: [
         {
           id: 'plate',
           kind: 'v',
-          stops: wide
-            ? [
-                [0, '#4a4e39'],
-                [0.4, '#2d3023'],
-                [1, '#1f2118'],
-              ]
-            : [
-                [0, '#666a4e'],
-                [0.5, '#4d513b'],
-                [1, '#3a3d2d'],
-              ],
+          stops: [
+            [0, '#666a4e'],
+            [0.5, '#4d513b'],
+            [1, '#3a3d2d'],
+          ],
         },
       ],
     }
@@ -638,7 +598,7 @@ export function dashArt(look: Look, p: Plan, u: number): Drawing {
   // Carbon: cască peste ceasuri, cusătură portocalie, martorii într-o adâncitură
   const R = r + 13 * u
   const hood = (k: number, close = true) => bumps(w, h, y + k, xs, cy, R - k, 0, close)
-  const inset: Rect = p.portrait ? { x: p.cx1 + r * 0.55, y: y + 9 * u, w: p.cx2 - p.cx1 - r * 1.1, h: r * 0.62 } : { x: p.cx1, y: cy - r * 0.9, w: p.cx2 - p.cx1, h: r * 1.86 }
+  const inset: Rect = { x: p.cx1 + r * 0.55, y: y + 9 * u, w: p.cx2 - p.cx1 - r * 1.1, h: r * 0.62 }
   const stitch = (d: string): Shape[] => [
     { d, stroke: '#000000', sw: 3 * u, o: 0.5 },
     { d, stroke: '#e9a44c', sw: 1.5 * u, dash: `${n(5 * u)} ${n(3.2 * u)}` },
@@ -675,79 +635,63 @@ export function dashArt(look: Look, p: Plan, u: number): Drawing {
   }
 }
 
-/** Consola cu butoane: sus în portret, în dreapta în landscape. */
+/** Consola cu butoane: sus în portret, în dreapta în landscape. Aceeași piesă, întoarsă. */
 export function railArt(look: Look, portrait: boolean, w: number, h: number, u: number): Drawing {
-  const kind = portrait ? 'v' : 'h'
-  const long = (a: number, b: number) => (portrait ? `M${n(w * a)},${n(h - 1.5)} H${n(w * b)}` : `M1.5,${n(h * a)} V${n(h * b)}`)
-  const strip: Shape[] = [
-    { d: long(0.36, 0.64), stroke: '#ffab3d', sw: 6 * u, o: 0.25 },
-    { d: long(0.36, 0.64), stroke: '#ffab3d', sw: 2.2 * u },
+  const long = portrait ? w : h
+  const deep = portrait ? h : w
+  // `a` = de-a lungul barei, `b` = de la marginea ecranului spre imagine
+  const at2 = (a: number, b: number) => (portrait ? `${n(a)},${n(b)}` : `${n(deep - b)},${n(a)}`)
+  // degradeul pornește de la marginea ecranului; în landscape ea e în dreapta, la capătul lui
+  const shade = (stops: Grad['stops']): Grad[] => [
+    { id: 'rail', kind: portrait ? 'v' : 'h', stops: portrait ? stops : [...stops].reverse().map(([o, c, a]) => [1 - o, c, a] as const) },
   ]
-  const flat = `M0,0 H${w} V${n(h)} H0 Z`
-  const line = portrait ? `M0,${n(h - 0.7)} H${w}` : `M0.7,0 V${n(h)}`
+  const flat = `M${at2(0, 0)} L${at2(long, 0)} L${at2(long, deep)} L${at2(0, deep)} Z`
+  const line = (b: number) => `M${at2(0, deep - b)} L${at2(long, deep - b)}`
   if (look.theme === 'crystal')
     return {
       shapes: [
         { d: flat, fill: '@rail' },
-        { d: line, stroke: '#ffffff', sw: 1.2, o: 0.8 },
+        { d: line(0.7), stroke: '#ffffff', sw: 1.2, o: 0.8 },
       ],
-      grads: [
-        {
-          id: 'rail',
-          kind,
-          stops: [
-            [0, '#ffffff', 0.86],
-            [1, '#eceff3', 0.8],
-          ],
-        },
-      ],
+      grads: shade([
+        [0, '#ffffff', 0.86],
+        [1, '#eceff3', 0.8],
+      ]),
     }
   if (look.theme === 'retro')
     return {
       shapes: [
         { d: flat, fill: '@rail' },
-        { d: line, stroke: '#c9d1d5', sw: 2.4 * u },
+        { d: line(0.7), stroke: '#c9d1d5', sw: 2.4 * u },
       ],
-      grads: [
-        {
-          id: 'rail',
-          kind,
-          stops: [
-            [0, '#4b5053', 0.95],
-            [1, '#1d1a18', 0.96],
-          ],
-        },
-      ],
+      grads: shade([
+        [0, '#4b5053', 0.95],
+        [1, '#1d1a18', 0.96],
+      ]),
     }
   const military = look.theme === 'military'
-  const c = 16 * u
-  const outline = !portrait
-    ? flat
-    : military
-      ? `M0,0 H${w} V${n(h - c)} Q${w},${n(h)} ${n(w - c)},${n(h)} H${n(c)} Q0,${n(h)} 0,${n(h - c)} Z`
-      : `M0,0 H${w} V${n(h - 13 * u)} C${n(w * 0.95)},${n(h - 3 * u)} ${n(w * 0.9)},${n(h)} ${n(w * 0.82)},${n(h)} H${n(w * 0.18)} C${n(w * 0.1)},${n(h)} ${n(w * 0.05)},${n(h - 3 * u)} 0,${n(h - 13 * u)} Z`
+  const c = (military ? 16 : 13) * u
+  const outline = military
+    ? `M${at2(0, 0)} L${at2(long, 0)} L${at2(long, deep - c)} Q${at2(long, deep)} ${at2(long - c, deep)} L${at2(c, deep)} Q${at2(0, deep)} ${at2(0, deep - c)} Z`
+    : `M${at2(0, 0)} L${at2(long, 0)} L${at2(long, deep - c)} C${at2(long * 0.95, deep - 3 * u)} ${at2(long * 0.9, deep)} ${at2(long * 0.82, deep)} L${at2(long * 0.18, deep)} C${at2(long * 0.1, deep)} ${at2(long * 0.05, deep - 3 * u)} ${at2(0, deep - c)} Z`
+  const strip = `M${at2(long * 0.36, deep - 1.5)} L${at2(long * 0.64, deep - 1.5)}`
   return {
-    shapes: [{ d: outline, fill: '@rail', stroke: military ? '#9a9d79' : '#8d9fa9', sw: 1.2 }, ...strip],
-    grads: [
-      {
-        id: 'rail',
-        kind,
-        stops: military
-          ? [
-              [0, '#474b36'],
-              [1, '#51553e'],
-            ]
-          : portrait
-            ? [
-                [0, '#0b0f12'],
-                [0.8, '#232c32'],
-                [1, '#46535b'],
-              ]
-            : [
-                [0, '#39454d'],
-                [1, '#0d1115'],
-              ],
-      },
+    shapes: [
+      { d: outline, fill: '@rail', stroke: military ? '#9a9d79' : '#8d9fa9', sw: 1.2 },
+      { d: strip, stroke: '#ffab3d', sw: 6 * u, o: 0.25 },
+      { d: strip, stroke: '#ffab3d', sw: 2.2 * u },
     ],
+    grads: shade(
+      military
+        ? [
+            [0, '#474b36'],
+            [1, '#51553e'],
+          ]
+        : [
+            [0, '#0b0f12'],
+            [0.8, '#232c32'],
+            [1, '#46535b'],
+          ],
+    ),
   }
 }

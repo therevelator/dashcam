@@ -14,12 +14,11 @@ export function ClusterHud(p: HudProps) {
   useLang()
   const { insets: i, portrait } = p
   const { width: winW } = useWindowDimensions()
-  // ecrane landscape înguste (ex. Note 8, ~850 dp): GPS-ul nu mai încape lângă butoane; butoanele au prioritate
-  const narrow = winW - i.left - i.right < 940
-  // foarte înguste (ex. iPhone SE): și forța g iese din bandă, ca butoanele să rămână mari
-  const tiny = winW - i.left - i.right < 680
+  // landscape foarte îngust (ex. iPhone SE): forța g iese din bandă, ca butoanele să rămână mari
+  const tiny = !portrait && winW - i.left - i.right < 720
   const gps = p.gps !== undefined ? gpsText(p.gps, ', ', p.gpsStale).replace(/° [NE]/g, '') : null
   const gText = p.gforce !== undefined ? (p.gforce ? `${fmtG(p.gforce.g)} g` : fmtG(null)) : null
+  const force = !tiny && (!!gText || !!gps)
   const topSlot = useSlot('top')
   const barSlot = useSlot('bottom')
   const buttons = (
@@ -28,12 +27,10 @@ export function ClusterHud(p: HudProps) {
       {p.obdOn != null && p.onObd ? <IB icon="stats-chart-outline" onPress={p.onObd} /> : null}
       <IB icon={p.cameraOff ? 'videocam-off' : 'videocam-outline'} color={p.cameraOff ? '#d8261c' : undefined} onPress={p.onCameraPower} />
       <IB icon="camera-outline" onPress={p.onPhoto} />
-      {portrait ? <RecBtn {...p} /> : null}
+      <RecBtn {...p} />
       <Pressable onPress={p.onSave} style={s.saveBtn} hitSlop={6} accessibilityLabel={t('Salvează clipul')}>
-        <Ionicons name="bookmark-outline" size={18} color="#fff" />
-        {!portrait && !narrow && <Text style={s.saveText}>{t('Salvează')}</Text>}
+        <Ionicons name="bookmark-outline" size={22} color="#fff" />
       </Pressable>
-      {!portrait ? <RecBtn {...p} /> : null}
       <IB icon="options-outline" onPress={p.onQuick} />
       <IB icon="menu" onPress={p.onSettings} />
     </>
@@ -54,73 +51,56 @@ export function ClusterHud(p: HudProps) {
           </View>
         )}
         {!portrait && <View style={{ flex: 1 }} />}
-        {!portrait && (
-          <View style={[s.chip, s.light, { gap: 10 }]}>
-            <Text style={[s.chipText, { color: '#1a9b46' }]}>● {p.storageLabel}</Text>
-            <Text style={[s.chipText, { color: p.telegramOn ? '#1a7fd4' : '#888' }]}>{t('● Telegram')}</Text>
-          </View>
-        )}
+        <View style={[s.chip, s.light, { gap: 10 }]}>
+          <Text style={[s.chipText, { color: '#1a9b46' }]}>● {p.storageLabel}</Text>
+          <Text style={[s.chipText, { color: p.telegramOn ? '#1a7fd4' : '#888' }]}>{t('● Telegram')}</Text>
+        </View>
       </View>
 
 
-      {portrait ? (
-        <View onLayout={barSlot} style={[s.light, s.card, { left: 12, right: 12, bottom: i.bottom + 12 }]}>
-          <View style={s.between}>
-            {p.speed != null ? (
-              <View style={s.baseline}>
-                <Text style={[s.big, { fontSize: 38 }, p.speedColor ? { color: p.speedColor } : null]}>{p.speed}</Text>
-                <Text style={s.mini}>{p.speedUnit}</Text>
-                {p.signs}
-              </View>
-            ) : (
-              <View />
-            )}
-            <Pressable onPress={p.onSensitivity} style={{ alignItems: 'flex-end' }}>
-              {gText && <Text style={s.val}>{gText}</Text>}
-              {gps && <Text style={[s.mini, { letterSpacing: 0 }]}>{gps}</Text>}
-            </Pressable>
-          </View>
-          <FitBox horizontal fill origin="left" style={{ marginTop: 12 }} contentStyle={[s.between, { gap: 6 }]}>
-            {buttons}
-          </FitBox>
-        </View>
-      ) : (
-        <View onLayout={barSlot} style={[s.light, s.strip, { left: i.left + 14, right: i.right + 14, bottom: i.bottom + 14 }]}>
+      {/* aceleași cifre și aceleași butoane; în portret pe două rânduri, în landscape pe unul */}
+      <View onLayout={barSlot} style={[s.light, s.card, portrait ? { left: 12, right: 12, bottom: i.bottom + 12 } : [s.strip, { left: i.left + 14, right: i.right + 14, bottom: i.bottom + 14 }]]}>
+        <View style={s.info}>
           {p.speed != null && (
-            <>
-              <View style={s.baseline}>
-                <Text style={[s.big, p.speedColor ? { color: p.speedColor } : null]}>{p.speed}</Text>
-                <Text style={s.mini}>{p.speedUnit}</Text>
-                {p.signs}
-              </View>
-              <View style={s.vs} />
-            </>
-          )}
-          {gText && !tiny && (
-            <>
-              <Pressable onPress={p.onSensitivity}>
-                <Text style={s.mini}>{p.sensitivityLabel}</Text>
-                <Text style={s.val}>
-                  {gText} <Text style={{ opacity: 0.5 }}>{t('· max')}{' '}{fmtG(p.gforce?.peak)}</Text>
-                </Text>
-              </Pressable>
-              <View style={s.vs} />
-            </>
-          )}
-          {gps && !narrow && (
-            <View style={{ flexShrink: 1, minWidth: 0 }}>
-              <Text style={s.mini}>GPS</Text>
-              <Text style={s.val} numberOfLines={1}>
-                {gps}
-              </Text>
+            <View style={s.baseline}>
+              <Text style={[s.big, p.speedColor ? { color: p.speedColor } : null]}>{p.speed}</Text>
+              <Text style={s.mini}>{p.speedUnit}</Text>
+              {p.signs}
             </View>
           )}
-          {/* butoanele iau locul rămas; dacă nu încap, se micșorează (nu ies din bandă) */}
-          <FitBox horizontal origin="right" style={{ flex: 1, minWidth: 0, justifyContent: 'flex-end' }} contentStyle={s.btnRow}>
-            {buttons}
-          </FitBox>
+          {p.speed != null && force && <View style={s.vs} />}
+          {force && (
+            <Pressable onPress={p.onSensitivity} style={{ flexShrink: 1, minWidth: 0 }}>
+              {gText && (
+                <>
+                  <Text style={s.mini} numberOfLines={1}>
+                    {p.sensitivityLabel}
+                  </Text>
+                  <Text style={s.val} numberOfLines={1}>
+                    {gText} <Text style={{ opacity: 0.5 }}>{t('· max')}{' '}{fmtG(p.gforce?.peak)}</Text>
+                  </Text>
+                </>
+              )}
+              {gps && (
+                <Text style={[s.mini, { letterSpacing: 0 }]} numberOfLines={1}>
+                  {gps}
+                </Text>
+              )}
+            </Pressable>
+          )}
+          {!portrait && <View style={s.vs} />}
         </View>
-      )}
+        {/* butoanele iau locul rămas; dacă nu încap, se micșorează (nu ies din bandă) */}
+        <FitBox
+          horizontal
+          fill={portrait}
+          origin={portrait ? 'left' : 'right'}
+          style={portrait ? { marginTop: 12 } : { flex: 1, minWidth: 0, justifyContent: 'flex-end' }}
+          contentStyle={portrait ? [s.between, { gap: 6 }] : s.btnRow}
+        >
+          {buttons}
+        </FitBox>
+      </View>
     </>
   )
 }
@@ -160,8 +140,9 @@ const s = StyleSheet.create({
   chipText: { color: '#111', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   mark: { color: 'rgba(0,0,0,0.45)', fontSize: 10 },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  strip: { position: 'absolute', height: 76, borderRadius: 22, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, gap: 16 },
   card: { position: 'absolute', borderRadius: 24, padding: 14 },
+  strip: { height: 82, paddingVertical: 0, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 16 },
+  info: { flexDirection: 'row', alignItems: 'center', gap: 16, flexShrink: 1, minWidth: 0 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   baseline: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   big: { color: '#111', fontSize: 44, fontWeight: '800', letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
@@ -170,8 +151,7 @@ const s = StyleSheet.create({
   btnRow: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 0 },
   vs: { width: 1, height: 38, backgroundColor: 'rgba(0,0,0,0.12)' },
   ib: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.06)' },
-  saveBtn: { height: 44, minWidth: 44, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#111', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  saveText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  saveBtn: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#111', alignItems: 'center', justifyContent: 'center' },
   recBtn: { width: 58, height: 58, borderRadius: 18, backgroundColor: '#ff3b30', alignItems: 'center', justifyContent: 'center' },
   recStop: { width: 20, height: 20, borderRadius: 5, backgroundColor: '#fff' },
   recDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff' },
