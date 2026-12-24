@@ -5,6 +5,7 @@ import { File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
 import { deleteSecureValue, getSecureValue, setSecureValue } from '../../modules/dashcam-storage/src'
+import { logSettingsChange } from './debugLog'
 import { IS_OLD_ANDROID } from './device'
 import { createVault, hasSecrets } from './secrets'
 
@@ -1141,6 +1142,7 @@ export function updateSettings(fn: (s: AppSettings) => AppSettings) {
   if (next.hudPreset !== 'custom' && next.hudPreset === prev.hudPreset && !matchesPreset(next, next.hudPreset)) {
     next = { ...next, hudPreset: 'custom' }
   }
+  logSettingsChange(prev, next)
   state = next
   const json = JSON.stringify(vault.save(state))
   try {

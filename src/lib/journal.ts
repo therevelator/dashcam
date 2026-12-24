@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system'
 import * as Location from 'expo-location'
+import { debugLog } from './debugLog'
 import { getSettings } from './settings'
 import { gMax, gPeaks, lastSample, readTrack, samplesBetween, signsIn } from './track'
 import { type TeleTuple, teleBetween } from './telemetry'
@@ -209,6 +210,7 @@ export function onJournalEvent(l: JournalListener) {
 
 /** Un eveniment cu ora și locul de acum. */
 export function journalEvent(kind: JournalKind, text: string, sev: 0 | 1 | 2 = 0) {
+  debugLog(sev === 2 ? 'E' : sev === 1 ? 'W' : 'I', `jurnal/${kind}`, text)
   journalListeners.forEach((l) => {
     try {
       l(kind, text, sev)

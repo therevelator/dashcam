@@ -19,7 +19,8 @@ export interface ShareOptions {
 export function errorText(e: unknown): string {
   const raw = String((e as Error)?.message ?? e ?? '')
   const caused = raw.match(/Caused by:\s*([\s\S]+)/)
-  const msg = (caused ? caused[1] : raw).split('\n')[0].trim()
+  // în build-urile de release numele clasei e scurtat („za2: Camera is closed.”) și nu spune nimic
+  const msg = (caused ? caused[1] : raw).split('\n')[0].trim().replace(/^[a-z]{1,3}\d{0,3}: /, '')
   return msg || raw.trim() || t('eroare necunoscută')
 }
 

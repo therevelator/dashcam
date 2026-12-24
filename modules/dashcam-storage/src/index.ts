@@ -70,6 +70,8 @@ interface NativeModule {
   shareFile?(path: string, mimeType: string | null, title: string | null): Promise<boolean>
   probeVideo?(input: string): VideoProbe | null
   frameStats?(input: string): Promise<FrameStats>
+  debugNativeLog?(maxLines: number, level: string): Promise<string>
+  exitReasons?(): string[]
   videoThumbnail?(input: string, output: string, atMs: number): boolean
   isPlugged?(): boolean | null
   systemStatus?(): NativeSystemStatus | null
@@ -631,6 +633,20 @@ export function getSecureValue(key: string): string | null {
     return native?.getSecureValue?.(key) ?? null
   } catch {
     return null
+  }
+}
+
+/** ultimele rânduri din jurnalul sistemului, doar ale aplicației noastre; '' = nu se poate citi */
+export function nativeDebugLog(maxLines: number, level: 'D' | 'W'): Promise<string> {
+  return Promise.resolve(native?.debugNativeLog?.(maxLines, level) ?? '').catch(() => '')
+}
+
+/** de ce s-a închis aplicația ultimele dăți (Android 11+) */
+export function nativeExitReasons(): string[] {
+  try {
+    return native?.exitReasons?.() ?? []
+  } catch {
+    return []
   }
 }
 

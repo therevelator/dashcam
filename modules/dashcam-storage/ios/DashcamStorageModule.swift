@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreImage
 import ExpoModulesCore
+import OSLog
 import Security
 import UIKit
 
@@ -192,6 +193,21 @@ public class DashcamStorageModule: Module {
     // imaginea mică a camerei (luminanță), pentru expunerea Auto; vezi LumaRequest
     AsyncFunction("previewLuma") { (maxW: Int, promise: Promise) in
       LumaRequest.run(maxW: min(640, max(16, maxW))) { promise.resolve($0) }
+    }
+
+    // jurnalul sistemului pentru aplicația noastră; iOS îl dă doar de la pornirea curentă
+    AsyncFunction("debugNativeLog") { (maxLines: Int, level: String) -> String in
+      let store = try OSLogStore(scope: .currentProcessIdentifier)
+      let from = store.position(date: Date().addingTimeInterval(-3600))
+      let fmt = DateFormatter()
+      fmt.locale = Locale(identifier: "en_US_POSIX")
+      fmt.dateFormat = "MM-dd HH:mm:ss.SSS"
+      var lines: [String] = []
+      for case let e as OSLogEntryLog in try store.getEntries(at: from) {
+        if level == "W" && e.level.rawValue < OSLogEntryLog.Level.error.rawValue { continue }
+        lines.append("\(fmt.string(from: e.date)) \(e.level.rawValue) \(e.subsystem) \(e.composedMessage)")
+      }
+      return lines.suffix(maxLines).joined(separator: "\n")
     }
 
     // captura ecranului cu tot overlay-ul (dublu tap); vezi ScreenCapture.swift

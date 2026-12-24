@@ -16,7 +16,7 @@ const RO_WORDS = /\b(si|sau|nu|este|sunt|pentru|cu|pe|din|la|de|un|una|niste|mai
 const T_CALLS = /^(t|tr|tIn|N_|lang|locale)$/
 // unelte de dezvoltator (doar în APK-ul de test) rămân în română
 const SKIP_FILE = /src\/i18n\/|\/node_modules\/|devMetrics\.ts$|useDevProbes\.ts$|DevPanel\.tsx$/
-const IGNORE_CALLEE = /^(require|import|console\.\w+|StyleSheet\.create|.*\.(startsWith|endsWith|includes|indexOf|split|replace|replaceAll|match|test|lastIndexOf|getItem|setItem))$/
+const IGNORE_CALLEE = /^(require|import|console\.\w+|debugLog|StyleSheet\.create|.*\.(startsWith|endsWith|includes|indexOf|split|replace|replaceAll|match|test|lastIndexOf|getItem|setItem))$/
 const NOT_TEXT_ATTRS = new Set(['style', 'key', 'testID', 'source', 'name', 'icon', 'color', 'mode', 'kind', 'tone', 'type', 'id', 'uri', 'variant', 'size', 'pointerEvents', 'unit', 'resizeMode', 'keyboardType', 'autoCapitalize'])
 
 function walk(dir, exts, out = []) {

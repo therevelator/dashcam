@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { debugLog } from './debugLog'
 
 /**
  * Butonul „Camera off” de pe ecranul principal. Nu intră în setări: la următoarea deschidere a
@@ -12,6 +13,7 @@ export const cameraIsOff = () => off
 export function setCameraOff(v: boolean) {
   if (off === v) return
   off = v
+  debugLog('I', 'cameră', v ? 'oprită din buton' : 'pornită din buton')
   listeners.forEach((l) => l())
 }
 

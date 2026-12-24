@@ -359,6 +359,11 @@ class DashcamStorageModule : Module() {
       }
     }
 
+    /** Jurnalul sistemului pentru aplicația noastră (Android nu lasă citit altceva), inclusiv de la pornirea dinainte. */
+    AsyncFunction("debugNativeLog") { maxLines: Int, level: String -> DebugNative.logcat(maxLines, level) }
+    /** De ce s-a închis aplicația ultimele dăți (Android 11+). */
+    Function("exitReasons") { context?.let { DebugNative.exitReasons(it) } ?: emptyList<String>() }
+
     /** Cadrele reale ale clipului (Developer mode): fps, goluri, cadre pierdute. */
     AsyncFunction("frameStats") { input: String ->
       frameStats(input)

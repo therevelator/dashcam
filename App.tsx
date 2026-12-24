@@ -25,6 +25,8 @@ import { useOffroadState } from './src/hooks/useOffroad'
 import { TrailReport } from './src/components/offroad/TrailReport'
 import { ensureDirs } from './src/lib/storage'
 import { recoverOpenTrip } from './src/lib/tripRecovery'
+import { debugLog } from './src/lib/debugLog'
+import { logPreviousExit } from './src/lib/debugLogSend'
 import { startRetention } from './src/lib/retention'
 import { lang, t as tr, useLang } from './src/i18n'
 import { setNativeLanguage } from './modules/dashcam-storage/src'
@@ -47,6 +49,7 @@ export default function App() {
   /** Offroad e altă zonă: cât e pornit, ecranul lui ține locul camerei și al panoului de bord */
   const home: Screen = offroad ? 'offroad' : 'camera'
   const [screen, setScreen] = useState<Screen>(home)
+  useEffect(() => debugLog('D', 'ecran', screen), [screen])
   const was = useRef(offroad)
   useEffect(() => {
     if (was.current === offroad) return
@@ -71,6 +74,7 @@ export default function App() {
     ensureDirs()
     // datele vechi (telemetrie brută, numere citite, copii Drive) se curăță după setările de retenție
     startRetention()
+    void logPreviousExit()
     if (!langChosen) return
     ;(async () => {
       // Toate permisiunile se cer o singură dată, la prima pornire, una după alta (pe Android

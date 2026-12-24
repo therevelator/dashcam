@@ -14,6 +14,8 @@ concurrency:
 env:
   EXPO_PUBLIC_GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
   EXPO_PUBLIC_GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+  # apare în Setări → Despre și în jurnalul de debug
+  EXPO_PUBLIC_BUILD: ${{ github.run_number }}
 
 jobs:
   typecheck:

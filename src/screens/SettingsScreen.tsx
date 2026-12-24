@@ -1,5 +1,4 @@
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useState } from 'react'
-import Constants from 'expo-constants'
 import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from 'expo-sensors'
 import { POTHOLE_THRESHOLDS } from '../hooks/useDrivingSensors'
 import { Alert, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native'
@@ -62,6 +61,8 @@ import { OffroadSection } from '../components/offroad/OffroadSettings'
 import { PrivacySection } from '../components/PrivacySettings'
 import { Paths } from 'expo-file-system'
 import { setSignsAutoOff } from '../hooks/useSignsLoad'
+import { APP_VERSION } from '../lib/appVersion'
+import { sendDebugLog } from '../lib/debugLogSend'
 import { androidVersionLabel, DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { useDevErrors, useDevMetrics } from '../lib/devMetrics'
 import { type FrameStatus, frameStatus, onFrameStatus, requestHorizon, vehicleFrame } from '../lib/telemetry'
@@ -213,6 +214,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
         { id: 'thermal', title: N_('Protecție termică'), icon: 'thermometer-outline', hint: N_('Ce face aplicația când telefonul se încinge'), render: () => <ThermalSection /> },
         { id: 'cameras', title: N_('Camerele telefonului'), icon: 'aperture-outline', hint: N_('Ce camere și rezoluții are telefonul'), render: () => (<><OldAndroidSection /><CameraInfo /></>) },
         ...(DEV_TOOLS ? [{ id: 'dev', title: N_('Developer mode'), icon: 'construct-outline' as IconName, hint: N_('Doar în build-ul de test'), render: () => <DevSection /> }] : []),
+        { id: 'log', title: N_('Trimite logul'), icon: 'bug-outline', hint: N_('Mail cu ce a făcut aplicația în ultimele 7 zile, ca să putem găsi o problemă'), go: () => void sendDebugLog() },
         { id: 'about', title: N_('Despre'), icon: 'information-circle-outline', hint: `IronGate Drive ${APP_VERSION}`, render: () => <AboutSection /> },
       ],
     },
@@ -371,7 +373,6 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
   )
 }
 
-const APP_VERSION: string = Constants.expoConfig?.version ?? ''
 
 /** câte verificări din Stare sistem sunt roșii / portocalii (null = încă se verifică) */
 function useSysIssues() {
@@ -764,7 +765,7 @@ function AboutSection() {
   useLang()
   return (
     <Section title={tr('Despre')}>
-      <Row label={tr('Versiune')} hint={`IronGate Drive ${APP_VERSION}${Constants.expoConfig?.android?.versionCode ? ` (${Constants.expoConfig.android.versionCode})` : ''}`} />
+      <Row label={tr('Versiune')} hint={`IronGate Drive ${APP_VERSION}`} />
       <Row label={tr('Sistem')} hint={Platform.OS === 'android' ? androidVersionLabel() : `iOS ${Platform.Version}`} />
       <Pressable onPress={() => Linking.openURL('https://irongate.ie/dashcam/privacy-policy').catch(() => {})}>
         <Row label={tr('Politica de confidențialitate')} hint="irongate.ie" />

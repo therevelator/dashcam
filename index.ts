@@ -1,5 +1,7 @@
 import { registerRootComponent } from 'expo';
 
+// întâi jurnalul, ca să prindă și erorile de la încărcarea aplicației
+import './src/lib/debugLogStart';
 import App from './App';
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);

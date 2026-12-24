@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import type { CameraVideoOutput, Recorder } from 'react-native-vision-camera'
+import { debugLog } from '../lib/debugLog'
 import { notify } from '../lib/events'
 import { adoptRecording, type ClipPlace, enforceLoopLimit, enforceParkingLimit, isParkingName, keepFile, markActive, newLoopFilePath, unmarkActive } from '../lib/storage'
 import { writeTrack } from '../lib/track'
@@ -234,6 +235,7 @@ export function useLoopRecorder(opts: Options) {
       }
       if (old) retiring.current = old
       current.current = seg
+      debugLog('D', 'filmare', `segment ${seg.id} pornit`, seg.path.split('/').pop())
       setSegmentStartedAt(Date.now())
       setIsRecording(true)
       if (Platform.OS === 'android')
@@ -288,6 +290,7 @@ export function useLoopRecorder(opts: Options) {
       previousPath.current = path
       if (seg.locked) void exportClip(path, seg.id === eventSegId.current)
       const ranMs = Date.now() - seg.startedAt
+      debugLog('D', 'filmare', `segment ${seg.id} închis după ${Math.round(ranMs / 1000)} s`, path.split('/').pop())
       const ours = stoppedByUs.current.delete(seg.id)
       if (ranMs >= HEALTHY_SEGMENT_MS) {
         failures.current = 0

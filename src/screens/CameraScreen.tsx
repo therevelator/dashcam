@@ -78,6 +78,8 @@ import { CERTAIN_H } from '../lib/impactDetector'
 import { useLocation } from '../hooks/useLocation'
 import { useOffroad } from '../hooks/useOffroad'
 import { setOffroad } from '../lib/offroad'
+import { debugLog } from '../lib/debugLog'
+import { errorText } from '../lib/share'
 import { cameraIsOff, setCameraOff, useCameraOff } from '../lib/cameraPower'
 import { cameraActions, type LensRect, setCameraLive, useLens } from '../lib/lens'
 import { useMapSpeedLimit } from '../hooks/useMapSpeedLimit'
@@ -105,7 +107,7 @@ import { DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { TurnTracker } from '../lib/signFilter'
 import { checkPlatesModel } from '../lib/platesModel'
 import { checkSignsModel, limitClassOf, SIGNS } from '../lib/signs'
-import { captureScreen, onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
+import { captureScreen, getThermal, onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
 import { File, Paths } from 'expo-file-system'
 import { lastSample, pushSample, pushSign } from '../lib/track'
 import { scoreJournal } from '../lib/score'
@@ -375,6 +377,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // butonul „Camera off”: întâi se închide clipul, abia apoi camera (camClosed)
   const camOff = useCameraOff()
   const [camClosed, setCamClosed] = useState(camOff)
+  /** se face o poză: oprirea camerei o așteaptă, altfel ieșea eroarea „Camera is closed” */
+  const [photoBusy, setPhotoBusy] = useState(false)
   // semnele de circulație: tot pe al treilea output, doar în mers (în parcare are prioritate detecția)
   // În față + spate camera din spate are doar preview + video (vezi mai jos), deci semnele nu au cadre
   // cald (45 °C): semne la 1/s; fierbinte (48 °C): semne oprite
@@ -629,6 +633,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     }
   }, [mode.cameraKey, detectedPair])
   const ready = engine.ready
+  useEffect(() => debugLog('D', 'cameră', ready ? 'gata' : 'nu e gata', configKey), [ready, configKey])
+  useEffect(() => {
+    const id = setInterval(() => {
+      const h = getThermal()
+      debugLog('D', 'stare', `${Math.round(Paths.availableDiskSpace / 1e9)} GB liberi, baterie ${h.batteryTempC ?? '?'} °C, termic ${h.status ?? '?'}`)
+    }, 60_000)
+    return () => clearInterval(id)
+  }, [])
   exposureNow.current = (auto) => engine.setExposureNow(exposureFor(auto))
 
   // ---- alerte Telegram ----
@@ -857,16 +869,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       return
     }
     if (loop.wantsRecording.current || frontLoop.wantsRecording.current) stopAll()
-    if (!loop.isRecording && !frontLoop.isRecording) {
+    if (!loop.isRecording && !frontLoop.isRecording && !photoBusy) {
       setCamClosed(true)
       return
     }
-    // plasă: recorderul nu confirmă oprirea
+    // plasă: recorderul nu confirmă oprirea sau poza nu se mai termină
     const t = setTimeout(() => setCamClosed(true), 5000)
     return () => clearTimeout(t)
     // loop / frontLoop sunt obiecte noi la fiecare randare: ar reporni plasa la nesfârșit
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [camOff, loop.isRecording, frontLoop.isRecording])
+  }, [camOff, loop.isRecording, frontLoop.isRecording, photoBusy])
   /** re-blochează segmentele curente fără alertă nouă (parcare: altă lovitură în timp ce filmăm) */
   const relock = useCallback(
     (reason: string) => {
@@ -2026,8 +2038,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       notify(tr('Cât timp recunoașterea semnelor e activă, camera e ocupată și nu se pot face fotografii'), 'info')
       return
     }
+    // imediat după pornirea camerei (sau cât se schimbă rezoluția) nu are cine face poza
+    if (!engineRef.current.ready) {
+      notify(tr('Camera pornește, mai încearcă o dată'), 'info')
+      return
+    }
     setFlash(true)
     setTimeout(() => setFlash(false), 120)
+    debugLog('D', 'cameră', 'poză cerută')
     if (isDual || signs.output) {
       // fără output de poze pe camera din spate: salvăm imaginea preview-ului
       try {
@@ -2040,10 +2058,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         savePhotoMeta(kept.path, at)
         notify(tr('Poză salvată din preview ({width}×{height})', { width: img.width, height: img.height }), 'save')
       } catch (e) {
-        notify(tr('Eroare la poză: {message}', { message: (e as Error).message }), 'error')
+        console.warn('Eroare la poză', e)
+        if (cameraIsOff()) notify(tr('Poza nu s-a mai făcut: camera a fost oprită'), 'info')
+        else notify(tr('Eroare la poză: {message}', { message: errorText(e) }), 'error')
       }
       return
     }
+    setPhotoBusy(true)
     try {
       const at = Date.now()
       const file = await photoOutput.capturePhotoToFile({ flashMode: 'off', enableShutterSound: false }, {})
@@ -2052,7 +2073,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       savePhotoMeta(kept.path, at)
       notify(tr('Poză salvată ({width}×{height})', { width: file.width, height: file.height }), 'save')
     } catch (e) {
-      notify(tr('Eroare la poză: {message}', { message: (e as Error).message }), 'error')
+      console.warn('Eroare la poză', e)
+      if (cameraIsOff()) notify(tr('Poza nu s-a mai făcut: camera a fost oprită'), 'info')
+      else notify(tr('Eroare la poză: {message}', { message: errorText(e) }), 'error')
+    } finally {
+      setPhotoBusy(false)
     }
   }, [photoOutput, touch, detect, signs.output, isDual])
 
