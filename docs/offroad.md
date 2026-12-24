@@ -67,6 +67,20 @@ Code: `src/lib/offroadSummary.ts` (calculations, runs in Node), `src/lib/offroad
 
 Follows the recorded track in reverse, for the current track or a saved one. Loops and dead ends you already came back from are skipped, but the way back is always a road you drove. More than 30 m off the track, the arrow points to the nearest part of it and there is one beep. It ends within 20 m of the start.
 
+Works in **every driving mode**. In Day and Night it is started from *Quick access → Show the way back* and follows the trip being recorded, or the last one if it ended less than 12 h ago (`src/lib/wayBack.ts`); without a recorded trip there is nothing to follow and the app says so. It does not know one-way streets; a message at the start reminds of them. Hidden in Parking. Entering or leaving Offroad stops it.
+
+### Blue arrows
+
+Drawn over the camera picture (`src/components/offroad/WayArrows.tsx`, shapes in `src/lib/wayShape.ts`): in the compass, on the full-screen camera, and on the camera screen in Day and Night, in all themes.
+
+- Straight on: a row of see-through chevrons that bends with the road, and an upright arrow above it.
+- Before a turn (about 9 s ahead, 40 to 250 m): an upright curved arrow to the left or right with smaller ones around it, and the distance. A turn is a change of direction of 40° or more over 50 m.
+- The way back is to the side or behind: the curved arrow, or a U-turn arrow above 130°. Orange = off the track.
+- They float: they are not attached to the asphalt and the camera is not calibrated. They need a heading, so nothing is drawn before the first one.
+- No road names: a track holds only positions.
+
+**Full-screen camera** (`WayCamera.tsx`): the button in the lower left corner of the compass while the camera is in it, or the camera button on the full map. It has recording, photo, save clip, obstacle, zoom, a small map (tap for the full map) and the same bottom strip as the map. The preview is the one of `CameraScreen`, see *Camera in the compass*.
+
 ## Obstacles
 
 Boulder, ditch, water, mud, fallen tree, steep slope, other. Saved at the car's position. One warning per approach (50 to 300 m), only for obstacles ahead when the speed is above 1.5 m/s, from any direction when slower.

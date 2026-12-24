@@ -132,6 +132,7 @@ From the latest pushes:
 
 - **Map and dashboard with the camera off, photo while the camera is turned off, debug log and Send log:** Android emulator only (Android 14: all ten themes with the map, dashboard in Day and Offroad, no internet, mail app opened; the draft itself was not seen, because Gmail had no account there). Not on an iPhone.
 
+- **Blue way-back arrows in every driving mode, full-screen Offroad camera, 3D map and its terrain file:** type check, check scripts and browser pictures; emulator result in the branch's `way` suite. Arrow direction with a real compass, and speed on an old phone, were never tried.
 - **Themes identical in portrait and landscape, full-screen Offroad map** (compass tape and way back at the bottom): type check, browser pictures and the Android emulator only.
 - **The whole merge of 2026-12-24:** ran on an Android 14 emulator: all settings pages, all themes, recording, clips, Parking, Offroad and Live, without a crash. Not on an iPhone.
 - **Offroad map on Android, silent rollover alarm in portrait, nothing recorded after Finish, offline map download:** fixed from the owner's phone test, not tried again on a phone.

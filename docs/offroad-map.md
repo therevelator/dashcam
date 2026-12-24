@@ -20,12 +20,22 @@ Topographic map for [Offroad mode](offroad.md), drawn by MapLibre Native from on
 
 ## Full screen
 
-Opened from the button in the lower left corner of the compass, or from *Full-screen map* further down the screen. Code: `MapScreen.tsx` and `HeadingTape.tsx`.
+Opened from the button in the lower left corner of the compass while it shows the map, from *Full-screen map* further down the screen, or in Day and Night from *Quick access → 3D map*. Code: `MapScreen.tsx` and `HeadingTape.tsx`.
 
 - **Bottom edge**: a compass drawn as a sliding tape, with the heading in the middle, and the way back: an arrow that turns relative to the car, the distance left on the track and *Stop*. When backtrack is off, the same place has *Show the way back*. The blue wedge on the tape is the direction of the way back; it sits at the edge, pointing left or right, when it is outside the tape. Orange = off the track, the arrow points to it.
 - In landscape the two sit side by side and the round buttons stand in a row, to leave room for the map. The car is always drawn above this strip.
 - Rollover and lost GPS warnings show on top of the map. Track, recording and *Finish* are not touched by opening or closing it.
 - A saved track, or the summary of a finished one, opens without the bottom strip.
+
+## 3D
+
+The *3D / 2D* button on the full map (`settings.offroad.map3d`, on by default); the map shown with the camera off follows the same setting.
+
+- 3D = the map tilted by 55°, hill shading, and buildings raised from zoom 15. MapLibre Native has **no terrain mesh**, so mountains are shaded and have contour lines, but do not rise from the ground.
+- Heights: `romania-relief.pmtiles` from the phone, otherwise public Mapzen tiles over the internet (AWS Open Data). With neither, only the shading is missing. The compass and the small map in the corner are flat and unshaded, to stay light.
+- `romania-relief.pmtiles` is a second download (*3D terrain, Romania*), handled by the same code as the map. Made by `tools/offroad-relief/relief.py` + `.github/workflows/offroad-relief.yml` from Copernicus GLO-30: terrarium PNG, 512 px, zoom 6–10, steps of 0.5 m. Terrain does not change, so it is not rebuilt monthly.
+- The way back is a wide see-through blue line with arrows lying on it.
+- On an old phone the tilted map can be slow; use 2D there.
 
 ## Colours
 
