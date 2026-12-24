@@ -78,6 +78,7 @@ import { CERTAIN_H } from '../lib/impactDetector'
 import { useLocation } from '../hooks/useLocation'
 import { useOffroad } from '../hooks/useOffroad'
 import { setOffroad } from '../lib/offroad'
+import { CameraOffDash, CameraOffMap, setOffView } from '../components/CameraOff'
 import { debugLog } from '../lib/debugLog'
 import { errorText } from '../lib/share'
 import { cameraIsOff, setCameraOff, useCameraOff } from '../lib/cameraPower'
@@ -377,6 +378,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // butonul „Camera off”: întâi se închide clipul, abia apoi camera (camClosed)
   const camOff = useCameraOff()
   const [camClosed, setCamClosed] = useState(camOff)
+  /** camera oprită și harta nu are de unde veni: se arată panoul */
+  const [noMap, setNoMap] = useState(false)
   /** se face o poză: oprirea camerei o așteaptă, altfel ieșea eroarea „Camera is closed” */
   const [photoBusy, setPhotoBusy] = useState(false)
   // semnele de circulație: tot pe al treilea output, doar în mers (în parcare are prioritate detecția)
@@ -2327,6 +2330,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     [],
   )
 
+  // camera oprită: harta sau panoul cu senzori, doar cât ecranul camerei chiar se vede
+  const onScreen = visible && appActive && !black
+  const offDash = camOff && onScreen && (settings.cameraOff.view === 'dash' || noMap)
+  const engineAlert = engineOn ? (
+    <EngineAlert inline portrait={portrait} onOpen={onOpenObd ? () => (touch(), onOpenObd()) : undefined} onTouch={touch} />
+  ) : null
+
   if (!device) {
     return (
       <View style={[styles.fill, styles.center]}>
@@ -2372,14 +2382,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         onLive={engine.setZoomNow}
         onCommit={commitZoom}
       />
-      {camOff && (
+      {camOff && !lensBox && (
         // acoperă ultima imagine, care ar rămâne înghețată pe ecran
-        <View style={[lensBox ?? StyleSheet.absoluteFill, styles.camOff]}>
-          <Pressable onPress={onCameraPower} accessibilityRole="button" style={({ pressed }) => [styles.camOffBtn, pressed && { opacity: 0.6 }]}>
-            <Ionicons name="videocam-off" size={34} color="#fff" />
-            <Text style={styles.camOffTitle}>{tr('Camera e oprită')}</Text>
-            <Text style={styles.camOffText}>{tr('Atinge ca să o pornești')}</Text>
-          </Pressable>
+        <View style={[StyleSheet.absoluteFill, styles.camOff]} onTouchStart={touch}>
+          {onScreen && settings.cameraOff.view === 'map' && <CameraOffMap gps={gps} heading={orient.heading ?? gps?.heading ?? null} hidden={offDash} onMissing={setNoMap} onPower={onCameraPower} />}
         </View>
       )}
       {/* mânerul de tragere al chenarului din față: deasupra zonei de tap, același loc cu chenarul */}
@@ -2411,6 +2417,28 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, lensBox && { opacity: 0 }]}>
       {saving && <View pointerEvents="none" style={styles.savingBorder} />}
 
+      {offDash ? (
+        <View style={StyleSheet.absoluteFill} onTouchStart={touch}>
+          <CameraOffDash
+            gps={gps}
+            heading={orient.heading ?? gps?.heading ?? null}
+            altitude={orient.altitude ?? gps?.altitude ?? null}
+            grade={orient.grade}
+            speedColor={speedTint}
+            limit={shownLimit > 0 ? Math.round(settings.speedUnit === 'kmh' ? shownLimit : shownLimit / 1.609) : 0}
+            status={tr(mode.name)}
+            note={settings.cameraOff.view === 'map' ? tr('Harta nu poate fi arătată acum: nu e descărcată și internetul lipsește.') : null}
+            alerts
+            engine={engineAlert}
+            extra={[parking ? { icon: 'car-sport-outline', label: tr('Reia condusul'), onPress: () => (touch(), resumeDriving()) } : { icon: 'moon-outline', label: tr('Parcare'), onPress: () => (touch(), goParking()) }]}
+            onPower={onCameraPower}
+            onMap={() => (touch(), setOffView('map'))}
+            onQuick={() => (touch(), setQuick(true))}
+            onMenu={() => (touch(), onOpenSettings())}
+            onObd={onOpenObd ? () => (touch(), onOpenObd()) : undefined}
+          />
+        </View>
+      ) : (
       <LiveHud
         theme={settings.uiTheme}
         segmentStartedAt={loop.segmentStartedAt}
@@ -2561,14 +2589,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           onResume: () => (touch(), resumeDriving()),
           onToggleAlerts: () => (touch(), toggleAlerts()),
         }}
-        engineAlert={
-          engineOn ? (
-            <EngineAlert inline portrait={portrait} onOpen={onOpenObd ? () => (touch(), onOpenObd()) : undefined} onTouch={touch} />
-          ) : null
-        }
+        engineAlert={engineAlert}
         // cercul g doar când tema nu arată altfel forța g (Drive îl are în banda de jos)
         telemetry={settings.sensors.liveTelemetry && !settings.showGForce && visible && (settings.uiTheme !== 'drive' || settings.hudTextOnly) ? <TelemetryWidget /> : null}
       />
+      )}
       {black && liveStatus.viewers > 0 && (
         // cine e în mașină trebuie să vadă că cineva urmărește Live și cu ecranul stins; altfel o spune HUD-ul
         <View pointerEvents="none" style={[styles.badge, styles.liveWatch, { top: insets.top + 6 }]}>
@@ -2691,9 +2716,6 @@ const styles = StyleSheet.create({
   savingBorder: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 4, borderColor: '#34c759' },
   black: { backgroundColor: '#000' },
   camOff: { backgroundColor: '#0b0d10', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  camOffBtn: { alignItems: 'center', gap: 6, padding: 20 },
-  camOffTitle: { color: '#fff', fontSize: 17, fontWeight: '700' },
-  camOffText: { color: 'rgba(255,255,255,0.7)', fontSize: 13 },
   pipFrame: { position: 'absolute', overflow: 'hidden', borderWidth: 2, backgroundColor: '#111' },
   pipHandle: { position: 'absolute', backgroundColor: 'transparent' },
   pickerBackdrop: { backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },

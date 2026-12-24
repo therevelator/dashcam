@@ -158,16 +158,16 @@ export function useObdScreen() {
   }, [])
 }
 
-/** valorile cerute de ecranul Offroad cât e deschis (pe lângă cele alese pentru cameră) */
-let extraKeys: readonly ObdKey[] | null = null
+/** valorile cerute de ecranele deschise (Offroad, panoul cu camera oprită), pe lângă cele alese pentru cameră */
+const extraKeys = new Set<{ keys: readonly ObdKey[] }>()
 /** Citește des valorile date cât timp componenta e montată; null = nimic în plus. */
 export function useObdKeys(keys: readonly ObdKey[] | null) {
   useEffect(() => {
-    extraKeys = keys
+    if (!keys?.length) return
+    const mine = { keys }
+    extraKeys.add(mine)
     wake?.()
-    return () => {
-      extraKeys = null
-    }
+    return () => void extraKeys.delete(mine)
   }, [keys])
 }
 
@@ -868,7 +868,7 @@ const BACKGROUND_FAST: ObdKey[] = ['rpm', 'speed']
 function shownKeys(): Set<ObdKey> | 'all' {
   if (screenUsers > 0 || remoteUsers) return 'all'
   const o = getSettings().obd
-  return new Set([...(o.showInHud ? o.hudKeys ?? [] : []), ...(extraKeys ?? [])])
+  return new Set([...(o.showInHud ? o.hudKeys ?? [] : []), ...[...extraKeys].flatMap((x) => x.keys)])
 }
 
 /** Perioada de bază (factorul 1) a unui PID acum, și dacă se rar-ește când adaptorul e lent; null = nu se citește. */

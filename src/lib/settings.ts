@@ -115,6 +115,8 @@ export interface AppSettings {
     verifying?: boolean
   }
   drive: DriveSettings
+  /** ce ia locul imaginii cât camera e oprită din buton */
+  cameraOff: CameraOffSettings
   /** orientarea ecranului (și a clipurilor): automat după telefon, portret sau landscape blocat */
   orientation: 'auto' | 'portrait' | 'landscape'
   /** tema interfeței de pe ecranul camerei */
@@ -633,6 +635,18 @@ export type TelegramEvent =
   | 'obd'
 
 /** Adaptorul OBD-II (ELM327) și profilurile mașinilor. */
+/** Valorile panoului de senzori care apare cu camera oprită, în ordinea de pe ecran. */
+export type DashTile = 'speed' | 'compass' | 'altitude' | 'slope' | 'gforce' | 'tilt' | 'trip' | 'average' | 'gps' | 'phone' | 'storage' | 'clock'
+
+export interface CameraOffSettings {
+  /** harta offroad (dacă nu are de unde veni, tot panoul) sau panoul cu senzori */
+  view: 'map' | 'dash'
+  /** ce s-a pornit / oprit de mână; restul rămân ca la început */
+  tiles: Partial<Record<DashTile, boolean>>
+  /** valorile OBD din panou; se văd și se aleg doar cu OBD pornit */
+  obdKeys: ObdKey[]
+}
+
 export interface ObdSettings {
   enabled: boolean
   /** adresa adaptorului și tipul legăturii; '' = niciunul ales */
@@ -926,6 +940,7 @@ export const defaultSettings = (): AppSettings => ({
     chartMin: 2,
   },
   gopro: { enabled: false, address: '', name: '', ssid: '', password: '', preview: true, res: 'camera', fps: 'camera', loop: 'app', copy: 'saved' },
+  cameraOff: { view: 'map', tiles: {}, obdKeys: ['rpm', 'coolant', 'fuelLevel', 'load'] },
   keepScreenOn: true,
   overlayMigrated: true,
   thermalMigrated: true,
@@ -987,6 +1002,7 @@ function load(): AppSettings {
     merged.telegram = { ...d.telegram, ...(parsed.telegram ?? {}) }
     merged.telegram.events = { ...d.telegram.events, ...(parsed.telegram?.events ?? {}) }
     merged.obd = { ...d.obd, ...(parsed.obd ?? {}) }
+    merged.cameraOff = { ...d.cameraOff, ...(parsed.cameraOff ?? {}) }
     merged.gopro = { ...d.gopro, ...(parsed.gopro ?? {}) }
     merged.batterySaver = { ...d.batterySaver, ...(parsed.batterySaver ?? {}) }
     merged.autoRecord = { ...d.autoRecord, ...(parsed.autoRecord ?? {}) }

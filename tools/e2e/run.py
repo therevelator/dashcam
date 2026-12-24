@@ -224,7 +224,56 @@ def no_frames(a):
     a.tap('^Oprește$', must=False); time.sleep(8)
 
 
+def camera_off(a):
+    """camera oprită: poza neterminată nu dă eroare, apoi harta sau panoul, în toate modurile; jurnalul de debug"""
+    a.wait('^Pornește$', 25); time.sleep(6); a.gps.kmh = 45
+    a.tap('^Fotografie$'); a.tap('^Oprește camera$'); seen = []
+    for _ in range(6): seen += a.texts(); time.sleep(0.5)
+    a.shot('oprita-dupa-poza'); a.check(not any('Eroare la poză' in t for t in seen), 'camera oprită în timpul pozei nu dă eroare')
+    time.sleep(14); a.shot('harta-portret'); a.say(a.texts())
+    a.check(bool(a.find('^Panou cu senzori$')), 'camera oprită arată harta')
+    a.land(True); time.sleep(3); a.shot('harta-landscape'); a.land(False)
+    a.tap('^Panou cu senzori$'); time.sleep(4); a.shot('panou-portret'); a.say(a.texts())
+    a.check(bool(a.find('^Arată harta$')) and bool(a.find('Altitudine')), 'panoul cu senzori se vede')
+    a.check(not a.find('OBD|Turație'), 'fără OBD nu apare nimic de la mașină')
+    a.land(True); time.sleep(3); a.shot('panou-landscape'); a.land(False)
+    a.put(lambda s: (s['obd'].update(enabled=True), s['cameraOff'].update(tiles={'clock': True, 'storage': True}))); time.sleep(3)
+    a.wait('^Oprește camera$|^Pornește camera$', 25); time.sleep(4)
+    if a.find('^Oprește camera$'): a.tap('^Oprește camera$'); time.sleep(5)
+    a.shot('panou-plin-portret'); a.check(bool(a.find('OBD neconectat')), 'cu OBD pornit apar valorile mașinii')
+    a.land(True); time.sleep(3); a.shot('panou-plin-landscape'); a.land(False)
+    a.put(lambda s: (s['obd'].update(enabled=False), s['cameraOff'].update(view='map', tiles={})))
+    # harta sub fiecare temă
+    for th in THEMES:
+        a.put(lambda s: s.update(uiTheme=th)); a.wait('^Oprește camera$|^Pornește camera$', 25); time.sleep(3)
+        if a.find('^Oprește camera$'): a.tap('^Oprește camera$')
+        time.sleep(9); a.shot(f'harta-{th}-portret'); a.land(True); time.sleep(2); a.shot(f'harta-{th}-landscape'); a.land(False)
+    a.put(lambda s: s.update(uiTheme='frost'))
+    # fără internet și fără hartă descărcată: panoul, singur
+    sh('svc wifi disable'); sh('svc data disable'); time.sleep(3)
+    a.wait('^Oprește camera$|^Pornește camera$', 25)
+    if a.find('^Oprește camera$'): a.tap('^Oprește camera$')
+    a.check(bool(a.wait('^Arată harta$', 40)), 'fără internet harta lasă locul panoului'); a.shot('fara-internet'); sh('svc wifi enable'); sh('svc data enable'); time.sleep(5)
+    # Offroad: harta în busolă, panoul peste ecran
+    a.put(lambda s: s['cameraOff'].update(view='map')); a.wait('^Oprește camera$', 25); time.sleep(4); a.gps.kmh = 25
+    a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(8); a.shot('offroad-camera')
+    a.tap('^Oprește camera$'); time.sleep(12); a.shot('offroad-harta-in-busola'); a.say(a.texts())
+    a.tap('^Panou cu senzori$'); time.sleep(4); a.shot('offroad-panou-portret'); a.check(bool(a.find('Înclinarea mașinii')), 'panoul Offroad arată și înclinarea')
+    a.land(True); time.sleep(3); a.shot('offroad-panou-landscape'); a.land(False)
+    a.back(); time.sleep(2); a.check(bool(a.find('^Panou cu senzori$')), 'Înapoi din panou duce la Offroad')
+    a.tap('^Pornește camera$'); time.sleep(5); a.shot('offroad-camera-la-loc')
+
+
+def debug_log(a):
+    a.put(lambda s: s['offroad'].update(enabled=False)); a.wait('^Setări$', 25); time.sleep(4)
+    log = sh(f'cat {FILES}/debug/*.log'); a.say('jurnal', len(log)); a.say(log[-3000:])
+    a.check('pornire, versiunea' in log and 'cameră' in log, 'jurnalul de debug se scrie')
+    a.tap('^Setări$'); a.scroll_to('^Trimite logul$', 14); a.shot('trimite-logul'); a.tap('^Trimite logul$'); time.sleep(8); a.shot('mail'); a.say(a.texts()); a.say(sh('dumpsys activity activities | grep -i resumed'))
+    out = sh(f"head -c 600 {FILES.rsplit('/', 1)[0]}/cache/debug-log.txt"); a.say(out); a.check('IronGate Drive' in out, 'fișierul debug-log.txt e gata de trimis')
+
+
 SUITES = {
+    'camoff': [first_run, camera_off, debug_log],
     'trip': [first_run, killed],
     'old': [first_run, quick, settings_pages, offroad, no_frames],
     'settings': [first_run, quick, settings_pages],

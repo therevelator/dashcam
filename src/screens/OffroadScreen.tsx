@@ -3,6 +3,7 @@ import { type ComponentProps, type ComponentRef, memo, useCallback, useEffect, u
 import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { CameraOffDash } from '../components/CameraOff'
 import { HorizonLevel } from '../components/hud/HorizonLevel'
 import { EngineAlert } from '../components/obd/EngineAlert'
 import { OffroadOptions } from '../components/offroad/OffroadSettings'
@@ -16,7 +17,7 @@ import { TrailHistory } from '../components/offroad/History'
 import { MapDownloads } from '../components/offroad/MapDownloads'
 import { Sheet } from '../components/offroad/Sheet'
 import { colors, TextButton } from '../components/ui'
-import { useSunDark } from '../hooks/useAutoNight'
+import { useMapTheme } from '../hooks/useMapTheme'
 import { useOffroadState } from '../hooks/useOffroad'
 import { useOrientationSensors } from '../hooks/useOrientationSensors'
 import type { GpsFix } from '../hooks/useLocation'
@@ -44,12 +45,10 @@ import {
 } from '../lib/offroad'
 import { distM, type LatLon, type TrailPoint } from '../lib/offroadCore'
 import { notify } from '../lib/events'
-import { type LensRect, setLens, useCameraLive } from '../lib/lens'
+import { cameraActions, type LensRect, setLens, useCameraLive } from '../lib/lens'
 import { tileMode } from '../lib/offroadTiles'
 import { offroadTilt, updateSettings, useSettings } from '../lib/settings'
-import { useOnline, useSteadySource } from '../lib/map/source'
-import type { MapTheme } from '../lib/map/style'
-import { ONLINE_JSON } from '../lib/map/zones'
+import { useMapBroken, useSteadySource } from '../lib/map/source'
 import { locale, t as tr, useLang, windName } from '../i18n'
 
 /** elementul nativ al unui View */
@@ -80,9 +79,6 @@ function useCarTilt(on: boolean): TiltState | null {
   }, [on])
   return t
 }
-
-/** temele cu fundal negru au și harta neagră noaptea */
-const BLACK_THEMES: readonly string[] = ['neon', 'hud', 'cluster']
 
 /**
  * Ecranul Offroad: busola mare cu traseul în mijloc, înclinarea mașinii cu avertizare, întoarcerea
@@ -137,8 +133,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
     [g?.guide, pos],
   )
   const obstacles = listObstacles()
-  const dark = useSunDark(gpsRef)
-  const mapTheme: MapTheme = o.mapTheme !== 'auto' ? o.mapTheme : !dark ? 'day' : BLACK_THEMES.includes(s.uiTheme) ? 'hud' : 'night'
+  const mapTheme = useMapTheme(gpsRef)
   const marks = useMemo(() => obstacles.map((x) => ({ id: x.id, lat: x.lat, lon: x.lon, color: obstacleInfo(x.kind).color })), [obstacles])
   // drumul de întoarcere întreg: harta nu are nevoie de el retăiat la fiecare metru
   const back = g?.guide.pts ?? null
@@ -160,7 +155,11 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
 
   // imaginea camerei: ecranul e tăiat rotund în mijlocul busolei, iar camera de dedesubt vine sub tăietură
   const cam = useCameraLive()
-  const lensOn = o.center === 'camera' && !!cam
+  // camera oprită nu lasă busola goală: harta îi ia locul, iar panoul cu senzori se deschide peste ecran
+  const camOff = !!cam?.off
+  const lensOn = o.center === 'camera' && !!cam && !camOff
+  const [dash, setDash] = useState(false)
+  useEffect(() => setDash(camOff && s.cameraOff.view === 'dash'), [camOff, s.cameraOff.view])
   const root = useRef<ViewRef>(null)
   const dialRef = useRef<ViewRef>(null)
   const [hole, setHole] = useState<LensRect | null>(null)
@@ -218,6 +217,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
       else if (sheet) setSheet(null)
       else if (level && tiltOn) setLevel(false)
       else if (map) setMap(null)
+      else if (dash) setDash(false)
       else askFinish()
       return true
     }
@@ -249,32 +249,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
 
   // în mijlocul busolei: camera, harta sau, fără nicio hartă, doar traseul desenat
   const source = useSteadySource(pos)
-  const [mapBroken, setMapBroken] = useState(false)
-  const online = useOnline()
-  useEffect(() => setMapBroken(false), [source, online])
-  // MapLibre tace când serverul hărții nu răspunde și lasă fundalul gol: întrebăm noi, cât e nevoie de el
-  const needsNet = !lensOn && source?.kind === 'online' && !mapBroken
-  useEffect(() => {
-    if (!needsNet) return
-    const stop = new AbortController()
-    const late = setTimeout(() => stop.abort(), 12_000)
-    let on = true
-    fetch(ONLINE_JSON, { signal: stop.signal })
-      .then((r) => on && !r.ok && setMapBroken(true))
-      .catch(() => on && setMapBroken(true))
-      .finally(() => clearTimeout(late))
-    return () => {
-      on = false
-      clearTimeout(late)
-      stop.abort()
-    }
-  }, [needsNet])
-  // și mai încearcă singură, că semnalul se întoarce
-  useEffect(() => {
-    if (!mapBroken) return
-    const id = setTimeout(() => setMapBroken(false), 45_000)
-    return () => clearTimeout(id)
-  }, [mapBroken])
+  const [mapBroken, setMapBroken] = useMapBroken(source, !lensOn)
   const mapOn = !lensOn && !!source && !!pos && !mapBroken
   const middle = Math.round(dial * HOLE)
 
@@ -311,11 +286,11 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           <Pressable
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel={o.center === 'camera' ? tr('Arată harta în busolă') : tr('Arată camera în busolă')}
-            onPress={() => setCenter(o.center === 'camera' ? 'trail' : 'camera')}
+            accessibilityLabel={camOff ? tr('Panou cu senzori') : o.center === 'camera' ? tr('Arată harta în busolă') : tr('Arată camera în busolă')}
+            onPress={() => (camOff ? setDash(true) : setCenter(o.center === 'camera' ? 'trail' : 'camera'))}
             style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}
           >
-            <Ionicons name={o.center === 'camera' ? 'map-outline' : 'videocam-outline'} size={20} color={colors.text} />
+            <Ionicons name={camOff ? 'speedometer-outline' : o.center === 'camera' ? 'map-outline' : 'videocam-outline'} size={20} color={colors.text} />
           </Pressable>
         </View>
         <View style={st.cornerBL}>
@@ -339,7 +314,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
   )
 
   // harta cerută, dar fără de unde să vină: spunem de ce și ce se poate face
-  const noMap = o.center === 'camera' || mapOn || (!pos && !!source) ? null : source && source.kind !== 'online' ? tr('Harta de pe telefon nu s-a putut deschide.') : source ? tr('Harta nu s-a încărcat de pe internet. Cu harta României descărcată în telefon merge și fără semnal.') : tr('Nu ai harta pe telefon și nici internet, deci se vede doar traseul. Descarcă harta României (cam 500 MB), ca să meargă și fără semnal.')
+  const noMap = lensOn || mapOn || (!pos && !!source) ? null : source && source.kind !== 'online' ? tr('Harta de pe telefon nu s-a putut deschide.') : source ? tr('Harta nu s-a încărcat de pe internet. Cu harta României descărcată în telefon merge și fără semnal.') : tr('Nu ai harta pe telefon și nici internet, deci se vede doar traseul. Descarcă harta României (cam 500 MB), ca să meargă și fără semnal.')
 
   const notices = (
     <>
@@ -489,6 +464,24 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
             <View style={{ paddingVertical: 8 }}>{actions}</View>
           </View>
         </View>
+      )}
+
+      {dash && camOff && (
+        <CameraOffDash
+          gps={fresh ? fix : null}
+          heading={hdg}
+          altitude={alt}
+          grade={orient.grade}
+          alert={banner && !banner.onPress ? { text: banner.text, color: banner.color, strong: tilt?.level === 2 } : null}
+          onPower={() => cameraActions.current?.power()}
+          onMap={() => {
+            setDash(false)
+            showMap()
+          }}
+          onMenu={onOpenSettings}
+          onObd={onOpenObd}
+          onClose={() => setDash(false)}
+        />
       )}
 
       {map && (

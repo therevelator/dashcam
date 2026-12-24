@@ -51,3 +51,47 @@ export function useSteadySource(at: LatLon | null): MapSource | null {
   }, [now, held])
   return held
 }
+
+/**
+ * Harta cerută nu se poate arăta. MapLibre tace când serverul hărții nu răspunde și lasă fundalul gol: întrebăm
+ * noi, cât e nevoie de el (`needed`), și mai încercăm singuri, că semnalul se întoarce.
+ */
+export function useMapBroken(source: MapSource | null, needed: boolean): [boolean, (b: boolean) => void] {
+  const [broken, setBroken] = useState(false)
+  const online = useOnline()
+  useEffect(() => setBroken(false), [source, online])
+  const ask = needed && source?.kind === 'online' && !broken
+  useEffect(() => {
+    if (!ask) return
+    const stop = new AbortController()
+    const late = setTimeout(() => stop.abort(), 12_000)
+    let on = true
+    fetch(ONLINE_JSON, { signal: stop.signal })
+      .then((r) => on && !r.ok && setBroken(true))
+      .catch(() => on && setBroken(true))
+      .finally(() => clearTimeout(late))
+    return () => {
+      on = false
+      clearTimeout(late)
+      stop.abort()
+    }
+  }, [ask])
+  // reîncercarea întreabă întâi serverul: harta nu se mai arată goală la fiecare 45 s
+  const net = source?.kind === 'online'
+  useEffect(() => {
+    if (!broken) return
+    let on = true
+    const id = setInterval(() => {
+      if (!net) return setBroken(false)
+      fetch(ONLINE_JSON).then(
+        (r) => on && r.ok && setBroken(false),
+        () => {},
+      )
+    }, 45_000)
+    return () => {
+      on = false
+      clearInterval(id)
+    }
+  }, [broken, net])
+  return [broken, setBroken]
+}

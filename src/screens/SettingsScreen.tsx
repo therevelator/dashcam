@@ -61,6 +61,9 @@ import { OffroadSection } from '../components/offroad/OffroadSettings'
 import { PrivacySection } from '../components/PrivacySettings'
 import { Paths } from 'expo-file-system'
 import { setSignsAutoOff } from '../hooks/useSignsLoad'
+import { DASH_TILES, dashTileOn } from '../components/CameraOff'
+import { useObd } from '../lib/obd/obd'
+import { metricLabel, METRICS, type ObdKey } from '../lib/obd/pids'
 import { APP_VERSION } from '../lib/appVersion'
 import { sendDebugLog } from '../lib/debugLogSend'
 import { androidVersionLabel, DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
@@ -189,7 +192,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       title: N_('Afișaj'),
       pages: [
         { id: 'language', title: N_('Limbă'), icon: 'language-outline', hint: LANGS.map((l) => l.label).join(' · '), render: () => <LanguageSection /> },
-        { id: 'screen', title: N_('Ecran și temă'), icon: 'color-palette-outline', hint: N_('Temă, orientare, ecran aprins în călătorie'), render: () => <ScreenSection /> },
+        { id: 'screen', title: N_('Ecran și temă'), icon: 'color-palette-outline', hint: N_('Temă, orientare, ecran aprins în călătorie'), render: () => (<><ScreenSection /><CameraOffSection /></>) },
         { id: 'hud', title: N_('Pe ecranul camerei'), icon: 'eye-outline', hint: N_('Viteză, GPS, zoom, forța g, widgeturi OBD, poziții'), render: () => (<><HudSection /><ObdLayoutSection /></>) },
         { id: 'battery', title: N_('Economisire baterie'), icon: 'battery-half-outline', hint: N_('Ecranul în călătorie, luminozitate redusă când nu-l atingi'), render: () => <BatterySection /> },
       ],
@@ -591,6 +594,52 @@ function ScreenSection() {
     </Section>
   )
 }
+
+/** Ce ia locul imaginii cât camera e oprită, în orice mod. */
+function CameraOffSection() {
+  useLang()
+  const s = useSettings()
+  const c = s.cameraOff
+  const obd = useObd()
+  const set = (patch: Partial<typeof c>) => updateSettings((x) => ({ ...x, cameraOff: { ...x.cameraOff, ...patch } }))
+  // conectată, mașina spune singură ce valori are; altfel, cele obișnuite și ce era deja ales
+  const metrics = METRICS.filter((m) => (obd.status === 'ready' ? m.key === 'adapterVoltage' || obd.supported.includes(m.pid) : COMMON_OBD.includes(m.key)) || c.obdKeys.includes(m.key))
+  return (
+    <>
+      <Section title={tr('Când camera e oprită')}>
+        <ChoiceRow
+          label={tr('Pe ecran, în locul imaginii')}
+          hint={tr('Fără hartă descărcată și fără internet, apare singur panoul. În Offroad harta stă în busolă, iar panoul se deschide peste ea.')}
+          value={c.view}
+          options={[
+            { value: 'map' as const, label: tr('Harta offroad') },
+            { value: 'dash' as const, label: tr('Panou cu senzori') },
+          ]}
+          onChange={(view) => set({ view })}
+        />
+      </Section>
+      <Section title={tr('Ce arată panoul cu senzori')}>
+        {DASH_TILES.map((x) => (
+          <ToggleRow
+            key={x.id}
+            label={tr(x.label)}
+            hint={x.offroad ? tr('Doar în Offroad, cu telefonul în suport') : undefined}
+            value={dashTileOn(c.tiles, x.id)}
+            onChange={(v) => set({ tiles: { ...c.tiles, [x.id]: v } })}
+          />
+        ))}
+      </Section>
+      {s.obd.enabled && (
+        <Section title={tr('Valori OBD în panou')}>
+          {metrics.map((m) => (
+            <ToggleRow key={m.key} label={metricLabel(m)} value={c.obdKeys.includes(m.key)} onChange={(v) => set({ obdKeys: v ? [...c.obdKeys, m.key] : c.obdKeys.filter((k) => k !== m.key) })} />
+          ))}
+        </Section>
+      )}
+    </>
+  )
+}
+const COMMON_OBD: ObdKey[] = ['rpm', 'speed', 'coolant', 'load', 'throttle', 'fuelLevel', 'fuelRate', 'intake', 'ambient', 'oilTemp', 'map', 'maf', 'moduleVoltage', 'adapterVoltage', 'hybridBattery']
 
 const HUD_PRESET_OPTIONS = [
   { value: 'drive' as const, label: 'Drive' },
