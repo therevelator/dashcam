@@ -6,7 +6,7 @@
 |---|---|
 | **Frost** (default) 🧪 | Frosted glass panels, cyan accent |
 | **Neon** 🧪 | Dark panels with cut corners and glowing cyan edges |
-| **Crystal** 🧪 | Two glass dials over the image; white on smoked glass in portrait, navy on white glass in landscape |
+| **Crystal** 🧪 | Two dials on white frosted glass, navy text and needles, joined by a glass bridge |
 | **Military** 🧪 | Olive metal plate, screws, toothed bezels |
 | **Carbon** 🧪 | Carbon dashboard with a stitched hood, chrome bezels, amber and cyan (replaces Cockpit; saved settings move over) |
 | **Retro** 🧪 | Wood dashboard, chrome trim, warm lettering |
@@ -14,6 +14,8 @@
 | **Glass** | Translucent panels over the camera image |
 | **Cluster** | Instrument-cluster look |
 | **HUD** | Minimal head-up display |
+
+**Portrait and landscape are the same theme.** Same material, colours, dials, button order, status pills and values in both; only the place on the screen changes (the bar at the top in portrait is the rail on the right in landscape). A drawing or a colour must not depend on orientation. After any theme change, compare the two side by side: the `themes` suite of *Emulator Android* takes both pictures and checks that both have the same buttons.
 
 In Drive and Glass the status line sits on a dark pill so it stays readable against a bright sky.
 
@@ -39,7 +41,7 @@ One layout (`src/components/hud/dials/`), four looks. `art.ts` has no React: `pl
 - **Between the dials**: storage, Telegram, alerts (tap = mute), GPS, microphone (tap = on / off), OBD (tap = OBD screen), and the compass.
 - **Text lines** (`info.ts`): everything the Frost panels show. Below the dials in portrait, on both sides in landscape. OBD values add lines instead of replacing them. All lines shrink together if one does not fit.
 - The same switches as in the other themes hide or show each part (Quick access, Settings).
-- **Buttons**: top console in portrait, right console in landscape. Record sits on its own above the right dial in Crystal and Carbon, portrait.
+- **Buttons**: top console in portrait, right console in landscape. The same buttons in the same order in every theme, Record and Park included.
 
 ## Responsive layout 🧪 on iPhone
 

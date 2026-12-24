@@ -119,6 +119,7 @@ All the work that started on 2026-12-21 and is on `main`:
 
 From the latest pushes:
 
+- **Themes identical in portrait and landscape, full-screen Offroad map** (compass tape and way back at the bottom): type check, browser pictures and the Android emulator only.
 - **The whole merge of 2026-12-24:** ran on an Android 14 emulator: all settings pages, all themes, recording, clips, Parking, Offroad and Live, without a crash. Not on an iPhone.
 - **Offroad map on Android, silent rollover alarm in portrait, nothing recorded after Finish, offline map download:** fixed from the owner's phone test, not tried again on a phone.
 - **Clip saving rules, impact severity, P button, Retro in portrait:** simulated shocks and browser pictures only. To check: leaving Parking, a big pothole and the phone in the hand must not save a clip; a real hit must.
@@ -176,7 +177,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| 2026-12-24 | `bc73d3e` | next one, see Actions | No more closing at first start on Android 9; GPS right after the first install, without a restart; a recording that receives no picture is noticed after 15 s and the camera restarted (Android); Offroad buttons no longer cut in portrait; Back closes Quick access; the startup warning hides after 20 s; photos named `FOTO_`; button names for screen readers in the older themes |
+| 2026-12-24 | `bc73d3e` | 134 | No more closing at first start on Android 9; GPS right after the first install, without a restart; a recording that receives no picture is noticed after 15 s and the camera restarted (Android); Offroad buttons no longer cut in portrait; Back closes Quick access; the startup warning hides after 20 s; photos named `FOTO_`; button names for screen readers in the older themes |
 | 2026-12-24 | `f544dd4` | 133 | Offroad map visible on Android, one Offroad settings screen, rollover alarm silent until zeroed, nothing records after *Finish*; clips saved only on triple tap, Save or a real hit; impacts only while recording or in Parking, severity from the shown g; P button and all themes redrawn, no g-force position setting; 30 limit for 300 m, truck and side-road signs filtered; measured maximum speed, new score rules, all exports at the top of *Trip details*, OBD only when the car answers; files written before they are used, trip saved after a force close; fast Auto exposure for high beams, no screen dimming (*Screen on* by default), Camera off button |
 | 2026-12-23 | `dfb5368` | 131 | In portrait the exposure pill moved from beside the zoom column to the top |
 | 2026-12-23 | `6bbb5eb` | 130 | Offroad as a separate area with its own recording, *Finish* summary and history, nothing starts at app launch, Parking after 5 minutes at 0 km/h and back to driving when the car moves, P button under Record, own section and clean-up for parking clips, `OffRoad_` clips in their own section, Offroad trip summary with contour map, no traffic signs in Offroad, status notes no longer cover buttons ("Resume driving" was blocked); Signs button and automatic turn-off when the phone cannot keep up; auto exposure in real EV on Android; the Serveo link keeps its address after 10 minutes; smoother preview and recording on old Android; no Telegram "fetch failed" message without internet |

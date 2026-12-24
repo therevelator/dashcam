@@ -45,25 +45,12 @@ export function GlassHud(p: HudProps) {
         onLayout={topSlot}
         style={[s.top, { top: i.top + 14, left: i.left + 16, right: i.right + (portrait ? 16 : p.speed != null ? 136 + speedW + 12 : 130) }]}
       >
-        {portrait ? (
-          <>
-            <View pointerEvents="box-none" style={[s.row, { flexWrap: 'wrap', rowGap: 8 }]}>
-              <RecPill {...p} />
-              <View style={{ flex: 1 }} />
-              <Status {...p} />
-            </View>
-            <View pointerEvents="box-none" style={[s.row, { marginTop: 8, flexWrap: 'wrap', rowGap: 8 }]}>
-              <Chips {...p} />
-            </View>
-          </>
-        ) : (
-          // landscape: totul într-un singur rând care se rupe doar când nu mai are loc (ecranul e jos)
-          <View pointerEvents="box-none" style={[s.row, { flexWrap: 'wrap', rowGap: 8 }]}>
-            <RecPill {...p} />
-            <Chips {...p} />
-            <Status {...p} />
-          </View>
-        )}
+        {/* un singur rând, care se rupe doar când nu mai are loc */}
+        <View pointerEvents="box-none" style={[s.row, { flexWrap: 'wrap', rowGap: 8 }]}>
+          <RecPill {...p} />
+          <Chips {...p} />
+          <Status {...p} />
+        </View>
       </View>
 
       {p.speed != null && (

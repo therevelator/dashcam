@@ -2893,4 +2893,8 @@ export const en: Record<string, string> = {
   'Pornește camera': 'Turn the camera on',
   'Oprește camera': 'Turn the camera off',
   'Cameră oprită': 'Camera off',
+  'Harta pe tot ecranul': 'Full-screen map',
+  'Busolă: {0}° {1}': 'Compass: {0}° {1}',
+  'Arată drumul înapoi': 'Show the way back',
+  'aștept semnalul GPS': 'waiting for GPS signal',
 }

@@ -19,6 +19,8 @@ export function HudTheme(p: HudProps) {
   const speedSlot = useSlot('bottom', p.speed != null)
   const gSlot = useSlot('bottom', p.gforce !== undefined || p.gps !== undefined)
   const barSlot = useSlot('bottom', portrait)
+  const edge = portrait ? 6 : 12
+  const frame = { top: i.top + edge, left: i.left + edge, right: i.right + (portrait ? edge : 92), bottom: i.bottom + (portrait ? 98 : edge) }
   const controls = [
     <Ring key="set" icon="menu" onPress={p.onSettings} />,
     <Ring key="quick" icon="options-outline" onPress={p.onQuick} />,
@@ -37,13 +39,12 @@ export function HudTheme(p: HudProps) {
   ]
   return (
     <>
-      {!portrait && (
-        <>
-          <View pointerEvents="none" style={[s.corner, { top: i.top + 12, left: i.left + 12, borderTopWidth: 2, borderLeftWidth: 2 }]} />
-          <View pointerEvents="none" style={[s.corner, { bottom: i.bottom + 12, left: i.left + 12, borderBottomWidth: 2, borderLeftWidth: 2 }]} />
-        </>
-      )}
-      <View pointerEvents="box-none" onLayout={topSlot} style={[s.top, { top: i.top + (portrait ? 14 : 18), left: i.left + (portrait ? 14 : 26), right: i.right + (portrait ? 14 : 100) }]}>
+      {/* colțurile vizorului, în jurul imaginii rămase libere de bara cu butoane */}
+      <View pointerEvents="none" style={[s.corner, { top: frame.top, left: frame.left, borderTopWidth: 2, borderLeftWidth: 2 }]} />
+      <View pointerEvents="none" style={[s.corner, { top: frame.top, right: frame.right, borderTopWidth: 2, borderRightWidth: 2 }]} />
+      <View pointerEvents="none" style={[s.corner, { bottom: frame.bottom, left: frame.left, borderBottomWidth: 2, borderLeftWidth: 2 }]} />
+      <View pointerEvents="none" style={[s.corner, { bottom: frame.bottom, right: frame.right, borderBottomWidth: 2, borderRightWidth: 2 }]} />
+      <View pointerEvents="box-none" onLayout={topSlot} style={[s.top, { top: frame.top + 8, left: frame.left + 8, right: frame.right + 8 }]}>
         <View pointerEvents="box-none" style={s.back}>
         <View pointerEvents="box-none" style={s.row}>
           <Text style={[s.txt, { color: p.isRecording ? '#ff3b30' : '#aaa' }]}>● {p.isRecording ? `REC ${p.elapsed}` : t('OPRIT')}</Text>
@@ -65,27 +66,24 @@ export function HudTheme(p: HudProps) {
       </View>
 
 
+      {/* jos: viteza în stânga, forța g și locul în dreapta, la fel în ambele orientări */}
       {p.speed != null && (
-        <View
-          pointerEvents="none"
-          onLayout={speedSlot}
-          style={portrait ? [s.abs, s.back, { left: 14, bottom: i.bottom + 108 }] : [s.abs, { left: '30%', right: '30%', bottom: i.bottom + 18, alignItems: 'center' }]}
-        >
-          <Text style={[s.speed, portrait && { fontSize: 56 }, p.speedColor ? { color: p.speedColor } : null]}>{p.speed}</Text>
+        <View pointerEvents="none" onLayout={speedSlot} style={[s.abs, s.back, { left: frame.left + 8, bottom: frame.bottom + 8 }]}>
+          <Text style={[s.speed, p.speedColor ? { color: p.speedColor } : null]}>{p.speed}</Text>
           <Text style={[s.txt, { color: AMBER, fontSize: 11 }]}>{p.speedUnit}</Text>
           {p.signs}
         </View>
       )}
 
       {(p.gforce !== undefined || p.gps !== undefined) && (
-        <Pressable
-          onPress={p.onSensitivity}
-          onLayout={gSlot}
-          style={portrait ? [s.abs, s.back, { right: 14, bottom: i.bottom + 112, alignItems: 'flex-end' }] : [s.abs, s.back, { left: i.left + 26, bottom: i.bottom + 22 }]}
-        >
+        <Pressable onPress={p.onSensitivity} onLayout={gSlot} style={[s.abs, s.back, { right: frame.right + 8, bottom: frame.bottom + 8, alignItems: 'flex-end' }]}>
           {p.gforce !== undefined && (
             <>
-              <Text style={[s.txt, s.dim, portrait && { textAlign: 'right' }]}>{t('G · max')}{' '}{gText(p.gforce?.peak)}{portrait ? '\n' : ' · '}{p.sensitivityLabel}</Text>
+              <Text style={[s.txt, s.dim, { textAlign: 'right' }]}>
+                {t('G · max')} {gText(p.gforce?.peak)}
+                {'\n'}
+                {p.sensitivityLabel}
+              </Text>
               <Text style={s.gval}>
                 {gText(p.gforce?.g)}
                 <Text style={{ fontSize: 13 }}> g</Text>
@@ -148,7 +146,7 @@ const s = StyleSheet.create({
   txt: { color: '#fff', fontSize: 12, fontWeight: '700', letterSpacing: 1.5, textTransform: 'uppercase', fontVariant: ['tabular-nums'], ...shadow },
   dim: { opacity: 0.7, fontSize: 10 },
   corner: { position: 'absolute', width: 26, height: 26, borderColor: 'rgba(255,176,32,0.8)' },
-  speed: { color: '#fff', fontSize: 72, fontWeight: '700', letterSpacing: -2, lineHeight: 76, fontVariant: ['tabular-nums'], ...shadow },
+  speed: { color: '#fff', fontSize: 58, fontWeight: '700', letterSpacing: -2, lineHeight: 62, fontVariant: ['tabular-nums'], ...shadow },
   gval: { color: '#fff', fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'], ...shadow },
   gbar: { width: 120, height: 3, backgroundColor: 'rgba(255,255,255,0.2)', marginTop: 6 },
   gfill: { height: 3, backgroundColor: AMBER },

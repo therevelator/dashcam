@@ -121,7 +121,10 @@ export function FitBox({
   const main = horizontal ? box.w : box.h
   const ready = box.w > 0 && nat.w > 0
   useEffect(() => {
-    if (ready) onScale?.(k)
+    if (!ready || !onScale) return
+    // la rotire cutia și conținutul se măsoară pe rând: o clipă scara e greșită și ar ascunde ce de fapt încape
+    const id = setTimeout(() => onScale(k), 150)
+    return () => clearTimeout(id)
   }, [k, ready, onScale])
   return (
     <View

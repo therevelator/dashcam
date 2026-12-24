@@ -21,7 +21,7 @@ export function Limit({ value, over, u }: { value: number; over: boolean; u: num
 }
 
 /** Butonul de înregistrare: pătrat = filmează (atingerea oprește), cerc = oprit. */
-export function RecordButton({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
+function RecordButton({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
   return (
     <Pressable
       onPress={p.onRecord}
@@ -45,8 +45,8 @@ export function RecordButton({ p, skin, u }: { p: HudProps; skin: Skin; u: numbe
   )
 }
 
-/** Bara de comenzi. La temele cu ceasuri fundalul îl desenează consola, iar înregistrarea poate sta separat. */
-export function Rail({ p, skin, z, noRecord, menuFirst }: { p: HudProps; skin: Skin; z: DeckSize; noRecord?: boolean; menuFirst?: boolean }) {
+/** Bara de comenzi. La temele cu ceasuri fundalul îl desenează consola. */
+export function Rail({ p, skin, z }: { p: HudProps; skin: Skin; z: DeckSize }) {
   const { u, rail } = z
   const dials = isDialTheme(skin.id)
   const btn = (key: string, icon: Icon, onPress: () => void, label: string, color = skin.icon) => (
@@ -89,11 +89,9 @@ export function Rail({ p, skin, z, noRecord, menuFirst }: { p: HudProps; skin: S
         <Ionicons name="bookmark-outline" size={23 * u} color={skin.icon} />
       </Pressable>
     ),
-    noRecord ? null : (
-      <RecordPark key="rec" p={p} row={p.portrait} size={40 * u} color={skin.icon}>
-        <RecordButton p={p} skin={skin} u={u} />
-      </RecordPark>
-    ),
+    <RecordPark key="rec" p={p} row={p.portrait} size={40 * u} color={skin.icon}>
+      <RecordButton p={p} skin={skin} u={u} />
+    </RecordPark>,
     btn('photo', 'camera-outline', p.onPhoto, t('Fotografie')),
     btn('power', p.cameraOff ? 'videocam-off' : 'videocam-outline', p.onCameraPower, p.cameraOff ? t('Pornește camera') : t('Oprește camera'), p.cameraOff ? '#ff4a4a' : skin.icon),
   ].filter(Boolean)
@@ -107,7 +105,7 @@ export function Rail({ p, skin, z, noRecord, menuFirst }: { p: HudProps; skin: S
         style={[StyleSheet.absoluteFill, { alignItems: 'center' }]}
         contentStyle={{ flexDirection: p.portrait ? 'row' : 'column', alignItems: 'center', justifyContent: 'space-evenly', gap: 4 * u, paddingHorizontal: (p.portrait ? 6 : 3) * u, paddingVertical: (p.portrait ? 2 : 6) * u }}
       >
-        {p.portrait && !menuFirst ? [...items].reverse() : items}
+        {p.portrait ? [...items].reverse() : items}
       </FitBox>
     </View>
   )

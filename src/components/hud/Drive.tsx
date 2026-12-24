@@ -172,7 +172,7 @@ const TripStrip = memo(function TripStrip({ p, leftX }: { p: HudProps; leftX: nu
       onLayout={slot}
       style={
         portrait
-          ? { position: 'absolute', left: 14, bottom: i.bottom + 198 }
+          ? { position: 'absolute', left: 14, right: 14, bottom: i.bottom + 198 }
           : { position: 'absolute', left: leftX, right: i.right + 102, bottom: i.bottom + 14 }
       }
       contentStyle={s.strip}
@@ -207,12 +207,10 @@ const TripStrip = memo(function TripStrip({ p, leftX }: { p: HudProps; leftX: nu
             <Text style={s.v}>{mph ? (trip.distance / 1609.34).toFixed(1) : (trip.distance / 1000).toFixed(1)}</Text>
             <Text style={[s.k, s.upper]}>{mph ? 'mi' : 'km' /* i18n-ignore: unitate */}</Text>
           </View>
-          {!portrait && (
-            <View>
-              <Text style={s.v}>{min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60}`}</Text>
-              <Text style={[s.k, s.upper]}>{tr('Durată')}</Text>
-            </View>
-          )}
+          <View>
+            <Text style={s.v}>{min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60}`}</Text>
+            <Text style={[s.k, s.upper]}>{tr('Durată')}</Text>
+          </View>
           <View>
             <Text style={s.v}>{Math.round(trip.avgSpeed * (mph ? 2.23694 : 3.6))}</Text>
             <Text style={s.k}>{tr('MEDIE')}</Text>

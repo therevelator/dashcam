@@ -29,7 +29,7 @@ const chunk = <X>(a: readonly X[], n: number) => Array.from({ length: Math.ceil(
  * Toate informațiile din panourile temelor Frost / Neon, ca rânduri de text: o coloană în portret,
  * două în landscape. Ce e ascuns din meniu (forța g, coordonatele, busola, OBD) lipsește și de aici.
  */
-export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], compassHere: boolean): Line[][] {
+export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[]): Line[][] {
   const [tele, setTele] = useState<LiveTele | null>(getLive)
   useEffect(() => onLive(setTele), [])
   const sat = useSatellites()
@@ -90,8 +90,6 @@ export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], com
     { k: t('IMPACT'), v: d?.impactOn ? t('ACTIV') : t('OPRIT'), c: d?.impactOn ? look.ok : look.warn },
   ]
   const lean: Seg[] = [{ v: tilt ? t('Tangaj {p}° · Ruliu {r}°', { p: sign(tilt.pitch), r: tilt.roll == null ? NA : sign(tilt.roll) }) : NA }]
-  const h = headingOf(p)
-  const compass: Seg[] = compassHere && h != null ? [{ v: `${h}° ${windOf(h)}`, c: look.hot }] : []
   const phone: Seg[] = [{ v: t('Tel. {n}%', { n: x.phone ?? NA }), c: x.phone != null && x.phone < 15 ? look.warn : undefined }]
   const extra: Seg[] = [
     ...(x.ambient != null && !has('ambient') ? [{ v: t('Afară {c}°C', { c: Math.round(x.ambient) }) }] : []),
@@ -111,13 +109,13 @@ export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], com
         { segs: [...way, ...avg, ...system] },
         { segs: [...force, ...axes, ...save], onPress: p.onSensitivity },
         ...car(4),
-        { segs: [...compass, ...lean, ...phone, ...extra], spark: true },
+        { segs: [...lean, ...phone, ...extra], spark: true },
       ]),
     ]
   const rows = car(2)
   const half = Math.ceil(rows.length / 2)
   return [
     keep([{ segs: [...fix, ...alt] }, { segs: pos }, { segs: force, onPress: p.onSensitivity }, { segs: axes, onPress: p.onSensitivity }, { segs: save, onPress: p.onSensitivity }, { segs: lean }, ...rows.slice(0, half)]),
-    keep([{ segs: way }, { segs: [...avg, ...phone] }, { segs: system }, ...rows.slice(half), { segs: extra }, { segs: [], spark: true }]),
+    keep([{ segs: way }, { segs: [...avg, ...phone] }, ...system.map((x) => ({ segs: [x] })), ...rows.slice(half), { segs: extra }, { segs: [], spark: true }]),
   ]
 }

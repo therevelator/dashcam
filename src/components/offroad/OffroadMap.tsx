@@ -60,6 +60,7 @@ export const OffroadMap = memo(function OffroadMap({
   trail = NONE,
   painted,
   pad = 80,
+  below = 0,
   route = null,
   obstacles = CLEAR,
   feet = false,
@@ -85,6 +86,8 @@ export const OffroadMap = memo(function OffroadMap({
   painted?: readonly { color: string; line: [number, number][] }[]
   /** marginea liberă din jurul lui `start`, în puncte */
   pad?: number
+  /** cât acoperă de jos busola-bandă, în puncte: mașina stă deasupra ei */
+  below?: number
   route?: readonly LatLon[] | null
   obstacles?: readonly MapObstacle[]
   feet?: boolean
@@ -127,7 +130,7 @@ export const OffroadMap = memo(function OffroadMap({
   const style = useMemo(() => (assets ? mapStyle({ schema, url, tiles, theme, assets, feet }) : null), [assets, schema, url, tiles, theme, feet])
 
   // pe tot ecranul mașina stă în treimea de jos, ca să se vadă drumul din față
-  const lookAhead = !compact && headingUp ? Math.round((size.h || win.height) * 0.3) : 0
+  const lookAhead = !compact && headingUp ? Math.round(((size.h || win.height) - below) * 0.3) : 0
   const place = follow ? pos : null
   useEffect(() => {
     if (!place || touching.current || !size.w) return
@@ -137,19 +140,19 @@ export const OffroadMap = memo(function OffroadMap({
         center: [place.lon, place.lat],
         zoom: zoom.current,
         ...(headingUp ? heading != null && { bearing: heading } : { bearing: 0 }),
-        padding: { top: lookAhead, right: 0, bottom: 0, left: 0 },
+        padding: { top: lookAhead, right: 0, bottom: below, left: 0 },
         duration: EASE_MS,
         easing: 'linear',
       })
     } catch {
       // camera nu e încă legată de hartă: vine următoarea poziție
     }
-  }, [place, heading, headingUp, meters, size.w, lookAhead, style])
+  }, [place, heading, headingUp, meters, size.w, lookAhead, below, style])
 
   const settle = async (v: Partial<{ zoom: number; box: Box }>) => {
     if (v.zoom != null) zoom.current = v.zoom
     try {
-      if (v.box) camera.current?.fitBounds(v.box, { padding: { top: 90, right: 70, bottom: 90, left: 70 }, duration: 500, easing: 'ease' })
+      if (v.box) camera.current?.fitBounds(v.box, { padding: { top: 90, right: 70, bottom: 90 + below, left: 70 }, duration: 500, easing: 'ease' })
       else camera.current?.zoomTo(zoom.current, { duration: 200 })
     } catch {}
   }
@@ -166,7 +169,7 @@ export const OffroadMap = memo(function OffroadMap({
       zoom.current = v.zoom
       // doar apropiată sau rotită, harta rămâne pe mașină; mutată cu peste o optime de ecran, nu
       const perPoint = distM({ lat: v.bounds[1], lon: v.bounds[0] }, { lat: v.bounds[3], lon: v.bounds[2] }) / Math.hypot(size.w || 1, size.h || 1)
-      if (pos && follow && distM(center, pos) / perPoint > lookAhead / 2 + Math.min(size.w, size.h) / 8) onPan?.()
+      if (pos && follow && distM(center, pos) / perPoint > Math.abs(lookAhead - below) / 2 + Math.min(size.w, size.h) / 8) onPan?.()
     } else if (!follow) zoom.current = v.zoom
     touching.current = false
     onCenter?.(center)
@@ -192,7 +195,7 @@ export const OffroadMap = memo(function OffroadMap({
   const me = useMemo(() => collection(pos && !arrow ? [point(pos, { heading: heading ?? 0, icon: heading == null ? 'dot' : 'me' })] : []), [pos, heading, arrow])
 
   if (!style) return <View style={[StyleSheet.absoluteFill, { backgroundColor: PALETTES[theme].land }]} />
-  const initial = start ? { bounds: start, padding: { top: pad, right: pad, bottom: pad, left: pad } } : { center: (pos ? [pos.lon, pos.lat] : [25, 45.9]) as [number, number], zoom: pos ? zoom.current : 6, bearing: headingUp ? heading ?? 0 : 0, padding: { top: follow ? lookAhead : 0, right: 0, bottom: 0, left: 0 } }
+  const initial = start ? { bounds: start, padding: { top: pad, right: pad, bottom: pad, left: pad } } : { center: (pos ? [pos.lon, pos.lat] : [25, 45.9]) as [number, number], zoom: pos ? zoom.current : 6, bearing: headingUp ? heading ?? 0 : 0, padding: { top: follow ? lookAhead : 0, right: 0, bottom: follow ? below : 0, left: 0 } }
   return (
     <View style={StyleSheet.absoluteFill} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <Map
@@ -249,7 +252,7 @@ export const OffroadMap = memo(function OffroadMap({
       </Map>
       {/* cât harta urmează mașina, săgeata stă pe loc și drumul curge pe sub ea */}
       {arrow && pos && (
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', paddingTop: lookAhead }]}>
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', paddingTop: lookAhead, paddingBottom: below }]}>
           <Svg width={40} height={40}>
             <Path d={heading == null ? 'M20,11a9,9 0 1 0 0.01,0Z' : 'M20,4L33,35L20,28L7,35Z'} fill="#1f8fff" stroke="#fff" strokeWidth={3.5} strokeLinejoin="round" />
           </Svg>

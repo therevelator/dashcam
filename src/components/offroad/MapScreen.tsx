@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
 import { boxOf, inRomania, type LatLon } from '../../lib/map/geo'
@@ -12,6 +12,7 @@ import type { TrailPoint } from '../../lib/offroadCore'
 import { updateSettings, useSettings } from '../../lib/settings'
 import { t as tr, useLang, windName } from '../../i18n'
 import { ChoiceRow, colors } from '../ui'
+import { MapDock, type Way } from './HeadingTape'
 import { MapDownloads } from './MapDownloads'
 import { type MapObstacle, OffroadMap, type OffroadMapRef } from './OffroadMap'
 import { Sheet } from './Sheet'
@@ -34,6 +35,8 @@ export function MapScreen({
   obstacles,
   whole = false,
   portrait,
+  way,
+  alert,
   onMark,
   onClose,
 }: {
@@ -51,12 +54,18 @@ export function MapScreen({
   /** deschisă pentru un traseu salvat: întâi traseul întreg, nu mașina */
   whole?: boolean
   portrait: boolean
+  /** pe mașină: busola-bandă și drumul înapoi, la marginea de jos */
+  way?: Way
+  /** pericolul care nu are voie să rămână ascuns sub hartă */
+  alert?: { text: string; color: string; strong: boolean } | null
   /** lipsește la un drum încheiat: nu ești acolo ca să marchezi */
   onMark?: () => void
   onClose: () => void
 }) {
   useLang()
   const insets = useSafeAreaInsets()
+  /** telefon culcat: butoanele stau pe rând, ca să rămână loc de hartă */
+  const low = useWindowDimensions().height < 500
   const s = useSettings()
   const mph = s.speedUnit === 'mph'
   const offline = useOfflineMap()
@@ -72,6 +81,8 @@ export function MapScreen({
   const at = follow ? pos : center ?? (start ? { lat: (start[1] + start[3]) / 2, lon: (start[0] + start[2]) / 2 } : pos)
   const source = useSteadySource(at)
   useEffect(() => setBroken(false), [source])
+  // cât loc ia marginea de jos, ca mașina de pe hartă să rămână deasupra ei
+  const [dock, setDock] = useState(0)
   const offer = source?.kind === 'online' && !offline.file && !offline.job && !hideOffer && (!at || inRomania(at))
 
   return (
@@ -91,6 +102,7 @@ export function MapScreen({
           obstacles={obstacles}
           feet={mph}
           start={start}
+          below={way && dock ? dock + insets.bottom + 10 : 0}
           onPan={() => setFollow(false)}
           onCenter={setCenter}
           onError={() => setBroken(true)}
@@ -103,10 +115,16 @@ export function MapScreen({
           {pos ? <View style={st.info}>
             <Value v={speed != null ? String(Math.round(speed * (mph ? 2.23694 : 3.6))) : '—'} unit={mph ? 'mph' : 'km/h'} />
             <Value v={altitude != null ? fmtAlt(altitude) : '—'} unit={tr('altitudine')} />
-            <Value v={heading != null ? `${Math.round(heading) % 360}°` : '—'} unit={heading != null ? windName(heading) : tr('direcție')} />
+            {!way && <Value v={heading != null ? `${Math.round(heading) % 360}°` : '—'} unit={heading != null ? windName(heading) : tr('direcție')} />}
           </View> : <View style={{ flex: 1 }} />}
           <Round icon="layers-outline" label={tr('Hărți offline')} onPress={() => setSheet('maps')} />
         </View>
+
+        {alert && (
+          <View accessibilityRole="alert" style={[st.alert, { borderColor: alert.color }, alert.strong && { backgroundColor: alert.color }]}>
+            <Text style={[st.alertText, { color: alert.strong ? '#fff' : alert.color }]}>{alert.text}</Text>
+          </View>
+        )}
 
         {!source ? (
           <Note text={tr('Nicio hartă pentru locul ăsta, iar internetul lipsește. Traseul și întoarcerea merg și fără ea.')} action={tr('Hărți offline')} onPress={() => setSheet('maps')} />
@@ -119,15 +137,17 @@ export function MapScreen({
         <View pointerEvents="none" style={{ flex: 1 }} />
         <View pointerEvents="box-none" style={st.bottom}>
           <View pointerEvents="box-none" style={{ flex: 1, gap: 8, alignItems: 'flex-start', justifyContent: 'flex-end' }}>
-            {onMark && <Round icon="warning" color="#ffd23f" label={tr('Marchează un obstacol')} onPress={onMark} />}
-            <Round icon="help" label={tr('Legenda hărții')} onPress={() => setSheet('legend')} />
+            <View pointerEvents="box-none" style={{ gap: 8, flexDirection: low ? 'row' : 'column' }}>
+              {onMark && <Round icon="warning" color="#ffd23f" label={tr('Marchează un obstacol')} onPress={onMark} />}
+              <Round icon="help" label={tr('Legenda hărții')} onPress={() => setSheet('legend')} />
+            </View>
             {source && (
               <Text style={[st.credit, { color: PALETTES[theme].roadText, backgroundColor: PALETTES[theme].halo }]} numberOfLines={2}>
                 {source.credit}
               </Text>
             )}
           </View>
-          <View style={{ gap: 8 }}>
+          <View style={{ gap: 8, flexDirection: low ? 'row' : 'column' }}>
             <Round icon="add" label={tr('Apropie')} onPress={() => map.current?.zoomBy(1)} />
             <Round icon="remove" label={tr('Depărtează')} onPress={() => map.current?.zoomBy(-1)} />
             {follow ? (
@@ -139,6 +159,11 @@ export function MapScreen({
             )}
           </View>
         </View>
+        {way && (
+          <View onLayout={(e) => setDock(e.nativeEvent.layout.height)}>
+            <MapDock heading={heading} way={way} wide={!portrait} />
+          </View>
+        )}
       </View>
 
       {sheet === 'maps' && (
@@ -249,6 +274,8 @@ const st = StyleSheet.create({
   noteText: { flex: 1, color: colors.text, fontSize: 13, lineHeight: 18 },
   noteBtn: { borderRadius: 8, backgroundColor: colors.chip, paddingHorizontal: 12, paddingVertical: 10 },
   noteBtnText: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  alert: { alignSelf: 'center', maxWidth: 620, borderWidth: 1.5, borderRadius: 12, backgroundColor: BG, paddingHorizontal: 16, paddingVertical: 10 },
+  alertText: { fontSize: 16, fontWeight: '800', textAlign: 'center' },
   legend: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   legendText: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '600' },
 })

@@ -102,8 +102,8 @@ export function TopBar({ p, skin, u, tells }: { p: HudProps; skin: Skin; u: numb
   )
   const row = { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 * u } as const
 
-  // în portret expunerea stă aici, nu agățată lângă coloana de zoom
-  const exposure = p.portrait && p.exposure ? <ExposurePill {...p.exposure} row={{ skin, u }} /> : null
+  // expunerea stă aici în ambele orientări, nu agățată lângă coloana de zoom
+  const exposure = p.exposure ? <ExposurePill {...p.exposure} row={{ skin, u }} /> : null
 
   if (!full)
     return (

@@ -18,6 +18,15 @@ Topographic map for [Offroad mode](offroad.md), drawn by MapLibre Native from on
 - `src/lib/map/assets.ts`: copies the fonts and icons from the app to files (on Android an image from the APK must go through `new Asset` without its size, otherwise expo-asset returns only a resource name and no map loads, online or offline); MapLibre reads letters only from an address. Letters outside Latin and Cyrillic are not drawn.
 - `src/components/offroad/OffroadMap.tsx`: the map itself, used by the compass and by the full screen (`MapScreen.tsx`). `MapDownloads.tsx` is the download list, also first in *Settings → Offroad*, with Offroad mode on or off. The download needs the size of the map plus 500 MB free.
 
+## Full screen
+
+Opened from the button in the lower left corner of the compass, or from *Full-screen map* further down the screen. Code: `MapScreen.tsx` and `HeadingTape.tsx`.
+
+- **Bottom edge**: a compass drawn as a sliding tape, with the heading in the middle, and the way back: an arrow that turns relative to the car, the distance left on the track and *Stop*. When backtrack is off, the same place has *Show the way back*. The blue wedge on the tape is the direction of the way back; it sits at the edge, pointing left or right, when it is outside the tape. Orange = off the track, the arrow points to it.
+- In landscape the two sit side by side and the round buttons stand in a row, to leave room for the map. The car is always drawn above this strip.
+- Rollover and lost GPS warnings show on top of the map. Track, recording and *Finish* are not touched by opening or closing it.
+- A saved track, or the summary of a finished one, opens without the bottom strip.
+
 ## Colours
 
 | Line | Meaning |
@@ -42,5 +51,7 @@ Topographic map for [Offroad mode](offroad.md), drawn by MapLibre Native from on
 ## Native build
 
 `@maplibre/maplibre-react-native` is a native library with a config plugin in `app.json`, so a JavaScript-only update is not enough: the app must be rebuilt. CI does it on every push to `main`. Locally: `npx expo prebuild`, then `npx expo run:android` or `npx expo run:ios`. It does not run in Expo Go.
+
+On the Android emulator, street names and icons are drawn only with `-gpu swangle_indirect` (suite `map`); with `swiftshader_indirect` names are missing and icons are white squares. The emulator does that, not the style.
 
 Checks: `node --experimental-strip-types tools/offroad/check_map.mts`. A branch that changes `package.json` or `app.json` is compiled by `.github/workflows/native-check.yml`, without a release.

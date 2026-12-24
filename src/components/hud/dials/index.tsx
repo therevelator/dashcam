@@ -5,13 +5,11 @@ import { t, useLang } from '../../../i18n'
 import { type ObdHudItem, obdFmt, obdValue, useObd } from '../../../lib/obd/obd'
 import { useSettings } from '../../../lib/settings'
 import { ObdWidgets } from '../../obd/ObdWidgets'
-import { ExposurePill } from '../../ExposureControl'
 import { AlertSlot } from '../AlertSlot'
 import { Spark } from '../deck/cards'
 import { useDeckObd, useSpeedHistory } from '../deck/data'
 import { type Icon, T } from '../deck/parts'
-import { Limit, Rail, RecordButton } from '../deck/Rail'
-import { RecordPark } from '../ParkButton'
+import { Limit, Rail } from '../deck/Rail'
 import { deckSize, SKINS } from '../deck/skins'
 import { TopBar } from '../deck/TopBar'
 import { FitBox } from '../layout'
@@ -56,7 +54,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   const { insets: i, portrait } = p
   const settings = useSettings()
   const skin = SKINS[theme]
-  const look = useMemo(() => lookOf(theme, portrait), [theme, portrait])
+  const look = useMemo(() => lookOf(theme), [theme])
   const base = deckSize(win.width, win.height, i)
   const { u, pad, gap } = base
   const [mid, setMid] = useState({ w: 0, h: 0 })
@@ -69,8 +67,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   const cells = items?.filter((x) => !(rpm != null && x.key === 'rpm') && x !== coolant) ?? NONE
 
   const compassOn = settings.sensors.compass
-  const compassInText = theme === 'crystal' && portrait
-  const info = useInfo(p, look, cells, compassInText && compassOn)
+  const info = useInfo(p, look, cells)
 
   const speed = p.speed != null && p.speed !== NA ? Number(p.speed) : null
   const history = useSpeedHistory(speed)
@@ -107,27 +104,16 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
         : { scale: ALTITUDE, value: alt == null ? null : Math.max(0, alt), color: look.arc2, big: alt == null ? NA : String(Math.round(alt)), unit: 'm', note: 'ALT' } // i18n-ignore
 
   const signs = p.speed != null && (p.signs || (p.speedLimit > 0 ? <Limit value={p.speedLimit} over={p.speedOver} u={u * 0.95} /> : null))
-  // în portret, la Crystal și Carbon butonul de înregistrare stă separat, în dreapta, deasupra ceasurilor
-  const freeRec = portrait && (theme === 'crystal' || theme === 'carbon')
-  const low = portrait && theme === 'carbon'
-  const hasSide = !!p.zoom || freeRec || (!portrait && (!!signs || !!p.exposure))
+  const hasSide = !!p.zoom || (!portrait && !!signs)
   const side = hasSide && (
     <FitBox
-      style={{ alignItems: 'flex-end', justifyContent: low ? 'flex-end' : 'flex-start' }}
-      contentStyle={{ alignItems: 'flex-end', gap: 12 * u }}
-      origin={low ? 'bottom right' : 'top right'}
+      style={{ alignItems: 'flex-end' }}
+      contentStyle={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 * u }}
+      origin="top right"
       onWidth={setSideW}
     >
-      <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: low ? 'flex-end' : 'flex-start', gap: 8 * u }}>
-        {!portrait && signs}
-        {!portrait && p.exposure && <ExposurePill {...p.exposure} />}
-        {p.zoom}
-      </View>
-      {freeRec && (
-        <RecordPark p={p} row={false} size={42 * u} color="#fff" box={{ backgroundColor: 'rgba(12,14,18,0.6)' }}>
-          <RecordButton p={p} skin={skin} u={u} />
-        </RecordPark>
-      )}
+      {!portrait && signs}
+      {p.zoom}
     </FitBox>
   )
 
@@ -149,8 +135,8 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
     </View>
   )
 
-  const z = { ...base, rail: Math.round((!portrait ? 66 : freeRec ? 56 : 62) * u) }
-  const railView = <Rail p={p} skin={skin} z={z} noRecord={freeRec} menuFirst={theme === 'carbon'} />
+  const z = { ...base, rail: Math.round((portrait ? 62 : 66) * u) }
+  const railView = <Rail p={p} skin={skin} z={z} />
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: at.top, width: at.w, height: at.h }}>
@@ -161,7 +147,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
       ))}
       <Dial look={look} r={at.r} x={at.cx1} y={at.cy} d={left} />
       <Dial look={look} r={at.r} x={at.cx2} y={at.cy} d={right} />
-      <Center p={p} look={look} at={at.mid} portrait={portrait} compass={compassOn && !compassInText} heading={h} u={u} />
+      <Center p={p} look={look} at={at.mid} compass={compassOn} heading={h} u={u} />
 
       {/* consola cu butoane: sus în portret, în dreapta în landscape */}
       <View pointerEvents="none" style={portrait ? { position: 'absolute', left: 0, right: 0, top: 0, height: at.rail } : { position: 'absolute', right: 0, top: 0, bottom: 0, width: at.rail }}>
@@ -242,11 +228,11 @@ function Dial({ look, r, x, y, d }: { look: Look; r: number; x: number; y: numbe
 }
 
 /** Între ceasuri: martorii (stocare, Telegram, alerte, GPS, microfon, OBD) și busola. */
-function Center({ p, look, at, portrait, compass, heading, u }: { p: HudProps; look: Look; at: Rect; portrait: boolean; compass: boolean; heading: number | null; u: number }) {
+function Center({ p, look, at, compass, heading, u }: { p: HudProps; look: Look; at: Rect; compass: boolean; heading: number | null; u: number }) {
   const obd = useObd()
   const d = p.deck
-  const carbon = look.theme === 'carbon' && portrait
-  const size = (look.theme === 'crystal' && portrait ? 14.5 : 16) * u
+  const carbon = look.theme === 'carbon'
+  const size = 16 * u
   const tell = (key: string, name: Icon, color: string, label: string, onPress?: () => void) => (
     <Pressable key={key} onPress={onPress} disabled={!onPress} hitSlop={4} accessibilityLabel={label} accessibilityRole={onPress ? 'button' : undefined}>
       <Ionicons name={name} size={size} color={color} />
@@ -268,7 +254,7 @@ function Center({ p, look, at, portrait, compass, heading, u }: { p: HudProps; l
       {kids}
     </View>
   )
-  const boxed = portrait && (look.theme === 'carbon' || look.theme === 'retro')
+  const boxed = carbon || look.theme === 'retro'
   const north = compass && (
     <View
       key="compass"

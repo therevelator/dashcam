@@ -128,7 +128,7 @@ class App:
         w, h = self.d.window_size()
         for _ in range(n):
             f = self.find(pat)
-            if f and f['b'][3] < h - 40:
+            if f and f['b'][3] < h * .88:  # mai jos e bara de navigare
                 return f
             sh(f'input swipe {w//2} {int(h*.75)} {w//2} {int(h*.4)} 300'); time.sleep(0.6)
         return None
