@@ -1071,6 +1071,20 @@ index 9f63db3..2af276e 100644
        try? connection.setOrientation(interfaceOrientation)
      }
    }
+diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift
+index ddf5895..593f722 100644
+--- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift	
++++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift	
+@@ -74,6 +74,9 @@ final class HybridCameraVideoFrameOutput: HybridCameraVideoOutputSpec, NativeCam
+     // set the delegate to append to the Recorder
+     delegate.onFrame = { [weak self] buffer, timestamp, orientation, isMirrored in
+       guard let self else { return }
++      // [dashcam patch] tiny luminance image for auto exposure, only when asked for (see LumaSampler)
++      let port = self.output.connection(with: .video)?.inputPorts.first
++      LumaSampler.shared.onFrame(buffer, isFront: port?.sourceDevicePosition == .front)
+       self.onFrame(buffer, type: .video)
+     }
+   }
 diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift
 index 14eca90..801c135 100644
 --- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift	
@@ -1096,3 +1110,102 @@ index 14eca90..801c135 100644
      self.assetWriter = try AVAssetWriter(outputURL: fileURL, fileType: fileType.toAVFileType())
      self.assetWriter.shouldOptimizeForNetworkUse = false
      self.queue = DispatchQueue(
+diff --git a/node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift b/node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift
+new file mode 100644
+index 0000000..9bc2091
+--- /dev/null
++++ b/node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift
+@@ -0,0 +1,93 @@
++import AVFoundation
++import Foundation
++import QuartzCore
++
++/// [dashcam patch] A tiny luminance image of the current camera frame, for the app's auto exposure.
++/// `PreviewView.takeSnapshot()` does not exist on iOS and a preview layer cannot be read back, but the
++/// recording output already receives every frame, so a few thousand pixels are picked from one of them
++/// on request. No extra camera output, no session change.
++///
++/// The app's own module asks with the `DashcamLumaWant` notification (`maxW`) and gets one
++/// `DashcamLuma` (`width`, `height`, `luma`: one full-range byte per pixel, upright).
++final class LumaSampler {
++  static let shared = LumaSampler()
++
++  private let lock = NSLock()
++  private var wantedWidth = 0
++  private var lastBackFrame: CFTimeInterval = 0
++
++  private init() {
++    NotificationCenter.default.addObserver(
++      forName: Notification.Name("DashcamLumaWant"), object: nil, queue: nil
++    ) { [weak self] note in
++      guard let self else { return }
++      let maxW = note.userInfo?["maxW"] as? Int ?? 0
++      self.lock.lock()
++      self.wantedWidth = maxW
++      self.lock.unlock()
++    }
++  }
++
++  /// Called for every video frame; does nothing unless an image was asked for.
++  func onFrame(_ buffer: CMSampleBuffer, isFront: Bool) {
++    let now = CACurrentMediaTime()
++    lock.lock()
++    if !isFront { lastBackFrame = now }
++    let maxW = wantedWidth
++    // front + back: the back camera is the one being measured
++    guard maxW > 0, !isFront || now - lastBackFrame > 1 else {
++      lock.unlock()
++      return
++    }
++    wantedWidth = 0
++    lock.unlock()
++
++    guard let pixels = CMSampleBufferGetImageBuffer(buffer),
++      let image = LumaSampler.sample(pixels, maxW: maxW)
++    else { return }
++    NotificationCenter.default.post(
++      name: Notification.Name("DashcamLuma"), object: nil,
++      userInfo: ["width": image.width, "height": image.height, "luma": image.luma])
++  }
++
++  private static func sample(_ pixels: CVPixelBuffer, maxW: Int) -> (width: Int, height: Int, luma: Data)? {
++    // 8-bit and 10-bit (HDR, value in the high bits) bi-planar YUV; anything else is skipped
++    let bytesPerPixel: Int
++    let videoRange: Bool
++    switch CVPixelBufferGetPixelFormatType(pixels) {
++    case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange:
++      (bytesPerPixel, videoRange) = (1, false)
++    case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange:
++      (bytesPerPixel, videoRange) = (1, true)
++    case kCVPixelFormatType_420YpCbCr10BiPlanarFullRange, kCVPixelFormatType_422YpCbCr10BiPlanarFullRange:
++      (bytesPerPixel, videoRange) = (2, false)
++    case kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange:
++      (bytesPerPixel, videoRange) = (2, true)
++    default:
++      return nil
++    }
++    guard CVPixelBufferLockBaseAddress(pixels, .readOnly) == kCVReturnSuccess else { return nil }
++    defer { CVPixelBufferUnlockBaseAddress(pixels, .readOnly) }
++    guard let base = CVPixelBufferGetBaseAddressOfPlane(pixels, 0) else { return nil }
++    let w = CVPixelBufferGetWidthOfPlane(pixels, 0)
++    let h = CVPixelBufferGetHeightOfPlane(pixels, 0)
++    let stride = CVPixelBufferGetBytesPerRowOfPlane(pixels, 0)
++    guard w > 0, h > 0 else { return nil }
++
++    let outW = min(maxW, w)
++    let outH = max(1, h * outW / w)
++    let src = base.assumingMemoryBound(to: UInt8.self)
++    var luma = Data(count: outW * outH)
++    luma.withUnsafeMutableBytes { (out: UnsafeMutableRawBufferPointer) in
++      for y in 0..<outH {
++        let row = src + ((2 * y + 1) * h / (2 * outH)) * stride
++        for x in 0..<outW {
++          // little endian: the high byte of a 10-bit sample is the second one
++          let v = Int(row[((2 * x + 1) * w / (2 * outW)) * bytesPerPixel + bytesPerPixel - 1])
++          out[y * outW + x] = UInt8(videoRange ? max(0, min(255, (v - 16) * 255 / 219)) : v)
++        }
++      }
++    }
++    return (outW, outH, luma)
++  }
++}
