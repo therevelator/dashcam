@@ -282,6 +282,7 @@ object LivePreviewFrames {
       }
       drawn = out
       shot.drawTo(out)
+      if (!LivePlateBlur.process(out)) return
       val bos = java.io.ByteArrayOutputStream(128 * 1024)
       out.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(30, 95), bos)
       if (android.os.SystemClock.uptimeMillis() < leaseUntil) LiveServer.pushFrame(bos.toByteArray())
@@ -301,6 +302,11 @@ object LivePreviewFrames {
     }
     worker.execute {
       try {
+        // numerele de înmatriculare pixelate înainte să plece cadrul (dacă e pornit)
+        if (!LivePlateBlur.process(bmp)) {
+          done(true)
+          return@execute
+        }
         val bos = java.io.ByteArrayOutputStream(64 * 1024)
         bmp.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(30, 95), bos)
         LiveServer.pushFrame(bos.toByteArray())

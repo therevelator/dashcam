@@ -236,10 +236,10 @@ public class DashcamStorageModule: Module {
       }
     }
 
-    AsyncFunction("blurPlatesImage") { (input: String, output: String, _modelPath: String?, promise: Promise) in
+    AsyncFunction("blurPlatesImage") { (input: String, output: String, modelPath: String?, promise: Promise) in
       DispatchQueue.global(qos: .userInitiated).async {
         do {
-          let count = try PlateBlur.photo(input: input, output: output)
+          let count = try PlateBlur.photo(input: input, output: output, modelPath: modelPath)
           promise.resolve(count)
         } catch {
           promise.reject("ERR_BLUR", error.localizedDescription)
@@ -247,8 +247,16 @@ public class DashcamStorageModule: Module {
       }
     }
 
-    AsyncFunction("blurPlatesVideo") { (input: String, output: String, jobId: String, _modelPath: String?, promise: Promise) in
-      VideoPlateBlur.run(input: input, output: output, jobId: jobId, onProgress: { [weak self] p in
+    // modelPath = detectorul Core ML (.mlpackage descărcat de platesModel.ts); null = OCR (Vision)
+    AsyncFunction("blurPlatesVideo") { (input: String, output: String, jobId: String, modelPath: String?, promise: Promise) in
+      VideoPlateBlur.run(input: input, output: output, jobId: jobId, modelPath: modelPath, fast: false, bitrate: 0, onProgress: { [weak self] p in
+        self?.sendEvent("onExportProgress", ["jobId": jobId, "progress": min(1, max(0, p))])
+      }, promise: promise)
+    }
+
+    /// fast = detectorul la fiecare al 3-lea cadru (copiile pentru Telegram); bitrate 0 = după original
+    AsyncFunction("blurPlatesVideoMode") { (input: String, output: String, jobId: String, modelPath: String?, fast: Bool, bitrate: Int, promise: Promise) in
+      VideoPlateBlur.run(input: input, output: output, jobId: jobId, modelPath: modelPath, fast: fast, bitrate: bitrate, onProgress: { [weak self] p in
         self?.sendEvent("onExportProgress", ["jobId": jobId, "progress": min(1, max(0, p))])
       }, promise: promise)
     }

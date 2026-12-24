@@ -3,7 +3,8 @@ import * as Location from 'expo-location'
 import { Accelerometer } from 'expo-sensors'
 import { Platform } from 'react-native'
 import type { PreviewView } from 'react-native-vision-camera'
-import { live } from '../../modules/dashcam-storage/src'
+import { live, liveBlurConfig, type LiveBlurStatus } from '../../modules/dashcam-storage/src'
+import { ensurePlatesModel } from '../lib/platesModel'
 import { liveLocationStop, liveLocationUpdate } from '../lib/liveLocation'
 import { obdLiveItems, obdRemoteViewers } from '../lib/obd/obd'
 import { telegramReady } from '../lib/telegram'
@@ -145,6 +146,27 @@ export function useLive(o: Options): LiveStatus {
   /** ultima dată când cineva se uita (pagina cere /state la 1 s; „viewers” numără doar fluxul video) */
   const lastViewAt = useRef(0)
 
+  // blur pe numere în cadrele Live (detector pe telefon, 5–10/s, nativ); starea apare și pe pagină
+  const blurOn = getSettings().plates.blurOutgoing !== false
+  const blurStatus = useRef<LiveBlurStatus>('off')
+  useEffect(() => {
+    if (!supported || !o.active) return
+    let stop = false
+    if (!blurOn) {
+      blurStatus.current = liveBlurConfig(false, null)
+      return
+    }
+    // până se descarcă modelul (prima dată), pagina arată că numerele nu sunt ascunse
+    blurStatus.current = liveBlurConfig(true, null)
+    void ensurePlatesModel().then((path) => {
+      if (!stop) blurStatus.current = liveBlurConfig(true, path)
+    })
+    return () => {
+      stop = true
+      blurStatus.current = liveBlurConfig(false, null)
+    }
+  }, [supported, o.active, blurOn])
+
   // orizont: citim accelerometrul cât e serverul pornit (ieftin, o singură abonare)
   useEffect(() => {
     if (!supported || !o.active) return
@@ -220,6 +242,8 @@ export function useLive(o: Options): LiveStatus {
         // overlay complet: toate valorile OBD citite acum (cu pagina deschisă se citește tot)
         obd: obdLiveItems(),
         alt: g?.altitude ?? null,
+        // nativul spune și dacă detectorul a cedat între timp
+        blur: live.info()?.blur ?? blurStatus.current,
         ...(ref.current.extra?.() ?? {}),
         // minimizare (Setări → Confidențialitate): cine are linkul vede doar ce ai lăsat
         ...(priv?.liveObd === false ? { obd: [], engine: null } : {}),

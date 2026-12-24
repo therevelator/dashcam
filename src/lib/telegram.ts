@@ -1,6 +1,9 @@
 import { File, Paths } from 'expo-file-system'
 import { FileSystemUploadType, uploadAsync } from 'expo-file-system/legacy'
-import { probeVideo, trimAvailable, trimVideo } from '../../modules/dashcam-storage/src'
+import { blurPlatesVideoMode, blurVideoAvailable, cancelExport, lastBlurStats, probeVideo, trimAvailable, trimVideo } from '../../modules/dashcam-storage/src'
+import { TFLITE_SUPPORTED } from './device'
+import { ensurePlatesModel } from './platesModel'
+import { debugLog } from './debugLog'
 import { notify } from './events'
 import { getSettings, type TelegramEvent, type TelegramSettings } from './settings'
 import { toPath, toUri } from './storage'
@@ -333,7 +336,8 @@ export async function telegramCopy(
   const out = toPath(new File(Paths.cache, `tg_${Date.now()}.mp4`).uri)
   try {
     await trimVideo(src, out, from, to, 720, bitrate)
-    return { path: out, temp: true }
+    const blurred = await blurForTelegram(out, bitrate)
+    return { path: blurred, temp: true }
   } catch (e) {
     const error = (e as Error)?.message ?? String(e)
     console.warn('Copia pentru Telegram a eșuat, trimit originalul ca fișier', e)
@@ -341,6 +345,41 @@ export async function telegramCopy(
       new File(toUri(out)).delete()
     } catch {}
     return { path: src, temp: false, error }
+  }
+}
+
+/**
+ * Numerele altor mașini pixelate în copia de Telegram (setarea „Blur pe numere în Live și Telegram”).
+ * Modul rapid: detectorul la fiecare al 3-lea cadru pe copia de 720p, același bitrate (sub 50 MB).
+ * Dacă blur-ul pică, pleacă copia fără blur (alerta e mai importantă decât blur-ul), cu un avertisment în jurnal.
+ */
+const BLUR_MAX_MS = 4 * 60_000
+async function blurForTelegram(path: string, bitrate: number): Promise<string> {
+  if (getSettings().plates.blurOutgoing === false || !blurVideoAvailable()) return path
+  const out = toPath(new File(Paths.cache, `tg_blur_${Date.now()}.mp4`).uri)
+  try {
+    const model = TFLITE_SUPPORTED ? await ensurePlatesModel() : null
+    const id = `tg_${Date.now()}`
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // o alertă nu așteaptă la nesfârșit un codec blocat
+    const late = new Promise<never>((_, no) => {
+      timer = setTimeout(() => (cancelExport(id), no(new Error('timeout'))), BLUR_MAX_MS)
+    })
+    const n = await Promise.race([blurPlatesVideoMode(path, out, id, model, true, bitrate), late]).finally(() => clearTimeout(timer))
+    debugLog('I', 'telegram', `blur pe copie: ${n} numere`, lastBlurStats())
+    const f = new File(toUri(out))
+    if (!f.exists || (f.size ?? 0) < 1024) throw new Error('empty')
+    try {
+      new File(toUri(path)).delete()
+    } catch {}
+    return out
+  } catch (e) {
+    console.warn('Blur pe copia de Telegram a eșuat, trimit copia fără blur', e)
+    debugLog('W', 'telegram', 'copia a plecat fără blur', e)
+    try {
+      new File(toUri(out)).delete()
+    } catch {}
+    return path
   }
 }
 

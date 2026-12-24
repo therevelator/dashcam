@@ -302,6 +302,8 @@ export interface PlatesSettings {
   save: boolean
   /** caută automat în fiecare clip salvat / de impact (durează, consumă baterie) */
   autoOnSave: boolean
+  /** numerele altora pixelate în ce pleacă singur din telefon: cadrele Live și clipurile trimise pe Telegram */
+  blurOutgoing: boolean
 }
 
 /** Ce statistici apar în rezumatul de călătorie. */
@@ -881,7 +883,7 @@ export const defaultSettings = (): AppSettings => ({
   },
   photoOverlay: { enabled: false, speed: true, location: true, details: false, street: false, signs: true, obd: true },
   tripStats: { drivingEvents: true, overLimit: true, elevation: true, score: true },
-  plates: { save: false, autoOnSave: false },
+  plates: { save: false, autoOnSave: false, blurOutgoing: true },
   thermal: {
     enabled: true,
     pauseSigns: true,

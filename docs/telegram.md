@@ -20,6 +20,8 @@ The car phone talks directly to the official Telegram Bot API (`https://api.tele
 
 With Telegram alerts switched off, the app does not warn about a missing token (at startup, when Parking starts, or in Surveillance settings). The warning shows only when alerts are on and no token is saved. 🧪
 
+Clips sent to Telegram have other cars' plates pixelated (setting *Blur plates on Live and Telegram*, on by default, 🧪). See [overlay-export.md](overlay-export.md#plate-blur-).
+
 ## When messages are sent
 
 - **Only in Parking** (central gate `telegramAllowed()` in `src/lib/telegramQueue.ts`). Exceptions: the Live link and location at the start of a drive (when Live is on), trip summary, daily summary, the tests in Settings, a probable accident.

@@ -10,6 +10,7 @@ Watch the car's camera and telemetry in any browser. Android only for video (iPh
 - Frames come from the preview (rear, or front on request) and are only produced while someone is watching. `LivePreviewFrames` paces them natively, not from JS; the UI thread only reads the texture (at most a quarter of its time, with a smaller image when the read is slow). 🧪 There is no sign on the car phone that someone is watching.
 - A foreground service (`LiveForegroundService.kt`) keeps the server and the tunnel alive when you leave the app. Video only while the screen shows the app. 🧪
 - In Parking the Live link is in every Telegram message (see [parking.md](parking.md)). At the start of a drive, with Live on, one silent message has the link and the location; later link changes while driving are not sent.
+- Other cars' plates are pixelated in the frames before they leave the phone (Android 10+, 🧪), see [overlay-export.md](overlay-export.md#plate-blur-).
 
 ## The page
 
