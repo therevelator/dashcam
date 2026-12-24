@@ -26,7 +26,6 @@ class LiveForegroundService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    if (intent != null) pending.updateAndGet { maxOf(0, it - 1) }
     // repornit de sistem după ce procesul a murit: serverul Live nu mai există, deci notificarea ar minți
     if (intent == null) {
       stopSelf()
@@ -43,12 +42,16 @@ class LiveForegroundService : Service() {
     } catch (e: Exception) {
       // refuzat din fundal sau cu cele 6 ore folosite: Live merge mai departe cât aplicația e pe ecran
       android.util.Log.w("DashcamLive", "serviciul Live nu a pornit", e)
-      stopSelf()
+      started()
+      stopSelf(startId)
       return START_NOT_STICKY
     }
-    // oprit înainte să apuce să pornească: abia acum are voie să se închidă (vezi stop())
+    // abia după startForeground: până aici stop() nu are voie să-l oprească
+    started()
+    // oprit înainte să apuce să pornească: abia acum se poate închide (vezi stop()). Cu startId, ca o
+    // pornire cerută chiar acum să nu fie oprită înainte de startForeground-ul ei.
     if (!wanted) {
-      if (pending.get() == 0) stopSelf()
+      stopSelf(startId)
       return START_NOT_STICKY
     }
     if (wakeLock == null) {
@@ -60,6 +63,8 @@ class LiveForegroundService : Service() {
     }
     return START_NOT_STICKY
   }
+
+  private fun started() = pending.updateAndGet { maxOf(0, it - 1) }
 
   /** Android 15+: cel mult 6 ore pe zi în fundal; dacă nu ne oprim singuri, sistemul închide aplicația */
   override fun onTimeout(startId: Int, fgsType: Int) {
