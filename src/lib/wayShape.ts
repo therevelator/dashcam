@@ -20,7 +20,6 @@ const THICK = 0.28
 const MIN_Z = 2.5
 /** săgeata, în metri: [dreapta, înainte], cu vârful în față */
 const CHEVRON: P[] = [[0, 1.35], [1.55, 0.1], [1.55, -0.95], [0, 0.3], [-1.55, -0.95], [-1.55, 0.1]]
-const POINTER: P[] = [[0, 2.1], [1.7, -0.1], [0.75, -0.1], [0.75, -1.9], [-0.75, -1.9], [-0.75, -0.1], [-1.7, -0.1]]
 
 const poly = (pts: readonly P[]) => `M${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join('L')}Z`
 
@@ -52,19 +51,11 @@ export function chevrons(w: number, h: number, heading: number, steps: readonly 
     // drumul se întoarce spre noi: de aici încolo nu se mai vede
     if (z < 3 || Math.abs(deg) > 100) break
     // ieșită din imagine, la fel
-    if (Math.abs((f * x) / z) > w * 0.55) break
+    if (Math.abs((f * x) / z) > w * 0.42) break
     const a = draw(CHEVRON, x, z, deg, 1 + p.d / 60, see, Math.max(0.45, 1 - p.d / 90), 26 / p.d)
     if (a) out.unshift(a)
   }
   return out
-}
-
-/** Săgeata mare, culcată, rotită după unghiul până la drum: 0 = înainte, plus = la dreapta. */
-export function pointer(w: number, h: number, deg: number): ArrowShape {
-  const f = Math.min(w, h) * 1.1
-  // destul de departe ca întoarsă spre noi să încapă întreagă
-  const see = (x: number, z: number, down: number): P => [w / 2 + (f * x) / z, h * 0.3 + (f * (EYE + down)) / z]
-  return draw(POINTER, 0, 8, deg, 1.2, see, 1, 2)!
 }
 
 // ---------------------------------------------------------------- virajul: săgeți în picioare, ca de sticlă
@@ -128,4 +119,17 @@ export function turnScene(w: number, h: number, deg: number, m: number, alone = 
 export function aheadArrow(w: number, h: number, alone = false, foot = 0.42): GlassArrow {
   const size = Math.min(w, h * 0.95) * (alone ? 0.26 : 0.2)
   return { d: put(AHEAD, w / 2, h * foot - size / 2, size, 1), size, fade: 0.95 }
+}
+
+/** Drumul e puțin într-o parte: săgeata dreaptă, întoarsă cu atâtea grade. `floor` ca la `chevrons`. */
+export function slantArrow(w: number, h: number, deg: number, floor = 1): GlassArrow {
+  const size = Math.min(Math.min(w, h * 0.95) * 0.34, h * (floor - 0.41))
+  const y = Math.min(h * 0.5, h * floor - size / 2)
+  const c = Math.cos(deg * RAD)
+  const s = Math.sin(deg * RAD)
+  const d = AHEAD.replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, a, b) => {
+    const [px, py] = [((Number(a) - 50) * size) / 100, ((Number(b) - 50) * size) / 100]
+    return `${(w / 2 + px * c - py * s).toFixed(1)},${(y + px * s + py * c).toFixed(1)}`
+  })
+  return { d, size, fade: 1 }
 }

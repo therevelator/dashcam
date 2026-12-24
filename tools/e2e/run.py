@@ -269,6 +269,7 @@ def way(a):
     a.tap('^Oprește întoarcerea$', must=False); time.sleep(1); a.check(not a.find('până la start'), 'întoarcerea se oprește')
     a.tap('^Oprește$', must=False); a.gps.kmh = 0; time.sleep(4)
     # Offroad: busolă, imagine pe tot ecranul, hartă
+    a.wait('^Acces rapid$', 20)
     a.gps.hdg = 0; a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(6)
     a.gps.kmh = 40; time.sleep(25); a.gps.hdg = 90; time.sleep(20); a.shot('offroad')
     a.tap('^Întoarcere$'); a.gps.hdg = 270; a.gps.kmh = 25; time.sleep(5); both('offroad-busola', 1)

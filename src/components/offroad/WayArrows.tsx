@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 import { currentGuide, fmtDist, offroadFix } from '../../lib/offroad'
 import { angDiff, type Guidance, type NextTurn } from '../../lib/offroadCore'
-import { aheadArrow, chevrons, pointer, TURN_ICON, turnScene, UTURN_ICON } from '../../lib/wayShape'
+import { aheadArrow, chevrons, slantArrow, TURN_ICON, turnScene, UTURN_ICON } from '../../lib/wayShape'
 
 /** la ce distanță pe drum stă fiecare săgeată, m */
 const FAR = [7, 10.5, 15, 21, 29, 40, 55]
@@ -11,6 +11,8 @@ const NEAR = [7, 11, 17, 26, 38]
 /** drumul e în lateral / în spate, grade */
 const ASIDE = 55
 const BEHIND = 130
+/** sub atât ești pe direcție și se vede șirul de săgeți */
+const STRAIGHT = 22
 /** săgeata curbată apare cu atâtea secunde înainte de viraj, în limitele astea (m) */
 const AHEAD_S = 9
 const AHEAD_M = [40, 250] as const
@@ -36,10 +38,10 @@ export const WayArrows = memo(function WayArrows({ width, height, heading, guida
   if (heading == null || !guidance || width < 40 || height < 40) return null
   const [light, deep, edge] = guidance.offRoute ? ['#ffd08a', '#ff9500', '#fff0d8'] : ['#9be9ff', '#1d7dff', '#d8f6ff']
   const scene = next && turnScene(width, height, next.deg, next.m, compact, floor)
-  const row = scene ? [] : chevrons(width, height, heading, steps, floor)
+  const row = scene || Math.abs(turn) > STRAIGHT ? [] : chevrons(width, height, heading, steps, floor)
   // drumul iese repede din imagine: o săgeată rămasă singură n-ar spune încotro
-  const shapes = scene ? [] : row.length > 1 ? row : [pointer(width, height, turn)]
-  const glass = scene?.arrows ?? (row.length > 1 ? [aheadArrow(width, height, compact, foot)] : [])
+  const shapes = row.length > 1 ? row : []
+  const glass = scene?.arrows ?? [shapes.length ? aheadArrow(width, height, compact, foot) : slantArrow(width, height, turn, floor)]
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width={width} height={height}>

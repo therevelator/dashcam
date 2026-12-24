@@ -2957,6 +2957,8 @@ export const en: Record<string, string> = {
   "Relieful României nu e publicat încă.": "The terrain file for Romania is not published yet.",
   "întoarce mașina": "turn the car around",
   "urmează săgețile albastre": "follow the blue arrows",
+  "ia-o spre dreapta": "bear right",
+  "ia-o spre stânga": "bear left",
   "mergi înainte": "go straight ahead",
   "acum întoarce": "turn back now",
   "în {0} întoarce": "in {0} turn back",

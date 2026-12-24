@@ -110,6 +110,8 @@ let saved: TrailInfo[] = []
 let obstacles: Obstacle[] = []
 let guide: RouteGuide | null = null
 let guidance: Guidance | null = null
+/** întoarcerea a pornit din capătul drumului, iar mașina încă merge înainte; null = nu știm încă */
+let leaving: boolean | null = null
 let fix: (GpsFix & { t: number }) | null = null
 let loaded = false
 let pending = ''
@@ -330,6 +332,7 @@ export function startBacktrack(pts: readonly TrailPoint[] = trail?.pts ?? []): b
   if (path.length < 2) return false
   guide = new RouteGuide(path)
   toldOff = false
+  leaving = null
   // în celelalte moduri poziția se ține minte doar cât e pornită întoarcerea: una veche ar arăta aiurea
   guidance = fix && Date.now() - fix.t < 10_000 ? guide.update({ lat: fix.latitude, lon: fix.longitude }) : null
   emit()
@@ -342,7 +345,9 @@ export function wayText(heading: number | null): string {
   if (guidance.offRoute) return tr('ești la {0} de traseu, săgeata arată spre el', { 0: fmtDist(guidance.off) })
   if (heading != null && Math.abs(angDiff(heading, guidance.bearing)) > 130) return tr('întoarce mașina')
   const turn = guide.nextTurn()
-  if (!turn) return heading != null && Math.abs(angDiff(heading, guidance.bearing)) < 45 ? tr('mergi înainte') : tr('urmează săgețile albastre')
+  const aside = heading == null ? null : angDiff(heading, guidance.bearing)
+  if (aside != null && Math.abs(aside) > 22) return aside > 0 ? tr('ia-o spre dreapta') : tr('ia-o spre stânga')
+  if (!turn) return aside == null ? tr('urmează săgețile albastre') : tr('mergi înainte')
   const now = turn.m < 15
   const at = { 0: fmtDist(Math.round(turn.m / 10) * 10) }
   if (Math.abs(turn.deg) > 130) return now ? tr('acum întoarce') : tr('în {0} întoarce', at)
@@ -397,6 +402,12 @@ function warn(text: string, tone: AlertTone, sound: () => void) {
 function followWay(here: LatLon) {
   if (!guide) return
   guidance = guide.update(here)
+  // până găsești unde să întorci mergi înainte: și bucata asta face parte din drumul înapoi, nu e o abatere
+  leaving = leaving !== false && guide.progress < 30 && guidance.off < (leaving == null ? 60 : 200)
+  if (leaving && guidance.off > 10) {
+    guide = guide.from(here)
+    guidance = guide.update(here)
+  }
   if (guidance.arrived) {
     guide = null
     guidance = null

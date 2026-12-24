@@ -238,6 +238,10 @@ ok(x.includes('A &amp; B') && x.includes('Bolovan &lt;mare&gt;') && x.indexOf('<
   const east = new RouteGuide([at(0, 0), at(900, 0)])
   east.update(at(0, 0))
   ok(east.nextTurn() === null, 'un drum drept spre est nu e viraj')
+  // mașina merge mai departe 100 m înainte să întoarcă, apoi vine înapoi
+  let ext = east.from(at(-50, 0)).from(at(-100, 0))
+  near(ext.update(at(-100, 0)).remaining, 1000, 1, 'drumul se lungește până unde întorci')
+  near(ext.update(at(-40, 0)).remaining, 940, 1, 'și se scurtează la întoarcere')
   const v = chevrons(400, 800, 0, r.sample([7, 15, 30]))
   ok(v.length === 0, 'drumul în lateral nu se desenează ca șir')
   const c = chevrons(400, 800, 90, r.sample([7, 15, 30]))

@@ -257,11 +257,11 @@ export const OffroadMap = memo(function OffroadMap({
         <GeoJSONSource id="route" data={back}>
           <Layer id="route-case" type="line" layout={ROUND} paint={{ 'line-color': ROUTE, 'line-width': WAY_WIDTH, 'line-opacity': 0.3 }} />
           <Layer id="route" type="line" layout={ROUND} paint={{ 'line-color': ROUTE, 'line-width': compact ? 4 : 5, 'line-opacity': 0.75 }} />
-          {/* săgeți culcate pe drum, spre start */}
+          {/* săgeți culcate pe drum, spre start. Fără icon-padding: pe Android biblioteca îl vrea listă și închide aplicația */}
           <Layer
             id="route-way"
             type="symbol"
-            layout={{ 'symbol-placement': 'line', 'symbol-spacing': compact ? 46 : 58, 'icon-image': 'way', 'icon-size': compact ? 0.6 : WAY_SIZE, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-padding': 0 }}
+            layout={{ 'symbol-placement': 'line', 'symbol-spacing': compact ? 46 : 58, 'icon-image': 'way', 'icon-size': compact ? 0.6 : WAY_SIZE, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' }}
             paint={{ 'icon-opacity': 0.9 }}
           />
         </GeoJSONSource>

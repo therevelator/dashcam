@@ -214,6 +214,16 @@ export class RouteGuide {
     this.total = this.cum[this.cum.length - 1]
   }
 
+  /** cât ai mers din drumul înapoi, m */
+  get progress() {
+    return this.at
+  }
+
+  /** Același drum, cu încă un loc la început: mașina a mers mai departe înainte să întoarcă. */
+  from(p: LatLon): RouteGuide {
+    return new RouteGuide([p, ...this.pts])
+  }
+
   private nearest(x: number, y: number, from: number, to: number) {
     let best = { off: Infinity, at: this.at }
     for (let i = 1; i < this.xy.length; i++) {
