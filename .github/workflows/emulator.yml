@@ -63,7 +63,10 @@ jobs:
       matrix:
         include:
           - { api: 28, suite: old }
-          - { api: 34, suite: trip }
+          - { api: 34, suite: settings }
+          - { api: 34, suite: themes }
+          - { api: 34, suite: drive }
+          - { api: 34, suite: offroad }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
