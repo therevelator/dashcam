@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { RecordPark } from './ParkButton'
+import { buttonLabel } from './labels'
 import { gpsText, gRatio, gText, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
 import { FitBox, useSlot } from './layout'
@@ -23,11 +24,11 @@ export function HudTheme(p: HudProps) {
     <Ring key="quick" icon="options-outline" onPress={p.onQuick} />,
     ...(p.obdOn != null ? [<Ring key="obd" icon="hardware-chip-outline" color={p.obdOn ? '#3ccf6e' : 'rgba(255,255,255,0.45)'} onPress={p.onObdToggle} />] : []),
     ...(p.obdOn != null && p.onObd ? [<Ring key="obdscreen" icon="stats-chart-outline" onPress={p.onObd} />] : []),
-    <Pressable key="save" onPress={p.onSave} style={s.save} hitSlop={6}>
+    <Pressable key="save" onPress={p.onSave} style={s.save} hitSlop={6} accessibilityLabel={t('Salvează clipul')}>
       <Ionicons name="bookmark-outline" size={24} color="#111" />
     </Pressable>,
     <RecordPark key="rec" p={p} row={portrait} size={44} gap={8} color="#fff" box={s.ring}>
-      <Pressable onPress={p.onRecord} style={s.rec} hitSlop={6}>
+      <Pressable onPress={p.onRecord} style={s.rec} hitSlop={6} accessibilityLabel={p.isRecording ? t('Oprește') : t('Pornește')}>
         <View style={p.isRecording ? s.recStop : s.recDot} />
       </Pressable>
     </RecordPark>,
@@ -131,7 +132,7 @@ function CamRes(p: HudProps) {
 
 function Ring({ icon, onPress, color = '#fff' }: { icon: Icon; onPress: () => void; color?: string }) {
   return (
-    <Pressable onPress={onPress} style={s.ring} hitSlop={6}>
+    <Pressable onPress={onPress} style={s.ring} hitSlop={6} accessibilityRole="button" accessibilityLabel={buttonLabel(icon)}>
       <Ionicons name={icon} size={22} color={color} />
     </Pressable>
   )

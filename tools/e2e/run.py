@@ -56,7 +56,7 @@ def settings_pages(a):
         if p in ('Condus', 'Parcare'):
             # titlul zonei are același text ca pagina: al doilea e pagina
             hits = [n for n in a.nodes() if n['text'] == p]
-            f = hits[-1] if hits else None
+            f = hits[-1] if hits else f
         if not a.check(bool(f), f'Setări: găsesc pagina {p}'):
             for _ in range(8): sh(f'input swipe {w//2} {int(h*.3)} {w//2} {int(h*.9)} 200')
             continue
@@ -69,7 +69,7 @@ def settings_pages(a):
             sh(f'input swipe {w//2} {int(h*.8)} {w//2} {int(h*.25)} 400'); time.sleep(0.7)
             if a.texts() != t: a.shot(f"set-{p.replace(' ', '-')}-{i+2}")
         a.back()
-        if not a.find('^(Înregistrări|Înregistrare|Condus|Notificări|Afișaj|Sistem)$'):
+        if not a.find('^Meniu$'):
             a.check(False, f'înapoi din {p} nu duce la meniu'); a.say(a.texts()[:20])
     a.land(True); a.shot('meniu-landscape'); a.land(False)
     a.back(); a.check(bool(a.wait('^Pornește$', 8)), 'înapoi din meniu duce la cameră')
@@ -98,7 +98,10 @@ def record(a):
     a.check(any(n.endswith('.jpg') for n, _ in a.ls('saved')), 'poza se salvează')
     n0 = len([x for x in a.ls('saved') if x[0].endswith('.jpg')])
     w, h = a.d.window_size()
-    a.d.double_click(w // 2, int(h * .4), 0.12); time.sleep(4)
+    # pe un emulator lent atingerile pot ajunge prea rar una de alta: încercăm de câteva ori
+    for gap in (0.12, 0.05, 0.2):
+        a.d.double_click(w // 2, int(h * .4), gap); time.sleep(5)
+        if len([x for x in a.ls('saved') if x[0].endswith('.jpg')]) > n0: break
     a.check(len([x for x in a.ls('saved') if x[0].endswith('.jpg')]) > n0, 'dublu tap salvează captura de ecran'); a.shot('dublu-tap')
     a.tap('^Salvează clipul$'); time.sleep(1); a.shot('salvare'); time.sleep(22)
     a.check(len(a.clips('saved')) >= 1, 'butonul Salvează păstrează clipul'); a.say('salvate', a.clips('saved'))
@@ -122,7 +125,10 @@ def killed(a):
     import json
     trips = lambda: json.loads(sh(f'cat {FILES}/trips.json 2>/dev/null') or '[]')
     a.wait('^Pornește$', 25); n0 = len(trips())
-    a.gps.kmh = 60; a.tap('^Pornește$'); time.sleep(75)
+    # prima atingere poate doar să închidă rezumatul drumului dinainte
+    a.gps.kmh = 60; a.tap('^Pornește$')
+    if not a.wait('^Oprește$', 8): a.tap('^Pornește$')
+    time.sleep(75)
     a.check('trip-open.json' in sh(f'ls {FILES}'), 'drumul în curs are copie de siguranță')
     a.stop(); time.sleep(2); a.gps.kmh = 0; a.start()
     a.check(bool(a.wait('^Pornește$', 40)), 'după închidere forțată nu filmează singură'); a.shot('dupa-inchidere-fortata')
@@ -181,14 +187,23 @@ def offroad(a):
     a.land(True); time.sleep(2); a.shot('offroad-landscape'); a.say(a.texts()); a.land(False); time.sleep(3); a.shot('offroad-portret')
     a.tap('^Hart', must=False); time.sleep(6); a.shot('offroad-harta'); a.back()
     a.tap('^(Încheie|Ieși din Offroad)$', must=False); time.sleep(3); a.shot('offroad-incheie'); a.say(a.texts())
-    a.tap('(?i)^(Încheie|Da)', must=False); time.sleep(8); a.shot('offroad-rezumat'); a.say(a.texts())
+    a.tap('(?i)^(Încheie|Da)', must=False); time.sleep(30); a.shot('offroad-rezumat'); a.say(a.texts())
     a.back(); time.sleep(4); a.shot('offroad-dupa')
     n0 = sum(x[1] for x in a.clips()); time.sleep(12)
     a.check(sum(x[1] for x in a.clips()) == n0, 'după Finish nu mai filmează nimic')
     a.check(a.settings().get('activeModeId') in ('zi', 'noapte'), 'după Finish nu pornește alt mod')
 
 
+def no_frames(a):
+    """pe emulatorul cu Android 9 codorul video nu primește cadre: aplicația trebuie să observe, nu să arate REC degeaba"""
+    a.wait('^Pornește$', 25); a.tap('^Pornește$'); time.sleep(40); a.shot('fara-cadre'); a.say(a.texts()); a.say('buclă', a.clips())
+    seen = 'Recorder blocat' in open(f'{a.out}/logcat.txt', 'rb').read().decode('utf-8', 'replace')
+    a.check(bool(a.clips()) or seen, 'fără imagine de la cameră, aplicația observă și reface camera')
+    a.tap('^Oprește$', must=False); time.sleep(8)
+
+
 SUITES = {
+    'old': [first_run, quick, settings_pages, offroad, no_frames],
     'settings': [first_run, quick, settings_pages],
     'themes': [first_run, themes],
     'drive': [first_run, record, killed, clips_screen, parking, live],

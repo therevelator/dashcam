@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { type ComponentProps, memo, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { RecordPark } from './ParkButton'
+import { buttonLabel } from './labels'
 import { getLive, type LiveTele, onLive } from '../../lib/telemetry'
 import { liveTrip } from '../../lib/trip'
 import { gColor, gRatio, gText, NA, obdTopInStatus, type HudProps } from './types'
@@ -312,7 +313,7 @@ function Chip({ text, mark, onPress }: { text: string; mark: string; onPress: ()
 
 function Btn({ icon, onPress, color = '#fff' }: { icon: Icon; onPress: () => void; color?: string }) {
   return (
-    <Pressable onPress={onPress} style={s.btn} hitSlop={6}>
+    <Pressable onPress={onPress} style={s.btn} hitSlop={6} accessibilityRole="button" accessibilityLabel={buttonLabel(icon)}>
       <Ionicons name={icon} size={22} color={color} />
     </Pressable>
   )

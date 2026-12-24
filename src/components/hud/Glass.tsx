@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { type ComponentProps, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { RecordPark } from './ParkButton'
+import { buttonLabel } from './labels'
 import { gColor, gpsText, gRatio, gText, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
 import { FitBox, useSlot } from './layout'
@@ -30,7 +31,7 @@ export function GlassHud(p: HudProps) {
       </Pressable>
     </View>,
     <RecordPark key="rec" p={p} row={portrait} size={44} color="#fff">
-      <Pressable onPress={p.onRecord} style={s.rec} hitSlop={6}>
+      <Pressable onPress={p.onRecord} style={s.rec} hitSlop={6} accessibilityLabel={p.isRecording ? t('Oprește') : t('Pornește')}>
         <View style={p.isRecording ? s.recStop : s.recDot} />
       </Pressable>
     </RecordPark>,
@@ -183,7 +184,7 @@ function Chip({ text, mark, onPress }: { text: string; mark: string; onPress: ()
 
 function Btn({ icon, onPress, color = '#fff'}: { icon: Icon; onPress: () => void; color?: string }) {
   return (
-    <Pressable onPress={onPress} style={s.btn} hitSlop={6}>
+    <Pressable onPress={onPress} style={s.btn} hitSlop={6} accessibilityRole="button" accessibilityLabel={buttonLabel(icon)}>
       <Ionicons name={icon} size={24} color={color} />
     </Pressable>
   )

@@ -5,7 +5,7 @@
 - The camera records continuously in segments (1, 3 or 5 minutes, per mode) into the app's own `Loop` folder (`LOOP_…mp4`, `OffRoad_…mp4` in Offroad mode, `PARCARE_…mp4` in Parking).
 - When the loop goes over its size limit, or free space drops under the minimum (default 2 GB), the oldest segments are deleted. Suggested loop size: 8 GB at 1080p, 16 or 32 GB at 4K.
 - **Android**: CameraX allows one recorder at a time, so the next segment starts right after the previous one closes (a few frames can be lost at the joint). **iPhone**: segments overlap by 1 s (persistent recorder).
-- A watchdog detects a stuck recorder (start timeout 8 s, or 3 segments shorter than 3 s in a row). It retries with a new video output, then a full camera session reset, with growing pauses (2 → 60 s). After 6 rounds it stops and sends a Telegram alert. 🧪
+- A watchdog detects a stuck recorder (start timeout 8 s, or 3 segments shorter than 3 s in a row, or on Android no data in the file 15 s after the start). It retries with a new video output, then a full camera session reset, with growing pauses (2 → 60 s). After 6 rounds it stops and sends a Telegram alert. 🧪
 - Recording only runs with the app in the foreground. iOS never allows the camera in the background; on Android there is no camera foreground service yet.
 
 Code: `src/hooks/useLoopRecorder.ts`, `src/hooks/useCameraEngine.ts`, `src/lib/storage.ts`.

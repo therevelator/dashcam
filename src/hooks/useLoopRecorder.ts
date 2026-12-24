@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Platform } from 'react-native'
 import type { CameraVideoOutput, Recorder } from 'react-native-vision-camera'
 import { notify } from '../lib/events'
 import { adoptRecording, type ClipPlace, enforceLoopLimit, enforceParkingLimit, isParkingName, keepFile, markActive, newLoopFilePath, unmarkActive } from '../lib/storage'
@@ -84,8 +85,22 @@ const SHORT_SEGMENT_MS = 3000
 const SHORT_RUNS_STUCK = 3
 /** un segment mai lung de atât înseamnă că lucrurile merg: contoarele de eșec se golesc */
 const HEALTHY_SEGMENT_MS = 10_000
+/**
+ * Android: fișierul apare abia la primul cadru codat. Dacă după atât tot nu există sau e gol, camera nu
+ * trimite imagine la înregistrare, deși ceasul „REC” merge; altfel aflam abia la sfârșitul segmentului.
+ */
+const NO_DATA_MS = 15_000
 /** după atâtea refaceri fără niciun segment bun, ne oprim (≈ 2 min de încercări) */
 const MAX_STUCK_ROUNDS = 6
+
+const hasNoData = (path: string) => {
+  try {
+    const f = new File(toUri(path))
+    return !f.exists || !f.size
+  } catch {
+    return false
+  }
+}
 
 const isStuckError = (e: Error) => /START_TIMEOUT|already|in progress/i.test(e.message)
 
@@ -221,6 +236,15 @@ export function useLoopRecorder(opts: Options) {
       current.current = seg
       setSegmentStartedAt(Date.now())
       setIsRecording(true)
+      if (Platform.OS === 'android')
+        setTimeout(() => {
+          if (!want.current || current.current?.id !== seg.id || !hasNoData(seg.recPath)) return
+          current.current = null
+          unmarkActive(seg.path)
+          unmarkActive(seg.recPath)
+          recorder.cancelRecording().catch(() => {})
+          recoverStuck(tr('camera nu trimite imagine la înregistrare'))
+        }, NO_DATA_MS)
       const overlap = o.overlapSec ?? 0
       clearHandoff()
       if (overlap > 0 && o.segmentSec > overlap * 2) {

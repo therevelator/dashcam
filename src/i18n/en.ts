@@ -519,6 +519,7 @@ export const en: Record<string, string> = {
   'Salvarea clipului a eșuat: {message}': 'Saving the clip failed: {message}',
   'nu pornește: {0}': 'won\'t start: {0}',
   'Înregistrarea nu pornește: {message}': 'Recording won\'t start: {message}',
+  'camera nu trimite imagine la înregistrare': 'the camera sends no picture to the recording',
   'segmente de sub 3 s la rând (camera nu dă cadre)': 'segments under 3 s in a row (the camera isn\'t delivering frames)',
   'Înregistrarea s-a oprit: {why}. Apasă REC pentru a reîncerca.': 'Recording stopped: {why}. Tap REC to retry.',
   'erori de înregistrare la rând: {0}': 'recording errors in a row: {0}',

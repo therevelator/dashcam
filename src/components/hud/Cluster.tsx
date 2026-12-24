@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { RecordPark } from './ParkButton'
+import { buttonLabel } from './labels'
 import { gpsText, gText as fmtG, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
 import { FitBox, useSlot } from './layout'
@@ -28,7 +29,7 @@ export function ClusterHud(p: HudProps) {
       <IB icon={p.cameraOff ? 'videocam-off' : 'videocam-outline'} color={p.cameraOff ? '#d8261c' : undefined} onPress={p.onCameraPower} />
       <IB icon="camera-outline" onPress={p.onPhoto} />
       {portrait ? <RecBtn {...p} /> : null}
-      <Pressable onPress={p.onSave} style={s.saveBtn} hitSlop={6}>
+      <Pressable onPress={p.onSave} style={s.saveBtn} hitSlop={6} accessibilityLabel={t('Salvează clipul')}>
         <Ionicons name="bookmark-outline" size={18} color="#fff" />
         {!portrait && !narrow && <Text style={s.saveText}>{t('Salvează')}</Text>}
       </Pressable>
@@ -127,7 +128,7 @@ export function ClusterHud(p: HudProps) {
 function RecBtn(p: HudProps) {
   return (
     <RecordPark p={p} row size={44} color="#111" box={s.ib}>
-      <Pressable onPress={p.onRecord} style={s.recBtn} hitSlop={6}>
+      <Pressable onPress={p.onRecord} style={s.recBtn} hitSlop={6} accessibilityLabel={p.isRecording ? t('Oprește') : t('Pornește')}>
         <View style={p.isRecording ? s.recStop : s.recDot} />
       </Pressable>
     </RecordPark>
@@ -145,7 +146,7 @@ function Chip({ text, mark, onPress }: { text: string; mark: string; onPress: ()
 
 function IB({ icon, onPress, color = '#111' }: { icon: Icon; onPress: () => void; color?: string }) {
   return (
-    <Pressable onPress={onPress} style={s.ib} hitSlop={6}>
+    <Pressable onPress={onPress} style={s.ib} hitSlop={6} accessibilityRole="button" accessibilityLabel={buttonLabel(icon)}>
       <Ionicons name={icon} size={22} color={color} />
     </Pressable>
   )
