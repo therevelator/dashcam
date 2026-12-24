@@ -154,11 +154,11 @@ interface Props {
 const isBrakeReason = (reason: string) => /^(Frânare bruscă|Hard braking)/.test(reason)
 
 /**
- * Suprapunerea dintre segmente. Pe iOS output-ul AVAssetWriter acceptă două recordere în
- * paralel, deci următorul segment pornește cu 1 s înainte. Pe Android, CameraX permite un
- * singur recorder activ: segmentul nou pornește imediat după cel vechi (gol de sub o secundă).
+ * Suprapunerea dintre segmente: următorul pornește cu 1 s înainte să se închidă cel curent. Pe iOS
+ * output-ul AVAssetWriter acceptă două recordere în paralel. Pe Android o singură înregistrare CameraX
+ * scrie în mai multe fișiere (LoopRecording.kt, patch), iar cel nou începe de la ultimul cadru-cheie.
  */
-const OVERLAP_SEC = Platform.OS === 'ios' ? 1 : 0
+const OVERLAP_SEC = 1
 
 /** peste viteza asta (GPS) un „incident de parcare” e de fapt mersul: fără alertă */
 const PARK_MOVING_KMH = 8
@@ -331,7 +331,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           : videoBitRate(settings.videoBitrate, videoTarget),
         fileType: 'mp4',
         // iOS: pipeline AVAssetWriter, care acceptă două recordere deodată -> segmente suprapuse 1 s
-        enablePersistentRecorder: OVERLAP_SEC > 0,
+        enablePersistentRecorder: Platform.OS === 'ios',
       }),
     // outputGen: recorder nou dacă cel vechi s-a blocat
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -347,7 +347,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
             targetBitRate: videoBitRate(settings.videoBitrate, frontTarget) ?? frontBitRate(frontTarget),
             enableAudio: false,
             fileType: 'mp4',
-            enablePersistentRecorder: OVERLAP_SEC > 0,
+            enablePersistentRecorder: Platform.OS === 'ios',
           })
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps

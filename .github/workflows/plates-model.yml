@@ -3,12 +3,7 @@ name: Model numere de înmatriculare
 # Antrenează detectorul local de numere (YOLOv8n, o clasă) folosit la „Blur numere” și îl
 # publică în release-ul `plates-model-v1`. Aplicația îl descarcă singură la primul blur.
 on:
-  # doar pe branch-urile de lucru: la intrarea pe main nu se reantrenează (modelul e deja publicat)
-  push:
-    branches: ['claude/**']
-    paths:
-      - 'tools/plates-model/**'
-      - '.github/workflows/plates-model.yml'
+  # doar la cerere: modelul e publicat, iar o schimbare în tools/plates-model nu cere reantrenare
   workflow_dispatch:
     inputs:
       hours:

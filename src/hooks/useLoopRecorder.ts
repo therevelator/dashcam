@@ -40,7 +40,7 @@ interface Options {
   /**
    * Suprapunere între segmente, în secunde: următorul segment pornește înainte să se
    * închidă cel curent. Merge doar dacă output-ul acceptă două recordere deodată
-   * (iOS cu enablePersistentRecorder); pe Android CameraX permite un singur recorder.
+   * (iOS cu enablePersistentRecorder; Android cu LoopRecording.kt din patch-ul VisionCamera).
    */
   overlapSec?: number
   /** se schimbă când se schimbă camera/rezoluția: segmentul curent se închide și pornim altul */
@@ -233,9 +233,12 @@ export function useLoopRecorder(opts: Options) {
         recorder.stopRecording().catch(() => {})
         return
       }
+      // Android: segmentul alăturat începe de la ultimul cadru-cheie, deci puțin înainte de cerere
+      const head = Platform.OS === 'android' ? recorder.recordedDuration * 1000 : 0
+      if (head > 0 && head < 5000) seg.startedAt = Date.now() - head
       if (old) retiring.current = old
       current.current = seg
-      debugLog('D', 'filmare', `segment ${seg.id} pornit`, seg.path.split('/').pop())
+      debugLog('D', 'filmare', `segment ${seg.id} pornit${old ? ` (suprapus, cu ${Math.round(head)} ms în urmă)` : ''}`, seg.path.split('/').pop())
       setSegmentStartedAt(Date.now())
       setIsRecording(true)
       if (Platform.OS === 'android')

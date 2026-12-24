@@ -20,183 +20,6 @@ index b69d28f..a8290dc 100644
          }
        }
      }
-diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridFrameOutput.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridFrameOutput.kt
-index 41ddfad..68d896c 100644
---- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridFrameOutput.kt
-+++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridFrameOutput.kt
-@@ -1,5 +1,6 @@
- package com.margelo.nitro.camera.hybrids.outputs
- 
-+import android.os.SystemClock
- import androidx.camera.core.ImageAnalysis
- import androidx.camera.core.resolutionselector.ResolutionSelector
- import com.margelo.nitro.camera.CameraOrientation
-@@ -22,6 +23,9 @@ import com.margelo.nitro.camera.hybrids.instances.HybridFrame
- import com.margelo.nitro.camera.public.NativeCameraOutput
- import com.margelo.nitro.camera.utils.IdentifiableExecutor
- 
-+/** [dashcam patch] at most ~10 RGB frames per second reach JS */
-+private const val RGB_MIN_GAP_MS = 100L
-+
- class HybridFrameOutput(
-   private val options: FrameOutputOptions,
- ) : HybridCameraFrameOutputSpec(),
-@@ -122,7 +126,15 @@ class HybridFrameOutput(
-         val orientation = image.orientation
-         val isMirrored = mirrorMode == MirrorMode.ON
-         val frame = HybridFrame(image, orientation, isMirrored)
-+        // [dashcam patch] CameraX converts every frame to RGBA (CPU) before JS can skip it: 30
-+        // conversions per second for ~2 used. On slow phones that starved the recording. Holding
-+        // the executor keeps newer frames unconverted (KEEP_ONLY_LATEST drops them).
-+        val startedAt = SystemClock.uptimeMillis()
-         onFrame(frame)
-+        if (options.pixelFormat == TargetVideoPixelFormat.RGB && options.dropFramesWhileBusy) {
-+          val rest = RGB_MIN_GAP_MS - (SystemClock.uptimeMillis() - startedAt)
-+          if (rest > 0) SystemClock.sleep(rest)
-+        }
-       }
-     } else {
-       imageAnalysis.clearAnalyzer()
-diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
-index 7960056..643b9c8 100644
---- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
-+++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
-@@ -10,6 +10,7 @@ import com.margelo.nitro.camera.TargetStabilizationMode
- import com.margelo.nitro.camera.extensions.converters.fromMirrorMode
- import com.margelo.nitro.camera.extensions.converters.toMirrorMode
- import com.margelo.nitro.camera.extensions.converters.toSize
-+import com.margelo.nitro.camera.extensions.surfaceRotation
- import com.margelo.nitro.camera.public.NativeCameraOutput
- import com.margelo.nitro.camera.public.NativePreviewOutput
- 
-@@ -18,11 +19,17 @@ class HybridPreviewOutput :
-   NativeCameraOutput,
-   NativePreviewOutput {
-   override val mediaType: MediaType = MediaType.VIDEO
-+  // [dashcam patch] The PreviewView only follows the display rotation when it renders through a
-+  // SurfaceView with a camera transform. Streams without one (e.g. StreamSharing when a camera
-+  // has more outputs than it can stream concurrently, as in multi-cam) are drawn with the
-+  // Preview's targetRotation, which was frozen at bind time -> sideways preview after rotating.
-+  // Forward the output orientation to Preview.targetRotation; this does not restart the stream.
-+  private var explicitOrientation: CameraOrientation? = null
-   override var outputOrientation: CameraOrientation
--    get() = CameraOrientation.UP
--    set(_) {
--      // Setting orientation in a Preview output does nothing.
--      // It is controlled by the PreviewView.
-+    get() = explicitOrientation ?: CameraOrientation.UP
-+    set(value) {
-+      explicitOrientation = value
-+      preview?.targetRotation = value.surfaceRotation
-     }
-   override val mirrorMode: MirrorMode
-     get() {
-@@ -57,6 +64,8 @@ class HybridPreviewOutput :
-         .apply {
-           // isMirrored={...}
-           setMirrorMode(mirrorMode.toMirrorMode())
-+          // [dashcam patch] orientation from previous value (if JS ever set one)
-+          explicitOrientation?.let { setTargetRotation(it.surfaceRotation) }
- 
-           // stabilizationMode={...}
-           when (config.previewStabilizationMode) {
-diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
-index 78cc48c..eca9f73 100644
---- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
-+++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
-@@ -52,7 +52,10 @@ class HybridVideoRecorder(
-       this.recordedFileSize = 0.0
- 
-       // Start recording
--      this.recording =
-+      // [dashcam patch] PendingRecording.start() throws (e.g. "Recorder is already recording" when
-+      // the previous recording of this Recorder has not finalized yet). Thrown inside the executor
-+      // the JS promise never settled, so the app waited forever and never started recording again.
-+      this.recording = try {
-         pendingRecording.start(executor) { event ->
-           when (event) {
-             is VideoRecordEvent.Start -> {
-@@ -104,6 +107,10 @@ class HybridVideoRecorder(
-             }
-           }
-         }
-+      } catch (e: Throwable) {
-+        promise.reject(e)
-+        return@execute
-+      }
-     }
- 
-     return promise
-diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift
-index 9f63db3..2af276e 100644
---- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift	
-+++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift	
-@@ -12,13 +12,21 @@ final class HybridCameraPreviewOutput: HybridCameraPreviewOutputSpec, NativePrev
-   let mediaType: MediaType = .video
-   let previewLayer: AVCaptureVideoPreviewLayer
-   private let orientationManager = HybridInterfaceOrientationManager()
-+  // [dashcam patch] The interface orientation manager reads windowScene.interfaceOrientation inside
-+  // UIDevice.orientationDidChangeNotification, before UIKit has rotated the interface, so it keeps
-+  // the old value (and never hears about rotations forced by an orientation lock). Once JS sets an
-+  // orientation explicitly (from expo-screen-orientation, after the interface rotated), that wins.
-+  private var explicitOrientation: CameraOrientation? = nil
-   var outputOrientation: CameraOrientation {
-     get {
-       return previewLayer.connection?.orientation ?? .up
-     }
-     set {
--      // Setting orientation on a Preview output does nothing,
--      // as its orientation is always driven by the `orientationManager`.
-+      explicitOrientation = newValue
-+      DispatchQueue.main.async { [weak self] in
-+        guard let self, let connection = self.previewLayer.connection else { return }
-+        try? connection.setOrientation(newValue)
-+      }
-     }
-   }
-   var currentResolution: Size? {
-@@ -52,6 +60,7 @@ final class HybridCameraPreviewOutput: HybridCameraPreviewOutputSpec, NativePrev
-     super.init()
-     self.orientationManager.startOrientationUpdates { [weak self] orientation in
-       guard let self else { return }
-+      if self.explicitOrientation != nil { return }
-       if let connection = self.previewLayer.connection {
-         try? connection.setOrientation(orientation)
-       }
-@@ -67,7 +76,7 @@ final class HybridCameraPreviewOutput: HybridCameraPreviewOutputSpec, NativePrev
-       return
-     }
-     try? connection.setMirrorMode(config.mirrorMode)
--    if let interfaceOrientation = orientationManager.currentOrientation {
-+    if let interfaceOrientation = explicitOrientation ?? orientationManager.currentOrientation {
-       try? connection.setOrientation(interfaceOrientation)
-     }
-   }
-diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift
-index 14eca90..801c135 100644
---- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift	
-+++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift	
-@@ -46,7 +46,19 @@ final class HybridFrameRecorder: HybridRecorderSpec {
-   ) throws {
-     self.orientation = orientation
-     self.masterClock = masterClock
--    self.fileURL = try URL.createTempURL(fileType: fileType.toUTType())
-+    // DashCam: respectăm filePath (ca HybridVideoRecorder), altfel clipurile ajung în tmp/ și nu le vede aplicația
-+    if let customFilePath = settings.filePath {
-+      let url = URL(fileURLWithPath: customFilePath)
-+      try FileManager.default.createDirectory(
-+        at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-+      // AVAssetWriter refuză un fișier care există deja
-+      if FileManager.default.fileExists(atPath: url.path) {
-+        try? FileManager.default.removeItem(at: url)
-+      }
-+      self.fileURL = url
-+    } else {
-+      self.fileURL = try URL.createTempURL(fileType: fileType.toUTType())
-+    }
-     self.assetWriter = try AVAssetWriter(outputURL: fileURL, fileType: fileType.toAVFileType())
-     self.assetWriter.shouldOptimizeForNetworkUse = false
-     self.queue = DispatchQueue(
 diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/ExposureEv.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/ExposureEv.kt
 new file mode 100644
 index 0000000..fc8e461
@@ -293,116 +116,983 @@ index a00188f..c5876f8 100644
  
    override val supportsSmoothAutoFocus: Boolean
      get() = false
-diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift
-index ddf5895..593f722 100644
---- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift	
-+++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift	
-@@ -74,6 +74,9 @@ final class HybridCameraVideoFrameOutput: HybridCameraVideoOutputSpec, NativeCam
-     // set the delegate to append to the Recorder
-     delegate.onFrame = { [weak self] buffer, timestamp, orientation, isMirrored in
-       guard let self else { return }
-+      // [dashcam patch] tiny luminance image for auto exposure, only when asked for (see LumaSampler)
-+      let port = self.output.connection(with: .video)?.inputPorts.first
-+      LumaSampler.shared.onFrame(buffer, isFront: port?.sourceDevicePosition == .front)
-       self.onFrame(buffer, type: .video)
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridFrameOutput.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridFrameOutput.kt
+index 41ddfad..68d896c 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridFrameOutput.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridFrameOutput.kt
+@@ -1,5 +1,6 @@
+ package com.margelo.nitro.camera.hybrids.outputs
+ 
++import android.os.SystemClock
+ import androidx.camera.core.ImageAnalysis
+ import androidx.camera.core.resolutionselector.ResolutionSelector
+ import com.margelo.nitro.camera.CameraOrientation
+@@ -22,6 +23,9 @@ import com.margelo.nitro.camera.hybrids.instances.HybridFrame
+ import com.margelo.nitro.camera.public.NativeCameraOutput
+ import com.margelo.nitro.camera.utils.IdentifiableExecutor
+ 
++/** [dashcam patch] at most ~10 RGB frames per second reach JS */
++private const val RGB_MIN_GAP_MS = 100L
++
+ class HybridFrameOutput(
+   private val options: FrameOutputOptions,
+ ) : HybridCameraFrameOutputSpec(),
+@@ -122,7 +126,15 @@ class HybridFrameOutput(
+         val orientation = image.orientation
+         val isMirrored = mirrorMode == MirrorMode.ON
+         val frame = HybridFrame(image, orientation, isMirrored)
++        // [dashcam patch] CameraX converts every frame to RGBA (CPU) before JS can skip it: 30
++        // conversions per second for ~2 used. On slow phones that starved the recording. Holding
++        // the executor keeps newer frames unconverted (KEEP_ONLY_LATEST drops them).
++        val startedAt = SystemClock.uptimeMillis()
+         onFrame(frame)
++        if (options.pixelFormat == TargetVideoPixelFormat.RGB && options.dropFramesWhileBusy) {
++          val rest = RGB_MIN_GAP_MS - (SystemClock.uptimeMillis() - startedAt)
++          if (rest > 0) SystemClock.sleep(rest)
++        }
+       }
+     } else {
+       imageAnalysis.clearAnalyzer()
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
+index 7960056..643b9c8 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridPreviewOutput.kt
+@@ -10,6 +10,7 @@ import com.margelo.nitro.camera.TargetStabilizationMode
+ import com.margelo.nitro.camera.extensions.converters.fromMirrorMode
+ import com.margelo.nitro.camera.extensions.converters.toMirrorMode
+ import com.margelo.nitro.camera.extensions.converters.toSize
++import com.margelo.nitro.camera.extensions.surfaceRotation
+ import com.margelo.nitro.camera.public.NativeCameraOutput
+ import com.margelo.nitro.camera.public.NativePreviewOutput
+ 
+@@ -18,11 +19,17 @@ class HybridPreviewOutput :
+   NativeCameraOutput,
+   NativePreviewOutput {
+   override val mediaType: MediaType = MediaType.VIDEO
++  // [dashcam patch] The PreviewView only follows the display rotation when it renders through a
++  // SurfaceView with a camera transform. Streams without one (e.g. StreamSharing when a camera
++  // has more outputs than it can stream concurrently, as in multi-cam) are drawn with the
++  // Preview's targetRotation, which was frozen at bind time -> sideways preview after rotating.
++  // Forward the output orientation to Preview.targetRotation; this does not restart the stream.
++  private var explicitOrientation: CameraOrientation? = null
+   override var outputOrientation: CameraOrientation
+-    get() = CameraOrientation.UP
+-    set(_) {
+-      // Setting orientation in a Preview output does nothing.
+-      // It is controlled by the PreviewView.
++    get() = explicitOrientation ?: CameraOrientation.UP
++    set(value) {
++      explicitOrientation = value
++      preview?.targetRotation = value.surfaceRotation
+     }
+   override val mirrorMode: MirrorMode
+     get() {
+@@ -57,6 +64,8 @@ class HybridPreviewOutput :
+         .apply {
+           // isMirrored={...}
+           setMirrorMode(mirrorMode.toMirrorMode())
++          // [dashcam patch] orientation from previous value (if JS ever set one)
++          explicitOrientation?.let { setTargetRotation(it.surfaceRotation) }
+ 
+           // stabilizationMode={...}
+           when (config.previewStabilizationMode) {
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridVideoOutput.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridVideoOutput.kt
+index c65d44f..dbff148 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridVideoOutput.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridVideoOutput.kt
+@@ -26,12 +26,14 @@ import com.margelo.nitro.camera.extensions.converters.toSize
+ import com.margelo.nitro.camera.extensions.surfaceRotation
+ import com.margelo.nitro.camera.extensions.toQualitySelector
+ import com.margelo.nitro.camera.hybrids.recording.HybridVideoRecorder
++import com.margelo.nitro.camera.hybrids.recording.LoopSession
+ import com.margelo.nitro.camera.public.NativeCameraOutput
+ import com.margelo.nitro.camera.public.NativeLocation
+ import com.margelo.nitro.core.Promise
+ import com.margelo.nitro.core.resolved
+ import java.io.File
+ 
++@SuppressLint("RestrictedApi")
+ class HybridVideoOutput(
+   private val options: VideoOutputOptions,
+ ) : HybridCameraVideoOutputSpec(),
+@@ -49,6 +51,9 @@ class HybridVideoOutput(
+     get() = NitroModules.applicationContext ?: throw Error("No ApplicationContext!")
+ 
+   private val videoOutput: Recorder
++
++  // [dashcam patch] one camera recording, several files (LoopRecording.kt)
++  private val session = LoopSession()
+   private var videoCapture: VideoCapture<*>? = null
+   private val videoCapabilitiesSource: Int
+     get() {
+@@ -80,6 +85,7 @@ class HybridVideoOutput(
+           }
+           // Set the capabilities source - this can unlock higher resolutions.
+           setVideoCapabilitiesSource(videoCapabilitiesSource)
++          setMuxerFactory(session.muxerFactory)
+ 
+           // TODO: Maybe CameraX can implement an API that allows us to just pass
+           //       a `Size` (or a `ResolutionSelector`), as this is what we already have.
+@@ -165,15 +171,8 @@ class HybridVideoOutput(
+               val location = settings.location as? NativeLocation ?: throw Error("Location is not of type `NativeLocation`!")
+               setLocation(location.location)
+             }
+-            if (settings.maxDuration != null) {
+-              // maxDuration={..} (milliseconds)
+-              val maxDurationMs = settings.maxDuration * 1000.0
+-              setDurationLimitMillis(maxDurationMs.toLong())
+-            }
+-            if (settings.maxFileSize != null) {
+-              // maxFileSize={..} (bytes)
+-              setFileSizeLimit(settings.maxFileSize.toLong())
+-            }
++            // [dashcam patch] maxDuration / maxFileSize are per file, not for the camera recording:
++            // LoopSink applies them
+           }.build()
+       var pendingRecording = videoOutput.prepareRecording(context, fileOutputOptions)
+       if (options.enableAudio == true) {
+@@ -184,7 +183,14 @@ class HybridVideoOutput(
+       }
+ 
+       // Create Prepared Recorder
+-      return@async HybridVideoRecorder(pendingRecording, file)
++      return@async HybridVideoRecorder(
++        session,
++        pendingRecording,
++        file,
++        ((settings.maxDuration ?: 0.0) * 1_000_000.0).toLong(),
++        (settings.maxFileSize ?: 0.0).toLong(),
++        { outputOrientation },
++      )
      }
    }
-diff --git a/node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift b/node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift
+ }
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
+index 78cc48c..b75efb8 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
+@@ -1,30 +1,36 @@
+ package com.margelo.nitro.camera.hybrids.recording
+ 
+ import androidx.camera.video.PendingRecording
+-import androidx.camera.video.Recording
+-import androidx.camera.video.VideoRecordEvent
+ import com.margelo.nitro.camera.HybridRecorderSpec
+ import com.margelo.nitro.camera.RecordingFinishedReason
+-import com.margelo.nitro.camera.extensions.VideoRecorderError
+ import com.margelo.nitro.camera.extensions.parallel
+-import com.margelo.nitro.camera.utils.IdentifiableExecutor
+ import com.margelo.nitro.core.Promise
+ import com.margelo.nitro.core.resolve
+ import java.io.File
+ 
+-class HybridVideoRecorder(
++/**
++ * [dashcam patch] One file of the output's [LoopSession]. Two recorders of the same output can record
++ * at once: the second one joins the running camera recording (see LoopRecording.kt).
++ */
++class HybridVideoRecorder internal constructor(
++  private val session: LoopSession,
+   private val pendingRecording: PendingRecording,
+   private val file: File,
++  private val maxDurationUs: Long,
++  private val maxBytes: Long,
++  /** how the phone is held now: files of one camera recording share it */
++  private val rotation: () -> Any,
+ ) : HybridRecorderSpec() {
+-  private val executor = IdentifiableExecutor("com.margelo.nitro.recorder")
+-  private var recording: Recording? = null
+-  private var isCancelled = false
++  private val executor = session.executor
++  private var sink: LoopSink? = null
+ 
+   override val isRecording: Boolean
+-    get() = recording != null
++    get() = sink?.ended == false
+   override var isPaused: Boolean = false
+-  override var recordedDuration: Double = 0.0
+-  override var recordedFileSize: Double = 0.0
++  override val recordedDuration: Double
++    get() = (sink?.durationUs ?: 0L) / 1_000_000.0
++  override val recordedFileSize: Double
++    get() = (sink?.bytes ?: 0L).toDouble()
+ 
+   override val filePath: String
+     get() = file.absolutePath
+@@ -35,124 +41,65 @@ class HybridVideoRecorder(
+     onRecordingPaused: (() -> Unit)?,
+     onRecordingResumed: (() -> Unit)?,
+   ): Promise<Unit> {
+-    var didResolve = false
+     val promise = Promise<Unit>()
+-
+     executor.execute {
+-      // On our serial executor, make sure we are not currently recording
+-      if (this.recording != null) {
+-        val error = Error("Active recording already in progress!")
+-        promise.reject(error)
++      if (isRecording) {
++        promise.reject(Error("Active recording already in progress!"))
+         return@execute
+       }
+-
+-      // Reset State
+       this.isPaused = false
+-      this.recordedDuration = 0.0
+-      this.recordedFileSize = 0.0
+-
+-      // Start recording
+-      this.recording =
+-        pendingRecording.start(executor) { event ->
+-          when (event) {
+-            is VideoRecordEvent.Start -> {
+-              promise.resolve()
+-              didResolve = true
+-            }
+-            is VideoRecordEvent.Pause -> onRecordingPaused?.invoke()
+-            is VideoRecordEvent.Resume -> onRecordingResumed?.invoke()
+-            is VideoRecordEvent.Finalize -> {
+-              // Recording is over - drop the Recording reference so `isRecording`
+-              // flips to false even when the finalize was auto-triggered (e.g. by
+-              // reaching `maxDuration` / `maxFileSize`) instead of via `stopRecording()`.
+-              this.recording = null
+-              if (isCancelled) {
+-                // Recording was cancelled - delete the file and don't notify
+-                isCancelled = false
+-                file.delete()
+-                return@start
+-              }
+-              val finishReason =
+-                when (event.error) {
+-                  VideoRecordEvent.Finalize.ERROR_NONE -> RecordingFinishedReason.STOPPED
+-                  VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED -> RecordingFinishedReason.MAX_DURATION_REACHED
+-                  VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED -> RecordingFinishedReason.MAX_FILE_SIZE_REACHED
+-                  // Source went inactive (e.g. Activity stopped mid-recording). Unlike
+-                  // ERROR_NO_VALID_DATA, CameraX still finalizes a valid file, so keep it.
+-                  VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE -> RecordingFinishedReason.STOPPED
+-                  else -> null
+-                }
+-              if (finishReason != null) {
+-                // Recording finished successfully - either no error, or file/duration limit reached:
+-                onRecordingFinished(file.absolutePath, finishReason)
+-              } else {
+-                // We have an error, either during capture or even while starting:
+-                val error = VideoRecorderError(event.error, event.cause)
+-                if (!didResolve) {
+-                  // We didn't even start the Recording yet! Reject promise
+-                  promise.reject(error)
+-                  didResolve = true
+-                } else {
+-                  // Unknown error while recording
+-                  onRecordingError(error)
+-                }
+-              }
+-            }
+-            is VideoRecordEvent.Status -> {
+-              this.recordedDuration = event.recordingStats.recordedDurationNanos / 1_000_000_000.0
+-              this.recordedFileSize = event.recordingStats.numBytesRecorded.toDouble()
+-            }
+-          }
++      val s =
++        LoopSink(file, maxDurationUs, maxBytes) { reason, error ->
++          if (reason != null) onRecordingFinished(file.absolutePath, reason) else onRecordingError(error ?: Error("Recording failed"))
+         }
++      // PendingRecording.start() throws (e.g. "Recorder is already recording" when the previous
++      // recording of this Recorder has not finalized yet). Thrown inside the executor the JS promise
++      // never settled, so the app waited forever and never started recording again.
++      try {
++        // set before the promise resolves: JS reads recordedDuration right after
++        sink = s
++        session.start(s, pendingRecording, rotation(), { promise.resolve() }, { promise.reject(it) })
++      } catch (e: Throwable) {
++        s.ended = true
++        promise.reject(e)
++      }
+     }
+-
+     return promise
+   }
+ 
+-  override fun stopRecording(): Promise<Unit> {
+-    return Promise.parallel(executor) {
+-      val recording = recording ?: throw Error("Not currently recording!")
+-      recording.stop()
++  private fun active(): LoopSink = sink?.takeIf { !it.ended } ?: throw Error("Not currently recording!")
++
++  override fun stopRecording(): Promise<Unit> =
++    Promise.parallel(executor) {
++      session.end(active())
+       this.isPaused = false
+-      this.recording = null
+-      this.recordedDuration = 0.0
+-      this.recordedFileSize = 0.0
+     }
+-  }
+ 
+-  override fun pauseRecording(): Promise<Unit> {
+-    return Promise.parallel(executor) {
+-      val recording = recording ?: throw Error("Not currently recording!")
+-      recording.pause()
++  override fun pauseRecording(): Promise<Unit> =
++    Promise.parallel(executor) {
++      active()
++      session.camera()?.pause()
+       this.isPaused = true
+     }
+-  }
+ 
+-  override fun resumeRecording(): Promise<Unit> {
+-    return Promise.parallel(executor) {
+-      val recording = recording ?: throw Error("Not currently recording!")
+-      recording.resume()
++  override fun resumeRecording(): Promise<Unit> =
++    Promise.parallel(executor) {
++      active()
++      session.camera()?.resume()
+       this.isPaused = false
+     }
+-  }
+ 
+-  override fun cancelRecording(): Promise<Unit> {
+-    return Promise.parallel(executor) {
+-      val recording = recording ?: throw Error("Not currently recording!")
+-      // Mark as cancelled so the Finalize event deletes
+-      // the file instead of notifying the caller
+-      this.isCancelled = true
+-      recording.close()
++  override fun cancelRecording(): Promise<Unit> =
++    Promise.parallel(executor) {
++      val s = active()
++      // the file is deleted instead of notifying the caller
++      s.cancelled = true
++      session.end(s)
+       this.isPaused = false
+-      this.recording = null
+-      this.recordedDuration = 0.0
+-      this.recordedFileSize = 0.0
+     }
+-  }
+ 
+   override fun dispose() {
+     super.dispose()
+-    recording?.close()
+-    recording = null
++    executor.execute { sink?.takeIf { !it.ended }?.let { session.end(it) } }
+   }
+ }
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/LoopRecording.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/LoopRecording.kt
 new file mode 100644
-index 0000000..0d1eb7b
+index 0000000..bf7e84f
 --- /dev/null
-+++ b/node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift
-@@ -0,0 +1,93 @@
-+import AVFoundation
-+import Foundation
-+import QuartzCore
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/LoopRecording.kt
+@@ -0,0 +1,540 @@
++package com.margelo.nitro.camera.hybrids.recording
 +
-+/// [dashcam patch] A tiny luminance image of the current camera frame, for the app's auto exposure.
-+/// `PreviewView.takeSnapshot()` does not exist on iOS and a preview layer cannot be read back, but the
-+/// recording output already receives every frame, so a few thousand pixels are picked from one of them
-+/// on request. No extra camera output, no session change.
-+///
-+/// The app's own module asks with the `DashcamLumaWant` notification (`maxW`) and gets one
-+/// `DashcamLuma` (`width`, `height`, `luma`: one full-range byte per pixel, upright).
-+final class LumaSampler {
-+  static let shared = LumaSampler()
++import android.annotation.SuppressLint
++import android.media.MediaCodec
++import android.media.MediaFormat
++import android.os.Handler
++import android.os.Looper
++import android.os.ParcelFileDescriptor
++import android.os.SystemClock
++import android.util.Log
++import androidx.camera.video.PendingRecording
++import androidx.camera.video.Recording
++import androidx.camera.video.VideoRecordEvent
++import androidx.camera.video.internal.muxer.Media3MuxerImpl
++import androidx.camera.video.internal.muxer.MediaMuxerImpl
++import androidx.camera.video.internal.muxer.Muxer
++import androidx.camera.video.internal.muxer.MuxerException
++import androidx.camera.video.internal.muxer.MuxerFactory
++import com.margelo.nitro.camera.RecordingFinishedReason
++import com.margelo.nitro.camera.extensions.VideoRecorderError
++import com.margelo.nitro.camera.utils.IdentifiableExecutor
++import java.io.File
++import java.nio.ByteBuffer
 +
-+  private let lock = NSLock()
-+  private var wantedWidth = 0
-+  private var lastBackFrame: CFTimeInterval = 0
++// [dashcam patch] Gapless loop recording.
++//
++// CameraX allows one Recording at a time, so ending a clip and starting the next one loses the moment
++// in between. Here one CameraX Recording keeps running and its encoded samples are written into one or
++// more files ("sinks"). A second recorder started while the first still records opens a new file from
++// the last key frame (kept in memory, about a second), and both files get the same samples until the
++// first one ends. Encoding still happens once; nothing is re-encoded.
 +
-+  private init() {
-+    NotificationCenter.default.addObserver(
-+      forName: Notification.Name("DashcamLumaWant"), object: nil, queue: nil
-+    ) { [weak self] note in
-+      guard let self else { return }
-+      let maxW = note.userInfo?["maxW"] as? Int ?? 0
-+      self.lock.lock()
-+      self.wantedWidth = maxW
-+      self.lock.unlock()
++private const val TAG = "LoopRecording"
++
++/** how long the camera recording waits without any file for the next one */
++private const val IDLE_MS = 1500L
++
++/** One output file of a running CameraX Recording. */
++@SuppressLint("RestrictedApi")
++internal class LoopSink(
++  val file: File,
++  val maxDurationUs: Long,
++  val maxBytes: Long,
++  /** null reason = error */
++  val onEnd: (RecordingFinishedReason?, Throwable?) -> Unit,
++) {
++  var muxer: Muxer? = null
++  val tracks = HashMap<Int, Int>()
++
++  /** time of the first key frame of this file; -1 = still waiting for one */
++  var baseUs = -1L
++  var lastVideoUs = 0L
++
++  /**
++   * How much older than the start request the first frame is. Added to the maximum duration, so the
++   * caller's "start the next one before this ends" timer still fits.
++   */
++  var headUs = 0L
++
++  @Volatile var durationUs = 0L
++
++  @Volatile var bytes = 0L
++
++  /** reached its limit or failed: gets no more samples */
++  var full = false
++  var reason = RecordingFinishedReason.STOPPED
++  var cancelled = false
++  private var closed = false
++  var ended = false
++
++  fun write(
++    track: Int,
++    video: Boolean,
++    data: ByteBuffer,
++    offset: Int,
++    size: Int,
++    ptsUs: Long,
++    flags: Int,
++  ): Boolean {
++    if (full) return false
++    if (baseUs < 0) {
++      if (!video || flags and MediaCodec.BUFFER_FLAG_KEY_FRAME == 0) return false
++      baseUs = ptsUs
++      lastVideoUs = ptsUs
++    }
++    val t = ptsUs - baseUs
++    if (t < 0) return false
++    // the last frame is shown as long as the one before it, so count that in as well
++    if (video && maxDurationUs > 0 && t + (ptsUs - lastVideoUs) > maxDurationUs + headUs) {
++      full = true
++      reason = RecordingFinishedReason.MAX_DURATION_REACHED
++      return true
++    }
++    if (maxBytes > 0 && bytes + size > maxBytes) {
++      full = true
++      reason = RecordingFinishedReason.MAX_FILE_SIZE_REACHED
++      return true
++    }
++    val b = data.duplicate()
++    b.limit(offset + size)
++    b.position(offset)
++    val info = MediaCodec.BufferInfo()
++    info.set(offset, size, t, flags)
++    muxer!!.writeSampleData(tracks.getValue(track), b, info)
++    bytes += size
++    if (video) {
++      lastVideoUs = ptsUs
++      durationUs = t
++    }
++    return false
++  }
++
++  /** Finishes the file. Safe to call more than once. */
++  fun close() {
++    if (closed) return
++    closed = true
++    val m = muxer ?: return
++    try {
++      m.stop()
++    } finally {
++      m.release()
++    }
++  }
++}
++
++/** The samples since the last key frame, so a new file can start in the past. Reuses its memory. */
++private class LastGop {
++  private class Sample(
++    val track: Int,
++    val video: Boolean,
++    val offset: Int,
++    val size: Int,
++    val ptsUs: Long,
++    val flags: Int,
++  )
++
++  private var data = ByteBuffer.allocateDirect(1 shl 20)
++  private var spare = ByteBuffer.allocateDirect(1 shl 20)
++  private var samples = ArrayList<Sample>()
++
++  /** false until the first key frame, or when the group is too large to keep */
++  var usable = false
++    private set
++
++  fun add(
++    track: Int,
++    video: Boolean,
++    src: ByteBuffer,
++    info: MediaCodec.BufferInfo,
++  ) {
++    if (video && info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0) restart(info.presentationTimeUs)
++    if (!usable) return
++    if (data.position() + info.size > data.capacity()) {
++      if (data.capacity() >= MAX_BYTES || info.size > MAX_BYTES / 4) {
++        usable = false
++        samples.clear()
++        return
++      }
++      val bigger = ByteBuffer.allocateDirect(minOf(MAX_BYTES, maxOf(data.capacity() * 2, data.position() + info.size)))
++      data.flip()
++      bigger.put(data)
++      data = bigger
++      if (data.position() + info.size > data.capacity()) {
++        usable = false
++        samples.clear()
++        return
++      }
++    }
++    val from = data.position()
++    val b = src.duplicate()
++    b.limit(info.offset + info.size)
++    b.position(info.offset)
++    data.put(b)
++    samples.add(Sample(track, video, from, info.size, info.presentationTimeUs, info.flags))
++  }
++
++  /** Audio that belongs after the new key frame may have arrived before it: carry it over. */
++  private fun restart(keyUs: Long) {
++    if (spare.capacity() < data.capacity()) spare = ByteBuffer.allocateDirect(data.capacity())
++    spare.clear()
++    val keep = ArrayList<Sample>()
++    for (s in samples) {
++      if (s.video || s.ptsUs < keyUs) continue
++      val b = data.duplicate()
++      b.limit(s.offset + s.size)
++      b.position(s.offset)
++      keep.add(Sample(s.track, false, spare.position(), s.size, s.ptsUs, s.flags))
++      spare.put(b)
++    }
++    val t = data
++    data = spare
++    spare = t
++    samples = keep
++    usable = true
++  }
++
++  fun replay(sink: LoopSink) {
++    if (!usable) return
++    // the key frame first: audio carried over from before it must not be dropped
++    for (s in samples.sortedBy { !(it.video && it.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0) }) {
++      sink.write(s.track, s.video, data, s.offset, s.size, s.ptsUs, s.flags)
++    }
++    sink.headUs = sink.durationUs
++  }
++
++  companion object {
++    private const val MAX_BYTES = 48 shl 20
++  }
++}
++
++/** The muxer CameraX writes into: hands every sample to all open files. */
++@SuppressLint("RestrictedApi")
++internal class LoopMuxer(
++  private val format: Int,
++  private val first: LoopSink,
++  private val onSinkFull: (LoopSink) -> Unit,
++  private val onSinkFailed: (LoopSink, Throwable) -> Unit,
++) : Muxer {
++  private val sinks = ArrayList<LoopSink>()
++  private val formats = ArrayList<MediaFormat>()
++  private val gop = LastGop()
++  private var degrees = 0
++  private var location: Pair<Double, Double>? = null
++  private var captureFps = 0
++  private var started = false
++  private var stopped = false
++  private var lastWriteAt = 0L
++
++  private fun newMuxer(): Muxer = if (format == Muxer.MUXER_FORMAT_WEBM) MediaMuxerImpl() else Media3MuxerImpl()
++
++  override fun setOutput(
++    path: String,
++    format: Int,
++  ) {
++    first.muxer = newMuxer().also { it.setOutput(path, format) }
++  }
++
++  override fun setOutput(
++    parcelFileDescriptor: ParcelFileDescriptor,
++    format: Int,
++  ) {
++    first.muxer = newMuxer().also { it.setOutput(parcelFileDescriptor, format) }
++  }
++
++  override fun setOrientationDegrees(degrees: Int) {
++    first.muxer!!.setOrientationDegrees(degrees)
++    this.degrees = degrees
++  }
++
++  override fun setLocation(
++    latitude: Double,
++    longitude: Double,
++  ) {
++    first.muxer!!.setLocation(latitude, longitude)
++    location = latitude to longitude
++  }
++
++  override fun setCaptureFps(captureFps: Int) {
++    first.muxer!!.setCaptureFps(captureFps)
++    this.captureFps = captureFps
++  }
++
++  override fun addTrack(format: MediaFormat): Int {
++    val i = formats.size
++    first.tracks[i] = first.muxer!!.addTrack(format)
++    formats.add(format)
++    return i
++  }
++
++  override fun start() {
++    first.muxer!!.start()
++    synchronized(this) {
++      sinks.add(first)
++      started = true
 +    }
 +  }
 +
-+  /// Called for every video frame; does nothing unless an image was asked for.
-+  func onFrame(_ buffer: CMSampleBuffer, isFront: Bool) {
-+    let now = CACurrentMediaTime()
-+    lock.lock()
-+    if !isFront { lastBackFrame = now }
-+    let maxW = wantedWidth
-+    // front + back: the back camera is the one being measured
-+    guard maxW > 0, !isFront || now - lastBackFrame > 1 else {
-+      lock.unlock()
-+      return
-+    }
-+    wantedWidth = 0
-+    lock.unlock()
++  private fun isVideo(track: Int) = formats[track].getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
 +
-+    guard let pixels = CMSampleBufferGetImageBuffer(buffer),
-+      let image = LumaSampler.sample(pixels, maxW: maxW)
-+    else { return }
-+    NotificationCenter.default.post(
-+      name: Notification.Name("DashcamLuma"), object: nil,
-+      userInfo: ["width": image.width, "height": image.height, "luma": image.luma])
++  /** Opens one more file; it starts with the last key frame. Throws if samples no longer come. */
++  fun open(sink: LoopSink) {
++    synchronized(this) { check(alive()) { "The recording gives no data" } }
++    val m = newMuxer()
++    sink.muxer = m
++    try {
++      m.setOutput(sink.file.absolutePath, format)
++      m.setOrientationDegrees(degrees)
++      location?.let { m.setLocation(it.first, it.second) }
++      if (captureFps > 0) m.setCaptureFps(captureFps)
++      formats.forEachIndexed { i, f -> sink.tracks[i] = m.addTrack(f) }
++      m.start()
++      synchronized(this) {
++        check(alive()) { "The recording gives no data" }
++        gop.replay(sink)
++        sinks.add(sink)
++      }
++    } catch (e: Throwable) {
++      m.release()
++      sink.file.delete()
++      throw e
++    }
 +  }
 +
-+  private static func sample(_ pixels: CVPixelBuffer, maxW: Int) -> (width: Int, height: Int, luma: Data)? {
-+    // 8-bit and 10-bit (HDR, value in the high bits) bi-planar YUV; anything else is skipped
-+    let bytesPerPixel: Int
-+    let videoRange: Bool
-+    switch CVPixelBufferGetPixelFormatType(pixels) {
-+    case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange:
-+      (bytesPerPixel, videoRange) = (1, false)
-+    case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange:
-+      (bytesPerPixel, videoRange) = (1, true)
-+    case kCVPixelFormatType_420YpCbCr10BiPlanarFullRange, kCVPixelFormatType_422YpCbCr10BiPlanarFullRange:
-+      (bytesPerPixel, videoRange) = (2, false)
-+    case kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange:
-+      (bytesPerPixel, videoRange) = (2, true)
-+    default:
-+      return nil
-+    }
-+    guard CVPixelBufferLockBaseAddress(pixels, .readOnly) == kCVReturnSuccess else { return nil }
-+    defer { CVPixelBufferUnlockBaseAddress(pixels, .readOnly) }
-+    guard let base = CVPixelBufferGetBaseAddressOfPlane(pixels, 0) else { return nil }
-+    let w = CVPixelBufferGetWidthOfPlane(pixels, 0)
-+    let h = CVPixelBufferGetHeightOfPlane(pixels, 0)
-+    let stride = CVPixelBufferGetBytesPerRowOfPlane(pixels, 0)
-+    guard w > 0, h > 0 else { return nil }
++  private fun alive() = started && !stopped && SystemClock.elapsedRealtime() - lastWriteAt < 2000
 +
-+    let outW = min(maxW, w)
-+    let outH = max(1, h * outW / w)
-+    let src = base.assumingMemoryBound(to: UInt8.self)
-+    var luma = Data(count: outW * outH)
-+    luma.withUnsafeMutableBytes { (out: UnsafeMutableRawBufferPointer) in
-+      for y in 0..<outH {
-+        let row = src + ((2 * y + 1) * h / (2 * outH)) * stride
-+        for x in 0..<outW {
-+          // little endian: the high byte of a 10-bit sample is the second one
-+          let v = Int(row[((2 * x + 1) * w / (2 * outW)) * bytesPerPixel + bytesPerPixel - 1])
-+          out[y * outW + x] = UInt8(videoRange ? max(0, min(255, (v - 16) * 255 / 219)) : v)
++  /**
++   * Stops sending samples to this file. false = the whole recording has to stop: it is the last file
++   * and [orIdle] does not allow a recording without any.
++   */
++  fun detach(
++    sink: LoopSink,
++    orIdle: Boolean,
++  ): Boolean =
++    synchronized(this) {
++      if (stopped || !started || sink !in sinks) return false
++      if (!orIdle && sinks.size == 1) return false
++      sinks.remove(sink)
++      true
++    }
++
++  override fun writeSampleData(
++    trackIndex: Int,
++    byteBuffer: ByteBuffer,
++    bufferInfo: MediaCodec.BufferInfo,
++  ) {
++    synchronized(this) {
++      lastWriteAt = SystemClock.elapsedRealtime()
++      val video = isVideo(trackIndex)
++      gop.add(trackIndex, video, byteBuffer, bufferInfo)
++      for (s in sinks.toTypedArray()) {
++        try {
++          if (s.write(trackIndex, video, byteBuffer, bufferInfo.offset, bufferInfo.size, bufferInfo.presentationTimeUs, bufferInfo.flags)) {
++            onSinkFull(s)
++          }
++        } catch (e: Throwable) {
++          // the only file: CameraX ends the recording and says why; otherwise the others go on
++          if (sinks.size <= 1) throw e as? MuxerException ?: MuxerException("Write failed", e)
++          sinks.remove(s)
++          onSinkFailed(s, e)
 +        }
 +      }
 +    }
-+    return (outW, outH, luma)
 +  }
++
++  override fun stop() {
++    val open =
++      synchronized(this) {
++        stopped = true
++        sinks.toTypedArray()
++      }
++    var error: Throwable? = null
++    for (s in open) {
++      try {
++        s.close()
++      } catch (e: Throwable) {
++        error = e
++      }
++    }
++    error?.let { throw it as? MuxerException ?: MuxerException("Stop failed", it) }
++  }
++
++  override fun release() {
++    synchronized(this) {
++      stopped = true
++      // set up but never started
++      if (!started) first.muxer?.release()
++    }
++    for (s in sinks.toTypedArray()) runCatching { s.close() }
++  }
++
++  override fun isInterruptionResilient(): Boolean = true
 +}
++
++/** The CameraX Recording shared by the recorders of one video output. Everything runs on [executor]. */
++@SuppressLint("RestrictedApi")
++internal class LoopSession {
++  val executor = IdentifiableExecutor("com.margelo.nitro.recorder")
++  private var recording: Recording? = null
++  private var stopping = false
++  private var rotation: Any? = null
++  private var muxer: LoopMuxer? = null
++  private var first: LoopSink? = null
++
++  /** files whose end was not announced yet */
++  private val sinks = ArrayList<LoopSink>()
++
++  /** recorder that waits for the camera recording to finish stopping */
++  private var next: Pair<LoopSink, () -> Unit>? = null
++  private val timer = Handler(Looper.getMainLooper())
++
++  val muxerFactory =
++    MuxerFactory { format ->
++      LoopMuxer(
++        format,
++        first ?: throw IllegalStateException("No recorder"),
++        { s -> executor.execute { end(s) } },
++        { s, e ->
++          executor.execute {
++            runCatching { s.close() }
++            announce(s, null, e)
++          }
++        },
++      ).also { muxer = it }
++    }
++
++  /** Starts the camera recording, or joins the running one. [onStarted] or an exception. */
++  fun start(
++    sink: LoopSink,
++    pending: PendingRecording,
++    rotation: Any,
++    onStarted: () -> Unit,
++    onNotStarted: (Throwable) -> Unit,
++  ) {
++    if (recording != null) {
++      val m = muxer
++      // a turned phone needs a new recording: the direction is written once per recording
++      val turned = rotation != this.rotation
++      if (stopping || (turned && sinks.isEmpty())) {
++        if (next != null) throw Error("Active recording already in progress!")
++        next =
++          sink to {
++            try {
++              start(sink, pending, rotation, onStarted, onNotStarted)
++            } catch (e: Throwable) {
++              sink.ended = true
++              onNotStarted(e)
++            }
++          }
++        stop()
++        return
++      }
++      if (m == null || turned) throw Error("Active recording already in progress!")
++      m.open(sink)
++      sinks.add(sink)
++      onStarted()
++      return
++    }
++    first = sink
++    muxer = null
++    this.rotation = rotation
++    var started = false
++    recording =
++      pending.start(executor) { event ->
++        when (event) {
++          is VideoRecordEvent.Start -> {
++            started = true
++            onStarted()
++          }
++          is VideoRecordEvent.Finalize -> finalized(event, if (started) null else onNotStarted)
++          else -> {}
++        }
++      }
++    stopping = false
++    sinks.add(sink)
++  }
++
++  /** Ends one file; the camera recording goes on while others are open. */
++  fun end(sink: LoopSink) {
++    if (sink.ended) return
++    if (next?.first === sink) {
++      next = null
++      sink.ended = true
++      return
++    }
++    // ended by its own limit: the caller usually starts the next file at once, so the camera
++    // recording waits a moment for it instead of losing the frames in between
++    if (!stopping && muxer?.detach(sink, sink.full) == true) {
++      val error = runCatching { sink.close() }.exceptionOrNull()
++      announce(sink, if (error == null) sink.reason else null, error)
++      if (sinks.isEmpty()) {
++        val idle = recording
++        timer.postDelayed({ executor.execute { if (recording === idle && sinks.isEmpty()) stop() } }, IDLE_MS)
++      }
++      return
++    }
++    stop()
++  }
++
++  private fun stop() {
++    if (stopping) return
++    stopping = true
++    recording?.stop()
++  }
++
++  private fun finalized(
++    event: VideoRecordEvent.Finalize,
++    onNotStarted: ((Throwable) -> Unit)?,
++  ) {
++    recording = null
++    stopping = false
++    muxer = null
++    first = null
++    val ok =
++      when (event.error) {
++        VideoRecordEvent.Finalize.ERROR_NONE,
++        VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED,
++        VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED,
++        // Source went inactive (e.g. Activity stopped mid-recording). Unlike
++        // ERROR_NO_VALID_DATA, CameraX still finalizes a valid file, so keep it.
++        VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE,
++        -> true
++        else -> false
++      }
++    val error =
++      when {
++        !ok -> VideoRecorderError(event.error, event.cause)
++        onNotStarted != null -> Error("The recording ended before it started")
++        else -> null
++      }
++    if (error != null) Log.w(TAG, "Recording ended with error ${event.error}", event.cause)
++    for (s in sinks.toTypedArray()) {
++      if (error != null && onNotStarted != null) {
++        // never started: only the promise of startRecording() hears about it
++        s.ended = true
++        sinks.remove(s)
++        if (s.cancelled) s.file.delete()
++        onNotStarted(error)
++      } else {
++        announce(s, if (error == null) s.reason else null, error)
++      }
++    }
++    val waiting = next?.second
++    next = null
++    waiting?.invoke()
++  }
++
++  private fun announce(
++    sink: LoopSink,
++    reason: RecordingFinishedReason?,
++    error: Throwable?,
++  ) {
++    if (sink.ended) return
++    sink.ended = true
++    sinks.remove(sink)
++    if (sink.cancelled) sink.file.delete() else sink.onEnd(reason, error)
++  }
++
++  /** null = nothing is recording */
++  fun camera(): Recording? = recording
++}
+diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift
+index 9f63db3..2af276e 100644
+--- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift	
++++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift	
+@@ -12,13 +12,21 @@ final class HybridCameraPreviewOutput: HybridCameraPreviewOutputSpec, NativePrev
+   let mediaType: MediaType = .video
+   let previewLayer: AVCaptureVideoPreviewLayer
+   private let orientationManager = HybridInterfaceOrientationManager()
++  // [dashcam patch] The interface orientation manager reads windowScene.interfaceOrientation inside
++  // UIDevice.orientationDidChangeNotification, before UIKit has rotated the interface, so it keeps
++  // the old value (and never hears about rotations forced by an orientation lock). Once JS sets an
++  // orientation explicitly (from expo-screen-orientation, after the interface rotated), that wins.
++  private var explicitOrientation: CameraOrientation? = nil
+   var outputOrientation: CameraOrientation {
+     get {
+       return previewLayer.connection?.orientation ?? .up
+     }
+     set {
+-      // Setting orientation on a Preview output does nothing,
+-      // as its orientation is always driven by the `orientationManager`.
++      explicitOrientation = newValue
++      DispatchQueue.main.async { [weak self] in
++        guard let self, let connection = self.previewLayer.connection else { return }
++        try? connection.setOrientation(newValue)
++      }
+     }
+   }
+   var currentResolution: Size? {
+@@ -52,6 +60,7 @@ final class HybridCameraPreviewOutput: HybridCameraPreviewOutputSpec, NativePrev
+     super.init()
+     self.orientationManager.startOrientationUpdates { [weak self] orientation in
+       guard let self else { return }
++      if self.explicitOrientation != nil { return }
+       if let connection = self.previewLayer.connection {
+         try? connection.setOrientation(orientation)
+       }
+@@ -67,7 +76,7 @@ final class HybridCameraPreviewOutput: HybridCameraPreviewOutputSpec, NativePrev
+       return
+     }
+     try? connection.setMirrorMode(config.mirrorMode)
+-    if let interfaceOrientation = orientationManager.currentOrientation {
++    if let interfaceOrientation = explicitOrientation ?? orientationManager.currentOrientation {
+       try? connection.setOrientation(interfaceOrientation)
+     }
+   }
+diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift
+index 14eca90..801c135 100644
+--- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift	
++++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift	
+@@ -46,7 +46,19 @@ final class HybridFrameRecorder: HybridRecorderSpec {
+   ) throws {
+     self.orientation = orientation
+     self.masterClock = masterClock
+-    self.fileURL = try URL.createTempURL(fileType: fileType.toUTType())
++    // DashCam: respectăm filePath (ca HybridVideoRecorder), altfel clipurile ajung în tmp/ și nu le vede aplicația
++    if let customFilePath = settings.filePath {
++      let url = URL(fileURLWithPath: customFilePath)
++      try FileManager.default.createDirectory(
++        at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
++      // AVAssetWriter refuză un fișier care există deja
++      if FileManager.default.fileExists(atPath: url.path) {
++        try? FileManager.default.removeItem(at: url)
++      }
++      self.fileURL = url
++    } else {
++      self.fileURL = try URL.createTempURL(fileType: fileType.toUTType())
++    }
+     self.assetWriter = try AVAssetWriter(outputURL: fileURL, fileType: fileType.toAVFileType())
+     self.assetWriter.shouldOptimizeForNetworkUse = false
+     self.queue = DispatchQueue(

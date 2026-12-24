@@ -1,5 +1,5 @@
 """python3 tools/e2e/run.py <settings|themes|drive|offroad> app.apk out"""
-import re, sys, time
+import os, re, subprocess, sys, time
 from driver import App, FILES, PKG, adb, part, sh
 
 THEMES = ['frost', 'neon', 'crystal', 'military', 'carbon', 'retro', 'drive', 'glass', 'cluster', 'hud']
@@ -25,6 +25,8 @@ def first_run(a):
     a.check(bool(a.wait('GPS ±', 20)), 'GPS-ul merge de la prima pornire, fără repornire')
     a.check(not a.clips(), 'la deschidere nu se înregistrează nimic')
     a.check(a.settings().get('activeModeId') in ('zi', 'noapte'), 'la deschidere nu e în Parcare')
+    lv, pk = a.settings().get('live', {}), a.settings().get('parking', {})
+    a.check(not lv.get('enabled') and not lv.get('tunnel') and not pk.get('liveLink'), 'la instalare nouă Live și linkul public sunt oprite')
 
 
 def themes(a):
@@ -127,6 +129,39 @@ def record(a):
     a.tap('^Oprește$')
     a.check(bool(a.wait('^Pornește$', 12)), 'Oprește oprește înregistrarea'); time.sleep(4); a.shot('rezumat'); a.say(a.texts())
     a.check(bool(a.find(r'\b1(3[0-9]|4[0-2])\b')), 'viteza maximă din rezumat e în jur de 135')
+
+
+def packets(path, kind):
+    out = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', kind, '-show_entries', 'packet=pts_time,flags,data_hash', '-show_data_hash', 'md5', '-of', 'csv=p=0', path], capture_output=True, text=True).stdout
+    return [l.split(',') for l in out.splitlines() if l]
+
+
+def joints(a):
+    """între două clipuri nu lipsește niciun cadru: al doilea începe cu cadre care sunt și în primul"""
+    a.put(lambda s: [m.update(segmentSec=20) for m in s['modes']])
+    a.wait('^Pornește$', 25); time.sleep(5); before = {x[0] for x in a.clips()}
+    if not a.tap('^Pornește$'): return
+    if not a.wait('^Oprește$', 8): a.tap('^Pornește$')
+    time.sleep(78); a.tap('^Oprește$'); time.sleep(8)
+    names = sorted(x[0] for x in a.clips() if x[0] not in before); a.say('clipuri', names)
+    a.say(*['\n  ' + l for l in sh(f'cat {FILES}/debug/*.log').splitlines() if 'segment' in l][-14:])
+    os.makedirs('/tmp/clips', exist_ok=True); clips = []
+    for n in names:
+        adb('pull', f'{FILES}/loop/{n}', f'/tmp/clips/{n}')
+        bad = subprocess.run(['ffmpeg', '-v', 'error', '-i', f'/tmp/clips/{n}', '-f', 'null', '-'], capture_output=True, text=True).stderr
+        a.check(not bad.strip(), f'{n} se redă fără erori'); bad and a.say(bad[:600])
+        clips.append({k: packets(f'/tmp/clips/{n}', k) for k in 'va'})
+        v = clips[-1]['v']; a.say(n, 'video', len(v), v[:1], v[-1:], 'audio', len(clips[-1]['a']), clips[-1]['a'][:1], clips[-1]['a'][-1:])
+        a.check(bool(v) and float(v[0][0]) < 0.05 and 'K' in v[0][1], f'{n} începe cu un cadru-cheie la secunda 0')
+    a.check(len(clips) >= 4, 'filmarea de 78 s are cel puțin 4 clipuri de 20 s')
+    for n, x, y in zip(names[1:], clips, clips[1:]):
+        for k, what in (('v', 'video'), ('a', 'sunet')):
+            old, new = [q[-1] for q in x[k]], [q[-1] for q in y[k]]
+            at = old.index(new[0]) if new and new[0] in old else -1
+            same = at >= 0 and old[at:] == new[:len(old) - at]
+            secs = float(x[k][-1][0]) - float(x[k][at][0]) if at >= 0 else 0
+            a.say(what, 'suprapunere', len(old) - at if at >= 0 else 0, f'cadre, {secs:.2f} s')
+            if x[k] or y[k]: a.check(same and (k == 'a' or secs > 0.5), f'{n}: {what} fără gol față de clipul dinainte')
 
 
 def killed(a):
@@ -238,6 +273,16 @@ def camera_off(a):
     n, m = a.find('^Telefon: '), a.find('^Precizie GPS: ')
     a.check(bool(n) and bool(m) and abs(n['b'][1] - m['b'][1]) < 4, 'ultima pastilă stă pe rândul ei')
     a.check(not a.find('OBD|Turație'), 'fără OBD nu apare nimic de la mașină')
+    # mutarea casetelor cu degetul ținut apăsat; o derulare scurtă nu mută nimic
+    mid = lambda n: ((n['b'][0] + n['b'][2]) // 2, (n['b'][1] + n['b'][3]) // 2)
+    (x, y), (x2, y2) = mid(a.find('^Altitudine: ')), mid(a.find('^Precizie GPS: '))
+    sh(f'input swipe {x} {y} {x} {y - 200} 150'); time.sleep(1)
+    a.check(not a.settings()['cameraOff'].get('order'), 'derularea nu mută casetele')
+    (x, y), (x2, y2) = mid(a.find('^Altitudine: ')), mid(a.find('^Precizie GPS: '))
+    sh(f'input draganddrop {x} {y} {x2} {y2} 1500'); time.sleep(2); a.shot('caseta-mutata')
+    order = a.settings()['cameraOff'].get('order') or []; a.say('ordine', order)
+    a.check('altitude' in order and 'gps' in order and order.index('altitude') > order.index('gps'), 'caseta mutată cu degetul rămâne la locul nou')
+    n = a.find('^Altitudine: '); a.check(bool(n) and abs(mid(n)[0] - x2) < 40 and abs(mid(n)[1] - y2) < 40, 'caseta se vede la locul nou')
     a.land(True); time.sleep(3); a.shot('panou-landscape'); a.land(False)
     a.put(lambda s: (s['obd'].update(enabled=True), s['cameraOff'].update(tiles={'clock': True, 'storage': True}))); time.sleep(3)
     a.wait('^Oprește camera$|^Pornește camera$', 25); time.sleep(4)
@@ -280,7 +325,7 @@ SUITES = {
     'old': [first_run, quick, settings_pages, offroad, no_frames],
     'settings': [first_run, quick, settings_pages],
     'themes': [first_run, themes],
-    'drive': [first_run, record, killed, clips_screen, parking, live],
+    'drive': [first_run, record, joints, killed, clips_screen, parking, live],
     'offroad': [first_run, offroad],
     'map': [first_run, offroad],
 }
