@@ -902,7 +902,7 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
       <ChoiceRow
         label={tr('Lungime segment')}
         value={mode.segmentSec}
-        hint={tr('Segmentele consecutive se suprapun ~1 s pe iPhone; pe Android trecerea durează sub o secundă')}
+        hint={tr('Clipurile se suprapun cu o secundă, ca să nu lipsească nimic între ele')}
         options={[60, 180, 300].map((v) => ({ value: v, label: `${v / 60} min` }))}
         onChange={(segmentSec) => set({ segmentSec })}
       />

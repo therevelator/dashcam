@@ -1300,7 +1300,7 @@ export const en: Record<string, string> = {
   'Maxima nativă a camerei: {0}. Opțiunile nesuportate nu se pot alege.': 'The camera\'s native max: {0}. Unsupported options can\'t be selected.',
   'Maximă nativă': 'Native max',
   'Lungime segment': 'Segment length',
-  'Segmentele consecutive se suprapun ~1 s pe iPhone; pe Android trecerea durează sub o secundă': 'Consecutive segments overlap ~1 s on iPhone; on Android the switch takes under a second',
+  'Clipurile se suprapun cu o secundă, ca să nu lipsească nimic între ele': 'Clips overlap by one second, so nothing is missing between them',
   'Luminozitate ecran': 'Screen brightness',
   'Sistem': 'System',
   'Ecran negru după': 'Black screen after',
