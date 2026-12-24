@@ -119,6 +119,7 @@ All the work that started on 2026-12-21 and is on `main`:
 
 From the latest pushes:
 
+- **Themes identical in portrait and landscape, full-screen Offroad map** (compass tape and way back at the bottom): type check, browser pictures and the Android emulator only.
 - **The whole merge of 2026-12-24:** type check, translation check, all check scripts and browser pictures of the camera screen in all themes. The branches were compiled separately for Android; the merged code is compiled first by the `main` build.
 - **Offroad map on Android, silent rollover alarm in portrait, nothing recorded after Finish, offline map download:** fixed from the owner's phone test, not tried again on a phone.
 - **Clip saving rules, impact severity, P button, Retro in portrait:** simulated shocks and browser pictures only. To check: leaving Parking, a big pothole and the phone in the hand must not save a clip; a real hit must.

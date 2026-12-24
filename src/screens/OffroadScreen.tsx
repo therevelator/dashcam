@@ -318,6 +318,11 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** â€žÃ
             <Ionicons name={o.center === 'camera' ? 'map-outline' : 'videocam-outline'} size={20} color={colors.text} />
           </Pressable>
         </View>
+        <View style={st.cornerBL}>
+          <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Harta pe tot ecranul')} onPress={() => showMap()} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
+            <Ionicons name="expand" size={20} color={colors.text} />
+          </Pressable>
+        </View>
         <View style={st.cornerBR}>
           {lensOn ? (
             <LensZoom />
@@ -418,7 +423,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** â€žÃ
           }}
         />
         {tiltOn && <Btn icon="locate-outline" text={tr('Pune la zero')} onPress={zero} />}
-        <Btn icon="map-outline" text={tr('HartÄƒ')} onPress={() => showMap()} />
+        <Btn icon="map-outline" text={tr('Harta pe tot ecranul')} onPress={() => showMap()} />
       </View>
       <View style={st.row}>
         <Btn icon="trail-sign-outline" text={tr('Trasee ({0})', { 0: savedTrails().length })} onPress={() => setSheet('trails')} />
@@ -498,6 +503,8 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** â€žÃ
           obstacles={marks}
           whole={!!map.saved}
           portrait={portrait}
+          way={map.saved ? undefined : { back: g ? { guidance: fresh ? g.guidance : null, total: g.guide.total } : null, onStart: () => goBack(), onStop: stopBacktrack }}
+          alert={banner && !banner.onPress ? { text: banner.text, color: banner.color, strong: tilt?.level === 2 } : null}
           onMark={() => setSheet('mark')}
           onClose={() => setMap(null)}
         />
@@ -666,6 +673,7 @@ const st = StyleSheet.create({
   middle: { position: 'absolute', overflow: 'hidden' },
   cornerTL: { position: 'absolute', left: 0, top: 0 },
   cornerTR: { position: 'absolute', right: 0, top: 0 },
+  cornerBL: { position: 'absolute', left: 0, bottom: 0 },
   cornerBR: { position: 'absolute', right: 0, bottom: 0 },
   round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   scale: { height: 36, borderRadius: 18, paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },

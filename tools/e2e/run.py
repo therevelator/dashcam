@@ -28,11 +28,20 @@ def first_run(a):
 
 
 def themes(a):
+    # nimic peste temă: fără nivelă, fără panoul de diagnostic, fără avertizarea despre baterie
+    sh(f'dumpsys deviceidle whitelist +{PKG}')
+    a.gps.kmh = 50
+    clean = lambda s: (s.update(devOverlay=False), s['sensors'].update(horizon='off'))
+    buttons = lambda: sorted({n['desc'] for n in a.nodes() if n['click'] and n['desc'] and not re.search(r'\d', n['desc'])})
     for th in THEMES:
-        a.put(lambda s: s.update(uiTheme=th, orientation='auto'))
+        a.put(lambda s: (clean(s), s.update(uiTheme=th, orientation='auto')))
         a.land(False)
-        a.wait('^Pornește$', 20); time.sleep(3); a.shot(f'tema-{th}-portret')
-        a.land(True); time.sleep(1); a.shot(f'tema-{th}-landscape')
+        a.wait('^Pornește$', 20); time.sleep(6)
+        if a.find('Atinge pentru a ascunde'): a.tap('Atinge pentru a ascunde')
+        a.shot(f'tema-{th}-portret'); p = buttons()
+        a.land(True); time.sleep(1); a.shot(f'tema-{th}-landscape'); l = buttons()
+        a.check(p == l, f'{th}: aceleași butoane în portret și în landscape')
+        if p != l: a.say('  portret', p, '\n  landscape', l)
         for need in ('^Pornește$', '^Setări$', '^Acces rapid$', '^Salvează clipul$', '^Fotografie$'):
             a.check(bool(a.find(need)), f'{th} landscape: buton {need}')
         a.land(False)
@@ -186,7 +195,19 @@ def offroad(a):
     a.back() if a.find('nivel|Nivel') is None else None
     a.shot('offroad-1'); a.gps.kmh = 12; time.sleep(20); a.shot('offroad-mers'); a.say(a.texts())
     a.land(True); time.sleep(2); a.shot('offroad-landscape'); a.say(a.texts()); a.land(False); time.sleep(3); a.shot('offroad-portret')
-    a.tap('^Hart', must=False); time.sleep(6); a.shot('offroad-harta'); a.back()
+    # un colț de drum, ca întoarcerea să aibă ce urma; fără cartela de nivel, ascunsă din mers
+    a.gps.kmh = 40; time.sleep(25); a.gps.hdg = 90; time.sleep(25)
+    a.tap('^Harta pe tot ecranul$'); time.sleep(10); a.shot('harta-mare-portret'); a.say(a.texts())
+    a.land(True); time.sleep(5); a.shot('harta-mare-landscape'); a.say(a.texts()); a.land(False)
+    a.tap('^Arată drumul înapoi$'); a.gps.hdg = 270; a.gps.kmh = 20; time.sleep(10); a.shot('harta-mare-intoarcere-portret'); a.say(a.texts())
+    a.check(bool(a.find('până la start')), 'harta mare arată drumul înapoi')
+    w, h = a.d.window_size(); n = a.find('^Oprește$')
+    a.check(bool(n) and n['b'][1] > h * .7, 'săgeata și Oprește stau jos')
+    a.land(True); time.sleep(5); a.shot('harta-mare-intoarcere-landscape'); a.say(a.texts())
+    w, h = a.d.window_size(); n = a.find('^Busolă: ')
+    a.check(bool(n) and n['b'][3] <= h and n['b'][1] > h * .6, 'busola-bandă încape jos în landscape')
+    a.land(False); a.tap('^Oprește$'); a.back(); time.sleep(2); a.shot('offroad-dupa-harta')
+    a.check(bool(a.find('^Încheie$')), 'Înapoi din harta mare duce la ecranul Offroad'); a.gps.kmh = 0
     a.tap('^(Încheie|Ieși din Offroad)$', must=False); time.sleep(3); a.shot('offroad-incheie'); a.say(a.texts())
     a.tap('(?i)^(Încheie|Da)', must=False); time.sleep(30); a.shot('offroad-rezumat'); a.say(a.texts())
     a.back(); time.sleep(4); a.shot('offroad-dupa')
