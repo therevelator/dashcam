@@ -32,7 +32,7 @@ def themes(a):
     sh(f'dumpsys deviceidle whitelist +{PKG}')
     a.gps.kmh = 50
     clean = lambda s: (s.update(devOverlay=False), s['sensors'].update(horizon='off'))
-    buttons = lambda: sorted({n['desc'] for n in a.nodes() if n['click'] and re.match(r'(Acces rapid|Setări|Salvează|Pornește|Parcare|Fotografie|Oprește|Alerte|Microfon|OBD|GPS|Telegram|Stare|Cameră)', n['desc'])})
+    buttons = lambda: sorted({n['desc'] for n in a.nodes() if n['click'] and not re.search(r'\d', n['desc']) and re.match(r'(Acces rapid|Setări|Salvează|Pornește|Parcare|Fotografie|Oprește|Alerte|Microfon|OBD|GPS|Telegram|Stare|Cameră)', n['desc'])})
     for th in THEMES:
         a.put(lambda s: (clean(s), s.update(uiTheme=th, orientation='auto')))
         a.land(False)
