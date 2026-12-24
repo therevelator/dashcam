@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Serviciu de prim-plan care ține procesul (deci serverul Live și tunelul SSH) viu când aplicația
@@ -25,6 +26,7 @@ class LiveForegroundService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    if (intent != null) pending.updateAndGet { maxOf(0, it - 1) }
     // repornit de sistem după ce procesul a murit: serverul Live nu mai există, deci notificarea ar minți
     if (intent == null) {
       stopSelf()
@@ -42,6 +44,11 @@ class LiveForegroundService : Service() {
       // refuzat din fundal sau cu cele 6 ore folosite: Live merge mai departe cât aplicația e pe ecran
       android.util.Log.w("DashcamLive", "serviciul Live nu a pornit", e)
       stopSelf()
+      return START_NOT_STICKY
+    }
+    // oprit înainte să apuce să pornească: abia acum are voie să se închidă (vezi stop())
+    if (!wanted) {
+      if (pending.get() == 0) stopSelf()
       return START_NOT_STICKY
     }
     if (wakeLock == null) {
@@ -96,17 +103,31 @@ class LiveForegroundService : Service() {
     @Volatile var title = "IronGate Drive – Live"
     @Volatile var text = "Location and link stay active while the app is open in the background."
 
+    @Volatile private var wanted = false
+    /** porniri cerute care n-au ajuns încă la onStartCommand */
+    private val pending = AtomicInteger(0)
+
     fun start(ctx: Context) {
+      wanted = true
       val i = Intent(ctx, LiveForegroundService::class.java)
+      pending.incrementAndGet()
       try {
         if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
       } catch (e: Exception) {
+        pending.decrementAndGet()
         // Android 12+ nu lasă pornirea din fundal; serverul Live rămâne pornit și fără serviciu
         android.util.Log.w("DashcamLive", "serviciul Live nu poate porni acum", e)
       }
     }
 
+    /**
+     * După startForegroundService(), Android închide forțat aplicația dacă serviciul e oprit înainte de
+     * startForeground(). Live repornește de câteva ori la prima deschidere, deci se întâmpla. Dacă încă
+     * pornește, doar notăm: onStartCommand se închide singur.
+     */
     fun stop(ctx: Context) {
+      wanted = false
+      if (pending.get() > 0) return
       try {
         ctx.stopService(Intent(ctx, LiveForegroundService::class.java))
       } catch (_: Exception) {}

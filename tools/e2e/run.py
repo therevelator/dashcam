@@ -128,7 +128,8 @@ def killed(a):
     # prima atingere poate doar să închidă rezumatul drumului dinainte
     a.gps.kmh = 60; a.tap('^Pornește$')
     if not a.wait('^Oprește$', 8): a.tap('^Pornește$')
-    time.sleep(75)
+    # copia se scrie la 30 s, iar drumurile sub un minut nu se păstrează
+    time.sleep(110)
     a.check('trip-open.json' in sh(f'ls {FILES}'), 'drumul în curs are copie de siguranță')
     a.stop(); time.sleep(2); a.gps.kmh = 0; a.start()
     a.check(bool(a.wait('^Pornește$', 40)), 'după închidere forțată nu filmează singură'); a.shot('dupa-inchidere-fortata')
@@ -203,6 +204,7 @@ def no_frames(a):
 
 
 SUITES = {
+    'trip': [first_run, killed],
     'old': [first_run, quick, settings_pages, offroad, no_frames],
     'settings': [first_run, quick, settings_pages],
     'themes': [first_run, themes],
