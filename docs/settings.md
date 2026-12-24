@@ -27,7 +27,7 @@ English by default. On first start a language screen (English preselected); late
 
 ## When the camera is off 🧪
 
-*Settings → Screen and theme → When the camera is off* (`settings.cameraOff`, `src/components/CameraOff.tsx`): **Offroad map** (default) or **Sensor dashboard**, then a switch for each dashboard value. The OBD section appears only while OBD is on; with the car connected it lists only what the car reports. See [recording.md](recording.md#camera-off-).
+*Settings → Screen and theme → When the camera is off* (`settings.cameraOff`, `src/components/CameraOff.tsx`): **Offroad map** (default) or **Sensor dashboard**, then a switch for each dashboard value. The order is set by dragging the tiles on the dashboard itself; *Original order* resets it. The OBD section appears only while OBD is on; with the car connected it lists only what the car reports. See [recording.md](recording.md#camera-off-).
 
 ## Debug log 🧪
 

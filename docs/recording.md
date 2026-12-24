@@ -4,7 +4,7 @@
 
 - The camera records continuously in segments (1, 3 or 5 minutes, per mode) into the app's own `Loop` folder (`LOOP_…mp4`, `OffRoad_…mp4` in Offroad mode, `PARCARE_…mp4` in Parking).
 - When the loop goes over its size limit, or free space drops under the minimum (default 2 GB), the oldest segments are deleted. Suggested loop size: 8 GB at 1080p, 16 or 32 GB at 4K.
-- **Android**: CameraX allows one recorder at a time, so the next segment starts right after the previous one closes (a few frames can be lost at the joint). **iPhone**: segments overlap by 1 s (persistent recorder).
+- Segments overlap by 1 s, so nothing is lost at the joint. **iPhone**: persistent recorder. **Android** 🧪: one CameraX recording keeps running and its encoded frames are written into two files for that second (`LoopRecording.kt` in the VisionCamera patch). The new file starts from the last key frame, kept in memory; nothing is encoded twice. A segment that ends before the next one is asked for leaves the recording running 1.5 s without a file, so the next one still joins. If the phone was turned since the recording began, the old way applies once: close, then start (the direction is written once per recording).
 - A watchdog detects a stuck recorder (start timeout 8 s, or 3 segments shorter than 3 s in a row, or on Android no data in the file 15 s after the start). It retries with a new video output, then a full camera session reset, with growing pauses (2 → 60 s). After 6 rounds it stops and sends a Telegram alert. 🧪
 - Recording only runs with the app in the foreground. iOS never allows the camera in the background; on Android there is no camera foreground service yet.
 
@@ -80,7 +80,7 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 **On screen while it is off** (Day, Night, Parking, Offroad), chosen in *Settings → Screen and theme*:
 
 - **Offroad map**, the same one as in [offroad-map.md](offroad-map.md), under the theme's own controls; it follows the car. With no downloaded map and no internet, the dashboard takes its place and the map returns by itself.
-- **Sensor dashboard**, full screen: speed with the road's limit, direction, altitude, slope, g-force, trip, average and top speed, GPS accuracy, phone, and optionally free space, time and OBD values. What the phone does not measure is "—".
+- **Sensor dashboard**, full screen: speed with the road's limit, direction, altitude, slope, g-force, trip, average and top speed, GPS accuracy, phone, and optionally free space, time and OBD values. What the phone does not measure is "—". Touch and hold a tile to move it; the others make room, and the list scrolls near the edges. The speed tile goes to the top or bottom, or left or right in landscape. The order is kept (`cameraOff.order`, `speedEnd`; `src/components/DragTiles.tsx`), and *Original order* in Settings resets it. Screen readers get *move* actions.
 - In Offroad the map takes the camera's place in the compass and the dashboard opens over the screen, with tilt.
 
 Traffic signs are not read while the camera is off; the limit from the map still works. A photo in progress is finished before the camera closes (at most 5 s).

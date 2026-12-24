@@ -56,8 +56,9 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 - **Every `Modal` uses `ALL_ORIENTATIONS`**, otherwise iOS crashes in locked landscape.
 - **`LumaSampler.swift` and `LumaRequest.swift` talk through notifications** (`DashcamLumaWant`, `DashcamLuma`), because the two native modules do not see each other. Rename both sides together.
 - **Exposure is in EV on both platforms** only because of `ExposureEv.kt` in the VisionCamera patch. When upgrading VisionCamera, check that Android still converts EV to the CameraX index.
-- **Edit `patches/` by hand.** Regenerating a patch can lose older fixes.
-- **Pushing some paths on a `claude/**` branch starts a long workflow:** `tools/plates-model/**`, `tools/speed-map/**`, `plates-model.yml` or `speed-map.yml`. The offroad map does the same: `tools/offroad-map/**` and `offroad-map.yml`. Sign model v4 trains only on demand.
+- **After regenerating a patch, compare it with the old one.** Edit `patches/` by hand or check that every older file is still in it: an outdated `node_modules` silently drops fixes (it once lost the iPhone light measurement).
+- **Two recorders at once on Android** work only through `LoopRecording.kt` in the VisionCamera patch, which plugs its own muxer into CameraX's `Recorder` (a library-internal interface). When upgrading CameraX or VisionCamera, check that it still compiles and run the `joints` step in `tools/e2e/run.py`.
+- **Pushing some paths on a `claude/**` branch starts a long workflow:** `tools/speed-map/**` or `speed-map.yml`. The offroad map does the same: `tools/offroad-map/**` and `offroad-map.yml`. The sign and plate models train only on demand.
 - **For a trial compile on a branch** use `native-check.yml`, which only compiles both apps. `build.yml` is for `main`.
 - **`metro.config.js` is needed:** it lets the map fonts (`.pbf`) into the app. Text on the map disappears without it.
 - **A new map file gets a new version in its name:** the map engine remembers the old file's directory by address.
@@ -115,11 +116,19 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Live page:** the English page starts again; the video, missing in Android release builds, is fixed, and changing camera or resolution no longer restarts the stream. The same fix restores the sky exposure measurement. The video now adapts to a weak network and resumes by itself after an interruption.
 - **Live link:** only through the free tunnel (serveo first, then the backup services); the address changes on reconnect and the new one is sent on Telegram. The Cloudflare relay is gone from the app, its settings, the native code and CI, at the owner's request (too hard for an ordinary user): do not bring it back. The app deletes the old Cloudflare token from the phone at start. See [docs/live.md](docs/live.md).
 - **GoPro Hero 6 as a second (rear) camera**, off until paired in *Settings → GoPro*: starts and stops with the phone over Bluetooth, marks impacts, brakes and saves, live image over the camera Wi-Fi, on the camera screen and on the Live page (Android). It records on its own card; impact and manually saved videos are copied to the phone after the drive. See [docs/gopro.md](docs/gopro.md).
+- **Live is private on a new install:** Live, the public link and the Parking link are off, and turning one on asks who can watch. Existing installs keep their settings. See [docs/privacy.md](docs/privacy.md).
+- **Clips overlap by 1 s on Android too**, so no frame is lost between them. See [docs/recording.md](docs/recording.md).
+- **Plate blur on the GPU**, also on Telegram clips and on Live (Android 10+), on by default. The clips on the phone are never blurred. See [docs/overlay-export.md](docs/overlay-export.md).
+- **Signed evidence:** the hash chain and the evidence pack are signed with a key from the phone's security chip. Exports without sound; the VIN is hidden in journals, exports and the debug log. See [docs/privacy.md](docs/privacy.md).
+- **Dashboard tiles** move by touch and hold. See [docs/recording.md](docs/recording.md).
 - **CI:** check scripts for GoPro, pitch and roll, Offroad, secrets, the Live page and the public Live links; a check for `PreviewView` in the APK.
 
 ## Not tested on a phone
 
 From the latest pushes:
+
+- **Clip overlap, tiles moved by touch and hold, Live off on a new install:** Android emulator only.
+- **Signed evidence, GPU plate blur (export, Telegram, Live), export without sound, hidden VIN:** compiled for both platforms and covered by check scripts where there is one; the key in the security chip, the blur speed and the sound removal were never run on a phone.
 
 - **Map and dashboard with the camera off, photo while the camera is turned off, debug log and Send log:** Android emulator only (Android 14: all ten themes with the map, dashboard in Day and Offroad, no internet, mail app opened; the draft itself was not seen, because Gmail had no account there). Not on an iPhone.
 
@@ -166,7 +175,6 @@ Older features still unconfirmed include OBD-II with a real adapter, plate blur,
 
 - **Phone test** of everything above, by the owner.
 - **Temporary branch `signs-data`:** training of model v4 is over, so the owner can delete it. Never merge it.
-- **GPU plate blur**, also for Live and Telegram clips: branch `claude/project-thread-8y75vy`, not merged, conflicts with `main` in `src/i18n/en.ts`.
 - **Single time base and sensor hub:** branch `claude/project-thread-livk3g`, not merged. Do not take its secrets or settings changes; `main` already has a newer version.
 - **[PR #6](https://github.com/therevelator/dashcam/pull/6)** (technical specs) is open and was in conflict with `main`.
 - **Clean-up:** `.gradle/` cache files under `modules/dashcam-storage/android/` were committed by mistake, and many old `claude/project-thread-*` branches remain. Ask before deleting.

@@ -31,7 +31,7 @@ The phone stays in the car (on a power bank or the car's USB) with the app open,
 
 - Every time you enter Parking the first Telegram message has the location (address, Maps/Waze buttons, pin) and the Live link. The app waits up to 40 s for the tunnel; otherwise it says why the link is missing.
 - All Parking messages (alert, clip, summary, resume) include the location and the Live link.
-- `parking.liveLink` (default on) starts the Live server and tunnel in Parking even if Live is otherwise off. Video is only sent while someone has the page open. See [live.md](live.md).
+- `parking.liveLink` (off on a new install, kept on for older ones) starts the Live server and tunnel in Parking even if Live is otherwise off. Video is only sent while someone has the page open. See [live.md](live.md).
 
 ## Park button 🧪
 

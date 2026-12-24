@@ -8,7 +8,7 @@ Status: 🧪 not yet confirmed with a real adapter. Native Kotlin/Swift is compi
 - **Bluetooth classic** (SPP, ELM327 clones like "HH OBD Advanced"): Android only, 3 connection methods.
 - `obd.transport`: `ble` or `classic` (iPhone always BLE).
 - Reconnects on its own (backoff up to 30 s), and right away when the app comes to the front, when recording starts, or when battery voltage rises over 13.2 V (engine started). After a phone restart Android scans 6 s for the saved address.
-- The car profile is read from the VIN. Supported PIDs are discovered (0100 / 0120 / … / 01C0); no invented values.
+- The car profile is read from the VIN, which journals and exports show only as its last 4 characters. Supported PIDs are discovered (0100 / 0120 / … / 01C0); no invented values.
 
 ## Values
 

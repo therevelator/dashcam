@@ -10,6 +10,10 @@ Overlay elements (each can be checked in Settings and per export): speed, sign l
 
 All exports go through one native pipeline (`ShareFormat.kt` / `VideoStamper.kt`): H.264 + AAC, SDR (HDR is tone-mapped), output verified. This fixes the "unsupported format" problem with 4K HEVC/HDR originals.
 
+## Without sound 🧪
+
+*No sound* in the export sheet, or always from *Settings → Privacy and evidence*. See [privacy.md](privacy.md#sound-and-vin-).
+
 ## Plate blur 🧪
 
 Plates only (no faces). The local loop recording is never blurred: it is the evidence. Blur applies to what leaves the phone.
