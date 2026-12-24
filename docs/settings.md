@@ -25,6 +25,19 @@ English by default. On first start a language screen (English preselected); late
 - Android home screen widget: Start/Stop and Save (brings the app to the front).
 - Long press on the app icon (Android + iPhone): start/stop, save, parking mode.
 
+## When the camera is off 🧪
+
+*Settings → Screen and theme → When the camera is off* (`settings.cameraOff`, `src/components/CameraOff.tsx`): **Offroad map** (default) or **Sensor dashboard**, then a switch for each dashboard value. The OBD section appears only while OBD is on; with the car connected it lists only what the car reports. See [recording.md](recording.md#camera-off-).
+
+## Debug log 🧪
+
+*Settings → System → Send log* opens the phone's mail app with a draft to the support address and `debug-log.txt` attached (share sheet if there is no mail app). Nothing leaves the phone without that.
+
+- `src/lib/debugLog.ts` writes one file per day in `Documents/debug`, 7 days, at most about 2 MB a day: console, uncaught errors, on-screen messages, journal events, screens, camera and recording state, settings changes (values only for switches and numbers), and once a minute the free space and temperature.
+- `redact()` runs on every line: tokens, passwords, chat ids, e-mail addresses, full links and exact coordinates (2 decimals stay). New code must not log a secret and count on it.
+- `src/lib/debugLogSend.ts` adds the app's own lines from the system log (`logcat` / `OSLogStore`) and, on Android 11+, why the app was closed the last times. After an abrupt close those lines are saved at the next start.
+- The build number comes from `EXPO_PUBLIC_BUILD` in `build.yml` and is shown in *About*.
+
 ## Developer mode
 
 Not reachable in the public app. Only the test APK (`IronGateDrive-test.apk`, CI job `android-test`, built with `EXPO_PUBLIC_DEV_TOOLS=1`, kept 14 days as an artifact, never in a release) has the developer panel: metrics, probes, dropped frames per segment, exposure values.

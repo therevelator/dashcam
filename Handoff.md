@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-24. Covers the code up to `bc73d3e`: fixes from the emulator runs (first start, recording watchdog, Offroad buttons), on top of the merge of the same day.
+**Last updated:** 2026-12-24. Covers the code up to `5d289b6`: map and sensor dashboard with the camera off, debug log with *Send log*, themes alike in both orientations, full-screen Offroad map.
 
 ## Keep this file current
 
@@ -109,6 +109,8 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Secrets** moved from `settings.json` to Keychain / Keystore.
 - **Serveo link and old Android:** without an account Serveo closes the tunnel after 10 minutes; the app now reconnects at once with the same name, so the link stays valid. On Android 9 and older, sign analysis and Live frames leave more processor time for the recording. Without internet, Telegram errors no longer show on the screen. See [docs/live.md](docs/live.md).
 - **Camera off button** on the camera screen, in every mode and theme and in Offroad. Nothing but the user turns the camera back on. See [docs/recording.md](docs/recording.md).
+- **With the camera off** the screen shows the Offroad map or a sensor dashboard, in Day, Night, Parking and Offroad. The choice and the dashboard values are in *Settings → Screen and theme*; OBD values only with OBD on. See [docs/recording.md](docs/recording.md).
+- **Debug log:** the last 7 days, kept on the phone; *Settings → System → Send log* opens a mail draft with it. Every new feature should log its main steps with `debugLog()`. See [docs/settings.md](docs/settings.md#debug-log-).
 - **Screen brightness:** the app no longer lowers it while driving, day or night. Only a hot phone still dims it; Parking goes dark as before.
 - **Live page:** the English page starts again; the video, missing in Android release builds, is fixed, and changing camera or resolution no longer restarts the stream. The same fix restores the sky exposure measurement. The video now adapts to a weak network and resumes by itself after an interruption.
 - **Live link:** only through the free tunnel (serveo first, then the backup services); the address changes on reconnect and the new one is sent on Telegram. The Cloudflare relay is gone from the app, its settings, the native code and CI, at the owner's request (too hard for an ordinary user): do not bring it back. The app deletes the old Cloudflare token from the phone at start. See [docs/live.md](docs/live.md).
@@ -118,6 +120,8 @@ All the work that started on 2026-12-21 and is on `main`:
 ## Not tested on a phone
 
 From the latest pushes:
+
+- **Map and dashboard with the camera off, photo while the camera is turned off, debug log and Send log:** Android emulator only (Android 14: all ten themes with the map, dashboard in Day and Offroad, no internet, mail app opened; the draft itself was not seen, because Gmail had no account there). Not on an iPhone.
 
 - **Themes identical in portrait and landscape, full-screen Offroad map** (compass tape and way back at the bottom): type check, browser pictures and the Android emulator only.
 - **The whole merge of 2026-12-24:** ran on an Android 14 emulator: all settings pages, all themes, recording, clips, Parking, Offroad and Live, without a crash. Not on an iPhone.
@@ -177,6 +181,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
+| 2026-12-24 | `5d289b6` | 135 | With the camera off the screen shows the Offroad map or a sensor dashboard (Day, Night, Parking, Offroad), values chosen in Settings; no more error when the camera is turned off during a photo; debug log of the last 7 days with *Send log* in Settings; themes alike in portrait and landscape; full-screen Offroad map with compass tape and way back; build number in *About* |
 | 2026-12-24 | `bc73d3e` | 134 | No more closing at first start on Android 9; GPS right after the first install, without a restart; a recording that receives no picture is noticed after 15 s and the camera restarted (Android); Offroad buttons no longer cut in portrait; Back closes Quick access; the startup warning hides after 20 s; photos named `FOTO_`; button names for screen readers in the older themes |
 | 2026-12-24 | `f544dd4` | 133 | Offroad map visible on Android, one Offroad settings screen, rollover alarm silent until zeroed, nothing records after *Finish*; clips saved only on triple tap, Save or a real hit; impacts only while recording or in Parking, severity from the shown g; P button and all themes redrawn, no g-force position setting; 30 limit for 300 m, truck and side-road signs filtered; measured maximum speed, new score rules, all exports at the top of *Trip details*, OBD only when the car answers; files written before they are used, trip saved after a force close; fast Auto exposure for high beams, no screen dimming (*Screen on* by default), Camera off button |
 | 2026-12-23 | `dfb5368` | 131 | In portrait the exposure pill moved from beside the zoom column to the top |
@@ -186,4 +191,3 @@ Do not start these unless the owner asks:
 | 2026-12-23 | `48b75bf` | 126 | New Offroad screen with the camera in the compass, charts and its own settings, offline topographic map of Romania, automatic phone and tablet mode |
 | 2026-12-23 | `43eef58` | 125 | New name, IronGate Drive, in the app, reports, Telegram, Live page, build files |
 | 2026-12-22 | `9c16c58` | 124 | Full trip report in the evidence ZIP and trip PDF, whole app in English, driver score weights, Cloudflare Live link works in release builds, both Live links on Telegram, new app icon |
-| 2026-12-22 | `477f286` | 123 | One speed limit at a time, implausible limits ignored, smaller signs in the overlay |

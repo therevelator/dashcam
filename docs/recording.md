@@ -73,9 +73,17 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 
 ## Camera off 🧪
 
-- Button with a video camera icon on the camera screen, in every theme, mode and in Offroad. It closes the current clip, then the camera; the same button, the message in the middle of the screen or Record turns it back on. Turning it on does not start recording; Record does.
+- Button with a video camera icon on the camera screen, in every theme, mode and in Offroad. It closes the current clip, then the camera; the same button, the camera button on the map or dashboard, or Record turns it back on. Turning it on does not start recording; Record does.
 - While it is off nothing else starts it (charger, driving off from Parking, cooling down). In Parking the accelerometer still sends alerts, without a clip. The Live page gets no video. GoPro stops with the recording.
 - Not saved: after a restart of the app the camera is on (`src/lib/cameraPower.ts`).
+
+**On screen while it is off** (Day, Night, Parking, Offroad), chosen in *Settings → Screen and theme*:
+
+- **Offroad map**, the same one as in [offroad-map.md](offroad-map.md), under the theme's own controls; it follows the car. With no downloaded map and no internet, the dashboard takes its place and the map returns by itself.
+- **Sensor dashboard**, full screen: speed with the road's limit, direction, altitude, slope, g-force, trip, average and top speed, GPS accuracy, phone, and optionally free space, time and OBD values. What the phone does not measure is "—".
+- In Offroad the map takes the camera's place in the compass and the dashboard opens over the screen, with tilt.
+
+Traffic signs are not read while the camera is off; the limit from the map still works. A photo in progress is finished before the camera closes (at most 5 s).
 
 ## Storage
 

@@ -52,6 +52,6 @@ Opened from the button in the lower left corner of the compass, or from *Full-sc
 
 `@maplibre/maplibre-react-native` is a native library with a config plugin in `app.json`, so a JavaScript-only update is not enough: the app must be rebuilt. CI does it on every push to `main`. Locally: `npx expo prebuild`, then `npx expo run:android` or `npx expo run:ios`. It does not run in Expo Go.
 
-On the Android emulator, street names and icons are drawn only with `-gpu swangle_indirect` (suite `map`); with `swiftshader_indirect` names are missing and icons are white squares. The emulator does that, not the style.
+On the Android emulator, street names and icons are drawn only with `-gpu swangle_indirect` (suites `map` and `camoff`); with `swiftshader_indirect` names are missing and icons are white squares. The emulator does that, not the style.
 
 Checks: `node --experimental-strip-types tools/offroad/check_map.mts`. A branch that changes `package.json` or `app.json` is compiled by `.github/workflows/native-check.yml`, without a release.
