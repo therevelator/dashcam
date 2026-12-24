@@ -20,6 +20,8 @@ export interface ReportFile {
   size: number
   /** doar la clipuri: numărul intrării din lanțul de amprente, null = nu apare acolo */
   chainSeq?: number | null
+  /** intrarea e semnată cu cheia telefonului */
+  signed?: boolean
 }
 
 export interface ReportShot {
@@ -162,7 +164,7 @@ export function clipReportHtml(o: ClipReportInput): string {
         ? ''
         : `<br><span class="muted">${
             f.chainSeq != null
-              ? tr('neschimbat de la înregistrare (lanțul de amprente, intrarea #{0})', { 0: f.chainSeq })
+              ? tr('neschimbat de la înregistrare (lanțul de amprente, intrarea #{0})', { 0: f.chainSeq }) + (f.signed ? tr(', semnată de telefon') : '')
               : tr('nu apare în lanțul de amprente (clip vechi, lanț oprit sau fișier modificat după înregistrare)')
           }</span>`
     return `<tr><td>${esc(f.name)}${state}</td><td style="white-space:nowrap">${size(f.size)}</td><td class="sha">${f.sha}</td></tr>`

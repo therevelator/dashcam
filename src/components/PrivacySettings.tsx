@@ -1,3 +1,4 @@
+import { muteAvailable } from '../../modules/dashcam-storage/src'
 import { notify } from '../lib/events'
 import { runRetention } from '../lib/retention'
 import { type PrivacySettings, updateSettings, useSettings } from '../lib/settings'
@@ -80,13 +81,21 @@ export function PrivacySection() {
       <Section title={t('Integritatea clipurilor')}>
         <ToggleRow
           label={t('Lanț de amprente SHA-256')}
-          hint={t('La închiderea fiecărui segment, telefonul calculează amprenta clipului și o leagă de cea dinainte. Pachetul de probă arată apoi dacă un clip e neschimbat de la înregistrare (manifest.json + VERIFICARE.txt). Nu e o semnătură: pe un telefon cu root lanțul poate fi rescris.')}
+          hint={t('La închiderea fiecărui segment, telefonul calculează amprenta clipului și o leagă de cea dinainte. Pachetul de probă arată apoi dacă un clip e neschimbat de la înregistrare (manifest.json + VERIFICARE.txt). Lanțul și pachetul sunt semnate cu o cheie din cipul de securitate al telefonului, care nu poate fi copiată.')}
           value={p.integrity}
           onChange={(integrity) => set({ integrity })}
         />
       </Section>
 
       <Section title={t('Ce iese de pe telefon')}>
+        {muteAvailable() && (
+          <ToggleRow
+            label={t('Clipuri trimise fără sunet')}
+            hint={t('Ce trimiți din Clipuri, din Jurnal sau ca pachet al zilei pleacă fără voci și muzică. Pachetul de probă și clipul de pe telefon rămân cu sunet. Se alege și în meniul Trimite.')}
+            value={p.muteExports}
+            onChange={(muteExports) => set({ muteExports })}
+          />
+        )}
         <ToggleRow
           label={t('Live: valorile OBD și motorul')}
           hint={t('Cine are linkul vede și datele mașinii (turație, temperaturi, coduri de eroare). Oprit: doar video, poziție și viteză.')}

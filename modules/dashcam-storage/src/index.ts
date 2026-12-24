@@ -107,6 +107,9 @@ interface NativeModule {
   getThermal?(): { batteryTempC: number | null; status: number | null; headroom?: number | null }
   scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
   googleAuthorize?(interactive: boolean): Promise<{ accessToken: string | null; email: string | null } | null>
+  muteVideo?(input: string, output: string): Promise<string>
+  evidenceKey?(): Promise<EvidenceKey>
+  evidenceSign?(text: string): Promise<string>
   zipFiles?(entries: { path: string; name: string }[], output: string, jobId: string): Promise<string>
   cancelExport?(jobId: string): void
   addListener<K extends keyof Events>(name: K, listener: Events[K]): EventSubscription
@@ -169,6 +172,28 @@ export function stampPhoto(input: string, output: string, lines: string[], limit
 export function stampVideo(input: string, output: string, opts: StampOptions): Promise<string> {
   if (!native?.stampVideo) return Promise.reject(new Error(t('Modulul nativ lipsește')))
   return native.stampVideo(input, output, opts)
+}
+
+/** Cheia cu care telefonul semnează probele; partea privată nu iese din cip. */
+export interface EvidenceKey {
+  /** primele 16 cifre din SHA-256 al cheii publice */
+  id: string
+  /** X.509 SubjectPublicKeyInfo, base64 */
+  publicKey: string
+  /** ținută de cipul de securitate al telefonului */
+  hardware: boolean
+  /** certificatele de atestare (Android), base64 DER; gol = telefonul nu le dă */
+  certs: string[]
+}
+/** null = modul nativ vechi sau telefonul nu poate */
+export const evidenceKey = async (): Promise<EvidenceKey | null> => (native?.evidenceKey ? native.evidenceKey() : null)
+export const evidenceSign = async (text: string): Promise<string | null> => (native?.evidenceSign ? native.evidenceSign(text) : null)
+
+export const muteAvailable = () => !!native?.muteVideo
+/** Copie a clipului fără sunet; imaginea rămâne neatinsă. */
+export function muteVideo(input: string, output: string): Promise<string> {
+  if (!native?.muteVideo) return Promise.reject(new Error(t('Modulul nativ lipsește')))
+  return native.muteVideo(input, output)
 }
 
 export const trimAvailable = () => !!native?.trimVideo

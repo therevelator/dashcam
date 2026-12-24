@@ -420,6 +420,8 @@ export interface PrivacySettings {
   driveDays: number
   /** lanțul de amprente SHA-256 la fiecare segment (pentru pachetul de probă) */
   integrity: boolean
+  /** clipurile trimise din aplicație pleacă fără sunet (pachetul de probă păstrează originalul) */
+  muteExports: boolean
   /** pagina Live arată și valorile OBD / problemele motorului */
   liveObd: boolean
   /** pagina Live arată și forța g, înclinarea și cifrele călătoriei */
@@ -890,7 +892,7 @@ export const defaultSettings = (): AppSettings => ({
     earlyWarning: true,
   },
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
-  privacy: { rawTelemetryDays: 30, platesDays: 7, driveDays: 0, integrity: true, liveObd: true, liveTelemetry: true },
+  privacy: { rawTelemetryDays: 30, platesDays: 7, driveDays: 0, integrity: true, muteExports: false, liveObd: true, liveTelemetry: true },
   drive: { autoBackup: true, clientId: '', clientSecret: '', refreshToken: '', nativeLinked: false, account: '', maxGb: 10, deleteLocal: false, publicLinks: false },
   // la o instalare nouă nu pleacă nimic din telefon până nu cere omul (vezi liveAsk)
   live: { enabled: false, whileDriving: false, videoWhileDriving: true, port: 8080, key: '', fps: 3, telegramLocation: true, tunnel: false },

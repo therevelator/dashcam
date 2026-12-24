@@ -18,6 +18,10 @@ import {
   blurPlatesVideo,
   blurVideoAvailable,
   cancelExport,
+  type EvidenceKey,
+  evidenceSign,
+  muteAvailable,
+  muteVideo,
   onExportProgress,
   probeVideo,
   trimAvailable,
@@ -25,6 +29,7 @@ import {
   videoThumbnail,
   zipFiles,
 } from '../../modules/dashcam-storage/src'
+import { debugLog } from './debugLog'
 import { getSettings } from './settings'
 import { terrainImage } from './offroadReport'
 import { clipDurationSec, listImpactClips, listLoopClips, listSavedClips, toPath, toUri } from './storage'
@@ -33,7 +38,7 @@ import { SIGNS } from './signs'
 import { readTrack, type ClipTrack } from './track'
 import { locale, t as tr } from '../i18n'
 import Constants from 'expo-constants'
-import { chainHead, entriesAround, findEntries, type ChainEntry } from './integrity'
+import { chainHead, entriesAround, findEntries, signingKey, type ChainEntry } from './integrity'
 import { sha256Hex } from './sha256'
 
 /**
@@ -65,6 +70,18 @@ export async function shareableVideo(uri: string): Promise<string> {
   } catch (e) {
     throw new Error(tr('conversia la H.264 a eșuat ({0}{1}): {message}', { 0: p.mime ?? '?', 1: p.hdr ? tr(', HDR') : '', message: (e as Error).message }))
   }
+  return out.uri
+}
+
+/** Clipul fără sunet, dacă omul a ales așa pentru exporturi; altfel (sau fără pistă audio) clipul primit. */
+export async function withoutSound(uri: string): Promise<string> {
+  if (!getSettings().privacy.muteExports || !muteAvailable()) return uri
+  const src = toPath(uri)
+  const p = probeVideo(src)
+  if (p && !p.audioMime) return uri
+  const out = cacheFile(`${(src.split('/').pop() ?? 'clip').replace(/\.(mp4|mov)$/i, '')}_${tr('fara_sunet')}.mp4`)
+  await muteVideo(src, toPath(out.uri))
+  debugLog('I', 'export', 'sunetul a fost scos', out.name)
   return out.uri
 }
 
@@ -309,7 +326,7 @@ function report(
   }
   const status = (sha: string) =>
     chain.get(sha)
-      ? tr('    neschimbat de la înregistrare (lanțul de amprente, intrarea #{0})', { 0: chain.get(sha)!.seq })
+      ? tr('    neschimbat de la înregistrare (lanțul de amprente, intrarea #{0})', { 0: chain.get(sha)!.seq }) + (chain.get(sha)!.sig ? tr(', semnată de telefon') : '')
       : tr('    nu apare în lanțul de amprente (clip vechi, lanț oprit sau fișier modificat după înregistrare)')
   L.splice(L.indexOf(tr('Fișiere:')) + 2, 0, status(main.sha))
   if (pair) L.splice(L.indexOf(tr('Fișiere:')) + 4, 0, status(pair.sha))
@@ -330,6 +347,8 @@ interface ManifestFile {
   role: string
   /** numele clipului pe telefon */
   recorded_as?: string
+  /** intrarea din lanț e semnată de telefon */
+  signed?: boolean
   /** amprenta se potrivește cu intrarea din lanțul scris la înregistrare */
   original?: boolean
   chain_seq?: number
@@ -357,7 +376,7 @@ function localIso(ms: number): string {
   return `${local}${off >= 0 ? '+' : '-'}${p(off / 60)}:${p(off % 60)}`
 }
 
-function manifest(files: ManifestFile[]) {
+function manifest(files: ManifestFile[], key: EvidenceKey | null) {
   const pc = Platform.constants as unknown as Record<string, unknown>
   const head = chainHead()
   return {
@@ -377,13 +396,22 @@ function manifest(files: ManifestFile[]) {
     integrity: {
       method: 'sha256 hash chain written when each segment closed; entry.hash = sha256(prev + canonical_json(entry without hash))',
       chain_head: head,
-      signed: false,
+      signed: !!key,
+      ...(key && {
+        signature: 'ECDSA P-256 / SHA-256, DER; manifest.sig over manifest.json, entry.sig (base64) over the text of entry.hash',
+        key_id: key.id,
+        key_in_hardware: key.hardware,
+        public_key: key.publicKey,
+      }),
     },
     files,
     anonymisation: null,
     notes: 'Original, unblurred recordings. Tamper-evidence only: it shows a file is unchanged since it was logged, not that the content is true.',
   }
 }
+
+const pem = (what: string, b64: string) => `-----BEGIN ${what}-----\n${b64.replace(/.{64}(?=.)/g, '$&\n')}\n-----END ${what}-----\n`
+const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 
 function verifyReadme(): string {
   return [
@@ -397,12 +425,16 @@ function verifyReadme(): string {
     '',
     tr('2. Lanțul de amprente (lant_amprente.jsonl, dacă există): la închiderea fiecărui segment, telefonul a scris amprenta clipului într-un jurnal în care fiecare intrare conține amprenta celei dinainte (prev) și pe a ei (hash = SHA-256(prev + JSON-ul intrării cu cheile sortate, fără hash)). Un clip cu „original”: true în manifest are aceeași amprentă ca la înregistrare.'),
     '',
-    tr('3. Automat: scriptul tools/evidence/verify.js din codul sursă al aplicației (Node.js, fără alte pachete):'),
+    tr('3. Semnătura (public_key.pem, manifest.sig, dacă există): telefonul semnează manifestul și fiecare intrare din lanț (câmpul sig) cu o cheie ECDSA P-256 ținută în cipul lui de securitate, din care nu poate fi scoasă. Cu OpenSSL:'),
+    tr('     openssl dgst -sha256 -verify public_key.pem -signature manifest.sig manifest.json'),
+    tr('   Cheia aceluiași telefon e mereu aceeași (key_id din manifest). Pe Android, attestation.pem conține certificatele prin care producătorul și Google confirmă că e o cheie din cipul unui telefon.'),
+    '',
+    tr('4. Automat: scriptul tools/evidence/verify.js din codul sursă al aplicației (Node.js, fără alte pachete):'),
     tr('     node verify.js PROBA_....zip-dezarhivat/'),
     '',
     tr('CE DOVEDEȘTE ȘI CE NU'),
     tr('- Dovedește că fișierele sunt identice cu cele din momentul în care au fost scrise în lanț (de obicei la sfârșitul segmentului, cu ceasul telefonului).'),
-    tr('- Nu e o semnătură: pe un telefon modificat (root / jailbreak) lanțul poate fi rescris. Nu dovedește că imaginea arată adevărul.'),
+    tr('- Semnătura arată că lanțul și manifestul au fost scrise de telefonul care are cheia și nu au fost schimbate după aceea. Fără semnătură (clipuri mai vechi), lanțul poate fi rescris. Pe un telefon modificat (root / jailbreak) aplicația poate fi păcălită să semneze altceva. Nu dovedește că imaginea arată adevărul.'),
     tr('- Ora vine de la ceasul telefonului; ora GPS e în probele de traseu.'),
     tr('- Clipurile sunt originale, fără blur: conțin date personale (numere, persoane). Trimite pachetul doar poliției, asiguratorului sau avocatului.'),
     '',
@@ -520,17 +552,20 @@ export function buildEvidence(
       if (obdRows.length) text('obd.csv', obdCsv(obdRows))
     }
     const clipFiles: ManifestFile[] = []
+    const key = await signingKey()
     for (const [c, role] of [
       [main, 'rear'],
       [front, 'front'],
     ] as const) {
       if (!c) continue
       const e = chain.get(c.sha)
-      clipFiles.push({ path: c.name, sha256: c.sha, size: c.size, role, recorded_as: c.source, original: !!e, ...(e ? { chain_seq: e.seq } : {}) })
+      clipFiles.push({ path: c.name, sha256: c.sha, size: c.size, role, recorded_as: c.source, original: !!e, ...(e ? { chain_seq: e.seq, signed: !!e.sig } : {}) })
     }
     const excerpt = entriesAround([...chain.values()].map((e) => e.seq))
     if (excerpt.length) text(tr('lant_amprente.jsonl'), excerpt.map((e) => JSON.stringify(e)).join('\n') + '\n', 'chain')
     text(tr('VERIFICARE.txt'), verifyReadme(), 'readme')
+    if (key?.certs.length) text('attestation.pem', key.certs.map((c) => pem('CERTIFICATE', c)).join(''), 'certificate')
+    if (key) text('public_key.pem', pem('PUBLIC KEY', key.publicKey), 'public_key')
     // raportul PDF: după celelalte fișiere, ca să le aibă amprentele
     onProgress(0.08, tr('Fac raportul PDF'))
     const pc = Platform.constants as unknown as Record<string, unknown>
@@ -572,7 +607,7 @@ export function buildEvidence(
         title: stamp,
         track,
         files: [
-          ...clipFiles.map((c) => ({ name: c.path, sha: c.sha256, size: c.size, chainSeq: c.chain_seq ?? null })),
+          ...clipFiles.map((c) => ({ name: c.path, sha: c.sha256, size: c.size, chainSeq: c.chain_seq ?? null, signed: !!c.signed })),
           ...hashes.map((h) => ({ name: h.path, sha: h.sha256, size: h.size })),
         ],
         events: trip?.journal.events ?? [],
@@ -595,7 +630,15 @@ export function buildEvidence(
     }
     if (cancelled) throw new Error(tr('Anulat'))
     // manifestul vine ultimul: are amprentele tuturor celorlalte fișiere din arhivă
-    text('manifest.json', JSON.stringify(manifest([...clipFiles, ...hashes]), null, 2), 'manifest') // i18n-ignore: nume de fișier
+    // semnătura întâi: dacă telefonul nu o dă acum, manifestul nu spune că e semnat
+    let body = JSON.stringify(manifest([...clipFiles, ...hashes], key), null, 2)
+    const sig = key && (await evidenceSign(body).catch(() => null))
+    if (sig) {
+      const f = cacheFile(`${id}_manifest.sig`)
+      f.writeSync(fromBase64(sig))
+      entries.push({ path: toPath(f.uri), name: 'manifest.sig' }) // i18n-ignore: nume de fișier
+    } else if (key) body = JSON.stringify(manifest([...clipFiles, ...hashes], null), null, 2)
+    text('manifest.json', body, 'manifest') // i18n-ignore: nume de fișier
 
     onProgress(0.1, tr('Fac arhiva'))
     const out = cacheFile(`${tr('PROBA')}_${stamp.replace(/^(OffRoad_)?(LOOP|IMPACT|PARCARE)_/, '$1')}.zip`)

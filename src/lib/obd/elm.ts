@@ -125,6 +125,11 @@ export function parseDtcs(lines: string[], respByte: number, isCan: boolean, dec
   return [...out]
 }
 
+/** Seria mașinii nu ajunge în jurnale și exporturi: rămân ultimele 4 caractere, cât să deosebești două mașini. */
+export const maskVin = (vin: string) => `…${vin.slice(-4)}`
+/** Același lucru pentru textele scrise de versiunile mai vechi. */
+export const hideVins = (text: string) => text.replace(/(\bVIN )([A-HJ-NPR-Z0-9]{17})\b/g, (_m, p: string, v: string) => p + maskVin(v))
+
 /** VIN-ul din 0902 (17 caractere; VIN-ul nu conține I, O, Q). null dacă nu e complet. */
 export function parseVin(lines: string[]): string | null {
   const bytes = messages(lines).flat()

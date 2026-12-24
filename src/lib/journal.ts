@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system'
 import * as Location from 'expo-location'
+import { hideVins } from './obd/elm'
 import { debugLog } from './debugLog'
 import { getSettings } from './settings'
 import { gMax, gPeaks, lastSample, readTrack, samplesBetween, signsIn } from './track'
@@ -663,7 +664,7 @@ export function readJournal(id: string): Journal | null {
   try {
     const f = new File(dir(), `${id}.json`)
     if (!f.exists) return null
-    const j = JSON.parse(f.textSync()) as Journal
+    const j = JSON.parse(hideVins(f.textSync())) as Journal
     return j?.v === 1 ? verified(withTranslatedEvents(j)) : null
   } catch {
     return null

@@ -22,6 +22,7 @@ import {
 import { NOT_MEASURED, SCORE_RULES, scoreColor, scoreJournal, scoreWord, summaryJournal, type DriverScore } from '../lib/score'
 import { getSettings, useSettings } from '../lib/settings'
 import { harshCounts } from '../lib/harshEvents'
+import { isVideoName, withoutSound } from '../lib/export'
 import { toPath, toUri } from '../lib/storage-paths'
 import { type ClipTrack, trackPathFor } from '../lib/track'
 import { formatDuration, listTrips, tripAvg, tripPausesText, tripScore, type TripSummary } from '../lib/trip'
@@ -1363,7 +1364,7 @@ async function journalZip(j: Journal, mph: boolean): Promise<File> {
       const name = path.split('/').pop() ?? path
       if (seen.has(name) || !fileExists(path)) continue
       seen.add(name)
-      entries.push({ path: toPath(path), name: `${tr('clipuri')}/${name}` })
+      entries.push({ path: toPath(isVideoName(name) ? await withoutSound(path) : path), name: `${tr('clipuri')}/${name}` })
     }
   }
   const out = new File(Paths.cache, `calatorie_${fileStamp(j.start)}.zip`)

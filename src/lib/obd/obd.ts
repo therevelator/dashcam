@@ -35,6 +35,7 @@ import {
   PROTOCOL_NAMES,
   supportedFromBitmask,
   type ElmReply,
+  maskVin,
 } from './elm'
 import { clearLive, dtcTitle, evaluateLive, setDtcIssues, setMil } from './engineHealth'
 import { clearHistory, logValues, pushHistory } from './history'
@@ -632,7 +633,7 @@ async function discover(first: number[]) {
   set({ car, polling })
   journalEvent(
     'obd',
-    tr('OBD conectat: {name}{0}, {1}, {length} valori disponibile', { name: car.name, 0: vin ? ` (VIN ${vin})` : '', 1: protocol || tr('protocol necunoscut'), length: polling.length }),
+    tr('OBD conectat: {name}{0}, {1}, {length} valori disponibile', { name: car.name, 0: vin ? ` (VIN ${maskVin(vin)})` : '', 1: protocol || tr('protocol necunoscut'), length: polling.length }),
   )
 }
 

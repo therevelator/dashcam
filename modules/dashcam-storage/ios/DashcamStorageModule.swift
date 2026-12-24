@@ -265,6 +265,16 @@ public class DashcamStorageModule: Module {
       }, promise: promise)
     }
 
+    AsyncFunction("muteVideo") { (input: String, output: String, promise: Promise) in
+      VideoMute.run(input: input, output: output) { err in
+        if let err { promise.reject("ERR_MUTE", err.localizedDescription) } else { promise.resolve(output) }
+      }
+    }
+
+    // cheia de semnare a telefonului (vezi EvidenceKey)
+    AsyncFunction("evidenceKey") { () -> [String: Any] in try EvidenceKey.info() }
+    AsyncFunction("evidenceSign") { (text: String) -> String in try EvidenceKey.sign(text) }
+
     AsyncFunction("zipFiles") { (entries: [ZipEntryRecord], output: String, jobId: String, promise: Promise) in
       let list = entries.map { (path: $0.path, name: $0.name) }
       DispatchQueue.global(qos: .userInitiated).async { [weak self] in

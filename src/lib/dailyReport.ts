@@ -9,6 +9,7 @@ import { listPotholes, POTHOLE_LABELS, potholeLevel, potholesIn } from './pothol
 import { cleanRoute, findJams } from './routeStats'
 import { scoreJournal, scoreWord } from './score'
 import { getSettings } from './settings'
+import { isVideoName, withoutSound } from './export'
 import { listImpactClips, listSavedClips } from './storage'
 import { toPath } from './storage-paths'
 import { trackPathFor } from './track'
@@ -350,7 +351,7 @@ export async function buildDayZip(d: Date, onProgress?: (p: number) => void): Pr
   const entries: { path: string; name: string }[] = [{ path: rep.path, name: rep.name }]
   for (const c of rep.data.clips) {
     const p = toPath(c.uri)
-    entries.push({ path: p, name: `${tr('clipuri')}/${c.name}` })
+    entries.push({ path: isVideoName(c.name) ? toPath(await withoutSound(c.uri)) : p, name: `${tr('clipuri')}/${c.name}` })
     try {
       const t = new File(trackPathFor(c.uri))
       if (t.exists) entries.push({ path: toPath(t.uri), name: `${tr('clipuri')}/${baseName(toPath(t.uri))}` })

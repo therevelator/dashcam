@@ -1,4 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system'
+import { type EvidenceKey, evidenceKey, evidenceSign } from '../../modules/dashcam-storage/src'
+import { debugLog } from './debugLog'
 import { getSettings } from './settings'
 import { canonicalJson, sha256Hex } from './sha256'
 import { toPath, toUri } from './storage-paths'
@@ -8,7 +10,8 @@ import { toPath, toUri } from './storage-paths'
  * (nativ, în flux, pe alt fir) și adăugăm o intrare legată de cea dinainte:
  *   hash = SHA-256(prev + canonicalJson(intrarea fără hash))
  * Un clip modificat după înregistrare nu mai are amprenta din lanț; o intrare ștearsă sau schimbată
- * rupe legăturile de după ea. Nu e semnătură: un telefon cu root poate rescrie tot lanțul.
+ * rupe legăturile de după ea. Amprenta fiecărei intrări e semnată cu cheia din cipul telefonului: un lanț
+ * rescris în altă parte nu mai are semnătura lui.
  *
  * Un fișier pe zi (`integrity/chain-AAAALLZZ.jsonl`), plus `head.json` cu ultima intrare, ca lanțul
  * să continue peste zile. Fișierele sunt mici (~300 B pe minut de înregistrare pe cameră).
@@ -28,6 +31,10 @@ export interface ChainEntry {
   t_logged: number
   prev: string
   hash: string
+  /** semnătura telefonului (ECDSA P-256, DER base64) peste `hash`; lipsă = înainte de build 136 sau n-a mers */
+  sig?: string
+  /** cheia care a semnat (EvidenceKey.id) */
+  kid?: string
 }
 
 export const GENESIS = '0'.repeat(64)
@@ -41,7 +48,7 @@ const ymd = (ms: number) => {
 }
 const dayFile = (ms: number) => new File(dir, `chain-${ymd(ms)}.jsonl`)
 
-export function entryHash(e: Omit<ChainEntry, 'hash'>): string {
+export function entryHash(e: Omit<ChainEntry, 'hash' | 'sig' | 'kid'>): string {
   return sha256Hex(e.prev + canonicalJson(e))
 }
 
@@ -69,6 +76,29 @@ function append(e: ChainEntry) {
   headFile().writeSync(JSON.stringify(head))
 }
 
+let key: EvidenceKey | null = null
+/** Cheia de semnare a telefonului; null = telefonul nu poate semna (proba rămâne doar cu amprente). */
+export async function signingKey(): Promise<EvidenceKey | null> {
+  if (key) return key
+  try {
+    key = await evidenceKey()
+    if (key) debugLog('I', 'probe', `cheie de semnare ${key.id}, în cip: ${key.hardware}, certificate: ${key.certs.length}`)
+  } catch (e) {
+    debugLog('W', 'probe', 'telefonul nu dă o cheie de semnare', e)
+  }
+  return key
+}
+async function signed(text: string): Promise<{ sig?: string; kid?: string }> {
+  try {
+    const k = await signingKey()
+    const sig = k && (await evidenceSign(text))
+    return k && sig ? { sig, kid: k.id } : {}
+  } catch (e) {
+    debugLog('W', 'probe', 'semnarea nu a mers', e)
+    return {}
+  }
+}
+
 /** amprentele în lucru, după cale: salvarea clipului (mutarea în Impact/Salvate) așteaptă după ele */
 const pending = new Map<string, Promise<void>>()
 let queue: Promise<void> = Promise.resolve()
@@ -94,7 +124,8 @@ export function chainSegment(clipPath: string, start: number, end: number): void
         t_logged: Date.now(),
         prev: h.hash,
       }
-      append({ ...body, hash: entryHash(body) })
+      const hash = entryHash(body)
+      append({ ...body, hash, ...(await signed(hash)) })
     } catch (e) {
       console.warn('Lanțul de amprente: segmentul nu a putut fi adăugat', e)
     }
@@ -171,6 +202,6 @@ export function chainHead(): { seq: number; hash: string } {
 
 /** Verifică o intrare (amprenta ei proprie) — folosit și de testul din scripts/. */
 export function entryValid(e: ChainEntry): boolean {
-  const { hash, ...body } = e
+  const { hash, sig: _sig, kid: _kid, ...body } = e
   return entryHash(body) === hash
 }

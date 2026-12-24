@@ -54,4 +54,30 @@ assert.ok(verify(dir).lines.includes('✓ spate.mp4: hash matches'))
 fs.writeFileSync(path.join(dir, 'hash_chain.jsonl'), tampered.map((e) => JSON.stringify(e)).join('\n') + '\n')
 assert.equal(verify(dir).ok, false)
 
+// pachet semnat, cu o cheie ca a telefonului
+fs.writeFileSync(path.join(dir, 'hash_chain.jsonl'), '')
+const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' })
+const der = publicKey.export({ type: 'spki', format: 'der' })
+const kid = crypto.createHash('sha256').update(der).digest('hex').slice(0, 16)
+const sign = (s, k = privateKey) => crypto.sign('sha256', Buffer.from(s, 'utf8'), k)
+const pack = (man, chain, sig) => {
+  const text = JSON.stringify(man, null, 2)
+  fs.writeFileSync(path.join(dir, 'manifest.json'), text)
+  fs.writeFileSync(path.join(dir, 'manifest.sig'), sig ?? sign(text))
+  fs.writeFileSync(path.join(dir, 'hash_chain.jsonl'), chain.map((e) => JSON.stringify(e)).join('\n') + '\n')
+  return verify(dir)
+}
+const signedEntries = entries.map((e) => ({ ...e, sig: sign(e.hash).toString('base64'), kid }))
+const signedManifest = { ...manifest, integrity: { signed: true, key_id: kid, public_key: der.toString('base64') }, files: [{ ...manifest.files[0], signed: true }] }
+let r = pack(signedManifest, signedEntries)
+assert.equal(r.ok, true, r.lines.join('\n'))
+assert.ok(r.lines.includes('✓ chain #1: signed by the phone'))
+// lanț rescris cu amprente corecte, dar fără cheia telefonului
+const other = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey
+assert.equal(pack(signedManifest, signedEntries.map((e) => ({ ...e, sig: sign(e.hash, other).toString('base64') }))).ok, false)
+assert.equal(pack(signedManifest, entries).ok, false) // semnăturile scoase
+assert.equal(pack(signedManifest, signedEntries, sign('altceva')).ok, false) // manifest schimbat
+fs.rmSync(path.join(dir, 'manifest.sig'))
+assert.equal(verify(dir).ok, false)
+
 console.log('integrity: toate testele au trecut')

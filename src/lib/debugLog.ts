@@ -13,6 +13,7 @@ const KEEP_DAYS = 7
 const MAX_BYTES = 1_000_000
 const FLUSH_MS = 3000
 const MAX_LINE = 2000
+const VIN = /\b(?=[A-Z]*\d)[A-HJ-NPR-Z0-9]{17}\b/g
 
 const dir = new Directory(Paths.document, 'debug')
 
@@ -29,6 +30,7 @@ export function redact(s: string): string {
       const host = u.replace(/^[^:]+:\/\//, '').split(/[/?#]/)[0].split('@').pop() ?? ''
       return `${u.split(':')[0]}://…${host.split('.').slice(-2).join('.')}/…`
     })
+    .replace(VIN, '***')
     .replace(/\b\d{6,}:[\w-]{20,}/g, '***')
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '***@***')
     .replace(/((?:token|secret|password|passphrase|parola|api_?key|chat_?id|bearer|ssid)\w*["']?\s*[:=]?\s*["']?)[^\s"',}]{4,}/gi, '$1***')

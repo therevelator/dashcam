@@ -21,7 +21,8 @@ function canonicalJson(v) {
 }
 
 function entryHash(e) {
-  const { hash, ...body } = e
+  // semnătura și cheia stau lângă amprentă, nu intră în ea
+  const { hash, sig, kid, ...body } = e
   return sha256(Buffer.from(body.prev + canonicalJson(body), 'utf8'))
 }
 
@@ -37,6 +38,35 @@ function hashFile(p) {
 
 // numele depind de limba aplicației la export: română / engleză
 const CHAIN_FILES = ['lant_amprente.jsonl', 'hash_chain.jsonl']
+
+/** SHA-256 al cheilor publice rădăcină cu care Google atestă cheile din telefoane (android.googleapis.com/attestation/root) */
+const GOOGLE_ROOTS = [
+  'feb2ea7551ee316ed4bb443c8293b884dbfdea40b603ee3e4f4a897e4580fbae',
+  '3ee44512a1af2beb39c889490c60ea3f82e43f5d5a5532f5ab9419f676cd07ec',
+  '448683040b314116a2de8d318812da1d14ee2102a661859d8a8750ab1e4234c1',
+]
+const spki = (key) => key.export({ type: 'spki', format: 'der' })
+const keyId = (key) => sha256(spki(key)).slice(0, 16)
+const signedBy = (key, text, sig) => {
+  try {
+    return crypto.verify('sha256', Buffer.from(text, 'utf8'), key, sig)
+  } catch {
+    return false
+  }
+}
+
+/** Certificatele de atestare: fiecare semnat de următorul, primul pentru cheia pachetului. null = nu sunt */
+function attestation(dir, key) {
+  const p = path.join(dir, 'attestation.pem')
+  if (!fs.existsSync(p)) return null
+  try {
+    const certs = (fs.readFileSync(p, 'utf8').match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || []).map((c) => new crypto.X509Certificate(c))
+    const linked = certs.length > 1 && certs.every((c, i) => c.verify((certs[i + 1] || c).publicKey))
+    return { linked: linked && spki(certs[0].publicKey).equals(spki(key)), google: GOOGLE_ROOTS.includes(sha256(spki(certs[certs.length - 1].publicKey))) }
+  } catch {
+    return { linked: false, google: false }
+  }
+}
 
 /** Pachetul e în română? (fișierul cu instrucțiuni sau lanțul au numele românesc) */
 const isRo = (dir) => ['VERIFICARE.txt', CHAIN_FILES[0]].some((n) => fs.existsSync(path.join(dir, n)))
@@ -55,7 +85,23 @@ function verify(dir) {
     bad(tr('manifest.json lipsește', 'manifest.json is missing'))
     return report
   }
-  const m = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+  const manifestText = fs.readFileSync(manifestPath, 'utf8')
+  const m = JSON.parse(manifestText)
+  let key = null
+  if (m.integrity?.signed) {
+    try {
+      key = crypto.createPublicKey({ key: Buffer.from(m.integrity.public_key, 'base64'), type: 'spki', format: 'der' })
+    } catch {}
+    const sigPath = path.join(dir, 'manifest.sig')
+    if (!key || keyId(key) !== m.integrity.key_id) bad(tr('cheia publică din manifest nu e validă', 'the public key in the manifest is not valid'))
+    else if (!fs.existsSync(sigPath)) bad(tr('manifest.sig lipsește, deși manifestul spune că e semnat', 'manifest.sig is missing, although the manifest says it is signed'))
+    else if (!signedBy(key, manifestText, fs.readFileSync(sigPath))) bad(tr('semnătura manifestului nu se potrivește', 'the manifest signature does not match'))
+    else good(tr(`manifestul e semnat de telefonul cu cheia ${m.integrity.key_id}`, `the manifest is signed by the phone with key ${m.integrity.key_id}`))
+    const at = key && attestation(dir, key)
+    if (at && !at.linked) bad(tr('certificatele din attestation.pem nu sunt pentru cheia asta', 'the certificates in attestation.pem are not for this key'))
+    else if (at?.google) good(tr('Google confirmă că e o cheie din cipul unui telefon Android', 'Google confirms the key lives in the chip of an Android phone'))
+    else if (key) report.lines.push(tr('ℹ cheia nu are confirmarea Google (iPhone sau telefon fără atestare): compară key_id cu alt pachet de pe același telefon', 'ℹ the key has no confirmation from Google (iPhone, or a phone without attestation): compare key_id with another pack from the same phone'))
+  } else if (fs.existsSync(path.join(dir, 'manifest.sig'))) bad(tr('există manifest.sig, dar manifestul nu spune că e semnat', 'manifest.sig exists, but the manifest does not say it is signed'))
   if (m.schema !== 'dashcam.evidence/1.0') bad(tr(`schemă necunoscută: ${m.schema}`, `unknown schema: ${m.schema}`))
   for (const f of m.files || []) {
     const p = path.join(dir, f.path)
@@ -78,6 +124,11 @@ function verify(dir) {
     for (const e of entries) {
       if (entryHash(e) !== e.hash) bad(tr(`lanț #${e.seq}: intrarea a fost modificată`, `chain #${e.seq}: the entry was changed`))
       else good(tr(`lanț #${e.seq}: intrare intactă (${e.file})`, `chain #${e.seq}: entry intact (${e.file})`))
+      if (e.sig && key && e.kid === keyId(key)) {
+        if (signedBy(key, e.hash, Buffer.from(e.sig, 'base64'))) good(tr(`lanț #${e.seq}: semnat de telefon`, `chain #${e.seq}: signed by the phone`))
+        else bad(tr(`lanț #${e.seq}: semnătura nu se potrivește`, `chain #${e.seq}: the signature does not match`))
+      } else if (e.sig) bad(tr(`lanț #${e.seq}: semnat cu altă cheie decât pachetul`, `chain #${e.seq}: signed with a different key than the pack`))
+      else if (key) report.lines.push(tr(`ℹ lanț #${e.seq}: nesemnat (clip de dinainte de semnare)`, `ℹ chain #${e.seq}: not signed (clip from before signing)`))
       const next = bySeq.get(e.seq + 1)
       if (next && next.prev !== e.hash) bad(tr(`lanț #${e.seq} → #${next.seq}: legătura e ruptă`, `chain #${e.seq} → #${next.seq}: broken link`))
       else if (next) good(tr(`lanț #${e.seq} → #${next.seq}: legătură corectă`, `chain #${e.seq} → #${next.seq}: link correct`))
@@ -86,6 +137,7 @@ function verify(dir) {
       if (!f.original) continue
       const e = bySeq.get(f.chain_seq)
       if (!e) bad(tr(`${f.path}: intrarea #${f.chain_seq} lipsește din extras`, `${f.path}: entry #${f.chain_seq} is missing from the excerpt`))
+      else if (f.signed && !e.sig) bad(tr(`${f.path}: semnătura intrării #${f.chain_seq} a fost scoasă`, `${f.path}: the signature of entry #${f.chain_seq} was removed`))
       else if (e.sha256 !== f.sha256) bad(tr(`${f.path}: amprenta nu e cea din lanț`, `${f.path}: hash is not the one in the chain`))
       else good(tr(`${f.path}: neschimbat de la înregistrare (${new Date(e.t_end).toISOString()})`, `${f.path}: unchanged since recording (${new Date(e.t_end).toISOString()})`))
     }

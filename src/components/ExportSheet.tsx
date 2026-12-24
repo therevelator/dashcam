@@ -4,12 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { notify } from '../lib/events'
 import { errorText, shareFile } from '../lib/share'
-import { lastBlurStats } from '../../modules/dashcam-storage/src'
-import { blurCopy, buildEvidence, canBlur, type ExportJob, shareableVideo } from '../lib/export'
+import { lastBlurStats, muteAvailable } from '../../modules/dashcam-storage/src'
+import { blurCopy, buildEvidence, canBlur, type ExportJob, shareableVideo, withoutSound } from '../lib/export'
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { whenProcessed } from '../lib/storage'
 import { readTrack } from '../lib/track'
-import { getSettings, type OverlaySettings, type PhotoOverlaySettings, updateSettings } from '../lib/settings'
+import { getSettings, type OverlaySettings, type PhotoOverlaySettings, updateSettings, useSettings } from '../lib/settings'
 import { PHOTO_PRESETS, photoOverlayLines, readPhotoMeta } from '../lib/photoMeta'
 import { stampPhoto, stampPhotoAvailable } from '../../modules/dashcam-storage/src'
 import { toPath } from '../lib/storage-paths'
@@ -59,6 +59,9 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
     if (v) setElsOpen(true)
     updateSettings((x) => ({ ...x, exportOverlay: v }))
   }
+  const canMute = !!target?.isVideo && muteAvailable()
+  const mute = useSettings().privacy.muteExports
+  const setMute = (muteExports: boolean) => updateSettings((x) => ({ ...x, privacy: { ...x.privacy, muteExports } }))
   const overlayState = (() => {
     if (!target?.isVideo || !overlayAvailable()) return 'none' as const
     if (hasBurnedOverlay(target.uri)) return 'burned' as const
@@ -132,6 +135,10 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
       setBusy({ title: t('Overlay'), stage: t('Se adaugă datele în clip (viteză, poziție, semne…)'), progress: null })
       return overlayCopy(src, '_overlay', uri, els)
     }
+    const soundStep = async (src: string) => {
+      if (mute) setBusy({ title: t('Fără sunet'), stage: t('Se scoate sunetul; imaginea rămâne neatinsă'), progress: null })
+      return withoutSound(src)
+    }
     if (isVideo || kind !== 'plain') setBusy({ title: t('Se pregătește fișierul'), stage: t('Un moment…'), progress: null })
     onClose()
     try {
@@ -145,6 +152,7 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
           setBusy({ title: t('Se pregătește clipul'), stage: t('Conversie în H.264, compatibil cu orice aplicație'), progress: null })
           out = await shareableVideo(uri)
         }
+        if (isVideo) out = await soundStep(out)
         setBusy(null)
         await share(out, isVideo ? 'video/mp4' : 'image/jpeg')
         return
@@ -161,7 +169,8 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
         job.current = j
         const r = await result
         job.current = null
-        const finalUri = overlay ? await overlayStep(r.uri) : !isVideo && photoOverlay ? await photoStep(r.uri) : r.uri
+        let finalUri = overlay ? await overlayStep(r.uri) : !isVideo && photoOverlay ? await photoStep(r.uri) : r.uri
+        if (isVideo) finalUri = await soundStep(finalUri)
         setBusy(null)
         const took = isVideo ? lastBlurStats() : ''
         notify(
@@ -263,6 +272,15 @@ export function ExportSheet({ target, onClose }: { target: ExportTarget | null; 
                   </Text>
                 </View>
                 {overlayState === 'ok' && <Switch value={withOverlay} onValueChange={setWithOverlay} />}
+              </Pressable>
+            )}
+            {canMute && (
+              <Pressable style={styles.overlayRow} onPress={() => setMute(!mute)}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.optionTitle}>{t('Fără sunet')}</Text>
+                  <Text style={styles.optionHint}>{t('Copia trimisă nu are sunet (voci, muzică). Pachetul de probă păstrează clipul original, cu sunet.')}</Text>
+                </View>
+                <Switch value={mute} onValueChange={setMute} />
               </Pressable>
             )}
             {addOverlay && (

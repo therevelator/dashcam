@@ -309,6 +309,37 @@ class DashcamStorageModule : Module() {
       }, "plate-scan").start()
     }
 
+    /** Copie fără sunet, imaginea neatinsă (vezi VideoMute). */
+    AsyncFunction("muteVideo") { input: String, output: String, promise: Promise ->
+      Thread({
+        try {
+          promise.resolve(VideoMute.run(input, output))
+        } catch (e: Throwable) {
+          promise.reject("ERR_MUTE", e.message ?: L.tr("Sunetul nu a putut fi scos", "The sound could not be removed"), e)
+        }
+      }, "video-mute").start()
+    }
+
+    /** Cheia de semnare a telefonului și semnătura ei (vezi EvidenceKey); pe alt fir, cipul e lent. */
+    AsyncFunction("evidenceKey") { promise: Promise ->
+      Thread({
+        try {
+          promise.resolve(EvidenceKey.info(context!!))
+        } catch (e: Throwable) {
+          promise.reject("ERR_SIGN", e.message ?: "keystore", e)
+        }
+      }, "evidence-key").start()
+    }
+    AsyncFunction("evidenceSign") { text: String, promise: Promise ->
+      Thread({
+        try {
+          promise.resolve(EvidenceKey.sign(context!!, text))
+        } catch (e: Throwable) {
+          promise.reject("ERR_SIGN", e.message ?: "keystore", e)
+        }
+      }, "evidence-sign").start()
+    }
+
     AsyncFunction("zipFiles") { entries: List<ZipEntryRecord>, output: String, jobId: String, promise: Promise ->
       val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
       jobs[jobId] = { cancelled.set(true) }
