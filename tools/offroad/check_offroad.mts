@@ -10,6 +10,8 @@ import { registerHooks } from 'node:module'
 registerHooks({ resolve: (id, ctx, next) => next(/^\.\/\w+$/.test(id) ? `${id}.ts` : id, ctx) })
 const { GRADE_STEPS, painted, profileAt, profileChart, summarize } = await import('../../src/lib/offroadSummary.ts')
 
+const { chevrons, turnScene } = await import('../../src/lib/wayShape.ts')
+
 let bad = 0
 const ok = (c, what, extra = '') => {
   if (!c) bad++
@@ -216,6 +218,35 @@ ok(x.includes('A &amp; B') && x.includes('Bolovan &lt;mare&gt;') && x.indexOf('<
   ok(g.steepUp.value < 30, 'golul de semnal nu e pantă', g.steepUp.value.toFixed(0))
   ok(profileChart(g, 300, 80).line.split('M').length === 3, 'linia se rupe la gol')
   ok(summarize(pts.slice(0, 1)) === null, 'un singur punct nu e drum')
+}
+
+// drumul din față, pentru săgeți, și virajul care urmează
+{
+  // 200 m spre nord, apoi la dreapta 200 m
+  const r = new RouteGuide([at(0, 0), at(0, 200), at(200, 200)])
+  r.update(at(0, 0))
+  const s = r.sample([10, 100, 250, 900])
+  ok(s.length === 3, 'dincolo de capăt nu mai sunt săgeți')
+  near(s[1].n, 100, 1, 'săgeata de la 100 m')
+  near(s[2].e, 50, 1, 'săgeata de după viraj')
+  near(s[2].dir, 90, 1, 'direcția de după viraj')
+  const turn = r.nextTurn()
+  near(turn.m, 200, 6, 'virajul e la 200 m')
+  near(turn.deg, 90, 8, 'virajul e la dreapta')
+  r.update(at(60, 200))
+  ok(r.nextTurn() === null, 'după viraj drumul e drept')
+  const east = new RouteGuide([at(0, 0), at(900, 0)])
+  east.update(at(0, 0))
+  ok(east.nextTurn() === null, 'un drum drept spre est nu e viraj')
+  const v = chevrons(400, 800, 0, r.sample([7, 15, 30]))
+  ok(v.length === 0, 'drumul în lateral nu se desenează ca șir')
+  const c = chevrons(400, 800, 90, r.sample([7, 15, 30]))
+  ok(c.length === 3 && !c.some((x) => /NaN/.test(x.top + x.edge)), 'șirul de săgeți')
+  const mid = (sc) => sc.arrows.at(-1).d.match(/-?[\d.]+(?=,)/g).map(Number)
+  const [R, L] = [mid(turnScene(400, 800, 90, 50)), mid(turnScene(400, 800, -90, 50))]
+  ok(R.every((x, i) => Math.abs(x + L[i] - 400) < 0.3), 'stânga e oglinda dreptei')
+  const top = (x) => Math.min(...x.top.match(/,[\d.]+/g).map((y) => +y.slice(1)))
+  ok(top(c[0]) < top(c[2]), 'cele depărtate sunt sus și primele')
 }
 
 if (bad) {

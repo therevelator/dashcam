@@ -5,7 +5,19 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'rea
 import { errorText } from '../../lib/share'
 import { notify } from '../../lib/events'
 import type { Box } from '../../lib/map/geo'
-import { checkOfflineMap, deleteOfflineMap, downloadOfflineMap, pauseOfflineMap, useOfflineMap } from '../../lib/map/offline'
+import {
+  checkOfflineMap,
+  checkOfflineRelief,
+  deleteOfflineMap,
+  deleteOfflineRelief,
+  downloadOfflineMap,
+  downloadOfflineRelief,
+  type OfflineMap,
+  pauseOfflineMap,
+  pauseOfflineRelief,
+  useOfflineMap,
+  useOfflineRelief,
+} from '../../lib/map/offline'
 import { deleteZone, downloadZone, resumeZone, useZones, zoneFits } from '../../lib/map/zones'
 import { locale, t as tr, useLang } from '../../i18n'
 import { colors } from '../ui'
@@ -30,17 +42,14 @@ async function withWifi(run: () => void) {
 /** Hărțile de pe telefon: fișierul României și zonele din alte țări. */
 export function MapDownloads({ visible }: { /** zona de pe ecran, dacă e deschisă harta */ visible?: () => Promise<Box | null> }) {
   useLang()
-  const m = useOfflineMap()
+  const map = useOfflineMap()
+  const relief = useOfflineRelief()
   const zones = useZones()
   const [adding, setAdding] = useState(false)
   useEffect(() => {
     void checkOfflineMap()
+    void checkOfflineRelief()
   }, [])
-
-  const running = !!m.job?.running
-  const percent = m.job && m.job.total > 0 ? m.job.got / m.job.total : 0
-  const newer = !m.job && m.file && m.latest && m.latest.version !== m.file.version ? m.latest : null
-  const start = () => void withWifi(() => void downloadOfflineMap())
 
   const addZone = async () => {
     if (!visible || adding) return
@@ -59,44 +68,22 @@ export function MapDownloads({ visible }: { /** zona de pe ecran, dacă e deschi
 
   return (
     <View style={{ gap: 10 }}>
-      <View style={st.card}>
-        <View style={st.row}>
-          <Ionicons name={m.file ? 'checkmark-circle' : 'map-outline'} size={24} color={m.file ? colors.green : colors.muted} />
-          <View style={{ flex: 1 }}>
-            <Text style={st.title}>{tr('România')}</Text>
-            <Text style={st.muted}>
-              {m.job
-                ? running
-                  ? tr('se descarcă: {0} din {1}', { 0: mb(m.job.got), 1: mb(m.job.total) })
-                  : tr('oprită la {0} din {1}', { 0: mb(m.job.got), 1: mb(m.job.total) })
-                : m.file
-                  ? tr('pe telefon, {0}, din {1}', { 0: mb(m.file.bytes), 1: day(m.file.version) })
-                  : m.latest
-                    ? mb(m.latest.bytes)
-                    : tr('nedescărcată')}
-            </Text>
-          </View>
-          {(m.file || m.job) && (
-            <Icon name="trash-outline" label={tr('Șterge harta')} onPress={() => ask(tr('Ștergi harta României?'), tr('Fără ea, ecranul Offroad are hartă doar cu internet.'), tr('Șterge'), deleteOfflineMap, true)} />
-          )}
-        </View>
-        {m.job && (
-          <View style={st.bar}>
-            <View style={[st.fill, { width: `${Math.round(percent * 100)}%` }]} />
-          </View>
-        )}
-        {m.error && <Text style={st.error}>{m.error}</Text>}
-        {running ? (
-          <Big icon="pause" text={tr('Pauză')} onPress={pauseOfflineMap} />
-        ) : m.job ? (
-          <Big icon="play" text={tr('Continuă')} onPress={start} />
-        ) : newer ? (
-          <Big icon="refresh" text={tr('Actualizează ({0})', { 0: mb(newer.bytes) })} onPress={start} />
-        ) : (
-          !m.file && <Big icon="download-outline" text={tr('Descarcă')} onPress={start} />
-        )}
-        <Text style={st.muted}>{tr('Forestiere cu gradul lor, poteci, izvoare, refugii, vaduri și curbe de nivel. Merge fără semnal. Ține aplicația deschisă cât se descarcă.')}</Text>
-      </View>
+      <FileCard
+        name={tr('România')}
+        m={map}
+        start={downloadOfflineMap}
+        pause={pauseOfflineMap}
+        remove={() => ask(tr('Ștergi harta României?'), tr('Fără ea, ecranul Offroad are hartă doar cu internet.'), tr('Șterge'), deleteOfflineMap, true)}
+        about={tr('Forestiere cu gradul lor, poteci, izvoare, refugii, vaduri și curbe de nivel. Merge fără semnal. Ține aplicația deschisă cât se descarcă.')}
+      />
+      <FileCard
+        name={tr('Relief 3D, România')}
+        m={relief}
+        start={downloadOfflineRelief}
+        pause={pauseOfflineRelief}
+        remove={() => ask(tr('Ștergi relieful?'), tr('Umbrele dealurilor de pe hartă vin atunci doar prin internet.'), tr('Șterge'), deleteOfflineRelief, true)}
+        about={tr('Umbrele dealurilor și văilor, pentru harta 3D. Cu el se văd și fără semnal.')}
+      />
 
       {(visible || zones.length > 0) && <Text style={st.head}>{tr('Zone din alte țări')}</Text>}
       {zones.map((z) => (
@@ -119,6 +106,54 @@ export function MapDownloads({ visible }: { /** zona de pe ecran, dacă e deschi
           <Text style={st.muted}>{tr('Cel mult 70 pe 70 km și 50 MB odată. Hărțile altor țări nu au gradul forestierelor și nici curbe de nivel.')}</Text>
         </View>
       )}
+    </View>
+  )
+}
+
+/** Un fișier de pe telefon: starea lui și butonul care se potrivește. */
+function FileCard({ name, about, m, start, pause, remove }: { name: string; about: string; m: OfflineMap; start: () => Promise<void>; pause: () => void; remove: () => void }) {
+  const running = !!m.job?.running
+  const percent = m.job && m.job.total > 0 ? m.job.got / m.job.total : 0
+  const newer = !m.job && m.file && m.latest && m.latest.version !== m.file.version ? m.latest : null
+  const go = () => void withWifi(() => void start())
+  return (
+    <View style={st.card}>
+      <View style={st.row}>
+        <Ionicons name={m.file ? 'checkmark-circle' : 'map-outline'} size={24} color={m.file ? colors.green : colors.muted} />
+        <View style={{ flex: 1 }}>
+          <Text style={st.title}>{name}</Text>
+          <Text style={st.muted}>
+            {m.job
+              ? running
+                ? tr('se descarcă: {0} din {1}', { 0: mb(m.job.got), 1: mb(m.job.total) })
+                : tr('oprită la {0} din {1}', { 0: mb(m.job.got), 1: mb(m.job.total) })
+              : m.file
+                ? tr('pe telefon, {0}, din {1}', { 0: mb(m.file.bytes), 1: day(m.file.version) })
+                : m.latest
+                  ? mb(m.latest.bytes)
+                  : tr('nedescărcată')}
+          </Text>
+        </View>
+        {(m.file || m.job) && (
+          <Icon name="trash-outline" label={tr('Șterge harta')} onPress={remove} />
+        )}
+      </View>
+      {m.job && (
+        <View style={st.bar}>
+          <View style={[st.fill, { width: `${Math.round(percent * 100)}%` }]} />
+        </View>
+      )}
+      {m.error && <Text style={st.error}>{m.error}</Text>}
+      {running ? (
+        <Big icon="pause" text={tr('Pauză')} onPress={pause} />
+      ) : m.job ? (
+        <Big icon="play" text={tr('Continuă')} onPress={go} />
+      ) : newer ? (
+        <Big icon="refresh" text={tr('Actualizează ({0})', { 0: mb(newer.bytes) })} onPress={go} />
+      ) : (
+        !m.file && <Big icon="download-outline" text={tr('Descarcă')} onPress={go} />
+      )}
+      <Text style={st.muted}>{about}</Text>
     </View>
   )
 }

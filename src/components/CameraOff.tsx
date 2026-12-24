@@ -9,13 +9,14 @@ import { getThermal } from '../../modules/dashcam-storage/src'
 import { useGForce } from '../hooks/useGForce'
 import type { GpsFix } from '../hooks/useLocation'
 import { useMapTheme } from '../hooks/useMapTheme'
+import { useOffroadState } from '../hooks/useOffroad'
 import { locale, N_, t as tr, useLang, windName } from '../i18n'
 import { num } from '../i18n/hud'
 import { useMapBroken, useSteadySource } from '../lib/map/source'
 import { PALETTES } from '../lib/map/style'
 import { useObdHudItems, useObdKeys } from '../lib/obd/obd'
 import { metricLabel, type ObdKey, PID_BY_KEY } from '../lib/obd/pids'
-import { currentCarTilt, watchTilt } from '../lib/offroad'
+import { currentCarTilt, currentGuide, watchTilt } from '../lib/offroad'
 import { type CameraOffSettings, type DashTile, offroadTilt, updateSettings, useSettings } from '../lib/settings'
 import { formatDuration, liveTrip } from '../lib/trip'
 import { DragGrid, DragSide } from './DragTiles'
@@ -81,6 +82,8 @@ const NONE: readonly ObdKey[] = []
  */
 export function CameraOffMap({ gps, heading, hidden, onMissing, onPower }: { gps: GpsFix | null; heading: number | null; /** panoul stă deasupra: harta doar mai încearcă */ hidden: boolean; onMissing: (missing: boolean) => void; onPower: () => void }) {
   useLang()
+  // drumul înapoi pornește și se oprește din altă parte
+  useOffroadState()
   const win = useWindowDimensions()
   const s = useSettings()
   const lat = gps?.latitude
@@ -108,6 +111,8 @@ export function CameraOffMap({ gps, heading, hidden, onMissing, onPower }: { gps
         follow={follow}
         headingUp={follow}
         feet={s.speedUnit === 'mph'}
+        tilted={s.offroad.map3d}
+        route={currentGuide()?.guide.pts ?? null}
         // panourile de jos ale temelor: mașina rămâne deasupra lor
         below={Math.round(win.height * (portrait ? 0.26 : 0.2))}
         onPan={() => setFollow(false)}

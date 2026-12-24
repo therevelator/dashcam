@@ -12,6 +12,8 @@ export interface LensRect {
   x: number
   y: number
   size: number
+  /** pe tot ecranul: înălțimea, când nu e pătrat; `size` rămâne lățimea */
+  h?: number
 }
 
 export interface CameraLive {
@@ -59,7 +61,7 @@ function store<T>(value: T, same: (a: T, b: T) => boolean) {
 }
 
 const shallow = (a: object | null, b: object | null) =>
-  a === b || (!!a && !!b && Object.keys(b).every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]))
+  a === b || (!!a && !!b && Object.keys({ ...a, ...b }).every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]))
 
 const rect = store<LensRect | null>(null, shallow)
 const live = store<CameraLive | null>(null, shallow)

@@ -16,7 +16,7 @@ const GLYPHS: Record<string, number> = {
 }
 const SPRITE: number = require('../../../assets/map/sprite.png')
 /** de mărit când se schimbă ceva în assets/map */
-const VERSION = 1
+const VERSION = 2
 
 const dir = new Directory(Paths.document, 'offroad-map', `style-${VERSION}`)
 

@@ -140,9 +140,23 @@ export interface MapStyleOptions {
   assets: string
   /** cotele în picioare */
   feet?: boolean
+  /** înălțimile terenului, pentru umbre; lipsesc = hartă fără relief */
+  relief?: ReliefTiles | null
+  /** harta înclinată: umbre mai tari și clădiri ridicate */
+  raised?: boolean
 }
 
-export function mapStyle({ schema, theme, url, tiles, assets, feet = false }: MapStyleOptions): StyleSpecification {
+/** plăci cu înălțimi, în codarea Terrarium */
+export interface ReliefTiles {
+  url?: string
+  tiles?: string[]
+  /** latura plăcii, puncte */
+  size: number
+  maxzoom: number
+}
+export const RELIEF = 'relief' // i18n-ignore: numele sursei
+
+export function mapStyle({ schema, theme, url, tiles, assets, feet = false, relief = null, raised = false }: MapStyleOptions): StyleSpecification {
   const p = PALETTES[theme]
   const m = schemaOf(schema)
   const day = theme === 'day'
@@ -183,6 +197,23 @@ export function mapStyle({ schema, theme, url, tiles, assets, feet = false }: Ma
     add('contour', 'line', 'contour', { min: 12, filter: ['!', ['has', 'main']], layout: { 'line-join': 'round' }, paint: { 'line-color': p.contour, 'line-width': width(12, 0.5, 16, 1.1), 'line-opacity': linear(12, 0.45, 14, 0.75) } })
     add('contour-main', 'line', 'contour', { min: 9, filter: ['has', 'main'], layout: { 'line-join': 'round' }, paint: { 'line-color': p.contourMain, 'line-width': width(9, 0.5, 12, 0.9, 16, 2), 'line-opacity': linear(9, 0.45, 12, 0.8) } })
   }
+
+  // umbrele dealurilor, sub ape și drumuri
+  if (relief)
+    layers.push({
+      id: 'relief',
+      type: 'hillshade',
+      source: RELIEF,
+      paint: {
+        'hillshade-exaggeration': raised ? 0.75 : 0.45,
+        'hillshade-shadow-color': day ? '#5b4a36' : '#000000',
+        'hillshade-highlight-color': day ? '#ffffff' : theme === 'hud' ? '#2c3440' : '#5a6472',
+        'hillshade-accent-color': day ? '#7a6a50' : '#0a0c0e',
+        'hillshade-illumination-direction': 315,
+        // umbra ține de nord, nu de cum e rotită harta: altfel dealurile și-ar schimba forma la fiecare viraj
+        'hillshade-illumination-anchor': 'map',
+      },
+    } as LayerSpecification)
 
   // ------------------------------------------------ apele
   add('water', 'fill', 'water', { filter: m.own ? null : ['!=', ['get', 'brunnel'], 'tunnel'], paint: { 'fill-color': p.water } })
@@ -225,6 +256,17 @@ export function mapStyle({ schema, theme, url, tiles, assets, feet = false }: Ma
     filter: m.own ? null : all(['<=', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]),
     paint: { 'line-color': p.border, 'line-width': m.own ? ['match', ['to-string', ['get', 'level']], '2', 2, 0.9] : ['match', ['get', 'admin_level'], 2, 2, 0.9], 'line-dasharray': [5, 2], 'line-opacity': 0.7 },
   })
+
+  // harta înclinată: clădirile se ridică din pământ, cât să se vadă că e în relief
+  if (raised)
+    layers.push({
+      id: 'building-3d',
+      type: 'fill-extrusion',
+      source: VECTOR,
+      'source-layer': 'building',
+      minzoom: 15,
+      paint: { 'fill-extrusion-color': p.building, 'fill-extrusion-height': m.own ? 6 : ['coalesce', ['get', 'render_height'], 6], 'fill-extrusion-opacity': 0.75 },
+    } as LayerSpecification)
 
   // ------------------------------------------------ numele și semnele
   if (m.own)
@@ -276,7 +318,10 @@ export function mapStyle({ schema, theme, url, tiles, assets, feet = false }: Ma
     name: `IronGate Offroad ${theme}`,
     glyphs: `${assets}/{fontstack}/{range}.pbf`,
     sprite: `${assets}/sprite`,
-    sources: { [VECTOR]: { type: 'vector', ...(tiles ? { tiles, minzoom: 0, maxzoom: 14 } : { url }) } },
+    sources: {
+      [VECTOR]: { type: 'vector', ...(tiles ? { tiles, minzoom: 0, maxzoom: 14 } : { url }) },
+      ...(relief && { [RELIEF]: { type: 'raster-dem', encoding: 'terrarium', tileSize: relief.size, ...(relief.tiles ? { tiles: relief.tiles, minzoom: 0, maxzoom: relief.maxzoom } : { url: relief.url }) } }),
+    },
     layers,
   } as StyleSpecification
 }

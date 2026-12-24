@@ -1,8 +1,8 @@
 import { useNetworkState } from 'expo-network'
 import { useEffect, useMemo, useState } from 'react'
 import { inRomania, type LatLon } from './geo'
-import { offlineMapUrl, useOfflineMap } from './offline'
-import type { MapSchema } from './style'
+import { offlineMapUrl, offlineReliefUrl, useOfflineMap, useOfflineRelief } from './offline'
+import type { MapSchema, ReliefTiles } from './style'
 import { ONLINE_JSON, useZones, zoneAt } from './zones'
 
 export interface MapSource {
@@ -14,7 +14,18 @@ export interface MapSource {
 }
 
 const OSM = '© OpenStreetMap'
-const OMT = `OpenFreeMap © OpenMapTiles · ${OSM}`
+/** cere menționată sursa înălțimilor de pe internet */
+export const RELIEF_CREDIT = ' · Mapzen DEM'
+const OMT = `OpenFreeMap © OpenMapTiles · ${OSM}${RELIEF_CREDIT}`
+
+/** înălțimi publice (Mapzen / AWS Open Data), pentru cine nu are relieful pe telefon */
+const ONLINE_RELIEF: ReliefTiles = { tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], size: 256, maxzoom: 13 }
+
+/** Înălțimile pentru umbre: fișierul de pe telefon sau internetul. Fără semnal, plăcile de pe internet doar lipsesc. */
+export function useRelief(): ReliefTiles {
+  const own = offlineReliefUrl(useOfflineRelief())
+  return useMemo(() => (own ? { url: own, size: 512, maxzoom: 10 } : ONLINE_RELIEF), [own])
+}
 
 export function useOnline(): boolean {
   const n = useNetworkState()

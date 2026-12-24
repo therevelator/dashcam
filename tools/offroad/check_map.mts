@@ -12,12 +12,16 @@ for (const schema of ['own', 'omt'] as const)
   for (const theme of ['day', 'night', 'hud'] as const) {
     const style = mapStyle({ schema, theme, url: 'pmtiles://file:///x.pmtiles', assets: 'file:///x' })
     assert.deepEqual(validateStyleMin(style).map((e) => e.message), [], `${schema} ${theme}`)
+    const shaded = mapStyle({ schema, theme, url: 'pmtiles://file:///x.pmtiles', assets: 'file:///x', relief: { tiles: ['https://x/{z}/{x}/{y}.png'], size: 256, maxzoom: 13 }, raised: true })
+    assert.deepEqual(validateStyleMin(shaded).map((e) => e.message), [], `relief ${schema} ${theme}`)
+    // umbrele stau sub drumuri
+    assert.ok(shaded.layers.findIndex((l) => l.id === 'relief') < shaded.layers.findIndex((l) => l.id === 'path'))
     const ids = style.layers.map((l) => l.id)
     assert.equal(new Set(ids).size, ids.length, 'straturi cu același nume')
     // forestierele trec peste celelalte drumuri
     assert.ok(ids.indexOf('track') > ids.indexOf('road-motorway'))
   }
-for (const icon of ['water', 'hut', 'camp', 'view', 'fuel', 'hospital', 'ford', 'gate', 'cave', 'peak', 'pass', 'me', 'dot']) assert.ok(sprite[icon], icon)
+for (const icon of ['water', 'hut', 'camp', 'view', 'fuel', 'hospital', 'ford', 'gate', 'cave', 'peak', 'pass', 'me', 'dot', 'way']) assert.ok(sprite[icon], icon)
 
 const at = (lat: number, lon: number) => inRomania({ lat, lon })
 for (const [n, lat, lon] of [['București', 44.43, 26.1], ['Timișoara', 45.75, 21.23], ['Oradea', 47.05, 21.92], ['Satu Mare', 47.79, 22.88], ['Suceava', 47.65, 26.25], ['Iași', 47.16, 27.58], ['Constanța', 44.17, 28.63], ['Sulina', 45.15, 29.65], ['Mangalia', 43.82, 28.58], ['Orșova', 44.72, 22.4], ['Giurgiu', 43.9, 25.97], ['Calafat', 43.99, 22.93], ['Jimbolia', 45.79, 20.72], ['Galați', 45.44, 28.05], ['Sighetu Marmației', 47.93, 23.89], ['Moldoveanu', 45.6, 24.74]] as const)

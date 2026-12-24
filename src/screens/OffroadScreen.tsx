@@ -13,6 +13,8 @@ import { LensControls, LensZoom } from '../components/offroad/LensControls'
 import { type Metric, MetricDetail, Telemetry, TiltChart } from '../components/offroad/Telemetry'
 import { MapScreen } from '../components/offroad/MapScreen'
 import { OffroadMap } from '../components/offroad/OffroadMap'
+import { WayArrows } from '../components/offroad/WayArrows'
+import { WayCamera } from '../components/offroad/WayCamera'
 import { TrailHistory } from '../components/offroad/History'
 import { MapDownloads } from '../components/offroad/MapDownloads'
 import { Sheet } from '../components/offroad/Sheet'
@@ -42,6 +44,7 @@ import {
   stopBacktrack,
   type TiltState,
   watchTilt,
+  wayText,
 } from '../lib/offroad'
 import { distM, type LatLon, type TrailPoint } from '../lib/offroadCore'
 import { notify } from '../lib/events'
@@ -174,7 +177,13 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
     })
   }, [])
   useEffect(place, [place, dial, win.width, win.height, insets.top, insets.left])
-  const lens = lensOn ? hole : null
+  /** imaginea camerei pe tot ecranul, cu săgețile drumului înapoi peste ea */
+  const [full, setFull] = useState(false)
+  const camFull = full && !!cam && !camOff
+  const lens = useMemo<LensRect | null>(
+    () => (camFull ? { x: 0, y: 0, size: win.width, h: win.height } : lensOn ? hole : null),
+    [camFull, win.width, win.height, lensOn, hole],
+  )
   useEffect(() => setLens(lens), [lens])
   useEffect(() => () => setLens(null), [])
 
@@ -217,6 +226,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
       else if (sheet) setSheet(null)
       else if (level && tiltOn) setLevel(false)
       else if (map) setMap(null)
+      else if (camFull) setFull(false)
       else if (dash) setDash(false)
       else askFinish()
       return true
@@ -235,6 +245,10 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
             : tiltOn && !o.zero
               ? { text: tr('Pune înclinometrul la zero pe loc drept, ca să pornească avertizarea de răsturnare.'), color: colors.orange, onPress: zero }
               : null
+
+  /** același mesaj, peste harta mare și peste imaginea pe tot ecranul */
+  const danger = banner && !banner.onPress ? { text: banner.text, color: banner.color, strong: tilt?.level === 2 } : null
+  const way = { back: g ? { guidance: fresh ? g.guidance : null, total: g.guide.total } : null, onStart: () => goBack(), onStop: stopBacktrack }
 
   const setCenter = (center: typeof o.center) => updateSettings((x) => ({ ...x, offroad: { ...x.offroad, center } }))
   const headingFrom = gpsHeading
@@ -261,6 +275,11 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           {mapOn && !map && (
             <View style={[st.middle, { width: middle, height: middle, borderRadius: middle / 2, left: (dial - middle) / 2, top: (dial - middle) / 2 }]}>
               <OffroadMap compact source={source} theme={mapTheme} pos={pos} heading={hdg} meters={SCALES[scale]} trail={trail?.pts} route={back} obstacles={marks} feet={s.speedUnit === 'mph'} onError={() => setMapBroken(true)} />
+            </View>
+          )}
+          {lensOn && g && (
+            <View pointerEvents="none" style={[st.middle, { width: middle, height: middle, borderRadius: middle / 2, left: (dial - middle) / 2, top: (dial - middle) / 2 }]}>
+              <WayArrows compact width={middle} height={middle} heading={hdg} guidance={fresh ? g.guidance : null} />
             </View>
           )}
           <Pressable disabled={lensOn} onPress={() => setScale((x) => (x + 1) % SCALES.length)} accessibilityLabel={tr('Schimbă scara hărții')}>
@@ -294,7 +313,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           </Pressable>
         </View>
         <View style={st.cornerBL}>
-          <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Harta pe tot ecranul')} onPress={() => showMap()} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
+          <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel={lensOn ? tr('Camera pe tot ecranul') : tr('Harta pe tot ecranul')} onPress={() => (lensOn ? setFull(true) : showMap())} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
             <Ionicons name="expand" size={20} color={colors.text} />
           </Pressable>
         </View>
@@ -346,7 +365,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
               {fmtDist(g.guidance?.remaining ?? g.guide.total)} <Text style={st.muted}>{tr('până la start')}</Text>
             </Text>
             <Text style={[st.muted, g.guidance?.offRoute && { color: colors.orange }]}>
-              {g.guidance?.offRoute ? tr('ești la {0} de traseu, săgeata arată spre el', { 0: fmtDist(g.guidance.off) }) : tr('urmează săgeata albastră')}
+              {fresh ? wayText(hdg) : tr('aștept semnalul GPS')}
             </Text>
           </View>
           <Pressable hitSlop={10} onPress={stopBacktrack} style={st.guideStop}>
@@ -418,7 +437,9 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
 
   return (
     <View ref={root} collapsable={false} style={[st.fill, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }, lens && { backgroundColor: 'transparent' }]}>
-      {lens && <Mask w={win.width} h={win.height} lens={lens} />}
+      {lens && !camFull && <Mask w={win.width} h={win.height} lens={lens} />}
+      {!camFull && (
+        <>
       <View style={st.head}>
         <Pressable hitSlop={14} onPress={askFinish} style={st.exit} accessibilityRole="button" accessibilityLabel={tr('Ieși din Offroad')}>
           <Ionicons name="chevron-back" size={22} color={colors.text} />
@@ -465,6 +486,28 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           </View>
         </View>
       )}
+        </>
+      )}
+
+      {camFull && !map && (
+        <WayCamera
+          theme={mapTheme}
+          source={source}
+          pos={pos}
+          heading={hdg}
+          altitude={alt}
+          speed={speed}
+          trail={trail?.pts ?? NONE}
+          route={back}
+          obstacles={marks}
+          portrait={portrait}
+          way={way}
+          alert={danger}
+          onMark={() => setSheet('mark')}
+          onMap={() => showMap()}
+          onClose={() => setFull(false)}
+        />
+      )}
 
       {dash && camOff && (
         <CameraOffDash
@@ -472,7 +515,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           heading={hdg}
           altitude={alt}
           grade={orient.grade}
-          alert={banner && !banner.onPress ? { text: banner.text, color: banner.color, strong: tilt?.level === 2 } : null}
+          alert={danger}
           onPower={() => cameraActions.current?.power()}
           onMap={() => {
             setDash(false)
@@ -496,9 +539,10 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           obstacles={marks}
           whole={!!map.saved}
           portrait={portrait}
-          way={map.saved ? undefined : { back: g ? { guidance: fresh ? g.guidance : null, total: g.guide.total } : null, onStart: () => goBack(), onStop: stopBacktrack }}
-          alert={banner && !banner.onPress ? { text: banner.text, color: banner.color, strong: tilt?.level === 2 } : null}
+          way={map.saved ? undefined : way}
+          alert={danger}
           onMark={() => setSheet('mark')}
+          onCamera={cam && !camOff && !map.saved ? () => (setMap(null), setFull(true)) : undefined}
           onClose={() => setMap(null)}
         />
       )}

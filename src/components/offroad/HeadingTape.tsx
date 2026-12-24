@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { memo, useEffect, useRef, useState } from 'react'
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native'
 import Svg, { G, Line, Path, Text as SvgText } from 'react-native-svg'
-import { fmtDist } from '../../lib/offroad'
+import { fmtDist, wayText } from '../../lib/offroad'
 import { angDiff, type Guidance } from '../../lib/offroadCore'
 import { t as tr, useLang, windName } from '../../i18n'
 import { colors } from '../ui'
@@ -134,8 +134,8 @@ export function MapDock({ heading, way, wide }: { heading: number | null; way: W
             <Text style={st.big} numberOfLines={1} adjustsFontSizeToFit>
               {fmtDist(g?.remaining ?? way.back.total)} <Text style={st.muted}>{tr('până la start')}</Text>
             </Text>
-            <Text style={[st.muted, g?.offRoute && { color: colors.orange }]} numberOfLines={2}>
-              {!g ? tr('aștept semnalul GPS') : g.offRoute ? tr('ești la {0} de traseu, săgeata arată spre el', { 0: fmtDist(g.off) }) : tr('urmează săgeata albastră')}
+            <Text style={[st.next, g?.offRoute && { color: colors.orange }]} numberOfLines={2}>
+              {g ? wayText(heading) : tr('aștept semnalul GPS')}
             </Text>
           </View>
           <Pressable accessibilityRole="button" hitSlop={8} onPress={way.onStop} style={({ pressed }) => [st.btn, pressed && { opacity: 0.6 }]}>
@@ -166,6 +166,7 @@ const st = StyleSheet.create({
   arrow: { width: 60, height: 60, borderRadius: 30, borderWidth: 2, backgroundColor: '#0e1013', alignItems: 'center', justifyContent: 'center' },
   big: { color: colors.text, fontSize: 24, fontWeight: '800', fontVariant: ['tabular-nums'] },
   muted: { color: colors.muted, fontSize: 12, fontWeight: '500' },
+  next: { color: '#bfefff', fontSize: 14, fontWeight: '700' },
   btn: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10, backgroundColor: colors.chip },
   btnText: { color: colors.text, fontSize: 13, fontWeight: '700' },
   start: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 10, backgroundColor: colors.chip },

@@ -11,6 +11,7 @@ import { clearAlert, hudAlert, type AlertTone } from './hudAlerts'
 import {
   acceptPoint,
   type CarTilt,
+  angDiff,
   carTilt,
   carZero,
   distM,
@@ -279,8 +280,9 @@ export function resetAtLaunch() {
 
 /** Pornește / oprește modul Offroad. La oprire traseul în curs se salvează, nu rămâne agățat. */
 export function setOffroad(enabled: boolean) {
+  // drumul înapoi e al modului din care a fost pornit
+  if (enabled !== getSettings().offroad.enabled) stopBacktrack()
   if (!enabled) {
-    stopBacktrack()
     stopTrail()
     clearAlert('offroad')
   }
@@ -328,9 +330,24 @@ export function startBacktrack(pts: readonly TrailPoint[] = trail?.pts ?? []): b
   if (path.length < 2) return false
   guide = new RouteGuide(path)
   toldOff = false
-  guidance = fix ? guide.update({ lat: fix.latitude, lon: fix.longitude }) : null
+  // în celelalte moduri poziția se ține minte doar cât e pornită întoarcerea: una veche ar arăta aiurea
+  guidance = fix && Date.now() - fix.t < 10_000 ? guide.update({ lat: fix.latitude, lon: fix.longitude }) : null
   emit()
   return true
+}
+
+/** Ce urmează pe drumul înapoi, într-un rând: încotro și peste cât, nu numele drumului. */
+export function wayText(heading: number | null): string {
+  if (!guide || !guidance) return tr('aștept semnalul GPS')
+  if (guidance.offRoute) return tr('ești la {0} de traseu, săgeata arată spre el', { 0: fmtDist(guidance.off) })
+  if (heading != null && Math.abs(angDiff(heading, guidance.bearing)) > 130) return tr('întoarce mașina')
+  const turn = guide.nextTurn()
+  if (!turn) return heading != null && Math.abs(angDiff(heading, guidance.bearing)) < 45 ? tr('mergi înainte') : tr('urmează săgețile albastre')
+  const now = turn.m < 15
+  const at = { 0: fmtDist(Math.round(turn.m / 10) * 10) }
+  if (Math.abs(turn.deg) > 130) return now ? tr('acum întoarce') : tr('în {0} întoarce', at)
+  if (turn.deg > 0) return now ? tr('acum la dreapta') : tr('în {0} la dreapta', at)
+  return now ? tr('acum la stânga') : tr('în {0} la stânga', at)
 }
 
 export function stopBacktrack() {
@@ -377,6 +394,27 @@ function warn(text: string, tone: AlertTone, sound: () => void) {
   if (!getSettings().alertsMuted) sound()
 }
 
+function followWay(here: LatLon) {
+  if (!guide) return
+  guidance = guide.update(here)
+  if (guidance.arrived) {
+    guide = null
+    guidance = null
+    warn(tr('Ai ajuns la începutul traseului'), 'ok', softBeep)
+  } else if (guidance.offRoute && !toldOff) {
+    toldOff = true
+    warn(tr('Ai ieșit de pe traseu: săgeata arată spre el'), 'warn', softBeep)
+  } else if (!guidance.offRoute) toldOff = false
+}
+
+/** O probă GPS în celelalte moduri de condus: doar drumul înapoi, fără traseu, obstacole și grafice. */
+export function wayGps(g: GpsFix) {
+  if (!guide) return
+  fix = { ...g, t: Date.now() }
+  followWay({ lat: g.latitude, lon: g.longitude })
+  emit()
+}
+
 /** O probă GPS, cât modul Offroad e pornit. `altitude` = cea din barometru, dacă telefonul are. */
 export function offroadGps(g: GpsFix, altitude: number | null) {
   loadOffroad()
@@ -389,17 +427,7 @@ export function offroadGps(g: GpsFix, altitude: number | null) {
   history.speed.push(g.speed, fix.t)
   if (g.speed != null && g.speed > peaks.speed && (g.accuracy ?? 99) <= 30) peaks.speed = g.speed
   if (Date.now() - lastFlush > 10_000) flush()
-  if (guide) {
-    guidance = guide.update(here)
-    if (guidance.arrived) {
-      guide = null
-      guidance = null
-      warn(tr('Ai ajuns la începutul traseului'), 'ok', softBeep)
-    } else if (guidance.offRoute && !toldOff) {
-      toldOff = true
-      warn(tr('Ai ieșit de pe traseu: săgeata arată spre el'), 'warn', softBeep)
-    } else if (!guidance.offRoute) toldOff = false
-  }
+  followWay(here)
   if (s.obstacleAlerts && obstacles.length) {
     // la pas GPS-ul nu știe încotro mergi: anunțăm din orice direcție
     const hdg = g.speed != null && g.speed > 1.5 ? g.heading : null

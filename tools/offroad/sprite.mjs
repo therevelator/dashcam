@@ -30,6 +30,8 @@ const icons = {
 }
 const big = {
   me: `<path d="M20 4 33 35 20 28 7 35Z" fill="#1f8fff" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/>`,
+  // drumul înapoi: vârful spre dreapta, că pe o linie semnul stă de-a lungul ei
+  way: `<path d="M10 7h9l12 13-12 13h-9l12-13Z" fill="#8fe6ff" fill-opacity="0.95" stroke="#0b6fd0" stroke-width="1.6" stroke-linejoin="round"/>`,
   dot: `<circle cx="20" cy="20" r="10" fill="#1f8fff" stroke="#fff" stroke-width="4"/>`,
 }
 

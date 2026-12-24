@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
 import { boxOf, inRomania, type LatLon } from '../../lib/map/geo'
 import { useOfflineMap } from '../../lib/map/offline'
-import { useSteadySource } from '../../lib/map/source'
+import { RELIEF_CREDIT, useRelief, useSteadySource } from '../../lib/map/source'
 import { type MapTheme, PALETTES } from '../../lib/map/style'
 import { fmtAlt } from '../../lib/offroad'
 import type { TrailPoint } from '../../lib/offroadCore'
@@ -38,6 +38,7 @@ export function MapScreen({
   way,
   alert,
   onMark,
+  onCamera,
   onClose,
 }: {
   theme: MapTheme
@@ -60,6 +61,8 @@ export function MapScreen({
   alert?: { text: string; color: string; strong: boolean } | null
   /** lipsește la un drum încheiat: nu ești acolo ca să marchezi */
   onMark?: () => void
+  /** trece pe imaginea camerei; lipsește când camera e oprită */
+  onCamera?: () => void
   onClose: () => void
 }) {
   useLang()
@@ -68,7 +71,9 @@ export function MapScreen({
   const low = useWindowDimensions().height < 500
   const s = useSettings()
   const mph = s.speedUnit === 'mph'
+  const map3d = s.offroad.map3d
   const offline = useOfflineMap()
+  const relief = useRelief()
   const map = useRef<OffroadMapRef>(null)
   const start = useMemo(() => (whole ? boxOf(trail) : null), [whole, trail])
   const [follow, setFollow] = useState(!whole)
@@ -101,6 +106,7 @@ export function MapScreen({
           route={route}
           obstacles={obstacles}
           feet={mph}
+          tilted={map3d && !whole}
           start={start}
           below={way && dock ? dock + insets.bottom + 10 : 0}
           onPan={() => setFollow(false)}
@@ -139,15 +145,24 @@ export function MapScreen({
           <View pointerEvents="box-none" style={{ flex: 1, gap: 8, alignItems: 'flex-start', justifyContent: 'flex-end' }}>
             <View pointerEvents="box-none" style={{ gap: 8, flexDirection: low ? 'row' : 'column' }}>
               {onMark && <Round icon="warning" color="#ffd23f" label={tr('Marchează un obstacol')} onPress={onMark} />}
+              {onCamera && <Round icon="videocam" label={tr('Arată camera')} onPress={onCamera} />}
               <Round icon="help" label={tr('Legenda hărții')} onPress={() => setSheet('legend')} />
             </View>
             {source && (
               <Text style={[st.credit, { color: PALETTES[theme].roadText, backgroundColor: PALETTES[theme].halo }]} numberOfLines={2}>
                 {source.credit}
+                {relief.tiles && source.kind === 'romania' && RELIEF_CREDIT}
               </Text>
             )}
           </View>
           <View style={{ gap: 8, flexDirection: low ? 'row' : 'column' }}>
+            {!whole && (
+              <Round
+                text={map3d ? '2D' : '3D'}
+                label={map3d ? tr('Harta plată') : tr('Harta 3D')}
+                onPress={() => updateSettings((x) => ({ ...x, offroad: { ...x.offroad, map3d: !map3d } }))}
+              />
+            )}
             <Round icon="add" label={tr('Apropie')} onPress={() => map.current?.zoomBy(1)} />
             <Round icon="remove" label={tr('Depărtează')} onPress={() => map.current?.zoomBy(-1)} />
             {follow ? (
@@ -227,7 +242,7 @@ function Legend({ theme }: { theme: MapTheme }) {
   )
 }
 
-function Value({ v, unit }: { v: string; unit: string }) {
+export function Value({ v, unit }: { v: string; unit: string }) {
   return (
     <View style={{ alignItems: 'center', minWidth: 62 }}>
       <Text style={st.value}>{v}</Text>
@@ -236,10 +251,10 @@ function Value({ v, unit }: { v: string; unit: string }) {
   )
 }
 
-function Round({ icon, label, color = colors.text, onPress }: { icon: Icon; label: string; color?: string; onPress: () => void }) {
+export function Round({ icon, text, label, color = colors.text, onPress }: { icon?: Icon; /** în locul pictogramei */ text?: string; label: string; color?: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={onPress} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
-      <Ionicons name={icon} size={26} color={color} />
+      {icon ? <Ionicons name={icon} size={26} color={color} /> : <Text maxFontSizeMultiplier={1} style={[st.roundText, { color }]}>{text}</Text>}
     </Pressable>
   )
 }
@@ -269,6 +284,7 @@ const st = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 12, fontWeight: '500' },
   bottom: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
   round: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', backgroundColor: BG, borderWidth: 1, borderColor: colors.border },
+  roundText: { fontSize: 18, fontWeight: '800' },
   credit: { fontSize: 10, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, overflow: 'hidden', opacity: 0.85 },
   note: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', maxWidth: 620, gap: 12, backgroundColor: BG, borderRadius: 12, padding: 12 },
   noteText: { flex: 1, color: colors.text, fontSize: 13, lineHeight: 18 },

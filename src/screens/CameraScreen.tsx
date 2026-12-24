@@ -58,6 +58,7 @@ import {
 import { dropOpenTrip, saveOpenTrip } from '../lib/tripRecovery'
 import { QuickActions } from '../components/QuickActions'
 import { QuickPanel } from '../components/QuickPanel'
+import { RoadWay, startWayBack } from '../components/offroad/RoadWay'
 import { QuickPicker } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
 import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine'
@@ -77,7 +78,7 @@ import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { CERTAIN_H } from '../lib/impactDetector'
 import { useLocation } from '../hooks/useLocation'
 import { useOffroad } from '../hooks/useOffroad'
-import { setOffroad } from '../lib/offroad'
+import { currentGuide, setOffroad, stopBacktrack } from '../lib/offroad'
 import { CameraOffDash, CameraOffMap, setOffView } from '../components/CameraOff'
 import { debugLog } from '../lib/debugLog'
 import { errorText } from '../lib/share'
@@ -380,6 +381,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const [camClosed, setCamClosed] = useState(camOff)
   /** camera oprită și harta nu are de unde veni: se arată panoul */
   const [noMap, setNoMap] = useState(false)
+  /** harta mare, peste cameră */
+  const [wayMap, setWayMap] = useState(false)
   /** se face o poză: oprirea camerei o așteaptă, altfel ieșea eroarea „Camera is closed” */
   const [photoBusy, setPhotoBusy] = useState(false)
   // semnele de circulație: tot pe al treilea output, doar în mers (în parcare are prioritate detecția)
@@ -2309,7 +2312,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const onSave = () => (touch(), save('Buton')) // i18n-ignore: motivul salvat în date
   // imaginea din mijlocul busolei Offroad: aceeași cameră, aceleași comenzi
   const lens = useLens()
-  const lensBox = lens && !visible ? { position: 'absolute' as const, left: lens.x, top: lens.y, width: lens.size, height: lens.size } : null
+  const lensBox = lens && !visible ? { position: 'absolute' as const, left: lens.x, top: lens.y, width: lens.size, height: lens.h ?? lens.size } : null
   useEffect(() => {
     cameraActions.current = { record: onRecord, switchCamera: cycleCamera, photo: () => void takePhoto(), save: onSave, mic: toggleMic, power: onCameraPower, zoom: commitZoom }
     setCameraLive({
@@ -2466,7 +2469,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         gps={settings.showGps ? gps : undefined}
         gpsStale={gpsStale}
         compact={settings.hudCompact}
-        alertsOn={visible && !black}
+        // sub harta mare nu s-ar vedea: atunci apar ca mesaje peste tot ecranul
+        alertsOn={visible && !black && !(wayMap && !parking)}
         onRecord={onRecord}
         onSave={onSave}
         onPhoto={takePhoto}
@@ -2604,6 +2608,18 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         </View>
       )}
       {devOn && <DevPanel top={insets.top + 70} left={insets.left + 70} />}
+      {onScreen && !parking && (
+        <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onTouchStart={touch}>
+          <RoadWay
+            gps={gpsStale ? null : gps}
+            heading={orient.heading ?? gps?.heading ?? null}
+            altitude={orient.altitude ?? gps?.altitude ?? null}
+            arrows={!camOff}
+            mapOpen={wayMap}
+            onMap={setWayMap}
+          />
+        </View>
+      )}
       {horizon && <HorizonLevel onClose={() => setHorizon(false)} />}
 
       {signs.active && signsDiag && <SignDiagLayer diag={signs.diag} stats={signs.stats} insets={insets} portrait={portrait} />}
@@ -2664,6 +2680,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           onOpenMenu={() => (setQuick(false), onOpenSettings())}
           onOpenDashboard={onOpenDrive ? () => (setQuick(false), onOpenDrive()) : undefined}
           onOpenObd={onOpenObd ? () => (setQuick(false), onOpenObd()) : undefined}
+          onMap={parking ? undefined : () => (setQuick(false), setWayMap(true))}
+          wayOn={!!currentGuide()}
+          onWay={parking ? undefined : () => (setQuick(false), currentGuide() ? stopBacktrack() : startWayBack())}
           onOpenOffroad={
             onOpenOffroad
               ? () => {
@@ -2690,6 +2709,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
 
 /** camera din față (dual) în imaginea rotundă: jos la mijloc, unde cercul are loc pentru ea */
 const lensPip = (l: LensRect) => {
+  // pe tot ecranul stă în dreapta sus, ca pe ecranul camerei
+  if (l.h) return { left: l.x + l.size * 0.68, top: l.y + l.h * 0.14, width: l.size * 0.28, height: Math.min(l.h * 0.22, l.size * 0.21) }
   const width = l.size * 0.3
   return { left: l.x + (l.size - width) / 2, top: l.y + l.size * 0.7, width, height: l.size * 0.22 }
 }

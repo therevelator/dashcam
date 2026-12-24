@@ -252,6 +252,33 @@ def offroad(a):
     a.check(a.settings().get('activeModeId') in ('zi', 'noapte'), 'după Finish nu pornește alt mod')
 
 
+def way(a):
+    """drumul înapoi și harta 3D: întâi pe drum (Zi), apoi în Offroad; munte, ca să se vadă relieful"""
+    a.gps.lat, a.gps.lon = 45.4130, 25.5350; a.gps.hdg = 0; a.gps.kmh = 0; time.sleep(4)
+    both = lambda n, wait=3: (time.sleep(wait), a.shot(f'{n}-portret'), a.say(a.texts()), a.land(True), time.sleep(wait), a.shot(f'{n}-landscape'), a.land(False), time.sleep(2))
+    a.tap('^Acces rapid$'); a.shot('acces-rapid'); a.tap('^Arată drumul înapoi$'); time.sleep(1); a.shot('fara-drum')
+    a.check(not a.find('până la start'), 'fără drum înregistrat nu se inventează o întoarcere')
+    a.tap('^Pornește$'); a.gps.kmh = 50; time.sleep(25); a.gps.hdg = 90; time.sleep(20)
+    a.tap('^Acces rapid$'); a.tap('^Arată drumul înapoi$'); time.sleep(3); a.shot('drum-intoarce-masina'); a.say(a.texts())
+    a.check(bool(a.find('până la start')), 'pe drum pornește întoarcerea'); a.check(bool(a.find('întoarce mașina')), 'cu spatele la drum spune să întorci')
+    a.gps.hdg = 270; time.sleep(5); both('drum-inapoi', 1)
+    a.tap('^Harta pe tot ecranul$'); both('drum-harta-3d', 10)
+    a.check(bool(a.find('^Harta plată$')), 'harta se deschide 3D'); a.tap('^Harta plată$'); time.sleep(4); a.shot('drum-harta-2d')
+    a.check(a.settings()['offroad'].get('map3d') is False, '2D se ține minte'); a.tap('^Harta 3D$')
+    a.back(); time.sleep(2); a.check(bool(a.find('^Acces rapid$')), 'Înapoi din hartă duce la cameră')
+    a.tap('^Oprește întoarcerea$', must=False); time.sleep(1); a.check(not a.find('până la start'), 'întoarcerea se oprește')
+    a.tap('^Oprește$', must=False); a.gps.kmh = 0; time.sleep(4)
+    # Offroad: busolă, imagine pe tot ecranul, hartă
+    a.gps.hdg = 0; a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(6)
+    a.gps.kmh = 40; time.sleep(25); a.gps.hdg = 90; time.sleep(20); a.shot('offroad')
+    a.tap('^Întoarcere$'); a.gps.hdg = 270; a.gps.kmh = 25; time.sleep(5); both('offroad-busola', 1)
+    a.tap('^Camera pe tot ecranul$'); both('offroad-camera', 2)
+    a.check(bool(a.find('^Fă o poză$')) and bool(a.find('^Busolă: ')), 'camera pe tot ecranul are butoane și busolă')
+    a.tap('^Harta pe tot ecranul$'); both('offroad-harta-3d', 8)
+    a.tap('^Arată camera$'); time.sleep(3); a.shot('offroad-camera-din-harta'); a.check(bool(a.find('^Fă o poză$')), 'din hartă se trece la cameră')
+    a.back(); time.sleep(2); a.check(bool(a.find('^Încheie$')), 'Înapoi duce la ecranul Offroad'); a.shot('offroad-la-loc')
+
+
 def no_frames(a):
     """pe emulatorul cu Android 9 codorul video nu primește cadre: aplicația trebuie să observe, nu să arate REC degeaba"""
     a.wait('^Pornește$', 25); a.tap('^Pornește$'); time.sleep(40); a.shot('fara-cadre'); a.say(a.texts()); a.say('buclă', a.clips())
@@ -329,6 +356,7 @@ SUITES = {
     'drive': [first_run, record, joints, killed, clips_screen, parking, live],
     'offroad': [first_run, offroad],
     'map': [first_run, offroad],
+    'way': [first_run, way],
 }
 if __name__ == '__main__':
     suite, apk, out = sys.argv[1:4]

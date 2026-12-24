@@ -82,7 +82,7 @@ export function GoproPip({ portrait, winW, winH, top, right, show, full, watched
 
   // pe tot ecranul: cadrul 16:9 întreg, netăiat, ca imaginea telefonului
   // în busola Offroad: umple cercul, marginile cadrului ies din el
-  const fw = lens ? (lens.size * 16) / 9 : Math.min(winW, (winH * 16) / 9)
+  const fw = lens ? Math.max(lens.size, ((lens.h ?? lens.size) * 16) / 9) : Math.min(winW, (winH * 16) / 9)
   const fh = (fw * 9) / 16
   const why = live
     ? cam?.recording
@@ -98,7 +98,7 @@ export function GoproPip({ portrait, winW, winH, top, right, show, full, watched
     <Animated.View
       {...(full ? {} : drag.panHandlers)}
       pointerEvents={full ? 'none' : 'auto'}
-      style={full ? [st.full, lens && { left: lens.x, top: lens.y, right: undefined, bottom: undefined, width: lens.size, height: lens.size, overflow: 'hidden' }] : [st.box, { left: winW - right - width, top, width, height }, { transform: drag.transform }]}
+      style={full ? [st.full, lens && { left: lens.x, top: lens.y, right: undefined, bottom: undefined, width: lens.size, height: lens.h ?? lens.size, overflow: 'hidden' }] : [st.box, { left: winW - right - width, top, width, height }, { transform: drag.transform }]}
     >
       {!full && (
         <View style={st.bar}>

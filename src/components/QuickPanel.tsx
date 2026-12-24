@@ -29,6 +29,9 @@ export function QuickPanel({
   onOpenDashboard,
   onOpenObd,
   onOpenOffroad,
+  onMap,
+  wayOn,
+  onWay,
 }: {
   portrait: boolean
   insets: EdgeInsets
@@ -39,6 +42,11 @@ export function QuickPanel({
   onOpenDashboard?: () => void
   onOpenObd?: () => void
   onOpenOffroad?: () => void
+  /** harta mare; lipsește în Parcare */
+  onMap?: () => void
+  /** drumul înapoi e pornit */
+  wayOn?: boolean
+  onWay?: () => void
 }) {
   const { tablet, k } = useScreenLayout()
   // „înapoi” închide panoul, nu aplicația
@@ -121,9 +129,11 @@ export function QuickPanel({
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={{ paddingBottom: 8 }}>
-          {onOpenOffroad && (
+          {(onOpenOffroad || onMap) && (
             <View style={[st.links, { marginTop: 6, marginBottom: 6 }]}>
-              <Link icon="compass-outline" label={tr('Mod Offroad')} onPress={onOpenOffroad} />
+              {onOpenOffroad && <Link icon="compass-outline" label={tr('Mod Offroad')} onPress={onOpenOffroad} />}
+              {onWay && <Link icon="return-up-back" label={wayOn ? tr('Oprește drumul înapoi') : tr('Arată drumul înapoi')} onPress={onWay} />}
+              {onMap && <Link icon="map-outline" label={tr('Harta 3D')} onPress={onMap} />}
             </View>
           )}
           <View style={st.grid}>

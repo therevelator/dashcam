@@ -182,6 +182,7 @@ Older features still unconfirmed include OBD-II with a real adapter, plate blur,
 
 Do not start these unless the owner asks:
 
+- **Navigation on the offline map** (to-do, asked for by the owner on 2026-12-25): routes to a chosen place computed on the phone, without signal, with road names in the turn hints. Today the app only leads back along a road already driven.
 - Departure and accident alerts: cancelled by the owner.
 - The 100 ms accelerometer in `useLive`, gaps in plate blur, and signs that are only a few pixels wide at 40 m: left as they are for now.
 

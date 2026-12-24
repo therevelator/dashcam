@@ -2,9 +2,10 @@ import { Camera, type CameraRef, GeoJSONSource, Layer, Map, type MapRef, type Vi
 import { memo, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { type NativeSyntheticEvent, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
+import type { ExpressionSpecification } from '@maplibre/maplibre-gl-style-spec'
 import { mapAssets } from '../../lib/map/assets'
 import { type Box, type LatLon, zoomFor } from '../../lib/map/geo'
-import type { MapSource } from '../../lib/map/source'
+import { type MapSource, useRelief } from '../../lib/map/source'
 import { mapStyle, type MapTheme, PALETTES } from '../../lib/map/style'
 import { distM, isGap, type TrailPoint } from '../../lib/offroadCore'
 
@@ -12,6 +13,8 @@ const TRAIL = '#ff7a00'
 const ROUTE = '#12a5e8'
 /** punctele vechi ale traseului stau într-o sursă care se schimbă rar, ca să nu trecem 20 000 la fiecare metru */
 const CHUNK = 200
+/** cât se înclină harta 3D; peste atât numele din depărtare se calcă */
+const TILT = 55
 /** cât durează o mutare a camerei: puțin peste pasul busolei, ca mișcarea să curgă */
 const EASE_MS = 300
 
@@ -65,6 +68,7 @@ export const OffroadMap = memo(function OffroadMap({
   obstacles = CLEAR,
   feet = false,
   compact = false,
+  tilted = false,
   start,
   onPan,
   onCenter,
@@ -93,6 +97,8 @@ export const OffroadMap = memo(function OffroadMap({
   feet?: boolean
   /** în busolă: fără gesturi, iar cercul e tăiat de cine o pune acolo */
   compact?: boolean
+  /** 3D: privită din spatele mașinii, cu relief */
+  tilted?: boolean
   /** unde se deschide, dacă nu pe mașină */
   start?: Box | null
   /** omul a mutat harta cu degetul */
@@ -127,7 +133,11 @@ export const OffroadMap = memo(function OffroadMap({
   }, [])
 
   const { schema, url, tiles } = source
-  const style = useMemo(() => (assets ? mapStyle({ schema, url, tiles, theme, assets, feet }) : null), [assets, schema, url, tiles, theme, feet])
+  const heights = useRelief()
+  // busola și harta din colț sunt mici: umbrele nu s-ar vedea, dar ar costa
+  const relief = compact ? null : heights
+  const style = useMemo(() => (assets ? mapStyle({ schema, url, tiles, theme, assets, feet, relief, raised: tilted }) : null), [assets, schema, url, tiles, theme, feet, relief, tilted])
+  const pitch = tilted ? TILT : 0
 
   // pe tot ecranul mașina stă în treimea de jos, ca să se vadă drumul din față
   const lookAhead = !compact && headingUp ? Math.round(((size.h || win.height) - below) * 0.3) : 0
@@ -141,13 +151,21 @@ export const OffroadMap = memo(function OffroadMap({
         zoom: zoom.current,
         ...(headingUp ? heading != null && { bearing: heading } : { bearing: 0 }),
         padding: { top: lookAhead, right: 0, bottom: below, left: 0 },
+        pitch,
         duration: EASE_MS,
         easing: 'linear',
       })
     } catch {
       // camera nu e încă legată de hartă: vine următoarea poziție
     }
-  }, [place, heading, headingUp, meters, size.w, lookAhead, below, style])
+  }, [place, heading, headingUp, meters, size.w, lookAhead, below, style, pitch])
+  // mutată cu degetul, harta nu mai e condusă de efectul de mai sus: înclinarea se schimbă separat
+  useEffect(() => {
+    try {
+      if (!follow) camera.current?.zoomTo(zoom.current, { pitch, duration: 400 })
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pitch])
 
   const settle = async (v: Partial<{ zoom: number; box: Box }>) => {
     if (v.zoom != null) zoom.current = v.zoom
@@ -167,8 +185,9 @@ export const OffroadMap = memo(function OffroadMap({
     const center = { lon: v.center[0], lat: v.center[1] }
     if (v.userInteraction) {
       zoom.current = v.zoom
-      // doar apropiată sau rotită, harta rămâne pe mașină; mutată cu peste o optime de ecran, nu
-      const perPoint = distM({ lat: v.bounds[1], lon: v.bounds[0] }, { lat: v.bounds[3], lon: v.bounds[2] }) / Math.hypot(size.w || 1, size.h || 1)
+      // doar apropiată sau rotită, harta rămâne pe mașină; mutată cu peste o optime de ecran, nu;
+      // înclinată, partea de sus e mult mai departe, deci pragul crește
+      const perPoint = ((40_075_016.686 * Math.cos((center.lat * Math.PI) / 180)) / 512 / 2 ** v.zoom) * (tilted ? 2 : 1)
       if (pos && follow && distM(center, pos) / perPoint > Math.abs(lookAhead - below) / 2 + Math.min(size.w, size.h) / 8) onPan?.()
     } else if (!follow) zoom.current = v.zoom
     touching.current = false
@@ -195,7 +214,7 @@ export const OffroadMap = memo(function OffroadMap({
   const me = useMemo(() => collection(pos && !arrow ? [point(pos, { heading: heading ?? 0, icon: heading == null ? 'dot' : 'me' })] : []), [pos, heading, arrow])
 
   if (!style) return <View style={[StyleSheet.absoluteFill, { backgroundColor: PALETTES[theme].land }]} />
-  const initial = start ? { bounds: start, padding: { top: pad, right: pad, bottom: pad, left: pad } } : { center: (pos ? [pos.lon, pos.lat] : [25, 45.9]) as [number, number], zoom: pos ? zoom.current : 6, bearing: headingUp ? heading ?? 0 : 0, padding: { top: follow ? lookAhead : 0, right: 0, bottom: follow ? below : 0, left: 0 } }
+  const initial = start ? { bounds: start, padding: { top: pad, right: pad, bottom: pad, left: pad } } : { center: (pos ? [pos.lon, pos.lat] : [25, 45.9]) as [number, number], zoom: pos ? zoom.current : 6, pitch, bearing: headingUp ? heading ?? 0 : 0, padding: { top: follow ? lookAhead : 0, right: 0, bottom: follow ? below : 0, left: 0 } }
   return (
     <View style={StyleSheet.absoluteFill} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <Map
@@ -236,8 +255,15 @@ export const OffroadMap = memo(function OffroadMap({
           <Layer id="painted" type="line" layout={ROUND} paint={{ 'line-color': ['get', 'color'], 'line-width': 5 }} />
         </GeoJSONSource>
         <GeoJSONSource id="route" data={back}>
-          <Layer id="route-case" type="line" layout={ROUND} paint={{ 'line-color': '#fff', 'line-width': 9 }} />
-          <Layer id="route" type="line" layout={ROUND} paint={{ 'line-color': ROUTE, 'line-width': 6 }} />
+          <Layer id="route-case" type="line" layout={ROUND} paint={{ 'line-color': ROUTE, 'line-width': WAY_WIDTH, 'line-opacity': 0.3 }} />
+          <Layer id="route" type="line" layout={ROUND} paint={{ 'line-color': ROUTE, 'line-width': compact ? 4 : 5, 'line-opacity': 0.75 }} />
+          {/* săgeți culcate pe drum, spre start */}
+          <Layer
+            id="route-way"
+            type="symbol"
+            layout={{ 'symbol-placement': 'line', 'symbol-spacing': compact ? 46 : 58, 'icon-image': 'way', 'icon-size': compact ? 0.6 : WAY_SIZE, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-padding': 0 }}
+            paint={{ 'icon-opacity': 0.9 }}
+          />
         </GeoJSONSource>
         <GeoJSONSource id="marks" data={marks}>
           <Layer id="marks" type="circle" paint={{ 'circle-radius': 8, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 }} />
@@ -253,7 +279,7 @@ export const OffroadMap = memo(function OffroadMap({
       {/* cât harta urmează mașina, săgeata stă pe loc și drumul curge pe sub ea */}
       {arrow && pos && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', paddingTop: lookAhead, paddingBottom: below }]}>
-          <Svg width={40} height={40}>
+          <Svg width={40} height={40} style={tilted ? { transform: [{ perspective: 300 }, { rotateX: `${TILT - 10}deg` }, { scale: 1.35 }] } : undefined}>
             <Path d={heading == null ? 'M20,11a9,9 0 1 0 0.01,0Z' : 'M20,4L33,35L20,28L7,35Z'} fill="#1f8fff" stroke="#fff" strokeWidth={3.5} strokeLinejoin="round" />
           </Svg>
         </View>
@@ -263,5 +289,7 @@ export const OffroadMap = memo(function OffroadMap({
 })
 
 const NONE: TrailPoint[] = []
+const WAY_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 9, 15, 16, 18, 26]
+const WAY_SIZE: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 0.6, 15, 0.85, 18, 1.3]
 const CLEAR: MapObstacle[] = []
 const ROUND = { 'line-cap': 'round', 'line-join': 'round' } as const
