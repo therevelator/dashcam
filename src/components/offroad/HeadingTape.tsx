@@ -85,7 +85,10 @@ export function HeadingTape({ heading, target, off }: { heading: number | null; 
               <Path d={side ? (side > 0 ? 'M8,2L26,9L8,16Z' : 'M24,2L6,9L24,16Z') : 'M16,1L28,17H4Z'} fill={off ? colors.orange : BACK} stroke="#0e1013" strokeWidth={1.5} strokeLinejoin="round" />
             </Svg>
           )}
-          <View style={[st.needle, { left: w / 2 - 1.5 }]} />
+          {/* vârf mic sus, ca să nu taie litera de sub el */}
+          <Svg width={22} height={14} style={{ position: 'absolute', top: 0, left: w / 2 - 11 }}>
+            <Path d="M1,0H21L11,13Z" fill="#ffd23f" stroke="#0e1013" strokeWidth={1.5} strokeLinejoin="round" />
+          </Svg>
           {heading != null && (
             <View style={[st.now, ahead && { backgroundColor: off ? colors.orange : BACK, borderColor: off ? colors.orange : BACK }]}>
               <Text style={[st.nowText, ahead && { color: '#0e1013' }]}>
@@ -156,7 +159,6 @@ const st = StyleSheet.create({
   dock: { gap: 8, backgroundColor: 'rgba(24,26,30,0.92)', borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 8 },
   wide: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   tape: { height: H, borderRadius: 10, overflow: 'hidden', backgroundColor: '#0e1013', alignItems: 'center', justifyContent: 'center' },
-  needle: { position: 'absolute', top: 0, height: 40, width: 3, borderRadius: 1.5, backgroundColor: '#ffd23f' },
   now: { position: 'absolute', bottom: 2, alignSelf: 'center', borderRadius: 7, borderWidth: 1.5, borderColor: '#ffd23f', backgroundColor: '#0e1013', paddingHorizontal: 8 },
   nowText: { color: '#fff', fontSize: 14, lineHeight: 18, fontWeight: '800', fontVariant: ['tabular-nums'] },
   wait: { color: colors.text, fontSize: 13, fontWeight: '700' },
