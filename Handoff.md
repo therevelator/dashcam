@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-24. Covers the code up to `f544dd4`: Offroad fixes after the first phone test, clip saving rules, themes, road signs, trip numbers, files written before use, trip recovery, exposure and Camera off.
+**Last updated:** 2026-12-24. Covers the code up to `bc73d3e`: fixes from the emulator runs (first start, recording watchdog, Offroad buttons), on top of the merge of the same day.
 
 ## Keep this file current
 
@@ -119,7 +119,7 @@ All the work that started on 2026-12-21 and is on `main`:
 
 From the latest pushes:
 
-- **The whole merge of 2026-12-24:** type check, translation check, all check scripts and browser pictures of the camera screen in all themes. The branches were compiled separately for Android; the merged code is compiled first by the `main` build.
+- **The whole merge of 2026-12-24:** ran on an Android 14 emulator: all settings pages, all themes, recording, clips, Parking, Offroad and Live, without a crash. Not on an iPhone.
 - **Offroad map on Android, silent rollover alarm in portrait, nothing recorded after Finish, offline map download:** fixed from the owner's phone test, not tried again on a phone.
 - **Clip saving rules, impact severity, P button, Retro in portrait:** simulated shocks and browser pictures only. To check: leaving Parking, a big pothole and the phone in the hand must not save a clip; a real hit must.
 - **Trip recovery, photo with signs on, files written before use:** on an Android 14 emulator, recording, loop clips, saving, coming back after a forced close, Parking and Offroad ran without a crash. Live service on Android 15 was not run. On Android 9 the app was closed by the system during the first start when Live restarted too quickly (`LiveForegroundService`); fixed.
@@ -176,6 +176,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
+| 2026-12-24 | `bc73d3e` | next one, see Actions | No more closing at first start on Android 9; GPS right after the first install, without a restart; a recording that receives no picture is noticed after 15 s and the camera restarted (Android); Offroad buttons no longer cut in portrait; Back closes Quick access; the startup warning hides after 20 s; photos named `FOTO_`; button names for screen readers in the older themes |
 | 2026-12-24 | `f544dd4` | 133 | Offroad map visible on Android, one Offroad settings screen, rollover alarm silent until zeroed, nothing records after *Finish*; clips saved only on triple tap, Save or a real hit; impacts only while recording or in Parking, severity from the shown g; P button and all themes redrawn, no g-force position setting; 30 limit for 300 m, truck and side-road signs filtered; measured maximum speed, new score rules, all exports at the top of *Trip details*, OBD only when the car answers; files written before they are used, trip saved after a force close; fast Auto exposure for high beams, no screen dimming (*Screen on* by default), Camera off button |
 | 2026-12-23 | `dfb5368` | 131 | In portrait the exposure pill moved from beside the zoom column to the top |
 | 2026-12-23 | `6bbb5eb` | 130 | Offroad as a separate area with its own recording, *Finish* summary and history, nothing starts at app launch, Parking after 5 minutes at 0 km/h and back to driving when the car moves, P button under Record, own section and clean-up for parking clips, `OffRoad_` clips in their own section, Offroad trip summary with contour map, no traffic signs in Offroad, status notes no longer cover buttons ("Resume driving" was blocked); Signs button and automatic turn-off when the phone cannot keep up; auto exposure in real EV on Android; the Serveo link keeps its address after 10 minutes; smoother preview and recording on old Android; no Telegram "fetch failed" message without internet |
@@ -185,4 +186,3 @@ Do not start these unless the owner asks:
 | 2026-12-23 | `43eef58` | 125 | New name, IronGate Drive, in the app, reports, Telegram, Live page, build files |
 | 2026-12-22 | `9c16c58` | 124 | Full trip report in the evidence ZIP and trip PDF, whole app in English, driver score weights, Cloudflare Live link works in release builds, both Live links on Telegram, new app icon |
 | 2026-12-22 | `477f286` | 123 | One speed limit at a time, implausible limits ignored, smaller signs in the overlay |
-| 2026-12-22 | `7d1b133` | 122 | GoPro Hero 6 as a second camera |
