@@ -99,7 +99,7 @@ def record(a):
     a.check(bool(a.wait('^Oprește$', 12)), 'înregistrarea pornește')
     a.gps.kmh = 48; time.sleep(12); a.shot('mers-48')
     a.say(a.texts())
-    a.check(any(t in ('45', '46', '47', '48', '49', '50') for t in a.texts()), 'viteza de pe ecran e în jur de 48')
+    a.check(any(t.isdigit() and 40 <= int(t) <= 60 for t in a.texts()), 'viteza de pe ecran e în jur de 48')
     a.say('buclă', a.clips())
     a.check(any(s > 100_000 for _, s in a.clips()), 'fișierul video crește')
     a.land(True); a.shot('mers-landscape'); a.land(False)

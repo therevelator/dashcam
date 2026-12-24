@@ -167,25 +167,27 @@ export function CameraOffDash({
   const heroW = portrait || !n ? w : Math.round(w * 0.34)
   const heroH = !hero ? 0 : !portrait || !n ? h - HEAD - GAP : Math.round(Math.min(h * 0.26, 300))
   const gridW = portrait || !hero ? w : w - heroW - GAP
-  const gridH = h - HEAD - GAP - (portrait && hero ? heroH + GAP : 0)
+  const gridH = h - HEAD - GAP - (portrait && hero ? heroH + GAP : 0) - (note || alert ? NOTE : 0)
   const cols = Math.max(2, Math.min(portrait ? (tablet ? 3 : 2) : 5, Math.floor(gridW / (tablet ? 190 : 138)), Math.ceil(Math.sqrt(n * (gridW / gridH)))))
   const rows = Math.max(1, Math.ceil(n / cols))
   const tileW = Math.floor((gridW - GAP * (cols - 1)) / cols)
   // încap toate: fiecare crește cât e loc; prea multe: rămân lizibile și lista se derulează
   const tileH = Math.max(MIN_TILE, Math.min(tablet ? 240 : 190, Math.floor((gridH - GAP * (rows - 1)) / rows)))
   const box = { w: tileW, h: tileH, accent }
+  // ultima pastilă ocupă tot ce rămâne din rândul ei
+  const lastW = gridW - ((n - 1) % cols) * (tileW + GAP)
 
   const k = s.speedUnit === 'mph' ? 2.23694 : 3.6
   const speed = gps?.speed != null ? String(Math.round(gps.speed * k)) : '—'
   const unit = s.speedUnit === 'mph' ? 'mph' : 'km/h'
   const big = Math.min(heroH * (portrait ? 0.62 : 0.42), heroW * 0.42, 210)
 
-  const render = (id: DashTile) => {
+  const render = (id: DashTile, last: boolean) => {
     const def = DASH_TILES.find((x) => x.id === id)!
-    const base = { ...box, icon: def.icon, label: tr(def.label) }
+    const base = { ...box, w: last ? lastW : tileW, icon: def.icon, label: tr(def.label) }
     switch (id) {
       case 'compass':
-        return <Tile {...base} value={heading != null ? `${Math.round(heading) % 360}°` : '—'} sub={heading != null ? windName(heading) : undefined} art={<Needle deg={heading} size={Math.min(tileH * 0.5, 74)} color={accent} />} />
+        return <Tile {...base} value={heading != null ? `${Math.round(heading) % 360}°` : '—'} sub={heading != null ? windName(heading) : undefined} art={<Needle deg={heading} size={artSize(tileH)} color={accent} />} />
       case 'altitude':
         return <Tile {...base} value={altitude != null ? String(Math.round(s.speedUnit === 'mph' ? altitude * 3.28084 : altitude)) : '—'} unit={s.speedUnit === 'mph' ? 'ft' : 'm'} />
       case 'slope':
@@ -226,7 +228,7 @@ export function CameraOffDash({
             {!!status && <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={st.sub}>{status}</Text>}
           </View>
         </Pressable>
-        <View style={{ flex: 1 }} />
+        <View style={{ flexGrow: 1 }} />
         {extra?.map((x) => <Round key={x.label} {...x} />)}
         <Round icon="map-outline" label={tr('Arată harta')} onPress={onMap} />
         {onQuick && <Round icon="options-outline" label={tr('Acces rapid')} onPress={onQuick} />}
@@ -242,10 +244,10 @@ export function CameraOffDash({
         {heroView}
         {n > 0 ? (
           <ScrollView style={{ flex: 1 }} contentContainerStyle={st.grid} showsVerticalScrollIndicator={false} alwaysBounceVertical={false}>
-            {ids.map((x) => (
-              <View key={x.id}>{render(x.id)}</View>
+            {ids.map((x, i) => (
+              <View key={x.id}>{render(x.id, i === n - 1)}</View>
             ))}
-            {obdKeys.length > 0 && <ObdTiles {...box} keys={obdKeys} onPress={onObd} />}
+            {obdKeys.length > 0 && <ObdTiles {...box} lastW={lastW} keys={obdKeys} onPress={onObd} />}
           </ScrollView>
         ) : (
           !hero && <Text style={[st.sub, { textAlign: 'center', marginTop: 40 }]}>{tr('Alege ce vrei să vezi din Setări → Ecran și temă → Când camera e oprită.')}</Text>
@@ -259,7 +261,10 @@ export function CameraOffDash({
 const PAD = 10
 const GAP = 8
 const HEAD = 48
-const MIN_TILE = 84
+const NOTE = 26
+const MIN_TILE = 104
+/** desenul dintr-o pastilă: cât rămâne între etichetă și rândul de jos */
+const artSize = (h: number) => Math.min(h * 0.5, h - 66, 74)
 
 interface TileBox {
   w: number
@@ -270,7 +275,7 @@ interface TileBox {
 }
 
 function Tile({ w, h, accent, icon, label, value, unit, sub, art, color = '#fff', faded, bar }: TileBox & { value: string; unit?: string; sub?: string; art?: ReactNode; color?: string; faded?: boolean; /** 0..1 */ bar?: { at: number; color: string } }) {
-  const room = w - 24 - (art ? Math.min(h * 0.5, 74) + 6 : 0)
+  const room = w - 24 - (art ? artSize(h) + 6 : 0)
   const size = Math.min(h * 0.34, 54, room / Math.max(2.4, value.length * 0.62 + (unit ? unit.length * 0.3 : 0)))
   return (
     <View accessible accessibilityLabel={`${label}: ${value} ${unit ?? ''} ${sub ?? ''}`} style={[st.tile, { width: w, height: h, padding: 12, justifyContent: 'space-between', opacity: faded ? 0.5 : 1 }]}>
@@ -279,7 +284,7 @@ function Tile({ w, h, accent, icon, label, value, unit, sub, art, color = '#fff'
         <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[st.label, { flex: 1 }]}>{label}</Text>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1} style={{ flexShrink: 1, color, fontSize: size, fontWeight: '800', fontVariant: ['tabular-nums'] }}>
+        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1} style={{ flexShrink: 1, color, fontSize: size, lineHeight: size * 1.15, fontWeight: '800', fontVariant: ['tabular-nums'] }}>
           {value}
           {!!unit && value !== '—' && <Text style={{ fontSize: Math.max(12, size * 0.42), color: MUTED, fontWeight: '600' }}> {unit}</Text>}
         </Text>
@@ -350,10 +355,10 @@ function SlowTile({ id, mph, ...p }: TileBox & { id: DashTile; mph: boolean }) {
   return <Tile {...p} value={now.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })} sub={now.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })} />
 }
 
-function ObdTiles({ keys, onPress, ...box }: { w: number; h: number; accent: string; keys: readonly ObdKey[]; onPress?: () => void }) {
+function ObdTiles({ keys, onPress, lastW, ...box }: { w: number; lastW: number; h: number; accent: string; keys: readonly ObdKey[]; onPress?: () => void }) {
   useObdKeys(keys)
   const items = useObdHudItems(keys)
-  return keys.map((key) => {
+  return keys.map((key, i) => {
     const def = PID_BY_KEY[key]
     const it = items?.find((x) => x.key === key)
     const [lo, hi] = def?.range ?? [0, 100]
@@ -363,6 +368,7 @@ function ObdTiles({ keys, onPress, ...box }: { w: number; h: number; accent: str
       <Pressable key={key} disabled={!onPress} onPress={onPress}>
         <Tile
           {...box}
+          w={i === keys.length - 1 ? lastW : box.w}
           icon="hardware-chip-outline"
           label={def ? metricLabel(def) : key}
           value={has ? it.text : '—'}
@@ -399,10 +405,10 @@ const MUTED = 'rgba(255,255,255,0.62)'
 const st = StyleSheet.create({
   mapBar: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', gap: 10 },
   credit: { position: 'absolute', alignSelf: 'center', fontSize: 9, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden', opacity: 0.8 },
-  round: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: BG, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
-  head: { height: HEAD, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  power: { flexShrink: 1, height: 46, borderRadius: 23, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 16, backgroundColor: '#1c1214', borderWidth: 1, borderColor: 'rgba(255,107,107,0.5)' },
-  powerText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: BG, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
+  head: { height: HEAD, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  power: { flexShrink: 1, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, backgroundColor: '#1c1214', borderWidth: 1, borderColor: 'rgba(255,107,107,0.5)' },
+  powerText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   alert: { borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: BG },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   tile: { backgroundColor: '#12161c', borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
