@@ -170,12 +170,13 @@ export function CameraOffDash({
   const gridH = h - HEAD - GAP - (portrait && hero ? heroH + GAP : 0) - (note || alert ? NOTE : 0)
   const cols = Math.max(2, Math.min(portrait ? (tablet ? 3 : 2) : 5, Math.floor(gridW / (tablet ? 190 : 138)), Math.ceil(Math.sqrt(n * (gridW / gridH)))))
   const rows = Math.max(1, Math.ceil(n / cols))
-  const tileW = Math.floor((gridW - GAP * (cols - 1)) / cols)
+  const tileW = Math.floor((gridW - 1 - GAP * (cols - 1)) / cols)
   // încap toate: fiecare crește cât e loc; prea multe: rămân lizibile și lista se derulează
   const tileH = Math.max(MIN_TILE, Math.min(tablet ? 240 : 190, Math.floor((gridH - GAP * (rows - 1)) / rows)))
   const box = { w: tileW, h: tileH, accent }
-  // ultima pastilă ocupă tot ce rămâne din rândul ei
-  const lastW = gridW - ((n - 1) % cols) * (tileW + GAP)
+  // ultima pastilă ocupă tot ce rămâne din rândul ei; cu un punct mai puțin, altfel o fracțiune de pixel o trimitea singură pe rândul următor
+  const left = (n - 1) % cols
+  const lastW = left === cols - 1 ? tileW : Math.floor(gridW - left * (tileW + GAP)) - 1
 
   const k = s.speedUnit === 'mph' ? 2.23694 : 3.6
   const speed = gps?.speed != null ? String(Math.round(gps.speed * k)) : '—'
