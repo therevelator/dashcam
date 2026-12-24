@@ -256,12 +256,12 @@ class DashcamStorageModule : Module() {
         promise.reject("ERR_NO_CONTEXT", L.tr("Aplicația nu este pornită", "The app is not running"), null)
         return@AsyncFunction
       }
-      val job = VideoPlateBlur(ctx, input, output, modelPath, { p -> progress(jobId, p) }) { count, error ->
+      val job = VideoPlateBlur(ctx, input, output, modelPath, { p -> progress(jobId, p) }, { count, error ->
         jobs.remove(jobId)
         if (error == null) promise.resolve(count)
         else if (error is InterruptedException) promise.reject("ERR_CANCELLED", L.tr("Anulat", "Cancelled"), error)
         else promise.reject("ERR_BLUR", exportError(error), error)
-      }
+      })
       jobs[jobId] = { job.cancel() }
       job.start()
     }
