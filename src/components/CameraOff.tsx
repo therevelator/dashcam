@@ -311,7 +311,7 @@ const PAD = 10
 const GAP = 8
 const HEAD = 48
 const NOTE = 26
-const MIN_TILE = 104
+const MIN_TILE = 98
 /** desenul dintr-o pastilă: cât rămâne între etichetă și rândul de jos */
 const artSize = (h: number) => Math.min(h * 0.5, h - 66, 74)
 

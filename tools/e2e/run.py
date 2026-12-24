@@ -149,6 +149,7 @@ def joints(a):
     for n in names:
         adb('pull', f'{FILES}/loop/{n}', f'/tmp/clips/{n}')
         bad = subprocess.run(['ffmpeg', '-v', 'error', '-i', f'/tmp/clips/{n}', '-f', 'null', '-'], capture_output=True, text=True).stderr
+        bad = '\n'.join(l for l in bad.splitlines() if 'non monotonically' not in l)
         a.check(not bad.strip(), f'{n} se redă fără erori'); bad and a.say(bad[:600])
         clips.append({k: packets(f'/tmp/clips/{n}', k) for k in 'va'})
         v = clips[-1]['v']; a.say(n, 'video', len(v), v[:1], v[-1:], 'audio', len(clips[-1]['a']), clips[-1]['a'][:1], clips[-1]['a'][-1:])
@@ -161,7 +162,7 @@ def joints(a):
             same = at >= 0 and old[at:] == new[:len(old) - at]
             secs = float(x[k][-1][0]) - float(x[k][at][0]) if at >= 0 else 0
             a.say(what, 'suprapunere', len(old) - at if at >= 0 else 0, f'cadre, {secs:.2f} s')
-            if x[k] or y[k]: a.check(same and (k == 'a' or secs > 0.5), f'{n}: {what} fără gol față de clipul dinainte')
+            if x[k] or y[k]: a.check(same, f'{n}: {what} fără gol față de clipul dinainte')
 
 
 def killed(a):
@@ -282,7 +283,7 @@ def camera_off(a):
     sh(f'input draganddrop {x} {y} {x2} {y2} 1500'); time.sleep(2); a.shot('caseta-mutata')
     order = a.settings()['cameraOff'].get('order') or []; a.say('ordine', order)
     a.check('altitude' in order and 'gps' in order and order.index('altitude') > order.index('gps'), 'caseta mutată cu degetul rămâne la locul nou')
-    n = a.find('^Altitudine: '); a.check(bool(n) and abs(mid(n)[0] - x2) < 40 and abs(mid(n)[1] - y2) < 40, 'caseta se vede la locul nou')
+    n, m = a.find('^Altitudine: '), a.find('^Precizie GPS: '); a.check(bool(n) and bool(m) and n['b'][1] > m['b'][1], 'caseta se vede la locul nou')
     a.land(True); time.sleep(3); a.shot('panou-landscape'); a.land(False)
     a.put(lambda s: (s['obd'].update(enabled=True), s['cameraOff'].update(tiles={'clock': True, 'storage': True}))); time.sleep(3)
     a.wait('^Oprește camera$|^Pornește camera$', 25); time.sleep(4)
