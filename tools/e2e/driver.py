@@ -183,7 +183,7 @@ class App:
             f = self.find(pat)
             if f and f['b'][3] < h * .88:  # mai jos e bara de navigare
                 return f
-            sh(f'input swipe {w//2} {int(h*.75)} {w//2} {int(h*.4)} 300'); time.sleep(0.6)
+            sh(f'input swipe {w//2} {int(h*.75)} {w//2} {int(h*.4)} 700'); time.sleep(0.6)  # lent: fără inerție care sare peste rânduri
         return None
 
     def back(self):

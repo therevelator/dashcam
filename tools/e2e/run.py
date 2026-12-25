@@ -70,7 +70,13 @@ def settings_pages(a):
             hits = [n for n in a.nodes() if n['text'] == p]
             f = hits[-1] if hits else f
         if not a.check(bool(f), f'Setări: găsesc pagina {p}'):
-            for _ in range(8): sh(f'input swipe {w//2} {int(h*.3)} {w//2} {int(h*.9)} 200')
+            # pe emulatorul lent o glisare rapidă poate conta ca atingere și deschide altă pagină
+            for _ in range(8): sh(f'input swipe {w//2} {int(h*.3)} {w//2} {int(h*.85)} 500')
+            time.sleep(1.5)
+            for _ in range(3):
+                if a.find('^Meniu$'): break
+                a.back()
+                if a.find('^Pornește$') and not a.find('^Meniu$'): a.tap('^Setări$')
             continue
         sh(f"input tap {w//3} {(f['b'][1]+f['b'][3])//2}"); time.sleep(1.2)
         a.shot('set-' + p.replace(' ', '-')); prev = None
