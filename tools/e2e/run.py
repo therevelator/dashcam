@@ -216,11 +216,16 @@ def background(a):
         a.check(len(v) > 10 and gap < 2, f'{n}: imagine fără goluri')
     a.say(*['\n  ' + l for l in log().splitlines() if re.search('segment|fundal|cameră|aplicați', l)][-60:])
     # Parcare în fundal
-    a.gps.kmh = 0; a.start(); a.wait('^Pornește$', 25); time.sleep(3); a.tap('^Parcare$'); time.sleep(8); p0 = len(a.clips() + a.clips('impact'))
+    a.gps.kmh = 0; a.start(); a.wait('^Pornește$', 25); time.sleep(3); a.shot('inainte-de-parcare')
+    a.say([n for n in a.nodes() if n['text'] == 'Parcare' or n['desc'] == 'Parcare']); a.tap('^Parcare$'); time.sleep(8); a.shot('parcare')
+    if not a.check(a.settings().get('activeModeId') not in ('zi', 'noapte'), 'după oprirea din notificare, P pornește Parcarea'):
+        a.tap('^Parcare$'); time.sleep(6); a.shot('parcare-a-doua-atingere'); a.say('a doua atingere:', a.settings().get('activeModeId'))
+    p0 = len(a.clips() + a.clips('impact'))
     sh('input keyevent 3'); time.sleep(8); a.check(cam(), 'Parcarea ține camera și în fundal')
     a.shock(); time.sleep(40); a.check(len(a.clips() + a.clips('impact')) > p0, 'lovitura în Parcare, cu aplicația în fundal, face un clip')
     a.gps.kmh = 30; time.sleep(20); a.check(a.settings().get('activeModeId') in ('zi', 'noapte'), 'la plecare trece pe condus din fundal')
     n3 = len(a.clips()); time.sleep(25); a.check(len(a.clips()) > n3, 'la plecare filmează din fundal')
+    a.say(*['\n  ' + l for l in log().splitlines()][-60:])
     # închisă din lista de aplicații recente
     sh(f'am stack list'); tid = re.search(r'taskId=(\d+): ' + PKG.replace('.', r'\.'), sh('am stack list'))
     if tid: sh(f'am stack remove {tid.group(1)}'); time.sleep(35); a.check(not keep(), 'închisă din recente: serviciul se oprește')
