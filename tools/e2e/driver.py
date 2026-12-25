@@ -13,7 +13,12 @@ def adb(*a, timeout=60, binary=False):
 
 
 def sh(cmd, timeout=60):
-    return adb('shell', cmd, timeout=timeout)
+    for i in range(3):
+        try:
+            return adb('shell', cmd, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            print('adb nu răspunde, întreb din nou:', cmd[:80], flush=True)
+    return ''
 
 
 class OldDevice:
@@ -41,7 +46,7 @@ class App:
         adb('root'); time.sleep(3); adb('wait-for-device')
         print(adb('install', '-r', apk, timeout=300), flush=True)
         # ferestrele sistemului (mod ecran complet, „nu răspunde”) acoperă aplicația
-        sh('settings put system screen_off_timeout 1800000; settings put secure immersive_mode_confirmations confirmed; settings put global hide_error_dialogs 1; settings put secure location_mode 3')
+        sh('settings put system screen_off_timeout 1800000; settings put secure immersive_mode_confirmations confirmed; settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put secure location_mode 3')
         # după pornire, Android-ul din emulator descarcă și indexează minute în șir și poate cădea sub test
         for pkg in ('com.google.android.googlequicksearchbox', 'com.google.android.apps.youtube.music', 'com.google.android.dialer', 'com.android.vending'):
             sh(f'pm disable-user --user 0 {pkg}')
