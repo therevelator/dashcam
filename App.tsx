@@ -21,7 +21,7 @@ import { TiltFlash } from './src/components/offroad/TiltFlash'
 import { OffroadScreen } from './src/screens/OffroadScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
 import { closeFinished, finishedTrail, resetAtLaunch } from './src/lib/offroad'
-import { ALL_ORIENTATIONS } from './src/lib/orientations'
+import { ALL_ORIENTATIONS, autoLock } from './src/lib/orientations'
 import { useOffroadState } from './src/hooks/useOffroad'
 import { TrailReport } from './src/components/offroad/TrailReport'
 import { ensureDirs } from './src/lib/storage'
@@ -107,14 +107,19 @@ export default function App() {
   // erorile din codul nativ (Kotlin/Swift) vin în limba aleasă
   useEffect(() => setNativeLanguage(lang()), [language])
   useEffect(() => {
-    const lock =
-      orientation === 'portrait'
-        ? ScreenOrientation.OrientationLock.PORTRAIT_UP
-        : orientation === 'landscape'
-          ? ScreenOrientation.OrientationLock.LANDSCAPE
-          : // după senzor, chiar dacă rotirea automată din sistem e oprită (telefonul stă în suport)
-            ScreenOrientation.OrientationLock.ALL
-    ScreenOrientation.lockAsync(lock).catch(() => {})
+    let stop = false
+    ;(async () => {
+      const lock =
+        orientation === 'portrait'
+          ? ScreenOrientation.OrientationLock.PORTRAIT_UP
+          : orientation === 'landscape'
+            ? ScreenOrientation.OrientationLock.LANDSCAPE
+            : await autoLock()
+      if (!stop) await ScreenOrientation.lockAsync(lock)
+    })().catch((e) => console.warn('Orientare:', e))
+    return () => {
+      stop = true
+    }
   }, [orientation])
 
   const nav = (t: NavTarget) => {
