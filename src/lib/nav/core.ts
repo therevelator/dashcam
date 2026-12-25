@@ -29,6 +29,8 @@ export interface Leg {
   path: number | null
   /** cea mai grea porțiune de potecă marcată pe hartă, scara SAC 1–6; null = harta nu spune */
   sac: number | null
+  /** traseu marcat: ieșit de pe el, te trimitem înapoi pe el, nu pe alt drum */
+  fixed?: boolean
 }
 export type PlanKind = 'car' | 'carfoot' | 'foot'
 export interface Plan {
@@ -386,6 +388,24 @@ export function readTrail(row: string): Trail | null {
   return { name, symbol, km: +km, ends, area, line, lat: first.lat, lon: first.lon }
 }
 export const trailLines = (t: Trail): LatLon[][] => t.line.split(' ').map((s) => decodeLine(s, 5))
+
+/** cât de departe de semnele traseului mai poți porni pe el, m */
+const ON_TRAIL_M = 150
+/** Traseul marcat de unde ești până la capătul lui mai depărtat; null = nu ești pe el. Bucățile rupte pe hartă nu se leagă. */
+export function trailFrom(lines: readonly LatLon[][], at: LatLon): Leg | null {
+  let best: { m: number; pts: LatLon[]; i: number } | null = null
+  for (const pts of lines)
+    for (const [i, p] of pts.entries()) {
+      const m = metres(at, p)
+      if (m <= ON_TRAIL_M && (!best || m < best.m)) best = { m, pts, i }
+    }
+  if (!best) return null
+  const run = (l: LatLon[]) => l.reduce((s, p, i) => (i ? s + metres(l[i - 1], p) : 0), 0)
+  const [back, on] = [best.pts.slice(0, best.i + 1).reverse(), best.pts.slice(best.i)]
+  const pts = run(on) >= run(back) ? on : back
+  const m = run(pts)
+  return m < 100 ? null : { mode: 'pedestrian', pts, m, secs: 0, maneuvers: [], track: null, path: null, sac: null, fixed: true }
+}
 
 const COLORS: Record<string, string> = { red: '#e0322b', blue: '#2b6fe0', yellow: '#f2c81e', green: '#2f9e44', white: '#ffffff', black: '#222222', orange: '#f08a1d', brown: '#8a5a2b', purple: '#8e44ad' }
 /** semnul de pe copaci: forma și culoarea, cât se pot citi din osmc:symbol; null = altceva, nu ghicim */

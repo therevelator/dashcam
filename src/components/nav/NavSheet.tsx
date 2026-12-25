@@ -1,17 +1,19 @@
 import { Ionicons } from '@expo/vector-icons'
-import { type ComponentProps, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react'
+import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import Svg, { Circle, Path, Rect } from 'react-native-svg'
 import { t as tr, useLang } from '../../i18n'
-import type { LatLon } from '../../lib/map/geo'
+import { boxOf, type LatLon } from '../../lib/map/geo'
 import { useOfflineNav } from '../../lib/map/offline'
-import { blaze, foldText, metres, NEAR_M, type Place, type Plan, planM, planSecs, rankPlans, type Trail, trailLines } from '../../lib/nav/core'
+import { useSteadySource } from '../../lib/map/source'
+import { blaze, foldText, metres, NEAR_M, type Place, type Plan, planM, planSecs, rankPlans, type Trail, trailFrom, trailLines } from '../../lib/nav/core'
 import { findPlans, navSupported } from '../../lib/nav/engine'
 import { navigating, startNav, stopNav } from '../../lib/nav/nav'
 import { findPlaces, findTrails, loadPlaces } from '../../lib/nav/places'
 import { fmtAlt, fmtDist } from '../../lib/offroad'
 import { updateSettings, useSettings } from '../../lib/settings'
 import { errorText } from '../../lib/share'
+import { OffroadMap } from '../offroad/OffroadMap'
 import { Sheet } from '../offroad/Sheet'
 import { NavDownload } from '../offroad/MapDownloads'
 import { colors, TextButton, ToggleRow } from '../ui'
@@ -20,7 +22,11 @@ import { kindIcon, kindName } from './kinds'
 type Icon = ComponentProps<typeof Ionicons>['name']
 interface Target extends LatLon {
   name: string
+  trail?: { lines: LatLon[][]; color: string }
 }
+/** pe harta de dinainte de plecare */
+const CAR = '#12a5e8'
+const FOOT = '#24a854'
 
 /**
  * Unde mergem: caută un loc sau un trasee marcat, alege drumul, pornește. Înainte de plecare spune dacă se ajunge cu
@@ -32,6 +38,13 @@ export function NavSheet({ pos, heading, portrait, bottom, onClose }: { pos: Lat
   const s = useSettings()
   const [to, setTo] = useState<Target | null>(null)
   const on = navigating()
+  // Înapoi: de la alegerea drumului la căutare, apoi închide
+  const back = useRef(() => {})
+  back.current = to ? () => setTo(null) : onClose
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => (back.current(), true))
+    return () => sub.remove()
+  }, [])
   return (
     <Sheet title={to ? to.name : tr('Navigație')} onClose={onClose} portrait={portrait} bottom={bottom}>
       {!navSupported() ? (
@@ -155,7 +168,7 @@ function Search({ pos, onPick }: { pos: LatLon | null; onPick: (t: Target) => vo
 function nearEnd(t: Trail, pos: LatLon | null): Target {
   const ends = trailLines(t).flatMap((l) => [l[0], l[l.length - 1]])
   const p = pos ? ends.reduce((a, b) => (metres(pos, b) < metres(pos, a) ? b : a)) : ends[0]
-  return { ...p, name: t.name || t.ends || tr('Traseu fără nume') }
+  return { ...p, name: t.name || t.ends || tr('Traseu fără nume'), trail: { lines: trailLines(t), color: blaze(t.symbol)?.color ?? '#b0309a' } }
 }
 
 /** Semnul de pe copaci, dacă se poate citi din hartă. */
@@ -203,10 +216,18 @@ function Plans({ to, pos, heading, onBack, onStart }: { to: Target; pos: LatLon 
   const dir = useRef(heading)
   dir.current = heading
   const ready = !!pos
+  const [pick, setPick] = useState(0)
+  const plan = plans?.[pick]
+  const follow = useMemo(() => (to.trail && pos ? trailFrom(to.trail.lines, pos) : null), [to, pos])
+  const go = (p: Plan) => {
+    startNav(to.name, p)
+    onStart()
+  }
   useEffect(() => {
     if (!ready) return
     let live = true
     setPlans(null)
+    setPick(0)
     setError(null)
     findPlans(from.current!, to, offroad, null).then(
       (p) => live && setPlans(rankPlans(p)),
@@ -220,6 +241,9 @@ function Plans({ to, pos, heading, onBack, onStart }: { to: Target; pos: LatLon 
   return (
     <View style={{ gap: 10 }}>
       <TextButton title={tr('Alt loc')} onPress={onBack} />
+      <Preview to={to} plan={plan} />
+      {follow && <TextButton title={tr('Urmează traseul marcat de aici: {0}', { 0: fmtDist(follow.m) })} onPress={() => go({ id: 'trail', kind: 'foot', legs: [follow], gap: 0 })} />}
+      {to.trail && <Text style={st.muted}>{tr('Drumul de mai jos duce la capătul mai apropiat al traseului. Ajuns acolo, îl poți urma tot de aici.')}</Text>}
       {!ready ? (
         <Text style={st.muted}>{tr('Aștept semnalul GPS, ca să știu de unde pleci.')}</Text>
       ) : error ? (
@@ -237,10 +261,9 @@ function Plans({ to, pos, heading, onBack, onStart }: { to: Target; pos: LatLon 
             key={p.id}
             plan={p}
             best={i === 0}
-            onPress={() => {
-              startNav(to.name, p)
-              onStart()
-            }}
+            on={i === pick}
+            onPress={() => setPick(i)}
+            onGo={() => go(p)}
           />
         ))
       )}
@@ -249,7 +272,27 @@ function Plans({ to, pos, heading, onBack, onStart }: { to: Target; pos: LatLon 
   )
 }
 
-function PlanCard({ plan, best, onPress }: { plan: Plan; best: boolean; onPress: () => void }) {
+/** Drumul ales și traseul marcat, văzute întregi pe hartă. */
+function Preview({ to, plan }: { to: Target; plan: Plan | undefined }) {
+  const s = useSettings()
+  const [broken, setBroken] = useState(false)
+  const source = useSteadySource(to)
+  const painted = useMemo(
+    () => [...(to.trail?.lines.map((l) => ({ color: to.trail!.color, line: l })) ?? []), ...(plan?.legs.map((l) => ({ color: l.mode === 'auto' ? CAR : FOOT, line: l.pts })) ?? [])].map((x) => ({ ...x, line: x.line.map((p): [number, number] => [p.lon, p.lat]) })),
+    [to, plan],
+  )
+  const box = useMemo(() => boxOf([to, ...(to.trail?.lines.flat() ?? []), ...(plan?.legs.flatMap((l) => l.pts) ?? [])]), [to, plan])
+  const marks = useMemo(() => [{ id: 'to', lat: to.lat, lon: to.lon, color: '#e6007a' }], [to])
+  if (!source || broken || (!plan && !to.trail)) return null
+  return (
+    <View style={st.map} pointerEvents="none">
+      <OffroadMap compact key={`${plan?.id}`} source={source} theme={s.offroad.mapTheme === 'auto' ? 'day' : s.offroad.mapTheme} pos={null} heading={null} follow={false} headingUp={false} painted={painted} obstacles={marks} feet={s.speedUnit === 'mph'} start={box} pad={28} onError={() => setBroken(true)} />
+      <Text style={st.credit}>{source.credit}</Text>
+    </View>
+  )
+}
+
+function PlanCard({ plan, best, on, onPress, onGo }: { plan: Plan; best: boolean; /** ales, arătat pe hartă */ on: boolean; onPress: () => void; onGo: () => void }) {
   const icons: Icon[] = plan.kind === 'car' ? ['car'] : plan.kind === 'foot' ? ['walk'] : ['car', 'walk']
   const title = plan.kind === 'car' ? tr('Cu mașina') : plan.kind === 'foot' ? tr('Pe jos') : tr('Cu mașina, apoi pe jos')
   const facts: string[] = []
@@ -265,7 +308,7 @@ function PlanCard({ plan, best, onPress }: { plan: Plan; best: boolean; onPress:
   }
   if (plan.gap > NEAR_M) facts.push(tr('Ultimii {0} nu au drum sau potecă pe hartă', { 0: fmtDist(plan.gap) }))
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [st.card, best && { borderColor: colors.green }, pressed && { opacity: 0.6 }]}>
+    <Pressable accessibilityRole="button" onPress={onPress} accessibilityState={{ selected: on }} style={({ pressed }) => [st.card, on && { borderColor: colors.green }, pressed && { opacity: 0.6 }]}>
       <View style={st.planTop}>
         {icons.map((x) => (
           <Ionicons key={x} name={x} size={24} color={best ? colors.green : colors.text} />
@@ -281,7 +324,7 @@ function PlanCard({ plan, best, onPress }: { plan: Plan; best: boolean; onPress:
           {x}
         </Text>
       ))}
-      <Text style={st.go}>{tr('Pornește')}</Text>
+      {on && <TextButton title={tr('Pornește navigația')} onPress={onGo} />}
     </Pressable>
   )
 }
@@ -300,5 +343,6 @@ const st = StyleSheet.create({
   card: { backgroundColor: colors.card, borderRadius: 12, borderWidth: 1.5, borderColor: colors.border, padding: 12, gap: 4 },
   planTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   best: { color: colors.green, fontSize: 13, fontWeight: '800' },
-  go: { color: colors.green, fontSize: 16, fontWeight: '800', marginTop: 6 },
+  map: { height: 220, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.card },
+  credit: { position: 'absolute', right: 6, bottom: 3, color: '#333', fontSize: 10 },
 })

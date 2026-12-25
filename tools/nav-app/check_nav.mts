@@ -92,5 +92,10 @@ for (const t of trails) {
   assert(nav.blaze(t.symbol))
   near(nav.trailLines(t)[0][0].lat, t.lat, 0.001, t.name)
 }
+const lines = nav.trailLines(trails[0])
+const ride = nav.trailFrom(lines, lines[0][0])!
+near(ride.m, 6400, 700, 'traseul de la capăt')
+assert(nav.trailFrom(lines, lines[0][10])!.m > ride.m / 2, 'din mijloc, spre capătul depărtat')
+assert.equal(nav.trailFrom(lines, from), null)
 assert.equal(nav.blaze('ceva:necunoscut'), null)
 console.log('OK: navigația')

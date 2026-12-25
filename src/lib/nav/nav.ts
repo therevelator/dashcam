@@ -114,7 +114,7 @@ function onFix(here: LatLon, g: Guidance, speed: number | null) {
   }
   if (g.offRoute) {
     on.off++
-    if (on.off >= OFF_FIXES && !on.busy && Date.now() - on.asked > RETRY_MS) void again(here, leg)
+    if (!leg.fixed && on.off >= OFF_FIXES && !on.busy && Date.now() - on.asked > RETRY_MS) void again(here, leg)
     return
   }
   on.off = 0
