@@ -1,5 +1,5 @@
 """python3 tools/e2e/run.py <settings|themes|drive|offroad> app.apk out"""
-import os, re, subprocess, sys, time
+import math, os, re, subprocess, sys, time
 from driver import App, FILES, PKG, adb, part, sh
 
 THEMES = ['frost', 'neon', 'crystal', 'military', 'carbon', 'retro', 'drive', 'glass', 'cluster', 'hud']
