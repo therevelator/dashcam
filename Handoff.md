@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-25. Covers the code up to `4f8b95c`: tilt alerts as a red pulsing screen with the sound off by default, solid 3D way-back arrows that hover over the camera picture in every driving mode, full-screen Offroad camera, 3D map with shaded terrain.
+**Last updated:** 2026-12-25. Covers the code up to `92e44ee`: map that glides between GPS positions, 3D view close to the ground with a horizon, tilt alerts as a red pulsing screen with the sound off by default, solid 3D way-back arrows that hover over the camera picture in every driving mode, full-screen Offroad camera, 3D map with shaded terrain.
 
 ## Keep this file current
 
@@ -43,7 +43,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 | `src/i18n/` | Translations. The key is the Romanian text; `en.ts` maps it to English |
 | `modules/dashcam-storage/` | Native code: storage, Live server and page, tunnel, video export, plate blur, OBD |
 | `tools/` | Check scripts, model training, speed map, offroad map, evidence verifier |
-| `patches/` | Fixes to VisionCamera and fast-tflite, applied by `npm ci` |
+| `patches/` | Fixes to VisionCamera, fast-tflite and MapLibre, applied by `npm ci` |
 | `.github/workflows/` | `build.yml` (app), `native-check.yml` (trial compile on branches), model training, monthly speed map and offroad map |
 
 ## Traps
@@ -125,7 +125,7 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Way back with solid blue 3D arrows that hover over their shadow** (ahead, left, right, turn around) over the camera picture in Day, Night and Offroad, in the compass and on the map. Outside Offroad it starts from *Quick access → Show the way back* and follows the recorded trip. It is not navigation: no routes, no road names, no one-way streets. See [docs/offroad.md](docs/offroad.md#backtrack).
 - **Full-screen camera in Offroad**, from the corner of the compass, with the arrows, a small map and the compass tape.
 - **Tilt alerts**: a see-through red pulsing screen (on by default) and a loud sound (off by default, button under the gauges), both only with the phone in the mount, from an angle chosen in the Offroad settings. They no longer fire when the phone was moved in its mount: a saved zero is used only within 12°, sudden moves drop it. See [docs/offroad.md](docs/offroad.md#inclinometer-and-rollover-warning). Passed on the Android 14 emulator, not tried on a phone.
-- **3D map**, on by default with a 2D / 3D button, also from Quick access in Day and Night. Tilted and shaded; the map engine has no real terrain. The shading works without signal with a second download, `romania-relief.pmtiles` (150 MB, same release as the map, made once by `offroad-relief.yml`); without it the phone asks Amazon (`s3.amazonaws.com`) for heights. See [docs/offroad-map.md](docs/offroad-map.md#3d).
+- **3D map**, on by default with a 2D / 3D button, also from Quick access in Day and Night. Seen from close to the ground, with a horizon and sky; shaded, but the map engine has no real terrain. Tilt above 60° and lighter tile loading need our MapLibre patch (`patches/@maplibre+…`): after a library upgrade check that `SteepCamera.java` still works (`tools/e2e` fails if not). Between GPS positions the map glides at the car's speed (`src/lib/map/glide.ts`). The shading works without signal with a second download, `romania-relief.pmtiles` (150 MB, same release as the map, made once by `offroad-relief.yml`); without it the phone asks Amazon (`s3.amazonaws.com`) for heights. See [docs/offroad-map.md](docs/offroad-map.md#3d).
 - **CI:** check scripts for GoPro, pitch and roll, Offroad, secrets, the Live page and the public Live links; a check for `PreviewView` in the APK.
 
 ## Not tested on a phone
@@ -137,6 +137,7 @@ From the latest pushes:
 
 - **Map and dashboard with the camera off, photo while the camera is turned off, debug log and Send log:** Android emulator only (Android 14: all ten themes with the map, dashboard in Day and Offroad, no internet, mail app opened; the draft itself was not seen, because Gmail had no account there). Not on an iPhone.
 
+- **Gliding map and the low 3D view with a horizon:** the view was seen on the Android 14 emulator; the smooth movement is proven only by simulation (`check_map.mts`), because the emulator without a graphics card draws the map too rarely. On iPhone only compiled. To check: smoothness while driving, heat and speed on an old phone.
 - **Blue way-back arrows in every driving mode, full-screen Offroad camera, 3D map and its terrain file:** type check, check scripts and browser pictures; passed on the Android 14 emulator (`way` suite). Not checked on Android 7: its emulator freezes at boot on GitHub. Arrow direction with a real compass, and speed on an old phone, were never tried.
 - **Themes identical in portrait and landscape, full-screen Offroad map** (compass tape and way back at the bottom): type check, browser pictures and the Android emulator only.
 - **The whole merge of 2026-12-24:** ran on an Android 14 emulator: all settings pages, all themes, recording, clips, Parking, Offroad and Live, without a crash. Not on an iPhone.
@@ -196,7 +197,8 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| 2026-12-25 | `4f8b95c` | see Actions | Tilt alerts only with the phone in the mount: red pulsing screen on by default, sound off until turned on by a button, alert angle in the Offroad settings; a phone moved in its mount no longer counts as a tilted car |
+| 2026-12-25 | `92e44ee` | see Actions | The map no longer stops between GPS positions; 3D view close to the ground, with horizon and sky; tall buildings no longer hide the road |
+| 2026-12-25 | `4f8b95c` | 139 | Tilt alerts only with the phone in the mount: red pulsing screen on by default, sound off until turned on by a button, alert angle in the Offroad settings; a phone moved in its mount no longer counts as a tilted car |
 | 2026-12-25 | `ade6e30` | 138 | Way-back arrows redrawn as solid 3D bodies that hover over their shadow (the owner found the flat outline of build 137 wrong) |
 | 2026-12-25 | `e3724cf` | 137 | Blue way-back arrows over the camera and on the map in every driving mode, full-screen Offroad camera, 3D map with shaded terrain and its own download |
 | 2026-12-24 | `4ba1aa0` | 136 | Live, its public link and the Parking link off on new installs, with *Who can watch?* when turned on; clips overlap by 1 s on Android; GPU plate blur, also on Telegram clips and Live; evidence signed by the phone; export without sound; VIN hidden; dashboard tiles moved by touch and hold; the app no longer closes when Live stops while starting |
@@ -207,4 +209,3 @@ Do not start these unless the owner asks:
 | 2026-12-23 | `6bbb5eb` | 130 | Offroad as a separate area with its own recording, *Finish* summary and history, nothing starts at app launch, Parking after 5 minutes at 0 km/h and back to driving when the car moves, P button under Record, own section and clean-up for parking clips, `OffRoad_` clips in their own section, Offroad trip summary with contour map, no traffic signs in Offroad, status notes no longer cover buttons ("Resume driving" was blocked); Signs button and automatic turn-off when the phone cannot keep up; auto exposure in real EV on Android; the Serveo link keeps its address after 10 minutes; smoother preview and recording on old Android; no Telegram "fetch failed" message without internet |
 | 2026-12-23 | `6fa2beb` | none (128 was cancelled; ships in the next build) | Cloudflare removed completely (relay, settings, texts, native code, CI job); the Live link stays on the free tunnel (Serveo first) |
 | 2026-12-23 | `a1b3666` | 127 (APK only, no macOS runner was free) | No "Telegram not set up" warning while Telegram alerts are off, "Terrain" title on the English Offroad screen |
-| 2026-12-23 | `48b75bf` | 126 | New Offroad screen with the camera in the compass, charts and its own settings, offline topographic map of Romania, automatic phone and tablet mode |
