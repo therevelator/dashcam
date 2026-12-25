@@ -40,3 +40,4 @@ A tar: `places.tsv` and `trails.tsv` first, as plain text, then the routing tile
 
 - See it run: emulator suite `nav` (`tools/e2e`), then a phone. Nothing here was seen on an iPhone.
 - Trial compile for iPhone with `unpack` and `readText`.
+- Android 7.0 cannot download the file until branch `claude/project-thread-8usnmj` is merged too: its network security config adds the root certificate GitHub's download server needs. Do not add a second config here.
