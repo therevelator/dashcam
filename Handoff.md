@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-25. Covers the code up to `9b58b44`: small map over the camera while driving, 2D / 3D button and two-finger tilt on the map shown with the camera off, OBD icon only while connected, map that glides between GPS positions, 3D view close to the ground with a horizon, tilt alerts as a red pulsing screen with the sound off by default, solid 3D way-back arrows that hover over the camera picture in every driving mode, full-screen Offroad camera, 3D map with shaded terrain.
+**Last updated:** 2026-12-25. Covers the code up to `f7c3a7a`: recording and the app in the background, iPhone screen rotation on *Auto*, small map over the camera while driving, 2D / 3D button and two-finger tilt on the map shown with the camera off, OBD icon only while connected, map that glides between GPS positions, 3D view close to the ground with a horizon, tilt alerts as a red pulsing screen with the sound off by default, solid 3D way-back arrows that hover over the camera picture in every driving mode, full-screen Offroad camera, 3D map with shaded terrain.
 
 ## Keep this file current
 
@@ -135,6 +135,8 @@ All the work that started on 2026-12-21 and is on `main`:
 
 From the latest pushes:
 
+- **The merge of build 141:** the three parts passed their own checks on separate branches; together they passed the type check and the check scripts before the push (`check_speed_map.mts` does not start, as before this batch: it imports a folder).
+- **iPhone screen rotation on *Auto*:** the cause was found in the library code (iPhones without a Home button refuse the lock that includes upside-down portrait); type check, generated iPhone configuration and trial compile only. To check: rotation both ways, and starting in portrait and in landscape. With the rotation lock on in Control Center, iPhone does not rotate the app.
 - **Background:** see the `bg` emulator suite for Android; never tried on a phone or an iPhone. To check: an hour of driving with navigation in front, screen off, a phone call during recording, battery use and heat, phones that kill background apps (Oppo, Samsung), and on iPhone the trip continuing after 10 minutes with another app open.
 
 - **Clip overlap, tiles moved by touch and hold, Live off on a new install:** Android emulator only.
@@ -203,7 +205,8 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| 2026-12-25 | `92e44ee` | see Actions | The map no longer stops between GPS positions; 3D view close to the ground, with horizon and sky; tall buildings no longer hide the road |
+| 2026-12-25 | `f7c3a7a` | 141 | Small map over the camera while driving, with its own button; OBD icon only while connected, green save icon removed from the top bar; 2D / 3D button on the map shown with the camera off, two-finger tilt, map view remembered; Android keeps recording with another app open or the screen off, iPhone keeps GPS, sensors and the trip but not the camera; iPhone rotates again on *Auto* and starts the way the phone is held |
+| 2026-12-25 | `92e44ee` | 140 | The map no longer stops between GPS positions; 3D view close to the ground, with horizon and sky; tall buildings no longer hide the road |
 | 2026-12-25 | `4f8b95c` | 139 | Tilt alerts only with the phone in the mount: red pulsing screen on by default, sound off until turned on by a button, alert angle in the Offroad settings; a phone moved in its mount no longer counts as a tilted car |
 | 2026-12-25 | `ade6e30` | 138 | Way-back arrows redrawn as solid 3D bodies that hover over their shadow (the owner found the flat outline of build 137 wrong) |
 | 2026-12-25 | `e3724cf` | 137 | Blue way-back arrows over the camera and on the map in every driving mode, full-screen Offroad camera, 3D map with shaded terrain and its own download |
@@ -212,6 +215,3 @@ Do not start these unless the owner asks:
 | 2026-12-24 | `bc73d3e` | 134 | No more closing at first start on Android 9; GPS right after the first install, without a restart; a recording that receives no picture is noticed after 15 s and the camera restarted (Android); Offroad buttons no longer cut in portrait; Back closes Quick access; the startup warning hides after 20 s; photos named `FOTO_`; button names for screen readers in the older themes |
 | 2026-12-24 | `f544dd4` | 133 | Offroad map visible on Android, one Offroad settings screen, rollover alarm silent until zeroed, nothing records after *Finish*; clips saved only on triple tap, Save or a real hit; impacts only while recording or in Parking, severity from the shown g; P button and all themes redrawn, no g-force position setting; 30 limit for 300 m, truck and side-road signs filtered; measured maximum speed, new score rules, all exports at the top of *Trip details*, OBD only when the car answers; files written before they are used, trip saved after a force close; fast Auto exposure for high beams, no screen dimming (*Screen on* by default), Camera off button |
 | 2026-12-23 | `dfb5368` | 131 | In portrait the exposure pill moved from beside the zoom column to the top |
-| 2026-12-23 | `6bbb5eb` | 130 | Offroad as a separate area with its own recording, *Finish* summary and history, nothing starts at app launch, Parking after 5 minutes at 0 km/h and back to driving when the car moves, P button under Record, own section and clean-up for parking clips, `OffRoad_` clips in their own section, Offroad trip summary with contour map, no traffic signs in Offroad, status notes no longer cover buttons ("Resume driving" was blocked); Signs button and automatic turn-off when the phone cannot keep up; auto exposure in real EV on Android; the Serveo link keeps its address after 10 minutes; smoother preview and recording on old Android; no Telegram "fetch failed" message without internet |
-| 2026-12-23 | `6fa2beb` | none (128 was cancelled; ships in the next build) | Cloudflare removed completely (relay, settings, texts, native code, CI job); the Live link stays on the free tunnel (Serveo first) |
-| 2026-12-23 | `a1b3666` | 127 (APK only, no macOS runner was free) | No "Telegram not set up" warning while Telegram alerts are off, "Terrain" title on the English Offroad screen |

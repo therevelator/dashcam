@@ -1,6 +1,6 @@
 # Themes
 
-*Settings → Display*. Orientation: auto (default), portrait or landscape; clips follow the screen orientation.
+*Settings → Display*. Orientation: auto (default), portrait or landscape; clips follow the screen orientation. The app starts the way the phone is held. On Android, auto follows the sensor even when the system rotation is locked; on iPhone it covers portrait and both landscapes, and the rotation lock in Control Center wins (`autoLock` in `src/lib/orientations.ts`). 🧪 iPhone rotation not confirmed on a phone.
 
 | Theme | Description |
 |---|---|
