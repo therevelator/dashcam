@@ -7,17 +7,23 @@ import { notify } from '../../lib/events'
 import type { Box } from '../../lib/map/geo'
 import {
   checkOfflineMap,
+  checkOfflineNav,
   checkOfflineRelief,
   deleteOfflineMap,
+  deleteOfflineNav,
   deleteOfflineRelief,
   downloadOfflineMap,
+  downloadOfflineNav,
   downloadOfflineRelief,
   type OfflineMap,
   pauseOfflineMap,
+  pauseOfflineNav,
   pauseOfflineRelief,
   useOfflineMap,
+  useOfflineNav,
   useOfflineRelief,
 } from '../../lib/map/offline'
+import { navSupported } from '../../lib/nav/engine'
 import { deleteZone, downloadZone, resumeZone, useZones, zoneFits } from '../../lib/map/zones'
 import { locale, t as tr, useLang } from '../../i18n'
 import { colors } from '../ui'
@@ -85,6 +91,8 @@ export function MapDownloads({ visible }: { /** zona de pe ecran, dacă e deschi
         about={tr('Umbrele dealurilor și văilor, pentru harta 3D. Cu el se văd și fără semnal.')}
       />
 
+      {navSupported() && <NavDownload />}
+
       {(visible || zones.length > 0) && <Text style={st.head}>{tr('Zone din alte țări')}</Text>}
       {zones.map((z) => (
         <View key={z.id} style={st.card}>
@@ -107,6 +115,23 @@ export function MapDownloads({ visible }: { /** zona de pe ecran, dacă e deschi
         </View>
       )}
     </View>
+  )
+}
+
+/** Fișierul de rute; îl cere și ecranul de navigație. */
+export function NavDownload() {
+  useLang()
+  const nav = useOfflineNav()
+  useEffect(() => void checkOfflineNav(), [])
+  return (
+    <FileCard
+      name={tr('Navigație, România')}
+      m={nav}
+      start={downloadOfflineNav}
+      pause={pauseOfflineNav}
+      remove={() => ask(tr('Ștergi fișierul de navigație?'), tr('Fără el nu merg căutarea, rutele și locurile de pe imaginea camerei.'), tr('Șterge'), deleteOfflineNav, true)}
+      about={tr('Rute cu mașina și pe jos, trasee marcate, vârfuri, lacuri, refugii și străzi. Merge fără semnal. Se adaugă la harta de mai sus.')}
+    />
   )
 }
 

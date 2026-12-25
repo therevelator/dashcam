@@ -1,17 +1,20 @@
 import { Ionicons } from '@expo/vector-icons'
 import { memo, useEffect, useMemo, useRef } from 'react'
 import { BackHandler, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
 import type { GpsFix } from '../../hooks/useLocation'
 import { useMapTheme } from '../../hooks/useMapTheme'
 import { useOffroadState } from '../../hooks/useOffroad'
 import { t as tr, useLang } from '../../i18n'
 import { notify } from '../../lib/events'
-import { currentGuide, currentTrail, fmtDist, startBacktrack, stopBacktrack, wayText } from '../../lib/offroad'
+import { currentGuide, currentTask, currentTrail, fmtDist, startBacktrack, stopBacktrack, wayGoal, wayLeft, wayText } from '../../lib/offroad'
 import { angDiff } from '../../lib/offroadCore'
 import { useSteadySource } from '../../lib/map/source'
 import { getSettings, useSettings } from '../../lib/settings'
 import { tripTrack } from '../../lib/wayBack'
+import { NavSheet } from '../nav/NavSheet'
+import { Sights } from '../nav/Sights'
 import { colors } from '../ui'
 import { MapScreen } from './MapScreen'
 import { MiniMap } from './MiniMap'
@@ -30,20 +33,39 @@ export function startWayBack() {
  * Drumul înapoi și harta mare, pe ecranul camerei (Zi, Noapte): aceleași săgeți și aceeași hartă ca în
  * Offroad. Nu pornește nimic singur.
  */
-export function RoadWay({ gps, heading, altitude, arrows, mapOpen, onMap }: { /** null = fără semnal */ gps: GpsFix | null; heading: number | null; altitude: number | null; /** imaginea camerei se vede */ arrows: boolean; mapOpen: boolean; onMap: (open: boolean) => void }) {
+export function RoadWay({ gps, heading, altitude, arrows, mapOpen, onMap, navOpen, onNav }: { /** căutarea și alegerea drumului */ navOpen: boolean; onNav: (open: boolean) => void; /** null = fără semnal */ gps: GpsFix | null; heading: number | null; altitude: number | null; /** imaginea camerei se vede */ arrows: boolean; mapOpen: boolean; onMap: (open: boolean) => void }) {
   useLang()
   useOffroadState()
   const win = useWindowDimensions()
   const portrait = win.height > win.width
   const g = currentGuide()
   const guidance = gps ? g?.guidance ?? null : null
-  if (mapOpen) return <RoadMap gps={gps} heading={heading} altitude={altitude} portrait={portrait} onClose={() => onMap(false)} />
-  if (!g) return null
+  const insets = useSafeAreaInsets()
+  const lat = gps?.latitude
+  const lon = gps?.longitude
+  const pos = useMemo(() => (lat != null && lon != null ? { lat, lon } : null), [lat, lon])
+  const search = navOpen && <NavSheet pos={pos} heading={heading} portrait={portrait} bottom={insets.bottom} onClose={() => onNav(false)} />
+  if (mapOpen)
+    return (
+      <>
+        <RoadMap gps={gps} heading={heading} altitude={altitude} portrait={portrait} onNav={() => onNav(true)} onClose={() => onMap(false)} />
+        {search}
+      </>
+    )
+  const sights = arrows && !navOpen && <Sights width={win.width} height={win.height} pos={pos} heading={heading} altitude={altitude} top={win.height * (portrait ? 0.14 : 0.16)} />
+  if (!g || navOpen)
+    return (
+      <>
+        {sights}
+        {search}
+      </>
+    )
   const turn = guidance && heading != null ? angDiff(heading, guidance.bearing) : null
-  const next = guidance && !guidance.offRoute ? g.guide.nextTurn() : null
+  const next = guidance && !guidance.offRoute ? (currentTask() ? currentTask()!.turn() : g.guide.nextTurn()) : null
   const color = guidance?.offRoute ? colors.orange : '#37d5ff'
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+      {sights}
       {arrows && <WayArrows width={win.width} height={win.height} heading={heading} guidance={guidance} floor={0.66} foot={portrait ? 0.47 : 0} />}
       {/* cu camera oprită, locul e ocupat de butoanele hărții: stă sub ele */}
       <View style={[st.chip, { top: win.height * (portrait ? 0.3 : 0.27) + (arrows ? 0 : 76) }]}>
@@ -55,14 +77,14 @@ export function RoadWay({ gps, heading, altitude, arrows, mapOpen, onMap }: { /*
               <Path d="M22,3L38,39L22,31L6,39Z" fill={color} />
             </Svg>
           ) : (
-            <Ionicons name="return-up-back" size={24} color={color} />
+            <Ionicons name={currentTask() ? 'navigate' : 'return-up-back'} size={24} color={color} />
           )}
           <View style={{ flexShrink: 1 }}>
             <Text numberOfLines={2} maxFontSizeMultiplier={1.2} style={[st.next, guidance?.offRoute && { color }]}>{guidance ? wayText(heading) : tr('aștept semnalul GPS')}</Text>
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={st.muted}>{fmtDist(guidance?.remaining ?? g.guide.total)} {tr('până la start')}</Text>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={st.muted}>{fmtDist(wayLeft())} {wayGoal()}</Text>
           </View>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={tr('Oprește întoarcerea')} hitSlop={8} onPress={stopBacktrack} style={({ pressed }) => [st.stop, pressed && { opacity: 0.6 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={currentTask() ? tr('Oprește navigația') : tr('Oprește întoarcerea')} hitSlop={8} onPress={stopBacktrack} style={({ pressed }) => [st.stop, pressed && { opacity: 0.6 }]}>
           <Ionicons name="close" size={22} color={colors.text} />
         </Pressable>
       </View>
@@ -91,7 +113,7 @@ export const RoadMini = memo(function RoadMini({ gps, heading, width, height, on
 })
 
 /** harta mare, montată doar cât e deschisă */
-function RoadMap({ gps, heading, altitude, portrait, onClose }: { gps: GpsFix | null; heading: number | null; altitude: number | null; portrait: boolean; onClose: () => void }) {
+function RoadMap({ gps, heading, altitude, portrait, onNav, onClose }: { onNav: () => void; gps: GpsFix | null; heading: number | null; altitude: number | null; portrait: boolean; onClose: () => void }) {
   const { theme, pos } = useLastPlace(gps)
   const close = useRef(onClose)
   close.current = onClose
@@ -111,7 +133,7 @@ function RoadMap({ gps, heading, altitude, portrait, onClose }: { gps: GpsFix | 
       route={g?.guide.pts ?? null}
       obstacles={NONE}
       portrait={portrait}
-      way={{ back: g ? { guidance: gps ? g.guidance : null, total: g.guide.total } : null, onStart: startWayBack, onStop: stopBacktrack }}
+      way={{ back: g ? { guidance: gps ? g.guidance : null, total: g.guide.total } : null, onStart: startWayBack, onStop: stopBacktrack, onNav }}
       onCamera={onClose}
       onClose={onClose}
     />

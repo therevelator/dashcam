@@ -6,6 +6,8 @@ interface NativeModule {
   /** cerere și răspuns în formatul Valhalla (JSON); erorile vin tot ca JSON, cu `code` și `message` */
   route(request: string): Promise<string>
   attributes(request: string): Promise<string>
+  /** o bucată de text UTF-8 dintr-un fișier; poziția și lungimea în octeți */
+  readText(path: string, offset: number, length: number): Promise<string>
   /** eliberează fișierul, înainte să fie șters sau înlocuit */
   close(): Promise<void>
 }

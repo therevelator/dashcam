@@ -214,6 +214,11 @@ export class RouteGuide {
     this.total = this.cum[this.cum.length - 1]
   }
 
+  /** m de la început până la punctul `i` */
+  dist(i: number) {
+    return this.cum[Math.max(0, Math.min(this.cum.length - 1, i))]
+  }
+
   /** cât ai mers din drumul înapoi, m */
   get progress() {
     return this.at

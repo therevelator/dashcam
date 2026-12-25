@@ -9,6 +9,7 @@ import { fmtAlt } from '../../lib/offroad'
 import type { TrailPoint } from '../../lib/offroadCore'
 import { useSettings } from '../../lib/settings'
 import { t as tr, useLang } from '../../i18n'
+import { Sights } from '../nav/Sights'
 import { colors } from '../ui'
 import { MapDock, type Way } from './HeadingTape'
 import { LensZoom } from './LensControls'
@@ -92,6 +93,7 @@ export function WayCamera({
   const inset = Math.round(Math.min(230, Math.min(win.width, win.height) * 0.36))
   return (
     <View style={StyleSheet.absoluteFill}>
+      <Sights width={win.width} height={win.height} pos={pos} heading={heading} altitude={altitude} top={insets.top + 74} />
       {way.back && <WayArrows width={win.width} height={win.height} heading={heading} guidance={way.back.guidance} label floor={portrait ? 0.72 : 0.68} roof={portrait ? undefined : 0.3} />}
       <View pointerEvents="box-none" style={[st.over, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 10, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]}>
         <View pointerEvents="box-none" style={st.top}>

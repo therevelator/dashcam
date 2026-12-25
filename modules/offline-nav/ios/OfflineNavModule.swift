@@ -44,6 +44,15 @@ public class OfflineNavModule: Module {
     AsyncFunction("attributes") { (request: String, promise: Promise) in
       self.run(promise) { try self.ready().attributes(request) }
     }
+    // textele mari se citesc aici: în JavaScript decodarea lor ar ține ecranul pe loc
+    AsyncFunction("readText") { (path: String, offset: Double, length: Int, promise: Promise) in
+      self.run(promise) {
+        let file = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
+        defer { try? file.close() }
+        try file.seek(toOffset: UInt64(offset))
+        return String(decoding: try file.read(upToCount: length) ?? Data(), as: UTF8.self)
+      }
+    }
     AsyncFunction("close") { (promise: Promise) in
       self.run(promise) {
         self.engine = nil

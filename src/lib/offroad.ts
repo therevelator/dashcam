@@ -16,6 +16,7 @@ import {
   carZero,
   distM,
   type Guidance,
+  type NextTurn,
   type LatLon,
   MAX_POINTS,
   type Obstacle,
@@ -110,6 +111,8 @@ let saved: TrailInfo[] = []
 let obstacles: Obstacle[] = []
 let guide: RouteGuide | null = null
 let guidance: Guidance | null = null
+/** drumul din față e o rută spre o destinație, nu întoarcerea; ține de el src/lib/nav/nav.ts */
+let task: RouteTask | null = null
 /** întoarcerea a pornit din capătul drumului, iar mașina încă merge înainte; null = nu știm încă */
 let leaving: boolean | null = null
 let fix: (GpsFix & { t: number }) | null = null
@@ -282,8 +285,8 @@ export function resetAtLaunch() {
 
 /** Pornește / oprește modul Offroad. La oprire traseul în curs se salvează, nu rămâne agățat. */
 export function setOffroad(enabled: boolean) {
-  // drumul înapoi e al modului din care a fost pornit
-  if (enabled !== getSettings().offroad.enabled) stopBacktrack()
+  // drumul înapoi e al modului din care a fost pornit; o rută merge mai departe
+  if (enabled !== getSettings().offroad.enabled && !task) stopBacktrack()
   if (!enabled) {
     stopTrail()
     clearAlert('offroad')
@@ -330,6 +333,7 @@ export function askFinish() {
 export function startBacktrack(pts: readonly TrailPoint[] = trail?.pts ?? []): boolean {
   const path = withoutLoops(pts).reverse()
   if (path.length < 2) return false
+  if (task) stopBacktrack()
   guide = new RouteGuide(path)
   toldOff = false
   leaving = null
@@ -339,11 +343,45 @@ export function startBacktrack(pts: readonly TrailPoint[] = trail?.pts ?? []): b
   return true
 }
 
+export interface RouteTask {
+  /** „până la …”, sub distanță */
+  goal: string
+  /** ce urmează, într-un rând */
+  text: () => string | null
+  /** virajul care urmează, pentru săgeți; null = din forma drumului */
+  turn: () => NextTurn | null
+  /** m rămași până la destinație, cu tot cu ce urmează după bucata asta */
+  left: (remaining: number) => number
+  /** la fiecare poziție */
+  onFix: (here: LatLon, guidance: Guidance, speed: number | null) => void
+  onStop: () => void
+}
+
+/** Pornește ghidarea pe o rută: aceleași săgeți, aceeași linie pe hartă și aceleași panouri ca la întoarcere. */
+export function startRoute(pts: readonly LatLon[], next: RouteTask): boolean {
+  if (pts.length < 2) return false
+  const old = task
+  task = null
+  if (old !== next) old?.onStop()
+  task = next
+  guide = new RouteGuide(pts)
+  toldOff = false
+  guidance = fix && Date.now() - fix.t < 10_000 ? guide.update({ lat: fix.latitude, lon: fix.longitude }) : null
+  emit()
+  return true
+}
+export const currentTask = () => task
+/** ce scrie lângă distanță */
+export const wayGoal = () => task?.goal ?? tr('până la start')
+export const wayLeft = () => (guide ? (task ? task.left(guidance?.remaining ?? guide.total) : (guidance?.remaining ?? guide.total)) : 0)
+
 /** Ce urmează pe drumul înapoi, într-un rând: încotro și peste cât, nu numele drumului. */
 export function wayText(heading: number | null): string {
   if (!guide || !guidance) return tr('aștept semnalul GPS')
   if (guidance.offRoute) return tr('ești la {0} de traseu, săgeata arată spre el', { 0: fmtDist(guidance.off) })
   if (heading != null && Math.abs(angDiff(heading, guidance.bearing)) > 130) return tr('întoarce mașina')
+  const told = task?.text()
+  if (told) return told
   const turn = guide.nextTurn()
   const aside = heading == null ? null : angDiff(heading, guidance.bearing)
   if (aside != null && Math.abs(aside) > 22) return aside > 0 ? tr('ia-o spre dreapta') : tr('ia-o spre stânga')
@@ -356,8 +394,11 @@ export function wayText(heading: number | null): string {
 }
 
 export function stopBacktrack() {
+  const old = task
+  task = null
   guide = null
   guidance = null
+  old?.onStop()
   emit()
 }
 
@@ -394,7 +435,7 @@ export const deleteObstacle = (id: string) => saveObstacles(obstacles.filter((o)
 // ---------------------------------------------------------------- avertizări
 
 /** `sound` null = doar mesajul, fără sunet și vibrație */
-function warn(text: string, tone: AlertTone, sound: (() => void) | null) {
+export function warn(text: string, tone: AlertTone, sound: (() => void) | null) {
   hudAlert('offroad', text, { tone, fallback: (m) => notify(m, tone === 'error' ? 'error' : 'info') })
   if (!sound) return
   void Haptics.notificationAsync(tone === 'error' ? Haptics.NotificationFeedbackType.Error : Haptics.NotificationFeedbackType.Warning).catch(() => {})
@@ -404,6 +445,7 @@ function warn(text: string, tone: AlertTone, sound: (() => void) | null) {
 function followWay(here: LatLon) {
   if (!guide) return
   guidance = guide.update(here)
+  if (task) return task.onFix(here, guidance, fix?.speed ?? null)
   // până găsești unde să întorci mergi înainte: și bucata asta face parte din drumul înapoi, nu e o abatere
   leaving = leaving !== false && guide.progress < 30 && guidance.off < (leaving == null ? 60 : 200)
   if (leaving && guidance.off > 10) {

@@ -5,6 +5,7 @@ import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.concurrent.Executors
 
 /** Rutele fără internet. Ce se cere și cum se citește răspunsul e în src/lib/nav. */
@@ -45,6 +46,15 @@ class OfflineNavModule : Module() {
     }
     AsyncFunction("route") { request: String, promise: Promise -> run(promise) { ready().routeRaw(request) } }
     AsyncFunction("attributes") { request: String, promise: Promise -> run(promise) { ready().traceAttributesRaw(request) } }
+    // textele mari se citesc aici: în JavaScript decodarea lor ar ține ecranul pe loc
+    AsyncFunction("readText") { path: String, offset: Double, length: Int, promise: Promise ->
+      run(promise) {
+        RandomAccessFile(path, "r").use { f ->
+          f.seek(offset.toLong())
+          ByteArray(length).also(f::readFully).toString(Charsets.UTF_8)
+        }
+      }
+    }
     AsyncFunction("close") { promise: Promise -> run(promise) { close() } }
 
     OnDestroy {

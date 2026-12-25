@@ -8,6 +8,7 @@ import { HorizonLevel } from '../components/hud/HorizonLevel'
 import { EngineAlert } from '../components/obd/EngineAlert'
 import { OffroadOptions } from '../components/offroad/OffroadSettings'
 import { Compass, HOLE } from '../components/offroad/Compass'
+import { NavSheet } from '../components/nav/NavSheet'
 import { CarChoice } from '../components/offroad/CarChoice'
 import { Inclinometer } from '../components/offroad/Inclinometer'
 import { LensControls, LensZoom } from '../components/offroad/LensControls'
@@ -45,6 +46,8 @@ import {
   stopBacktrack,
   type TiltState,
   watchTilt,
+  wayGoal,
+  wayLeft,
   wayText,
 } from '../lib/offroad'
 import { distM, type LatLon, type TrailPoint } from '../lib/offroadCore'
@@ -121,7 +124,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
   const tilt = useCarTilt(tiltOn)
 
   const [scale, setScale] = useState(1)
-  const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | 'config' | 'maps' | 'car' | null>(null)
+  const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | 'config' | 'maps' | 'car' | 'nav' | null>(null)
   const [metric, setMetric] = useState<Metric | null>(null)
   const [map, setMap] = useState<{ saved: readonly TrailPoint[] | null } | null>(null)
 
@@ -262,7 +265,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
   /** același mesaj, peste harta mare și peste imaginea pe tot ecranul */
   const loud = tiltAlert && tilt?.level === 2
   const danger = banner && (banner.quiet || !banner.onPress) ? { text: banner.text, color: banner.color, strong: loud } : null
-  const way = { back: g ? { guidance: fresh ? g.guidance : null, total: g.guide.total } : null, onStart: () => goBack(), onStop: stopBacktrack }
+  const way = { back: g ? { guidance: fresh ? g.guidance : null, total: g.guide.total } : null, onStart: () => goBack(), onStop: stopBacktrack, onNav: () => setSheet('nav') }
 
   const setCenter = (center: typeof o.center) => updateSettings((x) => ({ ...x, offroad: { ...x.offroad, center } }))
   const headingFrom = gpsHeading
@@ -376,7 +379,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           <Ionicons name="return-up-back" size={26} color="#37d5ff" />
           <View style={{ flex: 1 }}>
             <Text style={st.guideBig}>
-              {fmtDist(g.guidance?.remaining ?? g.guide.total)} <Text style={st.muted}>{tr('până la start')}</Text>
+              {fmtDist(wayLeft())} <Text style={st.muted}>{wayGoal()}</Text>
             </Text>
             <Text style={[st.muted, g.guidance?.offRoute && { color: colors.orange }]}>
               {fresh ? wayText(hdg) : tr('aștept semnalul GPS')}
@@ -594,6 +597,8 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           <MapDownloads />
         </Sheet>
       )}
+
+      {sheet === 'nav' && <NavSheet pos={fresh ? pos : null} heading={hdg} portrait={portrait} bottom={insets.bottom} onClose={() => setSheet(null)} />}
 
       {sheet === 'car' && (
         <Sheet title={tr('Mașina ta')} onClose={() => setSheet(null)} portrait={portrait} bottom={insets.bottom}>

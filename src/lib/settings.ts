@@ -157,6 +157,8 @@ export interface AppSettings {
   privacy: PrivacySettings
   sensors: SensorSettings
   offroad: OffroadSettings
+  /** navigația: indicații cu voce, locurile arătate peste imaginea camerei */
+  nav: { voice: boolean; sights: boolean }
   exposureCtl: ExposureSettings
   live: LiveSettings
   /** Mod Supraveghere (mașina dată altcuiva): Live + alerte Telegram și la condus, cu semn pe ecran */
@@ -942,6 +944,7 @@ export const defaultSettings = (): AppSettings => ({
     liveTelemetry: true,
     horizon: 'auto',
   },
+  nav: { voice: true, sights: true },
   offroad: { enabled: false, phoneIn: 'mount', vehicle: { id: null, color: 'silver', drive: null }, show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, mapView: { zoom: null, zoom3d: null, tilt: null, north: false }, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, tiltSound: false, rollLimit: 30, pitchLimit: 35, zero: null, zeros: [] },
   devOverlay: true,
   obd: {
@@ -1055,6 +1058,7 @@ function load(): AppSettings {
     merged.privacy = { ...d.privacy, ...(parsed.privacy ?? {}) }
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
     merged.offroad = { ...d.offroad, ...(parsed.offroad ?? {}) }
+    merged.nav = { ...d.nav, ...(parsed.nav ?? {}) }
     merged.offroad.vehicle = { ...d.offroad.vehicle, ...(parsed.offroad?.vehicle ?? {}) }
     merged.offroad.mapView = { ...d.offroad.mapView, ...(parsed.offroad?.mapView ?? {}) }
     merged.offroad.show = { ...d.offroad.show, ...(parsed.offroad?.show ?? {}) }
