@@ -69,7 +69,7 @@ export function CarChoice() {
           </ScrollView>
         </>
       )}
-      {car && <ChoiceRow label={tr('Culoarea')} value={v.color} options={CAR_COLORS.map((c) => ({ value: c.id, label: c.label }))} onChange={(color) => set({ color })} />}
+      {car && <ChoiceRow label={tr('Culoarea')} value={v.color} options={CAR_COLORS.map((c) => ({ value: c.id, label: tr(c.label) }))} onChange={(color) => set({ color })} />}
       <ChoiceRow
         label={tr('Tracțiunea')}
         value={v.drive}

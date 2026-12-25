@@ -80,7 +80,9 @@ function begin(first: string | null) {
   const leg = on.legs[on.i]
   if (!startRoute(leg.pts, task)) return stopBacktrack()
   const g = currentGuide()!.guide
-  on.prompter = new Prompter(leg.maneuvers, leg.maneuvers.map((x) => g.dist(x.i)), leg.mode)
+  // sosirea o spune onFix: la capătul drumului de mașină motorul ar zice „ai ajuns”, deși mai e poteca
+  const list = leg.maneuvers.filter((x) => x.type < 4 || x.type > 6)
+  on.prompter = new Prompter(list, list.map((x) => g.dist(x.i)), leg.mode)
   on.off = 0
   if (first) speak(first)
 }

@@ -49,7 +49,7 @@ const ROWS: Row[] = [
   ['jeep-cherokee-xj', 'Jeep', 'Cherokee XJ', 'box', 4240, 1720, 1620, 2580, 700, 710, 2, 'v', 'r'],
   ['jeep-grand-cherokee', 'Jeep', 'Grand Cherokee', 'suv', 4820, 1940, 1760, 2920, 870, 760, 2, 'h', 'r'],
   ['jeep-renegade', 'Jeep', 'Renegade', 'box', 4240, 1800, 1690, 2570, 830, 690, 2, 'v', 'r'],
-  ['jeep-wrangler-2', 'Jeep', 'Wrangler (2 uși)', 'box', 4240, 1875, 1840, 2460, 700, 810, 1, 'v', 's'],
+  ['jeep-wrangler-2', 'Jeep', 'Wrangler', 'box', 4240, 1875, 1840, 2460, 700, 810, 1, 'v', 's'],
   ['jeep-wrangler-4', 'Jeep', 'Wrangler Unlimited', 'box', 4785, 1875, 1840, 3010, 700, 810, 2, 'v', 's'],
   ['kia-sorento', 'Kia', 'Sorento', 'suv', 4780, 1890, 1690, 2780, 940, 730, 2, 'v', 'r'],
   ['kia-sportage', 'Kia', 'Sportage', 'suv', 4480, 1860, 1640, 2670, 910, 710, 2, 'h', 'r'],
@@ -86,12 +86,12 @@ const ROWS: Row[] = [
   ['vw-touareg', 'Volkswagen', 'Touareg', 'suv', 4800, 1940, 1730, 2890, 890, 760, 2, 'h', 'r'],
   ['volvo-xc60', 'Volvo', 'XC60', 'suv', 4690, 1900, 1660, 2860, 870, 740, 2, 'v', 'r'],
   // forme generale, pentru orice altă mașină
-  ['any-suv', '', 'SUV', 'suv', 4500, 1840, 1680, 2670, 880, 710, 2, 'h', 'r'],
-  ['any-4x4-short', '', 'Mașină de teren scurtă', 'box', 3850, 1750, 1850, 2350, 680, 760, 1, 'v', 's'],
-  ['any-4x4-long', '', 'Mașină de teren lungă', 'box', 4750, 1850, 1880, 2820, 760, 780, 2, 'v', 'sr'],
-  ['any-pickup', '', 'Pickup', 'pickup', 5300, 1850, 1800, 3100, 900, 770, 2, 'v'],
-  ['any-hatch', '', 'Mașină mică', 'hatch', 4080, 1760, 1480, 2550, 820, 620, 2, 'v'],
-  ['any-wagon', '', 'Break', 'hatch', 4650, 1820, 1490, 2700, 890, 640, 2, 'h', 'r'],
+  ['any-suv', '', 'SUV', 'suv', 4500, 1840, 1680, 2670, 880, 710, 2, 'h', 'r'], // i18n-ignore: tradus la afișare
+  ['any-4x4-short', '', 'Mașină de teren scurtă', 'box', 3850, 1750, 1850, 2350, 680, 760, 1, 'v', 's'], // i18n-ignore: tradus la afișare
+  ['any-4x4-long', '', 'Mașină de teren lungă', 'box', 4750, 1850, 1880, 2820, 760, 780, 2, 'v', 'sr'], // i18n-ignore: tradus la afișare
+  ['any-pickup', '', 'Pickup', 'pickup', 5300, 1850, 1800, 3100, 900, 770, 2, 'v'], // i18n-ignore: tradus la afișare
+  ['any-hatch', '', 'Mașină mică', 'hatch', 4080, 1760, 1480, 2550, 820, 620, 2, 'v'], // i18n-ignore: tradus la afișare
+  ['any-wagon', '', 'Break', 'hatch', 4650, 1820, 1490, 2700, 890, 640, 2, 'h', 'r'], // i18n-ignore: tradus la afișare
 ]
 
 export const CARS: Car[] = ROWS.map(([id, make, name, shape, l, w, h, wb, fo, tyre, doors, lamps, x = '']) => ({
@@ -102,17 +102,17 @@ export const CARS: Car[] = ROWS.map(([id, make, name, shape, l, w, h, wb, fo, ty
 export const carById = (id: string | null | undefined): Car | null => CARS.find((c) => c.id === id) ?? null
 
 export const CAR_COLORS = [
-  { id: 'silver', label: 'Argintiu', hex: '#c9ced6' },
-  { id: 'white', label: 'Alb', hex: '#f1f3f5' },
-  { id: 'black', label: 'Negru', hex: '#3a3f47' },
-  { id: 'grey', label: 'Gri', hex: '#7c848f' },
-  { id: 'red', label: 'Roșu', hex: '#cf3730' },
-  { id: 'orange', label: 'Portocaliu', hex: '#e8812c' },
-  { id: 'yellow', label: 'Galben', hex: '#e6d23a' },
-  { id: 'green', label: 'Verde', hex: '#4f7a52' },
-  { id: 'blue', label: 'Albastru', hex: '#3672bd' },
-  { id: 'beige', label: 'Bej', hex: '#c7b28c' },
-  { id: 'brown', label: 'Maro', hex: '#7d5a40' },
+  { id: 'silver', label: 'Argintiu', hex: '#c9ced6' }, // i18n-ignore: tradus la afișare
+  { id: 'white', label: 'Alb', hex: '#f1f3f5' }, // i18n-ignore: tradus la afișare
+  { id: 'black', label: 'Negru', hex: '#3a3f47' }, // i18n-ignore: tradus la afișare
+  { id: 'grey', label: 'Gri', hex: '#7c848f' }, // i18n-ignore: tradus la afișare
+  { id: 'red', label: 'Roșu', hex: '#cf3730' }, // i18n-ignore: tradus la afișare
+  { id: 'orange', label: 'Portocaliu', hex: '#e8812c' }, // i18n-ignore: tradus la afișare
+  { id: 'yellow', label: 'Galben', hex: '#e6d23a' }, // i18n-ignore: tradus la afișare
+  { id: 'green', label: 'Verde', hex: '#4f7a52' }, // i18n-ignore: tradus la afișare
+  { id: 'blue', label: 'Albastru', hex: '#3672bd' }, // i18n-ignore: tradus la afișare
+  { id: 'beige', label: 'Bej', hex: '#c7b28c' }, // i18n-ignore: tradus la afișare
+  { id: 'brown', label: 'Maro', hex: '#7d5a40' }, // i18n-ignore: tradus la afișare
 ] as const
 export type CarColor = (typeof CAR_COLORS)[number]['id']
 export const carHex = (id: string) => (CAR_COLORS.find((c) => c.id === id) ?? CAR_COLORS[0]).hex

@@ -37,7 +37,7 @@ export const MTSD_RO: Record<string, string> = {
   'regulatory--maximum-speed-limit-35': N_('Limită 35'),
   'complementary--extent-of-prohibition-area-both-direction': N_('Zona interdicției, ambele sensuri'),
   'warning--pass-left-or-right': N_('Ocolire stânga sau dreapta'),
-  'information--hospital': "Spital",
+  'information--hospital': N_('Spital'),
   'information--disabled-persons': N_('Persoane cu dizabilități'),
   'regulatory--maximum-speed-limit-55': N_('Limită 55'),
   'warning--falling-rocks-or-debris-right': N_('Cădere de pietre'),

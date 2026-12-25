@@ -88,6 +88,9 @@ interface RawRoute {
 /** motorul a răspuns că nu are drum; codul lui, pentru jurnal */
 export class NoRoute extends Error {}
 
+/** traducerea românească a motorului lipește „spre” de cuvântul următor */
+const tidy = (s: string) => s.replace(/spre(stânga|dreapta)/g, 'spre $1')
+
 export function readRoutes(json: string, mode: Mode): { leg: Leg; shape: string }[] {
   const r = JSON.parse(json) as RawRoute
   if (!r.trip) throw new NoRoute(`${r.error_code ?? r.code ?? ''} ${r.error ?? r.message ?? ''}`.trim())
@@ -100,7 +103,7 @@ export function readRoutes(json: string, mode: Mode): { leg: Leg; shape: string 
         pts: decodeLine(l.shape),
         m: l.summary.length * 1000,
         secs: l.summary.time,
-        maneuvers: l.maneuvers.map((x) => ({ type: x.type, text: x.instruction, say: x.verbal_pre_transition_instruction ?? x.instruction, early: x.verbal_transition_alert_instruction ?? x.instruction, i: x.begin_shape_index })),
+        maneuvers: l.maneuvers.map((x) => ({ type: x.type, text: tidy(x.instruction), say: tidy(x.verbal_pre_transition_instruction ?? x.instruction), early: tidy(x.verbal_transition_alert_instruction ?? x.instruction), i: x.begin_shape_index })),
         track: null,
         path: null,
         sac: null,
@@ -169,11 +172,14 @@ export interface Prompt {
 export class Prompter {
   private far = 0
   private close = 0
-  constructor(
-    private list: readonly Maneuver[],
-    private at: readonly number[],
-    private mode: Mode,
-  ) {}
+  private list: readonly Maneuver[]
+  private at: readonly number[]
+  private mode: Mode
+  constructor(list: readonly Maneuver[], at: readonly number[], mode: Mode) {
+    this.list = list
+    this.at = at
+    this.mode = mode
+  }
 
   /** manevra care urmează și cât mai e până la ea */
   next(progress: number): { x: Maneuver; m: number } | null {
