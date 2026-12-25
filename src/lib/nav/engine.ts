@@ -1,5 +1,6 @@
 import { navNative } from '../../../modules/offline-nav/src'
 import { lang } from '../../i18n'
+import { debugLog } from '../debugLog'
 import type { LatLon } from '../map/geo'
 import { onNavDrop, savedNavFile } from '../map/offline'
 import { type Leg, type Mode, metres, NEAR_M, NoRoute, type Plan, readGround, readRoutes } from './core'
@@ -30,9 +31,11 @@ async function ready() {
   if (open !== path) {
     // prima dată durează câteva secunde
     const tiles = path.replace(/\.tar$/, '')
+    const t0 = Date.now()
     await navNative.unpack(path, tiles)
     await navNative.open(JSON.stringify({ ...base, mjolnir: { ...base.mjolnir, tile_dir: tiles } }))
     open = path
+    debugLog('I', 'navigație', `motorul de rute deschis în ${Date.now() - t0} ms`)
   }
   return navNative
 }
@@ -74,6 +77,7 @@ const FOOT_KM = 40
 
 /** Toate variantele până la un loc: cu mașina, cu mașina și apoi pe jos, doar pe jos. */
 export async function findPlans(from: LatLon, to: LatLon, offroad: boolean, heading: number | null): Promise<Plan[]> {
+  const t0 = Date.now()
   const cars = await routes(from, to, 'auto', offroad, 2, heading).catch(none)
   const out: Plan[] = []
   for (const [i, car] of cars.entries()) {
@@ -91,6 +95,7 @@ export async function findPlans(from: LatLon, to: LatLon, offroad: boolean, head
     const [foot] = await routes(from, to, 'pedestrian', offroad, 0, null).catch(none)
     if (foot) out.push({ id: 'foot', kind: 'foot', legs: [foot], gap: metres(foot.pts[foot.pts.length - 1], to) })
   }
+  debugLog('I', 'navigație', `${out.length} variante în ${Date.now() - t0} ms`)
   return out
 }
 

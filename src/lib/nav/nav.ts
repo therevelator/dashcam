@@ -1,6 +1,7 @@
 import * as Speech from 'expo-speech'
 import { lang, t as tr } from '../../i18n'
 import { softBeep } from '../../hooks/useSpeedAlert'
+import { debugLog } from '../debugLog'
 import type { LatLon } from '../map/geo'
 import { currentGuide, fmtDist, offroadFix, startRoute, stopBacktrack, type RouteTask, warn } from '../offroad'
 import type { Guidance } from '../offroadCore'
@@ -91,6 +92,7 @@ export function startNav(name: string, plan: Plan) {
   // o rută nouă peste cea dinainte: întâi se încheie cea veche
   if (on) stopBacktrack()
   on = { name, legs: [...plan.legs], i: 0, prompter: new Prompter([], [], 'auto'), off: 0, asked: 0, busy: false, gap: plan.gap }
+  debugLog('I', 'navigație', 'pornită', plan.kind, plan.legs.map((l) => `${l.mode} ${Math.round(l.m)} m`).join(', '))
   begin(plan.legs[0].maneuvers[0]?.say ?? null)
 }
 export const stopNav = stopBacktrack
@@ -106,6 +108,7 @@ function onFix(here: LatLon, g: Guidance, speed: number | null) {
       return begin(text)
     }
     const text = on.gap > NEAR_M ? tr('Aici se termină drumul de pe hartă. {0} e la {1}.', { 0: on.name, 1: fmtDist(on.gap) }) : tr('Ai ajuns: {0}', { 0: on.name })
+    debugLog('I', 'navigație', 'sosire', `${Math.round(on.gap)} m rămași în afara hărții`)
     speak(text)
     warn(text, 'ok', softBeep)
     // vocea se aude până la capăt: oprirea navigației ar tăia-o
@@ -132,10 +135,12 @@ async function again(here: LatLon, leg: Leg) {
     const heading = f && (f.speed ?? 0) > 2 ? f.heading : null
     const next = await reroute(here, leg.pts[leg.pts.length - 1], leg.mode, getSettings().offroad.enabled, heading)
     if (on !== mine || !next) return
+    debugLog('I', 'navigație', 'alt drum', `${Math.round(next.m)} m`)
     mine.legs[mine.i] = next
     mine.busy = false
     begin(next.maneuvers[0]?.say ?? null)
-  } catch {
+  } catch (e) {
+    debugLog('W', 'navigație', 'fără alt drum', e)
     if (on === mine) warn(tr('Ai ieșit de pe traseu: săgeata arată spre el'), 'warn', softBeep)
   } finally {
     mine.busy = false

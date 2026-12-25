@@ -86,6 +86,10 @@ Drawn over the camera picture (`src/components/offroad/WayArrows.tsx`, shapes in
 
 Boulder, ditch, water, mud, fallen tree, steep slope, other. Saved at the car's position. One warning per approach (50 to 300 m), only for obstacles ahead when the speed is above 1.5 m/s, from any direction when slower.
 
+## Your car 🚧
+
+*Settings → Offroad → Your car*, or a tap on the gauges: 57 models and general shapes, colour, drive (front, rear, 4x4). The chosen car is drawn on both gauges, from the rear and from the side, to the model's proportions. It is a drawing, not a photo. Code: `src/lib/offroadCar.ts`, `src/components/offroad/CarChoice.tsx`; `tools/offroad/check_car.mts` checks that every drawing fits.
+
 ## Inclinometer and rollover warning
 
 - Angles of the **car**: pitch and roll measured from the position saved with *Set to zero*, on level ground with the phone in its mount. The level screen (the camera's `HorizonLevel`) opens by itself when you enter Offroad with the car stopped, and closes when you drive off; the orange message and the *Set to zero* button open it again. The forward axis is the one learned from GPS (see [telemetry.md](telemetry.md)); without it, forward is where the rear camera points. No warning before the zero is set.
