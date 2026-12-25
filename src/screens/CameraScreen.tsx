@@ -2541,10 +2541,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         onSettings={() => (touch(), onOpenSettings())}
         onQuick={() => (touch(), setQuick(true))}
         obdOn={settings.obd.enabled ? settings.obd.showInHud : null}
-        onObdToggle={() => {
-          touch()
-          updateSettings((x) => ({ ...x, obd: { ...x.obd, showInHud: !x.obd.showInHud } }))
-        }}
         notes={notes}
         parkingState={
           !parking

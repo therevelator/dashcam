@@ -34,7 +34,7 @@ export function TopBar({ p, skin, u, tells }: { p: HudProps; skin: Skin; u: numb
     if (openAt) setOpenAt(Date.now())
     fn()
   }
-  // OBD apare doar cât mașina răspunde; altfel butonul din bară rămâne stins
+  // OBD apare doar cât mașina răspunde
   const obdLinked = p.obdOn != null && obd.status === 'ready'
   const obdColor = obd.dtcs.length ? BAD : skin.ok
   const obdText = obd.dtcs.length ? `OBD ⚠ ${obd.dtcs.length}` : 'OBD' // i18n-ignore

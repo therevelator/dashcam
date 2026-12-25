@@ -63,7 +63,6 @@ export interface HudProps {
   onQuick: () => void
   /** widgeturile OBD pe ecran: true/false; null = OBD oprit, fără buton */
   obdOn: boolean | null
-  onObdToggle: () => void
   /** modul parcare: „supraveghere”, „mișcare 3s”, „înregistrez” etc.; null = nu suntem în parcare */
   parkingState: string | null
   /** semnele care nu merg, cineva se uită Live etc. */

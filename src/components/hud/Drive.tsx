@@ -36,7 +36,6 @@ export function DriveHud(p: HudProps) {
   const winH = win.height / k
   // lățimea rândului de sus: widgeturile OBD trec pe rândul următor, nu ies din ecran
   const topW = winW - i.left - 14 - (i.right + (portrait ? 14 : 100))
-  const linked = useObdLinked()
   const topSlot = useSlot('top')
   const speedSlot = useSlot('bottom', p.speed != null)
   // lățimea vitezei + limitei + semnelor: banda cu călătoria începe după ea (landscape)
@@ -45,7 +44,6 @@ export function DriveHud(p: HudProps) {
   const rail = [
     <Btn key="set" icon="menu" onPress={p.onSettings} />,
     <Btn key="quick" icon="options-outline" onPress={p.onQuick} />,
-    p.obdOn != null ? <Btn key="obd" icon="hardware-chip-outline" color={p.obdOn && linked ? GREEN : 'rgba(255,255,255,0.45)'} onPress={p.onObdToggle} /> : null,
     p.obdOn != null && p.onObd ? <Btn key="obdscreen" icon="stats-chart-outline" onPress={p.onObd} /> : null,
     <Pressable key="save" onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6} accessibilityLabel={tr('Salvează clipul')}>
       <Ionicons name="bookmark" size={24} color="#202328" />

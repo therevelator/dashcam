@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { t } from '../../../i18n'
-import { useObdLinked } from '../../../lib/obd/obd'
 import { FitBox } from '../layout'
 import { RecordPark } from '../ParkButton'
 import type { HudProps } from '../types'
@@ -50,7 +49,6 @@ function RecordButton({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
 export function Rail({ p, skin, z }: { p: HudProps; skin: Skin; z: DeckSize }) {
   const { u, rail } = z
   const dials = isDialTheme(skin.id)
-  const linked = useObdLinked()
   const btn = (key: string, icon: Icon, onPress: () => void, label: string, color = skin.icon) => (
     <Pressable
       key={key}
@@ -66,7 +64,6 @@ export function Rail({ p, skin, z }: { p: HudProps; skin: Skin; z: DeckSize }) {
   const items = [
     btn('set', 'menu', p.onSettings, t('Setări')),
     btn('quick', 'options-outline', p.onQuick, t('Acces rapid')),
-    p.obdOn != null ? btn('obd', 'hardware-chip-outline', p.onObdToggle, t('Widgeturi OBD'), p.obdOn && linked ? skin.ok : skin.off) : null,
     p.obdOn != null && p.onObd ? btn('stats', 'stats-chart', p.onObd, t('Ecranul OBD')) : null,
     dials ? (
       btn('save', 'bookmark-outline', p.onSave, t('Salvează clipul'))

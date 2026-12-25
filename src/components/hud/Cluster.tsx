@@ -6,7 +6,6 @@ import { buttonLabel } from './labels'
 import { gpsText, gText as fmtG, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
 import { FitBox, useSlot } from './layout'
-import { useObdLinked } from '../../lib/obd/obd'
 import { MapChip } from './MapChip'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
@@ -21,12 +20,10 @@ export function ClusterHud(p: HudProps) {
   const gps = p.gps !== undefined ? gpsText(p.gps, ', ', p.gpsStale).replace(/° [NE]/g, '') : null
   const gText = p.gforce !== undefined ? (p.gforce ? `${fmtG(p.gforce.g)} g` : fmtG(null)) : null
   const force = !tiny && (!!gText || !!gps)
-  const linked = useObdLinked()
   const topSlot = useSlot('top')
   const barSlot = useSlot('bottom')
   const buttons = (
     <>
-      {p.obdOn != null ? <IB icon="hardware-chip-outline" color={p.obdOn && linked ? '#1e8c50' : '#9aa0a8'} onPress={p.onObdToggle} /> : null}
       {p.obdOn != null && p.onObd ? <IB icon="stats-chart-outline" onPress={p.onObd} /> : null}
       <IB icon={p.cameraOff ? 'videocam-off' : 'videocam-outline'} color={p.cameraOff ? '#d8261c' : undefined} onPress={p.onCameraPower} />
       <IB icon="camera-outline" onPress={p.onPhoto} />

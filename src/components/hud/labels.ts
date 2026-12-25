@@ -16,8 +16,6 @@ export function buttonLabel(icon: string): string | undefined {
     case 'map':
     case 'map-outline':
       return t('Harta mică')
-    case 'hardware-chip-outline':
-      return t('Widgeturi OBD')
     case 'stats-chart-outline':
       return t('Ecranul OBD')
   }

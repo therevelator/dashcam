@@ -9,7 +9,6 @@ import { GlassHud } from './Glass'
 import { HudTheme } from './Hud'
 import { MapChip } from './MapChip'
 import { miniMapSize, obdTopInStatus, type HudProps } from './types'
-import { useObdLinked } from '../../lib/obd/obd'
 import { ExposurePill } from '../ExposureControl'
 import { ObdWidgets } from '../obd/ObdWidgets'
 import { getSettings, useSettings } from '../../lib/settings'
@@ -320,7 +319,6 @@ const TEXT_RAIL_H = 66
  */
 function TextRail(p: HudProps) {
   useLang()
-  const linked = useObdLinked()
   const btn = (key: string, name: ComponentProps<typeof Ionicons>['name'], onPress: () => void, label: string, color = '#fff') => (
     <Pressable key={key} onPress={onPress} hitSlop={4} accessibilityLabel={label} accessibilityRole="button" style={({ pressed }) => [st.railBtn, pressed && { opacity: 0.6 }]}>
       <Ionicons name={name} size={22} color={color} />
@@ -329,7 +327,6 @@ function TextRail(p: HudProps) {
   const items = [
     btn('set', 'menu', p.onSettings, t('Setări')),
     btn('quick', 'options-outline', p.onQuick, t('Acces rapid')),
-    p.obdOn != null ? btn('obd', 'hardware-chip-outline', p.onObdToggle, t('Widgeturi OBD'), p.obdOn && linked ? '#6ff0a4' : 'rgba(255,255,255,0.5)') : null,
     btn('save', 'bookmark-outline', p.onSave, t('Salvează clipul')),
     <RecordPark key="rec" p={p} row={p.portrait} size={44} color="#fff" box={st.railBtn}>
       <Pressable
