@@ -127,6 +127,7 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Way back with solid blue 3D arrows that hover over their shadow** (ahead, left, right, turn around) over the camera picture in Day, Night and Offroad, in the compass and on the map. Outside Offroad it starts from *Quick access → Show the way back* and follows the recorded trip. It is not navigation: no routes, no road names, no one-way streets. See [docs/offroad.md](docs/offroad.md#backtrack).
 - **Full-screen camera in Offroad**, from the corner of the compass, with the arrows, a small map and the compass tape.
 - **4x4 recommended** in Offroad: when the measured road slope passes what one driven axle can climb on that surface (13–26%, from the downloaded map; 20% without it). See [docs/offroad.md](docs/offroad.md#4x4-recommended-). On a branch, not pushed.
+- **HTTPS on Android 7:** the app brings the root certificates that old Android lacks (Let's Encrypt among them), so maps, sign models and the Live link work there again. New server in the app: add it to `tools/tls/check.sh`. See [docs/build.md](docs/build.md#android-7-check). On a branch, not pushed.
 - **Tilt alerts**: a see-through red pulsing screen (on by default) and a loud sound (off by default, button under the gauges), both only with the phone in the mount, from an angle chosen in the Offroad settings. They no longer fire when the phone was moved in its mount: a saved zero is used only within 12°, sudden moves drop it. See [docs/offroad.md](docs/offroad.md#inclinometer-and-rollover-warning). Passed on the Android 14 emulator, not tried on a phone.
 - **3D map**, on by default with a 2D / 3D button, also from Quick access in Day and Night. Seen from close to the ground, with a horizon and sky; shaded, but the map engine has no real terrain. Tilt above 60° and lighter tile loading need our MapLibre patch (`patches/@maplibre+…`): after a library upgrade check that `SteepCamera.java` still works (`tools/e2e` fails if not); it also carries the two-finger tilt past 60°. Tilt, zoom and north up are kept in `offroad.mapView`, the small map in `miniMap`. Between GPS positions the map glides at the car's speed (`src/lib/map/glide.ts`). The shading works without signal with a second download, `romania-relief.pmtiles` (150 MB, same release as the map, made once by `offroad-relief.yml`); without it the phone asks Amazon (`s3.amazonaws.com`) for heights. See [docs/offroad-map.md](docs/offroad-map.md#3d).
 - **Recording and the app in the background:** Android keeps filming with another app open or the screen off (foreground service, permanent notification with *Stop*); iPhone keeps GPS, speed, sensors, trip, OBD and GoPro, but not the camera, which iOS never allows. Starts and ends with the recording; no new setting. See [docs/recording.md](docs/recording.md#background-).
@@ -136,6 +137,7 @@ All the work that started on 2026-12-21 and is on `main`:
 
 From the latest pushes:
 
+- **HTTPS on Android 7:** the servers were checked against the certificate list of Android 7.0, not on an Android 7 phone. To check: the map download on the Galaxy S6 Edge+.
 - **4x4 recommended:** simulated drives and emulator only. To check on a real hill: whether the shown slope matches a road sign, and that it stays quiet on ordinary roads.
 - **Button bar without the OBD button:** browser pictures of all ten themes in both orientations only.
 - **The merge of build 141:** the three parts passed their own checks on separate branches; together they passed the type check and the check scripts before the push (`check_speed_map.mts` does not start, as before this batch: it imports a folder).
@@ -201,6 +203,7 @@ Older features still unconfirmed include OBD-II with a real adapter, plate blur,
 Do not start these unless the owner asks:
 
 - **Navigation on the offline map** (to-do, asked for by the owner on 2026-12-25): routes to a chosen place computed on the phone, without signal, with road names in the turn hints. Today the app only leads back along a road already driven.
+- **Android 7: 2K and 4K clips play badly** (to-do, reported by the owner on 2026-12-25): on the Android 7 phone, playing a 2K or 4K clip, whatever the resolution, stutters, looks interlaced and the picture jumps quickly left and right. Cause not known yet; first find out whether the file or only the playback is bad, by playing the same clip on another device.
 - Departure and accident alerts: cancelled by the owner.
 - The 100 ms accelerometer in `useLive`, gaps in plate blur, and signs that are only a few pixels wide at 40 m: left as they are for now.
 

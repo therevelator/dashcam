@@ -68,6 +68,10 @@ Gettext style: the key is the **Romanian** text, `src/i18n/en.ts` maps it to Eng
 
 LiteRT needs API 26. Before adding a native library, check the APK: `readelf -V --wide lib/arm64-v8a/*.so | grep LIBC_[O-Z]`; any hit breaks Android 7.
 
+**HTTPS certificates.** Old Android versions get no new root certificates. Android 7.0 lacks ISRG Root X1 (Let's Encrypt), so GitHub downloads (maps, sign models), irongate.ie and the Live tunnels failed with "Trust anchor for certification path not found". The app brings the missing public roots, for every HTTPS request, in `modules/dashcam-storage/android/src/main/res/raw/dashcam_roots.crt`, used by `res/xml/dashcam_network.xml` up to Android 13; from 14 on, the system updates its own. They are added to the system ones and nothing is skipped in the check; certificates installed by the user are still not trusted. Only in release builds, because in debug it would block Metro.
+
+`tools/tls/check.sh` (workflow *Certificate HTTPS*) checks each server against the real Android 7.0 store, with and without our roots: **add every new server to its list**. The emulator suite `tls` downloads the map on Android 9 with its certificates replaced by those of Android 7.0.
+
 ## Feature-gating matrix (`src/lib/device.ts`)
 
 Core loop recording, telemetry CSV, and Telegram alerts stay active on all supported devices. Heavy features are gated by `getDeviceCapabilities()` with explicit UI reasons:

@@ -451,6 +451,26 @@ def slope(a):
     a.gps.kmh = 0; a.gps.slope = None
 
 
+def old_roots(a):
+    """rădăcinile de certificate din Android 7.0 în locul celor din emulator: serverele Let's Encrypt trebuie să meargă
+    doar cu cele puse în aplicație (dashcam_roots.crt). Emulatorul Android 7 nu pornește pe GitHub."""
+    d = '/tmp/a7roots'; os.makedirs(d, exist_ok=True)
+    subprocess.run(f'curl -fsSL https://android.googlesource.com/platform/system/ca-certificates/+archive/refs/tags/android-7.0.0_r1/files.tar.gz | tar xz -C {d}', shell=True, check=True)
+    adb('push', d, '/data/local/tmp/'); store = '/system/etc/security/cacerts'
+    a.say(sh(f'mount -t tmpfs tmpfs {store} && cp /data/local/tmp/a7roots/* {store}/ && chmod 755 {store} && chmod 644 {store}/* && chcon -R u:object_r:system_file:s0 {store}; ls {store} | wc -l'))
+    first_run(a)
+
+
+def old_tls(a):
+    seen = sh(f'ls /proc/{a.pid()}/root/system/etc/security/cacerts | wc -l').strip(); a.say('rădăcini văzute de aplicație', seen)
+    a.check(seen == str(len(os.listdir('/tmp/a7roots'))), 'aplicația vede doar rădăcinile din Android 7.0')
+    a.put(lambda s: s['offroad'].update(enabled=False)); a.wait('^Setări$', 25); time.sleep(4)
+    a.tap('^Setări$'); a.scroll_to('^Descarcă$', 20); a.shot('harta-inainte'); a.tap('^Descarcă$'); time.sleep(3)
+    if a.find('^Descarci pe datele mobile'): a.tap('^DESCARCĂ$|^Descarcă$'); time.sleep(3)
+    got = a.wait('se descarcă: [1-9]', 60); time.sleep(2); a.shot('harta-se-descarca'); a.say([t for t in a.texts() if 'descarc' in t.lower() or 'fetch' in t])
+    a.check(bool(got), 'harta se descarcă de pe GitHub (ISRG Root X1)')
+
+
 def no_frames(a):
     """pe emulatorul cu Android 9 codorul video nu primește cadre: aplicația trebuie să observe, nu să arate REC degeaba"""
     a.wait('^Pornește$', 25); a.tap('^Pornește$'); time.sleep(40); a.shot('fara-cadre'); a.say(a.texts()); a.say('buclă', a.clips())
@@ -531,6 +551,7 @@ SUITES = {
     'map': [first_run, offroad],
     'way': [first_run, way],
     'slope': [first_run, slope],
+    'tls': [old_roots, old_tls],
     'flow': [first_run, flow],
     'mini': [first_run, mini_map],
 }

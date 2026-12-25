@@ -63,6 +63,7 @@ jobs:
       matrix:
         include:
           - { api: 28, suite: old }
+          - { api: 28, suite: tls }
           - { api: 34, suite: settings }
           - { api: 34, suite: themes }
           - { api: 34, suite: drive }
