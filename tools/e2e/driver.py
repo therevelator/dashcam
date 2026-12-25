@@ -236,6 +236,7 @@ class App:
             self.check(False, 'Android-ul din emulator a căzut în timpul testului: rezultatele de aici nu spun nimic despre aplicație')
         # unde stătea aplicația când sistemul a zis că nu răspunde
         adb('pull', '/data/anr', f'{self.out}/anr')
+        self.check(not any('SteepCamera' in l for l in lc), 'harta 3D trece de 60 de grade')
         self.check(not [l for l in bad if re.search('FATAL|Fatal signal|ANR', l)], 'fără crash-uri în jurnal')
         self.say(f'{len(self.fail)} probleme:', *['\n  - ' + f for f in self.fail])
 

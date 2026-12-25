@@ -23,10 +23,10 @@ index 321734a..2e0a2ed 100644
              callback,
 diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/SteepCamera.java b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/SteepCamera.java
 new file mode 100644
-index 0000000..0952ada
+index 0000000..f111394
 --- /dev/null
 +++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/SteepCamera.java
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,44 @@
 +package org.maplibre.reactnative.components.camera;
 +
 +import android.util.Log;
@@ -50,12 +50,17 @@ index 0000000..0952ada
 +
 +    static void allow(MapLibreMap map) {
 +        try {
-+            Field field = MapLibreMap.class.getDeclaredField("nativeMapView");
-+            field.setAccessible(true);
-+            Object nativeMap = field.get(map);
-+            Method set = nativeMap.getClass().getMethod("setMaxPitch", double.class);
-+            set.setAccessible(true);
-+            set.invoke(nativeMap, LIMIT);
++            // R8 redenumește câmpurile și metodele obișnuite; clasa și metodele native își păstrează numele
++            for (Field field : MapLibreMap.class.getDeclaredFields()) {
++                field.setAccessible(true);
++                Object value = field.get(map);
++                if (value == null || !value.getClass().getName().endsWith(".NativeMapView")) continue;
++                Method set = value.getClass().getDeclaredMethod("nativeSetMaxPitch", double.class);
++                set.setAccessible(true);
++                set.invoke(value, LIMIT);
++                return;
++            }
++            Log.w("SteepCamera", "Harta rămâne la 60 de grade: nu găsesc motorul");
 +        } catch (Throwable e) {
 +            Log.w("SteepCamera", "Harta rămâne la 60 de grade", e);
 +        }
