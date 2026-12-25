@@ -32,6 +32,41 @@ class OfflineNavModule : Module() {
     engine = null
   }
 
+  /**
+   * Scoate plăcile grafului din .tar în `dir`, de la ultima la prima, și taie fișierul după fiecare: nu cere loc dublu,
+   * iar dacă aplicația se închide, data viitoare continuă. Textele de la început rămân în el.
+   */
+  private fun unpack(path: String, dir: File) {
+    val tar = File(path)
+    RandomAccessFile(tar, "rw").use { f ->
+      val found = ArrayList<Triple<String, Long, Int>>()
+      val head = ByteArray(512)
+      var at = 0L
+      while (at + 512 <= f.length()) {
+        f.seek(at)
+        f.readFully(head)
+        if (head[0].toInt() == 0) break
+        val name = String(head, 0, 100, Charsets.US_ASCII).substringBefore('\u0000')
+        val size = String(head, 124, 12, Charsets.US_ASCII).trim(' ', '\u0000').toLong(8)
+        if (name.endsWith(".gph.gz") && !name.contains("..")) found.add(Triple(name, at, size.toInt()))
+        at += 512 + (size + 511) / 512 * 512
+      }
+      for ((name, start, size) in found.asReversed()) {
+        // șters între timp din listă
+        if (!tar.exists()) throw IllegalStateException("deleted")
+        val out = File(dir, name)
+        out.parentFile!!.mkdirs()
+        val part = File(out.path + ".part")
+        val data = ByteArray(size)
+        f.seek(start + 512)
+        f.readFully(data)
+        part.writeBytes(data)
+        if (!part.renameTo(out)) throw IllegalStateException(name)
+        f.setLength(start)
+      }
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("OfflineNav")
 
@@ -55,6 +90,7 @@ class OfflineNavModule : Module() {
         }
       }
     }
+    AsyncFunction("unpack") { path: String, dir: String, promise: Promise -> run(promise) { unpack(path, File(dir)); null } }
     AsyncFunction("close") { promise: Promise -> run(promise) { close() } }
 
     OnDestroy {

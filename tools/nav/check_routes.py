@@ -1,10 +1,16 @@
 """Rute de probă pe fișierul publicat. check_routes.py <romania-nav.tar>      cere: pip install pyvalhalla"""
 import json
 import sys
+import tarfile
+import tempfile
 
 import valhalla
 
-a = valhalla.Actor(valhalla.get_config(tile_extract=sys.argv[1], tile_dir="", verbose=False))
+# la fel ca pe telefon: plăcile scoase într-un folder, citite împachetate
+tiles = tempfile.mkdtemp()
+with tarfile.open(sys.argv[1]) as tar:
+    tar.extractall(tiles, filter="data")
+a = valhalla.Actor(valhalla.get_config(tile_extract="", tile_dir=tiles, verbose=False))
 CAR = {"use_tracks": 1, "service_penalty": 0}
 FOOT = {"max_hiking_difficulty": 3}
 

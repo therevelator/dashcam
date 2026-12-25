@@ -28,7 +28,10 @@ async function ready() {
   const path = navPath()
   if (!navNative || !path) throw new Error('nav')
   if (open !== path) {
-    await navNative.open(JSON.stringify({ ...base, mjolnir: { ...base.mjolnir, tile_extract: path } }))
+    // prima dată durează câteva secunde
+    const tiles = path.replace(/\.tar$/, '')
+    await navNative.unpack(path, tiles)
+    await navNative.open(JSON.stringify({ ...base, mjolnir: { ...base.mjolnir, tile_dir: tiles } }))
     open = path
   }
   return navNative

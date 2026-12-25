@@ -67,6 +67,14 @@ function offlineFile({ remote, local, state: stateName, missing, tag = 'offroad-
       if (f.exists) f.delete()
     } catch {}
   }
+  /** fișierul și, la rute, folderul cu plăcile scoase din el */
+  const dropData = (v: MapVersion) => {
+    drop(dataFile(v))
+    try {
+      const d = new Directory(dir, `${local}-${v.version}`)
+      if (d.exists) d.delete()
+    } catch {}
+  }
   function save(next: Saved) {
     saved = next
     dir.create({ intermediates: true, idempotent: true })
@@ -220,13 +228,13 @@ function offlineFile({ remote, local, state: stateName, missing, tag = 'offroad-
         throw new Error(tr('Fișierul hărții a venit stricat. Încearcă din nou.'))
       }
       const old = s.file
-      drop(dataFile(v))
+      dropData(v)
       await part.move(dataFile(v))
       save({ file: v })
       set({ file: v, job: null })
       if (old && old.version !== v.version) {
         onDrop?.()
-        drop(dataFile(old))
+        dropData(old)
       }
     } catch (e) {
       const next = saved?.next
@@ -254,7 +262,7 @@ function offlineFile({ remote, local, state: stateName, missing, tag = 'offroad-
     drop(partFile())
     if (s.file) {
       onDrop?.()
-      drop(dataFile(s.file))
+      dropData(s.file)
     }
     save({})
     set({ file: null, job: null, error: null })
@@ -291,7 +299,7 @@ export const deleteOfflineRelief = relief.remove
 let releaseNav: (() => void) | null = null
 export const onNavDrop = (f: () => void) => (releaseNav = f)
 /** Rute, locuri de căutat și trasee marcate, fără internet (tools/nav). */
-const nav = offlineFile({ remote: 'romania-nav', local: 'nav' /* i18n-ignore: nume de fișier */, state: 'nav.json', tag: 'nav-ro-v1', ext: 'tar', magic: 'index.bin', onDrop: () => releaseNav?.(), missing: () => tr('Rutele României nu sunt publicate încă.') })
+const nav = offlineFile({ remote: 'romania-nav', local: 'nav' /* i18n-ignore: nume de fișier */, state: 'nav.json', tag: 'nav-ro-v1', ext: 'tar', magic: 'places.tsv', onDrop: () => releaseNav?.(), missing: () => tr('Rutele României nu sunt publicate încă.') })
 export const useOfflineNav = nav.use
 export const savedNavFile = nav.savedFile
 export const checkOfflineNav = nav.check

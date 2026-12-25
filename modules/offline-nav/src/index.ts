@@ -8,6 +8,8 @@ interface NativeModule {
   attributes(request: string): Promise<string>
   /** o bucată de text UTF-8 dintr-un fișier; poziția și lungimea în octeți */
   readText(path: string, offset: number, length: number): Promise<string>
+  /** scoate plăcile grafului din .tar în folder și le taie din fișier; dacă sunt deja scoase, nu face nimic */
+  unpack(path: string, dir: string): Promise<void>
   /** eliberează fișierul, înainte să fie șters sau înlocuit */
   close(): Promise<void>
 }
