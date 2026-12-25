@@ -492,6 +492,7 @@ function tiltTick() {
     peaks.pitch.pause()
     return
   }
+  guard.watch(up, Date.now())
   const zero = guard.pick(up, savedZeros(s))
   if (!zero) {
     alarm.reset()

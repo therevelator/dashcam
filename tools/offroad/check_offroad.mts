@@ -172,6 +172,31 @@ ok(al.level === 1, '25°: atenție')
   ok(p === both[0] && l === land && Math.abs(carTilt(upOf(0, 10), p).roll) < 0.1, 'fiecare poziție cu zero-ul ei')
   g.set(both[0])
   ok(g.pick(upOf(35, 10), both) === both[0] && Math.abs(carTilt(upOf(35, 10), both[0]).roll) > 30, 'pus la zero: 35° se măsoară în continuare')
+
+  // suportul mișcat cu mâna, față de o mașină care chiar se înclină
+  const z0 = both[0]
+  const run = (path, speed, gp = new TiltGuard()) => {
+    const a = new TiltAlarm()
+    let n = 0
+    gp.set(z0)
+    for (let t = 0; t < 60_000; t += 100) {
+      if (t % 1000 === 0) gp.gps(speed, 5, 1e6 + t)
+      const up = upOf(path(t), 10)
+      gp.watch(up, 1e6 + t)
+      const z = gp.pick(up, both, 1e6 + t)
+      if (!gp.armed) a.reset()
+      else if (z && a.feed(carTilt(up, z), 30, 35, t)) n++
+    }
+    return [n, gp]
+  }
+  ok(run((t) => (t < 5000 ? 0 : 40), 0)[0] === 0, 'telefonul întors brusc în suport cu 40°: tace')
+  const swap = run((t) => (t < 5000 || t > 8000 ? 0 : 60), 0)
+  ok(swap[0] === 0 && swap[1].armed && swap[1].zero === z0, 'scos și pus la loc: tace, apoi măsoară ca înainte')
+  ok(run((t) => Math.min(40, Math.max(0, (t - 5000) / 50)), 1)[0] > 0, 'mașina se înclină încet până la 40°: sună')
+  ok(run((t) => Math.min(35, Math.max(0, (t - 5000) / 33)), 1)[0] > 0, 'mașina se înclină cu 30° pe secundă: sună')
+  const slow = run((t) => Math.min(18, Math.max(0, (t - 5000) / 500)), 10)
+  ok(slow[0] === 0 && !slow[1].zero, 'suport lăsat pe o parte tot drumul: cere punerea la zero')
+  ok(new TiltGuard().pick(upOf(20, 10), both) === null, 'suport pus altfel decât data trecută, cu 20°: nu se folosește zero-ul vechi')
 }
 
 const gap = [at(0, 0, 800, 0), at(10, 0, 801, 1000), at(900, 0, null, 900_000), at(910, 0, 802, 901_000)]

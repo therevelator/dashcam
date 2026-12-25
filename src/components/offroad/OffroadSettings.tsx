@@ -78,7 +78,7 @@ export function OffroadOptions({ onOpenObd }: { onOpenObd?: () => void }) {
         <>
           <ToggleRow
             label={tr('Avertizare de răsturnare')}
-            hint={tr('Merge cât înregistrezi un traseu sau ești pe ecranul Offroad, după ce pui înclinometrul la zero.')}
+            hint={tr('Merge cât înregistrezi un traseu sau ești pe ecranul Offroad, după ce pui înclinometrul la zero. Oprită: fără bip și fără mesaj, unghiurile rămân pe ecran.')}
             value={o.tiltAlerts}
             onChange={(tiltAlerts) => set({ tiltAlerts })}
           />

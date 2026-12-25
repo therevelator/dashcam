@@ -405,8 +405,21 @@ export function carTilt(up: Vec, zero: CarZero): CarTilt {
 
 /** peste atât nu mai e mașina: telefonul a fost scos sau rotit în suport */
 export const PHONE_MOVED_DEG = 65
-/** o poziție salvată se folosește doar dacă telefonul stă aproape la fel ca atunci */
-const SAME_POSE_DEG = 25
+/**
+ * O poziție salvată se folosește doar dacă telefonul stă aproape la fel ca atunci. Diferența intră întreagă în
+ * unghiurile mașinii, deci stă sub pragul de atenție al celei mai mici limite (70% din 20°).
+ */
+const SAME_POSE_DEG = 12
+/** o mașină nu se înclină atât de repede: telefonul a fost mișcat cu mâna */
+const JERK_DEG = 25
+const JERK_MS = 400
+/** pus la loc în timpul ăsta, în aceeași poziție: totul continuă ca înainte */
+const BACK_MS = 5000
+/** la viteza asta (m/s), atâta timp, nicio mașină nu merge atât de înclinată: suportul s-a mișcat */
+const CRUISE_SPEED = 4
+const CRUISE_MS = 20_000
+const CRUISE_ROLL = 12
+const CRUISE_PITCH = 20
 /** două poziții salvate mai apropiate de atât sunt același suport: rămâne cea nouă */
 const OTHER_POSE_DEG = 45
 /** pornește avertizarea: mașina chiar merge (m/s), un timp, cu GPS bun */
@@ -428,35 +441,89 @@ export class TiltGuard {
   zero: CarZero | null = null
   armed = false
   private fastSince = 0
+  private cruiseSince = 0
+  private last: { up: Vec; at: number }[] = []
+  /** poziția pierdută la o mișcare bruscă */
+  private lost: { zero: CarZero; armed: boolean; at: number } | null = null
+  private mean = { roll: 0, pitch: 0, n: 0 }
 
   /** intrare sau ieșire din Offroad */
   reset() {
     this.zero = null
     this.armed = false
     this.fastSince = 0
+    this.last = []
+    this.lost = null
+    this.steady()
+  }
+
+  private steady() {
+    this.cruiseSince = 0
+    this.mean = { roll: 0, pitch: 0, n: 0 }
+  }
+
+  /** poziția salvată nu mai e bună; `pick` caută alta */
+  private drop() {
+    this.zero = null
+    this.armed = false
+    this.fastSince = 0
+    this.steady()
+  }
+
+  /**
+   * De chemat la fiecare probă, înainte de `pick`: telefonul mișcat în suport nu e o mașină înclinată.
+   * O mișcare bruscă sau o înclinare mare ținută tot drumul, la viteză, scot poziția de zero.
+   */
+  watch(up: Vec, now: number) {
+    this.last = this.last.filter((x) => now - x.at <= JERK_MS && now >= x.at)
+    this.last.push({ up, at: now })
+    if (!this.zero) return
+    if (this.last.some((x) => angle(x.up, up) > JERK_DEG)) {
+      this.lost = { zero: this.zero, armed: this.armed, at: now }
+      this.drop()
+      return
+    }
+    if (!this.cruiseSince) return
+    const t = carTilt(up, this.zero)
+    const m = this.mean
+    m.n++
+    m.roll += (t.roll - m.roll) / m.n
+    m.pitch += (t.pitch - m.pitch) / m.n
+    if (now - this.cruiseSince < CRUISE_MS) return
+    const moved = Math.abs(m.roll) > CRUISE_ROLL || Math.abs(m.pitch) > CRUISE_PITCH
+    this.steady()
+    this.cruiseSince = now
+    if (moved) this.drop()
   }
 
   /** tocmai a fost pus la zero */
   set(zero: CarZero) {
     this.zero = zero
     this.armed = true
+    this.lost = null
+    this.steady()
   }
 
   /** poziția salvată potrivită pentru cum stă telefonul acum, sau null */
-  pick(up: Vec, zeros: readonly CarZero[]): CarZero | null {
+  pick(up: Vec, zeros: readonly CarZero[], now = Date.now()): CarZero | null {
     if (this.zero && zeros.includes(this.zero) && angle(up, this.zero.up) <= PHONE_MOVED_DEG) return this.zero
     let best: CarZero | null = null
     for (const z of zeros) if (angle(up, z.up) <= SAME_POSE_DEG && (!best || angle(up, z.up) < angle(up, best.up))) best = z
     if (best !== this.zero) {
       // telefonul a fost luat din suport: până pleacă mașina, tace
-      this.armed = false
+      const back = best && this.lost?.zero === best && now - this.lost.at <= BACK_MS
+      this.armed = !!back && this.lost!.armed
       this.fastSince = 0
+      this.steady()
+      if (best) this.lost = null
     }
     this.zero = best
     return best
   }
 
   gps(speed: number | null, accuracy: number | null, now: number) {
+    if (speed == null || speed < CRUISE_SPEED || (accuracy ?? 99) > ARM_ACCURACY_M) this.steady()
+    else if (!this.cruiseSince) this.cruiseSince = now
     if (speed == null || speed < ARM_SPEED || (accuracy ?? 99) > ARM_ACCURACY_M) this.fastSince = 0
     else if (!this.fastSince) this.fastSince = now
     else if (this.zero && now - this.fastSince >= ARM_HOLD_MS) this.armed = true
@@ -465,6 +532,8 @@ export class TiltGuard {
 /** atenție de la 70% din limită */
 export const CAUTION = 0.7
 const HOLD_MS = 400
+/** atenția poate aștepta mai mult: o curbă strânsă sau o groapă nu e o pantă */
+const CAUTION_HOLD_MS = 1000
 const HYST_DEG = 3
 const REPEAT_MS = 4000
 /** parcat pe o pantă mare nu sună la nesfârșit */
@@ -488,7 +557,7 @@ export class TiltAlarm {
     if (raw > this.level) {
       // o hopă scurtă nu e înclinare
       if (!this.upSince) this.upSince = now
-      if (now - this.upSince < HOLD_MS) return 0
+      if (now - this.upSince < (raw === 2 ? HOLD_MS : CAUTION_HOLD_MS)) return 0
       this.level = raw
       this.upSince = 0
       this.lastSound = now
