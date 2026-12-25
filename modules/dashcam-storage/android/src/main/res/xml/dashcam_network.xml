@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Telefoanele vechi nu mai primesc rădăcini noi de certificate: Android 7.0 nu are, de exemplu, ISRG Root X1
+     (Let's Encrypt), deci serverele care o folosesc dau „Trust anchor not found”. Le adăugăm pe ale lor aici,
+     pentru toate cererile HTTPS ale aplicației. Android 14+ le primește prin actualizări: vezi xml-v34.
+     cleartextTrafficPermitted lipsește dinadins: rămâne regula sistemului. Verificare: tools/tls/check.sh -->
+<network-security-config>
+  <base-config>
+    <trust-anchors>
+      <certificates src="system" />
+      <certificates src="@raw/dashcam_roots" />
+    </trust-anchors>
+  </base-config>
+</network-security-config>

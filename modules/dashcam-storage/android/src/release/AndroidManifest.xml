@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- doar în release: în debug ar anula usesCleartextTraffic, de care are nevoie Metro -->
+  <application android:networkSecurityConfig="@xml/dashcam_network" />
+</manifest>
