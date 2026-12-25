@@ -353,16 +353,15 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
         </Pressable>
       )}
       {banner && (
-        <Pressable disabled={!banner.onPress || banner.quiet} onPress={banner.onPress} style={[st.banner, { borderColor: banner.color }, loud && { backgroundColor: colors.red }]}>
+        <View style={[st.banner, { borderColor: banner.color }, loud && { backgroundColor: colors.red }]}>
           <Text style={[st.bannerText, { color: loud ? '#fff' : banner.color }]}>{banner.text}</Text>
           {banner.onPress && (
-            // alarma se oprește doar de pe buton, nu dintr-o atingere pe mesaj
-            <Pressable onPress={banner.onPress} accessibilityRole="button" style={st.bannerBtn}>
+            <Pressable hitSlop={8} accessibilityRole="button" onPress={banner.onPress} style={({ pressed }) => [st.bannerBtn, pressed && { opacity: 0.6 }]}>
               <Ionicons name={banner.quiet ? 'volume-mute' : 'locate-outline'} size={18} color="#202328" />
               <Text style={st.bannerBtnText}>{banner.quiet ? tr('Oprește alarma') : tr('Pune la zero')}</Text>
             </Pressable>
           )}
-        </Pressable>
+        </View>
       )}
       {g && (
         <View style={st.guide}>
