@@ -4,7 +4,7 @@ import sys
 
 import valhalla
 
-a = valhalla.Actor(valhalla.get_config(tile_extract=sys.argv[1], verbose=False))
+a = valhalla.Actor(valhalla.get_config(tile_extract=sys.argv[1], tile_dir="", verbose=False))
 CAR = {"use_tracks": 1, "service_penalty": 0}
 FOOT = {"max_hiking_difficulty": 3}
 
