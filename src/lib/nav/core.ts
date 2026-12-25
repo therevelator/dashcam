@@ -90,8 +90,8 @@ interface RawRoute {
 /** motorul a răspuns că nu are drum; codul lui, pentru jurnal */
 export class NoRoute extends Error {}
 
-/** traducerea românească a motorului lipește „spre” de cuvântul următor */
-const tidy = (s: string) => s.replace(/spre(stânga|dreapta)/g, 'spre $1')
+/** traducerea românească a motorului scrie „Îndreaptă-te sprestânga” și „Îndreaptă-te stânga spre…” */
+const tidy = (s: string) => s.replace(/Îndreaptă-te (?:spre)?(stânga|dreapta)( spre)?/g, (_, side, to) => `Ia-o spre ${side}${to ? ', spre' : ''}`)
 
 export function readRoutes(json: string, mode: Mode): { leg: Leg; shape: string }[] {
   const r = JSON.parse(json) as RawRoute

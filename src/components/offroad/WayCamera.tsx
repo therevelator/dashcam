@@ -93,7 +93,7 @@ export function WayCamera({
   const inset = Math.round(Math.min(230, Math.min(win.width, win.height) * 0.36))
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Sights width={win.width} height={win.height} pos={pos} heading={heading} altitude={altitude} cover room={{ x: insets.left + 6, y: insets.top + (portrait ? 74 : 10), w: win.width - insets.left - insets.right - 12, h: win.height * (portrait ? 0.55 : 0.6) }} max={way.back ? 5 : 8} />
+      <Sights width={win.width} height={win.height} pos={pos} heading={heading} altitude={altitude} cover room={{ x: insets.left + 6, y: insets.top + (portrait ? 74 : 10), w: win.width - insets.left - insets.right - 12, h: win.height * (portrait ? 0.45 : 0.55) }} max={way.back ? 5 : 8} />
       {way.back && <WayArrows width={win.width} height={win.height} heading={heading} guidance={way.back.guidance} label floor={portrait ? 0.72 : 0.68} roof={portrait ? undefined : 0.3} />}
       <View pointerEvents="box-none" style={[st.over, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 10, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]}>
         <View pointerEvents="box-none" style={st.top}>

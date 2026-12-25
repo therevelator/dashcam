@@ -29,7 +29,7 @@ const along = (l: nav.Leg) => l.pts.reduce((d, p, i) => (i ? [...d, d[i - 1] + n
 const at = along(cars[0])
 near(at[at.length - 1], cars[0].m, 100, 'lungimea')
 near(nav.metres(walk.pts[walk.pts.length - 1], top), 0, nav.NEAR_M, 'capătul potecii')
-assert(cars.flatMap((l) => l.maneuvers).every((x) => !/sprestânga|spredreapta/.test(x.text + x.say + x.early)))
+assert(cars.flatMap((l) => l.maneuvers).every((x) => !/sprestânga|spredreapta|Îndreaptă-te (stânga|dreapta)/.test(x.text + x.say + x.early)))
 assert.throws(() => nav.readRoutes('{"error_code":442,"error":"No path could be found for input"}', 'auto'), nav.NoRoute)
 const ground = nav.readGround(sample.ground)
 assert(ground.track! > 1000 && ground.track! < cars[0].m)

@@ -328,9 +328,12 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           >
             <Ionicons name={camOff ? 'speedometer-outline' : o.center === 'camera' ? 'map-outline' : 'videocam-outline'} size={20} color={colors.text} />
           </Pressable>
-          <Pressable hitSlop={4} accessibilityRole="button" accessibilityLabel={tr('Navigație')} onPress={() => setSheet('nav')} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
-            <Ionicons name="search" size={20} color="#37d5ff" />
-          </Pressable>
+          {/* în landscape cercul e prea aproape de colț: stă în rândul de jos */}
+          {!low && (
+            <Pressable hitSlop={4} accessibilityRole="button" accessibilityLabel={tr('Navigație')} onPress={() => setSheet('nav')} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
+              <Ionicons name="search" size={20} color="#37d5ff" />
+            </Pressable>
+          )}
         </View>
         <View style={st.cornerBL}>
           <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel={lensOn ? tr('Camera pe tot ecranul') : tr('Harta pe tot ecranul')} onPress={() => (lensOn ? setFull(true) : showMap())} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
@@ -456,6 +459,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
   const actions = (
     <View style={st.row}>
       <Btn icon="warning" text={tr('Obstacol')} color="#ffd23f" big={!low} onPress={() => setSheet('mark')} />
+      {low && <Btn icon="search" text={tr('Navigație')} color="#37d5ff" onPress={() => setSheet('nav')} />}
       <Btn icon="return-up-back" text={g ? tr('Oprește') : tr('Întoarcere')} color="#37d5ff" big={!low} onPress={() => (g ? stopBacktrack() : goBack())} />
       <Btn icon={trail ? 'stop' : 'play'} text={trail ? tr('Încheie') : tr('Traseu')} color={trail ? colors.red : colors.green} big={!low} onPress={() => (trail ? askFinish() : startTrail())} />
       <Btn icon="options" text={tr('Setări')} big={!low} onPress={() => setSheet('config')} />

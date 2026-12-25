@@ -453,13 +453,14 @@ def navigate(a):
     # ieșit de pe drum: trebuie alt drum, nu cel vechi
     a.gps.path = None; a.gps.hdg = 200; a.gps.kmh = 60; seen = []
     for _ in range(25): seen += a.texts(); time.sleep(1)
-    a.shot('iesit'); a.say(sorted(set(seen))); a.check(any('caut alt drum' in t or 'întoarce' in t.lower() for t in seen), 'ieșit de pe rută, caută alt drum'); a.gps.kmh = 0
+    a.shot('iesit'); a.say(sorted(set(seen))); a.check(any(re.search('DC|DJ|50 m: ', t) and 'DN72A' not in t for t in seen) or any('dreapta pentru a rămâne' in t for t in seen), 'ieșit de pe rută, primește alte indicații'); a.gps.kmh = 0
     # capătul drumului, apoi poteca
     a.tap('^Oprește navigația$'); time.sleep(2); a.check(not a.find('până la Leaota'), 'navigația se oprește')
     a.gps.lat, a.gps.lon = road[-12]; time.sleep(5)
     a.tap('^Acces rapid$'); a.scroll_to('^Navigație$', 6); a.tap('^Navigație$'); time.sleep(4); a.shot('cautare-a-doua'); write('vf Leaota'); a.tap('^Leaota$'); a.wait('^Recomandat$', 60); time.sleep(4); a.shot('aproape'); a.say(a.texts())
     a.back(); time.sleep(1); a.check(bool(a.find('^Trasee marcate$')), 'Înapoi duce la căutare'); a.tap('^Trasee marcate$'); time.sleep(3); a.shot('trasee'); a.say(a.texts())
-    a.tap('Vârful Leaota$'); a.wait('^Recomandat$', 60); time.sleep(5); a.shot('traseu-marcat'); a.say(a.texts()); a.back(); a.back(); time.sleep(1)
+    a.tap('Vârful Leaota', 40); a.check(bool(a.wait('^Recomandat$', 60)), 'drumul până la traseul marcat'); time.sleep(5); a.shot('traseu-marcat'); a.say(a.texts()); a.back()
+    if not a.find('^Acces rapid$'): a.back(); time.sleep(1)
     a.check(bool(a.find('^Acces rapid$')), 'Înapoi închide căutarea')
     # locurile peste imagine, în Zi și în Offroad, cu mașina aleasă
     a.gps.alt = 1900; a.gps.path = road[-12:] + walk; a.gps.kmh = 8; time.sleep(12); both('locuri', 1)

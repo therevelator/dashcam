@@ -38,6 +38,5 @@ A tar: `places.tsv` and `trails.tsv` first, as plain text, then the routing tile
 
 ## Left to do
 
-- See it run: emulator suite `nav` (`tools/e2e`), then a phone. Nothing here was seen on an iPhone.
-- Trial compile for iPhone with `unpack` and `readText`.
+- A phone: nothing here was tried on one. Emulator suite `nav` (Android 14) passes the whole path: download, search, options, start, next turn, new route, marked trails, places over the camera. The trial compile for iPhone passes; it never ran on one.
 - Android 7.0 cannot download the file until branch `claude/project-thread-8usnmj` is merged too: its network security config adds the root certificate GitHub's download server needs. Do not add a second config here.
