@@ -115,6 +115,8 @@ export interface AppSettings {
     verifying?: boolean
   }
   drive: DriveSettings
+  /** harta mică peste imaginea camerei, în mers */
+  miniMap: boolean
   /** ce ia locul imaginii cât camera e oprită din buton */
   cameraOff: CameraOffSettings
   /** orientarea ecranului (și a clipurilor): automat după telefon, portret sau landscape blocat */
@@ -381,6 +383,8 @@ export interface OffroadSettings {
   mapTheme: 'auto' | 'day' | 'night' | 'hud'
   /** harta mare: înclinată, cu relief; false = văzută de sus */
   map3d: boolean
+  /** cum ai lăsat harta urmărită din mers; null = alegerea noastră */
+  mapView: { zoom: number | null; zoom3d: number | null; /** înclinarea 3D, grade */ tilt: number | null; /** nordul în sus */ north: boolean }
   /** cât timp arată graficele, minute */
   chartMin: number
   /** la deschiderea ecranului Offroad traseul începe singur */
@@ -935,7 +939,7 @@ export const defaultSettings = (): AppSettings => ({
     liveTelemetry: true,
     horizon: 'auto',
   },
-  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, tiltSound: false, rollLimit: 30, pitchLimit: 35, zero: null, zeros: [] },
+  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, mapView: { zoom: null, zoom3d: null, tilt: null, north: false }, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, tiltSound: false, rollLimit: 30, pitchLimit: 35, zero: null, zeros: [] },
   devOverlay: true,
   obd: {
     enabled: false,
@@ -959,6 +963,7 @@ export const defaultSettings = (): AppSettings => ({
     chartMin: 2,
   },
   gopro: { enabled: false, address: '', name: '', ssid: '', password: '', preview: true, res: 'camera', fps: 'camera', loop: 'app', copy: 'saved' },
+  miniMap: false,
   cameraOff: { view: 'map', tiles: {}, obdKeys: ['rpm', 'coolant', 'fuelLevel', 'load'], order: [], speedEnd: false },
   keepScreenOn: true,
   overlayMigrated: true,
@@ -1047,6 +1052,7 @@ function load(): AppSettings {
     merged.privacy = { ...d.privacy, ...(parsed.privacy ?? {}) }
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
     merged.offroad = { ...d.offroad, ...(parsed.offroad ?? {}) }
+    merged.offroad.mapView = { ...d.offroad.mapView, ...(parsed.offroad?.mapView ?? {}) }
     merged.offroad.show = { ...d.offroad.show, ...(parsed.offroad?.show ?? {}) }
     merged.exposureCtl = { ...d.exposureCtl, ...(parsed.exposureCtl ?? {}) }
     // cine folosea deja aplicația rămâne cu Live pornit, cum era înainte să devină oprit din start

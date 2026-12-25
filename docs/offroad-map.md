@@ -29,9 +29,12 @@ Opened from the button in the lower left corner of the compass while it shows th
 
 ## 3D
 
-The *3D / 2D* button on the full map (`settings.offroad.map3d`, on by default); the map shown with the camera off follows the same setting.
+The *3D / 2D* button on the full map (`settings.offroad.map3d`, on by default); the map shown with the camera off has the same button and follows the same setting.
 
-- 3D = seen from behind the car, close to the ground (zoom 17), tilted 66–77° so that the **horizon** sits at about a quarter of the screen, with a sky and haze above it. The angle depends on where the car stands on the screen (`pitchFor` in `src/lib/map/glide.ts`).
+- **Two fingers dragged up or down** change the angle, from 10° (seen almost from above, no sky) to 80°. The angle is kept in `offroad.mapView.tilt`; `null` = our own, below. On Android the library cuts this gesture at 60°, so `SteepCamera.byHand` in the patch continues it.
+- `offroad.mapView` also keeps the zoom (separately for 2D and 3D) and north up. Only what is chosen while the map follows the car is kept, not a zoom on some other place.
+
+- By default, 3D = seen from behind the car, close to the ground (zoom 17), tilted 66–77° so that the **horizon** sits at about a quarter of the screen, with a sky and haze above it. The angle depends on where the car stands on the screen (`pitchFor` in `src/lib/map/glide.ts`).
 - MapLibre accepts more than 60° only through our patch (`patches/@maplibre+…`): `SteepCamera.java` on Android, `maximumPitch` on iOS. It draws no sky, so `OffroadMap.tsx` does, at the height given by the real tilt read back from the map. If the patch stops working after an upgrade, the map stays at 60° and the sky is not drawn.
 - Above 60° only the tiles near the car are loaded in full detail (tile LOD radius 1, scale 1.5, in the same patch), otherwise the view to the horizon is too heavy.
 - Hill shading, and buildings raised from zoom 15, at most 8 m so that they do not hide the road. MapLibre Native has **no terrain mesh**, so mountains are shaded and have contour lines, but do not rise from the ground.
@@ -39,6 +42,10 @@ The *3D / 2D* button on the full map (`settings.offroad.map3d`, on by default); 
 - `romania-relief.pmtiles` is a second download (*3D terrain, Romania*), handled by the same code as the map. Made by `tools/offroad-relief/relief.py` + `.github/workflows/offroad-relief.yml` from Copernicus GLO-30: terrarium PNG, 512 px, zoom 6–10, steps of 0.5 m (150 MB). Terrain does not change, so it is not rebuilt monthly.
 - The way back is a wide see-through blue line with arrows lying on it.
 - On an old phone the tilted map can be slow; use 2D there.
+
+## Small map over the camera
+
+In Day and Night, the map button in the top bar (every theme) shows a small map over the camera picture, at the lower left, above the theme's panels: 250 m around the car, flat, direction of travel up, with the track of the trip and the way back. Tap it for the full map. Off by default, then remembered (`settings.miniMap`). It is missing in Parking and while the camera is off, when the map already fills the screen. Code: `MiniMap.tsx` (shared with the full-screen Offroad camera), `RoadMini` in `RoadWay.tsx`; each theme places it with `miniMapSize()` (`hud/types.ts`).
 
 ## Movement
 

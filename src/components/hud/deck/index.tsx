@@ -5,7 +5,7 @@ import { useSettings } from '../../../lib/settings'
 import { ObdWidgets } from '../../obd/ObdWidgets'
 import { AlertSlot } from '../AlertSlot'
 import { FitBox } from '../layout'
-import type { HudProps } from '../types'
+import { type HudProps, miniMapSize } from '../types'
 import { ALERT_MAX_W } from '../zones'
 import { type CardProps, CompassCard, GCard, GpsCard, ObdCard, SystemCard, TripCardDeck } from './cards'
 import { useDeckObd } from './data'
@@ -64,6 +64,7 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: 'frost' |
   )
 
   const alertW = Math.min(ALERT_MAX_W * (z.tablet ? u : 1), mid.w - (hasSide ? sideW + pad : 0))
+  const mini = p.map?.on && mid.w > 0 ? miniMapSize(mid.w, mid.h, portrait, u) : null
   const main = (
     <View pointerEvents="box-none" style={{ flex: 1, minWidth: 0, gap }}>
       <View pointerEvents="box-none" style={portrait ? { gap } : { flexDirection: 'row', gap: 10 * u }}>
@@ -77,7 +78,7 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: 'frost' |
         style={{ flex: 1, minHeight: 0, flexDirection: 'row' }}
         onLayout={(e) => setMid({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
       >
-        <FitBox style={{ flex: 1, minWidth: 0 }} contentStyle={{ alignItems: 'flex-start' }} origin="top left">
+        <FitBox style={{ flex: 1, minWidth: 0, marginBottom: mini ? mini.height + gap : 0 }} contentStyle={{ alignItems: 'flex-start' }} origin="top left">
           {/* zona de jos rămâne pe informații: widgeturile OBD stau aici, ca în celelalte teme */}
           {obd.deck === 'info' && !!p.obdKeys?.length && mid.w > 0 && (
             <ObdWidgets keys={p.obdKeys} layout="row" onPress={p.onObd} maxW={Math.max(80, mid.w - sideW - pad)} />
@@ -87,6 +88,11 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: 'frost' |
           <FitBox style={{ alignItems: 'flex-end' }} contentStyle={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 * u }} origin="top right" onWidth={setSideW}>
             {p.zoom}
           </FitBox>
+        )}
+        {mini && (
+          <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, bottom: 0 }}>
+            {p.map?.view(mini.width, mini.height)}
+          </View>
         )}
         {alertsOn && mid.w > 0 && <AlertSlot x={(mid.w - (hasSide ? sideW + pad : 0) - alertW) / 2} y={2} w={alertW} k={z.tablet ? u : 1} engine={p.engineAlert} />}
       </View>

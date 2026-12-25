@@ -89,8 +89,17 @@ export interface HudProps {
   exposure?: ExposureProps | null
   /** cardul problemei de motor, desenat în slotul de alertă când e rândul lui */
   engineAlert?: ReactNode
+  /** harta mică și butonul ei; null = fără buton (parcare, camera oprită) */
+  map?: HudMap | null
   /** datele brute pentru temele cu panouri jos și cu ceasuri, care își desenează singure butoanele */
   deck?: DeckData
+}
+
+export interface HudMap {
+  on: boolean
+  onToggle: () => void
+  /** harta, la mărimea pe care o are loc tema */
+  view: (width: number, height: number) => ReactNode
 }
 
 export interface DeckData {
@@ -112,6 +121,12 @@ export interface DeckData {
   onPark?: () => void
   onResume: () => void
   onToggleAlerts: () => void
+}
+
+/** Mărimea hărții mici într-un loc liber de w × h: jos în stânga, fără să ia tot locul. */
+export function miniMapSize(w: number, h: number, portrait: boolean, k = 1) {
+  const height = Math.round(portrait ? Math.min(150 * k, w * 0.42, h * 0.45) : Math.min(132 * k, h * 0.62))
+  return height < 50 ? null : { width: Math.round(portrait ? height : Math.min(height * 1.35, w * 0.4)), height }
 }
 
 /** valoare care lipsește (fără măsurătoare): niciodată 0 */

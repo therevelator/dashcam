@@ -209,6 +209,16 @@ export function useObd(): ObdState {
   )
 }
 
+/** Adaptorul e legat și mașina răspunde. Nu re-randează la fiecare valoare citită. */
+export const useObdLinked = () =>
+  useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => state.status === 'ready',
+  )
+
 /**
  * Doar rândul scurt (HUD): ecranul camerei se re-randează numai când se schimbă textul,
  * nu la fiecare valoare citită.

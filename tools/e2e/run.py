@@ -303,6 +303,34 @@ def way(a):
     a.back(); time.sleep(2); a.check(bool(a.find('^Încheie$')), 'Înapoi duce la ecranul Offroad'); a.shot('offroad-la-loc')
 
 
+def mini_map(a):
+    """harta mică peste cameră în fiecare temă, apoi camera oprită: 2D / 3D, perspectiva cu două degete, ținute minte"""
+    a.wait('^Harta mică$', 25); a.gps.kmh = 50; time.sleep(4)
+    a.check(not a.find('^Harta pe tot ecranul$'), 'harta mică e oprită din start')
+    a.tap('^Harta mică$'); time.sleep(12); a.shot('mica'); a.check(bool(a.find('^Harta pe tot ecranul$')), 'butonul arată harta mică')
+    a.check(a.settings().get('miniMap') is True, 'harta mică se ține minte')
+    a.tap('^Harta pe tot ecranul$'); time.sleep(8); a.shot('mica-deschisa'); a.check(bool(a.find('^Harta plată$')), 'apăsată, harta mică se deschide mare')
+    a.back(); time.sleep(3)
+    for th in THEMES:
+        a.put(lambda s: s.update(uiTheme=th)); a.check(bool(a.wait('^Harta pe tot ecranul$', 25)), f'{th}: harta mică e la loc după repornire')
+        time.sleep(9); a.shot(f'mica-{th}-portret'); a.land(True); time.sleep(4); a.shot(f'mica-{th}-landscape'); a.land(False); time.sleep(1)
+    a.put(lambda s: (s.update(uiTheme='carbon'), s.setdefault('cameraOff', {}).update(view='map'))); a.wait('^Oprește camera$', 25); time.sleep(4)
+    a.tap('^Oprește camera$'); time.sleep(12); a.shot('oprita-3d'); a.check(not a.find('^Harta mică$'), 'cu camera oprită harta e deja mare')
+    tilt = lambda: a.settings()['offroad'].get('mapView', {}).get('tilt')
+    a.two_fingers(0.32, 0.42); time.sleep(4); a.shot('inclinare-putin'); one = tilt(); a.say('înclinare', one)
+    a.check(one is not None and 40 < one < 75, 'două degete în jos coboară perspectiva')
+    a.check(not a.find('^Înapoi la mașină$'), 'cu două degete harta rămâne pe mașină')
+    a.two_fingers(0.32, 0.55); time.sleep(4); a.shot('fara-cer'); two = tilt(); a.say('înclinare', two)
+    a.check(None not in (one, two) and two < one - 5, 'mai jos: se vede tot mai de sus')
+    a.two_fingers(0.6, 0.3); time.sleep(4); a.shot('cer-la-loc'); up = tilt(); a.say('înclinare', up); a.check(None not in (up, two) and up > max(two + 5, 60), 'în sus trece de 60 de grade, cerul se întoarce')
+    a.two_fingers(0.32, 0.5); time.sleep(4); last = tilt()
+    a.put(lambda s: None); a.wait('^Oprește camera$|^Pornește camera$', 25); time.sleep(4)
+    if a.find('^Oprește camera$'): a.tap('^Oprește camera$')
+    time.sleep(12); a.shot('dupa-repornire'); a.check(tilt() == last, 'înclinarea se ține minte după repornire')
+    a.tap('^Harta plată$'); time.sleep(4); a.shot('oprita-2d'); a.check(a.settings()['offroad'].get('map3d') is False, 'butonul 2D merge și cu camera oprită')
+    a.land(True); time.sleep(4); a.shot('oprita-2d-landscape'); a.tap('^Harta 3D$'); time.sleep(5); a.shot('oprita-3d-landscape'); a.land(False)
+
+
 def flow(a):
     """harta în mers, filmată: ecran mic și camera oprită, ca emulatorul fără placă video să apuce să deseneze"""
     a.put(lambda s: s.setdefault('cameraOff', {}).update(view='map')); a.wait('^Oprește camera$', 25); time.sleep(4)
@@ -394,6 +422,7 @@ SUITES = {
     'map': [first_run, offroad],
     'way': [first_run, way],
     'flow': [first_run, flow],
+    'mini': [first_run, mini_map],
 }
 if __name__ == '__main__':
     suite, apk, out = sys.argv[1:4]

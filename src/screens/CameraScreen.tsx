@@ -58,7 +58,7 @@ import {
 import { dropOpenTrip, saveOpenTrip } from '../lib/tripRecovery'
 import { QuickActions } from '../components/QuickActions'
 import { QuickPanel } from '../components/QuickPanel'
-import { RoadWay, startWayBack } from '../components/offroad/RoadWay'
+import { RoadMini, RoadWay, startWayBack } from '../components/offroad/RoadWay'
 import { QuickPicker } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
 import { type EngineConnection, useCameraEngine } from '../hooks/useCameraEngine'
@@ -2338,6 +2338,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // camera oprită: harta sau panoul cu senzori, doar cât ecranul camerei chiar se vede
   const onScreen = visible && appActive && !black
   const offDash = camOff && onScreen && (settings.cameraOff.view === 'dash' || noMap)
+  const openWayMap = useCallback(() => setWayMap(true), [])
+  const mini = parking || camOff
+    ? null
+    : {
+        on: settings.miniMap,
+        onToggle: () => (touch(), updateSettings((x) => ({ ...x, miniMap: !x.miniMap }))),
+        // sub harta mare și cu ecranul stins n-are cine s-o vadă
+        view: (width: number, height: number) =>
+          onScreen && !wayMap && !lensBox ? <RoadMini gps={gpsStale ? null : gps} heading={orient.heading ?? gps?.heading ?? null} width={width} height={height} onPress={openWayMap} /> : null,
+      }
   const engineAlert = engineOn ? (
     <EngineAlert inline portrait={portrait} onOpen={onOpenObd ? () => (touch(), onOpenObd()) : undefined} onTouch={touch} />
   ) : null
@@ -2474,6 +2484,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         onRecord={onRecord}
         onSave={onSave}
         onPhoto={takePhoto}
+        map={mini}
         cameraOff={camOff}
         onCameraPower={onCameraPower}
         onSettings={() => (touch(), onOpenSettings())}

@@ -13,6 +13,9 @@ export function buttonLabel(icon: string): string | undefined {
       return t('Pornește camera')
     case 'videocam-outline':
       return t('Oprește camera')
+    case 'map':
+    case 'map-outline':
+      return t('Harta mică')
     case 'hardware-chip-outline':
       return t('Widgeturi OBD')
     case 'stats-chart-outline':

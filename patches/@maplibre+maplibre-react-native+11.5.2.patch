@@ -23,16 +23,19 @@ index 321734a..2e0a2ed 100644
              callback,
 diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/SteepCamera.java b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/SteepCamera.java
 new file mode 100644
-index 0000000..a1064bf
+index 0000000..4b2642a
 --- /dev/null
 +++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/SteepCamera.java
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,78 @@
 +package org.maplibre.reactnative.components.camera;
 +
 +import android.util.Log;
 +
++import androidx.annotation.NonNull;
++
 +import org.maplibre.android.camera.CameraPosition;
 +import org.maplibre.android.constants.MapLibreConstants;
++import org.maplibre.android.gestures.ShoveGestureDetector;
 +import org.maplibre.android.maps.MapLibreMap;
 +
 +import java.lang.reflect.Field;
@@ -42,25 +45,53 @@ index 0000000..a1064bf
 + * DashCam: motorul hărții desenează și peste 60° (se vede orizontul), dar partea Java taie la 60°.
 + * Pe iPhone limita se schimbă din maximumPitch. Dacă nu reușim, harta rămâne la 60°.
 + */
-+final class SteepCamera {
++public final class SteepCamera {
 +    /** limita motorului scade când mașina stă jos pe ecran, deci lăsăm loc peste cât cerem */
 +    private static final double LIMIT = 88;
++    /** cât se poate ridica privirea cu două degete */
++    private static final double HAND_LIMIT = 80;
 +
 +    private SteepCamera() {}
++
++    /** Două degete trase în sus sau în jos schimbă înclinarea; biblioteca o taie la 60° la fiecare mișcare. */
++    public static void byHand(final MapLibreMap map) {
++        map.addOnShoveListener(new MapLibreMap.OnShoveListener() {
++            private double tilt;
++
++            @Override
++            public void onShoveBegin(@NonNull ShoveGestureDetector detector) {
++                tilt = map.getCameraPosition().tilt;
++            }
++
++            @Override
++            public void onShove(@NonNull ShoveGestureDetector detector) {
++                tilt -= MapLibreConstants.SHOVE_PIXEL_CHANGE_FACTOR * detector.getDeltaPixelSinceLast();
++                tilt = Math.max(0, Math.min(HAND_LIMIT, tilt));
++                call(map, "nativeSetPitch", new Class<?>[] {double.class, long.class}, tilt, 0L);
++            }
++
++            @Override
++            public void onShoveEnd(@NonNull ShoveGestureDetector detector) {}
++        });
++    }
 +
 +    static void allow(MapLibreMap map) {
 +        // până la orizont încap zeci de plăci: detaliul maxim rămâne doar lângă mașină (contează numai peste 60°)
 +        map.setTileLodMinRadius(1);
 +        map.setTileLodScale(1.5);
++        call(map, "nativeSetMaxPitch", new Class<?>[] {double.class}, LIMIT);
++    }
++
++    private static void call(MapLibreMap map, String name, Class<?>[] types, Object... args) {
 +        try {
 +            // R8 redenumește câmpurile și metodele obișnuite; clasa și metodele native își păstrează numele
 +            for (Field field : MapLibreMap.class.getDeclaredFields()) {
 +                field.setAccessible(true);
 +                Object value = field.get(map);
 +                if (value == null || !value.getClass().getName().endsWith(".NativeMapView")) continue;
-+                Method set = value.getClass().getDeclaredMethod("nativeSetMaxPitch", double.class);
-+                set.setAccessible(true);
-+                set.invoke(value, LIMIT);
++                Method method = value.getClass().getDeclaredMethod(name, types);
++                method.setAccessible(true);
++                method.invoke(value, args);
 +                return;
 +            }
 +            Log.w("SteepCamera", "Harta rămâne la 60 de grade: nu găsesc motorul");
@@ -74,6 +105,27 @@ index 0000000..a1064bf
 +        return new CameraPosition(p.target, p.centerAltitude, p.zoom, pitch, p.bearing, p.roll, p.fov, p.padding);
 +    }
 +}
+diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt
+index b088909..c1e6703 100644
+--- a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt
++++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt
+@@ -54,6 +54,7 @@ import org.maplibre.reactnative.components.annotations.markerview.MLRNMarkerView
+ import org.maplibre.reactnative.components.annotations.markerview.MarkerViewManager
+ import org.maplibre.reactnative.components.annotations.pointannotation.MLRNPointAnnotation
+ import org.maplibre.reactnative.components.camera.MLRNCamera
++import org.maplibre.reactnative.components.camera.SteepCamera
+ import org.maplibre.reactnative.components.images.MLRNImages
+ import org.maplibre.reactnative.components.layer.MLRNLayer
+ import org.maplibre.reactnative.components.layer.style.MLRNStyle
+@@ -544,6 +545,8 @@ open class MLRNMapView(
+         )
+ 
+         mapLibreMap.addOnCameraIdleListener { sendRegionDidChangeEvent() }
++        // DashCam: înclinarea cu două degete trece de 60°
++        SteepCamera.byHand(mapLibreMap)
+     }
+ 
+     fun reflow() {
 diff --git a/node_modules/@maplibre/maplibre-react-native/ios/components/camera/CameraUpdateItem.m b/node_modules/@maplibre/maplibre-react-native/ios/components/camera/CameraUpdateItem.m
 index 97ffd49..83293d2 100644
 --- a/node_modules/@maplibre/maplibre-react-native/ios/components/camera/CameraUpdateItem.m

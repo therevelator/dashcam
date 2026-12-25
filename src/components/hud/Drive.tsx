@@ -9,6 +9,8 @@ import { gColor, gRatio, gText, NA, obdTopInStatus, type HudProps } from './type
 import { ObdStatusDot, ObdWidgets } from '../obd/ObdWidgets'
 import { useSettings } from '../../lib/settings'
 import { FitBox, useSlot } from './layout'
+import { useObdLinked } from '../../lib/obd/obd'
+import { MapChip } from './MapChip'
 import { t as tr, useLang } from '../../i18n'
 import { classicScale } from './deck/skins'
 
@@ -34,6 +36,7 @@ export function DriveHud(p: HudProps) {
   const winH = win.height / k
   // lățimea rândului de sus: widgeturile OBD trec pe rândul următor, nu ies din ecran
   const topW = winW - i.left - 14 - (i.right + (portrait ? 14 : 100))
+  const linked = useObdLinked()
   const topSlot = useSlot('top')
   const speedSlot = useSlot('bottom', p.speed != null)
   // lățimea vitezei + limitei + semnelor: banda cu călătoria începe după ea (landscape)
@@ -42,7 +45,7 @@ export function DriveHud(p: HudProps) {
   const rail = [
     <Btn key="set" icon="menu" onPress={p.onSettings} />,
     <Btn key="quick" icon="options-outline" onPress={p.onQuick} />,
-    p.obdOn != null ? <Btn key="obd" icon="hardware-chip-outline" color={p.obdOn ? GREEN : 'rgba(255,255,255,0.45)'} onPress={p.onObdToggle} /> : null,
+    p.obdOn != null ? <Btn key="obd" icon="hardware-chip-outline" color={p.obdOn && linked ? GREEN : 'rgba(255,255,255,0.45)'} onPress={p.onObdToggle} /> : null,
     p.obdOn != null && p.onObd ? <Btn key="obdscreen" icon="stats-chart-outline" onPress={p.onObd} /> : null,
     <Pressable key="save" onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6} accessibilityLabel={tr('Salvează clipul')}>
       <Ionicons name="bookmark" size={24} color="#202328" />
@@ -72,6 +75,7 @@ export function DriveHud(p: HudProps) {
           <Chip text={p.modeName} mark="▾" onPress={p.onMode} />
           <Chip text={p.camLabel} mark="⟳" onPress={p.onCamera} />
           <Chip text={p.resLabel} mark="▾" onPress={p.onRes} />
+          <MapChip p={p} style={[s.chip, s.glass]} />
           {p.savingLeft != null && (
             <View style={[s.chip, { backgroundColor: 'rgba(60,207,110,0.95)' }]}>
               <Text style={[s.chipText, { color: '#10140f' }]}>{tr('SALVEZ {n}s', { n: p.savingLeft })}</Text>
@@ -265,7 +269,7 @@ function StatusLine({ p }: { p: HudProps }) {
     return () => clearTimeout(t)
   }, [open])
   const gps = p.gps !== undefined ? gpsStat(p) : null
-  const obdBad = p.obdKeys != null
+  const obdShown = useObdLinked() && p.obdKeys != null
   if (p.compact && !open) {
     // puncte: GPS, stocare, Telegram, OBD; textul apare doar la GPS lipsă (după 30 s)
     return (
@@ -274,7 +278,7 @@ function StatusLine({ p }: { p: HudProps }) {
         {gps?.bad && !!gps.text && <Text style={s.statusText}>{gps.text}</Text>}
         <View style={[s.sdot, s.dotC, { backgroundColor: GREEN }]} />
         <View style={[s.sdot, s.dotC, { backgroundColor: p.telegramOn ? '#2aa7ff' : '#777' }]} />
-        {obdBad && <ObdStatusDot textStyle={s.statusText} dotOnly />}
+        {obdShown && <ObdStatusDot textStyle={s.statusText} dotOnly />}
       </Pressable>
     )
   }
@@ -283,7 +287,7 @@ function StatusLine({ p }: { p: HudProps }) {
       {gps && (gps.text ? <Stat color={gps.color} text={gps.text} /> : <View style={[s.sdot, s.dotC, { backgroundColor: gps.color }]} />)}
       <Stat color={GREEN} text={p.storageLabel} />
       <Stat color={p.telegramOn ? '#2aa7ff' : '#777'} text={tr('Telegram')} />
-      {p.obdKeys != null && <ObdStatusDot textStyle={s.statusText} />}
+      {obdShown && <ObdStatusDot textStyle={s.statusText} />}
       {!!p.compass && <Text style={s.statusText}>{p.compass}</Text>}
     </Pressable>
   )

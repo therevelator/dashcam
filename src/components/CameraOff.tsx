@@ -122,9 +122,15 @@ export function CameraOffMap({ gps, heading, hidden, onMissing, onPower }: { gps
       <View pointerEvents="box-none" style={[st.mapBar, { top: Math.round(win.height * (portrait ? 0.3 : 0.27)) }]}>
         <Round icon="videocam" label={tr('Pornește camera')} color="#ff6b6b" onPress={onPower} />
         <Round icon="speedometer-outline" label={tr('Panou cu senzori')} onPress={() => setOffView('dash')} />
+        <Round
+          text={s.offroad.map3d ? '2D' : '3D'}
+          label={s.offroad.map3d ? tr('Harta plată') : tr('Harta 3D')}
+          onPress={() => updateSettings((x) => ({ ...x, offroad: { ...x.offroad, map3d: !x.offroad.map3d } }))}
+        />
         {!follow && <Round icon="locate" label={tr('Înapoi la mașină')} color="#4aa8ff" onPress={() => setFollow(true)} />}
       </View>
-      <Text pointerEvents="none" style={[st.credit, { color: PALETTES[theme].roadText, backgroundColor: PALETTES[theme].halo, top: Math.round(win.height * (portrait ? 0.3 : 0.27)) + 54 }]}>
+      {/* sub bordul temei; se citește pe harta mare */}
+      <Text pointerEvents="none" numberOfLines={1} style={[st.credit, { color: PALETTES[theme].roadText }]}>
         {source.credit}
       </Text>
     </View>
@@ -441,10 +447,10 @@ function Needle({ deg, size, color }: { deg: number | null; size: number; color:
   )
 }
 
-function Round({ icon, label, color = '#fff', onPress }: { icon: Icon; label: string; color?: string; onPress: () => void }) {
+function Round({ icon, text, label, color = '#fff', onPress }: { icon?: Icon; /** în locul pictogramei */ text?: string; label: string; color?: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={onPress} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
-      <Ionicons name={icon} size={22} color={color} />
+      {icon ? <Ionicons name={icon} size={22} color={color} /> : <Text maxFontSizeMultiplier={1} style={{ color, fontSize: 15, fontWeight: '800' }}>{text}</Text>}
     </Pressable>
   )
 }
@@ -452,7 +458,7 @@ function Round({ icon, label, color = '#fff', onPress }: { icon: Icon; label: st
 const MUTED = 'rgba(255,255,255,0.62)'
 const st = StyleSheet.create({
   mapBar: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', gap: 10 },
-  credit: { position: 'absolute', alignSelf: 'center', fontSize: 9, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden', opacity: 0.8 },
+  credit: { position: 'absolute', bottom: 0, alignSelf: 'center', fontSize: 7 },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: BG, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
   head: { height: HEAD, flexDirection: 'row', alignItems: 'center', gap: 6 },
   power: { flexShrink: 1, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, backgroundColor: '#1c1214', borderWidth: 1, borderColor: 'rgba(255,107,107,0.5)' },

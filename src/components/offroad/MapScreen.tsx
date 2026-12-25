@@ -77,7 +77,8 @@ export function MapScreen({
   const map = useRef<OffroadMapRef>(null)
   const start = useMemo(() => (whole ? boxOf(trail) : null), [whole, trail])
   const [follow, setFollow] = useState(!whole)
-  const [headingUp, setHeadingUp] = useState(true)
+  const headingUp = !s.offroad.mapView.north
+  const setHeadingUp = (up: boolean) => updateSettings((x) => ({ ...x, offroad: { ...x.offroad, mapView: { ...x.offroad.mapView, north: !up } } }))
   const [center, setCenter] = useState<LatLon | null>(null)
   const [sheet, setSheet] = useState<'maps' | 'legend' | null>(null)
   const [broken, setBroken] = useState(false)
@@ -166,7 +167,7 @@ export function MapScreen({
             <Round icon="add" label={tr('Apropie')} onPress={() => map.current?.zoomBy(1)} />
             <Round icon="remove" label={tr('Depărtează')} onPress={() => map.current?.zoomBy(-1)} />
             {follow ? (
-              <Round icon={headingUp ? 'navigate' : 'compass-outline'} label={headingUp ? tr('Nordul în sus') : tr('Direcția de mers în sus')} onPress={() => setHeadingUp((x) => !x)} />
+              <Round icon={headingUp ? 'navigate' : 'compass-outline'} label={headingUp ? tr('Nordul în sus') : tr('Direcția de mers în sus')} onPress={() => setHeadingUp(!headingUp)} />
             ) : !pos && start ? (
               <Round icon="scan" label={tr('Tot traseul')} onPress={() => map.current?.fit(start)} />
             ) : (

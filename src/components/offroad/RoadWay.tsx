@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import { BackHandler, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import type { GpsFix } from '../../hooks/useLocation'
@@ -9,10 +9,12 @@ import { t as tr, useLang } from '../../i18n'
 import { notify } from '../../lib/events'
 import { currentGuide, currentTrail, fmtDist, startBacktrack, stopBacktrack, wayText } from '../../lib/offroad'
 import { angDiff } from '../../lib/offroadCore'
-import { getSettings } from '../../lib/settings'
+import { useSteadySource } from '../../lib/map/source'
+import { getSettings, useSettings } from '../../lib/settings'
 import { tripTrack } from '../../lib/wayBack'
 import { colors } from '../ui'
 import { MapScreen } from './MapScreen'
+import { MiniMap } from './MiniMap'
 import { TurnIcon, WayArrows } from './WayArrows'
 
 /** drumul pe care ai venit: traseul Offroad sau călătoria */
@@ -68,20 +70,35 @@ export function RoadWay({ gps, heading, altitude, arrows, mapOpen, onMap }: { /*
   )
 }
 
-/** harta mare, montată doar cât e deschisă */
-function RoadMap({ gps, heading, altitude, portrait, onClose }: { gps: GpsFix | null; heading: number | null; altitude: number | null; portrait: boolean; onClose: () => void }) {
+/** ultima poziție cunoscută, cu culorile hărții din locul ei: fără semnal harta rămâne unde era */
+function useLastPlace(gps: GpsFix | null) {
   const at = useRef<GpsFix | null>(null)
   if (gps) at.current = gps
   const theme = useMapTheme(at)
+  const lat = at.current?.latitude
+  const lon = at.current?.longitude
+  const pos = useMemo(() => (lat != null && lon != null ? { lat, lon } : null), [lat, lon])
+  return { theme, pos }
+}
+
+/** Harta mică de pe ecranul camerei; locul și mărimea le alege tema. */
+export const RoadMini = memo(function RoadMini({ gps, heading, width, height, onPress }: { gps: GpsFix | null; heading: number | null; width: number; height: number; onPress: () => void }) {
+  useOffroadState()
+  const { theme, pos } = useLastPlace(gps)
+  const source = useSteadySource(pos)
+  const feet = useSettings().speedUnit === 'mph'
+  return <MiniMap width={width} height={height} source={source} theme={theme} pos={pos} heading={heading} trail={track()} route={currentGuide()?.guide.pts ?? null} feet={feet} onPress={onPress} />
+})
+
+/** harta mare, montată doar cât e deschisă */
+function RoadMap({ gps, heading, altitude, portrait, onClose }: { gps: GpsFix | null; heading: number | null; altitude: number | null; portrait: boolean; onClose: () => void }) {
+  const { theme, pos } = useLastPlace(gps)
   const close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => (close.current(), true))
     return () => sub.remove()
   }, [])
-  const lat = at.current?.latitude
-  const lon = at.current?.longitude
-  const pos = useMemo(() => (lat != null && lon != null ? { lat, lon } : null), [lat, lon])
   const g = currentGuide()
   return (
     <MapScreen

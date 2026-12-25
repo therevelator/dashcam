@@ -7,7 +7,9 @@ import { ClusterHud } from './Cluster'
 import { DriveHud } from './Drive'
 import { GlassHud } from './Glass'
 import { HudTheme } from './Hud'
-import { obdTopInStatus, type HudProps } from './types'
+import { MapChip } from './MapChip'
+import { miniMapSize, obdTopInStatus, type HudProps } from './types'
+import { useObdLinked } from '../../lib/obd/obd'
 import { ExposurePill } from '../ExposureControl'
 import { ObdWidgets } from '../obd/ObdWidgets'
 import { getSettings, useSettings } from '../../lib/settings'
@@ -111,6 +113,11 @@ function ClassicHud({ theme, alertsOn, ...p }: HudProps & { theme: UiTheme; aler
   const rightX = size.w - right - (hasRight(p) ? rightW + 10 : 0)
   const leftEnd = Math.max(L + 150, Math.min(zones.left.x + zones.left.w, rightX))
   const lb = band(L, leftEnd)
+  const mini = p.map?.on && size.w > 0 && !textOnly ? miniMapSize(size.w - L - right, size.h - lb.top - lb.bottom, portrait) : null
+  // poate fi mai lată decât coloana, deci stă peste tot ce e jos pe lățimea ei
+  const miniB = mini ? band(L, L + mini.width).bottom : 0
+  // harta stă la baza coloanei din stânga, restul coloanei deasupra ei
+  const stack = mini ? { top: lb.top, bottom: Math.max(lb.bottom, miniB + mini.height + 10) } : lb
   const rb = band(size.w - right - rightW, size.w - right)
   // alerta: în centru, sub tot ce e sus pe porțiunea ei (banda temei + coloanele, dacă urcă acolo)
   const ab = band(Math.max(leftEnd, zones.alert.x), Math.min(zones.alert.x + zones.alert.w, rightX))
@@ -128,7 +135,12 @@ function ClassicHud({ theme, alertsOn, ...p }: HudProps & { theme: UiTheme; aler
           <TextOnlyHud {...p} top={i.top + SAFE_PAD} bottom={i.bottom + SAFE_PAD} left={L} right={i.right + SAFE_PAD} />
         ) : (
           <>
-            <LeftStack {...p} theme={theme} band={lb} bandH={size.h - lb.top - lb.bottom} left={L} width={leftEnd - L} right={size.w > 0 ? size.w - leftEnd : '48%'} />
+            <LeftStack {...p} theme={theme} band={stack} bandH={size.h - stack.top - stack.bottom} left={L} width={leftEnd - L} right={size.w > 0 ? size.w - leftEnd : '48%'} />
+            {mini && (
+              <View pointerEvents="box-none" style={{ position: 'absolute', left: L, bottom: miniB }}>
+                {p.map?.view(mini.width, mini.height)}
+              </View>
+            )}
             <RightStack {...p} theme={theme} band={rb} bandH={size.h - rb.top - rb.bottom} right={right} onWidth={setRightW} />
           </>
         )}
@@ -308,6 +320,7 @@ const TEXT_RAIL_H = 66
  */
 function TextRail(p: HudProps) {
   useLang()
+  const linked = useObdLinked()
   const btn = (key: string, name: ComponentProps<typeof Ionicons>['name'], onPress: () => void, label: string, color = '#fff') => (
     <Pressable key={key} onPress={onPress} hitSlop={4} accessibilityLabel={label} accessibilityRole="button" style={({ pressed }) => [st.railBtn, pressed && { opacity: 0.6 }]}>
       <Ionicons name={name} size={22} color={color} />
@@ -316,7 +329,7 @@ function TextRail(p: HudProps) {
   const items = [
     btn('set', 'menu', p.onSettings, t('Setări')),
     btn('quick', 'options-outline', p.onQuick, t('Acces rapid')),
-    p.obdOn != null ? btn('obd', 'hardware-chip-outline', p.onObdToggle, t('Widgeturi OBD'), p.obdOn ? '#6ff0a4' : 'rgba(255,255,255,0.5)') : null,
+    p.obdOn != null ? btn('obd', 'hardware-chip-outline', p.onObdToggle, t('Widgeturi OBD'), p.obdOn && linked ? '#6ff0a4' : 'rgba(255,255,255,0.5)') : null,
     btn('save', 'bookmark-outline', p.onSave, t('Salvează clipul')),
     <RecordPark key="rec" p={p} row={p.portrait} size={44} color="#fff" box={st.railBtn}>
       <Pressable
@@ -380,6 +393,7 @@ function TextOnlyHud({
                   <Text style={[st.textLine, { textDecorationLine: 'underline' }]}>{label}</Text>
                 </Pressable>
               ))}
+              <MapChip p={p} style={{ paddingVertical: 5 }} />
             </View>
             {p.speed != null && (
               <Text style={st.textBig}>
@@ -410,11 +424,10 @@ function TextOnlyHud({
         </View>
         {p.quick}
       </View>
-      {!!p.telemetry && (
-        <View pointerEvents="none" style={{ position: 'absolute', left, bottom: bottom + 64 }}>
-          {p.telemetry}
-        </View>
-      )}
+      <View pointerEvents="box-none" style={{ position: 'absolute', left, bottom: bottom + 64, gap: 8, alignItems: 'flex-start' }}>
+        {p.map?.on && (p.portrait ? p.map.view(140, 140) : p.map.view(150, 110))}
+        {p.telemetry}
+      </View>
       <View pointerEvents="box-none" style={{ position: 'absolute', bottom, left, right, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <View style={st.textBox}>
           <Text style={st.textLine}>

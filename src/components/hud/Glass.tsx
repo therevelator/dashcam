@@ -6,6 +6,8 @@ import { buttonLabel } from './labels'
 import { gColor, gpsText, gRatio, gText, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
 import { FitBox, useSlot } from './layout'
+import { useObdLinked } from '../../lib/obd/obd'
+import { MapChip } from './MapChip'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 
@@ -14,6 +16,7 @@ export function GlassHud(p: HudProps) {
   useLang()
   const { insets: i, portrait } = p
   const ratio = gRatio(p)
+  const linked = useObdLinked()
   const topSlot = useSlot('top')
   const speedSlot = useSlot('top', p.speed != null)
   // în landscape viteza stă sus în dreapta: rândul de sus se oprește înaintea ei
@@ -23,7 +26,7 @@ export function GlassHud(p: HudProps) {
   const controls = [
     <Btn key="set" icon="menu" onPress={p.onSettings} />,
     <Btn key="quick" icon="options-outline" onPress={p.onQuick} />,
-    ...(p.obdOn != null ? [<Btn key="obd" icon="hardware-chip-outline" color={p.obdOn ? '#3ccf6e' : 'rgba(255,255,255,0.45)'} onPress={p.onObdToggle} />] : []),
+    ...(p.obdOn != null ? [<Btn key="obd" icon="hardware-chip-outline" color={p.obdOn && linked ? '#3ccf6e' : 'rgba(255,255,255,0.45)'} onPress={p.onObdToggle} />] : []),
     ...(p.obdOn != null && p.onObd ? [<Btn key="obdscreen" icon="stats-chart-outline" onPress={p.onObd} />] : []),
     <View key="save" style={{ alignItems: 'center' }}>
       <Pressable onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6} accessibilityLabel={t('Salvează clipul')}>
@@ -135,6 +138,7 @@ function Chips(p: HudProps) {
       <Chip text={p.modeName} mark="▾" onPress={p.onMode} />
       <Chip text={p.camLabel} mark="⟳" onPress={p.onCamera} />
       <Chip text={p.resLabel} mark="▾" onPress={p.onRes} />
+      <MapChip p={p} style={[s.pill, s.glass]} />
       {p.savingLeft != null && (
         <View style={[s.pill, { backgroundColor: 'rgba(20,140,70,0.92)' }]}>
           <Text style={s.pillText}>{t('SALVEZ {n}s', { n: p.savingLeft })}</Text>

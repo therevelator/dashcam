@@ -1395,6 +1395,8 @@ export const en: Record<string, string> = {
   'Și limitele estimate': 'Estimated limits too',
   'Bip și pe drumurile unde limita e dedusă din tipul drumului (afișată cu „~”). Oprit: bip doar unde limita e pusă explicit în hartă.': 'Beep also on roads where the limit is inferred from the road type (shown with “~”). Off: beep only where the limit is explicitly set in the map.',
   'Harta': 'Map',
+  'Harta mică': 'Small map',
+  'Fără hartă aici': 'No map here',
   'Se actualizează…': 'Updating…',
   'Actualizează harta': 'Update the map',
   'Harta limitelor': 'Speed limit map',

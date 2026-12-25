@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { cameraActions, useCameraLive } from '../../lib/lens'
 import type { LatLon } from '../../lib/map/geo'
 import type { MapSource } from '../../lib/map/source'
-import { type MapTheme, PALETTES } from '../../lib/map/style'
+import type { MapTheme } from '../../lib/map/style'
 import { fmtAlt } from '../../lib/offroad'
 import type { TrailPoint } from '../../lib/offroadCore'
 import { useSettings } from '../../lib/settings'
@@ -13,7 +13,8 @@ import { colors } from '../ui'
 import { MapDock, type Way } from './HeadingTape'
 import { LensZoom } from './LensControls'
 import { Round, Value } from './MapScreen'
-import { type MapObstacle, OffroadMap } from './OffroadMap'
+import { MiniMap } from './MiniMap'
+import type { MapObstacle } from './OffroadMap'
 import { WayArrows } from './WayArrows'
 
 const two = (n: number) => String(n).padStart(2, '0')
@@ -89,8 +90,6 @@ export function WayCamera({
   const mph = useSettings().speedUnit === 'mph'
   const low = win.height < 500
   const inset = Math.round(Math.min(230, Math.min(win.width, win.height) * 0.36))
-  const [broken, setBroken] = useState(false)
-  useEffect(() => setBroken(false), [source])
   return (
     <View style={StyleSheet.absoluteFill}>
       {way.back && <WayArrows width={win.width} height={win.height} heading={heading} guidance={way.back.guidance} label floor={portrait ? 0.72 : 0.68} roof={portrait ? undefined : 0.3} />}
@@ -116,15 +115,7 @@ export function WayCamera({
             <Round icon={live && live.savingUntil > Date.now() ? 'checkmark' : 'bookmark'} label={tr('Salvează clipul')} onPress={() => cameraActions.current?.save()} />
             <LensZoom />
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={tr('Harta pe tot ecranul')} onPress={onMap} style={[st.map, { width: low ? inset * 1.3 : inset, height: inset, backgroundColor: PALETTES[theme].land }]}>
-            {source && pos && !broken ? (
-              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-                <OffroadMap compact source={source} theme={theme} pos={pos} heading={heading} meters={250} trail={trail} route={route} obstacles={obstacles} feet={mph} onError={() => setBroken(true)} />
-              </View>
-            ) : (
-              <Text style={st.muted}>{tr('Harta')}</Text>
-            )}
-          </Pressable>
+          <MiniMap width={low ? inset * 1.3 : inset} height={inset} source={source} theme={theme} pos={pos} heading={heading} trail={trail} route={route} obstacles={obstacles} feet={mph} onPress={onMap} />
         </View>
         <MapDock heading={heading} way={way} wide={!portrait} />
       </View>
@@ -141,8 +132,6 @@ const st = StyleSheet.create({
   dot: { width: 14, height: 14, borderRadius: 7, backgroundColor: colors.red },
   recText: { color: colors.text, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
   bottom: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
-  map: { borderRadius: 16, borderWidth: 2, borderColor: colors.border, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  muted: { color: colors.muted, fontSize: 13, fontWeight: '600' },
   alert: { alignSelf: 'center', maxWidth: 620, borderWidth: 1.5, borderRadius: 12, backgroundColor: BG, paddingHorizontal: 16, paddingVertical: 10 },
   alertText: { fontSize: 16, fontWeight: '800', textAlign: 'center' },
 })

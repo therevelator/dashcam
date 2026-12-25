@@ -85,6 +85,30 @@ class App:
         except Exception as e:
             self.say('poza nu a ieșit', name, e)
 
+    def two_fingers(self, y1, y2, steps=14):
+        """două degete alăturate, trase drept pe verticală (fracțiuni din ecranul în portret); `input` știe doar unul"""
+        if not hasattr(self, 'touch'):
+            # emulatorul are câte un ecran tactil pentru fiecare afișaj; primul e al nostru
+            found = re.findall(r'add device \d+: (\S+)\s+name:\s+"([^"]*touch[^"]*)"', re.sub(r'[ \t]+', ' ', sh('getevent -p').replace('\r', '')))
+            self.touch = min(found, key=lambda x: (len(x[1]), x[1]))[0]
+            top = [int(x) for x in re.findall(r'(?:0035|0036)\s*: value \d+, min \d+, max (\d+)', sh(f'getevent -p {self.touch}'))]
+            self.range = top[0], top[1]
+            self.say('ecran tactil', self.touch, self.range, found[:3])
+        w, h = self.range
+        ev = lambda *e: f'sendevent {self.touch} ' + ' '.join(map(str, e))
+        xs, out = (int(w * 0.35), int(w * 0.62)), []
+        for k in range(steps + 1):
+            y = int(h * (y1 + (y2 - y1) * k / steps))
+            for slot, x in enumerate(xs):
+                out.append(ev(3, 47, slot))
+                if k == 0: out += [ev(3, 57, 100 + slot), ev(3, 48, 5), ev(3, 58, 100)]
+                out += [ev(3, 53, x), ev(3, 54, y)]
+            if k == 0: out.append(ev(1, 330, 1))
+            out.append(ev(0, 0, 0))
+        for slot in (0, 1): out += [ev(3, 47, slot), ev(3, 57, -1)]
+        out += [ev(1, 330, 0), ev(0, 0, 0)]
+        print(sh('; '.join(out)), flush=True)
+
     def film(self, name, s=8):
         """filmează ecranul: o poză nu arată dacă harta curge sau sare"""
         self.n += 1

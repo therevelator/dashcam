@@ -6,6 +6,8 @@ import { buttonLabel } from './labels'
 import { gpsText, gText as fmtG, type HudProps } from './types'
 import { t, useLang } from '../../i18n'
 import { FitBox, useSlot } from './layout'
+import { useObdLinked } from '../../lib/obd/obd'
+import { MapChip } from './MapChip'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 
@@ -19,11 +21,12 @@ export function ClusterHud(p: HudProps) {
   const gps = p.gps !== undefined ? gpsText(p.gps, ', ', p.gpsStale).replace(/° [NE]/g, '') : null
   const gText = p.gforce !== undefined ? (p.gforce ? `${fmtG(p.gforce.g)} g` : fmtG(null)) : null
   const force = !tiny && (!!gText || !!gps)
+  const linked = useObdLinked()
   const topSlot = useSlot('top')
   const barSlot = useSlot('bottom')
   const buttons = (
     <>
-      {p.obdOn != null ? <IB icon="hardware-chip-outline" color={p.obdOn ? '#1e8c50' : '#9aa0a8'} onPress={p.onObdToggle} /> : null}
+      {p.obdOn != null ? <IB icon="hardware-chip-outline" color={p.obdOn && linked ? '#1e8c50' : '#9aa0a8'} onPress={p.onObdToggle} /> : null}
       {p.obdOn != null && p.onObd ? <IB icon="stats-chart-outline" onPress={p.onObd} /> : null}
       <IB icon={p.cameraOff ? 'videocam-off' : 'videocam-outline'} color={p.cameraOff ? '#d8261c' : undefined} onPress={p.onCameraPower} />
       <IB icon="camera-outline" onPress={p.onPhoto} />
@@ -45,6 +48,7 @@ export function ClusterHud(p: HudProps) {
         <Chip text={p.modeName} mark="▾" onPress={p.onMode} />
         <Chip text={p.camLabel} mark="⟳" onPress={p.onCamera} />
         <Chip text={p.resLabel} mark="▾" onPress={p.onRes} />
+        <MapChip p={p} style={[s.chip, s.light]} color="#111" on="#0a6fd0" />
         {p.savingLeft != null && (
           <View style={[s.chip, { backgroundColor: '#1a9b46' }]}>
             <Text style={[s.chipText, { color: '#fff' }]}>{t('SALVEZ {n}s', { n: p.savingLeft })}</Text>

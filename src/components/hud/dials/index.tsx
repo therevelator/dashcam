@@ -13,7 +13,7 @@ import { Limit, Rail } from '../deck/Rail'
 import { deckSize, SKINS } from '../deck/skins'
 import { TopBar } from '../deck/TopBar'
 import { FitBox } from '../layout'
-import { gText, type HudProps, NA } from '../types'
+import { gText, type HudProps, miniMapSize, NA } from '../types'
 import { ALERT_MAX_W } from '../zones'
 import { Art, DialArt } from './SvgArt'
 import { dashArt, dialBox, type DialTheme, LINE, type Look, lookOf, plan, railArt, type Rect, type Scale } from './art'
@@ -120,17 +120,23 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   const top = <TopBar p={p} skin={skin} u={u} tells />
   const freeW = mid.w - (portrait && hasSide ? sideW + pad : 0)
   const alertW = Math.min(ALERT_MAX_W * (base.tablet ? u : 1), freeW)
+  const mini = p.map?.on && mid.w > 0 ? miniMapSize(mid.w, mid.h, portrait, u) : null
   const middle = (
     <View
       pointerEvents="box-none"
       style={{ flex: 1, minHeight: 0, flexDirection: 'row' }}
       onLayout={(e) => setMid({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
-      <FitBox style={{ flex: 1, minWidth: 0 }} contentStyle={{ alignItems: 'flex-start' }} origin="top left">
+      <FitBox style={{ flex: 1, minWidth: 0, marginBottom: mini ? mini.height + gap : 0 }} contentStyle={{ alignItems: 'flex-start' }} origin="top left">
         {/* zona de jos rămâne pe informații: widgeturile OBD stau aici, ca în celelalte teme */}
         {settings.obd.deck === 'info' && !!p.obdKeys?.length && mid.w > 0 && <ObdWidgets keys={p.obdKeys} layout="row" onPress={p.onObd} maxW={Math.max(80, freeW)} />}
       </FitBox>
       {portrait && side}
+      {mini && (
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, bottom: 0 }}>
+          {p.map?.view(mini.width, mini.height)}
+        </View>
+      )}
       {alertsOn && mid.w > 0 && <AlertSlot x={(freeW - alertW) / 2} y={2} w={alertW} k={base.tablet ? u : 1} engine={p.engineAlert} />}
     </View>
   )
@@ -227,7 +233,7 @@ function Dial({ look, r, x, y, d }: { look: Look; r: number; x: number; y: numbe
   )
 }
 
-/** Între ceasuri: martorii (stocare, Telegram, alerte, GPS, microfon, OBD) și busola. */
+/** Între ceasuri: martorii (Telegram, alerte, GPS, microfon, OBD cât e conectat) și busola. */
 function Center({ p, look, at, compass, heading, u }: { p: HudProps; look: Look; at: Rect; compass: boolean; heading: number | null; u: number }) {
   const obd = useObd()
   const d = p.deck
@@ -238,16 +244,14 @@ function Center({ p, look, at, compass, heading, u }: { p: HudProps; look: Look;
       <Ionicons name={name} size={size} color={color} />
     </Pressable>
   )
-  const obdColor = obd.status === 'ready' ? (obd.dtcs.length ? look.warn : look.tellOk) : p.obdOn ? look.warn : look.tellOff
   const first = [
-    tell('save', 'save', look.tellOk, p.storageLabel),
     tell('tg', 'paper-plane', p.telegramOn ? look.tellInfo : look.tellOff, t('Telegram')),
     tell('alerts', d?.muted ? 'notifications-off' : 'notifications', d?.muted ? look.warn : look.tellInfo, t('Alerte'), d?.onToggleAlerts),
   ]
   const second = [
     tell('gps', 'navigate', p.gps ? look.tellOk : p.gpsStale ? look.warn : look.tellOff, 'GPS'), // i18n-ignore
     tell('mic', d?.micOn ? 'mic' : 'mic-off', d?.micOn ? look.tellMic : look.tellOff, t('Microfon'), d?.onMic),
-    tell('obd', 'hardware-chip', p.obdOn == null ? look.tellOff : obdColor, 'OBD', p.obdOn != null ? p.onObd : undefined), // i18n-ignore
+    p.obdOn != null && obd.status === 'ready' && tell('obd', 'hardware-chip', obd.dtcs.length ? look.warn : look.tellOk, 'OBD', p.onObd), // i18n-ignore
   ]
   const row = (kids: ReactNode, k: string) => (
     <View key={k} pointerEvents="box-none" style={{ height: '30%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 * u }}>

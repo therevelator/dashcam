@@ -34,9 +34,11 @@ export function TopBar({ p, skin, u, tells }: { p: HudProps; skin: Skin; u: numb
     if (openAt) setOpenAt(Date.now())
     fn()
   }
-  const obdColor = obd.status === 'ready' ? (obd.dtcs.length ? BAD : skin.ok) : obd.status === 'error' || obd.status === 'off' ? '#ff6a5e' : BAD
+  // OBD apare doar cât mașina răspunde; altfel butonul din bară rămâne stins
+  const obdLinked = p.obdOn != null && obd.status === 'ready'
+  const obdColor = obd.dtcs.length ? BAD : skin.ok
   const obdText = obd.dtcs.length ? `OBD ⚠ ${obd.dtcs.length}` : 'OBD' // i18n-ignore
-  const obdBad = p.obdOn != null && (obd.dtcs.length > 0 || obd.status === 'error')
+  const obdBad = obdLinked && obd.dtcs.length > 0
   const gpsBad = !p.gps && !!p.gpsStale
   const text = (s: string, color = skin.text) => (
     <T size={f} color={color} weight="700">
@@ -105,6 +107,12 @@ export function TopBar({ p, skin, u, tells }: { p: HudProps; skin: Skin; u: numb
   // expunerea stă aici în ambele orientări, nu agățată lângă coloana de zoom
   const exposure = p.exposure ? <ExposurePill {...p.exposure} row={{ skin, u }} /> : null
 
+  const map = p.map && (
+    <Pill skin={skin} u={u} onPress={p.map.onToggle} label={t('Harta mică')} border={p.map.on ? skin.accent : undefined}>
+      {icon(p.map.on ? 'map' : 'map-outline', p.map.on ? skin.accent : skin.text)}
+    </Pill>
+  )
+
   if (!full)
     return (
       <View pointerEvents="box-none" style={row}>
@@ -113,13 +121,13 @@ export function TopBar({ p, skin, u, tells }: { p: HudProps; skin: Skin; u: numb
           {text(`${p.modeName} · ${p.camLabel} · ${p.resLabel}`)}
           {chev()}
         </Pill>
+        {map}
         {exposure}
         {!tells && (
           <Pill skin={skin} u={u} onPress={() => setOpenAt(Date.now())} label={t('Stare')}>
-            {icon('save', skin.ok)}
             {icon('paper-plane', p.telegramOn ? skin.accent : skin.off)}
             {!!d && icon(d.muted ? 'notifications-off' : 'notifications', d.muted ? BAD : skin.accent)}
-            {p.obdOn != null && icon('hardware-chip', obdColor)}
+            {obdLinked && icon('hardware-chip', obdColor)}
             {obdBad && text(obdText, BAD)}
           </Pill>
         )}
@@ -147,6 +155,7 @@ export function TopBar({ p, skin, u, tells }: { p: HudProps; skin: Skin; u: numb
         {text(p.resLabel)}
         {chev()}
       </Pill>
+      {map}
       {exposure}
       {!!d && (
         <Pill skin={skin} u={u} onPress={keep(d.onToggleAlerts)} border={d.muted ? BAD : undefined}>
@@ -155,14 +164,13 @@ export function TopBar({ p, skin, u, tells }: { p: HudProps; skin: Skin; u: numb
         </Pill>
       )}
       <Pill skin={skin} u={u}>
-        {icon('save', skin.ok)}
         {text(p.storageLabel)}
       </Pill>
       <Pill skin={skin} u={u}>
         {icon('paper-plane', p.telegramOn ? skin.accent : skin.off)}
         {text(t('Telegram'), p.telegramOn ? skin.text : skin.muted)}
       </Pill>
-      {p.obdOn != null && (
+      {obdLinked && (
         <Pill skin={skin} u={u} onPress={p.onObd ? keep(p.onObd) : undefined}>
           {icon('hardware-chip', obdColor)}
           {text(obdText)}

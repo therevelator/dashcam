@@ -28,7 +28,7 @@ One layout (`src/components/hud/deck/`), two skins (`skins.ts`). Sizes come from
 - **Bottom panels**: g-force, GPS, compass / altitude / tilt, trip, ADAS / system. One row in landscape and on tablets, two rows on phones in portrait.
 - **OBD**: while the car sends data, the last three panels become OBD values; tablets show all panels and a row of OBD values together (see [tablet.md](tablet.md)). *Settings → On the camera screen → OBD widgets*: OBD data or the usual panels, and 4 / 6 / 8 values. The INFO / OBD button swaps them in place.
 - **Satellites**: used / in view, Android only (`GnssStatus`). iOS does not expose the count, so iPhone shows signal quality from the GPS accuracy.
-- **Top bar**: *Collapsed* (default) or *Permanent*, right under the theme choice in Settings and in Quick access. Problems (no GPS, alerts muted, OBD codes) stay visible in both.
+- **Top bar**: *Collapsed* (default) or *Permanent*, right under the theme choice in Settings and in Quick access. Problems (no GPS, alerts muted, OBD codes) stay visible in both. The map button shows or hides the [small map](offroad-map.md#small-map-over-the-camera). The OBD icon is there only while the car answers; the OBD button in the side bar is green only then.
 - **Zoom** is capped at 3x everywhere (`MAX_ZOOM`), or lower if the camera stops earlier.
 - Existing installs switch to Frost once (`deckMigrated`); the older themes stay in the list.
 
@@ -38,7 +38,7 @@ One layout (`src/components/hud/dials/`), four looks. `art.ts` has no React: `pl
 
 - **Left dial**: speed, with the limit marked on the scale. Speed hidden in the menu: compass.
 - **Right dial**: engine rpm and coolant while OBD sends data, otherwise g-force. G-force hidden: altitude.
-- **Between the dials**: storage, Telegram, alerts (tap = mute), GPS, microphone (tap = on / off), OBD (tap = OBD screen), and the compass.
+- **Between the dials**: Telegram, alerts (tap = mute), GPS, microphone (tap = on / off), OBD while the car answers (tap = OBD screen), and the compass.
 - **Text lines** (`info.ts`): everything the Frost panels show. Below the dials in portrait, on both sides in landscape. OBD values add lines instead of replacing them. All lines shrink together if one does not fit.
 - The same switches as in the other themes hide or show each part (Quick access, Settings).
 - **Buttons**: top console in portrait, right console in landscape. The same buttons in the same order in every theme, Record and Park included.
