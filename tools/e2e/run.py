@@ -465,7 +465,7 @@ def old_tls(a):
     seen = sh(f'ls /proc/{a.pid()}/root/system/etc/security/cacerts | wc -l').strip(); a.say('rădăcini văzute de aplicație', seen)
     a.check(seen == str(len(os.listdir('/tmp/a7roots'))), 'aplicația vede doar rădăcinile din Android 7.0')
     a.put(lambda s: s['offroad'].update(enabled=False)); a.wait('^Setări$', 25); time.sleep(4)
-    a.tap('^Setări$'); a.scroll_to('^Descarcă$', 20); a.shot('harta-inainte'); a.tap('^Descarcă$'); time.sleep(3)
+    a.tap('^Setări$'); a.scroll_to('^Offroad$', 14); a.tap('^Offroad$'); time.sleep(2); a.scroll_to('^Descarcă$', 6); a.shot('harta-inainte'); a.tap('^Descarcă$'); time.sleep(3)
     if a.find('^Descarci pe datele mobile'): a.tap('^DESCARCĂ$|^Descarcă$'); time.sleep(3)
     got = a.wait('se descarcă: [1-9]', 60); time.sleep(2); a.shot('harta-se-descarca'); a.say([t for t in a.texts() if 'descarc' in t.lower() or 'fetch' in t])
     a.check(bool(got), 'harta se descarcă de pe GitHub (ISRG Root X1)')
