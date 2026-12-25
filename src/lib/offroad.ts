@@ -3,11 +3,14 @@ import { Alert } from 'react-native'
 import { Directory, File, Paths } from 'expo-file-system'
 import { beepSequence, softBeep } from '../hooks/useSpeedAlert'
 import type { GpsFix } from '../hooks/useLocation'
+import { baroAltitude } from '../hooks/useOrientationSensors'
 import { decSep, lang, N_, t as tr } from '../i18n'
 import { attitudeUp, currentTilt, watchAttitude } from './attitude'
 import type { Tilt } from './attitudeCore'
 import { notify } from './events'
 import { clearAlert, hudAlert, type AlertTone } from './hudAlerts'
+import { roadAt } from './map/roadAt'
+import { type Advice, driveOf, FourByFour, type Ground } from './offroad4x4'
 import {
   acceptPoint,
   type CarTilt,
@@ -290,6 +293,7 @@ export function setOffroad(enabled: boolean) {
   }
   alarm.reset()
   guard.reset()
+  four.reset()
   updateSettings((x) => ({ ...x, offroad: { ...x.offroad, enabled } }))
 }
 
@@ -441,6 +445,7 @@ export function offroadGps(g: GpsFix, altitude: number | null) {
   if (g.speed != null && g.speed > peaks.speed && (g.accuracy ?? 99) <= 30) peaks.speed = g.speed
   if (Date.now() - lastFlush > 10_000) flush()
   followWay(here)
+  slopeAdvice(g, s)
   if (s.obstacleAlerts && obstacles.length) {
     // la pas GPS-ul nu știe încotro mergi: anunțăm din orice direcție
     const hdg = g.speed != null && g.speed > 1.5 ? g.heading : null
@@ -448,6 +453,40 @@ export function offroadGps(g: GpsFix, altitude: number | null) {
     if (hit) warn(tr('{0} la {1}', { 0: tr(obstacleInfo(hit.o.kind).label), 1: fmtDist(hit.d) }), 'warn', softBeep)
   }
   emit()
+}
+
+// ---------------------------------------------------------------- 4x4 recomandat
+
+const four = new FourByFour()
+/** avertizarea de acum, cât ține panta */
+export const currentFour = () => four.now
+
+const GROUND_NAME: Record<Exclude<Ground, 'unknown'>, string> = {
+  paved: N_('drum tare'),
+  gravel: N_('drum pietruit'),
+  mixed: N_('drum neasfaltat, amestecat'),
+  earth: N_('drum de pământ'),
+  soft: N_('drum de pământ moale'),
+}
+export function fourText(a: Advice): string {
+  const at = { 0: Math.round(Math.abs(a.percent)), 1: Math.round((Math.atan(Math.abs(a.percent) / 100) * 180) / Math.PI) }
+  const what = a.percent > 0 ? tr('4x4 recomandat: urcare de {0}% ({1}°)', at) : tr('4x4 recomandat la întoarcere: coborâre de {0}% ({1}°)', at)
+  return a.ground === 'unknown' ? what : `${what}, ${tr(GROUND_NAME[a.ground])}`
+}
+
+function slopeAdvice(g: GpsFix, s: OffroadSettings) {
+  const drive = driveOf(s)
+  // mașina e deja 4x4: n-ai ce face cu sfatul
+  if (!s.fourByFour || drive === '4x4') return four.reset()
+  const sure = tiltState && !tiltState.moved && guard.armed
+  const ok = (g.accuracy ?? 99) <= 20
+  const a = four.feed(
+    { speed: ok ? g.speed : null, alt: baroAltitude(), pitch: sure ? tiltState!.pitch : null },
+    () => roadAt(g.latitude, g.longitude, (g.speed ?? 0) > 1.5 ? g.heading : null),
+    Date.now(),
+    drive,
+  )
+  if (a) warn(fourText(a), 'warn', softBeep)
 }
 
 // ---------------------------------------------------------------- înclinarea

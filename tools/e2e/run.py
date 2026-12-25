@@ -423,6 +423,34 @@ def flow(a):
     sh('wm size reset; wm density reset')
 
 
+def slope(a):
+    """„4x4 recomandat”: aceeași urcare de 18% fără hartă (prag 20%) și cu harta descărcată (drum de pământ, prag 15%)"""
+    def climb(percent):
+        # un drum de pământ drept, de 775 m, din drum.pmtiles (bucată din harta României)
+        a.gps.kmh = 0; a.gps.lat, a.gps.lon, a.gps.hdg, a.gps.alt, a.gps.slope = 45.65438, 25.47400, -57.4, 700.0, 0
+        time.sleep(8); a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(6)
+        a.gps.kmh = 12; time.sleep(25); a.gps.slope = percent; seen = []
+        for _ in range(14):
+            seen += [t for t in a.texts() if '4x4 recomandat' in t]; time.sleep(1)
+            if seen: break
+        time.sleep(1); a.say(percent, seen[:2]); return seen[0] if seen else ''
+    def again(fn=lambda s: None):
+        a.gps.kmh = 0; a.gps.slope = 0
+        a.put(lambda s: (s['offroad'].update(enabled=False), fn(s))); sh(f'rm -f {FILES}/offroad/current.csv'); a.wait('^Acces rapid$', 25); time.sleep(4)
+    got = climb(18); a.shot('panta-18-fara-harta'); a.check(not got, 'fără hartă, 18% nu dă mesaj')
+    again(); got = climb(24); a.shot('panta-24-fara-harta'); a.check('urcare de 2' in got and 'drum' not in got, 'fără hartă, 24% dă „4x4 recomandat”')
+    own = sh(f'stat -c %U:%G {FILES}').strip(); d = f'{FILES}/offroad-map'; size = os.path.getsize('tools/e2e/drum.pmtiles')
+    sh(f'mkdir -p {d}'); adb('push', 'tools/e2e/drum.pmtiles', f'{d}/romania-proba.pmtiles')
+    open('/tmp/state.json', 'w').write(json.dumps({'file': {'version': 'proba', 'bytes': size}})); adb('push', '/tmp/state.json', f'{d}/state.json')
+    sh(f'chown -R {own} {d}; chmod 700 {d}; restorecon -R {d}')
+    again(); got = climb(18); a.shot('panta-18-pamant'); a.land(True); a.shot('panta-18-pamant-landscape'); a.land(False)
+    a.check('urcare de 1' in got and 'drum de pământ' in got, 'pe drum de pământ din hartă, 18% dă mesajul')
+    a.gps.slope = 0; time.sleep(45); a.shot('dupa-panta'); a.check(not a.find('4x4 recomandat'), 'după pantă mesajul dispare')
+    again(lambda s: s['offroad'].update(fourByFour=False)); got = climb(24); a.check(not got, 'oprit din setări, tace')
+    a.tap('^Setări$'); a.scroll_to('^Anunță când e recomandat 4x4$', 10); a.shot('setarea')
+    a.gps.kmh = 0; a.gps.slope = None
+
+
 def no_frames(a):
     """pe emulatorul cu Android 9 codorul video nu primește cadre: aplicația trebuie să observe, nu să arate REC degeaba"""
     a.wait('^Pornește$', 25); a.tap('^Pornește$'); time.sleep(40); a.shot('fara-cadre'); a.say(a.texts()); a.say('buclă', a.clips())
@@ -502,6 +530,7 @@ SUITES = {
     'offroad': [first_run, offroad],
     'map': [first_run, offroad],
     'way': [first_run, way],
+    'slope': [first_run, slope],
     'flow': [first_run, flow],
     'mini': [first_run, mini_map],
 }

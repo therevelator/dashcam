@@ -86,6 +86,27 @@ Drawn over the camera picture (`src/components/offroad/WayArrows.tsx`, shapes in
 
 Boulder, ditch, water, mud, fallen tree, steep slope, other. Saved at the car's position. One warning per approach (50 to 300 m), only for obstacles ahead when the speed is above 1.5 m/s, from any direction when slower.
 
+## 4x4 recommended 🧪
+
+A message, vibration and soft beep when the road is steeper than a car with one driven axle can climb: *4x4 recommended: 18% climb (10°), earth road*. On a descent it says *for the way back*, because the same slope has to be climbed if the road is a dead end. The message under the compass stays while the slope lasts. *Settings → Offroad → Tell me when 4x4 is recommended*, on by default. Code: `src/lib/offroad4x4.ts`.
+
+**The slope is the road's, not the phone's.** It is the best straight line through the barometer height over the last 40 m driven (at least 30 m), and it must hold for 10 m more. Bumps and braking do not add up to 40 m of climb. If the inclinometer is set to zero and trusted, the car's mean pitch must agree within 8 points, otherwise the app says nothing. A phone without a barometer uses the mean pitch alone, with 3 points of margin; with neither, there is no message. Not judged above 43 km/h or below 3 km/h, with GPS worse than 20 m, or across a stop longer than 15 s (a door or window changes the cabin pressure).
+
+**The limit depends on the surface** under the car, read without signal from the downloaded map of Romania (`src/lib/map/roadAt.ts`: nearest road within 20 m that runs the way the car goes; if two are equally close, the better one):
+
+| Surface (OSM) | Grip | Rolling resistance | Front-wheel drive | Rear-wheel drive |
+|---|---|---|---|---|
+| Hard: paved, `tracktype` 1 | 0.50 | 0.015 | 26% | 23% |
+| Gravel, `tracktype` 2 | 0.40 | 0.02 | 20% | 17% |
+| Mixed, `tracktype` 3, track or path without a grade | 0.36 | 0.04 | 16% | 13% |
+| Earth, `tracktype` 4 | 0.40 | 0.08 | 15% | 11% |
+| Soft earth, `tracktype` 5 | 0.40 | 0.10 | 13% | 9% |
+| No map, or no road here | as gravel | | 20% | 17% |
+
+Limit = (share · grip − rolling) / (1 ± 0.2 · grip), with 60% of the weight on the driven axle for front-wheel drive and 45% for rear-wheel drive. The shares and the 0.2 weight shift are ordinary car values chosen by us. Grip is taken from the low, wet end of [FAO, table 16](https://www.fao.org/4/T0099E/T0099e03.htm); rolling resistance from [this table](https://hpwizard.com/tire-friction-coefficient.html) and the FAO one. These are calculations, not a test of the car: mud, snow, tyres and load change them. The drive comes from the car profile (`offroad.vehicle.drive`); unknown counts as front-wheel drive, and a 4x4 gets no message.
+
+Checks: `check_offroad.mts` (simulated drives with noise) and the `slope` emulator suite (simulated barometer, a real piece of the map in `tools/e2e/drum.pmtiles`).
+
 ## Inclinometer and rollover warning
 
 - Angles of the **car**: pitch and roll measured from the position saved with *Set to zero*, on level ground with the phone in its mount. The level screen (the camera's `HorizonLevel`) opens by itself when you enter Offroad with the car stopped, and closes when you drive off; the orange message and the *Set to zero* button open it again. The forward axis is the one learned from GPS (see [telemetry.md](telemetry.md)); without it, forward is where the rear camera points. No warning before the zero is set.

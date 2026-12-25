@@ -1,5 +1,6 @@
 import { Text } from 'react-native'
 import { askFinish, setOffroad } from '../../lib/offroad'
+import { driveOf, gripLimit } from '../../lib/offroad4x4'
 import { type OffroadSettings, offroadTilt, updateSettings, useSettings } from '../../lib/settings'
 import { t as tr, useLang } from '../../i18n'
 import { ChoiceRow, colors, Section, TextButton, ToggleRow } from '../ui'
@@ -37,6 +38,7 @@ export function OffroadOptions({ onOpenObd }: { onOpenObd?: () => void }) {
   const s = useSettings()
   const o = s.offroad
   const mph = s.speedUnit === 'mph'
+  const drive = driveOf(o)
   const set = (patch: Partial<OffroadSettings>) => updateSettings((x) => ({ ...x, offroad: { ...x.offroad, ...patch } }))
   return (
     <>
@@ -74,6 +76,12 @@ export function OffroadOptions({ onOpenObd }: { onOpenObd?: () => void }) {
           onChange={(obstacleM) => set({ obstacleM })}
         />
       )}
+      <ToggleRow
+        label={tr('Anunță când e recomandat 4x4')}
+        hint={tr('Mesaj și bip când panta măsurată pe ultimii 40 m trece de cât poate urca o mașină cu o singură punte motoare. Pragul depinde de drum, din harta României descărcată: {0}% pe drum tare, {1}% pe pietriș, {2}% pe drum neasfaltat amestecat, {3}% pe pământ, {4}% pe pământ moale. Fără hartă, {1}%. Sunt valori calculate pentru drum ud și anvelope obișnuite; noroiul și zăpada cer 4x4 și mai devreme. Are nevoie de barometru sau de înclinometrul pus la zero.', { 0: gripLimit('paved', drive), 1: gripLimit('gravel', drive), 2: gripLimit('mixed', drive), 3: gripLimit('earth', drive), 4: gripLimit('soft', drive) })}
+        value={o.fourByFour}
+        onChange={(fourByFour) => set({ fourByFour })}
+      />
       {offroadTilt(o) && (
         <>
           <ToggleRow

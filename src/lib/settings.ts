@@ -399,6 +399,8 @@ export interface OffroadSettings {
   /** grade de la care pornesc amândouă; portocaliu vine de la 70% din ele */
   rollLimit: number
   pitchLimit: number
+  /** „4x4 recomandat” pe pante prea mari pentru o singură punte motoare */
+  fourByFour: boolean
   /** poziția telefonului cu mașina pe loc drept; null = nepusă, avertizarea de răsturnare stă oprită */
   zero: { up: [number, number, number]; fwd: [number, number, number] } | null
   /** toate pozițiile puse la zero (portret, landscape…), cea mai nouă prima; gol la cine a pus zero înainte să existe lista */
@@ -939,7 +941,7 @@ export const defaultSettings = (): AppSettings => ({
     liveTelemetry: true,
     horizon: 'auto',
   },
-  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, mapView: { zoom: null, zoom3d: null, tilt: null, north: false }, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, tiltSound: false, rollLimit: 30, pitchLimit: 35, zero: null, zeros: [] },
+  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, mapView: { zoom: null, zoom3d: null, tilt: null, north: false }, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, tiltSound: false, rollLimit: 30, pitchLimit: 35, fourByFour: true, zero: null, zeros: [] },
   devOverlay: true,
   obd: {
     enabled: false,

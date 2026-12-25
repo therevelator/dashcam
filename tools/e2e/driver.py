@@ -269,6 +269,7 @@ class Gps:
     """Trimite poziții la emulator, o dată pe secundă, ca o mașină care merge pe un drum drept."""
     def __init__(self):
         self.lat, self.lon, self.kmh, self.hdg, self.alt = 44.4350, 26.1025, 0.0, 0.0, 80.0
+        self.slope = None  # panta drumului, %; None = fără barometru simulat
         self.on = True
         self.t = threading.Thread(target=self.run, daemon=True); self.t.start()
 
@@ -278,6 +279,12 @@ class Gps:
             d = self.kmh / 3.6
             self.lat += d * math.cos(math.radians(self.hdg)) / 111320
             self.lon += d * math.sin(math.radians(self.hdg)) / (111320 * math.cos(math.radians(self.lat)))
+            if self.slope is not None:
+                self.alt += d * self.slope / 100
+                try:
+                    adb('emu', 'sensor', 'set', 'pressure', f'{1013.25 * (1 - self.alt / 44330) ** 5.255:.3f}', timeout=5)
+                except Exception:
+                    pass
             try:
                 adb('emu', 'geo', 'fix', f'{self.lon:.7f}', f'{self.lat:.7f}', f'{self.alt:.1f}', '10', f'{self.kmh / 1.852:.2f}', timeout=5)
             except Exception:

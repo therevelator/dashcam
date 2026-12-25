@@ -26,10 +26,12 @@ import type { GpsFix } from '../hooks/useLocation'
 import {
   askFinish,
   currentCarTilt,
+  currentFour,
   currentGuide,
   currentTrail,
   deleteObstacle,
   fmtDist,
+  fourText,
   listObstacles,
   loadOffroad,
   markObstacle,
@@ -244,6 +246,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
     notify(o.tiltSound ? tr('Alarma cu sunet e oprită') : s.alertsMuted ? tr('Alarma e pornită, dar alertele aplicației sunt pe mut: nu se aude până nu le pornești') : tr('Alarma cu sunet e pornită: bip de la {0}° în lateral și {1}° la urcare sau coborâre', { 0: o.rollLimit, 1: o.pitchLimit }))
   }
 
+  const four = currentFour()
   // un singur mesaj sub busolă: cel mai important
   const banner: { text: string; color: string; onPress?: () => void; quiet?: boolean } | null =
     tiltAlert && tilt?.level === 2
@@ -252,6 +255,8 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
         ? { text: tr('Telefonul stă altfel decât când ai pus înclinometrul la zero. Pune-l la zero și așa, pe loc drept.'), color: colors.orange, onPress: zero }
         : tiltAlert && tilt?.level === 1
           ? { text: tr('Atenție la înclinare'), color: colors.orange }
+          : fresh && four
+            ? { text: fourText(four), color: colors.orange }
           : !fresh
             ? { text: tr('Fără semnal GPS: traseul și întoarcerea așteaptă'), color: colors.orange }
             : tiltOn && !o.zero && tiltAlert

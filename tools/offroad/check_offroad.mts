@@ -278,6 +278,83 @@ ok(x.includes('A &amp; B') && x.includes('Bolovan &lt;mare&gt;') && x.indexOf('<
   ok(top(c[0]) < top(c[2]), 'cele depărtate sunt sus și primele')
 }
 
+// 4x4 recomandat: panta drumului, nu a telefonului
+{
+  const { FourByFour, gripLimit, groundOf } = await import('../../src/lib/offroad4x4.ts')
+  const { roadsUnder, tilePos } = await import('../../src/lib/map/roadMatch.ts')
+  const track = (grade) => [{ kind: 'track', grade, unpaved: true }]
+  // zgomot care se repetă la fel la fiecare rulare
+  let seed = 7
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2
+  /** o mașină la `kmh` pe un drum cu panta `slope(m)`, %; întoarce avertizările, cu metrul la care au venit */
+  const drive = (slope, { kmh = 12, len = 400, baro = true, pitch = null, road = () => track(3), drv = null, stop = null, jump = 0 } = {}) => {
+    const f = new FourByFour()
+    const out = []
+    let d = 0, h = 600, t = 1e6
+    const v = kmh / 3.6
+    const step = (speed) => {
+      t += 1000
+      d += speed
+      h += (speed * slope(d)) / 100
+      const a = f.feed({ speed: speed + rnd() * 0.2 * (speed ? 1 : 0), alt: baro ? h + rnd() * 0.15 + (stop && d >= stop ? jump : 0) : null, pitch: pitch ? pitch(d) : null }, road, t, drv)
+      if (a) out.push({ d, ...a })
+    }
+    while (d < len) {
+      const at = d
+      step(v)
+      if (stop && at < stop && d >= stop) for (let i = 0; i < 30; i++) step(0)
+    }
+    out.end = f.now
+    return out
+  }
+  const flat = () => 0
+  const climb = (p, from = 100, to = 1e9) => (d) => (d >= from && d < to ? p : 0)
+
+  ok(gripLimit('paved') === 26 && gripLimit('gravel') === 20 && gripLimit('mixed') === 16 && gripLimit('earth') === 15 && gripLimit('soft') === 13, '4x4: pragurile pe suprafețe')
+  ok(gripLimit('unknown') === gripLimit('gravel'), '4x4: fără hartă, ca pe pietriș')
+  ok(gripLimit('gravel', 'rwd') < gripLimit('gravel', 'fwd'), '4x4: tracțiunea spate patinează mai devreme')
+  ok(groundOf({ kind: 'secondary', grade: null, unpaved: false }) === 'paved' && groundOf({ kind: 'track', grade: null, unpaved: true }) === 'mixed', '4x4: suprafața din harta')
+
+  const up = drive(climb(22))
+  ok(up.length === 1 && up[0].d > 110 && up[0].d < 160, '4x4: urcare de 22% pe drum neasfaltat, o singură dată', JSON.stringify(up.map((x) => Math.round(x.d))))
+  near(up.end?.percent ?? 0, 22, 2, '4x4: panta arătată')
+  ok(drive(climb(12)).length === 0, '4x4: 12% nu ajunge')
+  ok(drive(climb(22), { road: () => [{ kind: 'secondary', grade: null, unpaved: false }] }).length === 0, '4x4: 22% pe asfalt tace')
+  ok(drive(climb(18), { road: () => null }).length === 0 && drive(climb(24), { road: () => null }).length === 1, '4x4: fără hartă pragul e 20%')
+  ok(drive(climb(18), { road: () => [...track(3), { kind: 'tertiary', grade: null, unpaved: false }] }).length === 0, '4x4: între două drumuri lipite îl credem pe cel bun')
+  ok(drive(climb(22, 100, 112)).length === 0, '4x4: o rampă de 12 m nu e urcare')
+  ok(drive((d) => (Math.floor(d / 4) % 2 ? 25 : -25)).length === 0, '4x4: hopurile nu sunt pantă')
+  const down = drive(climb(-20))
+  ok(down.length === 1 && down[0].percent < 0, '4x4: coborârea abruptă, pentru întoarcere')
+  ok(drive((d) => (d > 100 && d < 200 ? 22 : d > 230 && d < 330 ? 22 : 8)).length === 1, '4x4: o palmă de drum mai domol nu repetă mesajul')
+  ok(drive((d) => (d > 100 && d < 200 ? 22 : d > 350 && d < 450 ? 22 : 0), { len: 500 }).length === 2, '4x4: a doua urcare, după drum drept, se spune din nou')
+  ok(drive(flat, { stop: 200, jump: 5 }).length === 0, '4x4: presiunea sărită la ușa deschisă nu e pantă')
+  ok(drive(flat, { pitch: () => 14 }).length === 0, '4x4: telefonul mișcat în suport pe drum drept tace')
+  ok(drive(climb(22), { pitch: () => 0 }).length === 0, '4x4: barometrul și înclinometrul nu se potrivesc, tace')
+  ok(drive(climb(22), { pitch: (d) => (d >= 100 ? 12.4 : 0) }).length === 1, '4x4: amândouă spun la fel')
+  ok(drive(climb(22), { baro: false }).length === 0, '4x4: fără barometru și înclinometru tace')
+  ok(drive(climb(22), { baro: false, pitch: (d) => (d >= 100 ? 12.4 : 0) }).length === 1, '4x4: fără barometru, din înclinometru')
+  ok(drive(climb(22), { kmh: 60, len: 1500 }).length === 0, '4x4: la 60 km/h nu se judecă')
+  ok(drive(climb(22), { kmh: 4 }).length === 1, '4x4: la pas')
+  ok(drive(climb(22), { road: () => undefined }).length === 0, '4x4: cât se citește harta, așteaptă')
+  let noise = 0
+  for (let i = 0; i < 200; i++) noise += drive(climb(10, 50), { kmh: 8 + (i % 30) }).length
+  ok(noise === 0, '4x4: 200 de drumuri de 10%, cu zgomot, fără alarmă falsă', String(noise))
+
+  // drumul de sub mașină
+  const p = tilePos(45.5, 25.5)
+  const m = 1 / ((40075016.7 * Math.cos((45.5 * Math.PI) / 180)) / 2 ** 14)
+  const [x, y] = [p.x % 1, p.y % 1]
+  const ns = (off, kind, grade) => ({ kind, grade, unpaved: true, lines: [[{ x: x + off * m, y: y - 100 * m }, { x: x + off * m, y: y + 100 * m }]] })
+  const ew = { kind: 'primary', grade: null, unpaved: false, lines: [[{ x: x - 100 * m, y }, { x: x + 100 * m, y }]] }
+  const under = (r, h) => roadsUnder(r, 45.5, 25.5, h).map((q) => q.kind + (q.grade ?? '')).join()
+  ok(under([ns(5, 'track', 4), ew], 10) === 'track4', 'drumul de sub mașină: cel pe direcția de mers')
+  ok(under([ns(5, 'track', 4), ew], 190) === 'track4', 'drumul de sub mașină: și în sens invers')
+  ok(under([ns(3, 'track', 4), ns(18, 'minor', 2)], 0) === 'track4', 'drumul de sub mașină: cel apropiat')
+  ok(under([ns(3, 'track', 4), ns(-7, 'minor', 2)], 0) === 'track4,minor2', 'drumul de sub mașină: două la fel de apropiate')
+  ok(under([ns(30, 'track', 4)], 0) === '', 'drumul de sub mașină: 30 m e prea departe')
+}
+
 if (bad) {
   console.log(`${bad} probleme`)
   process.exit(1)

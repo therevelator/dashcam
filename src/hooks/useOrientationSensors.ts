@@ -37,6 +37,10 @@ const angDiff = (a: number, b: number) => {
 export const compassText = (deg: number) =>
   `${windName(deg)} ${Math.round(wrap(deg))}°`
 
+/** altitudinea din barometru, nerotunjită și nelegată de GPS: bună doar pentru diferențe pe distanțe scurte */
+let baro: { alt: number; at: number } | null = null
+export const baroAltitude = (): number | null => (baro && Date.now() - baro.at < 3000 ? baro.alt : null)
+
 /**
  * Busolă (magnetometru + gravitație) și altitudine / pantă (barometru), fiecare doar dacă
  * telefonul are senzorul.
@@ -173,6 +177,7 @@ export function useOrientationSensors(
       let grade: number | null = null
       if (pressure != null) {
         const ba = altFromHpa(pressure)
+        baro = { alt: ba, at: now }
         if (g?.altitude != null && (g.accuracy == null || g.accuracy < 25)) {
           const want = g.altitude - ba
           altOffset = altOffset == null ? want : altOffset + (want - altOffset) * k(0.02)
