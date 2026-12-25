@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Se pot deschide serverele aplicației de pe Android 7.0? Verifică lanțul fiecăruia față de rădăcinile din
-# Android 7.0 (AOSP), singure și împreună cu cele din aplicație (dashcam_roots.pem).
+# Android 7.0 (AOSP), singure și împreună cu cele din aplicație (dashcam_roots.crt).
 # Rulează pe GitHub (tls-check.yml): un proxy care desface HTTPS ar arăta alt lanț.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
-EXTRA=modules/dashcam-storage/android/src/main/res/raw/dashcam_roots.pem
+EXTRA=modules/dashcam-storage/android/src/main/res/raw/dashcam_roots.crt
 HOSTS="github.com release-assets.githubusercontent.com objects.githubusercontent.com raw.githubusercontent.com irongate.ie s3.amazonaws.com
 tiles.openfreemap.org tile.openstreetmap.org unpkg.com cdn.jsdelivr.net api.telegram.org www.googleapis.com oauth2.googleapis.com accounts.google.com
 www.google.com maps.google.com drive.google.com serveo.net free.pinggy.io localhost.run"
