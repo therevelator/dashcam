@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle, ClipPath, Defs, G, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
+import { type Bit, carById, carHex, rearView, shade, sideView } from '../../lib/offroadCar'
 import { CAUTION, tiltLevel } from '../../lib/offroadCore'
 import { colors } from '../ui'
 
@@ -101,6 +102,54 @@ const Side = memo(function Side() {
   )
 })
 
+const inkOf = (hex: string) => (x?: string) => (x === 'edge' ? shade(hex, -0.45) : x === 'post' ? shade(hex, -0.15) : x)
+
+/** Mașina aleasă, desenată din proporțiile ei. `body` și `glass` sunt degradeurile din <Defs>. */
+export const CarDrawing = memo(function CarDrawing({ id, color, view, prefix = '' }: { id: string; color: string; view: 'rear' | 'side'; prefix?: string }) {
+  const car = carById(id)
+  if (!car) return null
+  const ink = inkOf(carHex(color))
+  const fill = (b: Bit) => (b.fill === 'body' ? `url(#${prefix}${view}Body)` : b.fill === 'glass' ? `url(#${prefix}glass)` : (ink(b.fill) ?? 'none'))
+  return (
+    <G>
+      {(view === 'rear' ? rearView(car) : sideView(car)).map((b, i) => (
+        <Path key={i} d={b.d} fill={fill(b)} stroke={ink(b.stroke) ?? 'none'} strokeWidth={b.sw ?? 0} opacity={b.op ?? 1} strokeDasharray={b.dash} />
+      ))}
+    </G>
+  )
+})
+
+/** Desenul singur, pentru lista din care alegi mașina. */
+export function CarPreview({ id, color, view, width }: { id: string; color: string; view: 'rear' | 'side'; width: number }) {
+  const hex = carHex(color)
+  // fiecare desen cu degradeurile lui: numele se văd între ele pe același ecran
+  const prefix = `p${view}`
+  return (
+    <Svg width={width} height={(width * 90) / 140} viewBox="30 30 140 90">
+      <Defs>
+        <BodyPaint id={`${prefix}${view}Body`} hex={hex} />
+        <Glass id={`${prefix}glass`} />
+      </Defs>
+      <Line x1={34} y1={115.5} x2={166} y2={115.5} stroke="#b98a55" strokeWidth={1.4} />
+      <CarDrawing id={id} color={color} view={view} prefix={prefix} />
+    </Svg>
+  )
+}
+
+const BodyPaint = ({ id, hex }: { id: string; hex: string }) => (
+  <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+    <Stop offset="0" stopColor={shade(hex, 0.35)} />
+    <Stop offset="0.55" stopColor={hex} />
+    <Stop offset="1" stopColor={shade(hex, -0.3)} />
+  </LinearGradient>
+)
+const Glass = ({ id }: { id: string }) => (
+  <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+    <Stop offset="0" stopColor="#4d5f70" />
+    <Stop offset="1" stopColor="#1a2027" />
+  </LinearGradient>
+)
+
 /** Un cadran de înclinare: mașina se înclină ca în realitate, arcul arată limita aleasă. */
 export const Inclinometer = memo(function Inclinometer({
   kind,
@@ -109,6 +158,8 @@ export const Inclinometer = memo(function Inclinometer({
   label,
   note,
   width,
+  car,
+  color,
 }: {
   kind: 'roll' | 'pitch'
   deg: number | null
@@ -117,7 +168,11 @@ export const Inclinometer = memo(function Inclinometer({
   /** în ce parte e înclinată, în cuvinte */
   note: string
   width: number
+  /** mașina aleasă; null = desenul general */
+  car: string | null
+  color: string
 }) {
+  const known = carById(car)
   const tone = deg == null ? colors.muted : TONE[tiltLevel(deg, limit)]
   // din spate, dreapta în jos = în sensul acelor de ceas; din lateral, botul (dreapta) sus = invers
   const turn = deg == null ? 0 : kind === 'roll' ? deg : -deg
@@ -144,15 +199,8 @@ export const Inclinometer = memo(function Inclinometer({
           <ClipPath id={`${kind}Dial`}>
             <Circle cx={100} cy={78} r={80} />
           </ClipPath>
-          <LinearGradient id={kind === 'roll' ? 'rearBody' : 'sideBody'} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#f3f5f8" />
-            <Stop offset="0.55" stopColor="#c9ced6" />
-            <Stop offset="1" stopColor="#8e96a1" />
-          </LinearGradient>
-          <LinearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#4d5f70" />
-            <Stop offset="1" stopColor="#1a2027" />
-          </LinearGradient>
+          <BodyPaint id={kind === 'roll' ? 'rearBody' : 'sideBody'} hex={carHex(known ? color : 'silver')} />
+          <Glass id="glass" />
           <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor="#1b2129" />
             <Stop offset="1" stopColor="#3a4653" />
@@ -170,7 +218,7 @@ export const Inclinometer = memo(function Inclinometer({
           <G transform={`rotate(${turn.toFixed(1)} 100 78)`} opacity={deg == null ? 0.4 : 1}>
             <Rect x={-40} y={GROUND} width={280} height={160} fill="url(#soil)" />
             <Line x1={-40} y1={GROUND} x2={240} y2={GROUND} stroke="#b98a55" strokeWidth={1.6} />
-            {kind === 'roll' ? <Rear /> : <Side />}
+            {known ? <CarDrawing id={known.id} color={color} view={kind === 'roll' ? 'rear' : 'side'} /> : kind === 'roll' ? <Rear /> : <Side />}
           </G>
         </G>
         {[0, 180].map((side) => (

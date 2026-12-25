@@ -38,6 +38,7 @@ jobs:
           node --experimental-strip-types tools/exposure/check_exposure.mts
           node --experimental-strip-types tools/offroad/check_offroad.mts
           node --experimental-strip-types tools/offroad/check_map.mts
+          node --experimental-strip-types tools/offroad/check_car.mts
           node --experimental-strip-types tools/secrets/check_secrets.mts
           node --experimental-strip-types tools/live-page/check_public_links.mts
           node --experimental-strip-types tools/gopro/check_gopro.mts

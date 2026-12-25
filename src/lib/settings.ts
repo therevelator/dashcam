@@ -1,3 +1,4 @@
+import type { CarColor } from './offroadCar'
 import type { TileId, TileMode } from './offroadTiles'
 import type { ObdKey } from './obd/pids'
 import type { GoproCopy, GoproFps, GoproLoop, GoproRes } from './gopro/protocol'
@@ -372,6 +373,8 @@ export interface OffroadSettings {
   enabled: boolean
   /** mount = în suport; free = în buzunar, pe scaun, în mână: înclinarea și busola telefonului nu spun nimic despre mașină */
   phoneIn: 'mount' | 'free'
+  /** mașina ta: desenul de pe înclinometre (src/lib/offroadCar.ts) și tracțiunea; null = nespus, nu ghicim din model */
+  vehicle: { id: string | null; color: CarColor; drive: 'fwd' | 'rwd' | '4x4' | null }
   /** ce se vede pe ecranul Offroad */
   show: { tilt: boolean; altitude: boolean; speed: boolean; distance: boolean; climb: boolean; obd: boolean }
   /** ce ai ales pentru fiecare valoare; lipsă = alegerea noastră (src/lib/offroadTiles.ts) */
@@ -939,7 +942,7 @@ export const defaultSettings = (): AppSettings => ({
     liveTelemetry: true,
     horizon: 'auto',
   },
-  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, mapView: { zoom: null, zoom3d: null, tilt: null, north: false }, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, tiltSound: false, rollLimit: 30, pitchLimit: 35, zero: null, zeros: [] },
+  offroad: { enabled: false, phoneIn: 'mount', vehicle: { id: null, color: 'silver', drive: null }, show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, mapView: { zoom: null, zoom3d: null, tilt: null, north: false }, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, tiltSound: false, rollLimit: 30, pitchLimit: 35, zero: null, zeros: [] },
   devOverlay: true,
   obd: {
     enabled: false,
@@ -1052,6 +1055,7 @@ function load(): AppSettings {
     merged.privacy = { ...d.privacy, ...(parsed.privacy ?? {}) }
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
     merged.offroad = { ...d.offroad, ...(parsed.offroad ?? {}) }
+    merged.offroad.vehicle = { ...d.offroad.vehicle, ...(parsed.offroad?.vehicle ?? {}) }
     merged.offroad.mapView = { ...d.offroad.mapView, ...(parsed.offroad?.mapView ?? {}) }
     merged.offroad.show = { ...d.offroad.show, ...(parsed.offroad?.show ?? {}) }
     merged.exposureCtl = { ...d.exposureCtl, ...(parsed.exposureCtl ?? {}) }

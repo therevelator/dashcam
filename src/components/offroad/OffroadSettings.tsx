@@ -3,6 +3,7 @@ import { askFinish, setOffroad } from '../../lib/offroad'
 import { type OffroadSettings, offroadTilt, updateSettings, useSettings } from '../../lib/settings'
 import { t as tr, useLang } from '../../i18n'
 import { ChoiceRow, colors, Section, TextButton, ToggleRow } from '../ui'
+import { CarChoice } from './CarChoice'
 import { DataConfig } from './DataConfig'
 import { MapDownloads } from './MapDownloads'
 import { ThemeChoice } from './MapScreen'
@@ -40,6 +41,8 @@ export function OffroadOptions({ onOpenObd }: { onOpenObd?: () => void }) {
   const set = (patch: Partial<OffroadSettings>) => updateSettings((x) => ({ ...x, offroad: { ...x.offroad, ...patch } }))
   return (
     <>
+      <Group title={tr('Mașina ta')} />
+      <CarChoice />
       <Group title={tr('Harta')} />
       <MapDownloads />
       <ThemeChoice />

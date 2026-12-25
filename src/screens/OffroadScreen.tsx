@@ -8,6 +8,7 @@ import { HorizonLevel } from '../components/hud/HorizonLevel'
 import { EngineAlert } from '../components/obd/EngineAlert'
 import { OffroadOptions } from '../components/offroad/OffroadSettings'
 import { Compass, HOLE } from '../components/offroad/Compass'
+import { CarChoice } from '../components/offroad/CarChoice'
 import { Inclinometer } from '../components/offroad/Inclinometer'
 import { LensControls, LensZoom } from '../components/offroad/LensControls'
 import { type Metric, MetricDetail, Telemetry, TiltChart } from '../components/offroad/Telemetry'
@@ -120,7 +121,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
   const tilt = useCarTilt(tiltOn)
 
   const [scale, setScale] = useState(1)
-  const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | 'config' | 'maps' | null>(null)
+  const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | 'config' | 'maps' | 'car' | null>(null)
   const [metric, setMetric] = useState<Metric | null>(null)
   const [map, setMap] = useState<{ saved: readonly TrailPoint[] | null } | null>(null)
 
@@ -391,7 +392,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
 
   const tiltBlock = tiltOn && (
     <View style={{ gap: 12 }}>
-      <View style={st.gauges}>
+      <Pressable style={st.gauges} onPress={() => setSheet('car')} accessibilityLabel={tr('Alege mașina')}>
         <Inclinometer
           kind="roll"
           deg={tilt && !tilt.moved ? tilt.roll : null}
@@ -399,6 +400,8 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           label={tr('Ruliu')}
           note={!tilt || tilt.moved ? tr('nesetat') : Math.abs(tilt.roll) < 1 ? tr('drept') : tilt.roll > 0 ? tr('spre dreapta') : tr('spre stânga')}
           width={gauge}
+          car={o.vehicle.id}
+          color={o.vehicle.color}
         />
         <Inclinometer
           kind="pitch"
@@ -407,8 +410,10 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           label={tr('Tangaj')}
           note={!tilt || tilt.moved ? tr('nesetat') : Math.abs(tilt.pitch) < 1 ? tr('drept') : tilt.pitch > 0 ? tr('urci') : tr('cobori')}
           width={gauge}
+          car={o.vehicle.id}
+          color={o.vehicle.color}
         />
-      </View>
+      </Pressable>
       <View style={st.row}>
         <Btn icon="locate-outline" text={tr('Pune la zero')} onPress={zero} />
         <Btn icon={o.tiltSound ? 'volume-high-outline' : 'volume-mute-outline'} text={o.tiltSound ? tr('Alarmă pornită') : tr('Alarmă oprită')} on={o.tiltSound} onPress={quiet} />
@@ -587,6 +592,12 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
       {sheet === 'maps' && (
         <Sheet title={tr('Hărți pe telefon')} onClose={() => setSheet(null)} portrait={portrait} bottom={insets.bottom}>
           <MapDownloads />
+        </Sheet>
+      )}
+
+      {sheet === 'car' && (
+        <Sheet title={tr('Mașina ta')} onClose={() => setSheet(null)} portrait={portrait} bottom={insets.bottom}>
+          <CarChoice />
         </Sheet>
       )}
 
