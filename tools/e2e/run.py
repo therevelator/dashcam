@@ -333,7 +333,7 @@ def offroad(a):
     # camera e în busolă: butonul din colț deschide imaginea, iar de acolo harta
     a.tap('^Camera pe tot ecranul$'); time.sleep(2); a.tap('^Harta pe tot ecranul$'); time.sleep(10); a.shot('harta-mare-portret'); a.say(a.texts())
     a.land(True); time.sleep(5); a.shot('harta-mare-landscape'); a.say(a.texts()); a.land(False)
-    a.tap('^Arată drumul înapoi$'); a.gps.hdg = 270; a.gps.kmh = 20; time.sleep(10); a.shot('harta-mare-intoarcere-portret'); a.say(a.texts())
+    a.tap('^Drumul înapoi$'); a.gps.hdg = 270; a.gps.kmh = 20; time.sleep(10); a.shot('harta-mare-intoarcere-portret'); a.say(a.texts())
     a.check(bool(a.find('până la start')), 'harta mare arată drumul înapoi')
     w, h = a.d.window_size(); n = a.find('^Oprește$')
     a.check(bool(n) and n['b'][1] > h * .7, 'săgeata și Oprește stau jos')

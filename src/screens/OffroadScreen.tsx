@@ -328,6 +328,9 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           >
             <Ionicons name={camOff ? 'speedometer-outline' : o.center === 'camera' ? 'map-outline' : 'videocam-outline'} size={20} color={colors.text} />
           </Pressable>
+          <Pressable hitSlop={4} accessibilityRole="button" accessibilityLabel={tr('Navigație')} onPress={() => setSheet('nav')} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
+            <Ionicons name="search" size={20} color="#37d5ff" />
+          </Pressable>
         </View>
         <View style={st.cornerBL}>
           <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel={lensOn ? tr('Camera pe tot ecranul') : tr('Harta pe tot ecranul')} onPress={() => (lensOn ? setFull(true) : showMap())} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
@@ -741,7 +744,7 @@ const st = StyleSheet.create({
   wide: { flex: 1, flexDirection: 'row', gap: 12, paddingHorizontal: 6 },
   middle: { position: 'absolute', overflow: 'hidden' },
   cornerTL: { position: 'absolute', left: 0, top: 0 },
-  cornerTR: { position: 'absolute', right: 0, top: 0 },
+  cornerTR: { position: 'absolute', right: 0, top: 0, gap: 10 },
   cornerBL: { position: 'absolute', left: 0, bottom: 0 },
   cornerBR: { position: 'absolute', right: 0, bottom: 0 },
   round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
