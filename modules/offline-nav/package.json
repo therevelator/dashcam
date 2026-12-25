@@ -1,0 +1,8 @@
+{
+  "name": "offline-nav",
+  "version": "0.1.0",
+  "private": true,
+  "author": "IronGate Software LTD",
+  "license": "UNLICENSED",
+  "main": "src/index.ts"
+}

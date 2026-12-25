@@ -52,6 +52,6 @@ with dest.open("rb") as f:
     at, tid, size = struct.unpack("<QII", index[:16])
     f.seek(at)
     assert f.read(size) == tiles[0].read_bytes()
-meta = {"version": datetime.date.today().strftime("%Y%m%d"), "bytes": dest.stat().st_size, **where}
+meta = {"version": datetime.date.today().isoformat(), "bytes": dest.stat().st_size, **where}
 (out / "romania-nav.json").write_text(json.dumps(meta))
 print(meta, len(tiles), "plăci")

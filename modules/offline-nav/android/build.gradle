@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.offlinenav'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.offlinenav"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // Valhalla 3.9.2; aceeași versiune ca pe iPhone (ios/fetch_valhalla.sh). Plăcile vin din pyvalhalla (nav-data.yml)
+  implementation "io.github.rallista:valhalla-mobile:0.6.6"
+}
