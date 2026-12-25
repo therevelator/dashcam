@@ -245,11 +245,11 @@ ok(x.includes('A &amp; B') && x.includes('Bolovan &lt;mare&gt;') && x.indexOf('<
   const v = chevrons(400, 800, 0, r.sample([7, 15, 30]))
   ok(v.length === 0, 'drumul în lateral nu se desenează ca șir')
   const c = chevrons(400, 800, 90, r.sample([7, 15, 30]))
-  ok(c.length === 3 && !c.some((x) => /NaN/.test(x.top + x.edge)), 'șirul de săgeți')
-  const mid = (sc) => sc.arrows.at(-1).d.match(/-?[\d.]+(?=,)/g).map(Number)
+  ok(c.length === 3 && !c.some((x) => /NaN/.test(x.front + x.shadow + x.faces.map((f) => f.d).join())), 'șirul de săgeți')
+  const mid = (sc) => sc.arrows.at(-1).front.match(/-?[\d.]+(?=,)/g).map(Number)
   const [R, L] = [mid(turnScene(400, 800, 90, 50)), mid(turnScene(400, 800, -90, 50))]
   ok(R.every((x, i) => Math.abs(x + L[i] - 400) < 0.3), 'stânga e oglinda dreptei')
-  const top = (x) => Math.min(...x.top.match(/,[\d.]+/g).map((y) => +y.slice(1)))
+  const top = (x) => Math.min(...x.front.match(/,[\d.]+/g).map((y) => +y.slice(1)))
   ok(top(c[0]) < top(c[2]), 'cele depărtate sunt sus și primele')
 }
 

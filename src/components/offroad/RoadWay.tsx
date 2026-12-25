@@ -42,7 +42,7 @@ export function RoadWay({ gps, heading, altitude, arrows, mapOpen, onMap }: { /*
   const color = guidance?.offRoute ? colors.orange : '#37d5ff'
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      {arrows && <WayArrows width={win.width} height={win.height} heading={heading} guidance={guidance} floor={0.66} foot={portrait ? 0.47 : 0.6} />}
+      {arrows && <WayArrows width={win.width} height={win.height} heading={heading} guidance={guidance} floor={0.66} foot={portrait ? 0.47 : 0} />}
       {/* cu camera oprită, locul e ocupat de butoanele hărții: stă sub ele */}
       <View style={[st.chip, { top: win.height * (portrait ? 0.3 : 0.27) + (arrows ? 0 : 76) }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={tr('Harta pe tot ecranul')} onPress={() => onMap(true)} style={({ pressed }) => [st.main, pressed && { opacity: 0.6 }]}>

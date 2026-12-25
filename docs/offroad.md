@@ -73,7 +73,8 @@ Works in **every driving mode**. In Day and Night it is started from *Quick acce
 
 Drawn over the camera picture (`src/components/offroad/WayArrows.tsx`, shapes in `src/lib/wayShape.ts`): in the compass, on the full-screen camera, and on the camera screen in Day and Night, in all themes.
 
-- Straight on: a row of see-through chevrons that bends with the road, and an upright arrow above it.
+- Straight on: a row of solid chevrons that bends with the road, and an arrow above it (in landscape on the road only the row, there is no room for both).
+- All arrows are solid 3D bodies (thickness, bevelled edges, light from the top left) that hover slowly over their shadow. The maths is in `src/lib/wayShape.ts`, drawn as SVG, so nothing depends on 3D support of the phone.
 - Before a turn (about 9 s ahead, 40 to 250 m): an upright curved arrow to the left or right with smaller ones around it, and the distance. A turn is a change of direction of 40° or more over 50 m.
 - The way back is to the side or behind: the curved arrow, or a U-turn arrow above 130°. Orange = off the track.
 - They float: they are not attached to the asphalt and the camera is not calibrated. They need a heading, so nothing is drawn before the first one.
