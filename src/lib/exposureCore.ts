@@ -134,6 +134,12 @@ export function autoRange(night: boolean, pref = 0, min = -8, max = 8): AutoRang
   return { ...r, lo: ev(r.lo), hi: ev(r.hi), start: ev(r.start), target: Math.min(200, r.target * k), roadMin: r.roadMin * k, roadLow: r.roadLow * k }
 }
 
+/** aceeași plajă, cu drumul ținut mai jos cu `ev` */
+function darker(r: AutoRange, ev: number): AutoRange {
+  const k = 2 ** (-ev / GAMMA)
+  return { ...r, target: r.target * k, roadMin: r.roadMin * k, roadLow: r.roadLow * k }
+}
+
 /** EV între două valori de luma */
 const stops = (a: number, b: number) => GAMMA * Math.log2(Math.max(1, a) / Math.max(1, b))
 
@@ -221,20 +227,22 @@ export class AutoExposure {
 
     const clamp = (v: number) => Math.max(range.lo, Math.min(range.hi, v))
     this.glare = headlights || this.glare.cut > 0 ? glareStep(this.glare, m.glare, now) : GLARE_IDLE
+    const { cut, level } = this.glare
+    const flash = cut > 0 && !level
     let goal = this.ev
-    if (this.glare.cut > 0) {
+    if (flash) {
       // farurile: dintr-odată; restul stă pe loc, imaginea întunecată nu spune nimic despre drum
-      goal = withGlare(this.base, this.glare.cut, range.lo)
+      goal = withGlare(this.base, cut, range.lo)
       this.ev = Math.min(this.ev, goal)
     } else {
-      const error = exposureError(m, range, skyGuard)
+      const error = exposureError(m, cut ? darker(range, cut) : range, skyGuard)
       if (Math.abs(error) > QUIET_EV) this.moving = true
       else if (Math.abs(error) < QUIET_EV / 3) this.moving = false
       goal = clamp(this.moving ? this.seen + error : this.ev)
     }
     this.watchTurns(now, dt)
-    this.ev = clamp(this.ev + (goal - this.ev) * (1 - Math.exp(-dt / ((goal < this.ev ? DOWN_TAU_MS : UP_TAU_MS) * (this.glare.cut > 0 ? 1 : this.calm)))))
-    if (this.glare.cut === 0) this.base = this.ev
+    this.ev = clamp(this.ev + (goal - this.ev) * (1 - Math.exp(-dt / ((goal < this.ev ? DOWN_TAU_MS : UP_TAU_MS) * (flash ? 1 : this.calm)))))
+    if (!flash) this.base = clamp(this.ev + cut)
     this.sent.push({ t: now, ev: this.ev })
     return this.ev
   }
@@ -242,7 +250,7 @@ export class AutoExposure {
   /** două întoarceri la rând în scurt timp = pulsăm, nu urmărim lumina */
   private watchTurns(now: number, dt: number) {
     this.calm += (1 - this.calm) * (1 - Math.exp(-dt / CALM_FORGET_MS))
-    if (this.glare.cut > 0) {
+    if (this.glare.cut > 0 && !this.glare.level) {
       this.extreme = this.ev
       this.turnedAt = 0
       return
@@ -272,8 +280,15 @@ export const GLARE_FLOOR = -2
 const HOLD_MS = 500
 const HOLD_MAX_MS = 4000
 const AGAIN_MS = 2500
-/** o lumină care stă acolo mai mult de atât nu e o mașină care trece: rămâne doar tăierea mică */
+/**
+ * O lumină care stă acolo mai mult de atât nu e o mașină care trece (stâlpi, vitrine, oraș): ținem imaginea
+ * doar puțin mai jos, iar Auto merge mai departe. O mașină se vede ca o creștere bruscă peste lumina asta.
+ */
 const GLARE_STATIC_MS = 6000
+const CUT_STATIC = 0.5
+const GLARE_JUMP = 2.5
+/** cât revine imaginea după tăiere, pata aceleiași lumini crește: nu e o mașină nouă */
+const GLARE_LEARN_MS = 3000
 
 export interface GlareState {
   /** cu cât e coborâtă acum expunerea pentru faruri, EV */
@@ -284,9 +299,11 @@ export interface GlareState {
   seen: number
   hold: number
   released: number
+  /** cât de mare e lumina care stă în cadru; 0 = farurile trec, nu stau */
+  level: number
 }
 
-export const GLARE_IDLE: GlareState = { cut: 0, since: 0, seen: 0, hold: HOLD_MS, released: -AGAIN_MS }
+export const GLARE_IDLE: GlareState = { cut: 0, since: 0, seen: 0, hold: HOLD_MS, released: -AGAIN_MS, level: 0 }
 
 /**
  * Farurile unei mașini din față (fază lungă) ard numărul ei. Spre deosebire de restul expunerii Auto,
@@ -301,11 +318,14 @@ export function glareStep(s: GlareState, glare: number, now: number): GlareState
     const f = Math.log(Math.max(glare, GLARE_ON) / GLARE_ON) / Math.log(GLARE_FULL / GLARE_ON)
     const want = Math.round((CUT_MIN + (CUT_MAX - CUT_MIN) * Math.min(1, f)) * 3) / 3
     // la expunerea coborâtă pata e mai mică: tăierea doar crește cât țin farurile
-    const cut = now - since > GLARE_STATIC_MS ? CUT_MIN : Math.max(s.cut, want)
-    return { cut, since, seen: now, hold, released: s.released }
+    const held = now - since - GLARE_STATIC_MS
+    if (held <= 0) return { cut: Math.max(s.cut, want), since, seen: now, hold, released: s.released, level: 0 }
+    if (held > GLARE_LEARN_MS && glare >= Math.max(GLARE_ON, s.level * GLARE_JUMP)) return { cut: want, since: now, seen: now, hold, released: s.released, level: 0 }
+    const level = held <= GLARE_LEARN_MS ? Math.max(s.level, glare) : s.level + (glare - s.level) * 0.05
+    return { cut: CUT_STATIC, since, seen: now, hold, released: s.released, level }
   }
   if (s.cut === 0 || now - s.seen < s.hold) return s
-  return { ...s, cut: 0, released: now }
+  return { ...s, cut: 0, released: now, level: 0 }
 }
 
 /** expunerea Auto cu tot cu tăierea pentru faruri */

@@ -123,6 +123,12 @@ const beam = run((t) => ({ sky: -6, road: -5, lamp: t >= 3 && t < 5 ? 0.3 : 0 })
 check(beam.evs[32] <= beam.evs[28] - 1.5, 'noaptea, fază lungă: jos peste 1,5 EV în 0,3 s', show(beam.evs.slice(28), 12))
 check(settled(beam.evs, 5000) < 2500, '  revine lin după ea', show(beam.evs.slice(50), 20))
 
+// oraș: lumini care stau în cadru, drumul se întunecă la 14 s, o fază lungă la 24 s
+const city = run((t) => ({ sky: -6, road: t < 14 ? -2 : -4.5, lamp: t >= 24 && t < 26 ? 0.3 : 0.07 }), 34, NIGHT, { gainMax: 3, night: true })
+check(city.evs[185] > city.evs[135] + 0.4, 'oraș, lumini care stau în cadru: Auto nu rămâne blocat', `${city.evs[135].toFixed(1)} -> ${city.evs[185].toFixed(1)} EV`)
+check(Math.max(...city.evs.slice(190, 235)) - Math.min(...city.evs.slice(190, 235)) < 0.2, '  și nu pulsează')
+check(city.evs[243] < city.evs[235] - 0.8, '  faza lungă se vede și peste ele', show(city.evs.slice(236), 12))
+
 // farurile unei mașini din față, o imagine la 200 ms; pata lor scade cu expunerea (halou)
 function drive(ev, size, ms) {
   let g = GLARE_IDLE
@@ -141,7 +147,7 @@ check(pass.cuts[23] === 0 && changes(pass.cuts) === 2, '  revine în sub o secun
 const near = drive(1, (t) => (t < 5000 ? GLARE_ON * 2 ** (t / 1000) : 0), 8000)
 check(near.cuts.every((c, i) => !i || c >= near.cuts[i - 1] || c === 0), 'mașină care se apropie: tăierea doar crește', near.cuts.slice(0, 25).map((c) => c.toFixed(1)).join(' '))
 check(Math.min(...drive(-0.5, () => 0.05, 3000).evs) >= GLARE_FLOOR, 'nu coboară sub minim')
-check(drive(1, () => 0.02, 20000).cuts.at(-1) === 1, 'lumină care stă în cadru: rămâne doar tăierea mică')
+check(drive(1, () => 0.02, 20000).cuts.at(-1) === 0.5, 'lumină care stă în cadru: rămâne doar tăierea mică')
 const column = drive(1, (t) => (t % 1500 < 700 ? 0.02 : 0), 20000)
 check(changes(column.cuts.slice(30)) <= 4, 'coloană de mașini: nu pulsează', `${changes(column.cuts.slice(30))} schimbări în 14 s`)
 check(frame(0, { sky: -4, road: -2 }).glare === 0, 'noapte fără faruri: nimic ars în zona mașinilor')
