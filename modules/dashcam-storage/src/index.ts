@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule, type EventSubscription } from 'expo'
+import { Platform } from 'react-native'
 import { t } from '../../../src/i18n'
 
 export interface StorageVolume {
@@ -48,10 +49,23 @@ export interface StampOptions {
   extraSigns?: string[]
 }
 
+/** iOS: poziție primită cu aplicația în fundal; null = nemăsurat */
+export interface BackgroundFix {
+  latitude: number
+  longitude: number
+  altitude: number | null
+  accuracy: number | null
+  speed: number | null
+  heading: number | null
+  /** ms */
+  timestamp: number
+}
+
 type Events = {
   onAudioDevicesChanged: (e: { devices: string[] }) => void
   onQuickAction: (e: { action: string }) => void
   onExportProgress: (e: { jobId: string; progress: number }) => void
+  onBackgroundLocation: (e: BackgroundFix) => void
 }
 
 interface NativeModule {
@@ -61,6 +75,9 @@ interface NativeModule {
   getBluetoothAudioDevices(): string[]
   concurrentStreamLimit?(cameraId: string): { width: number; height: number } | null
   setWidgetRecording(recording: boolean): void
+  keepAliveStart?(title: string, text: string, stopLabel: string | null): void
+  keepAliveStop?(): void
+  keepAliveRunning?(): boolean
   takePendingAction(): string | null
   blurVideoSupported?(): boolean
   blurPlatesImage?(input: string, output: string, modelPath: string | null): Promise<number>
@@ -296,6 +313,38 @@ export function takePendingAction(): string | null {
 export function onQuickAction(cb: (action: string) => void): () => void {
   if (!native) return () => {}
   const sub = native.addListener('onQuickAction', (e) => cb(e.action))
+  return () => sub.remove()
+}
+
+// ---- mersul în fundal: Android KeepAliveService.kt (tot), iOS BackgroundKeeper.swift (fără cameră) ----
+
+export const keepAlive = {
+  /** pornește doar cu aplicația pe ecran; chemată din nou schimbă textul notificării */
+  start(title: string, text: string, stopLabel: string | null) {
+    try {
+      native?.keepAliveStart?.(title, text, stopLabel)
+    } catch (e) {
+      console.warn('Mersul în fundal nu a pornit', e)
+    }
+  },
+  stop() {
+    try {
+      native?.keepAliveStop?.()
+    } catch {}
+  },
+  running(): boolean {
+    try {
+      return native?.keepAliveRunning?.() ?? false
+    } catch {
+      return false
+    }
+  },
+}
+
+/** iOS: pozițiile primite cât aplicația e în fundal (expo-location le dă doar pe cele de pe ecran) */
+export function onBackgroundLocation(cb: (fix: BackgroundFix) => void): () => void {
+  if (!native || Platform.OS !== 'ios') return () => {}
+  const sub = native.addListener('onBackgroundLocation', cb)
   return () => sub.remove()
 }
 

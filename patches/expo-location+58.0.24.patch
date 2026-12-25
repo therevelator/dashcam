@@ -1,0 +1,16 @@
+diff --git a/node_modules/expo-location/android/src/main/java/expo/modules/location/LocationModule.kt b/node_modules/expo-location/android/src/main/java/expo/modules/location/LocationModule.kt
+index 342934a..715b681 100644
+--- a/node_modules/expo-location/android/src/main/java/expo/modules/location/LocationModule.kt
++++ b/node_modules/expo-location/android/src/main/java/expo/modules/location/LocationModule.kt
+@@ -382,7 +382,10 @@ class LocationModule : Module(), SensorEventListener, ActivityEventListener {
+ 
+     OnActivityEntersBackground {
+       AppForegroundedSingleton.isForegrounded = false
+-      stopWatching()
++      // DashCam: cât ține serviciul de înregistrare (KeepAliveService), GPS-ul merge și în fundal
++      if (System.getProperty("dashcam.keepAlive") != "1") {
++        stopWatching()
++      }
+       stopHeadingWatch()
+       pauseMotionActivityWatch()
+     }

@@ -140,11 +140,19 @@ class DashcamStorageModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DashcamStorage")
 
-    Events("onAudioDevicesChanged", "onExportProgress")
+    Events("onAudioDevicesChanged", "onExportProgress", "onQuickAction")
 
     OnCreate {
       context?.let { installShortcuts(it) }
+      KeepAliveService.onQuit = { sendEvent("onQuickAction", mapOf("action" to "quit")) }
     }
+
+    // ---- mersul în fundal (KeepAliveService) ----
+    Function("keepAliveStart") { title: String, text: String, stopLabel: String? ->
+      (appContext.reactContext as? com.facebook.react.bridge.ReactContext)?.let { KeepAliveService.start(it, title, text, stopLabel) }
+    }
+    Function("keepAliveStop") { context?.let { KeepAliveService.stop(it) } }
+    Function("keepAliveRunning") { KeepAliveService.running }
 
     /** Google Drive: token de acces prin „Conectează cu Google” (vezi GoogleAuth.kt) */
     AsyncFunction("googleAuthorize") { interactive: Boolean, promise: Promise ->

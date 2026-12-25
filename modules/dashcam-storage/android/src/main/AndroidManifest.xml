@@ -16,6 +16,10 @@
   <!-- Live: serviciu de prim-plan ca serverul și tunelul să rămână active când aplicația e în fundal -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <!-- Înregistrarea în fundal (KeepAliveService): camera, sunetul și GPS-ul cu altă aplicație în față -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
   <!-- Stare sistem: dialogul direct de excludere din optimizarea bateriei și afișarea peste alte aplicații -->
@@ -36,6 +40,10 @@
       android:name="expo.modules.dashcamstorage.LiveForegroundService"
       android:exported="false"
       android:foregroundServiceType="dataSync" />
+    <service
+      android:name="expo.modules.dashcamstorage.KeepAliveService"
+      android:exported="false"
+      android:foregroundServiceType="camera|microphone|location" />
     <!-- widget pe ecranul principal: pornește/oprește înregistrarea și salvează clipul -->
     <receiver
       android:name="expo.modules.dashcamstorage.DashcamWidgetProvider"

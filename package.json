@@ -58,5 +58,15 @@
     "check:i18n": "node scripts/check-i18n.js",
     "test:integrity": "node --no-warnings --experimental-strip-types tools/evidence/test.mjs"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-sensors",
+          "expo-location"
+        ]
+      }
+    }
+  }
 }

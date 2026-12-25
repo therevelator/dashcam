@@ -131,8 +131,8 @@ export function SurveillanceSection() {
         label={t('De știut')}
         hint={
           Platform.OS === 'android'
-            ? t('Aplicația trebuie să rămână deschisă pe telefonul din mașină (poate sta cu ecranul întunecat). Butonul „Alerte oprite” de pe ecran oprește doar bipurile, nu și mesajele Supravegherii.')
-            : t('Pe iPhone pagina Live nu există (camera nu merge în fundal); alertele, poziția pe hartă și raportul merg. Aplicația trebuie să rămână deschisă.')
+            ? t('Cât filmezi sau ești în Parcare, merge și cu altă aplicație deschisă sau cu ecranul stins. Butonul „Alerte oprite” de pe ecran oprește doar bipurile, nu și mesajele Supravegherii.')
+            : t('Pe iPhone pagina Live nu există (camera nu merge în fundal); alertele, poziția pe hartă și raportul merg, în timpul drumului și cu altă aplicație deschisă.')
         }
       />
     </Section>

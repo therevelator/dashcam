@@ -123,6 +123,8 @@ import {
   supportedPresets,
 } from '../lib/cameras'
 import { notify } from '../lib/events'
+import { backgroundRuns, CAMERA_IN_BACKGROUND, useBackgroundOn } from '../lib/background'
+import { useBackground } from '../hooks/useBackground'
 import { clearAlert, hudAlert, parkingNote as parkingAlert } from '../lib/hudAlerts'
 import { autoSaveLabel, HUD, num } from '../i18n/hud'
 import { armCameraBoot, clearCameraBoot, takeRecoveredCamera } from '../lib/cameraBoot'
@@ -373,9 +375,21 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // ---- starea sesiunii ----
   const [appActive, setAppActive] = useState(AppState.currentState === 'active')
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => setAppActive(s === 'active'))
+    const sub = AppState.addEventListener('change', (s) => {
+      setAppActive(s === 'active')
+      // Android: cu serviciul de înregistrare pornit, camera nu se închide la ieșirea de pe ecran
+      setBgCam(s !== 'active' && CAMERA_IN_BACKGROUND && wantsBgCam.current && backgroundRuns())
+    })
     return () => sub.remove()
   }, [])
+  /** camera merge cu aplicația în fundal (doar Android) */
+  const [bgCam, setBgCam] = useState(false)
+  /** filmăm sau suntem în Parcare; completat mai jos, după buclă */
+  const wantsBgCam = useRef(false)
+  const appActiveRef = useRef(appActive)
+  appActiveRef.current = appActive
+  /** camera și senzorii au voie să meargă acum */
+  const alive = appActive || bgCam
   // butonul „Camera off”: întâi se închide clipul, abia apoi camera (camClosed)
   const camOff = useCameraOff()
   const [camClosed, setCamClosed] = useState(camOff)
@@ -583,7 +597,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const engine = useCameraEngine({
     connections,
     configKey,
-    isActive: appActive && !!device && !(camOff && camClosed),
+    isActive: alive && !!device && !(camOff && camClosed),
     zoom,
     exposure,
     meterZone,
@@ -617,13 +631,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {
-    if (!appActive) {
+    if (!alive) {
       // trecerea în fundal nu e un crash
       clearCameraBoot()
       return
     }
     armCameraBoot(mode.id, mode.cameraKey)
-  }, [mode.id, mode.cameraKey, appActive])
+  }, [mode.id, mode.cameraKey, alive])
   useEffect(() => {
     if (!engine.ready) return
     // camera a mers câteva secunde: setarea e bună
@@ -861,9 +875,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   }, [offroad, loop, frontLoop])
   // GoPro (camera din spate, prin Bluetooth): filmează cât filmează telefonul
   useGopro({ enabled: settings.gopro.enabled, parking, recording: loop.isRecording })
+  /** „Oprește” din notificare: ieșirea din Parcare nu mai pornește filmarea, iar călătoria se încheie */
+  const quitting = useRef(false)
   const startAll = useCallback(() => {
     // oprită din buton: nimic nu o pornește singur (încărcător, parcare, răcire…), doar tu
     if (cameraIsOff()) return
+    quitting.current = false
+    // pornire automată cu aplicația în fundal: camera se deschide la loc, dacă serviciul încă merge
+    if (!appActiveRef.current && CAMERA_IN_BACKGROUND && backgroundRuns()) setBgCam(true)
     loop.start()
     frontLoop.start()
   }, [loop, frontLoop])
@@ -937,7 +956,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // GPS-ul merge mereu: din el se face traseul clipului și ștampila
   // fiecare probă intră în traseu și în călătorie direct, nu prin randare (vezi useLocation)
   const eachFix = useRef<(g: GpsFix, t: number) => void>(() => {})
-  const gps = useLocation(true, (g, t) => eachFix.current(g, t))
+  // în fundal doar cât avem voie: serviciul oprit acolo nu lasă GPS-ul pornit (vezi patch-ul expo-location)
+  const bgOn = useBackgroundOn()
+  const wasBgOn = useRef(bgOn)
+  const bgEnded = useRef(false)
+  if (appActive || bgOn) bgEnded.current = false
+  else if (wasBgOn.current) bgEnded.current = true
+  wasBgOn.current = bgOn
+  const gps = useLocation(!bgEnded.current, (g, t) => eachFix.current(g, t))
   const speed = gps?.speed ?? null
   gpsRef.current = gps
   const gpsFixRef = useRef<GpsFix | null>(null)
@@ -1183,7 +1209,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // Doar cât filmăm sau în Parcare. Cu înregistrarea oprită telefonul e de obicei în mână: nu e lovitură
   // și nimic nu pornește singur (cerut de proprietar).
   // în parcare accelerometrul merge și fără cameră (sesiunea poate să nu pornească): impactul tot alertează
-  useImpact(mode.impactSensitivity, loop.isRecording || (parking && appActive), (g, ev) => {
+  useImpact(mode.impactSensitivity, loop.isRecording || (parking && alive), (g, ev) => {
     // telefonul atins cu mașina pe loc (butonul de ieșire din Parcare, așezat în suport) nu e lovitură
     if (Date.now() - touchedAt.current < 4000 && (speedRef.current ?? 0) * 3.6 < PARK_MOVING_KMH && (ev?.h ?? 0) < CERTAIN_H) return
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
@@ -1290,9 +1316,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const tripOffroad = useRef(offroad)
   useEffect(() => {
     const resumeMs = getSettings().parking.resumeMin * 60_000
+    const quit = quitting.current && !loop.wantsRecording.current
     // ieșire din Parcare (butonul „Reia condusul” sau alt mod) în timpul pauzei: același drum
     const pAt = tripPausedAt()
-    if (pAt != null && !parking && Date.now() - pAt <= resumeMs) {
+    if (pAt != null && !parking && !quit && Date.now() - pAt <= resumeMs) {
       resumeTrip()
       journalEvent('halt', tr('Pauză încheiată după {0} min; călătoria continuă', { 0: Math.max(1, Math.round((Date.now() - pAt) / 60_000)) }))
       // până repornește filmarea pe modul de condus, călătoria rămâne deschisă
@@ -1337,7 +1364,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     if (!tripActive()) return
     // pauza cu butonul Parcare: drumul se închide (la momentul opririi) doar dacă nu reiei la timp
     const paused = tripPausedAt()
-    const delay = parking
+    const delay = quit
+      ? 4000
+      : parking
       ? paused != null
         ? Math.max(0, paused + resumeMs - Date.now())
         : 0
@@ -1500,7 +1529,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // mașina mișcată (înclinare / zgâlțâială) trezește camera, ca detecția din imagine
   // (atingerea ecranului mișcă și ea telefonul în suport: 5 s după o atingere nu contează)
   const touchedAt = useRef(0)
-  useParkingMotion(parking && appActive && settings.parking.motion, settings.parking.sensitivity, (kind, what) => {
+  useParkingMotion(parking && alive && settings.parking.motion, settings.parking.sensitivity, (kind, what) => {
     if (Date.now() - touchedAt.current < 5000) return
     parkingTrigger.current(tr('Parcare: {what}', { what }), kind)
   })
@@ -1561,6 +1590,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     // un incident rămas în așteptare nu blochează primul clip de la condus
     if (!parking) pendingParkingEvent.current = null
     if (parking) {
+      quitting.current = false
       // filmarea de drum se oprește aici, și dacă tocmai pornea
       if (loop.isRecording || loop.wantsRecording.current) stopAll()
       const what = [settings.parking.detection && tr(DETECTION_KIND), settings.parking.motion && tr('înclinare/zdruncinare'), 'impact']
@@ -1592,7 +1622,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           markLiveLinkSent(liveLinksRef.current)
           void whereNow().then((g) =>
             alertAsync(
-              tr('🅿️ Supraveghere parcare pornită\nDetecție: {what}. Alertă doar când cineva stă lângă mașină, o înclină sau o lovește; trecătorii se înregistrează doar pe telefon. Ține aplicația deschisă, cu telefonul deblocat.{0}', { what, 0: liveLine() }) +
+              tr('🅿️ Supraveghere parcare pornită\nDetecție: {what}. Alertă doar când cineva stă lângă mașină, o înclină sau o lovește; trecătorii se înregistrează doar pe telefon.{1}{0}', { what, 0: liveLine(), 1: CAMERA_IN_BACKGROUND ? '' : tr(' Ține aplicația deschisă, cu telefonul deblocat.') }) +
                 (g ? '' : tr('\n📍 Locația nu e încă disponibilă (fără semnal GPS)')),
               undefined,
               { event: 'parking', silent: true, liveUrl: url, location: g },
@@ -1602,7 +1632,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         if (parkNoticeTimer.current) clearTimeout(parkNoticeTimer.current)
         parkNoticeTimer.current = setTimeout(tryNotice, 3000)
       }
-    } else if (!loop.isRecording && !offroad) {
+    } else if (!loop.isRecording && !offroad && !quitting.current) {
       // ieșire din Parcare (mașina a plecat sau ai ales condusul): ecranul s-a aprins, filmăm imediat
       // (dacă sesiunea se reconfigurează pe noul mod, bucla pornește singură când e gata).
       // Dacă un incident din parcare filma deja, bucla continuă singură pe noul mod (fără oprire).
@@ -1649,8 +1679,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parking, loop.isRecording])
-  // Parcare și aplicația iese din prim-plan (ecran blocat cu butonul, altă aplicație peste ea):
-  // Android oprește camera și accelerometrul, deci supravegherea se oprește. Anunțăm asta pe
+  // Parcare și aplicația iese din prim-plan (ecran blocat cu butonul, altă aplicație peste ea): pe Android
+  // supravegherea continuă cu serviciul de înregistrare. Fără el, și pe iPhone, se oprește. Anunțăm asta pe
   // Telegram cât încă avem câteva secunde, ca să nu pară că „nu face nimic”, și la revenire.
   const parkPausedAt = useRef(0)
   useEffect(() => {
@@ -1658,7 +1688,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       parkPausedAt.current = 0
       return
     }
-    if (!appActive) {
+    if (!alive) {
       parkPausedAt.current = Date.now()
       journalEvent('mode', tr('Parcare: supraveghere întreruptă (aplicația nu mai e pe ecran)'), 1)
       alertAsync(
@@ -1675,11 +1705,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         alertAsync(text + liveLine(), undefined, { event: 'parking', silent: true, liveUrl: publicLiveUrl(), location: g, pin: false }),
       )
     }
-  }, [parking, appActive])
+  }, [parking, alive])
   // camera nu pornește în parcare (ex. combinație de fluxuri refuzată): spunem o dată, senzorii merg în continuare
   const camWarned = useRef(false)
   useEffect(() => {
-    if (!parking || !appActive || ready || loop.isRecording || camOff) {
+    if (!parking || !alive || ready || loop.isRecording || camOff) {
       if (ready) camWarned.current = false
       return
     }
@@ -1693,12 +1723,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       })
     }, 30_000)
     return () => clearTimeout(t)
-  }, [parking, appActive, ready, loop.isRecording, camOff])
+  }, [parking, alive, ready, loop.isRecording, camOff])
 
   // ---- pornire/oprire automată: încărcător / Bluetooth mașină ----
   useAutoRecord({
     settings: settings.autoRecord,
-    ready,
+    // în fundal camera închisă se redeschide la pornire (vezi startAll)
+    ready: ready || (!appActive && CAMERA_IN_BACKGROUND && bgOn && !camOff),
     parking,
     isRecording: loop.isRecording,
     start: () => {
@@ -1762,7 +1793,20 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   }, [loop.isRecording])
 
   // ---- Parcare după câteva minute pe loc; înapoi la condus când pleacă mașina ----
-  useParkingAuto({ gps, parking, driving: loop.isRecording && !parking && !offroad, onStill: goParking, driveModeRef: lastDriveMode })
+  // iPhone în fundal: în Parcare n-ar mai merge nimic (e făcută cu camera), deci drumul rămâne deschis
+  useParkingAuto({ gps, parking, driving: loop.isRecording && !parking && !offroad && (appActive || CAMERA_IN_BACKGROUND), onStill: goParking, driveModeRef: lastDriveMode })
+
+  // ---- mersul în fundal: cât filmăm, în Parcare sau pe un traseu Offroad ----
+  wantsBgCam.current = !camOff && (loop.isRecording || parking)
+  useBackground(offroad ? (tracking || loop.isRecording ? 'offroad' : null) : parking ? 'parking' : loop.isRecording ? 'drive' : null, speed, loop.isRecording, () => tripActive() && tripPausedAt() == null)
+  // filmarea oprită în fundal: după ce clipul s-a închis, camera se eliberează pentru alte aplicații
+  useEffect(() => {
+    if (!bgCam || parking || loop.isRecording || frontLoop.isRecording) return
+    const t = setTimeout(() => {
+      if (!loop.wantsRecording.current) setBgCam(false)
+    }, 3000)
+    return () => clearTimeout(t)
+  }, [bgCam, parking, loop.isRecording, frontLoop.isRecording, loop.wantsRecording])
 
   // ---- trecerea pe 1080p la cald (și înapoi după răcire) ----
   // Nu lăsăm reconfigurarea să taie înregistrarea din mers: oprim filmarea, așteptăm să se închidă
@@ -1905,6 +1949,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       }
     } else if (action === 'parking') {
       if (!parking) goParking()
+    } else if (action === 'quit') {
+      // „Oprește” din notificare sau aplicația închisă din lista de recente; traseul Offroad rămâne deschis
+      quitting.current = true
+      stopAll()
+      if (parking) resumeDriving()
     }
   }
   const pendingAction = useRef<string | null>(null)
@@ -1928,7 +1977,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const t = setInterval(() => {
       const a = pendingAction.current
       if (!a) return
-      if (cameraIsOff()) {
+      if (a === 'quit') {
+        // oprirea nu așteaptă camera
+      } else if (cameraIsOff()) {
         // „pornește” / „salvează” cerute de tine din widget pornesc și camera; restul merg și fără ea
         if (a !== 'stop' && a !== 'parking') return setCameraOff(false)
       } else if (!ready) return

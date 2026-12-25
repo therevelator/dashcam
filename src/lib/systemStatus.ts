@@ -194,7 +194,7 @@ export async function checkSystem(): Promise<SystemCheck[]> {
       out.push({
         id: 'notifications',
         title: t('Notificări'),
-        why: t('Notificarea de prim-plan ține Live-ul pornit în fundal și arată că aplicația rulează.'),
+        why: t('Notificarea permanentă arată că filmarea, Parcarea sau Live-ul merg în fundal și are butonul de oprire.'),
         status: ok ? t('Permise') : t('Oprite'),
         level: ok ? 'ok' : 'warn',
         fix: ok

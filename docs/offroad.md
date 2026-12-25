@@ -1,6 +1,6 @@
 # Offroad mode 🧪
 
-*Quick access → Offroad mode* or *Settings → Driving → Offroad*. Off by default. A separate area of the app: while it is on, its screen takes the place of the camera screen and the dashboard. The app must stay open on the screen: there is no background GPS.
+*Quick access → Offroad mode* or *Settings → Driving → Offroad*. Off by default. A separate area of the app: while it is on, its screen takes the place of the camera screen and the dashboard. The track continues with another app open or the screen off 🧪, see [recording.md](recording.md#background-); on iPhone without video.
 
 - **Entering** pauses the normal trip, closes its clip and records the track on its own (recording starts if the phone is in the mount).
 - **Stopping the recording does not end the track.** Only *Finish* does (also reached from *Exit* at the top, the phone's back button and the switch in Settings, always with a question). All recording then stops and the full summary opens. Nothing starts by itself afterwards, not even a drive that was recording before Offroad: that trip is closed at the moment Offroad began.
