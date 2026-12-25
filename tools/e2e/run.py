@@ -515,7 +515,8 @@ def exposure(a):
         a.check(bool(evs), f'{name}: Android spune ce compensare are camera')
     if seen['mai-luminos'] and seen['mai-intunecat']:
         a.check(max(seen['mai-luminos']) > min(seen['mai-intunecat']), 'rigla mută expunerea camerei în ambele sensuri')
-    a.check(any(' -> ' in l for l in log()), 'Auto a schimbat singur expunerea după imagine')
+    moves = [m.groups() for l in log() if (m := re.search(r'expunere: (\S+) -> (\S+) EV', l))]
+    a.check(any(x != y for x, y in moves), 'Auto a schimbat singur expunerea după imagine')
     a.put(lambda s: (s.update(activeModeId='zi'), s['exposureCtl'].update(comp=None)))
 
 

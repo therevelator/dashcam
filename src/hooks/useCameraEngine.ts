@@ -36,7 +36,10 @@ interface Options {
   isActive: boolean
   /** zoom / expunere / low light boost pentru prima conexiune (camera principală / spate) */
   zoom: number
-  exposure: number
+  /** EV de ținut; null = îl trimite expunerea Auto, prin setExposureNow */
+  exposure: number | null
+  /** ultima valoare Auto, pentru camera care abia pornește */
+  autoExposure: { current: number }
   lowLightBoost?: boolean
   /**
    * Zona după care camera principală își calculează expunerea, în imaginea dreaptă (cum o vezi pe
@@ -305,7 +308,7 @@ export function useCameraEngine(o: Options) {
             outputs: c.outputs.map((output) => ({ output, mirrorMode: c.mirrorMode })),
             constraints: c.constraints,
             initialZoom: i === 0 ? cur.zoom : undefined,
-            initialExposureBias: i === 0 ? cur.exposure : undefined,
+            initialExposureBias: i === 0 ? cur.exposure ?? cur.autoExposure.current : undefined,
           })),
         ), 'configure')
         if (desiredKeyRef.current !== key) return
@@ -392,12 +395,18 @@ export function useCameraEngine(o: Options) {
     if (!main || !running) return
     safe(() => main.setZoom(o.zoom))
   }, [main, running, o.zoom])
-  /** ultima valoare trimisă camerei de acum: o expunere deja trimisă direct nu se mai trimite la randare */
-  const sentExposure = useRef<{ main: CameraController; ev: number } | null>(null)
+  /** ultima valoare trimisă camerei de acum */
+  const sentExposure = useRef<{ main: CameraController; ev: number; at: number } | null>(null)
+  const exposureError = useRef('')
   const exposureOk = useRef(false)
   const setExposureNow = (ev: number) => {
-    if (!main || !running || (sentExposure.current?.main === main && sentExposure.current.ev === ev)) return
-    sentExposure.current = { main, ev }
+    if (!main || !running || !ctrlOk()) return
+    const sent = sentExposure.current
+    if (sent?.main === main && sent.ev === ev) {
+      // aceeași valoare: o retrimitem doar dacă, după o secundă, camera tot nu o are
+      if (Date.now() - sent.at < 1000 || Math.abs(main.exposureBias - ev) <= 0.26) return
+    }
+    sentExposure.current = { main, ev, at: Date.now() }
     safe(
       async () => {
         await main.setExposureBias(ev)
@@ -407,17 +416,19 @@ export function useCameraEngine(o: Options) {
         if (Math.abs(got - ev) > 0.26) debugLog('W', 'expunere', `cerut ${ev.toFixed(2)} EV, camera are ${got.toFixed(2)}`)
         else if (!exposureOk.current) debugLog('I', 'expunere', `camera a luat ${got.toFixed(2)} EV (cerut ${ev.toFixed(2)})`)
         exposureOk.current = true
+        exposureError.current = ''
       },
       (e) => {
-        if (sentExposure.current?.ev === ev) sentExposure.current = null
         // o valoare nouă o anulează pe cea dinainte (CameraX): nu e o problemă
-        if (!isBenign(e) && !/cancel/i.test(e.message)) debugLog('W', 'expunere', `camera a refuzat ${ev.toFixed(2)} EV: ${e.message}`)
+        if (isBenign(e) || /cancel/i.test(e.message) || exposureError.current === e.message) return
+        exposureError.current = e.message
+        debugLog('W', 'expunere', `camera a refuzat ${ev.toFixed(2)} EV: ${e.message}`)
       },
     )
   }
   useEffect(() => {
     if (!running) sentExposure.current = null
-    setExposureNow(o.exposure)
+    setExposureNow(o.exposure ?? o.autoExposure.current)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [main, running, o.exposure])
   // ---- zona de măsurare a expunerii (AE) ----

@@ -554,8 +554,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     max: maxEv,
     applyNow: exposureNow,
   })
-  const autoEv = inRange(sky.active || autoNightEv ? sky.ev : sky.ev + lightEv)
-  const exposure = parking ? inRange(mode.exposure + (expo.comp ?? 0)) : autoEv
+  // null = Auto trimite singur, direct la cameră (de mai multe ori pe secundă); altfel valoarea de aici
+  const exposure = parking || camOff ? inRange(mode.exposure + (expo.comp ?? 0)) : sky.active || !lightEv ? null : inRange(evPref + lightEv)
   // măsurarea pe drum: la condus (nu în parcare, unde camera supraveghează tot cadrul)
   const meterZone = expo.roadMetering && !parking ? ROAD_ZONE : null
   // zoom-ul ales pe camera curentă (ciupire / butoane), ținut separat pe fiecare cameră; implicit cel al
@@ -604,6 +604,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     isActive: alive && !!device && !(camOff && camClosed),
     zoom,
     exposure,
+    autoExposure: sky.live,
     meterZone,
     // CameraX aruncă „Low-light boost is not supported” și la enable(false) pe camerele
     // fără suport, deci pe acelea nu trimitem deloc proprietatea
@@ -2635,7 +2636,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           !parking && visible && !black && !!device?.supportsExposureBias
             ? {
                 value: settings.exposureCtl.comp,
-                auto: autoEv,
+                auto: true,
                 onTouch: touch,
                 onChange: (comp) => updateSettings((x) => ({ ...x, exposureCtl: { ...x.exposureCtl, comp } })),
               }

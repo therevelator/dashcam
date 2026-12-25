@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { PanResponder, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
 import { EV_STEPS, evLabel } from '../lib/exposure'
+import { useAutoEv } from '../lib/autoExposureState'
 import { t, useLang } from '../i18n'
 import { Pill, T } from './hud/deck/parts'
 import type { Skin } from './hud/deck/skins'
@@ -119,13 +120,16 @@ export function EvSlider({
  */
 export interface ExposureProps {
   value: number | null
-  auto?: number
+  /** arată și cât pune Auto acum */
+  auto?: boolean
   onChange: (v: number | null) => void
   onTouch?: () => void
 }
-export function ExposurePill({ value, onChange, onTouch, auto, row }: ExposureProps & { /** în banda de stare, cu înfățișarea pastilelor ei; rigla se deschide pe rândul următor */ row?: { skin: Skin; u: number } }) {
+export function ExposurePill({ value, onChange, onTouch, auto: showAuto, row }: ExposureProps & { /** în banda de stare, cu înfățișarea pastilelor ei; rigla se deschide pe rândul următor */ row?: { skin: Skin; u: number } }) {
   useLang()
   const [open, setOpen] = useState(false)
+  const now = useAutoEv()
+  const auto = showAuto ? now : undefined
   const press = () => {
     onTouch?.()
     setOpen((o) => !o)
