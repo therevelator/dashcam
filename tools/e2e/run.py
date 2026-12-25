@@ -231,7 +231,7 @@ def tilt_alert(a):
     lean = lambda deg: adb('emu', 'sensor', 'set', 'acceleration', f'{9.81 * math.sin(math.radians(deg)):.2f}:{9.81 * math.cos(math.radians(deg)):.2f}:0')
     o = a.settings()['offroad']
     a.check(o.get('tiltAlerts') is not False and not o.get('tiltSound'), 'ecranul roșu pornit, sunetul oprit de la început')
-    a.tap('^Pune la zero$', must=False); time.sleep(2); a.shot('nivel'); a.tap('^Pune la zero$', must=False); time.sleep(3); a.tap('^Închide$', must=False, sec=2)
+    a.tap('^Pune la zero$', must=False); a.wait('^Orizont drept$', 60); a.shot('nivel'); a.tap('^Pune la zero$', must=False); time.sleep(3); a.tap('^Închide$', must=False, sec=2)
     a.check(bool(a.settings()['offroad'].get('zero')), 'înclinometrul e pus la zero')
     for d in range(4, 37, 4): lean(d); time.sleep(1.5)
     a.check(bool(a.wait('^PERICOL DE RĂSTURNARE$', 25)), 'peste unghiul ales apare alerta')
