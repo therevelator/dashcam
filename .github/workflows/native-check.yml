@@ -49,6 +49,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Măsurarea luminii (LumaSampler) pe cadre făcute pe Mac
+        run: |
+          swiftc -parse-as-library node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift tools/exposure/luma_test.swift -o /tmp/luma
+          /tmp/luma
       - run: npx expo prebuild --platform ios
       - run: |
           set -o pipefail

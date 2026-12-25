@@ -7,17 +7,19 @@ import type { Skin } from './hud/deck/skins'
 
 const CENTER = EV_STEPS.indexOf(0)
 
-/** null (Auto) e mijlocul riglei; restul treptelor sunt compensare de mână */
+/** null e mijlocul riglei; restul treptelor spun cât mai luminoasă sau mai întunecată să țină Auto imaginea */
 const indexOf = (v: number | null) => {
   if (v == null) return CENTER
   let best = 0
   for (let i = 1; i < EV_STEPS.length; i++) if (Math.abs(EV_STEPS[i] - v) < Math.abs(EV_STEPS[best] - v)) best = i
   return best
 }
+/** „Auto −0,7 EV”: cât pune Auto acum */
+const autoText = (auto?: number) => (auto != null && Math.abs(auto) > 1e-6 ? `${t('Auto')} ${evLabel(auto)} EV` : t('Auto'))
 const valueAt = (i: number): number | null => (i === CENTER ? null : EV_STEPS[i])
 
 /**
- * Rigla de compensare −2…+2 EV, din 1/3 în 1/3; mijlocul = Auto. Tragi sau atingi direct pe riglă.
+ * Rigla −2…+2 EV, din 1/3 în 1/3: cât mai luminoasă sau mai întunecată să fie imaginea. Auto merge mereu. Tragi sau atingi direct pe riglă.
  * `onLive` primește valoarea cât tragi (pentru previzualizare), `onChange` la ridicarea degetului.
  */
 export function EvSlider({
@@ -79,7 +81,7 @@ export function EvSlider({
       <View style={s.labels} pointerEvents="none">
         <Text style={[s.end, { color: fg }]}>−2</Text>
         <Text style={[s.cur, { color: idx === CENTER ? '#7cd992' : '#ffd60a' }]}>
-          {idx === CENTER ? (auto != null && Math.abs(auto) > 1e-6 ? `${t('Auto')} ${evLabel(auto)} EV` : t('Auto')) : `${evLabel(EV_STEPS[idx])} EV`}
+          {idx === CENTER ? autoText(auto) : `${autoText(auto)} (${evLabel(EV_STEPS[idx])})`}
         </Text>
         <Text style={[s.end, { color: fg }]}>+2</Text>
       </View>
@@ -101,7 +103,7 @@ export function EvSlider({
             ]}
           />
         ))}
-        {idx === CENTER && auto != null && Math.abs(auto) > 1e-6 && (
+        {auto != null && Math.abs(auto) > 1e-6 && (
           <View pointerEvents="none" style={[s.autoMark, { left: `${(indexOf(auto) / (EV_STEPS.length - 1)) * 100}%` }]} />
         )}
         <View pointerEvents="none" style={[s.knob, { left: `${pct}%` }, idx !== CENTER && s.knobManual]} />
@@ -112,8 +114,8 @@ export function EvSlider({
 
 /**
  * Pastila de expunere de pe ecranul camerei: arată „☀ Auto” (cu valoarea pusă de Auto, ex.
- * „☀ Auto +1,7” noaptea) sau compensarea aleasă. Atingere =
- * deschide rigla; apăsare lungă = înapoi pe Auto.
+ * „☀ Auto +1,7” noaptea), galbenă când ai cerut o imagine mai luminoasă sau mai întunecată. Atingere =
+ * deschide rigla; apăsare lungă = rigla la mijloc.
  */
 export interface ExposureProps {
   value: number | null
@@ -133,7 +135,7 @@ export function ExposurePill({ value, onChange, onTouch, auto, row }: ExposurePr
     onChange(null)
     setOpen(false)
   }
-  const text = value != null ? `☀ ${evLabel(value)}` : auto != null && Math.abs(auto) > 1e-6 ? `${t('☀ Auto')} ${evLabel(auto)}` : t('☀ Auto')
+  const text = auto != null && Math.abs(auto) > 1e-6 ? `${t('☀ Auto')} ${evLabel(auto)}` : t('☀ Auto')
   const panel = open && (
     <View style={s.panel}>
       <EvSlider

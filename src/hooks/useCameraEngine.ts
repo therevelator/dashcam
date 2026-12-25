@@ -1,6 +1,7 @@
 import { MAX_ZOOM } from '../components/ZoomControl'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
+import { debugLog } from '../lib/debugLog'
 import { type MeterZone, sensorRotation, toSensorPoint } from '../lib/exposure'
 import {
   type CameraController,
@@ -393,13 +394,24 @@ export function useCameraEngine(o: Options) {
   }, [main, running, o.zoom])
   /** ultima valoare trimisă camerei de acum: o expunere deja trimisă direct nu se mai trimite la randare */
   const sentExposure = useRef<{ main: CameraController; ev: number } | null>(null)
+  const exposureOk = useRef(false)
   const setExposureNow = (ev: number) => {
     if (!main || !running || (sentExposure.current?.main === main && sentExposure.current.ev === ev)) return
     sentExposure.current = { main, ev }
     safe(
-      () => main.setExposureBias(ev),
-      () => {
+      async () => {
+        await main.setExposureBias(ev)
+        // ce a luat camera de fapt, pentru jurnal: aici s-a pierdut o dată valoarea, pe Android
+        if (!ctrlOk() || sentExposure.current?.ev !== ev) return
+        const got = main.exposureBias
+        if (Math.abs(got - ev) > 0.26) debugLog('W', 'expunere', `cerut ${ev.toFixed(2)} EV, camera are ${got.toFixed(2)}`)
+        else if (!exposureOk.current) debugLog('I', 'expunere', `camera a luat ${got.toFixed(2)} EV (cerut ${ev.toFixed(2)})`)
+        exposureOk.current = true
+      },
+      (e) => {
         if (sentExposure.current?.ev === ev) sentExposure.current = null
+        // o valoare nouă o anulează pe cea dinainte (CameraX): nu e o problemă
+        if (!isBenign(e) && !/cancel/i.test(e.message)) debugLog('W', 'expunere', `camera a refuzat ${ev.toFixed(2)} EV: ${e.message}`)
       },
     )
   }

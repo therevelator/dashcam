@@ -2319,7 +2319,7 @@ function ExposureSection() {
       <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
         <Text style={{ color: colors.text, fontSize: 16 }}>{tr('Compensare')}</Text>
         <Text style={{ color: colors.muted, fontSize: 13, marginTop: 2 }}>
-          {tr('Auto = aplicația potrivește singură luminozitatea după imaginea camerei: ziua între −2 și +1 (cer ars în jos, tunel în sus), noaptea între −1 și +2, pornind de la +1. Pastila ☀ de pe ecranul camerei arată cât a pus Auto. Mută rigla ca să fixezi tu compensarea (se adună la cea a modului, ex. Noapte +1); corecțiile automate se opresc. Apăsare lungă pe pastilă = înapoi pe Auto.')}
+          {tr('Aplicația potrivește singură expunerea după imaginea camerei, tot timpul cât conduci: coboară la cer ars și la lumină puternică din față, urcă în tunel și pe drum întunecat. Pastila ☀ de pe ecranul camerei arată cât a pus Auto. Rigla nu oprește Auto: îi spune doar să țină imaginea mai luminoasă sau mai întunecată. Apăsare lungă pe pastilă = rigla la mijloc.')}
         </Text>
         <EvSlider value={e.comp} onChange={(comp) => set({ comp })} />
       </View>
@@ -2331,7 +2331,7 @@ function ExposureSection() {
       />
       <ToggleRow
         label={tr('Protecție cer ars')}
-        hint={tr('În Auto: de câteva ori pe secundă aplicația verifică imaginea; dacă o parte din cer e albă (arsă), coboară singură expunerea, până la −2 EV, dar nu sub o luminozitate minimă a drumului. Revine singură când cerul e în regulă sau drumul se întunecă (tunel). Oprită, Auto se uită doar la drum. Noaptea, când o mașină din față are faza lungă, imaginea se întunecă imediat, ca să i se poată citi numărul, și revine după ce trece.')}
+        hint={tr('De câteva ori pe secundă aplicația verifică imaginea; dacă cerul sau o lumină din față iese albă (arsă), coboară singură expunerea, dar nu sub o luminozitate minimă a drumului. Revine singură când imaginea e în regulă sau drumul se întunecă (tunel). Oprită, Auto se uită doar la drum. Noaptea, când o mașină din față are faza lungă, imaginea se întunecă imediat, ca să i se poată citi numărul, și revine după ce trece.')}
         value={e.skyGuard}
         onChange={(skyGuard) => set({ skyGuard })}
       />

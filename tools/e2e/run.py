@@ -491,7 +491,36 @@ def debug_log(a):
     out = sh(f"head -c 600 {FILES.rsplit('/', 1)[0]}/cache/debug-log.txt"); a.say(out); a.check('IronGate Drive' in out, 'fișierul debug-log.txt e gata de trimis')
 
 
+def exposure(a):
+    """expunerea Auto: măsoară imaginea, mișcă EV-ul, iar valoarea ajunge la cameră (întrebăm Android-ul, nu aplicația)"""
+    def log():
+        time.sleep(4)
+        return [l for l in sh(f'cat {FILES}/debug/*.log').splitlines() if ' expunere: ' in l]
+    def index():
+        got = re.findall(r'aeExposureCompensation \([0-9a-f]+\): int32\[1\]\s*\[(-?\d+)', sh('dumpsys media.camera'))
+        return [int(x) for x in got]
+    a.wait('^Pornește$', 25); time.sleep(12); first = log(); a.shot('auto-zi'); a.say(*['\n  ' + l for l in first[-12:]]); a.say('la cameră', index())
+    a.check(any('drum ' in l for l in first), 'Auto are măsurători din imagine')
+    a.check(any('camera a luat' in l for l in first), 'camera confirmă valoarea primită')
+    a.check(not any('cerut' in l and 'camera are' in l for l in first), 'camera are valoarea cerută')
+    a.check(bool(a.find('Auto')), 'pastila arată Auto')
+    seen = {}
+    for name, comp, mode in (('mai-luminos', 1.5, 'zi'), ('mai-intunecat', -1.5, 'zi'), ('noapte', None, 'noapte')):
+        a.put(lambda s: (s.update(activeModeId=mode), s['exposureCtl'].update(comp=comp))); a.wait('^Pornește$', 25)
+        evs = []
+        for _ in range(8): time.sleep(2); evs += index()[:1]
+        a.shot(name); a.say(name, 'la cameră', evs, *['\n  ' + l for l in log()[-10:]]); a.say(a.texts())
+        seen[name] = evs
+        a.check(bool(a.find('Auto')), f'{name}: Auto rămâne pornit')
+        a.check(bool(evs), f'{name}: Android spune ce compensare are camera')
+    if seen['mai-luminos'] and seen['mai-intunecat']:
+        a.check(max(seen['mai-luminos']) > min(seen['mai-intunecat']), 'rigla mută expunerea camerei în ambele sensuri')
+    a.check(any(' -> ' in l for l in log()), 'Auto a schimbat singur expunerea după imagine')
+    a.put(lambda s: (s.update(activeModeId='zi'), s['exposureCtl'].update(comp=None)))
+
+
 SUITES = {
+    'expo': [first_run, exposure],
     'camoff': [first_run, camera_off, debug_log],
     'bg': [first_run, background],
     'trip': [first_run, killed],

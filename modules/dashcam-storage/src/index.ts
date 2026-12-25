@@ -99,7 +99,7 @@ interface NativeModule {
   uiFramesWatch?(on: boolean): void
   uiFrames?(): { ms: number; frames: number; stuckMs: number } | null
   previewPixels?(maxSide: number): Promise<{ width: number; height: number; rgba: Uint8Array } | null>
-  previewLuma?(maxW: number): Promise<{ width: number; height: number; luma: string } | null>
+  previewLuma?(maxW: number): Promise<{ width: number; height: number; luma: string; error?: string } | null>
   openSystemSetting?(kind: SystemSettingKind): boolean
   setSecureValue?(key: string, value: string): boolean
   getSecureValue?(key: string): string | null
@@ -538,6 +538,7 @@ export async function previewLuma(maxW: number): Promise<{ width: number; height
   if (!native?.previewLuma) return null
   const r = await native.previewLuma(maxW)
   if (!r) return null
+  if (r.error) throw new Error(r.error)
   return { width: r.width, height: r.height, luma: decodeBase64(r.luma) }
 }
 
