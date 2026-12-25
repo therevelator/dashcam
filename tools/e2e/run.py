@@ -216,15 +216,22 @@ def background(a):
         a.check(len(v) > 10 and gap < 2, f'{n}: imagine fără goluri')
     a.say(*['\n  ' + l for l in log().splitlines() if re.search('segment|fundal|cameră|aplicați', l)][-60:])
     # Parcare în fundal
-    a.gps.kmh = 0; a.start(); a.wait('^Pornește$', 25); time.sleep(3); a.shot('inainte-de-parcare')
-    a.say([n for n in a.nodes() if n['text'] == 'Parcare' or n['desc'] == 'Parcare']); a.tap('^Parcare$'); time.sleep(8); a.shot('parcare')
-    if not a.check(a.settings().get('activeModeId') not in ('zi', 'noapte'), 'după oprirea din notificare, P pornește Parcarea'):
-        a.tap('^Parcare$'); time.sleep(6); a.shot('parcare-a-doua-atingere'); a.say('a doua atingere:', a.settings().get('activeModeId'))
+    a.gps.kmh = 0; a.start(); a.wait('^Pornește$', 25); time.sleep(3); a.shot('rezumat-dupa-oprire')
+    # rezumatul călătoriei acoperă ecranul: prima atingere îl închide
+    if a.find('^Rezumat călătorie$'): sh('input tap 540 300'); time.sleep(2)
+    a.tap('^Parcare$'); time.sleep(8)
+    a.check(a.settings().get('activeModeId') not in ('zi', 'noapte'), 'după oprirea din notificare, P pornește Parcarea')
     p0 = len(a.clips() + a.clips('impact'))
     sh('input keyevent 3'); time.sleep(8); a.check(cam(), 'Parcarea ține camera și în fundal')
     a.shock(); time.sleep(40); a.check(len(a.clips() + a.clips('impact')) > p0, 'lovitura în Parcare, cu aplicația în fundal, face un clip')
     a.gps.kmh = 30; time.sleep(20); a.check(a.settings().get('activeModeId') in ('zi', 'noapte'), 'la plecare trece pe condus din fundal')
     n3 = len(a.clips()); time.sleep(25); a.check(len(a.clips()) > n3, 'la plecare filmează din fundal')
+    # camera s-a reconfigurat fără ecran: la întoarcere imaginea trebuie să apară, iar filmarea să continue
+    a.start(); time.sleep(8); a.shot('intors-dupa-schimbare'); a.check(bool(a.wait('^Oprește$', 10)), 'filmarea din fundal continuă la întoarcere')
+    im = Image.open(io.BytesIO(adb('exec-out', 'screencap', '-p', binary=True))).convert('L'); w, h = im.size
+    lum = sum(im.crop((w // 4, int(h * .4), w * 3 // 4, int(h * .6))).resize((20, 20)).getdata()) / 400
+    a.check(lum > 12, f'imaginea revine după schimbarea din fundal (luminozitate {lum:.0f})')
+    n4 = len(a.clips()); time.sleep(25); a.check(len(a.clips()) > n4, 'clipurile continuă după întoarcere'); a.shot('intors-mai-tarziu')
     a.say(*['\n  ' + l for l in log().splitlines()][-60:])
     # închisă din lista de aplicații recente
     sh(f'am stack list'); tid = re.search(r'taskId=(\d+): ' + PKG.replace('.', r'\.'), sh('am stack list'))
