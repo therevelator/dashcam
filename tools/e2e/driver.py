@@ -16,6 +16,21 @@ def sh(cmd, timeout=60):
     return adb('shell', cmd, timeout=timeout)
 
 
+class OldDevice:
+    """Android 7: uiautomator2 se blochează la conectare, deci citim ecranul cu unealta din telefon"""
+    def dump_hierarchy(self, *a, **k):
+        for _ in range(3):
+            sh('uiautomator dump /data/local/tmp/u.xml')
+            x = sh('cat /data/local/tmp/u.xml; rm -f /data/local/tmp/u.xml')
+            if x.startswith('<?xml'):
+                return x
+        return '<hierarchy/>'
+
+    def window_size(self):
+        w, h = map(int, re.search(r'cur=(\d+)x(\d+)', sh('dumpsys window displays')).groups())
+        return w, h
+
+
 class App:
     def __init__(self, apk, out):
         self.out = out
@@ -24,7 +39,7 @@ class App:
         self.log = open(f'{out}/steps.txt', 'w')
         self.fail = []
         adb('root'); time.sleep(3); adb('wait-for-device')
-        print(adb('install', '-r', apk, timeout=300))
+        print(adb('install', '-r', apk, timeout=300), flush=True)
         # ferestrele sistemului (mod ecran complet, „nu răspunde”) acoperă aplicația
         sh('settings put system screen_off_timeout 1800000; settings put secure immersive_mode_confirmations confirmed; settings put global hide_error_dialogs 1; settings put secure location_mode 3')
         # după pornire, Android-ul din emulator descarcă și indexează minute în șir și poate cădea sub test
@@ -36,8 +51,11 @@ class App:
         print('încărcare la pornire', sh('cat /proc/loadavg'))
         sh('logcat -G 16M; logcat -c')
         self.lc = subprocess.Popen(['adb', 'logcat', '-v', 'time'], stdout=open(f'{out}/logcat.txt', 'wb'))
-        self.d = u2.connect()
-        self.d.jsonrpc.setConfigurator({'waitForIdleTimeout': 0, 'waitForSelectorTimeout': 0})
+        if int(sh('getprop ro.build.version.sdk')) < 26:
+            self.d = OldDevice()
+        else:
+            self.d = u2.connect()
+            self.d.jsonrpc.setConfigurator({'waitForIdleTimeout': 0, 'waitForSelectorTimeout': 0})
         self.gps = Gps()
 
     # ---- jurnal ----

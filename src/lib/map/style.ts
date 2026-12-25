@@ -205,9 +205,9 @@ export function mapStyle({ schema, theme, url, tiles, assets, feet = false, reli
       type: 'hillshade',
       source: RELIEF,
       paint: {
-        'hillshade-exaggeration': raised ? 0.75 : 0.45,
+        'hillshade-exaggeration': raised ? (day ? 0.75 : 0.9) : 0.45,
         'hillshade-shadow-color': day ? '#5b4a36' : '#000000',
-        'hillshade-highlight-color': day ? '#ffffff' : theme === 'hud' ? '#2c3440' : '#5a6472',
+        'hillshade-highlight-color': day ? '#ffffff' : theme === 'hud' ? '#7d8a9c' : '#b4c0d0',
         'hillshade-accent-color': day ? '#7a6a50' : '#0a0c0e',
         'hillshade-illumination-direction': 315,
         // umbra ține de nord, nu de cum e rotită harta: altfel dealurile și-ar schimba forma la fiecare viraj

@@ -33,7 +33,7 @@ The *3D / 2D* button on the full map (`settings.offroad.map3d`, on by default); 
 
 - 3D = the map tilted by 55°, hill shading, and buildings raised from zoom 15. MapLibre Native has **no terrain mesh**, so mountains are shaded and have contour lines, but do not rise from the ground.
 - Heights: `romania-relief.pmtiles` from the phone, otherwise public Mapzen tiles over the internet (AWS Open Data). With neither, only the shading is missing. The compass and the small map in the corner are flat and unshaded, to stay light.
-- `romania-relief.pmtiles` is a second download (*3D terrain, Romania*), handled by the same code as the map. Made by `tools/offroad-relief/relief.py` + `.github/workflows/offroad-relief.yml` from Copernicus GLO-30: terrarium PNG, 512 px, zoom 6–10, steps of 0.5 m. Terrain does not change, so it is not rebuilt monthly.
+- `romania-relief.pmtiles` is a second download (*3D terrain, Romania*), handled by the same code as the map. Made by `tools/offroad-relief/relief.py` + `.github/workflows/offroad-relief.yml` from Copernicus GLO-30: terrarium PNG, 512 px, zoom 6–10, steps of 0.5 m (150 MB). Terrain does not change, so it is not rebuilt monthly.
 - The way back is a wide see-through blue line with arrows lying on it.
 - On an old phone the tilted map can be slow; use 2D there.
 

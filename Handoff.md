@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-24. Covers the code up to `4ba1aa0`: Live private on new installs, clips that overlap on Android, GPU plate blur also for Telegram and Live, signed evidence, export without sound, hidden VIN, dashboard tiles moved with the finger.
+**Last updated:** 2026-12-25. Covers the code up to `COMMIT`: blue way-back arrows over the camera in every driving mode, full-screen Offroad camera, 3D map with shaded terrain.
 
 ## Keep this file current
 
@@ -58,7 +58,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 - **Exposure is in EV on both platforms** only because of `ExposureEv.kt` in the VisionCamera patch. When upgrading VisionCamera, check that Android still converts EV to the CameraX index.
 - **After regenerating a patch, compare it with the old one.** Edit `patches/` by hand or check that every older file is still in it: an outdated `node_modules` silently drops fixes (it once lost the iPhone light measurement).
 - **Two recorders at once on Android** work only through `LoopRecording.kt` in the VisionCamera patch, which plugs its own muxer into CameraX's `Recorder` (a library-internal interface). When upgrading CameraX or VisionCamera, check that it still compiles and run the `joints` step in `tools/e2e/run.py`.
-- **Pushing some paths on a `claude/**` branch starts a long workflow:** `tools/speed-map/**` or `speed-map.yml`. The offroad map does the same: `tools/offroad-map/**` and `offroad-map.yml`. The sign and plate models train only on demand.
+- **Pushing some paths on a `claude/**` branch starts a long workflow:** `tools/speed-map/**` or `speed-map.yml`. The offroad map does the same: `tools/offroad-map/**` and `offroad-map.yml`, and its heights: `tools/offroad-relief/**` and `offroad-relief.yml`. The sign and plate models train only on demand.
 - **For a trial compile on a branch** use `native-check.yml`, which only compiles both apps. `build.yml` is for `main`.
 - **`metro.config.js` is needed:** it lets the map fonts (`.pbf`) into the app. Text on the map disappears without it.
 - **A new map file gets a new version in its name:** the map engine remembers the old file's directory by address.
@@ -66,6 +66,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 - **Local HTTP to 127.0.0.1 from Kotlin must use a plain socket:** release builds block HttpURLConnection and OkHttp over `http://`.
 - **The old name stays in the ids on purpose:** `com.dashcam.app`, the `dashcam://` scheme, the slug, storage and keychain ids, module names. Changing them would install a second app without the owner's clips and settings. `expo prebuild` names the iOS project `IronGateDrive`, and `build.yml` uses that name.
 - **Translations live in the single `en` object** of `src/i18n/en.ts`. A second object there is never read. `node scripts/check-i18n.js` must say OK after a merge.
+- **MapLibre layer properties set from JSX can close the app on Android** when the type is not what the native side expects: `icon-padding` must be a list there. Run the emulator after adding one.
 - **Never show a guessed value.** The owner asked for this in the whole app: what isn't measured is "—", *not measured* or missing.
 - **Trip details and the trip PDF go together:** a new section on the screen (`JournalDetail` in `src/components/Journal.tsx`) also goes in `journalHtml` (`src/lib/tripReport.ts`).
 - **The first letters of a clip's name decide its section** in Clips and which limit deletes it: `OffRoad_`, `PARCARE_`, otherwise road (`src/lib/storage.ts`). Do not rename these prefixes.
@@ -121,6 +122,9 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Plate blur on the GPU**, also on Telegram clips and on Live (Android 10+), on by default. The clips on the phone are never blurred. See [docs/overlay-export.md](docs/overlay-export.md).
 - **Signed evidence:** the hash chain and the evidence pack are signed with a key from the phone's security chip. Exports without sound; the VIN is hidden in journals, exports and the debug log. See [docs/privacy.md](docs/privacy.md).
 - **Dashboard tiles** move by touch and hold. See [docs/recording.md](docs/recording.md).
+- **Way back with blue arrows** (ahead, left, right, turn around) over the camera picture in Day, Night and Offroad, in the compass and on the map. Outside Offroad it starts from *Quick access → Show the way back* and follows the recorded trip. It is not navigation: no routes, no road names, no one-way streets. See [docs/offroad.md](docs/offroad.md#backtrack).
+- **Full-screen camera in Offroad**, from the corner of the compass, with the arrows, a small map and the compass tape.
+- **3D map**, on by default with a 2D / 3D button, also from Quick access in Day and Night. Tilted and shaded; the map engine has no real terrain. The shading works without signal with a second download, `romania-relief.pmtiles` (150 MB, same release as the map, made once by `offroad-relief.yml`); without it the phone asks Amazon (`s3.amazonaws.com`) for heights. See [docs/offroad-map.md](docs/offroad-map.md#3d).
 - **CI:** check scripts for GoPro, pitch and roll, Offroad, secrets, the Live page and the public Live links; a check for `PreviewView` in the APK.
 
 ## Not tested on a phone
@@ -191,6 +195,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
+| 2026-12-25 | `COMMIT` | see Actions | Blue way-back arrows over the camera and on the map in every driving mode, full-screen Offroad camera, 3D map with shaded terrain and its own download |
 | 2026-12-24 | `4ba1aa0` | 136 | Live, its public link and the Parking link off on new installs, with *Who can watch?* when turned on; clips overlap by 1 s on Android; GPU plate blur, also on Telegram clips and Live; evidence signed by the phone; export without sound; VIN hidden; dashboard tiles moved by touch and hold; the app no longer closes when Live stops while starting |
 | 2026-12-24 | `5d289b6` | 135 | With the camera off the screen shows the Offroad map or a sensor dashboard (Day, Night, Parking, Offroad), values chosen in Settings; no more error when the camera is turned off during a photo; debug log of the last 7 days with *Send log* in Settings; themes alike in portrait and landscape; full-screen Offroad map with compass tape and way back; build number in *About* |
 | 2026-12-24 | `bc73d3e` | 134 | No more closing at first start on Android 9; GPS right after the first install, without a restart; a recording that receives no picture is noticed after 15 s and the camera restarted (Android); Offroad buttons no longer cut in portrait; Back closes Quick access; the startup warning hides after 20 s; photos named `FOTO_`; button names for screen readers in the older themes |
@@ -200,4 +205,3 @@ Do not start these unless the owner asks:
 | 2026-12-23 | `6fa2beb` | none (128 was cancelled; ships in the next build) | Cloudflare removed completely (relay, settings, texts, native code, CI job); the Live link stays on the free tunnel (Serveo first) |
 | 2026-12-23 | `a1b3666` | 127 (APK only, no macOS runner was free) | No "Telegram not set up" warning while Telegram alerts are off, "Terrain" title on the English Offroad screen |
 | 2026-12-23 | `48b75bf` | 126 | New Offroad screen with the camera in the compass, charts and its own settings, offline topographic map of Romania, automatic phone and tablet mode |
-| 2026-12-23 | `43eef58` | 125 | New name, IronGate Drive, in the app, reports, Telegram, Live page, build files |

@@ -233,7 +233,8 @@ def offroad(a):
     a.land(True); time.sleep(2); a.shot('offroad-landscape'); a.say(a.texts()); a.land(False); time.sleep(3); a.shot('offroad-portret')
     # un colț de drum, ca întoarcerea să aibă ce urma; fără cartela de nivel, ascunsă din mers
     a.gps.kmh = 40; time.sleep(25); a.gps.hdg = 90; time.sleep(25)
-    a.tap('^Harta pe tot ecranul$'); time.sleep(10); a.shot('harta-mare-portret'); a.say(a.texts())
+    # camera e în busolă: butonul din colț deschide imaginea, iar de acolo harta
+    a.tap('^Camera pe tot ecranul$'); time.sleep(2); a.tap('^Harta pe tot ecranul$'); time.sleep(10); a.shot('harta-mare-portret'); a.say(a.texts())
     a.land(True); time.sleep(5); a.shot('harta-mare-landscape'); a.say(a.texts()); a.land(False)
     a.tap('^Arată drumul înapoi$'); a.gps.hdg = 270; a.gps.kmh = 20; time.sleep(10); a.shot('harta-mare-intoarcere-portret'); a.say(a.texts())
     a.check(bool(a.find('până la start')), 'harta mare arată drumul înapoi')
@@ -242,7 +243,7 @@ def offroad(a):
     a.land(True); time.sleep(5); a.shot('harta-mare-intoarcere-landscape'); a.say(a.texts())
     w, h = a.d.window_size(); n = a.find('^Busolă: ')
     a.check(bool(n) and n['b'][3] <= h and n['b'][1] > h * .6, 'busola-bandă încape jos în landscape')
-    a.land(False); a.tap('^Oprește$'); a.back(); time.sleep(2); a.shot('offroad-dupa-harta')
+    a.land(False); a.tap('^Oprește$'); a.back(); time.sleep(2); a.back(); time.sleep(2); a.shot('offroad-dupa-harta')
     a.check(bool(a.find('^Încheie$')), 'Înapoi din harta mare duce la ecranul Offroad'); a.gps.kmh = 0
     a.tap('^(Încheie|Ieși din Offroad)$', must=False); time.sleep(3); a.shot('offroad-incheie'); a.say(a.texts())
     a.tap('(?i)^(Încheie|Da)', must=False); time.sleep(30); a.shot('offroad-rezumat'); a.say(a.texts())
@@ -270,7 +271,10 @@ def way(a):
     a.tap('^Oprește$', must=False); a.gps.kmh = 0; time.sleep(4)
     # Offroad: busolă, imagine pe tot ecranul, hartă
     a.wait('^Acces rapid$', 20)
-    a.gps.hdg = 0; a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(6)
+    # prima apăsare poate închide rezumatul călătoriei abia oprite
+    a.gps.hdg = 0; a.shot('dupa-oprire'); a.say(a.texts()); a.tap('^Acces rapid$')
+    if not a.find('Mod Offroad'): a.shot('acces-rapid-inchis'); a.tap('^Acces rapid$')
+    a.tap('Mod Offroad'); time.sleep(6)
     a.gps.kmh = 40; time.sleep(25); a.gps.hdg = 90; time.sleep(20); a.shot('offroad')
     a.tap('^Întoarcere$'); a.gps.hdg = 270; a.gps.kmh = 25; time.sleep(5); both('offroad-busola', 1)
     a.tap('^Camera pe tot ecranul$'); both('offroad-camera', 2)

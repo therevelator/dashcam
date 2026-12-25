@@ -114,7 +114,8 @@ export const OffroadMap = memo(function OffroadMap({
   const camera = useRef<CameraRef>(null)
   /** degetul e pe hartă: camera nu o trage înapoi */
   const touching = useRef(false)
-  const zoom = useRef(15)
+  // înclinată se vede departe: puțin mai de sus, ca să încapă și dealurile
+  const zoom = useRef(tilted ? 14 : 15)
   const failed = useRef(onError)
   failed.current = onError
 
