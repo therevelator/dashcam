@@ -24,6 +24,7 @@ import { closeFinished, finishedTrail, resetAtLaunch } from './src/lib/offroad'
 import { ALL_ORIENTATIONS, autoLock } from './src/lib/orientations'
 import { useOffroadState } from './src/hooks/useOffroad'
 import { TrailReport } from './src/components/offroad/TrailReport'
+import { MOTO } from './src/lib/variant'
 import { ensureDirs } from './src/lib/storage'
 import { recoverOpenTrip } from './src/lib/tripRecovery'
 import { debugLog } from './src/lib/debugLog'
@@ -127,7 +128,7 @@ export default function App() {
       setClipsAt({ tab: 'journal' })
       setScreen('clips')
     } else if (t === 'clips') {
-      setClipsAt({ tab: 'saved' })
+      setClipsAt({ tab: MOTO ? 'offroad' : 'saved' })
       setScreen('clips')
     } else setScreen(t === 'camera' || t === 'drive' ? (offroad ? 'offroad' : t) : t)
   }

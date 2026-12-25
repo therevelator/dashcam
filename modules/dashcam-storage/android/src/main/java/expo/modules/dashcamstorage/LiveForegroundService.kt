@@ -82,7 +82,7 @@ class LiveForegroundService : Service() {
   private fun buildNotification(): Notification {
     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= 26) {
-      val ch = NotificationChannel(CHANNEL, "IronGate Drive Live", NotificationManager.IMPORTANCE_LOW)
+      val ch = NotificationChannel(CHANNEL, "${applicationInfo.loadLabel(packageManager)} Live", NotificationManager.IMPORTANCE_LOW)
       ch.setShowBadge(false)
       nm.createNotificationChannel(ch)
     }

@@ -3,6 +3,7 @@ import { googleAuthAvailable, googleAuthorize } from '../../modules/dashcam-stor
 import { getSettings, updateSettings, type DriveSettings } from './settings'
 import { toUri } from './storage-paths'
 import { t } from '../i18n'
+import { APP_NAME, MOTO } from './variant'
 
 /**
  * Google Drive: conectarea contului și urcarea fișierelor (API-ul Drive prin HTTP).
@@ -16,9 +17,9 @@ import { t } from '../i18n'
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
-export const DRIVE_FOLDER = 'IronGate Drive'
+export const DRIVE_FOLDER = APP_NAME
 /** numele folderului înainte ca aplicația să se numească IronGate Drive: îl redenumim, clipurile și linkurile rămân */
-const OLD_DRIVE_FOLDER = 'DashCam'
+const OLD_DRIVE_FOLDER = MOTO ? null : 'DashCam'
 
 const API = 'https://www.googleapis.com/drive/v3'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3'
@@ -231,7 +232,7 @@ export async function ensureFolder(known?: string): Promise<string> {
   type Folder = { id: string; name?: string; trashed?: boolean }
   const use = async (f: Folder) => {
     // doar numele pus de noi: unul ales de om în Drive rămâne; dacă nu merge, folderul e bun și așa
-    if (f.name === OLD_DRIVE_FOLDER) await api('PATCH', `${API}/files/${f.id}?fields=id`, { name: DRIVE_FOLDER }).catch(() => {})
+    if (OLD_DRIVE_FOLDER && f.name === OLD_DRIVE_FOLDER) await api('PATCH', `${API}/files/${f.id}?fields=id`, { name: DRIVE_FOLDER }).catch(() => {})
     return f.id
   }
   if (known) {
@@ -243,6 +244,7 @@ export async function ensureFolder(known?: string): Promise<string> {
     }
   }
   for (const name of [DRIVE_FOLDER, OLD_DRIVE_FOLDER]) {
+    if (!name) continue
     const q = encodeURIComponent(`name='${name}' and mimeType='${FOLDER_MIME}' and trashed=false`)
     const found = await api<{ files?: Folder[] }>('GET', `${API}/files?q=${q}&fields=files(id,name)&spaces=drive`)
     if (found.files?.[0]) return use(found.files[0])

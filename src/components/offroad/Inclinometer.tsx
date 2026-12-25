@@ -2,7 +2,9 @@ import { memo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle, ClipPath, Defs, G, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import { CAUTION, tiltLevel } from '../../lib/offroadCore'
+import { MOTO } from '../../lib/variant'
 import { colors } from '../ui'
+import { MotoRear, MotoSide } from './MotoArt'
 
 const TONE = [colors.green, colors.orange, colors.red]
 /** cât arată arcul în fiecare parte */
@@ -170,7 +172,7 @@ export const Inclinometer = memo(function Inclinometer({
           <G transform={`rotate(${turn.toFixed(1)} 100 78)`} opacity={deg == null ? 0.4 : 1}>
             <Rect x={-40} y={GROUND} width={280} height={160} fill="url(#soil)" />
             <Line x1={-40} y1={GROUND} x2={240} y2={GROUND} stroke="#b98a55" strokeWidth={1.6} />
-            {kind === 'roll' ? <Rear /> : <Side />}
+            {MOTO ? kind === 'roll' ? <MotoRear /> : <MotoSide /> : kind === 'roll' ? <Rear /> : <Side />}
           </G>
         </G>
         {[0, 180].map((side) => (

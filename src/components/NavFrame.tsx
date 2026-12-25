@@ -7,6 +7,7 @@ import { t as tr, useLang } from '../i18n'
 import { SIDE_NAV } from '../lib/screenLayout'
 import { useSettings } from '../lib/settings'
 import { Ionicons, Text } from './scaled'
+import { MOTO } from '../lib/variant'
 import { colors } from './ui'
 
 export type NavTarget = 'camera' | 'drive' | 'obd' | 'offroad' | 'trips' | 'clips' | 'settings'
@@ -24,8 +25,8 @@ function useNavItems(at: NavTarget): [NavTarget, Icon, string][] {
           ['drive', 'speedometer-outline', tr('Condus')],
         ]) as [NavTarget, Icon, string][]),
     ...(s.obd.enabled || at === 'obd' ? ([['obd', 'pulse-outline', 'OBD']] as [NavTarget, Icon, string][]) : []),
-    ['trips', 'map-outline', tr('Călătorii')],
-    ['clips', 'film-outline', tr('Clipuri')],
+    // în IronGate Moto traseele și clipurile stau într-un singur loc
+    ...((MOTO ? [['clips', 'film-outline', tr('Trasee și clipuri')]] : [['trips', 'map-outline', tr('Călătorii')], ['clips', 'film-outline', tr('Clipuri')]]) as [NavTarget, Icon, string][]),
     ['settings', 'settings-outline', tr('Setări')],
   ]
 }

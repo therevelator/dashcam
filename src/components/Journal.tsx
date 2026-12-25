@@ -43,6 +43,7 @@ import { locale, t as tr, useLang } from '../i18n'
 import { ALL_ORIENTATIONS } from '../lib/orientations'
 import { Ionicons, Text } from './scaled'
 import { useScreenLayout } from '../hooks/useScreenLayout'
+import { APP_NAME } from '../lib/variant'
 
 type IconName = ComponentProps<typeof Ionicons>['name']
 
@@ -1300,7 +1301,7 @@ function journalGpx(j: Journal): string {
     .map((e) => `<wpt lat="${e.lat}" lon="${e.lon}"><time>${new Date(e.t).toISOString()}</time><name>${esc(e.text)}</name></wpt>`)
     .join('\n')
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="IronGate Drive" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="${APP_NAME}" xmlns="http://www.topografix.com/GPX/1/1">
 ${wpts}
 <trk><name>Drum ${new Date(j.start).toLocaleString(locale())}</name><trkseg>
 ${pts}

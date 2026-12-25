@@ -47,8 +47,7 @@
     <!-- widget pe ecranul principal: pornește/oprește înregistrarea și salvează clipul -->
     <receiver
       android:name="expo.modules.dashcamstorage.DashcamWidgetProvider"
-      android:exported="true"
-      android:label="IronGate Drive">
+      android:exported="true">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>

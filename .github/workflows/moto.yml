@@ -1,0 +1,154 @@
+name: IronGate Moto
+
+# Aplicația pentru motocicliști: același cod, doar cu modul Offroad (docs/moto.md). Separat de build.yml, ca
+# o problemă aici să nu țină în loc IronGate Drive. Pe ramuri și PR: APK și IPA ca artefacte, plus proba pe
+# emulator. Pe main: release-ul moto-build-N, care nu ia locul celui mai nou release al aplicației Drive.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - '.github/workflows/moto.yml'
+      - 'app.config.js'
+      - 'app.json'
+      - 'package.json'
+      - 'assets/moto/**'
+      - 'src/lib/variant.ts'
+      - 'src/i18n/moto.ts'
+      - 'src/components/offroad/**'
+      - 'src/screens/OffroadScreen.tsx'
+      - 'src/lib/offroad*.ts'
+      - 'src/lib/map/**'
+  workflow_dispatch:
+
+concurrency:
+  group: moto-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EXPO_PUBLIC_VARIANT: moto
+  EXPO_PUBLIC_BUILD: ${{ github.run_number }}
+  EXPO_PUBLIC_GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+  EXPO_PUBLIC_GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # x86_64 e doar pentru emulator
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: node --experimental-strip-types tools/moto/check_moto.mts
+      - run: npx expo prebuild --platform android --no-install
+      - name: Build APK (release, semnat cu cheia debug)
+        working-directory: android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=${{ matrix.abi }} --no-daemon
+      - run: mv android/app/build/outputs/apk/release/app-release.apk IronGateMoto.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IronGateMoto-android-${{ matrix.abi }}
+          path: IronGateMoto.apk
+          retention-days: 14
+
+  emulator:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      E2E_PKG: com.dashcam.moto
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: IronGateMoto-android-x86_64
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: pip install uiautomator2 pillow
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene -camera-front emulated
+          disable-animations: true
+          script: python3 tools/e2e/run.py moto IronGateMoto.apk out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-moto
+          path: out
+          retention-days: 14
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx expo prebuild --platform ios
+      - name: Build .app nesemnat
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/IronGateMoto.xcworkspace -scheme IronGateMoto -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -200
+      - name: Împachetează IPA nesemnat (pentru Sideloadly / AltStore)
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/IronGateMoto.app Payload/
+          zip -qry IronGateMoto-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IronGateMoto-ios-unsigned
+          path: IronGateMoto-unsigned.ipa
+          retention-days: 14
+
+  release:
+    # APK-ul se publică și dacă build-ul iOS sau proba pe emulator pică
+    if: always() && needs.android.result == 'success' && github.ref == 'refs/heads/main'
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: IronGateMoto-android-arm64-v8a
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: IronGateMoto-ios-unsigned
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: moto-build-${{ github.run_number }}
+          name: IronGate Moto build ${{ github.run_number }}
+          make_latest: false
+          files: |
+            IronGateMoto.apk
+            IronGateMoto-unsigned.ipa

@@ -41,6 +41,7 @@ jobs:
           node --experimental-strip-types tools/secrets/check_secrets.mts
           node --experimental-strip-types tools/live-page/check_public_links.mts
           node --experimental-strip-types tools/gopro/check_gopro.mts
+          node --experimental-strip-types tools/moto/check_moto.mts
           node --experimental-strip-types tools/parking/check_parking.mts
           node --experimental-strip-types tools/signs-model/check_signs_load.mts
           node --experimental-strip-types tools/signs-model/check_sign_filter.mts

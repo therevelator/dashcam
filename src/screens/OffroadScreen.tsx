@@ -51,6 +51,7 @@ import { notify } from '../lib/events'
 import { cameraActions, type LensRect, setLens, useCameraLive } from '../lib/lens'
 import { tileMode } from '../lib/offroadTiles'
 import { offroadTilt, offroadTiltAlert, updateSettings, useSettings } from '../lib/settings'
+import { APP_NAME, MOTO } from '../lib/variant'
 import { useMapBroken, useSteadySource } from '../lib/map/source'
 import { locale, t as tr, useLang, windName } from '../i18n'
 
@@ -101,7 +102,8 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
 
   useEffect(() => {
     loadOffroad()
-    if (o.enabled && o.autoTrack && !currentTrail()) startTrail()
+    // în IronGate Moto ecranul e acasă: traseul (și filmarea) pornesc doar din buton
+    if (!MOTO && o.enabled && o.autoTrack && !currentTrail()) startTrail()
     // doar la deschiderea ecranului: dacă oprești traseul, nu pornește la loc singur
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -228,6 +230,8 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
       else if (map) setMap(null)
       else if (camFull) setFull(false)
       else if (dash) setDash(false)
+      // acasă, fără traseu: „înapoi” iese din aplicație, ca în orice aplicație
+      else if (MOTO && !trail) return false
       else askFinish()
       return true
     }
@@ -457,11 +461,18 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
       {!camFull && (
         <>
       <View style={st.head}>
-        <Pressable hitSlop={14} onPress={askFinish} style={st.exit} accessibilityRole="button" accessibilityLabel={tr('Ieși din Offroad')}>
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-          <Text style={st.btnText}>{tr('Ieși')}</Text>
-        </Pressable>
-        <Text style={st.title}>{tr('Offroad')}</Text>
+        {MOTO ? (
+          <Pressable hitSlop={14} onPress={onOpenSettings} style={st.exit} accessibilityRole="button" accessibilityLabel={tr('Meniu')}>
+            <Ionicons name="menu" size={24} color={colors.text} />
+            <Text style={st.btnText}>{tr('Meniu')}</Text>
+          </Pressable>
+        ) : (
+          <Pressable hitSlop={14} onPress={askFinish} style={st.exit} accessibilityRole="button" accessibilityLabel={tr('Ieși din Offroad')}>
+            <Ionicons name="chevron-back" size={22} color={colors.text} />
+            <Text style={st.btnText}>{tr('Ieși')}</Text>
+          </Pressable>
+        )}
+        <Text style={st.title}>{MOTO ? APP_NAME : tr('Offroad')}</Text>
         {trail && (
           <View style={st.rec}>
             <View style={st.recDot} />

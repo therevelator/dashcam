@@ -1924,6 +1924,8 @@ export const en: Record<string, string> = {
   "Valorile citite în clipa pozei (cele de pe ecranul principal întâi).": "Values read at the moment of the photo (main-screen ones first).",
   // meniul de setări (hamburger)
   'Meniu': 'Menu',
+  'Trasee și clipuri': 'Tracks and clips',
+  'Traseele tale, cu rezumat și export, și clipurile filmate pe ele': 'Your tracks, with summary and export, and the clips filmed on them',
   'Înregistrări': 'Recordings',
   'Jurnalul drumurilor, traseu, clipurile fiecărei călătorii': 'Trip log, route, the clips of every trip',
   'Clipuri salvate automat la impact': 'Clips saved automatically on impact',

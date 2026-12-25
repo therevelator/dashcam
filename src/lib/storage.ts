@@ -7,10 +7,11 @@ import { getSettings } from './settings'
 import { toPath, toUri } from './storage-paths'
 import { trackPathFor } from './track'
 import { t as tr } from '../i18n'
+import { APP_NAME } from './variant'
 
 /** Clipurile din buclă stau în folderul aplicației; doar cele salvate ajung în galerie. */
 export const internalLoopDir = new Directory(Paths.document, 'loop')
-const ALBUM = 'IronGate Drive'
+const ALBUM = APP_NAME
 
 export type StorageLocation = 'internal' | 'sd'
 

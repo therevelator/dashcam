@@ -583,7 +583,7 @@ export class TiltAlarm {
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-export function trailGpx(name: string, pts: readonly TrailPoint[], marks: readonly (LatLon & { t: number; alt: number | null; name: string })[]): string {
+export function trailGpx(name: string, pts: readonly TrailPoint[], marks: readonly (LatLon & { t: number; alt: number | null; name: string })[], app = 'IronGate Drive'): string {
   const ele = (a: number | null) => (a != null ? `<ele>${a.toFixed(1)}</ele>` : '')
   const time = (t: number) => `<time>${new Date(t).toISOString()}</time>`
   let seg = ''
@@ -593,7 +593,7 @@ export function trailGpx(name: string, pts: readonly TrailPoint[], marks: readon
   })
   const wpt = marks.map((m) => `<wpt lat="${m.lat.toFixed(6)}" lon="${m.lon.toFixed(6)}">${ele(m.alt)}${time(m.t)}<name>${esc(m.name)}</name></wpt>\n`).join('')
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="IronGate Drive" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="${app}" xmlns="http://www.topografix.com/GPX/1/1">
 ${wpt}<trk><name>${esc(name)}</name><trkseg>
 ${seg}</trkseg></trk>
 </gpx>

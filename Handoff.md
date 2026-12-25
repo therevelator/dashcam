@@ -29,6 +29,8 @@ The repository is **public**. Never write keys, tokens, passwords, Live links, e
 
 **IronGate Drive** (called DashCam until build 124): a dashcam app for Android 7+ and iPhone, with an English and Romanian interface. It records in a loop, saves clips on impact or on demand, and adds speed limits and traffic signs, trips and reports, parking alerts on Telegram, OBD-II data, a Live page in the browser and Google Drive backup. Recognition and scoring run on the phone. Proprietary license (IronGate Software LTD).
 
+From the same code comes a second app, **IronGate Moto**, for motorcyclists, with only the Offroad mode: see [docs/moto.md](docs/moto.md).
+
 Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/maplibre-react-native`, Offroad map), TypeScript, plus a local native module in Kotlin and Swift.
 
 ## Layout
@@ -50,6 +52,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 
 - **No Expo Router and no `src/app/`**, although `AGENTS.md` describes them. Navigation is the `screen` state in `App.tsx`.
 - **No `android/` or `ios/` folders at the root.** `expo prebuild` generates them; native code goes in `modules/dashcam-storage/`.
+- **Two apps, one code:** `MOTO` in `src/lib/variant.ts` is true only when built with `EXPO_PUBLIC_VARIANT=moto`. There Offroad is always on, so `settings.offroad.enabled` never changes; what starts and ends with an outing follows the open track (`outing` in `CameraScreen.tsx`). A new settings page about road driving or Parking also goes in `ROAD_ONLY` in `SettingsScreen.tsx`. Use `APP_NAME`, not the name written out.
 - **ESLint is not set up**, so there is no lint baseline. CI runs `npx tsc --noEmit` and the check scripts listed in `build.yml`.
 - **New text goes through `t()`** and needs an entry in `src/i18n/en.ts`. The Live page puts translations inside JavaScript strings in `LivePage.kt`: an unescaped apostrophe once broke the whole English page. `node tools/live-page/check_live_page.mjs` catches this.
 - **Secrets never go in `settings.json`.** Use `src/lib/secrets.ts` (Keychain / Keystore). Do not add `expo-secure-store`.
@@ -134,6 +137,8 @@ All the work that started on 2026-12-21 and is on `main`:
 ## Not tested on a phone
 
 From the latest pushes:
+
+- **IronGate Moto:** never on a phone or a motorcycle. To check first: lean angle in long bends, false impacts from handlebar vibration, the screen in sunlight.
 
 - **The merge of build 141:** the three parts passed their own checks on separate branches; together they passed the type check and the check scripts before the push (`check_speed_map.mts` does not start, as before this batch: it imports a folder).
 - **iPhone screen rotation on *Auto*:** the cause was found in the library code (iPhones without a Home button refuse the lock that includes upside-down portrait); type check, generated iPhone configuration and trial compile only. To check: rotation both ways, and starting in portrait and in landscape. With the rotation lock on in Control Center, iPhone does not rotate the app.

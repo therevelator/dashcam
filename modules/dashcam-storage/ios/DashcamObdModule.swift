@@ -142,7 +142,7 @@ final class ObdBleLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     while c.state != .poweredOn {
       switch c.state {
       case .poweredOff: throw ObdError(L.tr("Bluetooth-ul telefonului e oprit", "The phone's Bluetooth is off"))
-      case .unauthorized: throw ObdError(L.tr("Lipsește permisiunea Bluetooth (Setări → IronGate Drive → Bluetooth)", "Bluetooth permission missing (Settings → IronGate Drive → Bluetooth)"))
+      case .unauthorized: throw ObdError(L.tr("Lipsește permisiunea Bluetooth (Setări → \(appName) → Bluetooth)", "Bluetooth permission missing (Settings → \(appName) → Bluetooth)"))
       case .unsupported: throw ObdError(L.tr("Telefonul nu suportă Bluetooth LE", "This phone doesn't support Bluetooth LE"))
       default: break
       }

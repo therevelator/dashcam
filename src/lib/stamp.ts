@@ -13,6 +13,7 @@ import { registerStamper } from './storage'
 import { toPath, toUri } from './storage-paths'
 import { readTrack, updateTrack } from './track'
 import { t } from '../i18n'
+import { APP_NAME } from './variant'
 
 /**
  * Overlay-ul arș în clip (dată, viteză, poziție, altitudine, pantă, semne…), din traseul salvat
@@ -25,7 +26,7 @@ import { t } from '../i18n'
  */
 
 const nameOf = (uri: string) => decodeURIComponent(uri.split('/').pop() ?? 'clip.mp4')
-const labelFor = (uri: string) => (/_FATA\.(mp4|mov)$/i.test(nameOf(uri)) ? t('FAȚĂ') : 'IronGate Drive')
+const labelFor = (uri: string) => (/_FATA\.(mp4|mov)$/i.test(nameOf(uri)) ? t('FAȚĂ') : APP_NAME)
 
 export const overlayAvailable = () => stampAvailable()
 

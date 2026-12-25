@@ -3,7 +3,8 @@ import io, json, os, re, subprocess, threading, time, math, traceback
 import uiautomator2 as u2
 from PIL import Image
 
-PKG = 'com.dashcam.app'
+# IronGate Moto are alt id: E2E_PKG=com.dashcam.moto
+PKG = os.environ.get('E2E_PKG', 'com.dashcam.app')
 FILES = f'/data/data/{PKG}/files'
 
 

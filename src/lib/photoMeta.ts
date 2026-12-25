@@ -7,6 +7,7 @@ import { SIGNS, isLimitSign } from './signs'
 import { toUri } from './storage-paths'
 import { lastSample, signsIn } from './track'
 import { locale, t, windName } from '../i18n'
+import { APP_NAME } from './variant'
 
 /**
  * Datele de lângă o poză (`NUME.json`): momentul, poziția, viteza, semnul văzut și valorile OBD
@@ -84,7 +85,7 @@ const pad2 = (n: number) => String(n).padStart(2, '0')
 export async function photoOverlayLines(m: PhotoMeta, o: PhotoOverlaySettings): Promise<{ lines: string[]; limit: number }> {
   const mph = getSettings().speedUnit === 'mph'
   const d = new Date(m.t)
-  const l1: string[] = ['IronGate Drive', `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}  ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`]
+  const l1: string[] = [APP_NAME, `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}  ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`]
   if (o.speed && m.spd != null) l1.push(`${Math.round(m.spd * (mph ? 2.23694 : 3.6))} ${mph ? 'mph' : 'km/h'}`)
   const lines = [l1.join('   ')]
   if (o.location && m.lat != null && m.lon != null) {

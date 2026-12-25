@@ -8,6 +8,7 @@ import { deleteSecureValue, getSecureValue, setSecureValue } from '../../modules
 import { logSettingsChange } from './debugLog'
 import { IS_OLD_ANDROID } from './device'
 import { createVault, hasSecrets } from './secrets'
+import { MOTO } from './variant'
 
 export type VideoBitrate = 'auto' | 'low' | 'medium' | 'high' | 'max'
 
@@ -939,7 +940,8 @@ export const defaultSettings = (): AppSettings => ({
     liveTelemetry: true,
     horizon: 'auto',
   },
-  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, mapView: { zoom: null, zoom3d: null, tilt: null, north: false }, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, tiltSound: false, rollLimit: 30, pitchLimit: 35, zero: null, zeros: [] },
+  // pe motocicletă 30° într-o parte e un viraj obișnuit, nu un pericol: avertizarea o pornește omul
+  offroad: { enabled: MOTO, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, mapView: { zoom: null, zoom3d: null, tilt: null, north: false }, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: !MOTO, tiltSound: false, rollLimit: MOTO ? 45 : 30, pitchLimit: 35, zero: null, zeros: [] },
   devOverlay: true,
   obd: {
     enabled: false,
@@ -1010,6 +1012,8 @@ function readParsed(): Partial<AppSettings> | null {
  * pornit din Parcare, se trece pe un mod de condus.
  */
 function withoutOffroadParking(next: AppSettings, prev: AppSettings): AppSettings {
+  // IronGate Moto are doar Offroad: nimic nu-l oprește
+  if (MOTO && !next.offroad.enabled) next = { ...next, offroad: { ...next.offroad, enabled: true } }
   const parking = (id: string) => !!next.modes.find((m) => m.id === id)?.isParking
   if (!next.offroad.enabled || !parking(next.activeModeId)) return next
   const back = parking(prev.activeModeId) ? next.modes.find((m) => !m.isParking)?.id : prev.activeModeId

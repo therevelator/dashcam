@@ -6,6 +6,7 @@ import { APP_VERSION } from './appVersion'
 import { closedUncleanly, debugLog, debugLogFiles, flushDebugLog, redact } from './debugLog'
 import { notify } from './events'
 import { errorText, shareFile } from './share'
+import { APP_NAME } from './variant'
 
 export const LOG_MAIL = 'contact@irongate.ie'
 const FILE_NAME = 'debug-log.txt'
@@ -26,7 +27,7 @@ async function build(): Promise<File> {
   if (out.exists) out.delete()
   out.create()
   const add = (s: string) => out.writeSync(s, { append: true })
-  add(`IronGate Drive ${APP_VERSION}\n${new Date().toString()}\n`)
+  add(`${APP_NAME} ${APP_VERSION}\n${new Date().toString()}\n`)
   for (const f of debugLogFiles()) {
     add(`\n===== ${f.name} =====\n`)
     add(f.textSync())
@@ -46,7 +47,7 @@ export async function sendDebugLog() {
     if (await MailComposer.isAvailableAsync().catch(() => false)) {
       await MailComposer.composeAsync({
         recipients: [LOG_MAIL],
-        subject: `IronGate Drive debug log (${APP_VERSION})`,
+        subject: `${APP_NAME} debug log (${APP_VERSION})`,
         body: `${t('Scrie aici ce făceai când a apărut problema:')}\n\n`,
         attachments: [file.uri],
       })

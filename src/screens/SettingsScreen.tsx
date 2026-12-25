@@ -57,6 +57,7 @@ import { ObdSection } from '../components/ObdSettings'
 import { GoproSection } from '../components/GoproSettings'
 import { DriveSection } from '../components/DriveSettings'
 import { SurveillanceSection } from '../components/SurveillanceSettings'
+import { APP_NAME, MOTO } from '../lib/variant'
 import { OffroadSection } from '../components/offroad/OffroadSettings'
 import { PrivacySection } from '../components/PrivacySettings'
 import { Paths } from 'expo-file-system'
@@ -131,7 +132,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
   }
 
   const clips = (tab: ClipsTab) => () => onOpenClips?.(tab)
-  const zones: MenuZone[] = [
+  const all: MenuZone[] = [
     {
       title: N_('Înregistrări'),
       pages: [
@@ -219,10 +220,11 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
         { id: 'cameras', title: N_('Camerele telefonului'), icon: 'aperture-outline', hint: N_('Ce camere și rezoluții are telefonul'), render: () => (<><OldAndroidSection /><CameraInfo /></>) },
         ...(DEV_TOOLS ? [{ id: 'dev', title: N_('Developer mode'), icon: 'construct-outline' as IconName, hint: N_('Doar în build-ul de test'), render: () => <DevSection /> }] : []),
         { id: 'log', title: N_('Trimite logul'), icon: 'bug-outline', hint: N_('Mail cu ce a făcut aplicația în ultimele 7 zile, ca să putem găsi o problemă'), go: () => void sendDebugLog() },
-        { id: 'about', title: N_('Despre'), icon: 'information-circle-outline', hint: `IronGate Drive ${APP_VERSION}`, render: () => <AboutSection /> },
+        { id: 'about', title: N_('Despre'), icon: 'information-circle-outline', hint: `${APP_NAME} ${APP_VERSION}`, render: () => <AboutSection /> },
       ],
     },
   ]
+  const zones = MOTO ? motoZones(all, clips('offroad')) : all
   const pages = zones.flatMap((z) => z.pages)
   const current = pages.find((p) => p.id === page && p.render) ?? null
   // cu două coloane o pagină e mereu deschisă în dreapta
@@ -378,6 +380,22 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
 }
 
 
+/** paginile care țin doar de șosea, de Parcare sau de ecranul camerei: IronGate Moto nu are niciunul din ele */
+const ROAD_ONLY = new Set(['dash', 'driving', 'alerts', 'speedmap', 'signs', 'parking', 'surveillance', 'autostart', 'hud'])
+/** Meniul IronGate Moto: Offroad primul, un singur loc pentru trasee și clipuri, fără paginile de șosea. */
+function motoZones(zones: MenuZone[], openTrails: () => void): MenuZone[] {
+  const left = zones
+    .map((z) => ({ ...z, pages: z.pages.filter((p) => !p.id.startsWith('c-') && !ROAD_ONLY.has(p.id)) }))
+    .filter((z) => z.pages.length)
+  const offroad = left.filter((z) => z.pages.some((p) => p.id === 'offroad')).map((z) => ({ ...z, title: N_('Offroad') }))
+  const live = left.map((z) => (z.pages.some((p) => p.id === 'live') ? { ...z, title: N_('Live') } : z))
+  return [
+    { title: N_('Înregistrări'), pages: [{ id: 'c-offroad', title: N_('Trasee și clipuri'), icon: 'map-outline', hint: N_('Traseele tale, cu rezumat și export, și clipurile filmate pe ele'), go: openTrails }] },
+    ...offroad,
+    ...live.filter((z) => !z.pages.some((p) => p.id === 'offroad')),
+  ]
+}
+
 /** câte verificări din Stare sistem sunt roșii / portocalii (null = încă se verifică) */
 function useSysIssues() {
   const [sysIssues, setSysIssues] = useState<{ bad: number; warn: number } | null>(null)
@@ -399,7 +417,7 @@ function ModesSection() {
   const [editing, setEditing] = useState<string | null>(null)
   return (
     <Section title={tr('Moduri')}>
-      {s.modes.map((m) => (
+      {s.modes.filter((m) => !MOTO || !m.isParking).map((m) => (
         <View key={m.id}>
           <Pressable style={styles.modeRow} onPress={() => (m.isParking && s.offroad.enabled ? noOffroadParking() : updateSettings((x) => ({ ...x, activeModeId: m.id })))}>
             <View style={[styles.radio, s.activeModeId === m.id && styles.radioOn]} />
@@ -821,7 +839,7 @@ function AboutSection() {
   useLang()
   return (
     <Section title={tr('Despre')}>
-      <Row label={tr('Versiune')} hint={`IronGate Drive ${APP_VERSION}`} />
+      <Row label={tr('Versiune')} hint={`${APP_NAME} ${APP_VERSION}`} />
       <Row label={tr('Sistem')} hint={Platform.OS === 'android' ? androidVersionLabel() : `iOS ${Platform.Version}`} />
       <Pressable onPress={() => Linking.openURL('https://irongate.ie/dashcam/privacy-policy').catch(() => {})}>
         <Row label={tr('Politica de confidențialitate')} hint="irongate.ie" />
@@ -1957,7 +1975,7 @@ function TelegramSection() {
       </Text>
       <ToggleRow label={tr('Alertă la impact și mișcare în parcare')} value={t.onImpact} onChange={(onImpact) => set({ onImpact })} />
       <ToggleRow label={tr('Alertă și la salvare manuală')} hint={tr('Atingerea ecranului sau butonul Salvează')} value={t.onManualSave} onChange={(onManualSave) => set({ onManualSave })} />
-      {TELEGRAM_EVENTS.map(([key, label, hint]) => (
+      {TELEGRAM_EVENTS.filter(([key]) => !MOTO || !ROAD_EVENTS.has(key)).map(([key, label, hint]) => (
         <ToggleRow
           key={key}
           label={label}
@@ -2020,6 +2038,8 @@ function TelegramSection() {
   )
 }
 
+/** ce nu se poate întâmpla fără condus pe șosea și fără Parcare */
+const ROAD_EVENTS = new Set<TelegramEvent>(['parking', 'engine'])
 const TELEGRAM_EVENTS: [TelegramEvent, string, string?][] = [
   ['parking', N_('Parcare: mișcare / persoană / lovitură'), N_('Cu clipul scurt (~30 s) și locul; sub comutatorul „Alertă la impact”.')],
   ['recStopped', N_('Înregistrarea s-a oprit'), N_('Oprire automată (Bluetooth / alimentare), supraîncălzire, recorder blocat.')],

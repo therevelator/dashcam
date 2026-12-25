@@ -40,6 +40,7 @@ import { locale, t as tr } from '../i18n'
 import Constants from 'expo-constants'
 import { chainHead, entriesAround, findEntries, signingKey, type ChainEntry } from './integrity'
 import { sha256Hex } from './sha256'
+import { APP_NAME } from './variant'
 
 /**
  * Exportul din listă: copie cu numerele pixelate (blur), sau pachetul de probă (ZIP cu clipul din
@@ -208,7 +209,7 @@ function gpx(track: ClipTrack, title: string): string {
     )
     .join('\n')
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="IronGate Drive" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="${APP_NAME}" xmlns="http://www.topografix.com/GPX/1/1">
   <trk>
     <name>${title}</name>
     <trkseg>

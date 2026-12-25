@@ -5,6 +5,7 @@ import { ExportSheet, type ExportTarget } from '../components/ExportSheet'
 import { RouteMap } from '../components/RouteMap'
 import { ClipDetails } from '../components/ClipDetails'
 import { DriverScoreView, JournalList } from '../components/Journal'
+import { MOTO } from '../lib/variant'
 import { TrailHistory } from '../components/offroad/History'
 import { Player } from '../components/Player'
 import { PotholeMap } from '../components/PotholeMap'
@@ -89,9 +90,9 @@ export function ClipsScreen({
 }) {
   useLang()
   const insets = useSafeAreaInsets()
-  const [tab, setTab] = useState<ClipsTab>(initialTab ?? 'saved')
+  const [tab, setTab] = useState<ClipsTab>(MOTO ? 'offroad' : initialTab ?? 'saved')
   useEffect(() => {
-    if (initialTab) setTab(initialTab)
+    if (initialTab && !MOTO) setTab(initialTab)
   }, [initialTab])
   const pick = (t: ClipsTab) => {
     setTab(t)
@@ -142,10 +143,11 @@ export function ClipsScreen({
   return (
     <View style={[styles.fill, { paddingLeft: insets.left, paddingRight: insets.right }]}>
       <Header
-        title={tr('Clipuri')}
+        title={MOTO ? tr('Trasee și clipuri') : tr('Clipuri')}
         onBack={onBack}
         right={
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexShrink: 1, marginLeft: 8 }} contentContainerStyle={styles.tabs}>
+          // IronGate Moto are doar trasee offroad: n-are ce alege
+          MOTO ? undefined : <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexShrink: 1, marginLeft: 8 }} contentContainerStyle={styles.tabs}>
             {(['journal', 'impact', 'saved', 'loop', 'parking', 'offroad', 'score', 'potholes'] as ClipsTab[]).map((t) => (
               <Pressable
                 key={t}
