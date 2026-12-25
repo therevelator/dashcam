@@ -33,7 +33,7 @@ import {
   withoutLoops,
   withZero,
 } from './offroadCore'
-import { getSettings, type OffroadSettings, offroadTilt, updateSettings } from './settings'
+import { getSettings, type OffroadSettings, offroadTilt, offroadTiltAlert, updateSettings } from './settings'
 import { errorText, shareFile } from './share'
 import { vehicleFrame } from './telemetry'
 
@@ -393,8 +393,10 @@ export const deleteObstacle = (id: string) => saveObstacles(obstacles.filter((o)
 
 // ---------------------------------------------------------------- avertizări
 
-function warn(text: string, tone: AlertTone, sound: () => void) {
+/** `sound` null = doar mesajul, fără sunet și vibrație */
+function warn(text: string, tone: AlertTone, sound: (() => void) | null) {
   hudAlert('offroad', text, { tone, fallback: (m) => notify(m, tone === 'error' ? 'error' : 'info') })
+  if (!sound) return
   void Haptics.notificationAsync(tone === 'error' ? Haptics.NotificationFeedbackType.Error : Haptics.NotificationFeedbackType.Warning).catch(() => {})
   if (!getSettings().alertsMuted) sound()
 }
@@ -508,9 +510,11 @@ function tiltTick() {
   peaks.roll.feed(t.roll)
   peaks.pitch.feed(t.pitch)
   if (!guard.armed) alarm.reset()
+  const before = alarm.level
   const say = guard.armed ? alarm.feed(t, s.rollLimit, s.pitchLimit, at) : 0
   tiltState = { ...t, moved: false, level: alarm.level }
-  if (!say || !s.enabled || !s.tiltAlerts) return
+  // de la 70% doar culorile; mesajul, ecranul roșu și sunetul vin la unghiul ales. Fără sunet, mesajul nu se repetă
+  if (say !== 2 || !s.enabled || !offroadTiltAlert(s) || (!s.tiltSound && before === 2)) return
   const side = Math.abs(t.roll) / s.rollLimit >= Math.abs(t.pitch) / s.pitchLimit
   const deg = Math.round(Math.abs(side ? t.roll : t.pitch))
   const what = side
@@ -520,8 +524,7 @@ function tiltTick() {
     : t.pitch > 0
       ? tr('urcare de {0}°', { 0: deg })
       : tr('coborâre de {0}°', { 0: deg })
-  if (say === 2) warn(tr('PERICOL DE RĂSTURNARE: {0}', { 0: what }), 'error', () => beepSequence(3))
-  else warn(tr('Atenție: {0}', { 0: what }), 'warn', softBeep)
+  warn(tr('PERICOL DE RĂSTURNARE: {0}', { 0: what }), 'error', s.tiltSound ? () => beepSequence(3) : null)
 }
 
 /** Pornește urmărirea înclinării; funcția întoarsă o oprește. */

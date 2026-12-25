@@ -50,7 +50,7 @@ import { distM, type LatLon, type TrailPoint } from '../lib/offroadCore'
 import { notify } from '../lib/events'
 import { cameraActions, type LensRect, setLens, useCameraLive } from '../lib/lens'
 import { tileMode } from '../lib/offroadTiles'
-import { offroadTilt, updateSettings, useSettings } from '../lib/settings'
+import { offroadTilt, offroadTiltAlert, updateSettings, useSettings } from '../lib/settings'
 import { useMapBroken, useSteadySource } from '../lib/map/source'
 import { locale, t as tr, useLang, windName } from '../i18n'
 
@@ -232,27 +232,34 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
       return true
     }
 
+  const tiltAlert = offroadTiltAlert(o)
+  /** de pe mesaj: întâi sunetul, apoi ecranul roșu */
+  const calm = () => {
+    if (o.tiltSound) return quiet()
+    updateSettings((x) => ({ ...x, offroad: { ...x.offroad, tiltAlerts: false } }))
+    notify(tr('Ecranul roșu e oprit. Îl pornești din Setări, Offroad.'))
+  }
   const quiet = () => {
-    updateSettings((x) => ({ ...x, offroad: { ...x.offroad, tiltAlerts: !x.offroad.tiltAlerts } }))
-    notify(o.tiltAlerts ? tr('Alarma de înclinare e oprită: fără bip și fără mesaj') : tr('Alarma de înclinare e pornită'))
+    updateSettings((x) => ({ ...x, offroad: { ...x.offroad, tiltSound: !x.offroad.tiltSound } }))
+    notify(o.tiltSound ? tr('Alarma cu sunet e oprită') : s.alertsMuted ? tr('Alarma e pornită, dar alertele aplicației sunt pe mut: nu se aude până nu le pornești') : tr('Alarma cu sunet e pornită: bip de la {0}° în lateral și {1}° la urcare sau coborâre', { 0: o.rollLimit, 1: o.pitchLimit }))
   }
 
   // un singur mesaj sub busolă: cel mai important
   const banner: { text: string; color: string; onPress?: () => void; quiet?: boolean } | null =
-    o.tiltAlerts && tilt?.level === 2
-      ? { text: tr('PERICOL DE RĂSTURNARE'), color: colors.red, onPress: quiet, quiet: true }
+    tiltAlert && tilt?.level === 2
+      ? { text: tr('PERICOL DE RĂSTURNARE'), color: colors.red, onPress: calm, quiet: true }
       : tilt?.moved
         ? { text: tr('Telefonul stă altfel decât când ai pus înclinometrul la zero. Pune-l la zero și așa, pe loc drept.'), color: colors.orange, onPress: zero }
-        : o.tiltAlerts && tilt?.level === 1
-          ? { text: tr('Atenție la înclinare'), color: colors.orange, onPress: quiet, quiet: true }
+        : tiltAlert && tilt?.level === 1
+          ? { text: tr('Atenție la înclinare'), color: colors.orange }
           : !fresh
             ? { text: tr('Fără semnal GPS: traseul și întoarcerea așteaptă'), color: colors.orange }
-            : tiltOn && !o.zero && o.tiltAlerts
+            : tiltOn && !o.zero && tiltAlert
               ? { text: tr('Pune înclinometrul la zero pe loc drept, ca să pornească avertizarea de răsturnare.'), color: colors.orange, onPress: zero }
               : null
 
   /** același mesaj, peste harta mare și peste imaginea pe tot ecranul */
-  const loud = o.tiltAlerts && tilt?.level === 2
+  const loud = tiltAlert && tilt?.level === 2
   const danger = banner && (banner.quiet || !banner.onPress) ? { text: banner.text, color: banner.color, strong: loud } : null
   const way = { back: g ? { guidance: fresh ? g.guidance : null, total: g.guide.total } : null, onStart: () => goBack(), onStop: stopBacktrack }
 
@@ -357,8 +364,8 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           <Text style={[st.bannerText, { color: loud ? '#fff' : banner.color }]}>{banner.text}</Text>
           {banner.onPress && (
             <Pressable hitSlop={8} accessibilityRole="button" onPress={banner.onPress} style={({ pressed }) => [st.bannerBtn, pressed && { opacity: 0.6 }]}>
-              <Ionicons name={banner.quiet ? 'volume-mute' : 'locate-outline'} size={18} color="#202328" />
-              <Text style={st.bannerBtnText}>{banner.quiet ? tr('Oprește alarma') : tr('Pune la zero')}</Text>
+              <Ionicons name={!banner.quiet ? 'locate-outline' : o.tiltSound ? 'volume-mute' : 'eye-off-outline'} size={18} color="#202328" />
+              <Text style={st.bannerBtnText}>{!banner.quiet ? tr('Pune la zero') : o.tiltSound ? tr('Oprește sunetul') : tr('Oprește ecranul roșu')}</Text>
             </Pressable>
           )}
         </View>
@@ -404,7 +411,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
       </View>
       <View style={st.row}>
         <Btn icon="locate-outline" text={tr('Pune la zero')} onPress={zero} />
-        <Btn icon={o.tiltAlerts ? 'volume-high-outline' : 'volume-mute-outline'} text={o.tiltAlerts ? tr('Alarmă înclinare') : tr('Alarmă oprită')} on={o.tiltAlerts} onPress={quiet} />
+        <Btn icon={o.tiltSound ? 'volume-high-outline' : 'volume-mute-outline'} text={o.tiltSound ? tr('Alarmă pornită') : tr('Alarmă oprită')} on={o.tiltSound} onPress={quiet} />
       </View>
       {o.zero && tileMode(o, 'tiltChart') === 'chart' && <TiltChart width={tiltW} rollLimit={o.rollLimit} pitchLimit={o.pitchLimit} />}
     </View>

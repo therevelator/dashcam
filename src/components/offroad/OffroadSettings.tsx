@@ -7,7 +7,7 @@ import { DataConfig } from './DataConfig'
 import { MapDownloads } from './MapDownloads'
 import { ThemeChoice } from './MapScreen'
 
-const degrees = (vs: number[]) => vs.map((value) => ({ value, label: `${value}°` }))
+const ANGLES = [15, 20, 25, 30, 35, 40, 45].map((value) => ({ value, label: `${value}°` }))
 
 /** Setări → Condus → Offroad */
 export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
@@ -77,19 +77,25 @@ export function OffroadOptions({ onOpenObd }: { onOpenObd?: () => void }) {
       {offroadTilt(o) && (
         <>
           <ToggleRow
-            label={tr('Avertizare de răsturnare')}
-            hint={tr('Merge cât înregistrezi un traseu sau ești pe ecranul Offroad, după ce pui înclinometrul la zero. Oprită: fără bip și fără mesaj, unghiurile rămân pe ecran.')}
+            label={tr('Ecran roșu la înclinare')}
+            hint={tr('Tot ecranul pulsează roșu, dar vezi prin el, de la unghiul ales mai jos. Merge cât înregistrezi un traseu sau ești pe ecranul Offroad, după ce pui înclinometrul la zero.')}
             value={o.tiltAlerts}
             onChange={(tiltAlerts) => set({ tiltAlerts })}
           />
+          <ToggleRow
+            label={tr('Alarmă cu sunet la înclinare')}
+            hint={tr('Bip tare de la același unghi. Se pornește și de pe ecranul Offroad, din butonul de sub ruliu și tangaj.')}
+            value={o.tiltSound}
+            onChange={(tiltSound) => set({ tiltSound })}
+          />
           <ChoiceRow
-            label={tr('Înclinare laterală maximă')}
-            hint={tr('Atenție de la 70% din valoare, alarmă de la valoarea întreagă. Limita reală depinde de mașină, încărcătură, teren și viteză: alege una sub cea din manual.')}
+            label={tr('Unghi de alertă în lateral (ruliu)')}
+            hint={tr('De aici pornesc ecranul roșu și alarma. Limita reală depinde de mașină, încărcătură, teren și viteză: alege una sub cea din manual.')}
             value={o.rollLimit}
-            options={degrees([20, 25, 30, 35, 40])}
+            options={ANGLES}
             onChange={(rollLimit) => set({ rollLimit })}
           />
-          <ChoiceRow label={tr('Urcare / coborâre maximă')} value={o.pitchLimit} options={degrees([25, 30, 35, 40, 45])} onChange={(pitchLimit) => set({ pitchLimit })} />
+          <ChoiceRow label={tr('Unghi de alertă la urcare și coborâre (tangaj)')} value={o.pitchLimit} options={ANGLES} onChange={(pitchLimit) => set({ pitchLimit })} />
         </>
       )}
       <Group title={tr('Ce se vede pe ecran')} />

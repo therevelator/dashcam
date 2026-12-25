@@ -89,11 +89,11 @@ Boulder, ditch, water, mud, fallen tree, steep slope, other. Saved at the car's 
 ## Inclinometer and rollover warning
 
 - Angles of the **car**: pitch and roll measured from the position saved with *Set to zero*, on level ground with the phone in its mount. The level screen (the camera's `HorizonLevel`) opens by itself when you enter Offroad with the car stopped, and closes when you drive off; the orange message and the *Set to zero* button open it again. The forward axis is the one learned from GPS (see [telemetry.md](telemetry.md)); without it, forward is where the rear camera points. No warning before the zero is set.
-- Caution from 70% of the chosen limit, held for 1 s; alarm at the limit after 0.4 s, repeated every 4 s, at most 5 times. The limits are set by the user; the app does not know the car's real rollover angle.
+- Alerts work only with the phone in the mount. Both start at the same angle, chosen in the Offroad settings from 15° to 45° for roll (default 30°) and for pitch (default 35°), after it was held for 0.4 s: the **red screen** (`TiltFlash.tsx`, on by default, one slow pulse per second over any screen, no blinking with the phone's *reduce motion*) and the **alarm sound** (`offroad.tiltSound`, off by default, repeated every 4 s, at most 5 times). From 70% of the angle only the colours change, with no sound. The app does not know the car's real rollover angle.
 - Zeros are kept per phone position, so portrait and landscape are each set once. A saved zero is used only when the phone sits within 12° of it, and dropped beyond 65°. Without a matching zero there are no angles and no warning, only the orange message.
 - The warning stays silent after entering Offroad, or after the phone was taken out or turned, until you set the zero or the car drives above 9 km/h for 3 s. A phone held in the hand is not a tilted car (`TiltGuard`).
 - A phone moved in its mount is not a tilted car either: a turn of more than 25° in 0.4 s drops the zero (put back in the same place within 5 s, it continues), and so does a mean roll above 12° or pitch above 20° over 20 s of driving above 14 km/h. The screen then asks for a new zero instead of sounding the alarm. A mount shifted slowly by hand while standing is not detected until the car drives.
-- *Tilt alarm* under the gauges, *Turn alarm off* on the warning itself and *Rollover warning* in Settings are the same switch (`offroad.tiltAlerts`): off = no beep, no message, no red banner; the angles stay.
+- The button under the gauges turns the sound on and off. The one on the warning turns off the sound first, then the red screen.
 - *Alerts off* silences the sounds; messages and vibration stay.
 
 Check: `node --experimental-strip-types tools/offroad/check_offroad.mts`.

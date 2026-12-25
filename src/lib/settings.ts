@@ -388,8 +388,11 @@ export interface OffroadSettings {
   obstacleAlerts: boolean
   /** de la câți metri anunță un obstacol */
   obstacleM: number
+  /** ecranul roșu care pulsează la înclinare mare */
   tiltAlerts: boolean
-  /** grade de la care avertizează; „atenție” vine de la 70% din ele */
+  /** alarma cu sunet; oprită până o pornește omul */
+  tiltSound: boolean
+  /** grade de la care pornesc amândouă; portocaliu vine de la 70% din ele */
   rollLimit: number
   pitchLimit: number
   /** poziția telefonului cu mașina pe loc drept; null = nepusă, avertizarea de răsturnare stă oprită */
@@ -400,6 +403,9 @@ export interface OffroadSettings {
 
 /** Înclinarea mașinii se poate citi doar cu telefonul fix în suport */
 export const offroadTilt = (o: OffroadSettings) => o.phoneIn === 'mount' && o.show.tilt
+
+/** Alertele de înclinare: doar cu telefonul în suport și cu măcar una din ele pornită */
+export const offroadTiltAlert = (o: OffroadSettings) => offroadTilt(o) && (o.tiltAlerts || o.tiltSound)
 
 /** Jurnalul de călătorie: tot ce știm despre un drum, în afară de video. */
 export interface JournalSettings {
@@ -929,7 +935,7 @@ export const defaultSettings = (): AppSettings => ({
     liveTelemetry: true,
     horizon: 'auto',
   },
-  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, rollLimit: 30, pitchLimit: 35, zero: null, zeros: [] },
+  offroad: { enabled: false, phoneIn: 'mount', show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, tiltSound: false, rollLimit: 30, pitchLimit: 35, zero: null, zeros: [] },
   devOverlay: true,
   obd: {
     enabled: false,

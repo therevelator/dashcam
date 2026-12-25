@@ -407,7 +407,7 @@ export function carTilt(up: Vec, zero: CarZero): CarTilt {
 export const PHONE_MOVED_DEG = 65
 /**
  * O poziție salvată se folosește doar dacă telefonul stă aproape la fel ca atunci. Diferența intră întreagă în
- * unghiurile mașinii, deci stă sub pragul de atenție al celei mai mici limite (70% din 20°).
+ * unghiurile mașinii, deci stă sub cea mai mică limită din setări (15°).
  */
 const SAME_POSE_DEG = 12
 /** o mașină nu se înclină atât de repede: telefonul a fost mișcat cu mâna */

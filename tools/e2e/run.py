@@ -226,6 +226,23 @@ def live(a):
         a.check('403' in str(e), f'serverul Live răspunde și cere cheia ({e})')
 
 
+def tilt_alert(a):
+    """mașina se lasă încet pe o parte, peste unghiul de alertă: ecran roșu, fără sunet din start"""
+    lean = lambda deg: adb('emu', 'sensor', 'set', 'acceleration', f'{9.81 * math.sin(math.radians(deg)):.2f}:{9.81 * math.cos(math.radians(deg)):.2f}:0')
+    o = a.settings()['offroad']
+    a.check(o.get('tiltAlerts') is not False and not o.get('tiltSound'), 'ecranul roșu pornit, sunetul oprit de la început')
+    a.tap('^Pune la zero$', must=False); time.sleep(2); a.shot('nivel'); a.tap('^Pune la zero$', must=False); time.sleep(3); a.tap('^Închide$', must=False, sec=2)
+    a.check(bool(a.settings()['offroad'].get('zero')), 'înclinometrul e pus la zero')
+    for d in range(4, 37, 4): lean(d); time.sleep(1.5)
+    a.check(bool(a.wait('^PERICOL DE RĂSTURNARE$', 25)), 'peste unghiul ales apare alerta')
+    for i in range(4): a.shot(f'ecran-rosu-{i}'); time.sleep(.3)
+    a.say(a.texts()); a.tap('^Oprește ecranul roșu$', must=False); time.sleep(2); a.shot('ecran-rosu-oprit')
+    a.check(a.settings()['offroad'].get('tiltAlerts') is False, 'ecranul roșu se oprește de pe mesaj')
+    for d in range(32, -1, -4): lean(d); time.sleep(.6)
+    time.sleep(3); n = a.wait('^Alarmă oprită$', 5)
+    if n: a.tap('^Alarmă oprită$', must=False); time.sleep(1); a.check(a.settings()['offroad'].get('tiltSound') is True, 'butonul pornește sunetul'); a.shot('alarma-pornita')
+
+
 def offroad(a):
     a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(6); a.shot('offroad-intrare'); a.say(a.texts())
     a.back() if a.find('nivel|Nivel') is None else None
@@ -245,6 +262,7 @@ def offroad(a):
     a.check(bool(n) and n['b'][3] <= h and n['b'][1] > h * .6, 'busola-bandă încape jos în landscape')
     a.land(False); a.tap('^Oprește$'); a.back(); time.sleep(2); a.back(); time.sleep(2); a.shot('offroad-dupa-harta')
     a.check(bool(a.find('^Încheie$')), 'Înapoi din harta mare duce la ecranul Offroad'); a.gps.kmh = 0
+    tilt_alert(a)
     a.tap('^(Încheie|Ieși din Offroad)$', must=False); time.sleep(3); a.shot('offroad-incheie'); a.say(a.texts())
     a.tap('(?i)^(Încheie|Da)', must=False); time.sleep(30); a.shot('offroad-rezumat'); a.say(a.texts())
     a.back(); time.sleep(4); a.shot('offroad-dupa')

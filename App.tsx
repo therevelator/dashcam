@@ -17,6 +17,7 @@ import { LanguageScreen } from './src/screens/LanguageScreen'
 import { DriveScreen } from './src/screens/DriveScreen'
 import { NavFrame, type NavTarget } from './src/components/NavFrame'
 import { ObdScreen } from './src/screens/ObdScreen'
+import { TiltFlash } from './src/components/offroad/TiltFlash'
 import { OffroadScreen } from './src/screens/OffroadScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
 import { closeFinished, finishedTrail, resetAtLaunch } from './src/lib/offroad'
@@ -224,6 +225,7 @@ export default function App() {
             )}
           </>
         )}
+        <TiltFlash />
         {/* peste orice, și peste ecranul „IronGate Drive are nevoie de cameră”: de aici se poate da accesul */}
         {screen === 'status' && (
           <View style={StyleSheet.absoluteFill}>
