@@ -232,14 +232,14 @@ export function chevrons(w: number, h: number, heading: number, steps: readonly 
 
 /**
  * Virajul care urmează: săgeata curbată în mijloc și un șir de săgeți mici care duc spre el, tot mai mici.
- * `floor` ca la `chevrons`. `deg` plus = dreapta; peste 130° e o întoarcere. `m` = cât mai e: aproape, săgeata crește.
+ * `floor` ca la `chevrons`, iar `roof` = până unde poate urca. `deg` plus = dreapta; peste 130° e o întoarcere. `m` = cât mai e: aproape, săgeata crește.
  */
-export function turnScene(w: number, h: number, deg: number, m: number, alone = false, floor = 1): TurnScene {
+export function turnScene(w: number, h: number, deg: number, m: number, alone = false, floor = 1, roof = 0.44): TurnScene {
   const dir = deg < 0 ? -1 : 1
   const u = Math.min(w, h * 0.95)
-  const size = Math.min(u * (alone ? 0.46 : 0.26 + 0.1 * (1 - Math.min(1, m / 150))), h * (floor - 0.44))
+  const size = Math.min(u * (alone ? 0.46 : 0.26 + 0.1 * (1 - Math.min(1, m / 150))), h * (floor - roof))
   const x = w / 2 + (alone ? 0 : dir * u * 0.04)
-  const y = alone ? h * 0.46 : Math.min(h * (h > w ? 0.45 : 0.53), h * (floor - 0.03) - size / 2)
+  const y = alone ? h * 0.46 : Math.min(h * (h > w ? 0.45 : 0.53), h * (floor - 0.04) - size / 2)
   const arrows: Solid[] = []
   const back = Math.abs(deg) > 130
   if (!alone && !back) {
@@ -262,8 +262,8 @@ export function aheadArrow(w: number, h: number, alone = false, foot = 0.42): So
   return floating(AHEAD_SHAPE, w / 2, h * foot - size * 0.42, size, { lean: 38, ground: alone ? undefined : 0 })
 }
 
-/** Drumul e puțin într-o parte: săgeata, culcată în aer, arată într-acolo ca un ac de busolă. `floor` ca la `chevrons`. */
-export function slantArrow(w: number, h: number, deg: number, floor = 1): Solid {
-  const size = Math.min(Math.min(w, h * 0.95) * 0.36, h * (floor - 0.42))
-  return floating(AHEAD_SHAPE, w / 2, Math.min(h * 0.49, h * (floor - 0.03) - size / 2), size, { lean: 58, yaw: deg, thick: 0.24 })
+/** Drumul e puțin într-o parte: săgeata, culcată în aer, arată într-acolo ca un ac de busolă. `floor` și `roof` ca la `turnScene`. */
+export function slantArrow(w: number, h: number, deg: number, floor = 1, roof = 0.42): Solid {
+  const size = Math.min(Math.min(w, h * 0.95) * 0.36, h * (floor - roof))
+  return floating(AHEAD_SHAPE, w / 2, Math.min(h * 0.49, h * (floor - 0.04) - size / 2), size, { lean: 58, yaw: deg, thick: 0.24 })
 }

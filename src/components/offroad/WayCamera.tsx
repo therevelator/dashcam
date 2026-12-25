@@ -93,7 +93,7 @@ export function WayCamera({
   useEffect(() => setBroken(false), [source])
   return (
     <View style={StyleSheet.absoluteFill}>
-      {way.back && <WayArrows width={win.width} height={win.height} heading={heading} guidance={way.back.guidance} label floor={portrait ? 0.72 : 0.76} />}
+      {way.back && <WayArrows width={win.width} height={win.height} heading={heading} guidance={way.back.guidance} label floor={portrait ? 0.72 : 0.68} roof={portrait ? undefined : 0.3} />}
       <View pointerEvents="box-none" style={[st.over, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 10, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]}>
         <View pointerEvents="box-none" style={st.top}>
           <Round icon="chevron-back" label={tr('Înapoi')} onPress={onClose} />

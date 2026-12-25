@@ -59,18 +59,18 @@ function Hover({ by, children }: { by: number; children: ReactNode }) {
  * urmează drumul înapoi; înainte de un viraj apare o săgeată curbată, în picioare. Nu sunt lipite de asfalt,
  * deci nu cer calibrarea camerei.
  */
-export const WayArrows = memo(function WayArrows({ width, height, heading, guidance, compact = false, label = false, floor, foot }: { width: number; height: number; heading: number | null; guidance: Guidance | null; /** în busolă */ compact?: boolean; /** distanța, deasupra săgeții curbate */ label?: boolean; /** vezi chevrons */ floor?: number; /** vezi aheadArrow; 0 = nu e loc deasupra șirului, rămâne doar el */ foot?: number }) {
+export const WayArrows = memo(function WayArrows({ width, height, heading, guidance, compact = false, label = false, floor, roof, foot }: { width: number; height: number; heading: number | null; guidance: Guidance | null; /** în busolă */ compact?: boolean; /** distanța, deasupra săgeții curbate */ label?: boolean; /** vezi chevrons */ floor?: number; /** vezi turnScene */ roof?: number; /** vezi aheadArrow; 0 = nu e loc deasupra șirului, rămâne doar el */ foot?: number }) {
   // drumul din față se schimbă odată cu poziția, adică la fiecare `guidance` nou
   const steps = useMemo(() => (guidance && !guidance.offRoute ? (currentGuide()?.guide.sample(compact ? NEAR : FAR) ?? []) : []), [guidance, compact])
   const turn = heading != null && guidance ? angDiff(heading, guidance.bearing) : 0
   const next = useMemo(() => (guidance ? turnNow(turn, guidance) : null), [guidance, turn])
   if (heading == null || !guidance || width < 40 || height < 40) return null
   const paint = guidance.offRoute ? ORANGE : BLUE
-  const scene = next && turnScene(width, height, next.deg, next.m, compact, floor)
+  const scene = next && turnScene(width, height, next.deg, next.m, compact, floor, roof)
   const row = scene || Math.abs(turn) > STRAIGHT ? [] : chevrons(width, height, heading, steps, floor)
   // drumul iese repede din imagine: o săgeată rămasă singură n-ar spune încotro
   const shapes = row.length > 1 ? row : []
-  const arrows = scene?.arrows ?? [...shapes, ...(!shapes.length ? [slantArrow(width, height, turn, floor)] : foot === 0 ? [] : [aheadArrow(width, height, compact, foot)])]
+  const arrows = scene?.arrows ?? [...shapes, ...(!shapes.length ? [slantArrow(width, height, turn, floor, roof)] : foot === 0 ? [] : [aheadArrow(width, height, compact, foot)])]
   const big = arrows[arrows.length - 1].size
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
