@@ -46,7 +46,7 @@ export function OffroadOptions({ onOpenObd }: { onOpenObd?: () => void }) {
       <Group title={tr('Telefonul și avertizările')} />
       <ChoiceRow
         label={tr('Unde stă telefonul')}
-        hint={tr('Ruliul, tangajul și busola telefonului sunt bune doar cu telefonul fix în suport. În buzunar, pe scaun sau în mână se opresc, cu tot cu avertizarea de răsturnare, iar direcția vine din GPS, cât te miști. Aplicația trebuie să rămână deschisă, cu ecranul aprins.')}
+        hint={tr('Ruliul, tangajul și busola telefonului sunt bune doar cu telefonul fix în suport. În buzunar, pe scaun sau în mână se opresc, cu tot cu avertizarea de răsturnare, iar direcția vine din GPS, cât te miști.')}
         value={o.phoneIn}
         options={[
           { value: 'mount' as const, label: tr('În suport') },

@@ -2566,7 +2566,7 @@ export const en: Record<string, string> = {
   'De la ce distanță': 'From what distance',
   'Alarmă oprită': 'Alarm off',
   'Unde stă telefonul': 'Where the phone is',
-  'Ruliul, tangajul și busola telefonului sunt bune doar cu telefonul fix în suport. În buzunar, pe scaun sau în mână se opresc, cu tot cu avertizarea de răsturnare, iar direcția vine din GPS, cât te miști. Aplicația trebuie să rămână deschisă, cu ecranul aprins.': 'The phone roll, pitch and compass are only good with the phone fixed in the mount. In a pocket, on a seat or in your hand they turn off, together with the rollover warning, and the direction comes from GPS while you move. The app has to stay open with the screen on.',
+  'Ruliul, tangajul și busola telefonului sunt bune doar cu telefonul fix în suport. În buzunar, pe scaun sau în mână se opresc, cu tot cu avertizarea de răsturnare, iar direcția vine din GPS, cât te miști.': 'The phone roll, pitch and compass are only good with the phone fixed in the mount. In a pocket, on a seat or in your hand they turn off, together with the rollover warning, and the direction comes from GPS while you move.',
   'În suport': 'In the mount',
   'În buzunar sau altundeva': 'In a pocket or elsewhere',
   'Ruliu și tangaj': 'Roll and pitch',
