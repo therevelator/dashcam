@@ -458,7 +458,7 @@ function Round({ icon, text, label, color = '#fff', onPress }: { icon?: Icon; /*
 const MUTED = 'rgba(255,255,255,0.62)'
 const st = StyleSheet.create({
   mapBar: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', gap: 10 },
-  credit: { position: 'absolute', bottom: 0, alignSelf: 'center', fontSize: 7 },
+  credit: { position: 'absolute', bottom: 0, alignSelf: 'center', fontSize: 7, opacity: 0.35 },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: BG, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
   head: { height: HEAD, flexDirection: 'row', alignItems: 'center', gap: 6 },
   power: { flexShrink: 1, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, backgroundColor: '#1c1214', borderWidth: 1, borderColor: 'rgba(255,107,107,0.5)' },

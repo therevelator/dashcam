@@ -145,6 +145,8 @@ export function useAutoNight(enabled: boolean, gpsRef: { current: { latitude: nu
  */
 export function useSunDark(gpsRef: { current: { latitude: number; longitude: number } | null }): boolean {
   const [dark, setDark] = useState(() => sunNow(gpsRef.current) < SUN_DARK_DEG)
+  // prima poziție GPS corectează pe loc ora estimată din fusul orar, nu după un minut
+  const placed = !!gpsRef.current
   useEffect(() => {
     const check = () => {
       const el = sunNow(gpsRef.current)
@@ -153,6 +155,6 @@ export function useSunDark(gpsRef: { current: { latitude: number; longitude: num
     check()
     const timer = setInterval(check, 60_000)
     return () => clearInterval(timer)
-  }, [gpsRef])
+  }, [gpsRef, placed])
   return dark
 }
