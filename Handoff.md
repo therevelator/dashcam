@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-25. Covers the code up to `ade6e30`: solid 3D way-back arrows that hover over the camera picture in every driving mode, full-screen Offroad camera, 3D map with shaded terrain.
+**Last updated:** 2026-12-25. Covers the code up to `4f8b95c`: tilt alerts as a red pulsing screen with the sound off by default, solid 3D way-back arrows that hover over the camera picture in every driving mode, full-screen Offroad camera, 3D map with shaded terrain.
 
 ## Keep this file current
 
@@ -124,7 +124,7 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Dashboard tiles** move by touch and hold. See [docs/recording.md](docs/recording.md).
 - **Way back with solid blue 3D arrows that hover over their shadow** (ahead, left, right, turn around) over the camera picture in Day, Night and Offroad, in the compass and on the map. Outside Offroad it starts from *Quick access → Show the way back* and follows the recorded trip. It is not navigation: no routes, no road names, no one-way streets. See [docs/offroad.md](docs/offroad.md#backtrack).
 - **Full-screen camera in Offroad**, from the corner of the compass, with the arrows, a small map and the compass tape.
-- **Tilt alerts**: a see-through red pulsing screen (on by default) and a loud sound (off by default, button under the gauges), both only with the phone in the mount, from an angle chosen in the Offroad settings. They no longer fire when the phone was moved in its mount: a saved zero is used only within 12°, sudden moves drop it. See [docs/offroad.md](docs/offroad.md#inclinometer-and-rollover-warning). Not tried on a phone.
+- **Tilt alerts**: a see-through red pulsing screen (on by default) and a loud sound (off by default, button under the gauges), both only with the phone in the mount, from an angle chosen in the Offroad settings. They no longer fire when the phone was moved in its mount: a saved zero is used only within 12°, sudden moves drop it. See [docs/offroad.md](docs/offroad.md#inclinometer-and-rollover-warning). Passed on the Android 14 emulator, not tried on a phone.
 - **3D map**, on by default with a 2D / 3D button, also from Quick access in Day and Night. Tilted and shaded; the map engine has no real terrain. The shading works without signal with a second download, `romania-relief.pmtiles` (150 MB, same release as the map, made once by `offroad-relief.yml`); without it the phone asks Amazon (`s3.amazonaws.com`) for heights. See [docs/offroad-map.md](docs/offroad-map.md#3d).
 - **CI:** check scripts for GoPro, pitch and roll, Offroad, secrets, the Live page and the public Live links; a check for `PreviewView` in the APK.
 
@@ -196,7 +196,8 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| 2026-12-25 | `ade6e30` | see Actions | Way-back arrows redrawn as solid 3D bodies that hover over their shadow (the owner found the flat outline of build 137 wrong) |
+| 2026-12-25 | `4f8b95c` | see Actions | Tilt alerts only with the phone in the mount: red pulsing screen on by default, sound off until turned on by a button, alert angle in the Offroad settings; a phone moved in its mount no longer counts as a tilted car |
+| 2026-12-25 | `ade6e30` | 138 | Way-back arrows redrawn as solid 3D bodies that hover over their shadow (the owner found the flat outline of build 137 wrong) |
 | 2026-12-25 | `e3724cf` | 137 | Blue way-back arrows over the camera and on the map in every driving mode, full-screen Offroad camera, 3D map with shaded terrain and its own download |
 | 2026-12-24 | `4ba1aa0` | 136 | Live, its public link and the Parking link off on new installs, with *Who can watch?* when turned on; clips overlap by 1 s on Android; GPU plate blur, also on Telegram clips and Live; evidence signed by the phone; export without sound; VIN hidden; dashboard tiles moved by touch and hold; the app no longer closes when Live stops while starting |
 | 2026-12-24 | `5d289b6` | 135 | With the camera off the screen shows the Offroad map or a sensor dashboard (Day, Night, Parking, Offroad), values chosen in Settings; no more error when the camera is turned off during a photo; debug log of the last 7 days with *Send log* in Settings; themes alike in portrait and landscape; full-screen Offroad map with compass tape and way back; build number in *About* |
