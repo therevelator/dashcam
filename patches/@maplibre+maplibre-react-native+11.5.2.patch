@@ -23,10 +23,10 @@ index 321734a..2e0a2ed 100644
              callback,
 diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/SteepCamera.java b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/SteepCamera.java
 new file mode 100644
-index 0000000..f111394
+index 0000000..a1064bf
 --- /dev/null
 +++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/SteepCamera.java
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,47 @@
 +package org.maplibre.reactnative.components.camera;
 +
 +import android.util.Log;
@@ -49,6 +49,9 @@ index 0000000..f111394
 +    private SteepCamera() {}
 +
 +    static void allow(MapLibreMap map) {
++        // până la orizont încap zeci de plăci: detaliul maxim rămâne doar lângă mașină (contează numai peste 60°)
++        map.setTileLodMinRadius(1);
++        map.setTileLodScale(1.5);
 +        try {
 +            // R8 redenumește câmpurile și metodele obișnuite; clasa și metodele native își păstrează numele
 +            for (Field field : MapLibreMap.class.getDeclaredFields()) {
@@ -112,15 +115,18 @@ index 97ffd49..83293d2 100644
    cameraWithPadding.camera = nextCamera;
    cameraWithPadding.boundsPadding = padding;
 diff --git a/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m b/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
-index 2221274..9807aa9 100644
+index 2221274..2bda741 100644
 --- a/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
 +++ b/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
-@@ -25,6 +25,8 @@ static double const M2PI = M_PI * 2;
+@@ -25,6 +25,11 @@ static double const M2PI = M_PI * 2;
  - (instancetype)initWithFrame:(CGRect)frame {
    if (self = [super initWithFrame:frame]) {
      self.delegate = self;
 +    // DashCam: harta 3D arată orizontul, deci trece de 60°
 +    self.maximumPitch = 88;
++    // până la orizont încap zeci de plăci: detaliul maxim rămâne doar lângă mașină (contează numai peste 60°)
++    self.tileLodMinRadius = 1;
++    self.tileLodScale = 1.5;
  
      _pendingInitialLayout = YES;
      _lastTapPoint = CGPointZero;

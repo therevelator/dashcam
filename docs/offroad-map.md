@@ -33,7 +33,8 @@ The *3D / 2D* button on the full map (`settings.offroad.map3d`, on by default); 
 
 - 3D = seen from behind the car, close to the ground (zoom 17), tilted 66–77° so that the **horizon** sits at about a quarter of the screen, with a sky and haze above it. The angle depends on where the car stands on the screen (`pitchFor` in `src/lib/map/glide.ts`).
 - MapLibre accepts more than 60° only through our patch (`patches/@maplibre+…`): `SteepCamera.java` on Android, `maximumPitch` on iOS. It draws no sky, so `OffroadMap.tsx` does, at the height given by the real tilt read back from the map. If the patch stops working after an upgrade, the map stays at 60° and the sky is not drawn.
-- Hill shading, and buildings raised from zoom 15. MapLibre Native has **no terrain mesh**, so mountains are shaded and have contour lines, but do not rise from the ground.
+- Above 60° only the tiles near the car are loaded in full detail (tile LOD radius 1, scale 1.5, in the same patch), otherwise the view to the horizon is too heavy.
+- Hill shading, and buildings raised from zoom 15, at most 8 m so that they do not hide the road. MapLibre Native has **no terrain mesh**, so mountains are shaded and have contour lines, but do not rise from the ground.
 - Heights: `romania-relief.pmtiles` from the phone, otherwise public Mapzen tiles over the internet (AWS Open Data). With neither, only the shading is missing. The compass and the small map in the corner are flat and unshaded, to stay light.
 - `romania-relief.pmtiles` is a second download (*3D terrain, Romania*), handled by the same code as the map. Made by `tools/offroad-relief/relief.py` + `.github/workflows/offroad-relief.yml` from Copernicus GLO-30: terrarium PNG, 512 px, zoom 6–10, steps of 0.5 m (150 MB). Terrain does not change, so it is not rebuilt monthly.
 - The way back is a wide see-through blue line with arrows lying on it.

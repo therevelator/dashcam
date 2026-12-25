@@ -358,7 +358,7 @@ const SKIES: Record<MapTheme, [string, string]> = { day: ['#5f9fd6', '#dcebf5'],
 /** Cerul de deasupra orizontului și ceața în care se pierde depărtarea. Motorul hărții nu le desenează. */
 const Sky = memo(function Sky({ theme, horizon, tall }: { theme: MapTheme; horizon: number; tall: number }) {
   const [top, low] = SKIES[theme]
-  const haze = Math.round(tall * 0.09)
+  const haze = Math.round(tall * 0.11)
   const h = horizon + haze
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: h }}>
@@ -367,7 +367,7 @@ const Sky = memo(function Sky({ theme, horizon, tall }: { theme: MapTheme; horiz
           <LinearGradient id="sky" x1="0" y1="0" x2="0" y2={h} gradientUnits="userSpaceOnUse">
             <Stop offset={0} stopColor={top} />
             <Stop offset={horizon / h} stopColor={low} />
-            <Stop offset={(horizon + haze * 0.3) / h} stopColor={low} stopOpacity={0.65} />
+            <Stop offset={(horizon + haze * 0.4) / h} stopColor={low} stopOpacity={0.85} />
             <Stop offset={1} stopColor={low} stopOpacity={0} />
           </LinearGradient>
         </Defs>

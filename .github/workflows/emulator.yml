@@ -71,6 +71,7 @@ jobs:
           # alt motor grafic: pe swiftshader numele străzilor de pe hartă nu se desenează
           - { api: 34, suite: camoff, gpu: swangle_indirect }
           - { api: 34, suite: way, gpu: swangle_indirect }
+          - { api: 34, suite: flow }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

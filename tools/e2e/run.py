@@ -303,6 +303,18 @@ def way(a):
     a.back(); time.sleep(2); a.check(bool(a.find('^Încheie$')), 'Înapoi duce la ecranul Offroad'); a.shot('offroad-la-loc')
 
 
+def flow(a):
+    """harta în mers, filmată: ecran mic și camera oprită, ca emulatorul fără placă video să apuce să deseneze"""
+    a.put(lambda s: s.setdefault('cameraOff', {}).update(view='map')); a.wait('^Oprește camera$', 25); time.sleep(4)
+    a.tap('^Oprește camera$'); sh('wm size 360x760; wm density 160'); time.sleep(8)
+    a.gps.kmh = 60; time.sleep(25); a.shot('harta-3d'); a.film('mers-3d', 10)
+    a.gps.hdg = 40; a.film('curba-3d', 6)
+    a.put(lambda s: s['offroad'].update(map3d=False)); a.wait('^Oprește camera$|^Pornește camera$', 25); time.sleep(4)
+    if a.find('^Oprește camera$'): a.tap('^Oprește camera$')
+    time.sleep(15); a.shot('harta-2d'); a.film('mers-2d', 10)
+    sh('wm size reset; wm density reset')
+
+
 def no_frames(a):
     """pe emulatorul cu Android 9 codorul video nu primește cadre: aplicația trebuie să observe, nu să arate REC degeaba"""
     a.wait('^Pornește$', 25); a.tap('^Pornește$'); time.sleep(40); a.shot('fara-cadre'); a.say(a.texts()); a.say('buclă', a.clips())
@@ -381,6 +393,7 @@ SUITES = {
     'offroad': [first_run, offroad],
     'map': [first_run, offroad],
     'way': [first_run, way],
+    'flow': [first_run, flow],
 }
 if __name__ == '__main__':
     suite, apk, out = sys.argv[1:4]

@@ -265,7 +265,8 @@ export function mapStyle({ schema, theme, url, tiles, assets, feet = false, reli
       source: VECTOR,
       'source-layer': 'building',
       minzoom: 15,
-      paint: { 'fill-extrusion-color': p.building, 'fill-extrusion-height': m.own ? 6 : ['coalesce', ['get', 'render_height'], 6], 'fill-extrusion-opacity': 0.75 },
+      // de aproape de pământ, un bloc la înălțimea lui adevărată ar acoperi drumul și mașina
+      paint: { 'fill-extrusion-color': p.building, 'fill-extrusion-height': m.own ? 6 : ['min', 8, ['coalesce', ['get', 'render_height'], 6]], 'fill-extrusion-opacity': 0.6 },
     } as LayerSpecification)
 
   // ------------------------------------------------ numele și semnele
