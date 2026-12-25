@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-25. Covers the code up to `f7c3a7a`: recording and the app in the background, iPhone screen rotation on *Auto*, small map over the camera while driving, 2D / 3D button and two-finger tilt on the map shown with the camera off, OBD icon only while connected, map that glides between GPS positions, 3D view close to the ground with a horizon, tilt alerts as a red pulsing screen with the sound off by default, solid 3D way-back arrows that hover over the camera picture in every driving mode, full-screen Offroad camera, 3D map with shaded terrain.
+**Last updated:** 2026-12-25. Covers the code up to `48b3d2e`: no OBD button in the button bar, recording and the app in the background, iPhone screen rotation on *Auto*, small map over the camera while driving, 2D / 3D button and two-finger tilt on the map shown with the camera off, OBD icon only while connected, map that glides between GPS positions, 3D view close to the ground with a horizon, tilt alerts as a red pulsing screen with the sound off by default, solid 3D way-back arrows that hover over the camera picture in every driving mode, full-screen Offroad camera, 3D map with shaded terrain.
 
 ## Keep this file current
 
@@ -135,6 +135,7 @@ All the work that started on 2026-12-21 and is on `main`:
 
 From the latest pushes:
 
+- **Button bar without the OBD button:** browser pictures of all ten themes in both orientations only.
 - **The merge of build 141:** the three parts passed their own checks on separate branches; together they passed the type check and the check scripts before the push (`check_speed_map.mts` does not start, as before this batch: it imports a folder).
 - **iPhone screen rotation on *Auto*:** the cause was found in the library code (iPhones without a Home button refuse the lock that includes upside-down portrait); type check, generated iPhone configuration and trial compile only. To check: rotation both ways, and starting in portrait and in landscape. With the rotation lock on in Control Center, iPhone does not rotate the app.
 - **Background:** see the `bg` emulator suite for Android; never tried on a phone or an iPhone. To check: an hour of driving with navigation in front, screen off, a phone call during recording, battery use and heat, phones that kill background apps (Oppo, Samsung), and on iPhone the trip continuing after 10 minutes with another app open.
@@ -205,6 +206,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
+| 2026-12-25 | `48b3d2e` | 142 | OBD widgets button removed from the button bar in every theme (the owner had asked for it; build 141 only dimmed it); the values still show by themselves when the car connects, and can be hidden in Quick access, Settings or on the OBD screen. Offroad settings no longer say the screen must stay on |
 | 2026-12-25 | `f7c3a7a` | 141 | Small map over the camera while driving, with its own button; OBD icon only while connected, green save icon removed from the top bar; 2D / 3D button on the map shown with the camera off, two-finger tilt, map view remembered; Android keeps recording with another app open or the screen off, iPhone keeps GPS, sensors and the trip but not the camera; iPhone rotates again on *Auto* and starts the way the phone is held |
 | 2026-12-25 | `92e44ee` | 140 | The map no longer stops between GPS positions; 3D view close to the ground, with horizon and sky; tall buildings no longer hide the road |
 | 2026-12-25 | `4f8b95c` | 139 | Tilt alerts only with the phone in the mount: red pulsing screen on by default, sound off until turned on by a button, alert angle in the Offroad settings; a phone moved in its mount no longer counts as a tilted car |
@@ -214,4 +216,3 @@ Do not start these unless the owner asks:
 | 2026-12-24 | `5d289b6` | 135 | With the camera off the screen shows the Offroad map or a sensor dashboard (Day, Night, Parking, Offroad), values chosen in Settings; no more error when the camera is turned off during a photo; debug log of the last 7 days with *Send log* in Settings; themes alike in portrait and landscape; full-screen Offroad map with compass tape and way back; build number in *About* |
 | 2026-12-24 | `bc73d3e` | 134 | No more closing at first start on Android 9; GPS right after the first install, without a restart; a recording that receives no picture is noticed after 15 s and the camera restarted (Android); Offroad buttons no longer cut in portrait; Back closes Quick access; the startup warning hides after 20 s; photos named `FOTO_`; button names for screen readers in the older themes |
 | 2026-12-24 | `f544dd4` | 133 | Offroad map visible on Android, one Offroad settings screen, rollover alarm silent until zeroed, nothing records after *Finish*; clips saved only on triple tap, Save or a real hit; impacts only while recording or in Parking, severity from the shown g; P button and all themes redrawn, no g-force position setting; 30 limit for 300 m, truck and side-road signs filtered; measured maximum speed, new score rules, all exports at the top of *Trip details*, OBD only when the car answers; files written before they are used, trip saved after a force close; fast Auto exposure for high beams, no screen dimming (*Screen on* by default), Camera off button |
-| 2026-12-23 | `dfb5368` | 131 | In portrait the exposure pill moved from beside the zoom column to the top |
