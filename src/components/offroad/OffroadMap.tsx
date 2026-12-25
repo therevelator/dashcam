@@ -1,22 +1,24 @@
 import { Camera, type CameraRef, GeoJSONSource, Layer, Map, type MapRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native'
 import { memo, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { type NativeSyntheticEvent, StyleSheet, useWindowDimensions, View } from 'react-native'
-import Svg, { Path } from 'react-native-svg'
+import { type GestureResponderEvent, type NativeSyntheticEvent, StyleSheet, useWindowDimensions, View } from 'react-native'
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import type { ExpressionSpecification } from '@maplibre/maplibre-gl-style-spec'
 import { mapAssets } from '../../lib/map/assets'
 import { type Box, type LatLon, zoomFor } from '../../lib/map/geo'
+import { Glide, horizonAt, pitchFor } from '../../lib/map/glide'
 import { type MapSource, useRelief } from '../../lib/map/source'
 import { mapStyle, type MapTheme, PALETTES } from '../../lib/map/style'
-import { distM, isGap, type TrailPoint } from '../../lib/offroadCore'
+import { isGap, type TrailPoint } from '../../lib/offroadCore'
 
 const TRAIL = '#ff7a00'
 const ROUTE = '#12a5e8'
 /** punctele vechi ale traseului stau într-o sursă care se schimbă rar, ca să nu trecem 20 000 la fiecare metru */
 const CHUNK = 200
-/** cât se înclină harta 3D; peste atât numele din depărtare se calcă */
-const TILT = 55
-/** cât durează o mutare a camerei: puțin peste pasul busolei, ca mișcarea să curgă */
-const EASE_MS = 300
+/** harta 3D: cât din ecran e cer, de sus */
+const SKY = 0.24
+/** zoomul de pornire: 3D stă aproape de pământ, iar depărtarea se vede oricum până la orizont */
+const ZOOM = 15
+const ZOOM_3D = 17
 
 export interface MapObstacle extends LatLon {
   id: string
@@ -114,8 +116,7 @@ export const OffroadMap = memo(function OffroadMap({
   const camera = useRef<CameraRef>(null)
   /** degetul e pe hartă: camera nu o trage înapoi */
   const touching = useRef(false)
-  // înclinată se vede departe: puțin mai de sus, ca să încapă și dealurile
-  const zoom = useRef(tilted ? 14 : 15)
+  const zoom = useRef(tilted ? ZOOM_3D : ZOOM)
   const failed = useRef(onError)
   failed.current = onError
 
@@ -138,28 +139,49 @@ export const OffroadMap = memo(function OffroadMap({
   // busola și harta din colț sunt mici: umbrele nu s-ar vedea, dar ar costa
   const relief = compact ? null : heights
   const style = useMemo(() => (assets ? mapStyle({ schema, url, tiles, theme, assets, feet, relief, raised: tilted }) : null), [assets, schema, url, tiles, theme, feet, relief, tilted])
-  const pitch = tilted ? TILT : 0
+  // pe tot ecranul mașina stă jos, ca să se vadă drumul din față
+  const tall = size.h || win.height
+  const lookAhead = !compact && headingUp ? Math.round((tall - below) * (tilted ? 0.48 : 0.3)) : 0
+  const car = 0.5 + (lookAhead - below) / 2 / tall
+  const pitch = tilted ? pitchFor(car, SKY) : 0
+  const flat = useRef(!tilted)
+  if (flat.current === tilted) {
+    flat.current = !tilted
+    zoom.current = Math.max(5, Math.min(19, zoom.current + (tilted ? ZOOM_3D - ZOOM : ZOOM - ZOOM_3D)))
+  }
 
-  // pe tot ecranul mașina stă în treimea de jos, ca să se vadă drumul din față
-  const lookAhead = !compact && headingUp ? Math.round(((size.h || win.height) - below) * 0.3) : 0
-  const place = follow ? pos : null
-  useEffect(() => {
-    if (!place || touching.current || !size.w) return
-    if (meters != null) zoom.current = zoomFor(place.lat, meters, size.w / 2)
+  const glide = useRef(new Glide()).current
+  const next = useRef<ReturnType<typeof setTimeout>>(undefined)
+  /** duce camera unde va fi mașina la capătul mișcării, apoi se cheamă singură cât timp mașina merge */
+  const drive = useRef<(ms?: number) => void>(() => {})
+  drive.current = (ms) => {
+    clearTimeout(next.current)
+    if (!follow || !pos || touching.current || !size.w) return
+    const now = Date.now()
+    const live = glide.live(now)
+    const span = ms ?? glide.span(now)
+    const to = glide.at(now + span) ?? pos
+    if (meters != null) zoom.current = zoomFor(to.lat, meters, size.w / 2)
     try {
       camera.current?.easeTo({
-        center: [place.lon, place.lat],
+        center: [to.lon, to.lat],
         zoom: zoom.current,
         ...(headingUp ? heading != null && { bearing: heading } : { bearing: 0 }),
         padding: { top: lookAhead, right: 0, bottom: below, left: 0 },
         pitch,
-        duration: EASE_MS,
+        duration: span,
         easing: 'linear',
       })
     } catch {
       // camera nu e încă legată de hartă: vine următoarea poziție
     }
-  }, [place, heading, headingUp, meters, size.w, lookAhead, below, style, pitch])
+    if (live) next.current = setTimeout(() => drive.current(), span * 0.8)
+  }
+  useEffect(() => {
+    if (pos) glide.fix(pos, Date.now())
+    drive.current()
+  }, [glide, pos, follow, heading, headingUp, meters, size.w, lookAhead, below, style, pitch])
+  useEffect(() => () => clearTimeout(next.current), [])
   // mutată cu degetul, harta nu mai e condusă de efectul de mai sus: înclinarea se schimbă separat
   useEffect(() => {
     try {
@@ -168,8 +190,54 @@ export const OffroadMap = memo(function OffroadMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pitch])
 
+  // cerul se desenează după înclinarea pe care o are harta cu adevărat, nu după cea cerută
+  const [real, setReal] = useState(pitch)
+  useEffect(() => {
+    if (!pitch) return setReal(0)
+    const t = setTimeout(() => map.current?.getPitch().then((p) => setReal(Math.round(p * 2) / 2), () => {}), 1500)
+    return () => clearTimeout(t)
+  }, [pitch, style, size.w])
+  const horizon = Math.round(tall * horizonAt(car, pitch ? real || pitch : 0))
+
+  // Degetele se urmăresc aici, nu din evenimentele hărții: cu harta mereu în mers, ea nu mai anunță când începe un gest.
+  const hand = useRef({ x: 0, y: 0, many: false, moved: false })
+  const later = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(later.current), [])
+  const letGo = () => {
+    clearTimeout(later.current)
+    touching.current = false
+    drive.current()
+  }
+  const touch = compact
+    ? undefined
+    : {
+        onTouchStart: ({ nativeEvent: e }: GestureResponderEvent) => {
+          clearTimeout(later.current)
+          clearTimeout(next.current)
+          touching.current = true
+          if (e.touches.length > 1) hand.current.many = true
+          else hand.current = { x: e.pageX, y: e.pageY, many: false, moved: false }
+        },
+        // doar apropiată sau rotită, harta rămâne pe mașină; trasă cu peste o optime de ecran, nu
+        onTouchMove: ({ nativeEvent: e }: GestureResponderEvent) => {
+          const h = hand.current
+          if (h.many || h.moved || !follow || Math.hypot(e.pageX - h.x, e.pageY - h.y) < Math.min(size.w, size.h) / 8) return
+          h.moved = true
+          onPan?.()
+        },
+        onTouchEnd: ({ nativeEvent: e }: GestureResponderEvent) => {
+          // harta mai alunecă puțin după deget; onMoved spune când s-a oprit
+          if (!e.touches.length) later.current = setTimeout(letGo, 1200)
+        },
+        onTouchCancel: () => {
+          later.current = setTimeout(letGo, 1200)
+        },
+      }
+
   const settle = async (v: Partial<{ zoom: number; box: Box }>) => {
     if (v.zoom != null) zoom.current = v.zoom
+    // pe mașină, zoomul merge odată cu mersul: o mutare separată l-ar opri pe loc
+    if (follow && !v.box) return drive.current(350)
     try {
       if (v.box) camera.current?.fitBounds(v.box, { padding: { top: 90, right: 70, bottom: 90 + below, left: 70 }, duration: 500, easing: 'ease' })
       else camera.current?.zoomTo(zoom.current, { duration: 200 })
@@ -184,14 +252,12 @@ export const OffroadMap = memo(function OffroadMap({
   const onMoved = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => {
     const v = e.nativeEvent
     const center = { lon: v.center[0], lat: v.center[1] }
-    if (v.userInteraction) {
-      zoom.current = v.zoom
-      // doar apropiată sau rotită, harta rămâne pe mașină; mutată cu peste o optime de ecran, nu;
-      // înclinată, partea de sus e mult mai departe, deci pragul crește
-      const perPoint = ((40_075_016.686 * Math.cos((center.lat * Math.PI) / 180)) / 512 / 2 ** v.zoom) * (tilted ? 2 : 1)
-      if (pos && follow && distM(center, pos) / perPoint > Math.abs(lookAhead - below) / 2 + Math.min(size.w, size.h) / 8) onPan?.()
+    if (touching.current) {
+      if (v.userInteraction) {
+        zoom.current = v.zoom
+        letGo()
+      }
     } else if (!follow) zoom.current = v.zoom
-    touching.current = false
     onCenter?.(center)
   }
 
@@ -211,13 +277,14 @@ export const OffroadMap = memo(function OffroadMap({
   const back = useMemo(() => line(route ? [route.map((p) => [p.lon, p.lat])] : []), [route])
   const first = trail[0]
   const marks = useMemo(() => collection([...(first ? [point(first, { color: '#24a854' })] : []), ...obstacles.map((o) => point(o, { color: o.color }))]), [first, obstacles])
-  const arrow = follow && (headingUp || heading == null)
+  // pe mașină, săgeata stă fixă pe ecran și în modul cu nordul în sus: pusă pe hartă ar sări la fiecare poziție GPS
+  const arrow = follow
   const me = useMemo(() => collection(pos && !arrow ? [point(pos, { heading: heading ?? 0, icon: heading == null ? 'dot' : 'me' })] : []), [pos, heading, arrow])
 
   if (!style) return <View style={[StyleSheet.absoluteFill, { backgroundColor: PALETTES[theme].land }]} />
   const initial = start ? { bounds: start, padding: { top: pad, right: pad, bottom: pad, left: pad } } : { center: (pos ? [pos.lon, pos.lat] : [25, 45.9]) as [number, number], zoom: pos ? zoom.current : 6, pitch, bearing: headingUp ? heading ?? 0 : 0, padding: { top: follow ? lookAhead : 0, right: 0, bottom: follow ? below : 0, left: 0 } }
   return (
-    <View style={StyleSheet.absoluteFill} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    <View style={StyleSheet.absoluteFill} {...touch} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <Map
         // altă sursă = altă hartă; motorul nu schimbă bine sursele unui stil pornit
         key={url ?? tiles?.[0]}
@@ -226,7 +293,7 @@ export const OffroadMap = memo(function OffroadMap({
         mapStyle={style}
         // o suprafață separată n-ar putea fi tăiată rotund și ar trece peste preview-ul camerei
         androidView="texture"
-        preferredFramesPerSecond={compact ? 20 : 30}
+        preferredFramesPerSecond={compact ? 30 : 60}
         dragPan={!compact}
         touchZoom={!compact}
         doubleTapZoom={!compact}
@@ -236,9 +303,6 @@ export const OffroadMap = memo(function OffroadMap({
         logo={false}
         compass={false}
         scaleBar={false}
-        onRegionWillChange={(e) => {
-          if (e.nativeEvent.userInteraction) touching.current = true
-        }}
         onRegionDidChange={onMoved}
         onDidFailLoadingMap={onError}
       >
@@ -277,14 +341,38 @@ export const OffroadMap = memo(function OffroadMap({
           />
         </GeoJSONSource>
       </Map>
+      {horizon > 0 && <Sky theme={theme} horizon={horizon} tall={tall} />}
       {/* cât harta urmează mașina, săgeata stă pe loc și drumul curge pe sub ea */}
       {arrow && pos && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', paddingTop: lookAhead, paddingBottom: below }]}>
-          <Svg width={40} height={40} style={tilted ? { transform: [{ perspective: 300 }, { rotateX: `${TILT - 10}deg` }, { scale: 1.35 }] } : undefined}>
+          <Svg width={40} height={40} style={{ transform: [...(tilted ? [{ perspective: 300 }, { rotateX: '55deg' }, { scale: 1.35 }] : []), { rotateZ: `${headingUp ? 0 : heading ?? 0}deg` }] }}>
             <Path d={heading == null ? 'M20,11a9,9 0 1 0 0.01,0Z' : 'M20,4L33,35L20,28L7,35Z'} fill="#1f8fff" stroke="#fff" strokeWidth={3.5} strokeLinejoin="round" />
           </Svg>
         </View>
       )}
+    </View>
+  )
+})
+
+const SKIES: Record<MapTheme, [string, string]> = { day: ['#5f9fd6', '#dcebf5'], night: ['#05080f', '#2b3a4d'], hud: ['#000000', '#101820'] }
+/** Cerul de deasupra orizontului și ceața în care se pierde depărtarea. Motorul hărții nu le desenează. */
+const Sky = memo(function Sky({ theme, horizon, tall }: { theme: MapTheme; horizon: number; tall: number }) {
+  const [top, low] = SKIES[theme]
+  const haze = Math.round(tall * 0.09)
+  const h = horizon + haze
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: h }}>
+      <Svg width="100%" height={h}>
+        <Defs>
+          <LinearGradient id="sky" x1="0" y1="0" x2="0" y2={h} gradientUnits="userSpaceOnUse">
+            <Stop offset={0} stopColor={top} />
+            <Stop offset={horizon / h} stopColor={low} />
+            <Stop offset={(horizon + haze * 0.3) / h} stopColor={low} stopOpacity={0.65} />
+            <Stop offset={1} stopColor={low} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height={h} fill="url(#sky)" />
+      </Svg>
     </View>
   )
 })

@@ -1066,7 +1066,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   tunnelErrRef.current = liveStatus.linkError
   // busolă (magnetometru) și altitudine / pantă (barometru), dacă telefonul le are
   const orient = useOrientationSensors(
-    { compass: settings.sensors.compass && visible, barometer: settings.sensors.barometer },
+    { compass: settings.sensors.compass && visible, barometer: settings.sensors.barometer, fast: wayMap || camOff },
     gpsFixRef,
   )
   const orientRef = useRef(orient)

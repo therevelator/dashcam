@@ -85,6 +85,12 @@ class App:
         except Exception as e:
             self.say('poza nu a ieșit', name, e)
 
+    def film(self, name, s=8):
+        """filmează ecranul: o poză nu arată dacă harta curge sau sare"""
+        self.n += 1
+        sh(f'screenrecord --time-limit {s} --size 540x1140 /data/local/tmp/f.mp4', timeout=s + 30)
+        adb('pull', '/data/local/tmp/f.mp4', f'{self.out}/{self.n:03d}-{name}.mp4')
+
     # ---- ecran ----
     def nodes(self):
         for _ in range(3):

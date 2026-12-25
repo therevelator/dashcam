@@ -282,6 +282,7 @@ def way(a):
     a.check(bool(a.find('până la start')), 'pe drum pornește întoarcerea'); a.check(bool(a.find('întoarce mașina')), 'cu spatele la drum spune să întorci')
     a.gps.hdg = 270; time.sleep(5); both('drum-inapoi', 1)
     a.tap('^Harta pe tot ecranul$'); both('drum-harta-3d', 10)
+    a.gps.kmh = 60; time.sleep(4); a.film('harta-mers'); a.gps.hdg = 0; a.film('harta-curba', 5); a.gps.hdg = 270
     a.check(bool(a.find('^Harta plată$')), 'harta se deschide 3D'); a.tap('^Harta plată$'); time.sleep(4); a.shot('drum-harta-2d')
     a.check(a.settings()['offroad'].get('map3d') is False, '2D se ține minte'); a.tap('^Harta 3D$')
     a.back(); time.sleep(2); a.check(bool(a.find('^Acces rapid$')), 'Înapoi din hartă duce la cameră')

@@ -1,0 +1,121 @@
+diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/CameraStop.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/CameraStop.kt
+index 321734a..2e0a2ed 100644
+--- a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/CameraStop.kt
++++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/CameraStop.kt
+@@ -106,9 +106,17 @@ class CameraStop {
+             builder.tilt(pitch!!)
+         }
+ 
++        // DashCam: peste 60° constructorul de mai sus taie înclinarea
++        var position = builder.build()
++        val steep = pitch
++        if (steep != null && steep > 60.0) {
++            SteepCamera.allow(map)
++            position = SteepCamera.tilt(position, steep)
++        }
++
+         return CameraUpdateItem(
+             map,
+-            newCameraPosition(builder.build()),
++            newCameraPosition(position),
+             duration,
+             easing,
+             callback,
+diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/SteepCamera.java b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/SteepCamera.java
+new file mode 100644
+index 0000000..0952ada
+--- /dev/null
++++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/camera/SteepCamera.java
+@@ -0,0 +1,39 @@
++package org.maplibre.reactnative.components.camera;
++
++import android.util.Log;
++
++import org.maplibre.android.camera.CameraPosition;
++import org.maplibre.android.constants.MapLibreConstants;
++import org.maplibre.android.maps.MapLibreMap;
++
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++
++/**
++ * DashCam: motorul hărții desenează și peste 60° (se vede orizontul), dar partea Java taie la 60°.
++ * Pe iPhone limita se schimbă din maximumPitch. Dacă nu reușim, harta rămâne la 60°.
++ */
++final class SteepCamera {
++    /** limita motorului scade când mașina stă jos pe ecran, deci lăsăm loc peste cât cerem */
++    private static final double LIMIT = 88;
++
++    private SteepCamera() {}
++
++    static void allow(MapLibreMap map) {
++        try {
++            Field field = MapLibreMap.class.getDeclaredField("nativeMapView");
++            field.setAccessible(true);
++            Object nativeMap = field.get(map);
++            Method set = nativeMap.getClass().getMethod("setMaxPitch", double.class);
++            set.setAccessible(true);
++            set.invoke(nativeMap, LIMIT);
++        } catch (Throwable e) {
++            Log.w("SteepCamera", "Harta rămâne la 60 de grade", e);
++        }
++    }
++
++    static CameraPosition tilt(CameraPosition p, double pitch) {
++        if (pitch <= MapLibreConstants.MAXIMUM_PITCH) return p;
++        return new CameraPosition(p.target, p.centerAltitude, p.zoom, pitch, p.bearing, p.roll, p.fov, p.padding);
++    }
++}
+diff --git a/node_modules/@maplibre/maplibre-react-native/ios/components/camera/CameraUpdateItem.m b/node_modules/@maplibre/maplibre-react-native/ios/components/camera/CameraUpdateItem.m
+index 97ffd49..83293d2 100644
+--- a/node_modules/@maplibre/maplibre-react-native/ios/components/camera/CameraUpdateItem.m
++++ b/node_modules/@maplibre/maplibre-react-native/ios/components/camera/CameraUpdateItem.m
+@@ -74,11 +74,8 @@
+   bool hasSetAltitude = false;
+ 
+   if ([self _isCenterValid:_cameraStop.center]) {
+-    MLNCoordinateBounds boundsFromCoord = {.sw = _cameraStop.center, .ne = _cameraStop.center};
+-    MLNMapCamera *boundsCamera = [mapView camera:nextCamera
+-                         fittingCoordinateBounds:boundsFromCoord
+-                                     edgePadding:padding];
+-    nextCamera.centerCoordinate = boundsCamera.centerCoordinate;
++    // DashCam: trecut prin ecran și înapoi, un punct de dincolo de orizont iese greșit
++    nextCamera.centerCoordinate = _cameraStop.center;
+   } else if ([self _areBoundsValid:_cameraStop.bounds]) {
+     MLNMapCamera *boundsCamera = [mapView camera:nextCamera
+                          fittingCoordinateBounds:_cameraStop.bounds
+@@ -92,16 +89,17 @@
+     nextCamera.heading = [_cameraStop.bearing floatValue];
+   }
+ 
++  // DashCam: înainte de altitudine, care depinde de înclinare; altfel zoomul sare la trecerea 2D / 3D
++  if (_cameraStop.pitch != nil) {
++    nextCamera.pitch = [_cameraStop.pitch floatValue];
++  }
++
+   if (_cameraStop.zoom != nil && hasSetAltitude == false) {
+     nextCamera.altitude = [mapView altitudeFromZoom:[_cameraStop.zoom doubleValue]
+                                          atLatitude:nextCamera.centerCoordinate.latitude
+                                             atPitch:nextCamera.pitch];
+   }
+ 
+-  if (_cameraStop.pitch != nil) {
+-    nextCamera.pitch = [_cameraStop.pitch floatValue];
+-  }
+-
+   MLRNCameraWithPadding *cameraWithPadding = [[MLRNCameraWithPadding alloc] init];
+   cameraWithPadding.camera = nextCamera;
+   cameraWithPadding.boundsPadding = padding;
+diff --git a/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m b/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
+index 2221274..9807aa9 100644
+--- a/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
++++ b/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
+@@ -25,6 +25,8 @@ static double const M2PI = M_PI * 2;
+ - (instancetype)initWithFrame:(CGRect)frame {
+   if (self = [super initWithFrame:frame]) {
+     self.delegate = self;
++    // DashCam: harta 3D arată orizontul, deci trece de 60°
++    self.maximumPitch = 88;
+ 
+     _pendingInitialLayout = YES;
+     _lastTapPoint = CGPointZero;
