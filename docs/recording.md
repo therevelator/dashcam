@@ -79,7 +79,7 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 
 **On screen while it is off** (Day, Night, Parking, Offroad), chosen in *Settings → Screen and theme*:
 
-- **Offroad map**, the same one as in [offroad-map.md](offroad-map.md), under the theme's own controls; it follows the car. With no downloaded map and no internet, the dashboard takes its place and the map returns by itself.
+- **Offroad map**, the same one as in [offroad-map.md](offroad-map.md), under the theme's own controls; it follows the car. A 2D / 3D button, and in 3D two fingers change the angle. The map source is written at the very bottom, under the theme's dashboard; it is readable on the full map. With no downloaded map and no internet, the dashboard takes its place and the map returns by itself.
 - **Sensor dashboard**, full screen: speed with the road's limit, direction, altitude, slope, g-force, trip, average and top speed, GPS accuracy, phone, and optionally free space, time and OBD values. What the phone does not measure is "—". Touch and hold a tile to move it; the others make room, and the list scrolls near the edges. The speed tile goes to the top or bottom, or left or right in landscape. The order is kept (`cameraOff.order`, `speedEnd`; `src/components/DragTiles.tsx`), and *Original order* in Settings resets it. Screen readers get *move* actions.
 - In Offroad the map takes the camera's place in the compass and the dashboard opens over the screen, with tilt.
 
