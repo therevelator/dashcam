@@ -902,7 +902,8 @@ export function useSignRecognizer(
     const tick = async () => {
       if (stop) return
       const view = previewRef?.current
-      if (view && !holdRef.current && !busy.current && Date.now() - startedAt >= gap) {
+      // în fundal preview-ul stă pe ultima imagine
+      if (view && AppState.currentState === 'active' && !holdRef.current && !busy.current && Date.now() - startedAt >= gap) {
         busy.current = true
         const t = Date.now()
         startedAt = t

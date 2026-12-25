@@ -6,9 +6,30 @@
 - When the loop goes over its size limit, or free space drops under the minimum (default 2 GB), the oldest segments are deleted. Suggested loop size: 8 GB at 1080p, 16 or 32 GB at 4K.
 - Segments overlap by 1 s, so nothing is lost at the joint. **iPhone**: persistent recorder. **Android** 🧪: one CameraX recording keeps running and its encoded frames are written into two files for that second (`LoopRecording.kt` in the VisionCamera patch). The new file starts from the last key frame, kept in memory; nothing is encoded twice. A segment that ends before the next one is asked for leaves the recording running 1.5 s without a file, so the next one still joins. If the phone was turned since the recording began, the old way applies once: close, then start (the direction is written once per recording).
 - A watchdog detects a stuck recorder (start timeout 8 s, or 3 segments shorter than 3 s in a row, or on Android no data in the file 15 s after the start). It retries with a new video output, then a full camera session reset, with growing pauses (2 → 60 s). After 6 rounds it stops and sends a Telegram alert. 🧪
-- Recording only runs with the app in the foreground. iOS never allows the camera in the background; on Android there is no camera foreground service yet.
+- With another app in front or the screen off, see [Background](#background-).
 
 Code: `src/hooks/useLoopRecorder.ts`, `src/hooks/useCameraEngine.ts`, `src/lib/storage.ts`.
+
+## Background 🧪
+
+Works while something is being recorded: a drive, Parking or an Offroad track. It starts by itself and ends 15 s after the recording and the trip are over. Nothing starts from the background.
+
+| | Android | iPhone |
+|---|---|---|
+| Video and sound | yes | **no**: iOS takes the camera from any app that is not on screen (only video-call apps are exempt, see [Apple's answer](https://developer.apple.com/forums/thread/855269)). The clip closes when you leave and a new one starts when you return, with a message and a journal entry |
+| GPS, speed, trip, map limits | yes | yes, with the blue location mark; stops after 30 min of standing still in the background |
+| Accelerometer, gyroscope: impacts, braking, turns, potholes | yes | yes, without a clip |
+| OBD, GoPro over Bluetooth | yes | yes |
+| Parking | yes | no, it needs the camera. A drive in the background does not switch to Parking |
+| Traffic signs | yes, from camera frames; paused where they are read from the preview (Rear + Front, old Android above 1080p) | no |
+| Live video, Auto exposure | paused (they read the preview); exposure keeps its last value | – |
+
+- **Android**: `KeepAliveService.kt`, a foreground service of type camera, microphone and location. Permanent notification with **Stop** (missing in Offroad, where only *Finish* ends the track). Stop closes the clip and the trip and leaves Parking. Closing the app from the recent apps list does the same. It must start while the app is on screen: Android does not give the camera to a service started from the background.
+- The service also keeps JavaScript timers running (a headless task that never ends, registered in `index.ts`), the GPS and sensors of Expo (`patches/expo-location`, `patches/expo-sensors`, both built from source through `expo.autolinking` in `package.json`) and React Native's drawing, which would otherwise pile up until you return.
+- **iPhone**: `BackgroundKeeper.swift` follows the location with the *While using the app* permission, which keeps the whole app awake. Background positions come from there, the ones on screen from `expo-location`. Background modes in `app.json`: `location`, `bluetooth-central`.
+- Phones that kill background apps (Samsung, Oppo, Xiaomi): take the app out of battery optimization in *Settings → System status*.
+
+Code: `src/lib/background.ts`, `src/hooks/useBackground.ts`. Test: `bg` suite in `tools/e2e/run.py`.
 
 ## Saving clips ✅
 

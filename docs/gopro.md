@@ -27,7 +27,7 @@ After that, opening IronGate Drive in a driving mode connects to the camera, whi
 
 ## Behaviour
 
-- Records while the phone records, in driving modes. A phone pause under 5 s (segment or resolution change) does not stop the camera. In Parking mode and in the background it stops and disconnects.
+- Records while the phone records, in driving modes. A phone pause under 5 s (segment or resolution change) does not stop the camera. In Parking mode it stops and disconnects; in the background it keeps recording as long as the app does (see [recording.md](recording.md#background-)) 🧪.
 - Every impact, hard brake, accident and manual save adds a HiLight tag. If the camera was still starting, the tag is sent when recording begins (up to 30 s).
 - If the link drops while recording, the camera keeps recording and the app reconnects (3 s to 30 s backoff). If the app is killed, stop the camera with its button.
 - Only a recording the app asked for, or found running while the phone records, is stopped by the app.

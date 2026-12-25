@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar'
 import * as Location from 'expo-location'
 import * as MediaLibrary from 'expo-media-library'
 import { useEffect, useRef, useState } from 'react'
-import { BackHandler, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { BackHandler, Linking, Modal, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera'
 import { colors } from './src/components/ui'
@@ -88,6 +88,8 @@ export default function App() {
         await Location.requestForegroundPermissionsAsync().catch(() => null)
         updateSettings((s) => ({ ...s, permissionsAsked: true }))
       }
+      // notificarea cu „Oprește” cât filmăm în fundal; sistemul întreabă cel mult de două ori, apoi tace
+      if (Platform.OS === 'android' && Number(Platform.Version) >= 33) await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => null)
       // după dialogurile de permisiuni: o dată, Stare sistem (optimizarea bateriei, GPS, spațiu etc.)
       if (!getSettings().systemStatusSeen) {
         updateSettings((s) => ({ ...s, systemStatusSeen: true }))

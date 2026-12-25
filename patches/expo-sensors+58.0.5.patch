@@ -1,0 +1,27 @@
+diff --git a/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/SensorProxy.kt b/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/SensorProxy.kt
+index 4bface7..9d39034 100644
+--- a/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/SensorProxy.kt
++++ b/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/SensorProxy.kt
+@@ -59,6 +59,8 @@ class SensorProxy(
+   }
+ 
+   fun onHostPause() {
++    // DashCam: cât ține serviciul de înregistrare (KeepAliveService), senzorii merg și în fundal
++    if (System.getProperty("dashcam.keepAlive") == "1") return
+     if (isObserving) {
+       sensorKernelServiceSubscription.stopObserving()
+     }
+diff --git a/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/modules/DeviceMotionModule.kt b/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/modules/DeviceMotionModule.kt
+index 033d076..1851e70 100644
+--- a/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/modules/DeviceMotionModule.kt
++++ b/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/modules/DeviceMotionModule.kt
+@@ -124,7 +124,8 @@ class DeviceMotionModule : Module(), SensorEventListener2 {
+     }
+ 
+     OnActivityEntersBackground {
+-      if (isObserving) {
++      // DashCam: vezi SensorProxy.onHostPause
++      if (isObserving && System.getProperty("dashcam.keepAlive") != "1") {
+         subscriptions.forEach { it.stopObserving() }
+       }
+     }

@@ -1,5 +1,6 @@
 import * as Location from 'expo-location'
 import { useEffect, useRef, useState } from 'react'
+import { onBackgroundLocation } from '../../modules/dashcam-storage/src'
 import { FixClock } from '../lib/speedCore'
 
 export interface GpsFix {
@@ -27,6 +28,8 @@ export function useLocation(enabled: boolean, onFix?: (fix: GpsFix, t: number) =
   const [fix, setFix] = useState<GpsFix | null>(null)
   const each = useRef(onFix)
   each.current = onFix
+  /** propunerea Android de a porni locația se arată o singură dată, nu la fiecare repornire */
+  const asked = useRef(false)
 
   useEffect(() => {
     if (!enabled) {
@@ -36,6 +39,14 @@ export function useLocation(enabled: boolean, onFix?: (fix: GpsFix, t: number) =
     let sub: Location.LocationSubscription | null = null
     let cancelled = false
     const clock = new FixClock()
+    const push = (next: GpsFix, stamp: number) => {
+      each.current?.(next, clock.time(stamp, Date.now()))
+      setFix(next)
+      if (staleTimer) clearTimeout(staleTimer)
+      staleTimer = setTimeout(() => setFix(null), 5000)
+    }
+    // iPhone, cu aplicația în fundal
+    const offBg = onBackgroundLocation(({ timestamp, ...next }) => !cancelled && push(next, timestamp))
     let staleTimer: ReturnType<typeof setTimeout> | null = null
     let retryTimer: ReturnType<typeof setTimeout> | null = null
     // La prima instalare ecranul camerei pornește înaintea răspunsului la permisiune, iar locația poate fi
@@ -61,19 +72,18 @@ export function useLocation(enabled: boolean, onFix?: (fix: GpsFix, t: number) =
             altitude: loc.coords.altitude ?? null,
             heading: loc.coords.heading != null && loc.coords.heading >= 0 ? loc.coords.heading : null,
           }
-          each.current?.(next, clock.time(loc.timestamp, Date.now()))
-          setFix(next)
-          if (staleTimer) clearTimeout(staleTimer)
-          staleTimer = setTimeout(() => setFix(null), 5000)
+          push(next, loc.timestamp)
         },
       )
       if (cancelled) s.remove()
       else sub = s
     }
-    watch(true).catch(retry)
+    watch(!asked.current).catch(retry)
+    asked.current = true
     return () => {
       cancelled = true
       sub?.remove()
+      offBg()
       if (staleTimer) clearTimeout(staleTimer)
       if (retryTimer) clearTimeout(retryTimer)
     }

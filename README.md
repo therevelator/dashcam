@@ -29,7 +29,7 @@ No `android/` / `ios/` folders in the repo (`npx expo prebuild` generates them).
 
 ## Known limitations
 
-- Recording only with the app in the foreground; iOS never allows the camera in the background.
+- On iPhone the camera stops while another app is on screen (iOS rule); GPS, sensors and the trip continue. Android records in the background too.
 - On Android segments cannot overlap, so a few frames can be lost between segments.
 - Live video is Android only.
 

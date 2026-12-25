@@ -1209,3 +1209,103 @@ index 0000000..9bc2091
 +    return (outW, outH, luma)
 +  }
 +}
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/views/HybridPreviewView.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/views/HybridPreviewView.kt
+index dcbc15d..324dbb9 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/views/HybridPreviewView.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/views/HybridPreviewView.kt
+@@ -1,13 +1,20 @@
+ package com.margelo.nitro.camera.views
+ 
+ import android.graphics.Matrix
++import android.graphics.SurfaceTexture
+ import android.util.Log
+ import android.view.MotionEvent
++import android.view.Surface
+ import android.view.View
+ import androidx.annotation.UiThread
+ import androidx.camera.core.MeteringPointFactory
++import androidx.camera.core.Preview
++import androidx.camera.core.SurfaceRequest
+ import androidx.camera.view.PreviewView
++import androidx.core.content.ContextCompat
+ import androidx.lifecycle.Observer
++import com.facebook.react.bridge.LifecycleEventListener
++import com.facebook.react.common.LifecycleState
+ import com.facebook.react.uimanager.ThemedReactContext
+ import com.margelo.nitro.camera.HybridCameraPreviewOutputSpec
+ import com.margelo.nitro.camera.HybridGestureControllerSpec
+@@ -89,7 +96,48 @@ class HybridPreviewView(
+   private var cameraSpaceToViewPixelsMatrix: Matrix? = null
+   private val pixelRatio: Float
+ 
++  // [dashcam patch] The app can record with its window hidden (foreground service). When the session is
++  // reconfigured then (e.g. Parking -> driving), PreviewView creates a new TextureView, which only gets a
++  // surface once it is drawn, i.e. never: CameraX times out waiting for it and the camera does not open.
++  // Hand out an off-screen surface until the app is back, then ask for the real one.
++  private var usesHiddenSurface = false
++  private val surfaceProvider =
++    Preview.SurfaceProvider { request ->
++      val isHidden =
++        context.reactApplicationContext.lifecycleState != LifecycleState.RESUMED && previewView.windowVisibility != View.VISIBLE
++      usesHiddenSurface = isHidden
++      if (isHidden) provideHiddenSurface(request) else previewView.surfaceProvider.onSurfaceRequested(request)
++    }
++  private val hostListener =
++    object : LifecycleEventListener {
++      override fun onHostResume() {
++        if (!usesHiddenSurface) return
++        usesHiddenSurface = false
++        uiScope.launch {
++          previewOutput?.let { previewOutput -> connectPreviewOutput(previewOutput) }
++        }
++      }
++
++      override fun onHostPause() = Unit
++
++      override fun onHostDestroy() = Unit
++    }
++
++  @UiThread
++  private fun provideHiddenSurface(request: SurfaceRequest) {
++    Log.i(TAG, "PreviewView is not on screen, using a hidden surface.")
++    // never read from: like a TextureView that is not drawn, it drops old frames instead of blocking the camera
++    val texture = SurfaceTexture(0)
++    texture.setDefaultBufferSize(request.resolution.width, request.resolution.height)
++    val surface = Surface(texture)
++    request.provideSurface(surface, ContextCompat.getMainExecutor(context)) {
++      surface.release()
++      texture.release()
++    }
++  }
++
+   init {
++    context.addLifecycleEventListener(hostListener)
+     previewView.installHierarchyFitter()
+     previewView.previewStreamState.observeForever(this)
+     previewView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+@@ -102,6 +150,7 @@ class HybridPreviewView(
+ 
+   override fun dispose() {
+     super.dispose()
++    context.removeLifecycleEventListener(hostListener)
+     previewView.previewStreamState.removeObserver(this)
+   }
+ 
+@@ -169,7 +218,7 @@ class HybridPreviewView(
+     // 1. Downcast
+     val previewOutput = previewOutput as? NativePreviewOutput ?: throw Error("PreviewOutput is not of type `NativePreviewOutput`!")
+     // 2. Set surfaceProvider on UI Thread
+-    previewOutput.setSurfaceProvider(previewView.surfaceProvider)
++    previewOutput.setSurfaceProvider(surfaceProvider)
+   }
+ 
+   @UiThread
+@@ -177,7 +226,7 @@ class HybridPreviewView(
+     // 1. Downcast
+     val previewOutput = previewOutput as? NativePreviewOutput ?: throw Error("PreviewOutput is not of type `NativePreviewOutput`!")
+     // 2. Remove surfaceProvider on UI Thread
+-    previewOutput.removeSurfaceProvider(previewView.surfaceProvider)
++    previewOutput.removeSurfaceProvider(surfaceProvider)
+   }
+ 
+   override fun onChanged(value: PreviewView.StreamState) {

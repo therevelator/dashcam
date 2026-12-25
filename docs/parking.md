@@ -2,7 +2,7 @@
 
 The phone stays in the car (on a power bank or the car's USB) with the app open, watching. Both cameras when the phone can.
 
-> The app must stay in the foreground. In the background Android and iOS stop the camera and the sensors.
+> Android 🧪: keeps watching with the screen off or another app open, see [recording.md](recording.md#background-). iPhone: the app must stay on screen, iOS stops the camera otherwise.
 
 ## Detection
 
@@ -54,4 +54,4 @@ Code: `src/components/hud/ParkButton.tsx`, `goParking` in `src/screens/CameraScr
 
 - Traffic signs and plate OCR are off in Parking.
 - Android 9 and older with detection: max 1080p.
-- No foreground service for the camera: locked screen = no recording.
+- iPhone: locked screen or another app = no surveillance (a Telegram message says so).

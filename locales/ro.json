@@ -5,7 +5,7 @@
     "Start / stop": "Pornește / oprește",
     "Save clip": "Salvează clipul",
     "Parking mode": "Mod parcare",
-    "NSLocationWhenInUseUsageDescription": "IronGate Drive folosește GPS-ul pentru viteză, traseul clipurilor și ștampila de pe video.",
+    "NSLocationWhenInUseUsageDescription": "IronGate Drive folosește GPS-ul pentru viteză, traseul clipurilor și ștampila de pe video. În timpul drumului traseul se înregistrează și cât folosești altă aplicație.",
     "NSPhotoLibraryUsageDescription": "IronGate Drive salvează clipurile și pozele în galerie.",
     "NSPhotoLibraryAddUsageDescription": "IronGate Drive salvează clipurile și pozele în galerie.",
     "NSMotionUsageDescription": "IronGate Drive folosește accelerometrul ca să detecteze impacturile.",

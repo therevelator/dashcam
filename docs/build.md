@@ -89,7 +89,7 @@ Core loop recording, telemetry CSV, and Telegram alerts stay active on all suppo
 
 ## Known limitations
 
-- Recording only with the app in the foreground (no camera foreground service). iOS never allows the camera in the background.
+- iOS never allows the camera in the background; Android does, see [recording.md](recording.md#background-).
 - Android: segments cannot overlap (one CameraX recorder), a few frames can be lost at each joint.
 - Rear + Front: zoom, exposure and low light boost from the mode apply only partly; signs analysed on the rear only.
 - Changing orientation during recording on iPhone may rotate the buffers of the current segment.

@@ -23,6 +23,8 @@ android {
 }
 
 dependencies {
+  // KeepAliveService: ceasurile din JavaScript în fundal (versiunea o pune pluginul React Native)
+  implementation "com.facebook.react:react-android"
   // ștampila arsă în video: re-encodare cu overlay (Media3 Transformer)
   implementation "androidx.media3:media3-transformer:$media3Version"
   implementation "androidx.media3:media3-effect:$media3Version"

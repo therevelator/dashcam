@@ -126,7 +126,17 @@ public class DashcamStorageModule: Module {
   public func definition() -> ModuleDefinition {
     Name("DashcamStorage")
 
-    Events("onAudioDevicesChanged", "onQuickAction", "onExportProgress")
+    Events("onAudioDevicesChanged", "onQuickAction", "onExportProgress", "onBackgroundLocation")
+
+    // ---- telemetria în fundal (BackgroundKeeper); textele notificării sunt doar pentru Android ----
+    Function("keepAliveStart") { (_: String, _: String, _: String?) in
+      DispatchQueue.main.async { [weak self] in
+        BackgroundKeeper.shared.onLocation = { self?.sendEvent("onBackgroundLocation", $0) }
+        BackgroundKeeper.shared.start()
+      }
+    }
+    Function("keepAliveStop") { DispatchQueue.main.async { BackgroundKeeper.shared.stop() } }
+    Function("keepAliveRunning") { () -> Bool in BackgroundKeeper.shared.running }
 
     Function("setLanguage") { (lang: String) in L.en = lang != "ro" }
 

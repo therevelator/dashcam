@@ -43,7 +43,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 | `src/i18n/` | Translations. The key is the Romanian text; `en.ts` maps it to English |
 | `modules/dashcam-storage/` | Native code: storage, Live server and page, tunnel, video export, plate blur, OBD |
 | `tools/` | Check scripts, model training, speed map, offroad map, evidence verifier |
-| `patches/` | Fixes to VisionCamera, fast-tflite and MapLibre, applied by `npm ci` |
+| `patches/` | Fixes to VisionCamera, fast-tflite, MapLibre, expo-location and expo-sensors, applied by `npm ci` |
 | `.github/workflows/` | `build.yml` (app), `native-check.yml` (trial compile on branches), model training, monthly speed map and offroad map |
 
 ## Traps
@@ -60,6 +60,8 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 - **Two recorders at once on Android** work only through `LoopRecording.kt` in the VisionCamera patch, which plugs its own muxer into CameraX's `Recorder` (a library-internal interface). When upgrading CameraX or VisionCamera, check that it still compiles and run the `joints` step in `tools/e2e/run.py`.
 - **Pushing some paths on a `claude/**` branch starts a long workflow:** `tools/speed-map/**` or `speed-map.yml`. The offroad map does the same: `tools/offroad-map/**` and `offroad-map.yml`, and its heights: `tools/offroad-relief/**` and `offroad-relief.yml`. The sign and plate models train only on demand.
 - **For a trial compile on a branch** use `native-check.yml`, which only compiles both apps. `build.yml` is for `main`.
+- **`expo-location` and `expo-sensors` are built from source on Android** (`expo.autolinking.android.buildFromSource` in `package.json`). Without it Expo uses its prebuilt libraries and our two patches, which keep GPS and sensors on in the background, do nothing. No error shows it.
+- **Working in the background on Android rests on four things together:** the foreground service, the endless headless task `DashcamKeepAlive` in `index.ts` (without it React Native stops every timer), the `dashcam.keepAlive` property read by the two patches, and drawing turned back on in `KeepAliveService.kt`. When the camera is reconfigured with the window hidden (Parking to driving), the preview gets an off-screen surface from `HybridPreviewView.kt` in the VisionCamera patch, otherwise the camera never opens. Check all of these when upgrading React Native, Expo or VisionCamera; the `bg` emulator suite covers them. Do not use `AppState` alone to stop work: ask `backgroundRuns()` from `src/lib/background.ts`.
 - **`metro.config.js` is needed:** it lets the map fonts (`.pbf`) into the app. Text on the map disappears without it.
 - **A new map file gets a new version in its name:** the map engine remembers the old file's directory by address.
 - **Native classes looked up by name need a keep rule** in `modules/dashcam-storage/android/consumer-rules.pro`. R8 renamed `PreviewView` in release builds and Live had no video; `build.yml` now checks the APK for it.
@@ -126,11 +128,14 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Full-screen camera in Offroad**, from the corner of the compass, with the arrows, a small map and the compass tape.
 - **Tilt alerts**: a see-through red pulsing screen (on by default) and a loud sound (off by default, button under the gauges), both only with the phone in the mount, from an angle chosen in the Offroad settings. They no longer fire when the phone was moved in its mount: a saved zero is used only within 12°, sudden moves drop it. See [docs/offroad.md](docs/offroad.md#inclinometer-and-rollover-warning). Passed on the Android 14 emulator, not tried on a phone.
 - **3D map**, on by default with a 2D / 3D button, also from Quick access in Day and Night. Seen from close to the ground, with a horizon and sky; shaded, but the map engine has no real terrain. Tilt above 60° and lighter tile loading need our MapLibre patch (`patches/@maplibre+…`): after a library upgrade check that `SteepCamera.java` still works (`tools/e2e` fails if not); it also carries the two-finger tilt past 60°. Tilt, zoom and north up are kept in `offroad.mapView`, the small map in `miniMap`. Between GPS positions the map glides at the car's speed (`src/lib/map/glide.ts`). The shading works without signal with a second download, `romania-relief.pmtiles` (150 MB, same release as the map, made once by `offroad-relief.yml`); without it the phone asks Amazon (`s3.amazonaws.com`) for heights. See [docs/offroad-map.md](docs/offroad-map.md#3d).
+- **Recording and the app in the background:** Android keeps filming with another app open or the screen off (foreground service, permanent notification with *Stop*); iPhone keeps GPS, speed, sensors, trip, OBD and GoPro, but not the camera, which iOS never allows. Starts and ends with the recording; no new setting. See [docs/recording.md](docs/recording.md#background-).
 - **CI:** check scripts for GoPro, pitch and roll, Offroad, secrets, the Live page and the public Live links; a check for `PreviewView` in the APK.
 
 ## Not tested on a phone
 
 From the latest pushes:
+
+- **Background:** see the `bg` emulator suite for Android; never tried on a phone or an iPhone. To check: an hour of driving with navigation in front, screen off, a phone call during recording, battery use and heat, phones that kill background apps (Oppo, Samsung), and on iPhone the trip continuing after 10 minutes with another app open.
 
 - **Clip overlap, tiles moved by touch and hold, Live off on a new install:** Android emulator only.
 - **Signed evidence, GPU plate blur (export, Telegram, Live), export without sound, hidden VIN:** compiled for both platforms and covered by check scripts where there is one; the key in the security chip, the blur speed and the sound removal were never run on a phone.

@@ -1,5 +1,6 @@
 """python3 tools/e2e/run.py <settings|themes|drive|offroad> app.apk out"""
-import math, os, re, subprocess, sys, time
+import io, json, math, os, re, subprocess, sys, time
+from PIL import Image
 from driver import App, FILES, PKG, adb, part, sh
 
 THEMES = ['frost', 'neon', 'crystal', 'military', 'carbon', 'retro', 'drive', 'glass', 'cluster', 'hud']
@@ -163,6 +164,79 @@ def joints(a):
             secs = float(x[k][-1][0]) - float(x[k][at][0]) if at >= 0 else 0
             a.say(what, 'suprapunere', len(old) - at if at >= 0 else 0, f'cadre, {secs:.2f} s')
             if x[k] or y[k]: a.check(same, f'{n}: {what} fără gol față de clipul dinainte')
+
+
+def background(a):
+    """altă aplicație în față și ecran stins: filmarea, GPS-ul, senzorii și călătoria merg mai departe"""
+    keep = lambda: 'KeepAliveService' in sh(f'dumpsys activity services {PKG}')
+    trips = lambda: json.loads(sh(f'cat {FILES}/trips.json 2>/dev/null') or '[]')
+    log = lambda: sh(f'cat {FILES}/debug/*.log')
+    cam = lambda: PKG in sh('dumpsys media.camera | grep -A3 "Active Camera Clients"')
+    sh(f'pm grant {PKG} android.permission.POST_NOTIFICATIONS')
+    a.put(lambda s: [m.update(segmentSec=20) for m in s['modes']])
+    a.wait('^Pornește$', 25); time.sleep(5); before = {x[0] for x in a.clips()}; n0 = len(trips()); imp0 = len(a.clips('impact'))
+    a.gps.kmh = 50; a.tap('^Pornește$')
+    if not a.wait('^Oprește$', 8): a.tap('^Pornește$')
+    t0 = time.time(); time.sleep(12); a.check(keep(), 'serviciul de înregistrare pornește odată cu filmarea')
+    a.say(sh(f'dumpsys activity services {PKG} | grep -i -E "foreground|types"'))
+    # altă aplicație în față
+    sh('input keyevent 3'); time.sleep(3); sh('am start -a android.settings.SETTINGS'); time.sleep(45); a.shot('alta-aplicatie')
+    a.check('settings' in sh('dumpsys activity activities | grep -i topResumed').lower(), 'altă aplicație e pe ecran')
+    a.check(cam(), 'camera e folosită de aplicație din fundal')
+    n1 = {x[0] for x in a.clips()} - before; a.say('clipuri', n1); a.check(len(n1) >= 3, 'în fundal clipurile se închid și continuă')
+    adb('emu', 'sensor', 'set', 'acceleration', '0:9.81:0'); time.sleep(1); a.shock(); time.sleep(25)
+    a.check(len(a.clips('impact')) > imp0, 'lovitura cu aplicația în fundal salvează clipul')
+    # ecran stins
+    n2 = len({x[0] for x in a.clips()} - before)
+    sh('input keyevent 26'); time.sleep(2); a.say(sh('dumpsys power | grep mWakefulness=')); time.sleep(45)
+    a.check(len({x[0] for x in a.clips()} - before) >= n2 + 2, 'cu ecranul stins filmarea continuă')
+    sh('input keyevent 224'); time.sleep(1); sh('input keyevent 82'); time.sleep(1); a.start(); time.sleep(6); a.shot('intors')
+    a.check(bool(a.wait('^Oprește$', 10)), 'la întoarcere înregistrarea e tot pornită')
+    # imaginea camerei revine: nu e neagră și se mișcă de la o poză la alta nu se poate cere (scena stă), deci doar luminozitatea
+    im = Image.open(io.BytesIO(adb('exec-out', 'screencap', '-p', binary=True))).convert('L'); w, h = im.size
+    lum = sum(im.crop((w // 4, int(h * .35), w * 3 // 4, int(h * .6))).resize((20, 20)).getdata()) / 400
+    a.check(lum > 12, f'imaginea camerei se vede la întoarcere (luminozitate {lum:.0f})')
+    # oprirea din notificare
+    sh('input keyevent 3'); time.sleep(3); sh('cmd statusbar expand-notifications'); time.sleep(3); a.shot('notificare')
+    b = a.d(text='Oprește')
+    if not b.exists: b = a.d(textMatches='(?i)oprește')
+    if not b.exists and a.d(textContains='Se înregistrează').exists: a.d(textContains='Se înregistrează').swipe('down'); time.sleep(2); a.shot('notificare-deschisa')
+    a.check(b.exists, 'notificarea are butonul Oprește'); b.exists and b.click(); time.sleep(12); ran = time.time() - t0
+    a.check(not cam(), 'Oprește din notificare închide camera'); time.sleep(20)
+    a.check(not keep(), 'după oprire serviciul și notificarea dispar'); sh('cmd statusbar collapse')
+    n = trips(); a.check(len(n) == n0 + 1, 'călătoria s-a încheiat din fundal')
+    if len(n) > n0:
+        km, want = max(n, key=lambda x: x.get('start', 0)).get('distance', 0) / 1000, 50 * (ran - 12) / 3600
+        a.say(f'drum {km:.2f} km, așteptat cam {want:.2f}'); a.check(km > want * .8, 'drumul are și kilometrii din fundal')
+    # ce e în clipuri: fără goluri în imagine la ieșire, la întoarcere și cu ecranul stins
+    os.makedirs('/tmp/bg', exist_ok=True)
+    for n in sorted({x[0] for x in a.clips()} - before):
+        adb('pull', f'{FILES}/loop/{n}', f'/tmp/bg/{n}'); v = [float(p[0]) for p in packets(f'/tmp/bg/{n}', 'v')]
+        gap = max((y - x for x, y in zip(v, v[1:])), default=99); a.say(n, len(v), 'cadre', f'{v[-1] if v else 0:.1f} s', f'cel mai mare gol {gap:.2f} s')
+        a.check(len(v) > 10 and gap < 2, f'{n}: imagine fără goluri')
+    a.say(*['\n  ' + l for l in log().splitlines() if re.search('segment|fundal|cameră|aplicați', l)][-60:])
+    # Parcare în fundal
+    a.gps.kmh = 0; a.start(); a.wait('^Pornește$', 25); time.sleep(3); a.shot('rezumat-dupa-oprire')
+    # rezumatul călătoriei acoperă ecranul: prima atingere îl închide
+    if a.find('^Rezumat călătorie$'): sh('input tap 540 300'); time.sleep(2)
+    a.tap('^Parcare$'); time.sleep(8)
+    a.check(a.settings().get('activeModeId') not in ('zi', 'noapte'), 'după oprirea din notificare, P pornește Parcarea')
+    p0 = len(a.clips() + a.clips('impact'))
+    sh('input keyevent 3'); time.sleep(8); a.check(cam(), 'Parcarea ține camera și în fundal')
+    a.shock(); time.sleep(40); a.check(len(a.clips() + a.clips('impact')) > p0, 'lovitura în Parcare, cu aplicația în fundal, face un clip')
+    a.gps.kmh = 30; time.sleep(20); a.check(a.settings().get('activeModeId') in ('zi', 'noapte'), 'la plecare trece pe condus din fundal')
+    n3 = len(a.clips()); time.sleep(25); a.check(len(a.clips()) > n3, 'la plecare filmează din fundal')
+    # camera s-a reconfigurat fără ecran: la întoarcere imaginea trebuie să apară, iar filmarea să continue
+    a.start(); time.sleep(8); a.shot('intors-dupa-schimbare'); a.check(bool(a.wait('^Oprește$', 10)), 'filmarea din fundal continuă la întoarcere')
+    im = Image.open(io.BytesIO(adb('exec-out', 'screencap', '-p', binary=True))).convert('L'); w, h = im.size
+    lum = sum(im.crop((w // 4, int(h * .4), w * 3 // 4, int(h * .6))).resize((20, 20)).getdata()) / 400
+    a.check(lum > 12, f'imaginea revine după schimbarea din fundal (luminozitate {lum:.0f})')
+    n4 = len(a.clips()); time.sleep(25); a.check(len(a.clips()) > n4, 'clipurile continuă după întoarcere'); a.shot('intors-mai-tarziu')
+    a.say(*['\n  ' + l for l in log().splitlines()][-60:])
+    # închisă din lista de aplicații recente
+    sh(f'am stack list'); tid = re.search(r'taskId=(\d+): ' + PKG.replace('.', r'\.'), sh('am stack list'))
+    if tid: sh(f'am stack remove {tid.group(1)}'); time.sleep(35); a.check(not keep(), 'închisă din recente: serviciul se oprește')
+    a.gps.kmh = 0; a.start(); a.check(bool(a.wait('^Pornește$', 40)), 'după închidere se deschide fără să filmeze'); a.shot('redeschisa')
 
 
 def killed(a):
@@ -413,6 +487,7 @@ def debug_log(a):
 
 SUITES = {
     'camoff': [first_run, camera_off, debug_log],
+    'bg': [first_run, background],
     'trip': [first_run, killed],
     'old': [first_run, quick, settings_pages, offroad, no_frames],
     'settings': [first_run, quick, settings_pages],
