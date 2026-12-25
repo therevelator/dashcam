@@ -153,7 +153,7 @@ function Search({ pos, onPick }: { pos: LatLon | null; onPick: (t: Target) => vo
               key={`${t.lat},${t.lon},${i}`}
               mark={t.symbol}
               title={t.name || t.ends || tr('Traseu fără nume')}
-              text={[`${t.km.toFixed(1)} km`, t.area].filter(Boolean).join(' · ')}
+              text={[fmtDist(t.km * 1000), t.area].filter(Boolean).join(' · ')}
               right={pos ? fmtDist(metres(pos, t)) : undefined}
               onPress={() => onPick(nearEnd(t, pos))}
             />
@@ -324,7 +324,12 @@ function PlanCard({ plan, best, on, onPress, onGo }: { plan: Plan; best: boolean
           {x}
         </Text>
       ))}
-      {on && <TextButton title={tr('Pornește navigația')} onPress={onGo} />}
+      {on && (
+        <Pressable accessibilityRole="button" onPress={onGo} style={({ pressed }) => [st.go, pressed && { opacity: 0.6 }]}>
+          <Ionicons name="navigate" size={20} color="#fff" />
+          <Text style={st.goText}>{tr('Pornește navigația')}</Text>
+        </Pressable>
+      )}
     </Pressable>
   )
 }
@@ -343,6 +348,8 @@ const st = StyleSheet.create({
   card: { backgroundColor: colors.card, borderRadius: 12, borderWidth: 1.5, borderColor: colors.border, padding: 12, gap: 4 },
   planTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   best: { color: colors.green, fontSize: 13, fontWeight: '800' },
+  go: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 50, marginTop: 8, borderRadius: 10, backgroundColor: '#1f8a45' },
+  goText: { color: '#fff', fontSize: 16, fontWeight: '800' },
   map: { height: 220, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.card },
   credit: { position: 'absolute', right: 6, bottom: 3, color: '#333', fontSize: 10 },
 })

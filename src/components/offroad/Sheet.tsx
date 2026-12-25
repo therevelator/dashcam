@@ -17,8 +17,9 @@ export function Sheet({ title, onClose, portrait, bottom, children }: { title: s
       <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.55)' }]} onPress={onClose} accessibilityLabel={tr('Închide')} />
       <View style={[st.sheet, { maxHeight: portrait && !keys ? '75%' : '92%', paddingBottom: Math.max(bottom, keys) + 12 }]}>
         <View style={st.sheetHead}>
-          <Text style={st.title}>{title}</Text>
-          <View style={{ flex: 1 }} />
+          <Text style={[st.title, { flex: 1 }]} numberOfLines={2}>
+            {title}
+          </Text>
           <Pressable hitSlop={14} onPress={onClose}>
             <Ionicons name="close" size={26} color={colors.text} />
           </Pressable>

@@ -52,7 +52,7 @@ export function RoadWay({ gps, heading, altitude, arrows, mapOpen, onMap, navOpe
         {search}
       </>
     )
-  const sights = arrows && !navOpen && <Sights width={win.width} height={win.height} pos={pos} heading={heading} altitude={altitude} top={win.height * (portrait ? 0.14 : 0.16)} />
+  const sights = arrows && !navOpen && <Sights width={win.width} height={win.height} pos={pos} heading={heading} altitude={altitude} room={{ x: insets.left + 6, y: win.height * 0.16, w: win.width - insets.left - insets.right - 12, h: win.height * (portrait ? 0.48 : 0.5) }} taken={g ? [{ x: win.width / 2 - 190, y: win.height * (portrait ? 0.3 : 0.27), w: 380, h: 84 }] : undefined} max={g ? 5 : 8} />
   if (!g || navOpen)
     return (
       <>

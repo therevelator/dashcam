@@ -447,8 +447,8 @@ def navigate(a):
     a.say(sh(f'ls -la {FILES}/offroad-map; du -sm {FILES}/offroad-map'))
     a.check(bool(a.find('^Cu mașina, apoi pe jos$')), 'recomandă mașina, apoi pe jos')
     n = a.scroll_to('^Pornește navigația$', 6); a.check(bool(n), 'are butonul de pornire'); a.tap('^Pornește navigația$'); time.sleep(3)
-    a.check(bool(a.find('până la Leaota')), 'navigația pornește'); a.gps.path = road[1:]; a.gps.kmh = 40; both('mers', 6)
-    a.check(bool(a.find('DJ725|stânga')), 'spune virajul următor'); a.tap('^Harta pe tot ecranul$'); both('mers-harta', 8); a.back(); time.sleep(2)
+    a.check(bool(a.find('până la Leaota')), 'navigația pornește'); a.gps.path = road[1:]; a.gps.kmh = 30; both('mers', 25)
+    a.check(bool(a.wait('DJ725|DN72A', 60)), 'spune virajul următor'); a.shot('viraj'); a.tap('^Harta pe tot ecranul$'); both('mers-harta', 8); a.back(); time.sleep(2)
     time.sleep(20); a.shot('dupa-viraj'); a.say(a.texts())
     # ieșit de pe drum: trebuie alt drum, nu cel vechi
     a.gps.path = None; a.gps.hdg = 200; a.gps.kmh = 60; seen = []
@@ -464,7 +464,7 @@ def navigate(a):
     # locurile peste imagine, în Zi și în Offroad, cu mașina aleasă
     a.gps.alt = 1900; a.gps.path = road[-12:] + walk; a.gps.kmh = 8; time.sleep(12); both('locuri', 1)
     a.put(lambda s: s['offroad'].update(vehicle={'id': 'jeep-wrangler-4', 'color': 'orange', 'drive': '4x4'})); a.wait('^Acces rapid$', 30); time.sleep(4)
-    a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(10); both('offroad'); a.tap('^Alege mașina$'); time.sleep(2); both('masina'); a.back(); time.sleep(1)
+    a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(10); a.tap('^Închide$', must=False); a.check(bool(a.find('^Navigație$')), 'navigația are buton pe ecranul Offroad'); both('offroad'); a.tap('^Alege mașina$'); time.sleep(2); both('masina'); a.back(); time.sleep(1)
     if a.find('^Schimbă mașina$'): a.tap('^Închide$', must=False)
     a.tap('^Camera pe tot ecranul$'); both('offroad-camera'); a.tap('^Harta pe tot ecranul$', must=False); time.sleep(8); a.shot('offroad-harta'); a.say(a.texts())
     if a.tap('^Navigație$'): time.sleep(3); both('offroad-cautare')

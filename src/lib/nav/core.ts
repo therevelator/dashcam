@@ -307,9 +307,10 @@ export function sightsAround(places: readonly Place[], at: LatLon, altitude: num
     // fără altitudine pe hartă locul stă la orizont; curbura Pământului coboară vârfurile depărtate
     const rise = p.ele != null && altitude != null ? p.ele - altitude - (m * m) / (2 * R * 1.15) : 0
     const up = Math.atan2(rise, m) / RAD
-    out.push({ p, m, bearing: bearingTo(at, p), up, w: m / reach - Math.max(0, up) / 12 })
+    out.push({ p, m, bearing: bearingTo(at, p), up, w: m / reach - Math.max(0, up) / 12 + (up < 0 && m > 8000 ? 0.4 : 0) })
   }
-  return out.sort((a, b) => a.w - b.w)
+  // ce e la marginea vederii sau departe sub tine doar ar încărca imaginea
+  return out.filter((s) => s.w < 0.9).sort((a, b) => a.w - b.w)
 }
 
 type Vec = readonly [number, number, number]
@@ -343,25 +344,40 @@ export function projector(up: Vec, heading: number, w: number, h: number, fov: n
 
 export interface Tag {
   s: Sight
-  x: number
   /** unde e locul în imagine */
+  x: number
   y: number
-  /** rândul etichetei, 0 = cel mai de jos */
-  row: number
+  /** colțul etichetei */
+  left: number
+  top: number
 }
+export interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+const GAP = 5
 
-/** Etichetele care încap, fără să se calce: fiecare pe primul rând liber deasupra locului ei. */
-export function placeTags(sights: readonly Sight[], project: (b: number, e: number) => { x: number; y: number } | null, w: number, h: number, box: { w: number; rows: number }, max = 10): Tag[] {
-  const rows: number[][] = Array.from({ length: box.rows }, () => [])
+/** Etichetele care încap: fiecare deasupra locului ei, urcată cât să nu calce alta sau ce e deja pe ecran (`taken`). */
+export function placeTags(sights: readonly Sight[], project: (b: number, e: number) => { x: number; y: number } | null, room: Rect, box: { w: number; h: number }, taken: readonly Rect[] = [], max = 8): Tag[] {
+  const used = [...taken]
   const out: Tag[] = []
   for (const s of sights) {
     if (out.length >= max) break
     const at = project(s.bearing, s.up)
-    if (!at || at.x < box.w * 0.3 || at.x > w - box.w * 0.3 || at.y < 0 || at.y > h) continue
-    const row = rows.findIndex((r) => r.every((x) => Math.abs(x - at.x) >= box.w + 6))
-    if (row < 0) continue
-    rows[row].push(at.x)
-    out.push({ s, x: at.x, y: at.y, row })
+    if (!at || at.x < room.x || at.x > room.x + room.w || at.y < room.y || at.y > room.y + room.h) continue
+    const left = Math.max(room.x, Math.min(room.x + room.w - box.w, at.x - box.w / 2))
+    let top = at.y - box.h - 26
+    for (;;) {
+      const hit = used.find((r) => left < r.x + r.w + GAP && r.x < left + box.w + GAP && top < r.y + r.h + GAP && r.y < top + box.h + GAP)
+      if (!hit) break
+      top = hit.y - box.h - GAP
+    }
+    // prea departe de locul ei nu se mai înțelege ce arată
+    if (top < room.y || at.y - top > box.h * 6) continue
+    used.push({ x: left, y: top, ...box })
+    out.push({ s, x: at.x, y: at.y, left, top })
   }
   return out
 }

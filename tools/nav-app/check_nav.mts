@@ -82,9 +82,11 @@ for (const [w, h, up] of [[900, 400, [1, 0, 0]], [900, 400, [-1, 0, 0]], [400, 9
   assert.equal(p(270, 0), null)
 }
 assert.equal(nav.projector([0, 0, 1], 90, 400, 900, 66), null, 'telefon culcat')
-const tags = nav.placeTags(sights, nav.projector([1, 0, 0], 100, 900, 400, 66)!, 900, 400, { w: 132, rows: 4 })
+const tags = nav.placeTags(sights, nav.projector([1, 0, 0], 100, 900, 400, 66)!, { x: 0, y: 0, w: 900, h: 400 }, { w: 132, h: 38 }, [{ x: 300, y: 100, w: 300, h: 60 }])
 assert(tags.some((t) => t.s === peak))
-for (const a of tags) for (const b of tags) assert(a === b || a.row !== b.row || Math.abs(a.x - b.x) >= 132, 'etichete suprapuse')
+for (const a of tags) for (const b of tags) assert(a === b || Math.abs(a.left - b.left) >= 132 || Math.abs(a.top - b.top) >= 38, 'etichete suprapuse')
+
+for (const t of tags) assert(t.top >= 0 && (t.left + 132 <= 300 || t.left >= 600 || t.top + 38 <= 100 || t.top >= 160), 'peste ce era pe ecran')
 
 // traseele marcate
 const trails = sample.trails.map(nav.readTrail)

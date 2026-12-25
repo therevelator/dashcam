@@ -2376,6 +2376,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       off: camOff,
       parking,
       zoom,
+      aspect: Math.max(videoTarget.width, videoTarget.height) / Math.min(videoTarget.width, videoTarget.height),
+      road: device?.position !== 'front',
       zoomRange,
     })
   })
