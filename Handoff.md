@@ -206,7 +206,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
-| 2026-12-25 | `48b3d2e` | 142 | OBD widgets button removed from the button bar in every theme (the owner had asked for it; build 141 only dimmed it); the values still show by themselves when the car connects, and can be hidden in Quick access, Settings or on the OBD screen. Offroad settings no longer say the screen must stay on |
+| 2026-12-25 | `48b3d2e` | 143 | OBD widgets button removed from the button bar in every theme (the owner had asked for it; build 141 only dimmed it); the values still show by themselves when the car connects, and can be hidden in Quick access, Settings or on the OBD screen. Offroad settings no longer say the screen must stay on |
 | 2026-12-25 | `f7c3a7a` | 141 | Small map over the camera while driving, with its own button; OBD icon only while connected, green save icon removed from the top bar; 2D / 3D button on the map shown with the camera off, two-finger tilt, map view remembered; Android keeps recording with another app open or the screen off, iPhone keeps GPS, sensors and the trip but not the camera; iPhone rotates again on *Auto* and starts the way the phone is held |
 | 2026-12-25 | `92e44ee` | 140 | The map no longer stops between GPS positions; 3D view close to the ground, with horizon and sky; tall buildings no longer hide the road |
 | 2026-12-25 | `4f8b95c` | 139 | Tilt alerts only with the phone in the mount: red pulsing screen on by default, sound off until turned on by a button, alert angle in the Offroad settings; a phone moved in its mount no longer counts as a tilted car |
