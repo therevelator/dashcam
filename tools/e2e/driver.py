@@ -222,9 +222,9 @@ class App:
             return {}
 
     def put(self, fn):
-        """schimbă settings.json cu aplicația oprită, apoi o pornește"""
+        """schimbă settings.json cu aplicația oprită, apoi o pornește, cu camera pornită"""
         self.stop(); time.sleep(0.5)
-        s = self.settings(); fn(s)
+        s = self.settings(); s.setdefault('cameraOff', {})['off'] = False; fn(s)
         open('/tmp/s.json', 'w').write(json.dumps(s))
         own = sh(f'stat -c %U:%G {FILES}').strip()
         for f in ('settings.json', 'settings.bak.json'):

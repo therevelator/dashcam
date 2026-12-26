@@ -666,6 +666,8 @@ export type TelegramEvent =
 export type DashTile = 'speed' | 'compass' | 'altitude' | 'slope' | 'gforce' | 'tilt' | 'trip' | 'average' | 'gps' | 'phone' | 'storage' | 'clock'
 
 export interface CameraOffSettings {
+  /** camera oprită din butonul ei; rămâne așa și după redeschiderea aplicației */
+  off: boolean
   /** harta offroad (dacă nu are de unde veni, tot panoul) sau panoul cu senzori */
   view: 'map' | 'dash'
   /** ce s-a pornit / oprit de mână; restul rămân ca la început */
@@ -974,7 +976,7 @@ export const defaultSettings = (): AppSettings => ({
   },
   gopro: { enabled: false, address: '', name: '', ssid: '', password: '', preview: true, res: 'camera', fps: 'camera', loop: 'app', copy: 'saved' },
   miniMap: false,
-  cameraOff: { view: 'map', tiles: {}, obdKeys: ['rpm', 'coolant', 'fuelLevel', 'load'], order: [], speedEnd: false },
+  cameraOff: { off: false, view: 'map', tiles: {}, obdKeys: ['rpm', 'coolant', 'fuelLevel', 'load'], order: [], speedEnd: false },
   keepScreenOn: true,
   overlayMigrated: true,
   thermalMigrated: true,

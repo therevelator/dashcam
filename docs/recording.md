@@ -104,7 +104,7 @@ Auto runs while driving until you pick a value yourself. A picked value stays ex
 - Turning the camera off while recording keeps the trip going without video; turning it back on resumes the video in the same trip. A trip with no video at all says *Recorded without video* in its summary (`TripSummary.noVideo`).
 - In Offroad the track is always recorded, so Record with the camera off only says so.
 - While it is off nothing else starts it (charger, driving off from Parking, cooling down): the charger and driving off start the trip without video. In Parking the accelerometer still sends alerts, without a clip. The Live page gets no video. GoPro stops with the recording.
-- Not saved: after a restart of the app the camera is on (`src/lib/cameraPower.ts`).
+- Remembered 🧪: after the app is reopened the camera stays as it was left (`settings.cameraOff.off`, `src/lib/cameraPower.ts`). Nothing starts recording by itself.
 
 **On screen while it is off** (Day, Night, Parking, Offroad), chosen in *Settings → Screen and theme*:
 

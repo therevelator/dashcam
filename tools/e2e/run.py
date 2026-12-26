@@ -277,6 +277,11 @@ def route_only(a):
     a.tap('^Oprește camera$'); time.sleep(12); a.shot('camera-oprita-din-mers'); a.check(not cam() and bool(a.find('^Oprește$')) and len(trips()) == n1, 'camera oprită din mers lasă drumul să continue')
     a.tap('^Oprește$'); time.sleep(8); close(); t = last(); a.say(t)
     a.check(len(trips()) == n1 + 1 and not t.get('noVideo') and bool(t.get('pauses')), 'un singur drum, cu pauza din Parcare și cu video')
+    # aplicația ține minte camera oprită, apoi pe cea pornită
+    a.stop(); time.sleep(1); a.start(); a.check(bool(a.wait('^Pornește camera$', 30)), 'redeschisă, camera rămâne oprită'); time.sleep(6); a.shot('redeschisa-camera-oprita')
+    a.check(not cam() and bool(a.find('^Pornește$')), 'camera chiar e închisă și nimic nu înregistrează'); a.tap('^Pornește$'); time.sleep(5); a.check(bool(a.find('^Oprește$')) and not cam(), 'Record după redeschidere pornește drumul fără video')
+    a.tap('^Oprește$'); time.sleep(6); close(); a.tap('^Pornește camera$'); time.sleep(6); a.check(cam(), 'butonul pornește camera')
+    a.stop(); time.sleep(1); a.start(); a.check(bool(a.wait('^Oprește camera$', 30)), 'redeschisă, camera rămâne pornită'); time.sleep(5); a.check(cam(), 'camera chiar merge')
     a.gps.kmh = 0
 
 

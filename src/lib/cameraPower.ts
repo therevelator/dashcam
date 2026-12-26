@@ -1,26 +1,16 @@
-import { useSyncExternalStore } from 'react'
 import { debugLog } from './debugLog'
+import { getSettings, updateSettings, useSettings } from './settings'
 
 /**
- * Butonul „Camera off” de pe ecranul principal. Nu intră în setări: la următoarea deschidere a
- * aplicației camera e pornită, ca să nu rămână oprită din greșeală.
+ * Butonul „Camera off” de pe ecranul principal. Se ține minte: după redeschiderea aplicației camera
+ * rămâne cum ai lăsat-o (cerut de proprietar, pentru telefonul din care nu se vede drumul).
  */
-let off = false
-const listeners = new Set<() => void>()
-
-export const cameraIsOff = () => off
+export const cameraIsOff = () => getSettings().cameraOff.off
 
 export function setCameraOff(v: boolean) {
-  if (off === v) return
-  off = v
+  if (cameraIsOff() === v) return
   debugLog('I', 'cameră', v ? 'oprită din buton' : 'pornită din buton')
-  listeners.forEach((l) => l())
+  updateSettings((s) => ({ ...s, cameraOff: { ...s.cameraOff, off: v } }))
 }
 
-export const useCameraOff = () =>
-  useSyncExternalStore((l) => {
-    listeners.add(l)
-    return () => {
-      listeners.delete(l)
-    }
-  }, cameraIsOff)
+export const useCameraOff = () => useSettings().cameraOff.off
