@@ -107,7 +107,7 @@ Limit = (share · grip − rolling) / (1 ± 0.2 · grip), with 60% of the weight
 
 Checks: `check_offroad.mts` (simulated drives with noise) and the `slope` emulator suite (simulated barometer, a real piece of the map in `tools/e2e/drum.pmtiles`).
 
-## Your car 🚧
+## Your car 🧪
 
 *Settings → Offroad → Your car*, or a tap on the gauges: 57 models and general shapes, colour, drive (front, rear, 4x4). The chosen car is drawn on both gauges, from the rear and from the side, to the model's proportions. It is a drawing, not a photo. Code: `src/lib/offroadCar.ts`, `src/components/offroad/CarChoice.tsx`; `tools/offroad/check_car.mts` checks that every drawing fits.
 

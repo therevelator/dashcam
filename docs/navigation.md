@@ -1,6 +1,6 @@
-# Offline navigation 🚧
+# Offline navigation 🧪
 
-Search, routes and turn-by-turn without internet, by car and on foot, in Day, Night and Offroad. On branch `claude/project-thread-6dnku8`, not on `main`, not tried on a phone.
+Search, routes and turn-by-turn without internet, by car and on foot, in Day, Night and Offroad. Not tried on a phone.
 
 Opened from *Navigation* on the Offroad screen, on the full-screen map and in *Quick access*. It needs its own file (about 180 MB, on top of the Romania map), downloaded once from the same screen or from the Offroad map settings. Romania only.
 
@@ -39,4 +39,4 @@ A tar: `places.tsv` and `trails.tsv` first, as plain text, then the routing tile
 ## Left to do
 
 - A phone: nothing here was tried on one. Emulator suite `nav` (Android 14) passes the whole path: download, search, options, start, next turn, new route, marked trails, places over the camera. The trial compile for iPhone passes; it never ran on one.
-- Android 7.0 cannot download the file until branch `claude/project-thread-8usnmj` is merged too: its network security config adds the root certificate GitHub's download server needs. Do not add a second config here.
+- Android 7.0 downloads the file only thanks to the root certificates the app brings (see [build.md](build.md#android-7-check)). Do not add a second network security config here.
