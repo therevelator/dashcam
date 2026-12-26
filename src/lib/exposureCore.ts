@@ -119,12 +119,11 @@ export interface AutoRange {
   skyMax: number
   trafficMax: number
 }
-export const DAY_RANGE: AutoRange = { lo: -2.5, hi: 1.5, start: 0, target: 114, roadMin: 62, roadLow: 50, skyMax: 0.05, trafficMax: 0.04 }
-export const NIGHT_RANGE: AutoRange = { lo: -2, hi: 2, start: 1, target: 84, roadMin: 45, roadLow: 34, skyMax: 0.08, trafficMax: 0.03 }
+export const DAY_RANGE: AutoRange = { lo: -1.7, hi: 0.5, start: 0, target: 114, roadMin: 62, roadLow: 50, skyMax: 0.05, trafficMax: 0.04 }
+export const NIGHT_RANGE: AutoRange = { lo: -1, hi: 1.5, start: 1, target: 84, roadMin: 45, roadLow: 34, skyMax: 0.08, trafficMax: 0.03 }
 
 /**
- * Plaja de acum. `pref` = cât mai luminos sau mai întunecat vrea utilizatorul imaginea (rigla și expunerea
- * modului): mută ținta, nu oprește Auto. `min`/`max` = ce poate camera telefonului: dincolo de ele valoarea
+ * Plaja de acum. `pref` = cu cât e modul mai luminos sau mai întunecat decât din fabrică: mută ținta. `min`/`max` = ce poate camera telefonului: dincolo de ele valoarea
  * nu are efect, iar o corecție socotită de acolo nu s-ar vedea.
  */
 export function autoRange(night: boolean, pref = 0, min = -8, max = 8): AutoRange {
@@ -166,40 +165,49 @@ export function exposureError(m: SkySample, range: AutoRange, skyGuard = true): 
   return Math.max(d, Math.min(0.85 * stops(range.target, m.road), stops(range.roadLow, m.road)))
 }
 
-/** camera arată o expunere nouă după atât, apoi se apropie de ea cu constanta asta de timp */
-const CAMERA_DELAY_MS = 120
-const CAMERA_TAU_MS = 260
-/** cât de repede mergem spre valoarea bună: în jos mai repede (lumina din față), în sus mai lin */
-const DOWN_TAU_MS = 160
-const UP_TAU_MS = 380
-/** sub atât imaginea e bună: nu tremurăm pentru zgomot */
-const QUIET_EV = 0.12
-/** o cameră mai lentă decât credem se vede după întoarceri: la fiecare mergem mai domol, apoi uităm încet */
-const TURN_EV = 0.25
-const CALM_STEP = 1.7
-const CALM_MAX = 5
-const CALM_FORGET_MS = 20_000
+/**
+ * Cât de repede mergem spre valoarea bună, EV pe secundă la 1 EV greșeală, și cel mult atât. Coborâm repede
+ * (cer sau lumină arsă) și urcăm domol: telefonul își potrivește singur expunerea după drum, aici doar o corectăm,
+ * iar ce e mai repede decât se vede efectul în imagine sare dintr-o parte în alta.
+ */
+const DOWN_GAIN = 1.1
+const DOWN_MAX = 1.5
+const UP_GAIN = 0.5
+const UP_MAX = 0.5
+/** măsurătorile se netezesc: un copac sau o umbră nu mută expunerea */
+const SMOOTH_MS = 350
+/** pornim abia la o greșeală care se vede și ne oprim aproape de țintă */
+const START_EV = 0.35
+const STOP_EV = 0.1
+/** după o coborâre, urcăm abia dacă drumul rămâne întunecat atât */
+const UP_HOLD_MS = 1500
+/** o cameră mai lentă decât credem se vede după întoarceri dese: la fiecare mergem mai domol, apoi uităm încet */
+const TURN_EV = 0.4
+const TURN_MS = 8000
+const CALM_STEP = 1.5
+const CALM_MAX = 4
+const CALM_FORGET_MS = 60_000
 
 /**
- * Expunerea Auto, continuă: la fiecare imagine socotește valoarea bună și se apropie lin de ea. Imaginea vine
- * cu întârziere față de ce am cerut, așa că eroarea se adună la expunerea cu care a fost făcută ea, nu la cea
- * de acum: altfel ar trebui să așteptăm după fiecare mișcare, sau am corecta de două ori.
+ * Expunerea Auto: la fiecare imagine se apropie puțin de valoarea bună. Nu socotește unde trebuie să ajungă
+ * dintr-un singur cadru: asta cerea să știm cât de lentă e camera fiecărui telefon și cum desenează lumina, iar
+ * pe un telefon adevărat a sărit între −2 și +2 EV (build 144).
  */
 export class AutoExposure {
   ev: number
   private base: number
-  private seen: number
-  private sent: { t: number; ev: number }[] = []
+  private error = 0
   private last = 0
-  private moving = false
+  private moving = 0
+  private lowAt = -UP_HOLD_MS
   private calm = 1
-  private extreme = 0
+  private extreme: number
   private down = false
   private turnedAt = 0
   private glare: GlareState = GLARE_IDLE
 
   constructor(ev: number) {
-    this.ev = this.base = this.seen = this.extreme = ev
+    this.ev = this.base = this.extreme = ev
   }
 
   get cut() {
@@ -208,60 +216,63 @@ export class AutoExposure {
 
   /** altă țintă sau altă cameră: pornim de aici */
   reset(ev: number) {
-    this.ev = this.base = this.seen = ev
-    this.sent = []
-    this.last = 0
-    this.moving = false
-    this.extreme = ev
-    this.turnedAt = 0
+    this.ev = this.base = this.extreme = ev
+    this.error = this.last = this.moving = this.turnedAt = 0
+    this.lowAt = -UP_HOLD_MS
     this.glare = GLARE_IDLE
   }
 
-  step(m: SkySample, range: AutoRange, now: number, headlights: boolean, skyGuard = true): number {
-    const dt = this.last ? Math.min(1000, Math.max(1, now - this.last)) : 100
+  /** `night` = farurile din față contează; ziua o pată albă e cerul sau o reflexie */
+  step(m: SkySample, range: AutoRange, now: number, night: boolean, skyGuard = true): number {
+    const dt = this.last ? Math.min(500, Math.max(1, now - this.last)) : 100
     this.last = now
-    // expunerea imaginii de acum
-    let shown = this.sent[0]?.ev ?? this.ev
-    while (this.sent.length && this.sent[0].t <= now - CAMERA_DELAY_MS) shown = this.sent.shift()!.ev
-    this.seen += (shown - this.seen) * (1 - Math.exp(-dt / CAMERA_TAU_MS))
-
     const clamp = (v: number) => Math.max(range.lo, Math.min(range.hi, v))
-    this.glare = headlights || this.glare.cut > 0 ? glareStep(this.glare, m.glare, now) : GLARE_IDLE
+    this.glare = this.glare.cut > 0 || (night && isDark(m)) ? glareStep(this.glare, m.glare, now) : GLARE_IDLE
     const { cut, level } = this.glare
-    const flash = cut > 0 && !level
-    let goal = this.ev
-    if (flash) {
+    if (cut > 0 && !level) {
       // farurile: dintr-odată; restul stă pe loc, imaginea întunecată nu spune nimic despre drum
-      goal = withGlare(this.base, cut, range.lo)
-      this.ev = Math.min(this.ev, goal)
-    } else {
-      const error = exposureError(m, cut ? darker(range, cut) : range, skyGuard)
-      if (Math.abs(error) > QUIET_EV) this.moving = true
-      else if (Math.abs(error) < QUIET_EV / 3) this.moving = false
-      goal = clamp(this.moving ? this.seen + error : this.ev)
+      this.ev = Math.min(this.ev, withGlare(this.base, cut, range.lo))
+      this.error = this.moving = 0
+      this.lowAt = now
+      return this.ev
     }
-    this.watchTurns(now, dt)
-    this.ev = clamp(this.ev + (goal - this.ev) * (1 - Math.exp(-dt / ((goal < this.ev ? DOWN_TAU_MS : UP_TAU_MS) * (flash ? 1 : this.calm)))))
-    if (!flash) this.base = clamp(this.ev + cut)
-    this.sent.push({ t: now, ev: this.ev })
+    const raw = exposureError(m, cut ? darker(range, cut) : range, skyGuard)
+    this.error += (raw - this.error) * (1 - Math.exp(-dt / SMOOTH_MS))
+    const e = this.error
+    if (e < STOP_EV) this.lowAt = now
+    if (e < -START_EV) this.moving = -1
+    else if (e > START_EV && now - this.lowAt > UP_HOLD_MS) this.moving = 1
+    else if (this.moving * e < STOP_EV) this.moving = 0
+    this.forget(dt)
+    if (this.moving) {
+      const speed = this.moving < 0 ? Math.max(-DOWN_MAX, DOWN_GAIN * e) : Math.min(UP_MAX, UP_GAIN * e)
+      this.ev = clamp(this.ev + (speed * dt) / 1000 / this.calm)
+      this.watchTurns(now)
+    }
+    this.base = clamp(this.ev + cut)
     return this.ev
   }
 
-  /** două întoarceri la rând în scurt timp = pulsăm, nu urmărim lumina */
-  private watchTurns(now: number, dt: number) {
+  private forget(dt: number) {
     this.calm += (1 - this.calm) * (1 - Math.exp(-dt / CALM_FORGET_MS))
-    if (this.glare.cut > 0 && !this.glare.level) {
-      this.extreme = this.ev
-      this.turnedAt = 0
-      return
-    }
+  }
+
+  /** două întoarceri la rând în scurt timp = pulsăm, nu urmărim lumina */
+  private watchTurns(now: number) {
     if (this.down ? this.ev < this.extreme : this.ev > this.extreme) this.extreme = this.ev
     if (Math.abs(this.ev - this.extreme) < TURN_EV) return
-    if (this.turnedAt && now - this.turnedAt < 2500) this.calm = Math.min(CALM_MAX, this.calm * CALM_STEP)
+    if (this.turnedAt && now - this.turnedAt < TURN_MS) this.calm = Math.min(CALM_MAX, this.calm * CALM_STEP)
     this.turnedAt = now
     this.down = !this.down
     this.extreme = this.ev
   }
+}
+
+/** noapte și în imagine, nu doar în setări: cerul e întunecat. Altfel pata albă nu e o pereche de faruri */
+function isDark(m: SkySample) {
+  let sum = 0
+  for (let l = 0; l < 256; l++) sum += m.sky[l] * l
+  return sum < 90
 }
 
 // ---- farurile din față, noaptea ----
@@ -272,14 +283,14 @@ export const GLARE_ON = 0.004
 const GLARE_FULL = 0.03
 /** sub atât farurile au trecut; mult sub prag, pentru că la expunerea coborâtă pata lor e mai mică */
 export const GLARE_OFF = 0.001
-const CUT_MIN = 1
-const CUT_MAX = 3
+const CUT_MIN = 0.7
+const CUT_MAX = 1.7
 /** sub atât (EV-ul trimis camerei) nu coborâm nici pentru faruri */
 export const GLARE_FLOOR = -2
 /** cât așteptăm după ce au trecut; se dublează dacă apar iar imediat, ca să nu pulseze într-o coloană */
-const HOLD_MS = 500
+const HOLD_MS = 800
 const HOLD_MAX_MS = 4000
-const AGAIN_MS = 2500
+const AGAIN_MS = 6000
 /**
  * O lumină care stă acolo mai mult de atât nu e o mașină care trece (stâlpi, vitrine, oraș): ținem imaginea
  * doar puțin mai jos, iar Auto merge mai departe. O mașină se vede ca o creștere bruscă peste lumina asta.
@@ -316,7 +327,7 @@ export function glareStep(s: GlareState, glare: number, now: number): GlareState
     const hold = !fresh ? s.hold : now - s.released < AGAIN_MS ? Math.min(HOLD_MAX_MS, s.hold * 2) : HOLD_MS
     const since = fresh ? now : s.since
     const f = Math.log(Math.max(glare, GLARE_ON) / GLARE_ON) / Math.log(GLARE_FULL / GLARE_ON)
-    const want = Math.round((CUT_MIN + (CUT_MAX - CUT_MIN) * Math.min(1, f)) * 3) / 3
+    const want = Math.round((CUT_MIN + (CUT_MAX - CUT_MIN) * Math.min(1, f)) * 10) / 10
     // la expunerea coborâtă pata e mai mică: tăierea doar crește cât țin farurile
     const held = now - since - GLARE_STATIC_MS
     if (held <= 0) return { cut: Math.max(s.cut, want), since, seen: now, hold, released: s.released, level: 0 }

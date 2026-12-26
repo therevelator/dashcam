@@ -34,7 +34,7 @@ export function videoBitRate(level: VideoBitrate, t: { width: number; height: nu
 
 /** Expunerea la condus (cer luminos, drum întunecat) */
 export interface ExposureSettings {
-  /** cât mai luminoasă (+) sau mai întunecată (−) să țină Auto imaginea, în EV (−2…+2); null = cum e. Nu oprește Auto */
+  /** EV ales de mână (−2…+2), trimis camerei exact așa; null = Auto */
   comp: number | null
   /** camera măsoară lumina pe drum (jumătatea de jos), nu pe tot cadrul */
   roadMetering: boolean

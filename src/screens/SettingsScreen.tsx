@@ -2319,7 +2319,7 @@ function ExposureSection() {
       <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
         <Text style={{ color: colors.text, fontSize: 16 }}>{tr('Compensare')}</Text>
         <Text style={{ color: colors.muted, fontSize: 13, marginTop: 2 }}>
-          {tr('Aplicația potrivește singură expunerea după imaginea camerei, tot timpul cât conduci: coboară la cer ars și la lumină puternică din față, urcă în tunel și pe drum întunecat. Pastila ☀ de pe ecranul camerei arată cât a pus Auto. Rigla nu oprește Auto: îi spune doar să țină imaginea mai luminoasă sau mai întunecată. Apăsare lungă pe pastilă = rigla la mijloc.')}
+          {tr('Aplicația potrivește singură expunerea după imaginea camerei, tot timpul cât conduci: coboară la cer ars și la lumină puternică din față, urcă în tunel și pe drum întunecat. Pastila ☀ de pe ecranul camerei arată cât a pus Auto. Dacă alegi tu o valoare pe riglă, ea rămâne acolo și Auto se oprește, iar pastila e galbenă. „Înapoi la Auto” sau o apăsare lungă pe pastilă îl pornește din nou.')}
         </Text>
         <EvSlider value={e.comp} onChange={(comp) => set({ comp })} />
       </View>
