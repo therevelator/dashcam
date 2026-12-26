@@ -1,0 +1,103 @@
+// @ts-nocheck (rulat doar cu Node, nu face parte din aplicație)
+// Navigația, pe răspunsuri adevărate ale motorului (Stoenești – vf. Leaota) și rânduri din fișierul publicat.
+// node --experimental-strip-types tools/nav-app/check_nav.mts
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import * as nav from '../../src/lib/nav/core.ts'
+
+const sample = JSON.parse(readFileSync(new URL('./sample.json', import.meta.url), 'utf8'))
+const from = { lat: 45.34766, lon: 25.16381 }
+const near = (a: number, b: number, by: number, what: string) => assert(Math.abs(a - b) <= by, `${what}: ${a}, nu ${b}`)
+
+// căutarea
+const find = (q: string) => nav.searchPlaces(sample.places, q, from)
+for (const q of ['vf Leaota', 'vf. Leaota', 'Vârful Leaota']) assert.equal(find(q)[0].ele, 2133, q)
+assert.equal(find('leaota').length > 3, true)
+assert.equal(find('cabana leaota')[0].kind, 'hut')
+assert.equal(find('strada leaota')[0].kind, 'street')
+assert.equal(find('Brașov')[0].kind, 'city')
+assert.equal(find('lacul bolboci')[0].kind, 'lake')
+assert.deepEqual(find('zzz'), [])
+assert.deepEqual(find('l'), [])
+const top = find('vf Leaota')[0]
+
+// ruta citită are lungimea spusă de motor, iar bucata pe jos ajunge la vârf
+const cars = nav.readRoutes(sample.route, 'auto').map((x) => x.leg)
+const [walk] = nav.readRoutes(sample.walk, 'pedestrian').map((x) => x.leg)
+assert(cars.length >= 2)
+const along = (l: nav.Leg) => l.pts.reduce((d, p, i) => (i ? [...d, d[i - 1] + nav.metres(l.pts[i - 1], p)] : [0]), [] as number[])
+const at = along(cars[0])
+near(at[at.length - 1], cars[0].m, 100, 'lungimea')
+near(nav.metres(walk.pts[walk.pts.length - 1], top), 0, nav.NEAR_M, 'capătul potecii')
+assert(cars.flatMap((l) => l.maneuvers).every((x) => !/sprestânga|spredreapta|Îndreaptă-te (stânga|dreapta)/.test(x.text + x.say + x.early)))
+assert.throws(() => nav.readRoutes('{"error_code":442,"error":"No path could be found for input"}', 'auto'), nav.NoRoute)
+const ground = nav.readGround(sample.ground)
+assert(ground.track! > 1000 && ground.track! < cars[0].m)
+assert.deepEqual(nav.readGround('{}'), { track: null, path: null, sac: null })
+
+// recomandarea
+const plan = (kind: nav.PlanKind, ...m: number[]) => ({ id: kind, kind, gap: 0, legs: m.map((x) => ({ ...walk, m: x })) })
+const best = (...p: nav.Plan[]) => nav.rankPlans(p)[0].kind
+assert.equal(best(plan('foot', 14000), plan('carfoot', 31000, 450)), 'carfoot')
+assert.equal(best(plan('carfoot', 31000, 9000), plan('car', 40000)), 'car')
+assert.equal(best(plan('car', 1100), plan('foot', 900)), 'foot')
+
+// ce se spune pe drum: fiecare viraj chiar înainte, cel mult o dată din timp, niciodată după
+for (const speed of [4, 14, 25]) {
+  const list = cars[0].maneuvers.filter((x) => x.type < 4 || x.type > 6)
+  const p = new nav.Prompter(list, list.map((x) => at[x.i]), 'auto')
+  const now: string[] = []
+  let early = 0
+  for (let m = 0; m < at[at.length - 1]; m += speed) {
+    const s = p.say(m, speed)
+    if (!s) continue
+    const n = p.next(m)!
+    if (s.within == null) now.push(s.text)
+    else {
+      early++
+      near(s.within, n.m, 60, 'distanța rostită')
+    }
+  }
+  assert(now.length >= list.length - 3 && now.length < list.length, `${speed} m/s: ${now.length} din ${list.length}`)
+  assert(early > 2 && early < list.length)
+}
+assert.equal(nav.turnDeg(15), -90)
+assert.equal(nav.turnDeg(10), 90)
+assert.equal(nav.turnDeg(26), null)
+
+// locurile peste imagine: telefon în landscape, cu camera la orizont, spre est
+const places = sample.places.split('\n').filter(Boolean).map(nav.readPlace)
+const sights = nav.sightsAround(places, from, 700)
+const peak = sights.find((s) => s.p.ele === 2133)!
+near(peak.bearing, 103, 3, 'direcția vârfului')
+near(peak.up, 6.5, 0.6, 'înălțimea vârfului')
+assert(!sights.some((s) => s.p.kind === 'street'))
+for (const [w, h, up] of [[900, 400, [1, 0, 0]], [900, 400, [-1, 0, 0]], [400, 900, [0, 1, 0]]] as const) {
+  const p = nav.projector(up, 90, w, h, 66)!
+  const [mid, right, high] = [p(90, 0)!, p(100, 0)!, p(90, 10)!]
+  near(mid.x, w / 2, 0.01, 'mijloc x')
+  near(mid.y, h / 2, 0.01, 'mijloc y')
+  assert(right.x > mid.x + 50 && Math.abs(right.y - mid.y) < 0.01, 'estul e la dreapta')
+  assert(high.y < mid.y - 50 && Math.abs(high.x - mid.x) < 0.01, 'sus e sus')
+  assert.equal(p(270, 0), null)
+}
+assert.equal(nav.projector([0, 0, 1], 90, 400, 900, 66), null, 'telefon culcat')
+const tags = nav.placeTags(sights, nav.projector([1, 0, 0], 100, 900, 400, 66)!, { x: 0, y: 0, w: 900, h: 400 }, { w: 132, h: 38 }, [{ x: 300, y: 100, w: 300, h: 60 }])
+assert(tags.some((t) => t.s === peak))
+for (const a of tags) for (const b of tags) assert(a === b || Math.abs(a.left - b.left) >= 132 || Math.abs(a.top - b.top) >= 38, 'etichete suprapuse')
+
+for (const t of tags) assert(t.top >= 0 && (t.left + 132 <= 300 || t.left >= 600 || t.top + 38 <= 100 || t.top >= 160), 'peste ce era pe ecran')
+
+// traseele marcate
+const trails = sample.trails.map(nav.readTrail)
+for (const t of trails) {
+  assert(nav.blaze(t.symbol))
+  near(nav.trailLines(t)[0][0].lat, t.lat, 0.001, t.name)
+}
+const lines = nav.trailLines(trails[0])
+const ride = nav.trailFrom(lines, lines[0][0])!
+near(ride.m, 6400, 700, 'traseul de la capăt')
+assert(nav.trailFrom(lines, lines[0][10])!.m > ride.m / 2, 'din mijloc, spre capătul depărtat')
+assert.equal(nav.trailFrom(lines, from), null)
+assert.equal(nav.blaze('ceva:necunoscut'), null)
+console.log('OK: navigația')

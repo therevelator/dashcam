@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { memo, useEffect, useRef, useState } from 'react'
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native'
 import Svg, { G, Line, Path, Text as SvgText } from 'react-native-svg'
-import { fmtDist, wayText } from '../../lib/offroad'
+import { fmtDist, wayGoal, wayLeft, wayText } from '../../lib/offroad'
 import { angDiff, type Guidance } from '../../lib/offroadCore'
 import { t as tr, useLang, windName } from '../../i18n'
 import { colors } from '../ui'
@@ -109,6 +109,8 @@ export interface Way {
   back: { guidance: Guidance | null; total: number } | null
   onStart: () => void
   onStop: () => void
+  /** deschide căutarea și alegerea drumului */
+  onNav?: () => void
 }
 
 /** Marginea de jos a hărții pe tot ecranul: drumul înapoi și busola-bandă. */
@@ -132,7 +134,7 @@ export function MapDock({ heading, way, wide }: { heading: number | null; way: W
           </View>
           <View style={{ flex: 1 }}>
             <Text style={st.big} numberOfLines={1} adjustsFontSizeToFit>
-              {fmtDist(g?.remaining ?? way.back.total)} <Text style={st.muted}>{tr('până la start')}</Text>
+              {fmtDist(wayLeft())} <Text style={st.muted}>{wayGoal()}</Text>
             </Text>
             <Text style={[st.next, g?.offRoute && { color: colors.orange }]} numberOfLines={2}>
               {g ? wayText(heading) : tr('aștept semnalul GPS')}
@@ -143,10 +145,20 @@ export function MapDock({ heading, way, wide }: { heading: number | null; way: W
           </Pressable>
         </View>
       ) : (
-        <Pressable accessibilityRole="button" onPress={way.onStart} style={({ pressed }) => [st.start, wide && { paddingHorizontal: 18 }, pressed && { opacity: 0.6 }]}>
-          <Ionicons name="return-up-back" size={24} color={BACK} />
-          <Text style={st.startText}>{tr('Arată drumul înapoi')}</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {way.onNav && (
+            <Pressable accessibilityRole="button" onPress={way.onNav} style={({ pressed }) => [st.start, { flex: wide ? undefined : 1, paddingHorizontal: 12 }, pressed && { opacity: 0.6 }]}>
+              <Ionicons name="search" size={22} color={BACK} />
+              <Text style={st.startText}>{tr('Navigație')}</Text>
+            </Pressable>
+          )}
+          <Pressable accessibilityRole="button" onPress={way.onStart} style={({ pressed }) => [st.start, { flex: wide ? undefined : 1, paddingHorizontal: 12 }, pressed && { opacity: 0.6 }]}>
+            <Ionicons name="return-up-back" size={22} color={BACK} />
+            <Text style={st.startText} numberOfLines={1} adjustsFontSizeToFit>
+              {tr('Drumul înapoi')}
+            </Text>
+          </Pressable>
+        </View>
       )}
       <View style={wide ? { flex: 1 } : undefined}>
         <HeadingTape heading={heading} target={g?.bearing ?? null} off={!!g?.offRoute} />

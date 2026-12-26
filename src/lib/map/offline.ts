@@ -8,15 +8,17 @@ import { t as tr } from '../../i18n'
  * internet. Îl face workflow-ul „Harta offroad” (tools/offroad-map). Harta veche rămâne bună până
  * vine toată cea nouă, iar descărcarea întreruptă continuă de unde a rămas.
  */
-const TAG = 'offroad-map-ro-v1'
-const BASE = `https://github.com/therevelator/dashcam/releases/download/${TAG}`
+const RELEASES = 'https://github.com/therevelator/dashcam/releases/download'
 /** cât loc trebuie să rămână pentru filmări, după descărcare */
 const KEEP_FREE = 500e6
 const RETRIES = 5
 
-interface MapVersion {
+export interface MapVersion {
   version: string
   bytes: number
+  /** la fișierul de rute: unde încep textele și cât țin, octeți */
+  places?: [number, number]
+  trails?: [number, number]
 }
 interface Saved {
   /** harta bună de pe telefon */
@@ -38,13 +40,14 @@ export interface OfflineMap {
 const dir = new Directory(Paths.document, 'offroad-map')
 
 /** Un fișier al hărții: descărcat, ținut pe telefon, actualizat și șters la fel, oricare ar fi. */
-function offlineFile({ remote, local, state: stateName, missing }: { /** numele din release, fără extensie */ remote: string; /** numele de pe telefon */ local: string; state: string; /** ce spunem dacă nu e publicat */ missing: () => string }) {
-  const DATA = `${remote}.pmtiles`
+function offlineFile({ remote, local, state: stateName, missing, tag = 'offroad-map-ro-v1', ext = 'pmtiles', magic = 'PMTiles', onDrop }: { tag?: string; ext?: string; /** primii octeți ai unui fișier bun */ magic?: string; /** înainte ca un fișier bun să fie șters: cine îl ține deschis îl lasă */ onDrop?: () => void; /** numele din release, fără extensie */ remote: string; /** numele de pe telefon */ local: string; state: string; /** ce spunem dacă nu e publicat */ missing: () => string }) {
+  const BASE = `${RELEASES}/${tag}`
+  const DATA = `${remote}.${ext}`
   const META = `${remote}.json`
   const stateFile = new File(dir, stateName)
   const partFile = () => new File(dir, `${local}.part`)
   /** versiunea e în nume: motorul ține minte cuprinsul unui fișier după adresă */
-  const dataFile = (v: MapVersion) => new File(dir, `${local}-${v.version}.pmtiles`)
+  const dataFile = (v: MapVersion) => new File(dir, `${local}-${v.version}.${ext}`)
 
   let saved: Saved | null = null
   let state: OfflineMap = { file: null, job: null, latest: null, error: null }
@@ -62,6 +65,14 @@ function offlineFile({ remote, local, state: stateName, missing }: { /** numele 
   const drop = (f: File) => {
     try {
       if (f.exists) f.delete()
+    } catch {}
+  }
+  /** fișierul și, la rute, folderul cu plăcile scoase din el */
+  const dropData = (v: MapVersion) => {
+    drop(dataFile(v))
+    try {
+      const d = new Directory(dir, `${local}-${v.version}`)
+      if (d.exists) d.delete()
     } catch {}
   }
   function save(next: Saved) {
@@ -129,7 +140,7 @@ function offlineFile({ remote, local, state: stateName, missing }: { /** numele 
   const isMap = (f: File) => {
     const h = f.open(FileMode.ReadOnly)
     try {
-      return String.fromCharCode(...h.readBytesSync(7)) === 'PMTiles'
+      return String.fromCharCode(...h.readBytesSync(magic.length)) === magic
     } finally {
       h.close()
     }
@@ -217,11 +228,14 @@ function offlineFile({ remote, local, state: stateName, missing }: { /** numele 
         throw new Error(tr('Fișierul hărții a venit stricat. Încearcă din nou.'))
       }
       const old = s.file
-      drop(dataFile(v))
+      dropData(v)
       await part.move(dataFile(v))
       save({ file: v })
       set({ file: v, job: null })
-      if (old && old.version !== v.version) drop(dataFile(old))
+      if (old && old.version !== v.version) {
+        onDrop?.()
+        dropData(old)
+      }
     } catch (e) {
       const next = saved?.next
       set({ error: (e as Error).message || String(e), job: next ? { running: false, got: gotSoFar(saved!), total: next.bytes } : null })
@@ -246,12 +260,21 @@ function offlineFile({ remote, local, state: stateName, missing }: { /** numele 
     } catch {}
     letGo?.()
     drop(partFile())
-    if (s.file) drop(dataFile(s.file))
+    if (s.file) {
+      onDrop?.()
+      dropData(s.file)
+    }
     save({})
     set({ file: null, job: null, error: null })
   }
 
-  return { use, url, savedUrl, check, download, pause, remove }
+  /** Fișierul bun de pe telefon, pentru cine îl citește singur. */
+  const savedFile = () => {
+    const v = load().file
+    return v ? { v, file: dataFile(v) } : null
+  }
+
+  return { use, url, savedUrl, savedFile, check, download, pause, remove }
 }
 
 const map = offlineFile({ remote: 'romania', local: 'romania', state: 'state.json', missing: () => tr('Harta României nu e publicată încă.') })
@@ -271,3 +294,15 @@ export const checkOfflineRelief = relief.check
 export const downloadOfflineRelief = relief.download
 export const pauseOfflineRelief = relief.pause
 export const deleteOfflineRelief = relief.remove
+
+/** cine citește fișierul de rute îl închide înainte să dispară (src/lib/nav/engine.ts) */
+let releaseNav: (() => void) | null = null
+export const onNavDrop = (f: () => void) => (releaseNav = f)
+/** Rute, locuri de căutat și trasee marcate, fără internet (tools/nav). */
+const nav = offlineFile({ remote: 'romania-nav', local: 'nav' /* i18n-ignore: nume de fișier */, state: 'nav.json', tag: 'nav-ro-v1', ext: 'tar', magic: 'places.tsv', onDrop: () => releaseNav?.(), missing: () => tr('Rutele României nu sunt publicate încă.') })
+export const useOfflineNav = nav.use
+export const savedNavFile = nav.savedFile
+export const checkOfflineNav = nav.check
+export const downloadOfflineNav = nav.download
+export const pauseOfflineNav = nav.pause
+export const deleteOfflineNav = nav.remove

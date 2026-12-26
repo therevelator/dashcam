@@ -30,6 +30,7 @@ export function QuickPanel({
   onOpenObd,
   onOpenOffroad,
   onMap,
+  onNav,
   wayOn,
   onWay,
 }: {
@@ -45,6 +46,8 @@ export function QuickPanel({
   /** harta mare; lipsește în Parcare */
   onMap?: () => void
   /** drumul înapoi e pornit */
+  /** căutarea unui loc și navigația */
+  onNav?: () => void
   wayOn?: boolean
   onWay?: () => void
 }) {
@@ -132,6 +135,7 @@ export function QuickPanel({
           {(onOpenOffroad || onMap) && (
             <View style={[st.links, { marginTop: 6, marginBottom: 6 }]}>
               {onOpenOffroad && <Link icon="compass-outline" label={tr('Mod Offroad')} onPress={onOpenOffroad} />}
+              {onNav && <Link icon="navigate-outline" label={tr('Navigație')} onPress={onNav} />}
               {onWay && <Link icon="return-up-back" label={wayOn ? tr('Oprește drumul înapoi') : tr('Arată drumul înapoi')} onPress={onWay} />}
               {onMap && <Link icon="map-outline" label={tr('Harta 3D')} onPress={onMap} />}
             </View>

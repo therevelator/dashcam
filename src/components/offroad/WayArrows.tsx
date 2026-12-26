@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native'
 import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg'
-import { currentGuide, fmtDist, offroadFix } from '../../lib/offroad'
+import { currentGuide, currentTask, fmtDist, offroadFix } from '../../lib/offroad'
 import { angDiff, type Guidance, type NextTurn } from '../../lib/offroadCore'
 import { aheadArrow, chevrons, slantArrow, TURN_ICON, turnScene, UTURN_ICON } from '../../lib/wayShape'
 
@@ -20,7 +20,8 @@ const AHEAD_M = [40, 250] as const
 /** virajul de acum: cel de pe drum, dacă e aproape, sau încotro să întorci ca să ajungi pe el */
 function turnNow(turn: number, guidance: Guidance): NextTurn | null {
   if (Math.abs(turn) > ASIDE) return { m: 0, deg: turn }
-  const next = guidance.offRoute ? null : currentGuide()?.guide.nextTurn(AHEAD_M[1])
+  // pe o rută virajul îl știe motorul de rute, nu forma drumului: o curbă nu e un viraj
+  const next = guidance.offRoute ? null : currentTask() ? currentTask()!.turn() : currentGuide()?.guide.nextTurn(AHEAD_M[1])
   const near = Math.max(AHEAD_M[0], Math.min(AHEAD_M[1], (offroadFix()?.speed ?? 0) * AHEAD_S))
   return next && next.m <= near ? next : null
 }

@@ -1,23 +1,30 @@
 import { Ionicons } from '@expo/vector-icons'
-import { type ReactNode } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { type ReactNode, useEffect, useState } from 'react'
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { t as tr } from '../../i18n'
 import { colors } from '../ui'
 
 /** Foaia de jos a ecranului Offroad. Nu e Modal, ca să se rotească odată cu ecranul. */
 export function Sheet({ title, onClose, portrait, bottom, children }: { title: string; onClose: () => void; portrait: boolean; bottom: number; children: ReactNode }) {
+  // foaia stă lipită de marginea de jos: cu tastatura deschisă urcă deasupra ei
+  const [keys, setKeys] = useState(0)
+  useEffect(() => {
+    const subs = [Keyboard.addListener('keyboardDidShow', (e) => setKeys(e.endCoordinates.height)), Keyboard.addListener('keyboardDidHide', () => setKeys(0))]
+    return () => subs.forEach((x) => x.remove())
+  }, [])
   return (
     <View style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', alignItems: 'center' }]}>
       <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.55)' }]} onPress={onClose} accessibilityLabel={tr('Închide')} />
-      <View style={[st.sheet, { maxHeight: portrait ? '75%' : '92%', paddingBottom: bottom + 12 }]}>
+      <View style={[st.sheet, { maxHeight: portrait && !keys ? '75%' : '92%', paddingBottom: Math.max(bottom, keys) + 12 }]}>
         <View style={st.sheetHead}>
-          <Text style={st.title}>{title}</Text>
-          <View style={{ flex: 1 }} />
+          <Text style={[st.title, { flex: 1 }]} numberOfLines={2}>
+            {title}
+          </Text>
           <Pressable hitSlop={14} onPress={onClose}>
             <Ionicons name="close" size={26} color={colors.text} />
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={{ gap: 8 }}>{children}</ScrollView>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>{children}</ScrollView>
       </View>
     </View>
   )

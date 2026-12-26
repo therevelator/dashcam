@@ -270,6 +270,7 @@ class Gps:
     def __init__(self):
         self.lat, self.lon, self.kmh, self.hdg, self.alt = 44.4350, 26.1025, 0.0, 0.0, 80.0
         self.slope = None  # panta drumului, %; None = fără barometru simulat
+        self.path = None  # listă de (lat, lon): merge pe ea, nu drept
         self.on = True
         self.t = threading.Thread(target=self.run, daemon=True); self.t.start()
 
@@ -277,6 +278,14 @@ class Gps:
         while self.on:
             t = time.time()
             d = self.kmh / 3.6
+            if self.path:
+                # fără salturi peste viraje: înaintează din punct în punct
+                while self.path:
+                    y, x = (self.path[0][0] - self.lat) * 111320, (self.path[0][1] - self.lon) * 111320 * math.cos(math.radians(self.lat))
+                    m = math.hypot(x, y)
+                    if m > 1: self.hdg = math.degrees(math.atan2(x, y)) % 360
+                    if m > d: break
+                    self.lat, self.lon = self.path.pop(0); d -= m
             self.lat += d * math.cos(math.radians(self.hdg)) / 111320
             self.lon += d * math.sin(math.radians(self.hdg)) / (111320 * math.cos(math.radians(self.lat)))
             if self.slope is not None:

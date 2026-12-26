@@ -1,0 +1,56 @@
+name: Rute offline
+
+# Face fișierul pentru navigația fără internet (România: rute, locuri de căutat, trasee marcate, din OpenStreetMap)
+# și îl publică în release-ul `nav-ro-v1`, de unde îl descarcă aplicația. Se reface singur o dată pe lună.
+on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'tools/nav/**'
+      - '.github/workflows/nav-data.yml'
+  schedule:
+    - cron: '41 3 4 * *'
+  workflow_dispatch:
+
+concurrency:
+  group: nav-data
+  cancel-in-progress: true
+
+env:
+  TAG: nav-ro-v1
+  PBF_URL: https://download.geofabrik.de/europe/romania-latest.osm.pbf
+  PBF_MIRROR: https://download.openstreetmap.fr/extracts/europe/romania.osm.pbf
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install pyvalhalla==3.9.3 osmium shapely
+      - run: |
+          mkdir -p data out
+          for u in "$PBF_URL" "$PBF_MIRROR"; do curl -fsSL --connect-timeout 20 --retry 2 --retry-delay 10 --retry-all-errors -o data/ro.osm.pbf "$u" && break; done
+          ls -la data
+      - run: bash tools/nav/build.sh data/ro.osm.pbf out && ls -la out
+      - run: python tools/nav/check_routes.py out/romania-nav.tar | tee -a out/stats.txt; exit ${PIPESTATUS[0]}
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: Rute offline (România)
+          body: |
+            Drumuri, poteci, locuri și trasee marcate pentru navigația fără internet din IronGate Drive.
+            © contribuitorii OpenStreetMap, licență ODbL. Refăcut lunar.
+          make_latest: false
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: |
+            out/romania-nav.tar
+            out/romania-nav.json
+            out/stats.txt

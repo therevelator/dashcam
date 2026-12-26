@@ -336,7 +336,7 @@ def offroad(a):
     # camera e în busolă: butonul din colț deschide imaginea, iar de acolo harta
     a.tap('^Camera pe tot ecranul$'); time.sleep(2); a.tap('^Harta pe tot ecranul$'); time.sleep(10); a.shot('harta-mare-portret'); a.say(a.texts())
     a.land(True); time.sleep(5); a.shot('harta-mare-landscape'); a.say(a.texts()); a.land(False)
-    a.tap('^Arată drumul înapoi$'); a.gps.hdg = 270; a.gps.kmh = 20; time.sleep(10); a.shot('harta-mare-intoarcere-portret'); a.say(a.texts())
+    a.tap('^Drumul înapoi$'); a.gps.hdg = 270; a.gps.kmh = 20; time.sleep(10); a.shot('harta-mare-intoarcere-portret'); a.say(a.texts())
     a.check(bool(a.find('până la start')), 'harta mare arată drumul înapoi')
     w, h = a.d.window_size(); n = a.find('^Oprește$')
     a.check(bool(n) and n['b'][1] > h * .7, 'săgeata și Oprește stau jos')
@@ -412,6 +412,66 @@ def mini_map(a):
     time.sleep(12); a.shot('dupa-repornire'); a.check(tilt() == last, 'înclinarea se ține minte după repornire')
     a.tap('^Harta plată$'); time.sleep(4); a.shot('oprita-2d'); a.check(a.settings()['offroad'].get('map3d') is False, 'butonul 2D merge și cu camera oprită')
     a.land(True); time.sleep(4); a.shot('oprita-2d-landscape'); a.tap('^Harta 3D$'); time.sleep(5); a.shot('oprita-3d-landscape'); a.land(False)
+
+
+def line(s):
+    """polyline cu 6 zecimale, cum o dă Valhalla"""
+    out, i, v = [], 0, [0, 0]
+    while i < len(s):
+        for k in (0, 1):
+            r = shift = 0
+            while True:
+                b = ord(s[i]) - 63; i += 1; r |= (b & 31) << shift; shift += 5
+                if b < 32: break
+            v[k] += ~(r >> 1) if r & 1 else r >> 1
+        out.append((v[0] / 1e6, v[1] / 1e6))
+    return out
+
+
+def navigate(a):
+    """descarcă rutele, caută vf. Leaota, alege drumul, merge pe el, iese de pe el; trasee marcate; apoi la fel în Offroad, lângă vârf"""
+    sample = json.load(open(os.path.join(os.path.dirname(__file__), '../nav-app/sample.json')))
+    road = line(json.loads(sample['route'])['trip']['legs'][0]['shape'])
+    walk = line(json.loads(sample['walk'])['trip']['legs'][0]['shape'])
+    a.gps.lat, a.gps.lon = road[0]; a.gps.alt = 700; a.gps.kmh = 0; time.sleep(5)
+    both = lambda n, wait=2: (time.sleep(wait), a.shot(f'{n}-portret'), a.say(a.texts()), a.land(True), time.sleep(wait), a.shot(f'{n}-landscape'), a.land(False), time.sleep(1))
+    field = lambda: next((n for n in a.nodes() if 'EditText' in (n['cls'] or '')), None)
+    def write(q):
+        n = a.wait('^Caută', 5) or field(); sh(f"input tap {(n['b'][0] + n['b'][2]) // 2} {(n['b'][1] + n['b'][3]) // 2}"); time.sleep(2)
+        sh('input text ' + q.replace(' ', '%s')); time.sleep(3)
+    a.tap('^Acces rapid$'); a.scroll_to('^Navigație$', 6); a.tap('^Navigație$'); time.sleep(3); a.shot('fara-fisier'); a.say(a.texts())
+    a.tap('^Descarcă$'); time.sleep(5); a.shot('descarcare')
+    if not a.check(bool(a.wait('^Trasee marcate$', 400)), 'fișierul de navigație se descarcă'): a.say(a.texts()); return
+    a.say(sh(f'ls -la {FILES}/offroad-map')); a.shot('cautare')
+    write('vf Leaota'); a.shot('cautare-leaota'); a.say(a.texts())
+    a.check(bool(a.find(r'2\.?133')), 'găsește vf. Leaota, 2133 m'); a.land(True); time.sleep(2); a.shot('cautare-landscape'); a.land(False)
+    a.tap('^Leaota$'); t0 = time.time(); ok = a.wait('^Recomandat$', 90); a.say(f'rutele în {time.time() - t0:.0f} s')
+    a.check(bool(ok), 'calculează drumurile'); time.sleep(6); both('alegere')
+    a.say(sh(f'ls -la {FILES}/offroad-map; du -sm {FILES}/offroad-map'))
+    a.check(bool(a.find('^Cu mașina, apoi pe jos$')), 'recomandă mașina, apoi pe jos')
+    n = a.scroll_to('^Pornește navigația$', 6); a.check(bool(n), 'are butonul de pornire'); a.tap('^Pornește navigația$'); time.sleep(3)
+    a.check(bool(a.find('până la Leaota')), 'navigația pornește'); a.gps.path = road[1:]; a.gps.kmh = 30; both('mers', 25)
+    a.check(bool(a.wait('DJ725|DN72A', 60)), 'spune virajul următor'); a.shot('viraj'); a.tap('^Harta pe tot ecranul$'); both('mers-harta', 8); a.back(); time.sleep(2)
+    time.sleep(20); a.shot('dupa-viraj'); a.say(a.texts())
+    # ieșit de pe drum: trebuie alt drum, nu cel vechi
+    a.gps.path = None; a.gps.hdg = 200; a.gps.kmh = 60; seen = []
+    for _ in range(25): seen += a.texts(); time.sleep(1)
+    a.shot('iesit'); a.say(sorted(set(seen))); a.check(any(re.search('DC|DJ|50 m: ', t) and 'DN72A' not in t for t in seen) or any('dreapta pentru a rămâne' in t for t in seen), 'ieșit de pe rută, primește alte indicații'); a.gps.kmh = 0
+    # capătul drumului, apoi poteca
+    a.tap('^Oprește navigația$'); time.sleep(2); a.check(not a.find('până la Leaota'), 'navigația se oprește')
+    a.gps.lat, a.gps.lon = road[-12]; time.sleep(5)
+    a.tap('^Acces rapid$'); a.scroll_to('^Navigație$', 6); a.tap('^Navigație$'); time.sleep(4); a.shot('cautare-a-doua'); write('vf Leaota'); a.tap('^Leaota$'); a.wait('^Recomandat$', 60); time.sleep(4); a.shot('aproape'); a.say(a.texts())
+    a.back(); time.sleep(1); a.check(bool(a.find('^Trasee marcate$')), 'Înapoi duce la căutare'); a.tap('^Trasee marcate$'); time.sleep(3); a.shot('trasee'); a.say(a.texts())
+    a.tap('Vârful Leaota', 40); a.check(bool(a.wait('^Recomandat$', 60)), 'drumul până la traseul marcat'); time.sleep(5); a.shot('traseu-marcat'); a.say(a.texts()); a.back()
+    if not a.find('^Acces rapid$'): a.back(); time.sleep(1)
+    a.check(bool(a.find('^Acces rapid$')), 'Înapoi închide căutarea')
+    # locurile peste imagine, în Zi și în Offroad, cu mașina aleasă
+    a.gps.alt = 1900; a.gps.path = road[-12:] + walk; a.gps.kmh = 8; time.sleep(12); both('locuri', 1)
+    a.put(lambda s: s['offroad'].update(vehicle={'id': 'jeep-wrangler-4', 'color': 'orange', 'drive': '4x4'})); a.wait('^Acces rapid$', 30); time.sleep(4)
+    a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(10); a.tap('^Închide$', must=False); a.check(bool(a.find('^Navigație$')), 'navigația are buton pe ecranul Offroad'); both('offroad'); a.tap('^Alege mașina$'); time.sleep(2); both('masina'); a.back(); time.sleep(1)
+    if a.find('^Schimbă mașina$'): a.tap('^Închide$', must=False)
+    a.tap('^Camera pe tot ecranul$'); both('offroad-camera'); a.tap('^Harta pe tot ecranul$', must=False); time.sleep(8); a.shot('offroad-harta'); a.say(a.texts())
+    if a.tap('^Navigație$'): time.sleep(3); both('offroad-cautare')
 
 
 def flow(a):
@@ -586,6 +646,7 @@ SUITES = {
     'slope': [first_run, slope],
     'tls': [old_roots, old_tls],
     'flow': [first_run, flow],
+    'nav': [first_run, navigate],
     'mini': [first_run, mini_map],
 }
 if __name__ == '__main__':

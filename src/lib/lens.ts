@@ -27,6 +27,10 @@ export interface CameraLive {
   off: boolean
   parking: boolean
   zoom: number
+  /** latura lungă împărțită la cea scurtă, la imaginea filmată */
+  aspect: number
+  /** camera mare privește drumul, nu în mașină */
+  road: boolean
   zoomRange: ZoomRange | null
 }
 

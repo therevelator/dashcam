@@ -78,7 +78,7 @@ import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { CERTAIN_H } from '../lib/impactDetector'
 import { useLocation } from '../hooks/useLocation'
 import { useOffroad } from '../hooks/useOffroad'
-import { currentGuide, setOffroad, stopBacktrack } from '../lib/offroad'
+import { currentGuide, currentTask, setOffroad, stopBacktrack } from '../lib/offroad'
 import { CameraOffDash, CameraOffMap, setOffView } from '../components/CameraOff'
 import { debugLog } from '../lib/debugLog'
 import { errorText } from '../lib/share'
@@ -2231,6 +2231,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const [picker, setPicker] = useState<'mode' | 'res' | null>(null)
   /** panoul de acces rapid (butonul cu glisoare) */
   const [quick, setQuick] = useState(false)
+  const [navOpen, setNavOpen] = useState(false)
   useEffect(() => {
     if (!visible) setQuick(false)
   }, [visible])
@@ -2380,6 +2381,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       off: camOff,
       parking,
       zoom,
+      aspect: Math.max(videoTarget.width, videoTarget.height) / Math.min(videoTarget.width, videoTarget.height),
+      road: device?.position !== 'front',
       zoomRange,
     })
   })
@@ -2680,6 +2683,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
             arrows={!camOff}
             mapOpen={wayMap}
             onMap={setWayMap}
+            navOpen={navOpen}
+            onNav={setNavOpen}
           />
         </View>
       )}
@@ -2744,8 +2749,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           onOpenDashboard={onOpenDrive ? () => (setQuick(false), onOpenDrive()) : undefined}
           onOpenObd={onOpenObd ? () => (setQuick(false), onOpenObd()) : undefined}
           onMap={parking ? undefined : () => (setQuick(false), setWayMap(true))}
-          wayOn={!!currentGuide()}
-          onWay={parking ? undefined : () => (setQuick(false), currentGuide() ? stopBacktrack() : startWayBack())}
+          onNav={parking ? undefined : () => (setQuick(false), setNavOpen(true))}
+          wayOn={!!currentGuide() && !currentTask()}
+          onWay={parking ? undefined : () => (setQuick(false), currentGuide() && !currentTask() ? stopBacktrack() : startWayBack())}
           onOpenOffroad={
             onOpenOffroad
               ? () => {
