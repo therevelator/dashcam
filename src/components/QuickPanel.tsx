@@ -26,6 +26,7 @@ export function QuickPanel({
   insets,
   micOn,
   onMic,
+  onSave,
   onClose,
   onOpenMenu,
   onOpenDashboard,
@@ -41,6 +42,8 @@ export function QuickPanel({
   insets: EdgeInsets
   micOn: boolean
   onMic: () => void
+  /** păstrează clipul de acum; lipsește cu camera oprită */
+  onSave?: () => void
   onClose: () => void
   onOpenMenu: () => void
   onOpenDashboard?: () => void
@@ -81,6 +84,9 @@ export function QuickPanel({
   const deck = isDeckTheme(s.uiTheme) && !s.hudTextOnly
 
   const tiles: { key: string; icon: Icon; label: string; on: boolean; press: () => void }[] = [
+    // acțiuni, nu comutatoare: mereu verzi
+    ...(onSave ? [{ key: 'save', icon: 'bookmark' as Icon, label: tr('Salvează clipul'), on: true, press: onSave }] : []),
+    ...(obd && onOpenObd ? [{ key: 'obdscreen', icon: 'stats-chart' as Icon, label: tr('Ecranul OBD'), on: true, press: onOpenObd }] : []),
     // i18n-ignore: nume de pictogramă
     { key: 'audio', icon: micOn ? 'mic' : 'mic-off', label: tr('Microfon'), on: micOn, press: onMic },
     {
@@ -229,7 +235,6 @@ export function QuickPanel({
 
           <View style={st.links}>
             {onOpenDashboard && <Link icon="speedometer-outline" label={tr('Panou de bord')} onPress={onOpenDashboard} />}
-            {obd && onOpenObd && <Link icon="hardware-chip-outline" label={tr('Ecranul OBD')} onPress={onOpenObd} />}
             <Link icon="menu" label={tr('Toate setările')} onPress={onOpenMenu} />
           </View>
         </ScrollView>

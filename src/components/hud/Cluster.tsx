@@ -24,13 +24,9 @@ export function ClusterHud(p: HudProps) {
   const barSlot = useSlot('bottom')
   const buttons = (
     <>
-      {p.obdOn != null && p.onObd ? <IB icon="stats-chart-outline" onPress={p.onObd} /> : null}
       <IB icon={p.cameraOff ? 'videocam-off' : 'videocam-outline'} color={p.cameraOff ? '#d8261c' : undefined} onPress={p.onCameraPower} />
       <IB icon="camera-outline" onPress={p.onPhoto} />
       <RecBtn {...p} />
-      <Pressable onPress={p.onSave} style={s.saveBtn} hitSlop={6} accessibilityLabel={t('Salvează clipul')}>
-        <Ionicons name="bookmark-outline" size={22} color="#fff" />
-      </Pressable>
       <IB icon="options-outline" onPress={p.onQuick} />
       <IB icon="menu" onPress={p.onSettings} />
     </>
@@ -152,7 +148,6 @@ const s = StyleSheet.create({
   btnRow: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 0 },
   vs: { width: 1, height: 38, backgroundColor: 'rgba(0,0,0,0.12)' },
   ib: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.06)' },
-  saveBtn: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#111', alignItems: 'center', justifyContent: 'center' },
   recBtn: { width: 58, height: 58, borderRadius: 18, backgroundColor: '#ff3b30', alignItems: 'center', justifyContent: 'center' },
   recStop: { width: 20, height: 20, borderRadius: 5, backgroundColor: '#fff' },
   recDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff' },

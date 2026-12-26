@@ -1,4 +1,5 @@
 import type { CarColor } from './offroadCar'
+import type { MiniMapPos } from './miniPlace'
 import type { TileId, TileMode } from './offroadTiles'
 import type { ObdKey } from './obd/pids'
 import type { GoproCopy, GoproFps, GoproLoop, GoproRes } from './gopro/protocol'
@@ -118,6 +119,8 @@ export interface AppSettings {
   drive: DriveSettings
   /** harta mică peste imaginea camerei, în mers */
   miniMap: boolean
+  /** unde a fost dusă harta mică, ținută apăsat; lipsește = locul temei */
+  miniMapPos?: MiniMapPos
   /** ce ia locul imaginii cât camera e oprită din buton */
   cameraOff: CameraOffSettings
   /** orientarea ecranului (și a clipurilor): automat după telefon, portret sau landscape blocat */

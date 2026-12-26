@@ -112,7 +112,7 @@ function ClassicHud({ theme, alertsOn, ...p }: HudProps & { theme: UiTheme; aler
   const rightX = size.w - right - (hasRight(p) ? rightW + 10 : 0)
   const leftEnd = Math.max(L + 150, Math.min(zones.left.x + zones.left.w, rightX))
   const lb = band(L, leftEnd)
-  const mini = p.map?.on && size.w > 0 && !textOnly ? miniMapSize(size.w - L - right, size.h - lb.top - lb.bottom, portrait) : null
+  const mini = p.map?.on && !p.map.moved && size.w > 0 && !textOnly ? miniMapSize(size.w - L - right, size.h - lb.top - lb.bottom, portrait) : null
   // poate fi mai lată decât coloana, deci stă peste tot ce e jos pe lățimea ei
   const miniB = mini ? band(L, L + mini.width).bottom : 0
   // harta stă la baza coloanei din stânga, restul coloanei deasupra ei
@@ -327,7 +327,6 @@ function TextRail(p: HudProps) {
   const items = [
     btn('set', 'menu', p.onSettings, t('Setări')),
     btn('quick', 'options-outline', p.onQuick, t('Acces rapid')),
-    btn('save', 'bookmark-outline', p.onSave, t('Salvează clipul')),
     <RecordPark key="rec" p={p} row={p.portrait} size={44} color="#fff" box={st.railBtn}>
       <Pressable
         onPress={p.onRecord}

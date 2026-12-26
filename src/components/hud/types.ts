@@ -54,7 +54,6 @@ export interface HudProps {
   /** presetul Drive: stare compactă (puncte, text doar la probleme), zoom ca pastilă */
   compact?: boolean
   onRecord: () => void
-  onSave: () => void
   onPhoto: () => void
   /** camera oprită din buton (în orice mod); același buton o pornește */
   cameraOff: boolean
@@ -99,7 +98,9 @@ export interface HudProps {
 export interface HudMap {
   on: boolean
   onToggle: () => void
-  /** harta, la mărimea pe care o are loc tema */
+  /** mutată cu degetul: stă peste temă, care nu-i mai ține loc */
+  moved: boolean
+  /** locul hărții, la mărimea pe care o are loc tema */
   view: (width: number, height: number) => ReactNode
 }
 

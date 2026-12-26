@@ -45,7 +45,7 @@ The *3D / 2D* button on the full map (`settings.offroad.map3d`, on by default); 
 
 ## Small map over the camera
 
-In Day and Night, the map button in the top bar (every theme) shows a small map over the camera picture, at the lower left, above the theme's panels: 250 m around the car, flat, direction of travel up, with the track of the trip and the way back. Tap it for the full map. Off by default, then remembered (`settings.miniMap`). It is missing in Parking and while the camera is off, when the map already fills the screen. Code: `MiniMap.tsx` (shared with the full-screen Offroad camera), `RoadMini` in `RoadWay.tsx`; each theme places it with `miniMapSize()` (`hud/types.ts`).
+In Day and Night, the map button in the top bar (every theme) shows a small map over the camera picture, at the lower left, above the theme's panels: 250 m around the car, flat, direction of travel up, with the track of the trip and the way back. Tap it for the full map. **Touch and hold it, then drag it anywhere** (`MiniFloat.tsx`, `lib/miniPlace.ts`): the place is kept for portrait and landscape separately (`settings.miniMapPos`), and separately on the full-screen Offroad camera; *Settings → On the camera screen → Small map position → Reset* puts it back. Once moved, the theme no longer keeps room for it, and it hides while an alert shows underneath. Off by default, then remembered (`settings.miniMap`). It is missing in Parking and while the camera is off, when the map already fills the screen. Code: `MiniMap.tsx` (shared with the full-screen Offroad camera), `RoadMini` in `RoadWay.tsx`; each theme places it with `miniMapSize()` (`hud/types.ts`).
 
 ## The track on the road 🧪
 

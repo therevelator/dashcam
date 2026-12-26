@@ -59,6 +59,7 @@ import {
 import { dropOpenTrip, saveOpenTrip } from '../lib/tripRecovery'
 import { QuickActions } from '../components/QuickActions'
 import { QuickPanel } from '../components/QuickPanel'
+import { MiniFloat, MiniSlot, useMiniMoved } from '../components/offroad/MiniFloat'
 import { RoadMini, RoadWay, startWayBack } from '../components/offroad/RoadWay'
 import { QuickPicker } from '../components/Overlay'
 import { useDualPair } from '../hooks/useDualCamera'
@@ -2461,14 +2462,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const offView = useOffView()
   const offDash = camOff && onScreen && (offView !== 'map' || noMap)
   const openWayMap = useCallback(() => setWayMap(true), [])
+  const miniMoved = useMiniMoved('road', portrait)
+  const showMini = settings.miniMap && !settings.hudTextOnly && !parking && !camOff && onScreen && !wayMap && !lensBox
   const mini = parking || camOff
     ? null
     : {
         on: settings.miniMap,
         onToggle: () => (touch(), updateSettings((x) => ({ ...x, miniMap: !x.miniMap }))),
         // sub harta mare și cu ecranul stins n-are cine s-o vadă
-        view: (width: number, height: number) =>
-          onScreen && !wayMap && !lensBox ? <RoadMini gps={gpsStale ? null : gps} heading={orient.heading ?? gps?.heading ?? null} width={width} height={height} onPress={openWayMap} /> : null,
+        view: (width: number, height: number) => (showMini ? <MiniSlot screen="road" width={width} height={height} /> : null),
+        moved: miniMoved,
       }
   const engineAlert = engineOn ? (
     <EngineAlert inline portrait={portrait} onOpen={onOpenObd ? () => (touch(), onOpenObd()) : undefined} onTouch={touch} />
@@ -2608,7 +2611,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         // sub harta mare nu s-ar vedea: atunci apar ca mesaje peste tot ecranul
         alertsOn={visible && !black && !(wayMap && !parking)}
         onRecord={onRecord}
-        onSave={onSave}
         onPhoto={takePhoto}
         map={mini}
         cameraOff={camOff}
@@ -2741,6 +2743,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         </View>
       )}
       {devOn && <DevPanel top={insets.top + 70} left={insets.left + 70} />}
+      {showMini && (
+        <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onTouchStart={touch}>
+          <MiniFloat screen="road" portrait={portrait}>
+            {(width, height, onHold, wasDragged) => (
+              <RoadMini gps={gpsStale ? null : gps} heading={orient.heading ?? gps?.heading ?? null} width={width} height={height} onPress={openWayMap} onHold={onHold} wasDragged={wasDragged} />
+            )}
+          </MiniFloat>
+        </View>
+      )}
       {onScreen && !parking && (
         <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onTouchStart={touch}>
           <RoadWay
@@ -2811,6 +2822,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           insets={insets}
           micOn={audio}
           onMic={toggleMic}
+          // închis după apăsare: se vede confirmarea de pe ecranul camerei
+          onSave={camOff ? undefined : () => (setQuick(false), onSave())}
           cameraOff={camOff}
           onClose={() => setQuick(false)}
           onOpenMenu={() => (setQuick(false), onOpenSettings())}

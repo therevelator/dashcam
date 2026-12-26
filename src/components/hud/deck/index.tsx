@@ -64,7 +64,7 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: 'frost' |
   )
 
   const alertW = Math.min(ALERT_MAX_W * (z.tablet ? u : 1), mid.w - (hasSide ? sideW + pad : 0))
-  const mini = p.map?.on && mid.w > 0 ? miniMapSize(mid.w, mid.h, portrait, u) : null
+  const mini = p.map?.on && !p.map.moved && mid.w > 0 ? miniMapSize(mid.w, mid.h, portrait, u) : null
   const main = (
     <View pointerEvents="box-none" style={{ flex: 1, minWidth: 0, gap }}>
       <View pointerEvents="box-none" style={portrait ? { gap } : { flexDirection: 'row', gap: 10 * u }}>

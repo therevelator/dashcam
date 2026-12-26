@@ -735,6 +735,9 @@ function HudSection() {
           <TextButton title={tr('Resetează')} onPress={() => updateSettings((x) => ({ ...x, pipPos: undefined }))} />
         ) : null}
       </Row>
+      <Row label={tr('Poziția hărții mici')} hint={s.miniMapPos ? tr('Mutată de tine, salvată separat pentru portret și landscape') : tr('Locul implicit al temei. O muți ținând apăsat pe ea.')}>
+        {s.miniMapPos ? <TextButton title={tr('Resetează')} onPress={() => updateSettings((x) => ({ ...x, miniMapPos: undefined }))} /> : null}
+      </Row>
     </Section>
   )
 }

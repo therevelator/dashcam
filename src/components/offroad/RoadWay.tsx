@@ -95,12 +95,12 @@ function useLastPlace(gps: GpsFix | null) {
 }
 
 /** Harta mică de pe ecranul camerei; locul și mărimea le alege tema. */
-export const RoadMini = memo(function RoadMini({ gps, heading, width, height, onPress }: { gps: GpsFix | null; heading: number | null; width: number; height: number; onPress: () => void }) {
+export const RoadMini = memo(function RoadMini({ gps, heading, width, height, onPress, onHold, wasDragged }: { gps: GpsFix | null; heading: number | null; width: number; height: number; onPress: () => void; onHold: () => void; wasDragged: () => boolean }) {
   useOffroadState()
   const { theme, pos } = useLastPlace(gps)
   const source = useSteadySource(pos)
   const feet = useSettings().speedUnit === 'mph'
-  return <MiniMap width={width} height={height} source={source} theme={theme} pos={pos} heading={heading} trail={track()} route={currentGuide()?.guide.pts ?? null} feet={feet} onPress={onPress} />
+  return <MiniMap width={width} height={height} source={source} theme={theme} pos={pos} heading={heading} trail={track()} route={currentGuide()?.guide.pts ?? null} feet={feet} onPress={onPress} onHold={onHold} wasDragged={wasDragged} />
 })
 
 /** harta mare, montată doar cât e deschisă */

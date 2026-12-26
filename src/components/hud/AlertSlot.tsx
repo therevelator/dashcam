@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text } from 'react-native'
 import { onNotify } from '../../lib/events'
 import {
   alertSlotActive,
@@ -13,6 +13,7 @@ import {
   TTL,
   visible,
 } from '../../lib/hudAlerts'
+import { AlertArea } from '../offroad/MiniFloat'
 import { Z } from './zones'
 
 /**
@@ -54,14 +55,14 @@ export function AlertSlot({ x, y, w, engine, k = 1 }: { x: number; y: number; w:
   // problema de motor: cardul ei (cod, ce ai de făcut, Detalii) în locul textului
   if ((a.kind === 'engine_stop' || a.kind === 'engine_warn') && engine)
     return (
-      <View pointerEvents="box-none" style={[st.wrap, { left: x, top: y, width: w }]}>
+      <AlertArea pointerEvents="box-none" style={[st.wrap, { left: x, top: y, width: w }]}>
         {engine}
-      </View>
+      </AlertArea>
     )
   const sticky = a.ttlMs == null
   const expanded = open === a.id && !!a.detail
   return (
-    <View pointerEvents="box-none" style={[st.wrap, { left: x, top: y, width: w }]}>
+    <AlertArea pointerEvents="box-none" style={[st.wrap, { left: x, top: y, width: w }]}>
       <Pressable
         onPress={() => {
           if (a.detail) setOpen(expanded ? null : a.id)
@@ -74,7 +75,7 @@ export function AlertSlot({ x, y, w, engine, k = 1 }: { x: number; y: number; w:
           {expanded ? a.detail : a.short}
         </Text>
       </Pressable>
-    </View>
+    </AlertArea>
   )
 }
 

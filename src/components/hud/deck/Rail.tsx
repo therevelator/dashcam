@@ -64,36 +64,12 @@ export function Rail({ p, skin, z }: { p: HudProps; skin: Skin; z: DeckSize }) {
   const items = [
     btn('set', 'menu', p.onSettings, t('Setări')),
     btn('quick', 'options-outline', p.onQuick, t('Acces rapid')),
-    p.obdOn != null && p.onObd ? btn('stats', 'stats-chart', p.onObd, t('Ecranul OBD')) : null,
-    dials ? (
-      btn('save', 'bookmark-outline', p.onSave, t('Salvează clipul'))
-    ) : (
-      <Pressable
-        key="save"
-        onPress={p.onSave}
-        hitSlop={5}
-        accessibilityLabel={t('Salvează clipul')}
-        accessibilityRole="button"
-        style={({ pressed }) => ({
-          width: 46 * u,
-          height: 46 * u,
-          borderRadius: 23 * u,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: pressed ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.14)',
-          borderWidth: 1,
-          borderColor: 'rgba(255,255,255,0.32)',
-        })}
-      >
-        <Ionicons name="bookmark-outline" size={23 * u} color={skin.icon} />
-      </Pressable>
-    ),
     <RecordPark key="rec" p={p} row={p.portrait} size={40 * u} color={skin.icon}>
       <RecordButton p={p} skin={skin} u={u} />
     </RecordPark>,
     btn('photo', 'camera-outline', p.onPhoto, t('Fotografie')),
     btn('power', p.cameraOff ? 'videocam-off' : 'videocam-outline', p.onCameraPower, p.cameraOff ? t('Pornește camera') : t('Oprește camera'), p.cameraOff ? '#ff4a4a' : skin.icon),
-  ].filter(Boolean)
+  ]
   return (
     <View pointerEvents="box-none" style={p.portrait ? { height: rail } : { width: rail }}>
       {!dials && <Frame skin={skin} kind="rail" u={u} />}

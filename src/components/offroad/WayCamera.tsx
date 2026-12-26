@@ -15,6 +15,7 @@ import { colors } from '../ui'
 import { MapDock, type Way } from './HeadingTape'
 import { LensZoom } from './LensControls'
 import { Round, Value } from './MapScreen'
+import { AlertArea, MiniFloat, MiniSlot, useMiniMoved } from './MiniFloat'
 import { MiniMap } from './MiniMap'
 import type { MapObstacle } from './OffroadMap'
 import { WayArrows } from './WayArrows'
@@ -98,6 +99,7 @@ export function WayCamera({
   const sightsOn = nav.sights && hasFile
   const mph = speedUnit === 'mph'
   const low = win.height < 500
+  const miniMoved = useMiniMoved('offroad', portrait)
   const inset = Math.round(Math.min(230, Math.min(win.width, win.height) * 0.36))
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -113,9 +115,9 @@ export function WayCamera({
           </View>
         </View>
         {alert && (
-          <View accessibilityRole="alert" style={[st.alert, { borderColor: alert.color }, alert.strong && { backgroundColor: alert.color }]}>
+          <AlertArea accessibilityRole="alert" style={[st.alert, { borderColor: alert.color }, alert.strong && { backgroundColor: alert.color }]}>
             <Text style={[st.alertText, { color: alert.strong ? '#fff' : alert.color }]}>{alert.text}</Text>
-          </View>
+          </AlertArea>
         )}
         <View pointerEvents="none" style={{ flex: 1 }} />
         <View pointerEvents="box-none" style={st.bottom}>
@@ -133,10 +135,15 @@ export function WayCamera({
             />
             <LensZoom />
           </View>
-          <MiniMap width={low ? inset * 1.3 : inset} height={inset} source={source} theme={theme} pos={pos} heading={heading} trail={trail} route={route} obstacles={obstacles} feet={mph} onPress={onMap} />
+          {!miniMoved && <MiniSlot screen="offroad" width={low ? inset * 1.3 : inset} height={inset} />}
         </View>
         <MapDock heading={heading} way={way} wide={!portrait} />
       </View>
+      <MiniFloat screen="offroad" portrait={portrait}>
+        {(width, height, onHold, wasDragged) => (
+          <MiniMap width={width} height={height} source={source} theme={theme} pos={pos} heading={heading} trail={trail} route={route} obstacles={obstacles} feet={mph} onPress={onMap} onHold={onHold} wasDragged={wasDragged} />
+        )}
+      </MiniFloat>
     </View>
   )
 }

@@ -24,12 +24,6 @@ export function GlassHud(p: HudProps) {
   const controls = [
     <Btn key="set" icon="menu" onPress={p.onSettings} />,
     <Btn key="quick" icon="options-outline" onPress={p.onQuick} />,
-    ...(p.obdOn != null && p.onObd ? [<Btn key="obdscreen" icon="stats-chart-outline" onPress={p.onObd} />] : []),
-    <View key="save" style={{ alignItems: 'center' }}>
-      <Pressable onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6} accessibilityLabel={t('Salvează clipul')}>
-        <Ionicons name="bookmark-outline" size={26} color="#111" />
-      </Pressable>
-    </View>,
     <RecordPark key="rec" p={p} row={portrait} size={44} color="#fff">
       <Pressable onPress={p.onRecord} style={s.rec} hitSlop={6} accessibilityLabel={p.isRecording ? t('Oprește') : t('Pornește')}>
         <View style={p.isRecording ? s.recStop : s.recDot} />
@@ -207,7 +201,6 @@ const s = StyleSheet.create({
   barH: { position: 'absolute', height: 84, borderRadius: 32, alignItems: 'center' },
   barHIn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 6, gap: 4 },
   btn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  save: { backgroundColor: '#fff', width: 50, height: 50, borderRadius: 25 },
   rec: { width: 64, height: 64, borderRadius: 32, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.25)' },
   recStop: { width: 26, height: 26, borderRadius: 7, backgroundColor: '#ff3b30' },
   recDot: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#ff3b30' },

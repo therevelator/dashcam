@@ -120,7 +120,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   const top = <TopBar p={p} skin={skin} u={u} tells />
   const freeW = mid.w - (portrait && hasSide ? sideW + pad : 0)
   const alertW = Math.min(ALERT_MAX_W * (base.tablet ? u : 1), freeW)
-  const mini = p.map?.on && mid.w > 0 ? miniMapSize(mid.w, mid.h, portrait, u) : null
+  const mini = p.map?.on && !p.map.moved && mid.w > 0 ? miniMapSize(mid.w, mid.h, portrait, u) : null
   const middle = (
     <View
       pointerEvents="box-none"

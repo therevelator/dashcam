@@ -8,7 +8,7 @@ import type { TrailPoint } from '../../lib/offroadCore'
 import { colors } from '../ui'
 import { type MapObstacle, OffroadMap } from './OffroadMap'
 
-/** Harta mică peste imaginea camerei: 250 m în jurul mașinii. Apăsată, se deschide pe tot ecranul. */
+/** Harta mică peste imaginea camerei: 250 m în jurul mașinii. Apăsată, se deschide pe tot ecranul; ținută apăsat, se mută (MiniFloat). */
 export function MiniMap({
   width,
   height,
@@ -21,6 +21,8 @@ export function MiniMap({
   obstacles,
   feet,
   onPress,
+  onHold,
+  wasDragged,
 }: {
   width: number
   height: number
@@ -33,13 +35,17 @@ export function MiniMap({
   obstacles?: readonly MapObstacle[]
   feet: boolean
   onPress: () => void
+  /** ținută apăsat: începe mutarea */
+  onHold?: () => void
+  /** atingerea a mutat harta: la ridicare nu mai e și apăsare */
+  wasDragged?: () => boolean
 }) {
   useLang()
   const [broken, setBroken] = useState(false)
   useEffect(() => setBroken(false), [source])
   const onError = useCallback(() => setBroken(true), [])
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={tr('Harta pe tot ecranul')} onPress={onPress} style={[st.map, { width, height, backgroundColor: PALETTES[theme].land }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={tr('Harta pe tot ecranul')} accessibilityHint={onHold && tr('Ține apăsat ca să o muți')} delayLongPress={320} onLongPress={onHold} onPress={() => (wasDragged?.() ? undefined : onPress())} style={[st.map, { width, height, backgroundColor: PALETTES[theme].land }]}>
       {source && pos && !broken ? (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <OffroadMap compact source={source} theme={theme} pos={pos} heading={heading} meters={250} trail={trail} route={route} obstacles={obstacles} feet={feet} onError={onError} />

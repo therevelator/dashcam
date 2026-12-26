@@ -1,6 +1,7 @@
 // @ts-nocheck (rulat doar cu Node, nu face parte din aplicație)
 // Verifică alegerea modului telefon / tabletă pe dispozitive reale, în ambele orientări.
 // node --experimental-strip-types tools/layout/check_layout.mts
+import { fromSpot, keepInside, toSpot } from '../../src/lib/miniPlace.ts'
 import { screenLayout, SIDE_NAV } from '../../src/lib/screenLayout.ts'
 
 let bad = 0
@@ -32,4 +33,14 @@ for (const [name, a, b, tablet, splitL, splitP] of devices) {
 }
 // fereastră îngustă pe tabletă (ecran împărțit): se poartă ca un telefon
 check(!screenLayout(500, 1024).tablet, 'ecran împărțit îngust: mod telefon')
+
+// harta mică mutată cu degetul: rămâne pe ecran și revine în același loc
+const area = { x: 4, y: 44, w: 403, h: 800 }
+const near = (a, b) => ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) < 0.01)
+for (const r of [{ x: 4, y: 44, w: 150, h: 150 }, { x: 200, y: 500, w: 150, h: 150 }, { x: 257, y: 694, w: 150, h: 150 }])
+  check(near(fromSpot(toSpot(r, area), area), r), `harta mică la ${r.x},${r.y}: salvată și citită la loc`)
+check(near(keepInside({ x: -80, y: 2000, w: 150, h: 150 }, area), { x: 4, y: 694, w: 150, h: 150 }), 'harta mică trasă afară se oprește la margine')
+const small = { x: 4, y: 4, w: 300, h: 120 }
+const f = fromSpot(toSpot({ x: 257, y: 694, w: 150, h: 150 }, area), small)
+check(f.x + f.w <= 304.01 && f.y >= 4 && f.y + f.h <= 124.01, 'pe un ecran mai mic, harta mică încape cu totul')
 if (bad) process.exit(1)

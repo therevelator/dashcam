@@ -44,10 +44,6 @@ export function DriveHud(p: HudProps) {
   const rail = [
     <Btn key="set" icon="menu" onPress={p.onSettings} />,
     <Btn key="quick" icon="options-outline" onPress={p.onQuick} />,
-    p.obdOn != null && p.onObd ? <Btn key="obdscreen" icon="stats-chart-outline" onPress={p.onObd} /> : null,
-    <Pressable key="save" onPress={p.onSave} style={[s.btn, s.save]} hitSlop={6} accessibilityLabel={tr('Salvează clipul')}>
-      <Ionicons name="bookmark" size={24} color="#202328" />
-    </Pressable>,
     <RecordPark key="rec" p={p} row={portrait} size={42} color="#fff" box={s.btn}>
       <Pressable onPress={p.onRecord} style={s.rec} hitSlop={6} accessibilityLabel={p.isRecording ? tr('Oprește') : tr('Pornește')}>
         <View style={p.isRecording ? s.recStop : s.recDot} />
@@ -55,7 +51,7 @@ export function DriveHud(p: HudProps) {
     </RecordPark>,
     <Btn key="photo" icon="camera-outline" onPress={p.onPhoto} />,
     <Btn key="power" icon={p.cameraOff ? 'videocam-off' : 'videocam-outline'} color={p.cameraOff ? '#ff4a4a' : undefined} onPress={p.onCameraPower} />,
-  ].filter(Boolean)
+  ]
 
   return (
     <>
@@ -354,7 +350,6 @@ const s = StyleSheet.create({
   barH: { position: 'absolute', height: 80, borderRadius: 28, alignItems: 'center' },
   barHIn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 6, gap: 6 },
   btn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
-  save: { backgroundColor: '#fff', width: 50, height: 50, borderRadius: 25 },
   rec: { width: 58, height: 58, borderRadius: 29, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   recStop: { width: 24, height: 24, borderRadius: 6, backgroundColor: RED },
   recDot: { width: 42, height: 42, borderRadius: 21, backgroundColor: RED },

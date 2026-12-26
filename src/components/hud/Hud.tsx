@@ -25,10 +25,6 @@ export function HudTheme(p: HudProps) {
   const controls = [
     <Ring key="set" icon="menu" onPress={p.onSettings} />,
     <Ring key="quick" icon="options-outline" onPress={p.onQuick} />,
-    ...(p.obdOn != null && p.onObd ? [<Ring key="obdscreen" icon="stats-chart-outline" onPress={p.onObd} />] : []),
-    <Pressable key="save" onPress={p.onSave} style={s.save} hitSlop={6} accessibilityLabel={t('Salvează clipul')}>
-      <Ionicons name="bookmark-outline" size={24} color="#111" />
-    </Pressable>,
     <RecordPark key="rec" p={p} row={portrait} size={44} gap={8} color="#fff" box={s.ring}>
       <Pressable onPress={p.onRecord} style={s.rec} hitSlop={6} accessibilityLabel={p.isRecording ? t('Oprește') : t('Pornește')}>
         <View style={p.isRecording ? s.recStop : s.recDot} />
@@ -154,7 +150,6 @@ const s = StyleSheet.create({
   rowH: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', gap: 5, paddingHorizontal: 4 },
   colV: { justifyContent: 'space-evenly', alignItems: 'center', gap: 8 },
   ring: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.4)' },
-  save: { width: 48, height: 48, borderRadius: 24, backgroundColor: AMBER, alignItems: 'center', justifyContent: 'center' },
   rec: { width: 62, height: 62, borderRadius: 31, borderWidth: 2, borderColor: AMBER, alignItems: 'center', justifyContent: 'center' },
   recDot: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#ff3b30' },
   recStop: { width: 26, height: 26, borderRadius: 6, backgroundColor: '#ff3b30' },

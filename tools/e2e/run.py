@@ -45,10 +45,10 @@ def themes(a):
         a.land(True); time.sleep(1); a.shot(f'tema-{th}-landscape'); l = buttons()
         a.check(p == l, f'{th}: aceleași butoane în portret și în landscape')
         if p != l: a.say('  portret', p, '\n  landscape', l)
-        for need in ('^Pornește$', '^Setări$', '^Acces rapid$', '^Salvează clipul$', '^Fotografie$'):
+        for need in ('^Pornește$', '^Setări$', '^Acces rapid$', '^Fotografie$'):
             a.check(bool(a.find(need)), f'{th} landscape: buton {need}')
         a.land(False)
-        for need in ('^Pornește$', '^Setări$', '^Acces rapid$', '^Salvează clipul$', '^Fotografie$'):
+        for need in ('^Pornește$', '^Setări$', '^Acces rapid$', '^Fotografie$'):
             a.check(bool(a.find(need)), f'{th} portret: buton {need}')
     a.put(lambda s: s.update(uiTheme='frost', hudTextOnly=True)); a.wait('^Pornește$', 20); time.sleep(3)
     a.shot('doar-text-portret'); a.land(True); a.shot('doar-text-landscape'); a.land(False)
@@ -95,6 +95,7 @@ def settings_pages(a):
 
 def quick(a):
     a.tap('^Acces rapid$'); a.shot('acces-rapid'); a.say(a.texts())
+    a.check(bool(a.find('^Salvează clipul$')), 'Accesul rapid are butonul Salvează clipul')
     a.land(True); a.shot('acces-rapid-landscape'); a.land(False); a.back()
     a.shot('dupa-inapoi-din-acces-rapid')
     a.check(bool(a.pid()) and not a.find('^Toate setările$|^Mod Offroad$') and bool(a.find('^Pornește$')), 'Înapoi închide Accesul rapid și rămâne în aplicație')
@@ -121,7 +122,8 @@ def record(a):
         a.d.double_click(w // 2, int(h * .4), gap); time.sleep(5)
         if len([x for x in a.ls('saved') if x[0].endswith('.jpg')]) > n0: break
     a.check(len([x for x in a.ls('saved') if x[0].endswith('.jpg')]) > n0, 'dublu tap salvează captura de ecran'); a.shot('dublu-tap')
-    a.tap('^Salvează clipul$'); time.sleep(1); a.shot('salvare'); time.sleep(22)
+    a.check(not a.find('^Salvează clipul$|^Ecranul OBD$'), 'bara nu mai are salvarea și ecranul OBD')
+    a.tap('^Acces rapid$'); a.tap('^Salvează clipul$'); time.sleep(1); a.check(not a.find('^Toate setările$'), 'după salvare se închide Accesul rapid'); a.shot('salvare'); time.sleep(22)
     a.check(len(a.clips('saved')) >= 1, 'butonul Salvează păstrează clipul'); a.say('salvate', a.clips('saved'))
     a.gps.kmh = 135; time.sleep(8); a.shot('mers-135')
     a.gps.kmh = 50; time.sleep(5)
@@ -434,6 +436,24 @@ def way(a):
     a.back(); time.sleep(2); a.check(bool(a.find('^Încheie$')), 'Înapoi duce la ecranul Offroad'); a.shot('offroad-la-loc')
 
 
+def mini_drag(a):
+    """ținută apăsat, harta mică merge după deget, rămâne acolo după repornire și se apasă în continuare"""
+    at = lambda: (lambda n: n and ((n['b'][0] + n['b'][2]) // 2, (n['b'][1] + n['b'][3]) // 2))(a.find('^Harta pe tot ecranul$'))
+    w, h = a.d.window_size(); start = at()
+    if not a.check(bool(start), 'harta mică e pe ecran înainte de mutare'): return
+    sh(f'input swipe {start[0]} {start[1]} {start[0]} {start[1] - h // 5} 200'); time.sleep(2)
+    a.check(at() == start and not a.settings().get('miniMapPos'), 'o tragere scurtă nu o mută')
+    to = (int(w * .7), int(h * .4)); sh(f'input draganddrop {start[0]} {start[1]} {to[0]} {to[1]} 1200'); time.sleep(3); a.shot('mica-mutata')
+    now = at(); a.say('harta mică', start, to, now, a.settings().get('miniMapPos'))
+    a.check(bool(now) and abs(now[0] - to[0]) < w * .06 and abs(now[1] - to[1]) < h * .06, 'ținută apăsat, harta mică merge unde o duc')
+    a.check(not a.find('^Harta plată$'), 'mutarea nu deschide harta mare')
+    a.land(True); time.sleep(3); a.shot('mica-mutata-landscape'); a.check(bool(at()), 'în landscape harta mică are locul ei'); a.land(False); time.sleep(2)
+    a.put(lambda s: None); a.wait('^Harta pe tot ecranul$', 25); time.sleep(4); again = at()
+    a.check(bool(again and now) and abs(again[0] - now[0]) < 12 and abs(again[1] - now[1]) < 12, 'locul se ține minte după repornire')
+    a.tap('^Harta pe tot ecranul$'); time.sleep(5); a.check(bool(a.find('^Harta plată$')), 'mutată, apăsarea deschide tot harta mare'); a.back(); time.sleep(3)
+    a.put(lambda s: s.pop('miniMapPos', None))
+
+
 def mini_map(a):
     """harta mică peste cameră în fiecare temă, apoi camera oprită: 2D / 3D, perspectiva cu două degete, ținute minte"""
     a.wait('^Harta mică$', 25); a.gps.kmh = 50; time.sleep(4)
@@ -442,6 +462,7 @@ def mini_map(a):
     a.check(a.settings().get('miniMap') is True, 'harta mică se ține minte')
     a.tap('^Harta pe tot ecranul$'); time.sleep(8); a.shot('mica-deschisa'); a.check(bool(a.find('^Harta plată$')), 'apăsată, harta mică se deschide mare')
     a.back(); time.sleep(3)
+    mini_drag(a)
     for th in THEMES:
         a.put(lambda s: s.update(uiTheme=th)); a.check(bool(a.wait('^Harta pe tot ecranul$', 25)), f'{th}: harta mică e la loc după repornire')
         time.sleep(9); a.shot(f'mica-{th}-portret'); a.land(True); time.sleep(8); a.shot(f'mica-{th}-landscape'); a.land(False); time.sleep(1)
