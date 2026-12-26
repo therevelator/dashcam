@@ -81,7 +81,7 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 
 ## Zoom 🧪
 
-- Buttons on the right (`zoomButtons`) and pinch with two fingers, up to 10x or the camera's max. Applied directly on the camera controller, so recording does not restart. Saved per camera (`zoom`). Rear camera only in Rear + Front. Hidden in Parking.
+- Buttons on the right (`zoomButtons`) and pinch with two fingers, up to 3x (`MAX_ZOOM`) or the camera's max, if lower. Applied directly on the camera controller, so recording does not restart. Saved per camera (`zoom`). Rear camera only in Rear + Front. Hidden in Parking.
 
 ## Exposure 🧪
 
