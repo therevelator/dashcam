@@ -44,7 +44,7 @@ export interface ExposureSettings {
   hdrVideo: boolean
 }
 
-/** Un mod de condus: preset rapid pentru ecran, cameră și înregistrare. */
+/** Un mod (Zi, Noapte, Parcare): preset rapid pentru ecran, cameră și înregistrare. */
 export interface Mode {
   id: string
   name: string
@@ -115,7 +115,6 @@ export interface AppSettings {
     error?: string
     verifying?: boolean
   }
-  drive: DriveSettings
   /** harta mică peste imaginea camerei, în mers */
   miniMap: boolean
   /** unde a fost dusă harta mică, ținută apăsat; lipsește = locul temei */
@@ -125,9 +124,9 @@ export interface AppSettings {
   /** orientarea ecranului (și a clipurilor): automat după telefon, portret sau landscape blocat */
   orientation: 'auto' | 'portrait' | 'landscape'
   /** tema interfeței de pe ecranul camerei */
-  uiTheme: 'frost' | 'neon' | 'crystal' | 'military' | 'carbon' | 'retro' | 'drive' | 'glass' | 'cluster' | 'hud'
+  uiTheme: 'frost' | 'neon' | 'crystal' | 'military' | 'carbon' | 'retro'
   /**
-   * ce se vede sus în temele noi (cu panouri sau ceasuri jos): collapsed (REC, camera și pictograme, restul la
+   * ce se vede în banda de sus: collapsed (REC, camera și pictograme, restul la
    * atingere) sau permanent (toate butoanele, mereu)
    */
   topBar: 'permanent' | 'collapsed'
@@ -182,9 +181,7 @@ export interface AppSettings {
   orientationMigrated?: boolean
   /** iOS: copia în galerie devine opțiune (oprită), o singură dată la upgrade */
   galleryMigrated?: boolean
-  /** tema Drive pusă o dată ca implicită (temele vechi rămân de ales) */
-  driveMigrated?: boolean
-  /** o dată: trecerea pe temele noi (Frost), cu forța g și coordonatele în panourile de jos */
+  /** o dată: trecerea pe tema Frost, cu forța g și coordonatele în panourile de jos */
   deckMigrated?: boolean
   /** ecranul „Stare sistem” a fost arătat o dată (la prima pornire / prima pornire după actualizare) */
   systemStatusSeen?: boolean
@@ -201,15 +198,11 @@ export interface AppSettings {
    * Presetul doar setează toggle-urile de mai jos; orice toggle schimbat după => 'custom'.
    */
   hudPreset: HudPreset
-  /** stare compactă: linia de stare devine puncte colorate (text doar la probleme), zoom-ul o pastilă */
-  hudCompact: boolean
   /** câte widgeturi OBD pe ecranul camerei (null = toate cele bifate) */
   obdHudMax: number | null
-  /** butonul Alerte de pe ecran: doar pictograma */
-  quickCollapsed: boolean
 }
 
-/** opțiunile temelor noi (Setări și Acces rapid); textele se traduc la afișare */
+/** opțiunile temelor (Setări și Acces rapid); textele se traduc la afișare */
 export const TOP_BAR_OPTIONS: { value: AppSettings['topBar']; label: string }[] = [
   { value: 'permanent', label: 'Permanent' },
   { value: 'collapsed', label: 'Collapsed' },
@@ -221,20 +214,16 @@ export const DECK_OBD_OPTIONS: { value: ObdSettings['deck']; label: string }[] =
 
 export type HudPreset = 'drive' | 'telemetry' | 'custom'
 
-type HudPresetValues = Pick<AppSettings, 'showSpeed' | 'showGForce' | 'showGps' | 'zoomButtons' | 'hudCompact' | 'obdHudMax' | 'quickCollapsed'> & {
-  liveTelemetry: boolean
-}
+type HudPresetValues = Pick<AppSettings, 'showSpeed' | 'showGForce' | 'showGps' | 'zoomButtons' | 'obdHudMax'>
 
 /** Valorile fiecărui preset HUD (toggle-urile individuale rămân unde sunt, presetul doar le setează). */
 export const HUD_PRESETS: Record<Exclude<HudPreset, 'custom'>, HudPresetValues> = {
-  // zoom-ul rămâne, dar ca pastilă (hudCompact); ciupirea pe imagine merge oricum
-  drive: { showSpeed: true, showGForce: false, showGps: false, zoomButtons: true, liveTelemetry: false, hudCompact: true, obdHudMax: 2, quickCollapsed: true },
-  telemetry: { showSpeed: true, showGForce: true, showGps: true, zoomButtons: true, liveTelemetry: true, hudCompact: false, obdHudMax: null, quickCollapsed: false },
+  drive: { showSpeed: true, showGForce: false, showGps: false, zoomButtons: true, obdHudMax: 2 },
+  telemetry: { showSpeed: true, showGForce: true, showGps: true, zoomButtons: true, obdHudMax: null },
 }
 
 function withPreset(s: AppSettings, preset: Exclude<HudPreset, 'custom'>): AppSettings {
-  const { liveTelemetry, ...rest } = HUD_PRESETS[preset]
-  return { ...s, ...rest, sensors: { ...s.sensors, liveTelemetry, telemetry: liveTelemetry ? true : s.sensors.telemetry }, hudPreset: preset }
+  return { ...s, ...HUD_PRESETS[preset], hudPreset: preset }
 }
 
 function matchesPreset(s: AppSettings, preset: Exclude<HudPreset, 'custom'>) {
@@ -244,10 +233,7 @@ function matchesPreset(s: AppSettings, preset: Exclude<HudPreset, 'custom'>) {
     s.showGForce === v.showGForce &&
     s.showGps === v.showGps &&
     s.zoomButtons === v.zoomButtons &&
-    s.hudCompact === v.hudCompact &&
-    s.obdHudMax === v.obdHudMax &&
-    s.quickCollapsed === v.quickCollapsed &&
-    s.sensors.liveTelemetry === v.liveTelemetry
+    s.obdHudMax === v.obdHudMax
   )
 }
 
@@ -366,8 +352,6 @@ export interface SensorSettings {
   stabilization: boolean
   /** telemetria: forța g pe axele mașinii, 5/s, în clip (CSV) și în călătorie */
   telemetry: boolean
-  /** widgetul de forță g (cerc + valori) pe ecranul camerei */
-  liveTelemetry: boolean
   /** nivela de orizont pe cameră: auto = la pornire, cât mașina stă; always = mereu; off */
   horizon: 'auto' | 'always' | 'off'
 }
@@ -440,8 +424,6 @@ export interface PrivacySettings {
   rawTelemetryDays: number
   /** după câte zile numerele de înmatriculare citite se șterg din trasee; 0 = niciodată */
   platesDays: number
-  /** după câte zile se șterg copiile de pe Google Drive (doar cele care mai sunt și pe telefon); 0 = niciodată */
-  driveDays: number
   /** lanțul de amprente SHA-256 la fiecare segment (pentru pachetul de probă) */
   integrity: boolean
   /** clipurile trimise din aplicație pleacă fără sunet (pachetul de probă păstrează originalul) */
@@ -463,27 +445,6 @@ export interface SignsSettings {
   limitTolerance: number
   /** modul diagnostic: cutiile și scorurile modelului peste imagine */
   debug?: boolean
-}
-
-/** Backup automat pe Google Drive (doar clipurile blocate și cele de eveniment, doar pe Wi-Fi). */
-export interface DriveSettings {
-  /** urcă singur clipurile noi când telefonul e pe Wi-Fi și aplicația e deschisă */
-  autoBackup: boolean
-  /** client OAuth Google („TV și dispozitive cu input limitat”); gol = cel din build (EXPO_PUBLIC_GDRIVE_*) */
-  clientId: string
-  clientSecret: string
-  /** tokenul de reîmprospătare primit la conectarea cu cod (iOS); gol = neconectat */
-  refreshToken: string
-  /** conectat cu „Conectează cu Google” nativ (Android): tokenul îl dă telefonul, nu-l ținem noi */
-  nativeLinked: boolean
-  /** contul conectat (afișat în Setări) */
-  account: string
-  /** spațiul maxim ocupat de folderul IronGate Drive pe Drive, GB; peste el se șterg cele mai vechi copii (0 = fără limită) */
-  maxGb: number
-  /** după urcarea verificată, clipul se șterge de pe telefon */
-  deleteLocal: boolean
-  /** linkurile (codurile QR din raport) se deschid de oricine le are, fără cont Google */
-  publicLinks: boolean
 }
 
 /** Live: pagină cu video + hartă + viteză, servită chiar de telefon; poziția și pe Telegram. */
@@ -687,12 +648,10 @@ export interface ObdSettings {
   hudKeys: ObdKey[]
   /** cum arată widgeturile: cifre, indicatoare (arc) sau bare */
   widgetStyle: 'numbers' | 'gauges' | 'bars'
-  /** unde stau pe ecranul principal */
-  widgetPos: 'top' | 'left' | 'right'
   /** tema indicatoarelor (ecranul OBD + widgeturi) */
   gaugeTheme: GaugeTheme
   /**
-   * temele noi (cu panouri sau ceasuri jos): ce arată zona de jos cât OBD-ul trimite date. auto = valorile OBD
+   * ce arată zona de jos cât OBD-ul trimite date. auto = valorile OBD
    * în locul busolei, călătoriei și stării; info = rămân panourile obișnuite
    */
   deck: 'auto' | 'info'
@@ -738,8 +697,6 @@ export function sharedOf(m: Partial<Mode>): Partial<Mode> {
   for (const k of DAY_NIGHT_SHARED) if (m[k] !== undefined) (out as Record<string, unknown>)[k] = m[k]
   return out
 }
-
-const uid = () => Math.random().toString(36).slice(2, 10)
 
 export const defaultModes = (): Mode[] => [
   {
@@ -815,9 +772,7 @@ export const defaultSettings = (): AppSettings => ({
   topBar: 'collapsed',
   // instalare nouă: tot ce au panourile de jos (presetul Telemetry)
   hudPreset: 'telemetry',
-  hudCompact: false,
   obdHudMax: null,
-  quickCollapsed: false,
   telegram: {
     enabled: false,
     token: '',
@@ -899,8 +854,7 @@ export const defaultSettings = (): AppSettings => ({
     earlyWarning: true,
   },
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
-  privacy: { rawTelemetryDays: 30, platesDays: 7, driveDays: 0, integrity: true, muteExports: false, liveObd: true, liveTelemetry: true },
-  drive: { autoBackup: true, clientId: '', clientSecret: '', refreshToken: '', nativeLinked: false, account: '', maxGb: 10, deleteLocal: false, publicLinks: false },
+  privacy: { rawTelemetryDays: 30, platesDays: 7, integrity: true, muteExports: false, liveObd: true, liveTelemetry: true },
   // la o instalare nouă nu pleacă nimic din telefon până nu cere omul (vezi liveAsk)
   live: { enabled: false, whileDriving: false, videoWhileDriving: true, port: 8080, key: '', fps: 3, telegramLocation: true, tunnel: false },
   surveillance: {
@@ -929,7 +883,6 @@ export const defaultSettings = (): AppSettings => ({
     // pe telefoanele vechi stabilizarea mai adaugă o trecere prin GPU la 4K: pornită doar pe Android 10+
     stabilization: !IS_OLD_ANDROID,
     telemetry: true,
-    liveTelemetry: true,
     horizon: 'auto',
   },
   nav: { voice: true, sights: true },
@@ -950,7 +903,6 @@ export const defaultSettings = (): AppSettings => ({
     cars: [],
     hudKeys: ['rpm', 'coolant', 'adapterVoltage'],
     widgetStyle: 'gauges',
-    widgetPos: 'top',
     gaugeTheme: 'neon',
     deck: 'auto',
     deckCount: 6,
@@ -963,17 +915,9 @@ export const defaultSettings = (): AppSettings => ({
   thermalMigrated: true,
   orientationMigrated: true,
   galleryMigrated: true,
-  driveMigrated: true,
   deckMigrated: true,
   nightSynced: true,
   autoExposureMigrated: true,
-})
-
-export const newMode = (from?: Mode): Mode => ({
-  ...(from ?? defaultModes()[0]),
-  id: uid(),
-  // numele afișat îl pune SettingsScreen în limba aleasă
-  name: from ? `${from.name} (copie)` : 'Mod nou', // i18n-ignore
 })
 
 export const activeMode = (s: AppSettings): Mode =>
@@ -1011,6 +955,8 @@ function withoutOffroadParking(next: AppSettings, prev: AppSettings): AppSetting
   return back ? { ...next, activeModeId: back } : next
 }
 
+const THEMES: readonly string[] = ['frost', 'neon', 'crystal', 'military', 'carbon', 'retro']
+
 /** cum pornea Live până la build 135 */
 const LIVE_BEFORE = { enabled: true, tunnel: true }
 
@@ -1024,8 +970,9 @@ function load(): AppSettings {
     merged.telegram.events = { ...d.telegram.events, ...(parsed.telegram?.events ?? {}) }
     merged.obd = { ...d.obd, ...(parsed.obd ?? {}) }
     merged.cameraOff = { ...d.cameraOff, ...(parsed.cameraOff ?? {}) }
-    // GoPro a fost scos din aplicație: setările lui vechi nu mai rămân în fișier
+    // GoPro și Google Drive au fost scoase din aplicație: setările lor vechi nu mai rămân în fișier
     delete (merged as { gopro?: unknown }).gopro
+    delete (merged as { drive?: unknown }).drive
     merged.batterySaver = { ...d.batterySaver, ...(parsed.batterySaver ?? {}) }
     merged.autoRecord = { ...d.autoRecord, ...(parsed.autoRecord ?? {}) }
     merged.parking = { ...d.parking, liveLink: true, ...(parsed.parking ?? {}) }
@@ -1045,6 +992,7 @@ function load(): AppSettings {
     merged.thermal = { ...d.thermal, ...(parsed.thermal ?? {}) }
     merged.journal = { ...d.journal, ...(parsed.journal ?? {}) }
     merged.privacy = { ...d.privacy, ...(parsed.privacy ?? {}) }
+    delete (merged.privacy as { driveDays?: unknown }).driveDays
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
     merged.offroad = { ...d.offroad, ...(parsed.offroad ?? {}) }
     merged.nav = { ...d.nav, ...(parsed.nav ?? {}) }
@@ -1057,7 +1005,6 @@ function load(): AppSettings {
     // linkul fix prin Cloudflare a fost scos: ce a rămas din el nu se mai păstrează
     for (const k of ['relayUrl', 'relayId', 'relaySecret', 'relayVersion']) delete (merged.live as unknown as Record<string, unknown>)[k]
     merged.surveillance = { ...d.surveillance, ...(parsed.surveillance ?? {}) }
-    merged.drive = { ...d.drive, ...(parsed.drive ?? {}) }
     merged.zoom = { ...(parsed.zoom ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
     // landscape-ul fix implicit bloca rotirea pe telefoanele noi (Note 8, Moto G04): trecem pe automat, o dată
@@ -1070,10 +1017,6 @@ function load(): AppSettings {
       if (Platform.OS === 'ios') merged.copyToGallery = false
       merged.galleryMigrated = true
     }
-    if (!parsed.driveMigrated) {
-      merged.uiTheme = 'drive'
-      merged.driveMigrated = true
-    }
     // pragurile termice vechi (42 °C + stările Samsung de la ~39 °C) reduceau totul la cald: o dată, 45 °C
     if (!parsed.thermalMigrated) {
       merged.thermal = { ...merged.thermal, warmC: d.thermal.warmC }
@@ -1082,16 +1025,14 @@ function load(): AppSettings {
       merged.thermalMigrated = true
     }
     // presetul HUD a apărut după: cine avea deja aplicația rămâne pe ce își alesese (Custom),
-    // cu afișajul de până acum (stare completă, toate widgeturile OBD, Parcare / Alerte separate)
+    // cu toate widgeturile OBD
     if (parsed.hudPreset == null) {
       merged.hudPreset = 'custom'
-      merged.hudCompact = false
       merged.obdHudMax = null
-      merged.quickCollapsed = false
       merged.showGForce = parsed.showGForce ?? true
       merged.showGps = parsed.showGps ?? true
     }
-    // temele noi, o dată (cele vechi rămân de ales); panourile de jos au nevoie de forța g și coordonate
+    // temele de acum, o dată; panourile de jos au nevoie de forța g și coordonate
     if (!parsed.deckMigrated) {
       merged.uiTheme = 'frost'
       merged.showGForce = true
@@ -1101,16 +1042,19 @@ function load(): AppSettings {
     }
     // bordul Cockpit a fost înlocuit de Carbon
     if ((merged.uiTheme as string) === 'cockpit') merged.uiTheme = 'carbon'
+    // Drive, Glass, Cluster și HUD au fost scoase, cu setările făcute doar pentru ele
+    if (!THEMES.includes(merged.uiTheme)) merged.uiTheme = d.uiTheme
+    for (const k of ['hudCompact', 'quickCollapsed', 'driveMigrated']) delete (merged as unknown as Record<string, unknown>)[k]
+    delete (merged.obd as { widgetPos?: unknown }).widgetPos
+    delete (merged.sensors as { liveTelemetry?: unknown }).liveTelemetry
     if (!parsed.overlayMigrated) {
       merged.stampVideo = false
       merged.overlayMigrated = true
     }
-    // modurile salvate pot fi dintr-o versiune mai veche: completăm câmpurile noi
-    merged.modes = (merged.modes?.length ? merged.modes : defaultModes()).map((m) => ({
-      ...defaultModes()[0],
-      ...m,
-      isParking: m.isParking ?? m.id === 'parcare',
-    }))
+    // doar Zi, Noapte și Parcare: modurile făcute de om (+ Mod nou, Duplică) au fost scoase
+    const custom = merged.modes?.find((m) => m.id === merged.activeModeId)?.isParking ? 'parcare' : 'zi' // i18n-ignore
+    merged.modes = defaultModes().map((m) => ({ ...m, ...merged.modes?.find((x) => x.id === m.id), name: m.name, isParking: m.isParking }))
+    if (!merged.modes.some((m) => m.id === merged.activeModeId)) merged.activeModeId = custom
     // o dată: Noapte preia de la Zi sunetul, rezoluția, camera etc. și primește expunerea nouă
     // (doar dacă era încă cea veche implicită, +0,7 EV; o valoare aleasă de mână rămâne)
     if (!parsed.nightSynced) {
@@ -1158,6 +1102,11 @@ function exposesSecrets(f: File): boolean {
 }
 
 function loadWithSecrets(): AppSettings {
+  try {
+    // evidența backup-ului pe Google Drive, scos din aplicație (copiile din Drive rămân)
+    const old = new File(Paths.document, 'drive-backup.json')
+    if (old.exists) old.delete()
+  } catch {}
   try {
     if (!file.exists && !backup.exists) vault.clear()
   } catch {}

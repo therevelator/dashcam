@@ -6,7 +6,7 @@ import { t, useLang } from '../i18n'
 type Icon = ComponentProps<typeof Ionicons>['name']
 
 /**
- * Butoanele rapide de pe ecranul principal, la fel în toate temele:
+ * Butoanele rapide din modul doar text (temele le au în bara lor):
  * „Alerte” (pornite / oprite) și, în Parcare, „Reia condusul”. Parcare stă sub Record (hud/ParkButton). Dedesubt, discret,
  * semnul de condus mai agitat (fără sunet, doar ca informație).
  */
@@ -18,7 +18,6 @@ export function QuickActions({
   surveillance,
   onResume,
   onToggleAlerts,
-  collapsed,
   style,
 }: {
   parking: boolean
@@ -30,29 +29,9 @@ export function QuickActions({
   surveillance?: boolean
   onResume: () => void
   onToggleAlerts: () => void
-  /** presetul Drive: Alerte doar ca pictogramă (în Parcare „Reia condusul” rămâne la vedere) */
-  collapsed?: boolean
   style: ViewStyle
 }) {
   useLang()
-  if (collapsed && !parking)
-    return (
-      <View style={[s.wrap, style]} pointerEvents="box-none">
-        <Pressable
-          onPress={onToggleAlerts}
-          hitSlop={6}
-          accessibilityLabel={muted ? t('Alerte oprite') : t('Alerte')}
-          style={({ pressed }) => [s.round, muted && s.warn, pressed && { opacity: 0.7 }]}
-        >
-          <Ionicons name={muted ? 'notifications-off' : 'notifications'} size={20} color={muted ? '#202328' : '#fff'} />
-        </Pressable>
-        {surveillance && (
-          <View style={s.agit} pointerEvents="none">
-            <Ionicons name="eye" size={12} color="#9fd0ff" />
-          </View>
-        )}
-      </View>
-    )
   return (
     <View style={[s.wrap, style]} pointerEvents="box-none">
       {parking && (
@@ -105,16 +84,6 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: 'rgba(32,35,40,0.82)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.14)',
-  },
-  round: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
     backgroundColor: 'rgba(32,35,40,0.82)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.14)',

@@ -52,7 +52,7 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 
 ### Sharing and evidence
 
-- ✅ **Overlay chosen at export** ([docs](docs/overlay-export.md)): clips on the phone stay clean. 🧪 Plate blur, export without sound, photo stamp, Google Drive backup.
+- ✅ **Overlay chosen at export** ([docs](docs/overlay-export.md)): clips on the phone stay clean. 🧪 Plate blur, export without sound, photo stamp.
 - 🧪 **Evidence pack** ([docs](docs/privacy.md)): clips, PDF report, data and signed SHA-256 hashes that show whether a file was changed.
 - ✅ / 🧪 **Telegram** ([docs](docs/telegram.md)): parking alerts with place, clip and Live link, trip and day summaries; they wait when there is no internet.
 - ✅ / 🧪 **Live** ([docs](docs/live.md), Android): picture, map and car data in any browser, on the same Wi-Fi or from anywhere. Off until you turn it on.
@@ -60,7 +60,7 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 
 ### Screen and settings ([settings](docs/settings.md), [themes](docs/themes.md), [tablet](docs/tablet.md))
 
-- ✅ / 🧪 Ten themes: Frost (default), Neon, Crystal, Military, Carbon, Retro, Drive, Glass, Cluster, HUD; or text only.
+- ✅ / 🧪 Six themes: Frost (default), Neon, Crystal, Military, Carbon, Retro; or text only.
 - 🧪 **Quick access** for what changes during a drive, with *Save clip* and *OBD screen* as big green tiles.
 - ✅ Searchable menu, English and Romanian, *System status* with *Fix* buttons. 🧪 Tablet layout.
 
@@ -86,7 +86,7 @@ The short version. Every step, with the exact names on screen, is in [docs/user-
 | [Get alerts on Telegram](docs/user-flows.md#14-telegram-alerts---) | `@BotFather` token → *Verify* → *Start* in the bot → *Detect* → test |
 | [Watch from a browser](docs/user-flows.md#15-watch-the-car-live-) | *Settings → Live* → who can watch → *Send link* |
 
-Also there: [Monitoring](docs/user-flows.md#16-someone-else-drives-), [Google Drive and the day report](docs/user-flows.md#17-google-drive-and-the-day-report-), [starting with the car](docs/user-flows.md#18-start-with-the-car-), [reporting a problem](docs/user-flows.md#19-report-a-problem-).
+Also there: [Monitoring](docs/user-flows.md#16-someone-else-drives-), [the day report](docs/user-flows.md#17-the-day-report-), [starting with the car](docs/user-flows.md#18-start-with-the-car-), [reporting a problem](docs/user-flows.md#19-report-a-problem-).
 
 ## Build
 
@@ -117,7 +117,7 @@ This is proprietary software, not open source. You may not copy, modify, redistr
 
 IronGate Drive e o aplicație de dashcam pentru Android și iPhone. Interfața e în engleză (implicit) și română.
 
-**Ce știe să facă:** înregistrare în buclă cu detecție de impact, Spate + Față simultan, mod Parcare cu alerte pe Telegram, limite de viteză și semne de circulație, călătorii cu scor și rapoarte PDF, mod Offroad cu înclinometru, mașina ta și numele vârfurilor, hartă și navigație offline pentru România, OBD-II cu alerte de motor, bord cu hartă, senzori sau OBD când camera e oprită, export cu overlay și blur pe numere, pachet de probe semnat, pagină Live în browser, backup pe Google Drive.
+**Ce știe să facă:** înregistrare în buclă cu detecție de impact, Spate + Față simultan, mod Parcare cu alerte pe Telegram, limite de viteză și semne de circulație, călătorii cu scor și rapoarte PDF, mod Offroad cu înclinometru, mașina ta și numele vârfurilor, hartă și navigație offline pentru România, OBD-II cu alerte de motor, bord cu hartă, senzori sau OBD când camera e oprită, export cu overlay și blur pe numere, pachet de probe semnat și pagină Live în browser.
 
 **Cum se folosește, pe scurt:**
 

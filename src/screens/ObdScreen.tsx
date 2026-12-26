@@ -358,18 +358,6 @@ function OverlayPicker({
         ).map(([v, l]) => (
           <Chip key={v} text={l} on={o.widgetStyle === v} onPress={() => set({ widgetStyle: v })} th={th} />
         ))}
-      </View>
-      <Text style={[s.label, { color: th.sub }]}>{tr('Poziție')}</Text>
-      <View style={s.row}>
-        {(
-          [
-            ['top', tr('Sus, sub stare')],
-            ['left', tr('Coloană stânga')],
-            ['right', tr('Coloană dreapta')],
-          ] as const
-        ).map(([v, l]) => (
-          <Chip key={v} text={l} on={o.widgetPos === v} onPress={() => set({ widgetPos: v })} th={th} />
-        ))}
         <Chip text={o.showInHud ? tr('Afișate') : tr('Ascunse')} on={o.showInHud} onPress={() => set({ showInHud: !o.showInHud })} th={th} />
       </View>
     </View>

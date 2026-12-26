@@ -7,7 +7,7 @@ The app picks the mode by itself, there is no setting. The short side of the win
 | Text and icons | 1× | 1.1× to 1.3×, by screen size |
 | Navigation | Bottom bar in Driving and OBD | On every screen: left in landscape, bottom in portrait |
 | Camera screen, Frost / Neon | OBD values replace three panels | All panels, plus a full row of OBD values above them |
-| Camera screen, Drive / Glass / Cluster / HUD, text-only | 1× | Enlarged up to 1.35× |
+| Camera screen, text-only | 1× | Enlarged up to 1.35× |
 | Driving | One column | Now and statistics on the left, the current trip on the right |
 | OBD | One column of sections | Engine and gauges on the left, overlay choices on the right, charts 2 or 3 per row |
 | Trips | List, then details | List on the left, the chosen trip on the right |

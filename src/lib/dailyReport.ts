@@ -1,9 +1,6 @@
 import { File, Paths } from 'expo-file-system'
 import * as Print from 'expo-print'
-import qrcode from 'qrcode-generator'
 import { videoThumbnail, zipFiles } from '../../modules/dashcam-storage/src'
-import { driveEntry, driveLinkFor, reserveClips } from './driveBackup'
-import { driveConnected } from './gdrive'
 import { type Journal, type JournalEvent, listJournals, readJournal } from './journal'
 import { listPotholes, POTHOLE_LABELS, potholeLevel, potholesIn } from './potholes'
 import { cleanRoute, findJams } from './routeStats'
@@ -19,8 +16,7 @@ import { locale, N_, t as tr } from '../i18n'
 /**
  * Raportul zilei (PDF): toate drumurile dintr-o zi într-o singură pagină de rezumat, cu harta,
  * scorul, evenimentele, gropile, aglomerația și clipurile păstrate. Video-ul nu intră în PDF:
- * fiecare clip are miniatura, ora, ID-ul (numele fișierului) și, dacă Google Drive e conectat,
- * un cod QR spre copia lui de pe Drive. Pachetul ZIP pune lângă PDF și clipurile.
+ * fiecare clip are miniatura, ora și ID-ul (numele fișierului). Pachetul ZIP pune lângă PDF și clipurile.
  */
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -170,23 +166,6 @@ function dayMapSvg(js: Journal[], potholes: { lat: number; lon: number; g: numbe
 <g stroke-width="3" stroke-linecap="round">${out.join('')}</g><g stroke-width="5" stroke-linecap="round" opacity=".75">${jams.join('')}</g>${ph.join('')}${ev.join('')}${ends.join('')}</svg>`
 }
 
-function qrSvg(text: string, size = 92): string {
-  try {
-    const q = qrcode(0, 'M')
-    q.addData(text)
-    q.make()
-    const n = q.getModuleCount() + 4
-    const cell = size / n
-    const rects: string[] = []
-    for (let r = 0; r < n - 4; r++)
-      for (let c = 0; c < n - 4; c++)
-        if (q.isDark(r, c)) rects.push(`<rect x="${((c + 2) * cell).toFixed(2)}" y="${((r + 2) * cell).toFixed(2)}" width="${(cell + 0.05).toFixed(2)}" height="${(cell + 0.05).toFixed(2)}"/>`)
-    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><rect width="${size}" height="${size}" fill="#fff"/><g fill="#000">${rects.join('')}</g></svg>`
-  } catch {
-    return ''
-  }
-}
-
 /** miniatura clipului ca imagine inline (JPEG ≤320 px, din modulul nativ; pe iOS lipsește) */
 function thumbData(c: DayClip): string | null {
   if (!c.isVideo) return null
@@ -211,10 +190,7 @@ export interface DayReport {
   caption: string
 }
 
-/**
- * Face PDF-ul zilei. Cu Drive conectat, clipurile primesc întâi un loc rezervat pe Drive (merge și
- * pe date mobile, câțiva KB), ca să aibă link în codul QR; conținutul urcă la primul Wi-Fi.
- */
+/** Face PDF-ul zilei. */
 export async function buildDayReport(d = new Date()): Promise<DayReport> {
   const s = getSettings()
   const mph = s.speedUnit === 'mph'
@@ -222,9 +198,6 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
   const dist = (m: number) => (mph ? `${(m / 1609.34).toFixed(1)} mi` : `${(m / 1000).toFixed(1)} km`)
   const data = collectDay(d)
   const { from, to, journals, clips } = data
-
-  const drive = driveConnected()
-  if (drive) await reserveClips(clips.map((c) => ({ name: c.name, impact: c.impact, t: c.t })))
 
   // cifrele zilei: din rezumatele de călătorie (există și fără jurnal), ca mesajul text
   const trips = listTrips().filter((t) => t.start >= from && t.start < to)
@@ -296,12 +269,8 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
     .slice(0, 60)
     .map((c) => {
       const th = thumbData(c)
-      const link = drive ? driveLinkFor(c.name) : null
-      const e = driveEntry(c.name)
-      const state = !link ? '' : e?.uploadedAt ? tr('pe Google Drive') : tr('urcă pe Drive la primul Wi-Fi')
       return `<div class="clip"><div class="th">${th ? `<img src="${th}">` : `<div class="noth">${c.isVideo ? tr('clip') : tr('poză')}</div>`}</div>
-<div class="ci"><b>${hms(c.t)}</b> · ${c.impact ? tr('<span class="imp">eveniment</span>') : tr('salvat')}${c.reason ? `<br>${esc(tr(c.reason))}` : ''}<br><span class="id">ID: ${esc(c.name)}</span>${state ? `<br><span class="muted">${state}</span>` : ''}</div>
-${link ? `<a class="qr" href="${link}">${qrSvg(link)}</a>` : ''}</div>`
+<div class="ci"><b>${hms(c.t)}</b> · ${c.impact ? tr('<span class="imp">eveniment</span>') : tr('salvat')}${c.reason ? `<br>${esc(tr(c.reason))}` : ''}<br><span class="id">ID: ${esc(c.name)}</span></div></div>`
     })
     .join('')
 
@@ -316,7 +285,7 @@ tr.s1 td{background:#fff8e1}tr.s2 td{background:#ffebee}a{color:#1565c0}
 .muted{color:#888;font-size:10px}.legend{color:#666;font-size:10px;margin-top:4px}
 .clip{display:flex;gap:10px;align-items:center;border:1px solid #e3e3e8;border-radius:8px;padding:6px;margin:6px 0;page-break-inside:avoid}
 .th img{width:150px;height:84px;object-fit:cover;border-radius:4px;display:block}.noth{width:150px;height:84px;background:#eee;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#888}
-.ci{flex:1}.id{font-family:monospace;font-size:10px;color:#444}.imp{color:#c62828;font-weight:700}.qr{display:block}
+.ci{flex:1}.id{font-family:monospace;font-size:10px;color:#444}.imp{color:#c62828;font-weight:700}
 </style></head><body>
 <h1>${tr('Rezumatul zilei')} · ${esc(dateLong(from))}</h1>
 <div class="sub">${trips.length ? `${hm(Math.min(...trips.map((t) => t.start)))} – ${hm(Math.max(...trips.map((t) => t.end)))}` : tr('Niciun drum în această zi')}</div>
@@ -325,7 +294,7 @@ ${dayMapSvg(journals, potholes, 540, 320)}
 ${journals.some((j) => (j.route?.length ?? 0) > 1) ? tr('<div class="legend">Traseul colorat după viteză · roșu închis = aglomerat · puncte galbene/roșii = evenimente · romburi maro = gropi (închis = mare) · verde = plecare, negru = sosire</div>') : ''}
 <div class="grid">${stats.join('')}</div>
 ${tripRows ? `<h2>${tr('Drumurile zilei')}</h2><table>${tripRows}</table>` : ''}
-${clipCards ? `<h2>${tr('Clipuri păstrate')}</h2>${drive ? tr('<div class="muted">Scanează codul QR ca să deschizi clipul de pe Google Drive.</div>') : tr('<div class="muted">Clipurile sunt pe telefon (Clipuri → Salvate / Impact), după ID. Cu Google Drive conectat, fiecare clip primește un cod QR.</div>')}${clipCards}${clips.length > 60 ? `<div class="muted">${tr('… încă {0} clipuri', { 0: clips.length - 60 })}</div>` : ''}` : ''}
+${clipCards ? `<h2>${tr('Clipuri păstrate')}</h2>${tr('<div class="muted">Clipurile sunt pe telefon (Clipuri → Salvate / Impact), după ID.</div>')}${clipCards}${clips.length > 60 ? `<div class="muted">${tr('… încă {0} clipuri', { 0: clips.length - 60 })}</div>` : ''}` : ''}
 ${events ? `<h2>${tr('Evenimente')}</h2><table>${events}</table>` : ''}
 ${potRows ? `<h2>${tr('Gropi')}</h2><table>${potRows}</table>` : ''}
 ${jamRows ? `<h2>${tr('Aglomerat')}</h2><table>${jamRows}</table>` : ''}

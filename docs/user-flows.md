@@ -10,7 +10,7 @@ What to press, in order, for the main things the app does. Names are the ones in
 | [2. Record a drive](#2-record-a-drive-) | [10. Offroad track](#10-offroad-track-) | [14. Telegram alerts](#14-telegram-alerts---) |
 | [3. Save a clip](#3-save-a-clip-) | [11. Navigate to a place](#11-navigate-to-a-place-) | [15. Watch the car live](#15-watch-the-car-live-) |
 | [4. Park and leave the phone watching](#4-park-and-leave-the-phone-watching-) | [12. Find the way back](#12-find-the-way-back-) | [16. Someone else drives](#16-someone-else-drives-) |
-| [5. Find and send a clip](#5-find-and-send-a-clip-) | | [17. Google Drive and the day report](#17-google-drive-and-the-day-report-) |
+| [5. Find and send a clip](#5-find-and-send-a-clip-) | | [17. The day report](#17-the-day-report-) |
 | [6. Look at a trip](#6-look-at-a-trip---) | | [18. Start with the car](#18-start-with-the-car-) |
 | [7. Change what is on screen](#7-change-what-is-on-screen-) | | [19. Report a problem](#19-report-a-problem-) |
 | [8. Drive with the camera off](#8-drive-with-the-camera-off-) | | |
@@ -216,13 +216,12 @@ For Parking only, turn on *Settings → Parking → Parking → Live link in ale
 
 More: [live.md](live.md#supervision-mode-).
 
-## 17. Google Drive and the day report 🧪
+## 17. The day report 🧪
 
-1. *Settings → Recording → Google Drive*, sign in with Google. Impact and saved clips upload on Wi-Fi, with the app open, not while driving.
-2. *Menu → Recordings → Trips → Day report*: pick the day, then the PDF or *ZIP with clips*. With Drive on, the PDF has a QR code for each clip.
-3. To get it by itself every day, set *Daily summary time* in *Telegram alerts*.
+1. *Menu → Recordings → Trips → Day report*: pick the day, then the PDF or *ZIP with clips*.
+2. To get it by itself every day, set *Daily summary time* in *Telegram alerts*.
 
-More: [overlay-export.md](overlay-export.md#google-drive-backup-), [driving.md](driving.md#daily-report-).
+More: [driving.md](driving.md#daily-report-).
 
 ## 18. Start with the car 🧪
 

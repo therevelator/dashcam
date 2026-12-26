@@ -27,7 +27,7 @@ The repository is **public**. Never write keys, tokens, passwords, Live links, e
 
 ## What the app is
 
-**IronGate Drive** (called DashCam until build 124): a dashcam app for Android 7+ and iPhone, with an English and Romanian interface. It records in a loop, saves clips on impact or on demand, and adds speed limits and traffic signs, trips and reports, parking alerts on Telegram, OBD-II data, a Live page in the browser and Google Drive backup. Recognition and scoring run on the phone. Proprietary license (IronGate Software LTD).
+**IronGate Drive** (called DashCam until build 124): a dashcam app for Android 7+ and iPhone, with an English and Romanian interface. It records in a loop, saves clips on impact or on demand, and adds speed limits and traffic signs, trips and reports, parking alerts on Telegram, OBD-II data and a Live page in the browser. Recognition and scoring run on the phone. Proprietary license (IronGate Software LTD).
 
 Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/maplibre-react-native`, Offroad map), TypeScript, plus a local native module in Kotlin and Swift.
 
@@ -85,7 +85,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 
 All the work that started on 2026-12-21 and is on `main`:
 
-- **New name, IronGate Drive**, everywhere the user sees it: icon label, texts, permissions, reports, Telegram, Live page, stamp on video, file names of the APK and IPA. The Google Drive folder `DashCam` is renamed in place, so its files and links stay. New gallery copies go to an album with the new name; older copies stay in `DashCam`.
+- **New name, IronGate Drive**, everywhere the user sees it: icon label, texts, permissions, reports, Telegram, Live page, stamp on video, file names of the APK and IPA. New gallery copies go to an album with the new name; older copies stay in `DashCam`.
 - **Themes:** Frost (default) and Neon with panels at the bottom; Crystal, Military, Carbon and Retro with two dials. Cockpit is gone and a saved Cockpit setting becomes Carbon. Satellite count (Android; GPS signal quality on iPhone), OBD values in the bottom area, top bar Permanent / Collapsed, zoom capped at 3x. See [docs/themes.md](docs/themes.md).
 - **Text-only HUD:** the buttons are back (record, settings, quick access, save, photo). In build 113 it had none, so there was no way out of it.
 - **Offroad mode**, off by default, always reachable from Quick access; turning it on opens its screen. The live camera is a circle inside the compass, with the camera controls and the normal recorder, so clips go to the usual place. Value cards with charts over time are beside it, next to a new inclinometer. *Settings* in its bottom bar chooses the data sources and what is shown. Track with backtrack and GPX, obstacles, rollover warning, and a choice for a phone in the mount or in a pocket stay. See [docs/offroad.md](docs/offroad.md).
@@ -121,6 +121,9 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Live page:** the English page starts again; the video, missing in Android release builds, is fixed, and changing camera or resolution no longer restarts the stream. The same fix restores the sky exposure measurement. The video now adapts to a weak network and resumes by itself after an interruption.
 - **Live link:** only through the free tunnel (serveo first, then the backup services); the address changes on reconnect and the new one is sent on Telegram. The Cloudflare relay is gone from the app, its settings, the native code and CI, at the owner's request (too hard for an ordinary user): do not bring it back. The app deletes the old Cloudflare token from the phone at start. See [docs/live.md](docs/live.md).
 - **GoPro is gone**, at the owner's request (not useful): pairing, live image, card copy, its settings, Android Wi-Fi permissions and the iPhone local network text. Bluetooth stays for OBD. The app deletes the old GoPro settings and Wi-Fi password at start. Do not bring it back.
+- **Google Drive is gone**, at the owner's request: sign-in, automatic backup, its retention, QR codes in the day report, the Android sign-in library and the build secrets `GDRIVE_*` (still in the repository settings, no longer read). The day report as PDF and *ZIP with clips* stay; they never needed Drive. The app deletes the old tokens, settings and backup list at start; files already in Drive are not touched. Do not bring it back.
+- **Six themes:** Drive, Glass, Cluster and HUD are gone at the owner's request, with the settings only they used (OBD widget position, compact status, small Alerts button, live g-force circle). A phone on one of them starts on Frost. Zoom is a pill in every theme. The *Drive* HUD preset and the Dashboard screen (`DriveScreen.tsx`) are something else and stay. See [docs/themes.md](docs/themes.md).
+- **Only Day, Night and Parking:** *+ New mode*, *Duplicate*, renaming and the *Parking mode* switch are gone; own modes are dropped at the first start. Options few people touch (sign diagnostics, high-resolution codecs, HDR) are in folded *Advanced* sections. See [docs/settings.md](docs/settings.md).
 - **Live is private on a new install:** Live, the public link and the Parking link are off, and turning one on asks who can watch. Existing installs keep their settings. See [docs/privacy.md](docs/privacy.md).
 - **Clips overlap by 1 s on Android too**, so no frame is lost between them. See [docs/recording.md](docs/recording.md).
 - **Plate blur on the GPU**, also on Telegram clips and on Live (Android 10+), on by default. The clips on the phone are never blurred. See [docs/overlay-export.md](docs/overlay-export.md).
@@ -180,7 +183,7 @@ From the latest pushes:
 - **Clip saving rules, impact severity, P button, Retro in portrait:** simulated shocks and browser pictures only. To check: leaving Parking, a big pothole and the phone in the hand must not save a clip; a real hit must.
 - **Trip recovery, photo with signs on, files written before use:** on an Android 14 emulator, recording, loop clips, saving, coming back after a forced close, Parking and Offroad ran without a crash. Live service on Android 15 was not run. On Android 9 the app was closed by the system during the first start when Live restarted too quickly (`LiveForegroundService`); fixed.
 - **On an Android 9 emulator** the whole app opens and runs without a crash, but its video encoder gives no picture, so recording there was not checked, and the map in the Offroad summary stayed blank (`std::bad_alloc` in the map renderer). Look at both on a real Android 9 phone. Since build 137 the full-screen map also turns black there in landscape, with the same `std::bad_alloc` from the map renderer (never on Android 14); whether a real Android 9 phone does it is unknown, to check on the Note 8. The three tilt-alert failures of the `old` suite come from the script: it taps the *Pune la zero* button behind the dialog.
-- **GPS on the first install without a restart, Offroad button row in portrait, Back closing Quick access, startup warning hiding after 20 s, stopping a recording that receives no picture after 15 s (Android), button names for screen readers in Drive, Glass, Cluster and HUD:** emulator only.
+- **GPS on the first install without a restart, Offroad button row in portrait, Back closing Quick access, startup warning hiding after 20 s, stopping a recording that receives no picture after 15 s (Android), button names for screen readers:** emulator only.
 
 - **Maximum speed, driver score, exports at the top of *Trip details*, trip ZIP, no OBD without the car:** type check, `tools/trip/check_trip.mts` (simulated drives through the real trip code) and browser pictures. The cause of the wrong maximum (130 driven, 60 reported) is deduced from the code. To check on the road: maximum speed against the dashboard, the score of a normal trip, and every export button.
 
@@ -192,9 +195,9 @@ From the latest pushes:
 - **Auto exposure:** checked on simulated drives with fast and slow cameras and on an Android emulator, whose image does not react to exposure. To look at on the road, on both phones: does it stay calm, sky by day, oncoming high beams at night, tunnel, city at night. A picked value must not move. The iPhone measurement (`LumaSampler.swift`) was run only on frames made on a Mac.
 - **Telegram warning hidden when alerts are off, and the "Terrain" title on the English Offroad screen:** type check and translation check only.
 - **New Offroad screen, camera inside the compass and the offline map:** type check, check scripts and drawings in desktop Chromium, with the real Romania file. The camera circle, the map engine, the 495 MB download and use without signal were never tried on a phone or iPad.
-- **Phone and tablet mode:** screenshots in a desktop browser at iPad, Android tablet and phone sizes only. On an iPad the Drive, Glass, Cluster and HUD themes are enlarged as a whole and text may look slightly soft.
+- **Phone and tablet mode:** screenshots in a desktop browser at iPad, Android tablet and phone sizes only. On an iPad the text-only mode is enlarged as a whole and may look slightly soft.
 - **`trip_details.pdf` and the fuller trip PDF:** checked in desktop Chromium with synthetic data. Never made on a phone, and the real street map in the PDF was not seen.
-- **New name:** type check, translation check and `expo prebuild` for both platforms only. Renaming the Google Drive folder was never run on a real account.
+- **New name:** type check, translation check and `expo prebuild` for both platforms only.
 - **English texts, new score weights, app icon, map limit of service roads:** checks and type check only.
 - **Live without Cloudflare:** type check and check scripts. Deleting the old token and the link through the tunnel were not tried on a phone.
 - **Implausible limits and smaller overlay signs:** type-checked; the limit rules were tried on a few cases on a desktop. The Kotlin and Swift drawing code was compiled only by CI. The limit is stored in the clip, so a wrong one in an older clip stays there.
@@ -210,7 +213,7 @@ From the latest pushes:
 - **Secrets:** moving existing values out of `settings.json` on the first start after the update.
 - **Trip map, potholes on the map, and `raport.pdf` in the evidence ZIP.** Checked in desktop Chromium with synthetic data. No video frames in the PDF on iPhone.
 
-Older features still unconfirmed include OBD-II with a real adapter, plate blur, thermal protection, Supervision and Drive backup. The 🧪 marks in `docs/` are the full list.
+Older features still unconfirmed include OBD-II with a real adapter, plate blur, thermal protection and Supervision. The 🧪 marks in `docs/` are the full list.
 
 ## Open items
 
@@ -234,6 +237,7 @@ Do not start these unless the owner asks:
 |---|---|---|---|
 | 2026-12-27 | `8948cf4` | 150 | Offline navigation on iPhone: every route failed because the engine lacked its time zone database; the app now installs it. An engine failure shows its reason instead of *no road or path* |
 | 2026-12-26 | not pushed yet (branch `claude/project-thread-wjtdk6`) | - | GoPro removed completely: code on both platforms, settings, Quick access tile, Live page tab, permissions, texts, docs. No other feature changed. The page on irongate.ie must drop GoPro too |
+| 2026-12-26 | not pushed yet (branch `claude/project-thread-wjtdk6`) | - | Removed at the owner's request: GoPro, Google Drive, the themes Drive / Glass / Cluster / HUD and modes made by hand, each with its settings, texts and docs; old saved settings are cleaned at start. Sign diagnostics, high-resolution codecs and HDR moved under *Advanced*. The page on irongate.ie must drop GoPro, Google Drive and the four themes too |
 | 2026-12-26 | `855fc6c` | none, docs only | README with all the features and the user flows; new [docs/user-flows.md](docs/user-flows.md) with every step and a map of the screens; old statements in `docs/` corrected (zoom limit, button bar, menu paths, new-install HUD preset, clip overlap on Android, no face blur) |
 | 2026-12-26 | `855fc6c` | 149 | Save clip and OBD screen moved from the button bar (every theme) to big green tiles in *Quick access*; the small map is moved anywhere by touch and hold and keeps its place; mountain button and peak names on the horizon of the Offroad 3D map |
 | 2026-12-26 | `98523a4` | 148 | Peaks over the Offroad camera: the owner could not turn them on because the navigation download was missing and nothing said so; now a message gives the reason, and a mountain button by the compass opens them or the download. Labels stay when the phone is lifted towards the peaks. The car is chosen by make, then model (183 models), or typed by hand with the closest shape |

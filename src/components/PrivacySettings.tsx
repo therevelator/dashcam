@@ -7,7 +7,7 @@ import { t, useLang } from '../i18n'
 
 /**
  * Setări → Sistem → Confidențialitate și probe: cât se păstrează datele personale, lanțul de
- * amprente pentru pachetul de probă și ce iese de pe telefon (Live, Telegram, Drive).
+ * amprente pentru pachetul de probă și ce iese de pe telefon (Live, Telegram).
  */
 export function PrivacySection() {
   useLang()
@@ -45,18 +45,6 @@ export function PrivacySection() {
             onChange={(platesDays) => set({ platesDays })}
           />
         )}
-        <ChoiceRow
-          label={t('Copiile de pe Google Drive')}
-          hint={t('Copiile mai vechi se șterg din Drive. Un clip care nu mai e pe telefon rămâne pe Drive (e singura copie). Limita de spațiu din Google Drive se aplică oricum.')}
-          value={p.driveDays}
-          options={[
-            { value: 30, label: days(30) },
-            { value: 90, label: days(90) },
-            { value: 365, label: t('1 an') },
-            { value: 0, label: t('Până la limita de spațiu') },
-          ]}
-          onChange={(driveDays) => set({ driveDays })}
-        />
         <Row
           label={t('Jurnalele de călătorie')}
           hint={
@@ -115,10 +103,6 @@ export function PrivacySection() {
         <Row
           label={t('Telegram')}
           hint={t('Mesajele, clipurile și rapoartele trimise rămân pe serverele Telegram până le ștergi din chat (chat-urile cu boți nu sunt criptate end-to-end). Clipurile se pot opri din Alerte Telegram.')}
-        />
-        <Row
-          label={t('Google Drive')}
-          hint={t('Aplicația vede doar fișierele urcate de ea. Linkurile publice sunt oprite implicit.')}
         />
         <Row
           label={t('Blur automat')}

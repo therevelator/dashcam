@@ -24,7 +24,7 @@ type Icon = ComponentProps<typeof Ionicons>['name']
 const fmt1 = (v: number) => v.toFixed(1)
 
 /**
- * Ecranul „Condus / Telemetrie” (tema Drive): telefonul în suport + OBD, valorile de acum,
+ * Ecranul „Condus / Telemetrie” : telefonul în suport + OBD, valorile de acum,
  * călătoria curentă cu graficul vitezei și forța g, apoi statisticile pe 7 zile.
  * Camera rămâne montată dedesubt și înregistrează în continuare.
  */

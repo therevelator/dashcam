@@ -3,7 +3,6 @@ import type { ReactNode } from 'react'
 import type { EdgeInsets } from 'react-native-safe-area-context'
 import type { GForce } from '../../hooks/useGForce'
 import type { GpsFix } from '../../hooks/useLocation'
-import { t } from '../../i18n'
 import type { ObdKey } from '../../lib/obd/pids'
 
 /** O stare de arătat printre pastilele HUD-ului. Nu se desenează separat peste ecran: ar acoperi butoane. */
@@ -51,8 +50,6 @@ export interface HudProps {
   gps: GpsFix | null | undefined
   /** fără fix GPS de cel puțin 30 s (la pornire e normal să caute, nu alarmăm) */
   gpsStale?: boolean
-  /** presetul Drive: stare compactă (puncte, text doar la probleme), zoom ca pastilă */
-  compact?: boolean
   onRecord: () => void
   onPhoto: () => void
   /** camera oprită din buton (în orice mod); același buton o pornește */
@@ -75,15 +72,13 @@ export interface HudProps {
   speedColor?: string
   /** busolă / pantă / altitudine din senzori, ex. „NE 45° · ↗ 6% · 312 m”; null = ascuns */
   compass?: string | null
-  /** widgetul de forță g live (null = ascuns) */
-  telemetry?: ReactNode
   /** valorile OBD-II alese pentru widgeturile de pe ecranul principal; null = ascunse */
   obdKeys?: readonly ObdKey[] | null
   /** deschide ecranul OBD (graficele) */
   onObd?: () => void
-  /** butoanele Parcare / Alerte (sus în coloana din stânga) */
+  /** butoanele Parcare / Alerte (modul doar text) */
   quick?: ReactNode
-  /** treptele de zoom (coloana din dreapta) */
+  /** treptele de zoom  */
   zoom?: ReactNode
   /** pastila de expunere: lângă zoom în landscape, sus în portret; null = ascunsă */
   exposure?: ExposureProps | null
@@ -134,9 +129,6 @@ export function miniMapSize(w: number, h: number, portrait: boolean, k = 1) {
 /** valoare care lipsește (fără măsurătoare): niciodată 0 */
 export const NA = '—' // i18n-ignore
 
-export const gpsText = (g: GpsFix | null, sep = '\n', stale = false) =>
-  g ? `${g.latitude.toFixed(5)}° N${sep}${g.longitude.toFixed(5)}° E` : stale ? t('Fără GPS') : NA
-
 /** forța g afișată: „—” până la primul eșantion */
 export const gText = (v: number | null | undefined) => (v == null ? NA : v.toFixed(2))
 
@@ -146,9 +138,3 @@ export const gRatio = (p: HudProps) => {
 }
 
 export const gColor = (ratio: number, ok = '#34c759') => (ratio > 0.8 ? '#ff3b30' : ratio > 0.5 ? '#ffcc00' : ok)
-
-/**
- * Tema Drive pune OBD-ul „sus” sub linia de stare; pe ecrane landscape joase (sub 400 pt, ex.
- * iPhone SE) rândul acela ar împinge totul peste viteză, așa că merge în coloana din stânga.
- */
-export const obdTopInStatus = (portrait: boolean, winH: number) => portrait || winH >= 400

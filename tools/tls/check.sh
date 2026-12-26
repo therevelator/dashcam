@@ -6,8 +6,8 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 EXTRA=modules/dashcam-storage/android/src/main/res/raw/dashcam_roots.crt
 HOSTS="github.com release-assets.githubusercontent.com objects.githubusercontent.com raw.githubusercontent.com irongate.ie s3.amazonaws.com
-tiles.openfreemap.org tile.openstreetmap.org unpkg.com cdn.jsdelivr.net api.telegram.org www.googleapis.com oauth2.googleapis.com accounts.google.com
-www.google.com maps.google.com drive.google.com serveo.net free.pinggy.io localhost.run"
+tiles.openfreemap.org tile.openstreetmap.org unpkg.com cdn.jsdelivr.net api.telegram.org
+www.google.com maps.google.com serveo.net free.pinggy.io localhost.run"
 T=$(mktemp -d)
 mkdir "$T/a7"
 curl -fsSL https://android.googlesource.com/platform/system/ca-certificates/+archive/refs/tags/android-7.0.0_r1/files.tar.gz | tar xz -C "$T/a7" || exit 2

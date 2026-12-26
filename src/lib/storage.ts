@@ -113,7 +113,7 @@ export function stamp(d = new Date()) {
 export { toPath, toUri }
 
 const OFFROAD = 'OffRoad_'
-/** Filmat în modul Offroad? O spune numele: așa rămâne și după salvare, mutare pe card sau copiere pe Drive. */
+/** Filmat în modul Offroad? O spune numele: așa rămâne și după salvare sau mutare pe card. */
 export const isOffroadName = (name: string) => name.startsWith(OFFROAD)
 
 const PHOTO = 'FOTO_' // i18n-ignore: prefix de fișier

@@ -123,7 +123,6 @@ interface NativeModule {
   playAlarm?(count: number, toneMs: number, gapMs: number, maxVolume: boolean): boolean
   getThermal?(): { batteryTempC: number | null; status: number | null; headroom?: number | null }
   scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
-  googleAuthorize?(interactive: boolean): Promise<{ accessToken: string | null; email: string | null } | null>
   muteVideo?(input: string, output: string): Promise<string>
   evidenceKey?(): Promise<EvidenceKey>
   evidenceSign?(text: string): Promise<string>
@@ -698,13 +697,6 @@ export const live = {
       return null
     }
   },
-}
-
-/** „Conectează cu Google” nativ (Android): token de acces Drive (drive.file); null = trebuie apăsat butonul. */
-export const googleAuthAvailable = () => !!native?.googleAuthorize
-export function googleAuthorize(interactive: boolean): Promise<{ accessToken: string | null; email: string | null } | null> {
-  if (!native?.googleAuthorize) return Promise.reject(new Error(t('Modulul nativ lipsește')))
-  return native.googleAuthorize(interactive)
 }
 
 /** iOS: orientarea reală a interfeței (scena ferestrei); null dacă modulul nu o are (Android, build vechi). */

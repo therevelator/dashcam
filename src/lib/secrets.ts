@@ -1,5 +1,5 @@
 /**
- * Secretele din setări (token Telegram, tokenurile Google, cheia Live) stau în stocarea
+ * Secretele din setări (token Telegram, cheia Live) stau în stocarea
  * securizată a telefonului (iOS Keychain / Android Keystore), nu în settings.json: pe iPhone fișierul
  * e în Documents/, vizibil în aplicația Fișiere.
  *
@@ -10,15 +10,13 @@
 /** [secțiune, câmp, cheia din stocarea securizată] */
 export const SECRET_FIELDS = [
   ['telegram', 'token', 'telegram_bot_token'],
-  ['drive', 'refreshToken', 'drive_refresh_token'],
-  ['drive', 'clientSecret', 'drive_client_secret'],
   ['live', 'key', 'live_key'],
   // ultimul link trimis: conține cheia Live
   ['live', 'sentUrl', 'live_sent_url'],
 ] as const
 
-/** chei ale unor funcții scoase (linkul Live prin Cloudflare, GoPro): se șterg de pe telefon la pornire */
-const RETIRED_KEYS = ['cloudflare_api_token', 'live_relay_secret', 'gopro_wifi_password']
+/** chei ale unor funcții scoase (linkul Live prin Cloudflare, GoPro, Google Drive): se șterg de pe telefon la pornire */
+const RETIRED_KEYS = ['cloudflare_api_token', 'live_relay_secret', 'gopro_wifi_password', 'drive_refresh_token', 'drive_client_secret']
 
 export interface SecretStore {
   get(key: string): string | null

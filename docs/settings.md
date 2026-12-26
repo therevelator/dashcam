@@ -11,14 +11,16 @@ What changes during a drive, without opening the menu. Everything is saved and i
 - **Save clip** and **OBD screen** (with OBD on) are big green tiles at the start, because they are actions, not switches. *Save clip* closes the panel and is missing while the camera is off.
 - Links: *Offroad mode*, *Navigation*, *Show the way back*, *3D map* (the last three not in Parking), *Dashboard*, *All settings*.
 - Switches: microphone, alerts, signs, OBD widgets, speed, g-force, coordinates, compass, zoom buttons, screen on.
-- Choices: what is on screen while the camera is off, HUD preset, theme, top bar, bottom area with OBD, text-only HUD, orientation, OBD widget position.
+- Choices: what is on screen while the camera is off, HUD preset, theme, top bar, bottom area with OBD, text-only HUD, orientation.
 
 ## Settings menu ✅ / 🧪
 
 - Hamburger menu with zones and pages (`MenuZone` / `MenuPage` in `SettingsScreen.tsx`). Portrait: list → page. Landscape: two columns.
 - **Recordings** (the Clips tabs: Trips, Impact, Saved, Loop, Potholes, Driver score) is the first zone. Back from Clips returns to the menu.
 - **Search** at the top: rows built with the `ui.tsx` components (`Row`, `ToggleRow`, `ChoiceRow`, `FieldRow`, `TextButton`) hide themselves when they do not match; empty sections disappear.
-- The whole layout is configurable and saved: OBD widgets (position / style / theme), overlay choices, front camera window position (resettable).
+- **Modes** are Day, Night and Parking. Modes made by hand (*+ New mode*, *Duplicate*) are gone; saved ones are dropped at the first start and an active one becomes Day, or Parking if it was a parking mode.
+- **Advanced** 🧪 is a folded section at the end of a page: high-resolution codecs (Android) and HDR video in *Video and image*, the diagnostic mode in *Traffic signs*. Search finds what is inside (`folded` on `Section` in `ui.tsx`).
+- The whole layout is configurable and saved: OBD widgets (style / theme), overlay choices, front camera window position (resettable).
 - `settings.json` is also written to `settings.bak.json`; if the main file is broken, the copy is loaded.
 
 ## Language

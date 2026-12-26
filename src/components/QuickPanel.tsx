@@ -9,7 +9,7 @@ import { notify } from '../lib/events'
 import { downloadSignsModel, useSignsModelStatus } from '../lib/signs'
 import { setSignsAutoOff, useSignsAutoOff } from '../hooks/useSignsLoad'
 import { OFF_VIEWS, setOffView } from './CameraOff'
-import { isDeckTheme, UI_THEMES } from './hud'
+import { UI_THEMES } from './hud'
 import { colors } from './ui'
 import { Ionicons, Text } from './scaled'
 import { useScreenLayout } from '../hooks/useScreenLayout'
@@ -81,7 +81,7 @@ export function QuickPanel({
     if (!signsOn && signsModel.state !== 'ready' && signsModel.state !== 'downloading') void downloadSignsModel()
   }
   // temele cu panouri jos au locuri fixe pentru forța g și OBD
-  const deck = isDeckTheme(s.uiTheme) && !s.hudTextOnly
+  const deck = !s.hudTextOnly
 
   const tiles: { key: string; icon: Icon; label: string; on: boolean; press: () => void }[] = [
     // acțiuni, nu comutatoare: mereu verzi
@@ -217,19 +217,6 @@ export function QuickPanel({
             ]}
             onChange={(orientation) => set((x) => ({ ...x, orientation }))}
           />
-          {!deck && obd && s.obd.showInHud && (
-            <Chips
-              label={tr('Widgeturi OBD')}
-              value={s.obd.widgetPos ?? 'top'}
-              options={[
-                { value: 'top' as const, label: tr('Sus, sub stare') },
-                { value: 'left' as const, label: tr('Coloană stânga') },
-                { value: 'right' as const, label: tr('Coloană dreapta') },
-              ]}
-              onChange={(widgetPos) => set((x) => ({ ...x, obd: { ...x.obd, widgetPos } }))}
-            />
-          )}
-
           <View style={st.links}>
             {onOpenDashboard && <Link icon="speedometer-outline" label={tr('Panou de bord')} onPress={onOpenDashboard} />}
             <Link icon="menu" label={tr('Toate setările')} onPress={onOpenMenu} />

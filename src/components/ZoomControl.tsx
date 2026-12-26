@@ -128,13 +128,12 @@ export function ZoomTapLayer({
   )
 }
 
-/** Coloana de trepte (0,6x / 1x / 2x…) din dreapta; apăsarea pe treaptă schimbă zoom-ul imediat. */
+/** Pastila de zoom din dreapta: valoarea curentă; atinsă, se deschide în treptele camerei (0,6x / 1x / 2x…), 4 s. */
 export function ZoomButtons({
   range,
   value,
   style,
   onPick,
-  variant = 'column',
   accent = '#ffd60a',
   k = 1,
 }: {
@@ -142,8 +141,6 @@ export function ZoomButtons({
   value: number
   style: object
   onPick: (z: number) => void
-  /** pill (presetul Drive): doar valoarea curentă; tap = coloana completă, se închide singură după 4 s */
-  variant?: 'column' | 'pill'
   /** culoarea treptei alese (a temei) */
   accent?: string
   /** mărirea pe tabletă */
@@ -159,10 +156,10 @@ export function ZoomButtons({
     return () => clearTimeout(t)
   }, [open, touchedAt])
   if (presets.length < 2) return null
-  if (variant === 'pill' && !open)
+  if (!open)
     return (
-      <Pressable hitSlop={8} onPress={() => (setOpen(true), setTouchedAt(Date.now()))} style={[s.pill, style]}>
-        <Text style={[s.txt, s.txtOn, { color: accent }]}>{zoomLabel(shown)}</Text>
+      <Pressable hitSlop={8} onPress={() => (setOpen(true), setTouchedAt(Date.now()))} style={[s.pill, k !== 1 && { minWidth: 48 * k, height: 34 * k, borderRadius: 17 * k }, style]}>
+        <Text style={[s.txt, s.txtOn, { color: accent }, k !== 1 && { fontSize: 13 * k }]}>{zoomLabel(shown)}</Text>
       </Pressable>
     )
   // treapta „activă” = cea mai apropiată; dacă zoom-ul e între trepte, ea arată valoarea exactă
