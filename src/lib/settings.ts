@@ -33,7 +33,7 @@ export function videoBitRate(level: VideoBitrate, t: { width: number; height: nu
 
 /** Expunerea la condus (cer luminos, drum întunecat) */
 export interface ExposureSettings {
-  /** compensarea aleasă de mână, în EV (−2…+2), peste cea a modului; null = Auto */
+  /** cât mai luminoasă (+) sau mai întunecată (−) să țină Auto imaginea, în EV (−2…+2); null = cum e. Nu oprește Auto */
   comp: number | null
   /** camera măsoară lumina pe drum (jumătatea de jos), nu pe tot cadrul */
   roadMetering: boolean
@@ -188,6 +188,8 @@ export interface AppSettings {
   nightSynced?: boolean
   /** o dată: aplicația nu mai coboară singură luminozitatea în Zi și Noapte */
   brightMigrated?: boolean
+  /** o dată: compensarea veche oprea expunerea Auto; o ștergem ca Auto să pornească la toți */
+  autoExposureMigrated?: boolean
   /** limba interfeței; lipsă = încă nealeasă (ecranul de alegere la prima pornire), se folosește engleza */
   language?: 'en' | 'ro'
   /**
@@ -975,6 +977,7 @@ export const defaultSettings = (): AppSettings => ({
   driveMigrated: true,
   deckMigrated: true,
   nightSynced: true,
+  autoExposureMigrated: true,
 })
 
 export const newMode = (from?: Mode): Mode => ({
@@ -1132,6 +1135,10 @@ function load(): AppSettings {
       merged.modes = merged.modes.map((m) => (isDayNight(m.id) ? { ...m, brightness: null } : m))
       merged.keepScreenOn = true
       merged.brightMigrated = true
+    }
+    if (!parsed.autoExposureMigrated) {
+      merged.exposureCtl = { ...merged.exposureCtl, comp: null }
+      merged.autoExposureMigrated = true
     }
     return withoutOffroadParking(merged, merged)
   } catch {

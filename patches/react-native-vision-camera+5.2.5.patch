@@ -1115,10 +1115,11 @@ new file mode 100644
 index 0000000..9bc2091
 --- /dev/null
 +++ b/node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,138 @@
 +import AVFoundation
 +import Foundation
 +import QuartzCore
++import VideoToolbox
 +
 +/// [dashcam patch] A tiny luminance image of the current camera frame, for the app's auto exposure.
 +/// `PreviewView.takeSnapshot()` does not exist on iOS and a preview layer cannot be read back, but the
@@ -1126,13 +1127,16 @@ index 0000000..9bc2091
 +/// on request. No extra camera output, no session change.
 +///
 +/// The app's own module asks with the `DashcamLumaWant` notification (`maxW`) and gets one
-+/// `DashcamLuma` (`width`, `height`, `luma`: one full-range byte per pixel, upright).
++/// `DashcamLuma` (`width`, `height`, `luma`: one full-range byte per pixel, upright), or `error` with the
++/// reason when the frame cannot be read, so the app's log says why auto exposure has nothing to work with.
 +final class LumaSampler {
 +  static let shared = LumaSampler()
 +
 +  private let lock = NSLock()
 +  private var wantedWidth = 0
 +  private var lastBackFrame: CFTimeInterval = 0
++  /// a `FrameConverter`, only used from the camera's frame queue; `AnyObject` because the pod still targets iOS 15
++  private var converter: AnyObject?
 +
 +  private init() {
 +    NotificationCenter.default.addObserver(
@@ -1160,12 +1164,28 @@ index 0000000..9bc2091
 +    wantedWidth = 0
 +    lock.unlock()
 +
-+    guard let pixels = CMSampleBufferGetImageBuffer(buffer),
-+      let image = LumaSampler.sample(pixels, maxW: maxW)
-+    else { return }
-+    NotificationCenter.default.post(
-+      name: Notification.Name("DashcamLuma"), object: nil,
-+      userInfo: ["width": image.width, "height": image.height, "luma": image.luma])
++    guard let pixels = CMSampleBufferGetImageBuffer(buffer) else { return reply(["error": "frame without pixels"]) }
++    // the native format of some iPhones is compressed ("&8v0"): its bytes mean nothing to the CPU,
++    // so the system first converts it into a small plain image
++    guard let image = LumaSampler.sample(pixels, maxW: maxW) ?? convert(pixels, maxW: maxW).flatMap({ LumaSampler.sample($0, maxW: maxW) })
++    else { return reply(["error": "pixel format \(LumaSampler.name(CVPixelBufferGetPixelFormatType(pixels)))"]) }
++    reply(["width": image.width, "height": image.height, "luma": image.luma])
++  }
++
++  private func reply(_ info: [String: Any]) {
++    NotificationCenter.default.post(name: Notification.Name("DashcamLuma"), object: nil, userInfo: info)
++  }
++
++  private static func name(_ format: OSType) -> String {
++    let bytes = [24, 16, 8, 0].map { UInt8((format >> UInt32($0)) & 0xff) }
++    return bytes.allSatisfy { $0 >= 32 && $0 < 127 } ? String(decoding: bytes, as: UTF8.self) : String(format)
++  }
++
++  private func convert(_ pixels: CVPixelBuffer, maxW: Int) -> CVPixelBuffer? {
++    guard #available(iOS 16.0, *) else { return nil }
++    let current = converter as? FrameConverter ?? FrameConverter()
++    converter = current
++    return current.convert(pixels, maxW: maxW)
 +  }
 +
 +  private static func sample(_ pixels: CVPixelBuffer, maxW: Int) -> (width: Int, height: Int, luma: Data)? {
@@ -1207,6 +1227,31 @@ index 0000000..9bc2091
 +      }
 +    }
 +    return (outW, outH, luma)
++  }
++}
++
++@available(iOS 16.0, *)
++private final class FrameConverter {
++  private var transfer: VTPixelTransferSession?
++  private var converted: CVPixelBuffer?
++
++  /// The frame as a small full-range YUV image, made by the system. The image is reused by the next call.
++  func convert(_ pixels: CVPixelBuffer, maxW: Int) -> CVPixelBuffer? {
++    let w = CVPixelBufferGetWidth(pixels)
++    let h = CVPixelBufferGetHeight(pixels)
++    guard w > 0, h > 0 else { return nil }
++    let outW = max(2, min(maxW, w) & ~1)
++    let outH = max(2, (h * outW / w) & ~1)
++    if transfer == nil { VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &transfer) }
++    if converted.map({ CVPixelBufferGetWidth($0) != outW || CVPixelBufferGetHeight($0) != outH }) ?? true {
++      converted = nil
++      let options = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
++      CVPixelBufferCreate(nil, outW, outH, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, options, &converted)
++    }
++    guard let transfer, let converted,
++      VTPixelTransferSessionTransferImage(transfer, from: pixels, to: converted) == noErr
++    else { return nil }
++    return converted
 +  }
 +}
 diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/views/HybridPreviewView.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/views/HybridPreviewView.kt

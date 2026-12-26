@@ -49,9 +49,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Măsurarea luminii (LumaSampler) pe cadre făcute pe Mac
+        run: |
+          # întâi ca pentru iPhone, cu iOS-ul minim al bibliotecii: Mac-ul nu spune ce lipsește acolo
+          xcrun -sdk iphoneos swiftc -typecheck -target arm64-apple-ios15.1 node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift
+          swiftc -parse-as-library node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift tools/exposure/luma_test.swift -o /tmp/luma
+          /tmp/luma
       - run: npx expo prebuild --platform ios
       - run: |
           set -o pipefail
           xcodebuild -workspace ios/IronGateDrive.xcworkspace -scheme IronGateDrive -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -200
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log || { grep -E "error:" build.log | sort -u | head -40; tail -60 build.log; exit 1; }

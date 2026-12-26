@@ -7,18 +7,19 @@
 export interface SkySample {
   /** fracția din zona cerului (sus, 0–35%) care e arsă, albă (luma ≥ CLIP_LUMA) */
   skyClipped: number
-  /** fracția din zona cerului care s-ar arde la o treaptă mai sus (luma ≥ NEAR_LUMA) */
-  skyNear: number
   /** luminozitatea medie a drumului (50–85% din înălțime, 15–85% din lățime), 0..255 */
   road: number
   /** fracția arsă din zona în care vin mașinile din față (30–80% din înălțime): farurile, noaptea */
   glare: number
+  /** histogramele cerului și a zonei mașinilor: fracția de pixeli pe fiecare luma, 0..255 */
+  sky: Float32Array
+  traffic: Float32Array
 }
 
 /** alb în imagine; multe telefoane opresc cerul ars la 240–250, nu la 255 */
 export const CLIP_LUMA = 240
-/** o treaptă de 1/3 EV ridică luma cu până la ~15–20%: peste atât, cerul s-ar arde la loc */
-export const NEAR_LUMA = 200
+/** curba imaginii: 1 EV înmulțește luma cu 2^(1/2,2) */
+const GAMMA = 2.2
 const SKY_BOTTOM = 0.35
 const ROAD_TOP = 0.5
 const ROAD_BOTTOM = 0.85
@@ -27,6 +28,13 @@ const GLARE_TOP = 0.3
 const GLARE_BOTTOM = 0.8
 /** sub atât e bandă neagră (preview-ul e „contain”: imaginea 16:9 nu umple ecranul) */
 const BAR_LUMA = 2
+
+/** fracția arsă dintr-o histogramă */
+const burnt = (h: Float32Array) => {
+  let n = 0
+  for (let l = CLIP_LUMA; l < 256; l++) n += h[l]
+  return n
+}
 
 /**
  * Măsurătorile pe o imagine RGB(A) dreaptă (deja micșorată, ~100–200 px pe lățime).
@@ -68,17 +76,13 @@ export function measureSky(buf: Uint8Array, w: number, h: number, stride: number
   const iw = right - left
   const ih = bottom - top
 
-  const skyEnd = top + Math.max(1, Math.floor(ih * SKY_BOTTOM))
-  let clipped = 0
-  let near = 0
-  for (let y = top; y < skyEnd; y++) {
-    for (let x = left; x < right; x++) {
-      const l = luma(x, y)
-      if (l >= CLIP_LUMA) clipped++
-      if (l >= NEAR_LUMA) near++
-    }
+  const histogram = (from: number, to: number) => {
+    const n = new Float32Array(256)
+    const one = 1 / Math.max(1, (to - from) * iw)
+    for (let y = from; y < to; y++) for (let x = left; x < right; x++) n[luma(x, y)] += one
+    return n
   }
-  const skyN = (skyEnd - top) * iw
+  const sky = histogram(top, top + Math.max(1, Math.floor(ih * SKY_BOTTOM)))
 
   const y0 = top + Math.floor(ih * ROAD_TOP)
   const y1 = Math.min(bottom, Math.max(y0 + 1, top + Math.floor(ih * ROAD_BOTTOM)))
@@ -92,111 +96,172 @@ export function measureSky(buf: Uint8Array, w: number, h: number, stride: number
       n++
     }
   }
-  const g0 = top + Math.floor(ih * GLARE_TOP)
-  const g1 = top + Math.floor(ih * GLARE_BOTTOM)
-  let burnt = 0
-  for (let y = g0; y < g1; y++) for (let x = left; x < right; x++) if (luma(x, y) >= CLIP_LUMA) burnt++
-  const glareN = (g1 - g0) * iw
-  return { skyClipped: skyN ? clipped / skyN : 0, skyNear: skyN ? near / skyN : 0, road: n ? sum / n : 0, glare: glareN ? burnt / glareN : 0 }
+  const traffic = histogram(top + Math.floor(ih * GLARE_TOP), top + Math.floor(ih * GLARE_BOTTOM))
+  return { skyClipped: burnt(sky), road: n ? sum / n : 0, glare: burnt(traffic), sky, traffic }
 }
 
-/** cât schimbăm la o treaptă; dublu când imaginea e departe de ce trebuie */
-export const SKY_STEP = 1 / 3
-/** cerul e în regulă și după încă o treaptă în sus: sub 8% din el aproape alb */
-export const SKY_NEAR_LO = 0.08
-/** peste atât din cer ars: coborâm cu pas dublu, la fiecare imagine */
-export const SKY_CLIP_STRONG = 0.4
-
 /**
- * Plaja în care se mișcă Auto (compensarea, adunată la cea a modului, aceeași scară ca rigla) și
- * pragurile ei. Ziua cerul e important: coborâm până la −2, cât drumul încă se vede. Noaptea ne
- * luăm după drum (`dark`…`hot`), iar baza e doar punctul de pornire.
- * Între `dark` și `hot`, respectiv `roadLow` și `roadMin`, trebuie să încapă o treaptă (~25% luma),
- * altfel expunerea ar pulsa.
+ * Plaja în care se mișcă Auto și ținta ei. EV-ul e cel trimis camerei, cu tot cu al modului:
+ * camera își face singură expunerea pe drum, iar aici o mutăm în jurul ei.
  */
 export interface AutoRange {
   lo: number
   hi: number
-  base: number
-  /** luma drumului sub care urcăm (dacă cerul nu se arde) */
-  dark: number
-  /** luma drumului peste care coborâm, orice ar fi cu cerul */
-  hot: number
-  /** cer ars: fracția albă din zona de sus de la care coborâm */
-  skyClip: number
-  /** pentru cer nu coborâm dacă drumul e deja sub atât */
+  /** de unde pornim, până vine prima imagine */
+  start: number
+  /** luma la care ținem drumul */
+  target: number
+  /** pentru cer și lumini din față nu coborâm drumul sub atât */
   roadMin: number
   /** drum prea întunecat: urcăm chiar dacă se arde cerul */
   roadLow: number
+  /** cât din cer, respectiv din zona mașinilor, poate rămâne alb */
+  skyMax: number
+  trafficMax: number
 }
-export const DAY_RANGE: AutoRange = { lo: -2, hi: 1, base: 0, dark: 60, hot: 175, skyClip: 0.12, roadMin: 55, roadLow: 40 }
-export const NIGHT_RANGE: AutoRange = { lo: -1, hi: 2, base: 1, dark: 105, hot: 145, skyClip: 0.3, roadMin: 75, roadLow: 55 }
-export const autoRange = (night: boolean) => (night ? NIGHT_RANGE : DAY_RANGE)
-
-/** câte imagini la rând trebuie să confirme o schimbare (după o schimbare, imaginile se numără din nou abia când s-a văzut efectul ei) */
-const DOWN_AFTER = 2
-const UP_AFTER = 2
-/** revenirea spre valoarea de bază e mai lentă (să nu oscileze) */
-const DRIFT_AFTER = 3
-/** o treaptă de 1/3 EV schimbă luma cu ~25%; revenim doar dacă rămâne loc după pas */
-const DRIFT_MARGIN = 1.35
-
-export interface SkyGuardState {
-  ev: number
-  over: number
-  under: number
-  drift: number
-}
-
-export const SKY_IDLE: SkyGuardState = { ev: 0, over: 0, under: 0, drift: 0 }
-
-const snap = (v: number) => Math.round(v * 3) / 3
+export const DAY_RANGE: AutoRange = { lo: -2.5, hi: 1.5, start: 0, target: 114, roadMin: 62, roadLow: 50, skyMax: 0.05, trafficMax: 0.04 }
+export const NIGHT_RANGE: AutoRange = { lo: -2, hi: 2, start: 1, target: 84, roadMin: 45, roadLow: 34, skyMax: 0.08, trafficMax: 0.03 }
 
 /**
- * Un pas al expunerii Auto, pe o imagine din preview:
- * - prea luminos (cerul ars și drumul încă se vede, sau drumul ars) -> în jos după 2 imagini; cu
- *   mult cer ars, 2/3 EV la fiecare imagine (de la 0 la −2 în 2–3 s);
- * - prea întunecat (drumul sub `dark` și cerul are loc, sau drumul sub `roadLow`) -> în sus după 2
- *   imagini, cu 2/3 EV dacă drumul e foarte întunecat (tunel);
- * - altfel, după 3 imagini, un pas înapoi spre `range.base`, dacă imaginea suportă pasul.
- * Rămâne în [range.lo, range.hi]; dacă plaja s-a schimbat (zi <-> noapte) sare direct pe bază.
- * `skyGuard` = protecția cerului pornită (altfel cerul ars nu coboară expunerea).
+ * Plaja de acum. `pref` = cât mai luminos sau mai întunecat vrea utilizatorul imaginea (rigla și expunerea
+ * modului): mută ținta, nu oprește Auto. `min`/`max` = ce poate camera telefonului: dincolo de ele valoarea
+ * nu are efect, iar o corecție socotită de acolo nu s-ar vedea.
  */
-export function skyGuardStep(s: SkyGuardState, m: SkySample, range: AutoRange = DAY_RANGE, skyGuard = true): SkyGuardState {
-  const eps = 1e-6
-  if (s.ev < range.lo - eps || s.ev > range.hi + eps) return { ev: range.base, over: 0, under: 0, drift: 0 }
-  const skyBurnt = skyGuard && m.skyClipped >= range.skyClip
-  // cerul suportă încă o treaptă în sus fără să se ardă la loc
-  const skyRoom = !skyGuard || m.skyNear <= SKY_NEAR_LO
-  const tooBright = ((skyBurnt && m.road >= range.roadMin) || m.road >= range.hot) && s.ev > range.lo + eps
-  const tooDark = !tooBright && ((skyRoom && m.road < range.dark) || m.road < range.roadLow) && s.ev < range.hi - eps
-  const back =
-    !tooBright &&
-    !tooDark &&
-    (s.ev > range.base + eps
-      ? m.road >= range.dark * DRIFT_MARGIN
-      : s.ev < range.base - eps
-        ? skyRoom && m.road * DRIFT_MARGIN < range.hot
-        : false)
-  let { ev, over, under, drift } = s
-  over = tooBright ? over + 1 : 0
-  under = tooDark ? under + 1 : 0
-  drift = back ? drift + 1 : 0
-  if (over >= DOWN_AFTER) {
-    // pas dublu doar cât drumul are de unde coborî
-    const strong = (skyBurnt && m.skyClipped >= SKY_CLIP_STRONG && m.road >= range.roadMin * 1.5) || m.road >= range.hot * 1.2
-    ev = Math.max(range.lo, snap(ev - SKY_STEP * (strong ? 2 : 1)))
-    over = strong ? DOWN_AFTER - 1 : 0
-  } else if (under >= UP_AFTER) {
-    const strong = skyRoom && m.road < range.roadLow
-    ev = Math.min(range.hi, snap(ev + SKY_STEP * (strong ? 2 : 1)))
-    under = strong ? UP_AFTER - 1 : 0
-  } else if (drift >= DRIFT_AFTER) {
-    ev = ev > range.base ? Math.max(range.base, snap(ev - SKY_STEP)) : Math.min(range.base, snap(ev + SKY_STEP))
-    drift = 0
+export function autoRange(night: boolean, pref = 0, min = -8, max = 8): AutoRange {
+  const r = night ? NIGHT_RANGE : DAY_RANGE
+  const k = 2 ** (pref / GAMMA)
+  const ev = (v: number) => Math.max(min, Math.min(max, v + pref))
+  return { ...r, lo: ev(r.lo), hi: ev(r.hi), start: ev(r.start), target: Math.min(200, r.target * k), roadMin: r.roadMin * k, roadLow: r.roadLow * k }
+}
+
+/** aceeași plajă, cu drumul ținut mai jos cu `ev` */
+function darker(r: AutoRange, ev: number): AutoRange {
+  const k = 2 ** (-ev / GAMMA)
+  return { ...r, target: r.target * k, roadMin: r.roadMin * k, roadLow: r.roadLow * k }
+}
+
+/** EV între două valori de luma */
+const stops = (a: number, b: number) => GAMMA * Math.log2(Math.max(1, a) / Math.max(1, b))
+
+/**
+ * Cât mai încape în sus (+) până începe să se ardă mai mult de `max` din zonă, sau cât trebuie coborât (−).
+ * La limită trece prin zero fără salt, altfel expunerea ar pulsa acolo.
+ */
+function headroom(h: Float32Array, max: number): number {
+  const white = burnt(h)
+  if (white > max) return -0.1 - 0.25 * Math.log2(white / max)
+  let n = white
+  let l = CLIP_LUMA
+  while (l > 1 && n <= max) n += h[--l]
+  return stops(CLIP_LUMA, l) - 0.1
+}
+
+/**
+ * Cu câți EV e greșită imaginea: drumul spre țintă, cât nu se ard cerul și luminile din față, iar pentru ele
+ * în jos cât drumul încă se vede. `skyGuard` = protecția cerului pornită (altfel doar drumul contează).
+ */
+export function exposureError(m: SkySample, range: AutoRange, skyGuard = true): number {
+  let d = 0.85 * stops(range.target, m.road)
+  if (skyGuard) d = Math.min(d, Math.max(Math.min(headroom(m.sky, range.skyMax), headroom(m.traffic, range.trafficMax)), stops(range.roadMin, m.road)))
+  return Math.max(d, Math.min(0.85 * stops(range.target, m.road), stops(range.roadLow, m.road)))
+}
+
+/** camera arată o expunere nouă după atât, apoi se apropie de ea cu constanta asta de timp */
+const CAMERA_DELAY_MS = 120
+const CAMERA_TAU_MS = 260
+/** cât de repede mergem spre valoarea bună: în jos mai repede (lumina din față), în sus mai lin */
+const DOWN_TAU_MS = 160
+const UP_TAU_MS = 380
+/** sub atât imaginea e bună: nu tremurăm pentru zgomot */
+const QUIET_EV = 0.12
+/** o cameră mai lentă decât credem se vede după întoarceri: la fiecare mergem mai domol, apoi uităm încet */
+const TURN_EV = 0.25
+const CALM_STEP = 1.7
+const CALM_MAX = 5
+const CALM_FORGET_MS = 20_000
+
+/**
+ * Expunerea Auto, continuă: la fiecare imagine socotește valoarea bună și se apropie lin de ea. Imaginea vine
+ * cu întârziere față de ce am cerut, așa că eroarea se adună la expunerea cu care a fost făcută ea, nu la cea
+ * de acum: altfel ar trebui să așteptăm după fiecare mișcare, sau am corecta de două ori.
+ */
+export class AutoExposure {
+  ev: number
+  private base: number
+  private seen: number
+  private sent: { t: number; ev: number }[] = []
+  private last = 0
+  private moving = false
+  private calm = 1
+  private extreme = 0
+  private down = false
+  private turnedAt = 0
+  private glare: GlareState = GLARE_IDLE
+
+  constructor(ev: number) {
+    this.ev = this.base = this.seen = this.extreme = ev
   }
-  if (Math.abs(ev) < eps) ev = 0
-  return { ev, over, under, drift }
+
+  get cut() {
+    return this.glare.cut
+  }
+
+  /** altă țintă sau altă cameră: pornim de aici */
+  reset(ev: number) {
+    this.ev = this.base = this.seen = ev
+    this.sent = []
+    this.last = 0
+    this.moving = false
+    this.extreme = ev
+    this.turnedAt = 0
+    this.glare = GLARE_IDLE
+  }
+
+  step(m: SkySample, range: AutoRange, now: number, headlights: boolean, skyGuard = true): number {
+    const dt = this.last ? Math.min(1000, Math.max(1, now - this.last)) : 100
+    this.last = now
+    // expunerea imaginii de acum
+    let shown = this.sent[0]?.ev ?? this.ev
+    while (this.sent.length && this.sent[0].t <= now - CAMERA_DELAY_MS) shown = this.sent.shift()!.ev
+    this.seen += (shown - this.seen) * (1 - Math.exp(-dt / CAMERA_TAU_MS))
+
+    const clamp = (v: number) => Math.max(range.lo, Math.min(range.hi, v))
+    this.glare = headlights || this.glare.cut > 0 ? glareStep(this.glare, m.glare, now) : GLARE_IDLE
+    const { cut, level } = this.glare
+    const flash = cut > 0 && !level
+    let goal = this.ev
+    if (flash) {
+      // farurile: dintr-odată; restul stă pe loc, imaginea întunecată nu spune nimic despre drum
+      goal = withGlare(this.base, cut, range.lo)
+      this.ev = Math.min(this.ev, goal)
+    } else {
+      const error = exposureError(m, cut ? darker(range, cut) : range, skyGuard)
+      if (Math.abs(error) > QUIET_EV) this.moving = true
+      else if (Math.abs(error) < QUIET_EV / 3) this.moving = false
+      goal = clamp(this.moving ? this.seen + error : this.ev)
+    }
+    this.watchTurns(now, dt)
+    this.ev = clamp(this.ev + (goal - this.ev) * (1 - Math.exp(-dt / ((goal < this.ev ? DOWN_TAU_MS : UP_TAU_MS) * (flash ? 1 : this.calm)))))
+    if (!flash) this.base = clamp(this.ev + cut)
+    this.sent.push({ t: now, ev: this.ev })
+    return this.ev
+  }
+
+  /** două întoarceri la rând în scurt timp = pulsăm, nu urmărim lumina */
+  private watchTurns(now: number, dt: number) {
+    this.calm += (1 - this.calm) * (1 - Math.exp(-dt / CALM_FORGET_MS))
+    if (this.glare.cut > 0 && !this.glare.level) {
+      this.extreme = this.ev
+      this.turnedAt = 0
+      return
+    }
+    if (this.down ? this.ev < this.extreme : this.ev > this.extreme) this.extreme = this.ev
+    if (Math.abs(this.ev - this.extreme) < TURN_EV) return
+    if (this.turnedAt && now - this.turnedAt < 2500) this.calm = Math.min(CALM_MAX, this.calm * CALM_STEP)
+    this.turnedAt = now
+    this.down = !this.down
+    this.extreme = this.ev
+  }
 }
 
 // ---- farurile din față, noaptea ----
@@ -209,14 +274,21 @@ const GLARE_FULL = 0.03
 export const GLARE_OFF = 0.001
 const CUT_MIN = 1
 const CUT_MAX = 3
-/** sub atât (Auto, pe scara riglei) nu coborâm nici pentru faruri */
+/** sub atât (EV-ul trimis camerei) nu coborâm nici pentru faruri */
 export const GLARE_FLOOR = -2
 /** cât așteptăm după ce au trecut; se dublează dacă apar iar imediat, ca să nu pulseze într-o coloană */
 const HOLD_MS = 500
 const HOLD_MAX_MS = 4000
 const AGAIN_MS = 2500
-/** o lumină care stă acolo mai mult de atât nu e o mașină care trece: rămâne doar tăierea mică */
+/**
+ * O lumină care stă acolo mai mult de atât nu e o mașină care trece (stâlpi, vitrine, oraș): ținem imaginea
+ * doar puțin mai jos, iar Auto merge mai departe. O mașină se vede ca o creștere bruscă peste lumina asta.
+ */
 const GLARE_STATIC_MS = 6000
+const CUT_STATIC = 0.5
+const GLARE_JUMP = 2.5
+/** cât revine imaginea după tăiere, pata aceleiași lumini crește: nu e o mașină nouă */
+const GLARE_LEARN_MS = 3000
 
 export interface GlareState {
   /** cu cât e coborâtă acum expunerea pentru faruri, EV */
@@ -227,9 +299,11 @@ export interface GlareState {
   seen: number
   hold: number
   released: number
+  /** cât de mare e lumina care stă în cadru; 0 = farurile trec, nu stau */
+  level: number
 }
 
-export const GLARE_IDLE: GlareState = { cut: 0, since: 0, seen: 0, hold: HOLD_MS, released: -AGAIN_MS }
+export const GLARE_IDLE: GlareState = { cut: 0, since: 0, seen: 0, hold: HOLD_MS, released: -AGAIN_MS, level: 0 }
 
 /**
  * Farurile unei mașini din față (fază lungă) ard numărul ei. Spre deosebire de restul expunerii Auto,
@@ -242,14 +316,17 @@ export function glareStep(s: GlareState, glare: number, now: number): GlareState
     const hold = !fresh ? s.hold : now - s.released < AGAIN_MS ? Math.min(HOLD_MAX_MS, s.hold * 2) : HOLD_MS
     const since = fresh ? now : s.since
     const f = Math.log(Math.max(glare, GLARE_ON) / GLARE_ON) / Math.log(GLARE_FULL / GLARE_ON)
-    const want = snap(CUT_MIN + (CUT_MAX - CUT_MIN) * Math.min(1, f))
+    const want = Math.round((CUT_MIN + (CUT_MAX - CUT_MIN) * Math.min(1, f)) * 3) / 3
     // la expunerea coborâtă pata e mai mică: tăierea doar crește cât țin farurile
-    const cut = now - since > GLARE_STATIC_MS ? CUT_MIN : Math.max(s.cut, want)
-    return { cut, since, seen: now, hold, released: s.released }
+    const held = now - since - GLARE_STATIC_MS
+    if (held <= 0) return { cut: Math.max(s.cut, want), since, seen: now, hold, released: s.released, level: 0 }
+    if (held > GLARE_LEARN_MS && glare >= Math.max(GLARE_ON, s.level * GLARE_JUMP)) return { cut: want, since: now, seen: now, hold, released: s.released, level: 0 }
+    const level = held <= GLARE_LEARN_MS ? Math.max(s.level, glare) : s.level + (glare - s.level) * 0.05
+    return { cut: CUT_STATIC, since, seen: now, hold, released: s.released, level }
   }
   if (s.cut === 0 || now - s.seen < s.hold) return s
-  return { ...s, cut: 0, released: now }
+  return { ...s, cut: 0, released: now, level: 0 }
 }
 
 /** expunerea Auto cu tot cu tăierea pentru faruri */
-export const withGlare = (ev: number, cut: number) => (cut > 0 ? Math.min(ev, Math.max(GLARE_FLOOR, ev - cut)) : ev)
+export const withGlare = (ev: number, cut: number, min = GLARE_FLOOR) => (cut > 0 ? Math.min(ev, Math.max(GLARE_FLOOR, min, ev - cut)) : ev)

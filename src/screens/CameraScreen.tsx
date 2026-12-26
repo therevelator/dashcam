@@ -129,7 +129,7 @@ import { clearAlert, hudAlert, parkingNote as parkingAlert } from '../lib/hudAle
 import { autoSaveLabel, HUD, num } from '../i18n/hud'
 import { armCameraBoot, clearCameraBoot, takeRecoveredCamera } from '../lib/cameraBoot'
 import { concurrentStreamLimit, dualUnsupportedReason, live } from '../../modules/dashcam-storage/src'
-import { activeMode, getSettings, updateMode, updateSettings, useSettings, videoBitRate } from '../lib/settings'
+import { activeMode, getSettings, NIGHT_EXPOSURE, updateMode, updateSettings, useSettings, videoBitRate } from '../lib/settings'
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { savePhotoMeta } from '../lib/photoMeta'
 import { formatBytes, keepFile, storageStatus, whenProcessed } from '../lib/storage'
@@ -530,28 +530,32 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // imaginea preview-ului. În parcare detecția rămâne (ecranul e stins oricum).
   const backThird = isDual && !detect ? null : thirdOutput
   // ---- expunerea (vezi lib/exposure) ----
-  // Auto: expunerea modului + valoarea Auto din preview (useSkyGuard: ziua −2…+1, noaptea −1…+2,
-  // pornind de la +1). Fără măsurători: noaptea direct baza nopții, ziua senzorul de lumină.
-  // Compensare de mână: expunerea modului + valoarea aleasă, fără corecții automate.
-  const autoExpo = expo.comp == null
+  // Auto merge mereu la condus (useSkyGuard). Rigla și expunerea modului spun doar cât mai luminoasă sau
+  // mai întunecată să fie imaginea: înainte o atingere pe riglă oprea Auto de tot, până la o apăsare lungă
+  // pe pastilă, și aplicația nu mai regla nimic. Fără măsurători: ziua, senzorul de lumină.
   const nightMode = mode.id === 'noapte' // i18n-ignore: id
   const gpsRef = useRef<{ latitude: number; longitude: number } | null>(null)
   const sunDark = useSunDark(gpsRef)
   const autoNightEv = nightMode || sunDark
-  const lightEv = useLightExposure(settings.sensors.lightExposure && !parking && autoExpo && !autoNightEv)
+  const lightEv = useLightExposure(settings.sensors.lightExposure && !parking && !autoNightEv)
   const exposureNow = useRef<((auto: number) => void) | null>(null)
-  const sky = useSkyGuard(
-    autoExpo && !parking && !camOff && !!device?.supportsExposureBias,
+  const minEv = device?.supportsExposureBias ? device.minExposureBias : 0
+  const maxEv = device?.supportsExposureBias ? device.maxExposureBias : 0
+  const inRange = (ev: number) => Math.max(minEv, Math.min(maxEv, ev))
+  const evPref = (expo.comp ?? 0) + mode.exposure - (nightMode ? NIGHT_EXPOSURE : 0)
+  const sky = useSkyGuard({
+    enabled: !parking && !camOff && !!device?.supportsExposureBias,
     // doar căldura o rărește: și pe loc vin mașini cu faza lungă
-    thermal.level >= 1,
-    autoNightEv,
-    expo.skyGuard,
-    exposureNow,
-  )
-  const autoEv = sky.active || autoNightEv ? sky.ev : lightEv
-  const exposureFor = (ev: number) =>
-    device?.supportsExposureBias ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, mode.exposure + ev)) : 0
-  const exposure = exposureFor(autoExpo ? autoEv : expo.comp ?? 0)
+    slow: thermal.level >= 1,
+    night: autoNightEv,
+    skyGuard: expo.skyGuard,
+    pref: evPref,
+    min: minEv,
+    max: maxEv,
+    applyNow: exposureNow,
+  })
+  // null = Auto trimite singur, direct la cameră (de mai multe ori pe secundă); altfel valoarea de aici
+  const exposure = parking || camOff ? inRange(mode.exposure + (expo.comp ?? 0)) : sky.active || !lightEv ? null : inRange(evPref + lightEv)
   // măsurarea pe drum: la condus (nu în parcare, unde camera supraveghează tot cadrul)
   const meterZone = expo.roadMetering && !parking ? ROAD_ZONE : null
   // zoom-ul ales pe camera curentă (ciupire / butoane), ținut separat pe fiecare cameră; implicit cel al
@@ -600,6 +604,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     isActive: alive && !!device && !(camOff && camClosed),
     zoom,
     exposure,
+    autoExposure: sky.live,
     meterZone,
     // CameraX aruncă „Low-light boost is not supported” și la enable(false) pe camerele
     // fără suport, deci pe acelea nu trimitem deloc proprietatea
@@ -661,7 +666,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     }, 60_000)
     return () => clearInterval(id)
   }, [])
-  exposureNow.current = (auto) => engine.setExposureNow(exposureFor(auto))
+  exposureNow.current = (ev) => engine.setExposureNow(inRange(ev))
 
   // ---- alerte Telegram ----
   // linkul Live curent (completat mai jos, după useLive): intră în alertele de incident
@@ -2631,7 +2636,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           !parking && visible && !black && !!device?.supportsExposureBias
             ? {
                 value: settings.exposureCtl.comp,
-                auto: autoEv,
+                auto: true,
                 onTouch: touch,
                 onChange: (comp) => updateSettings((x) => ({ ...x, exposureCtl: { ...x.exposureCtl, comp } })),
               }
