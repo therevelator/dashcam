@@ -110,6 +110,12 @@ export function OffroadOptions({ onOpenObd }: { onOpenObd?: () => void }) {
         </>
       )}
       <Group title={tr('Ce se vede pe ecran')} />
+      <ToggleRow
+        label={tr('Vârfuri și repere peste imaginea camerei')}
+        hint={tr('Vârfuri, dealuri, lacuri, refugii și altele, în direcția lor. Aplicația nu știe ce e ascuns după un deal: un loc arătat poate să nu se vadă.')}
+        value={s.nav.sights}
+        onChange={(sights) => updateSettings((x) => ({ ...x, nav: { ...x.nav, sights } }))}
+      />
       <DataConfig onOpenObd={onOpenObd} />
     </>
   )

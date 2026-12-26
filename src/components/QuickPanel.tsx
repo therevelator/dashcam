@@ -109,6 +109,7 @@ export function QuickPanel({
       on: s.sensors.compass,
       press: () => set((x) => ({ ...x, sensors: { ...x.sensors, compass: !x.sensors.compass } })),
     },
+    { key: 'sights', icon: 'trail-sign-outline', label: tr('Vârfuri și repere'), on: s.nav.sights, press: () => set((x) => ({ ...x, nav: { ...x.nav, sights: !x.nav.sights } })) },
     { key: 'zoom', icon: 'search-outline', label: tr('Butoane zoom'), on: s.zoomButtons, press: () => set((x) => ({ ...x, zoomButtons: !x.zoomButtons })) },
     { key: 'awake', icon: 'sunny-outline', label: tr('Ecran aprins'), on: s.keepScreenOn, press: () => set((x) => ({ ...x, keepScreenOn: !x.keepScreenOn })) },
   ]

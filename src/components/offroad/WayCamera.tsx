@@ -7,7 +7,7 @@ import type { MapSource } from '../../lib/map/source'
 import type { MapTheme } from '../../lib/map/style'
 import { fmtAlt } from '../../lib/offroad'
 import type { TrailPoint } from '../../lib/offroadCore'
-import { useSettings } from '../../lib/settings'
+import { updateSettings, useSettings } from '../../lib/settings'
 import { t as tr, useLang } from '../../i18n'
 import { Sights } from '../nav/Sights'
 import { colors } from '../ui'
@@ -88,7 +88,8 @@ export function WayCamera({
   const insets = useSafeAreaInsets()
   const win = useWindowDimensions()
   const live = useCameraLive()
-  const mph = useSettings().speedUnit === 'mph'
+  const { speedUnit, nav } = useSettings()
+  const mph = speedUnit === 'mph'
   const low = win.height < 500
   const inset = Math.round(Math.min(230, Math.min(win.width, win.height) * 0.36))
   return (
@@ -115,6 +116,12 @@ export function WayCamera({
             <Round icon="warning" color="#ffd23f" label={tr('Marchează un obstacol')} onPress={onMark} />
             <Round icon="camera" label={tr('Fă o poză')} onPress={() => cameraActions.current?.photo()} />
             <Round icon={live && live.savingUntil > Date.now() ? 'checkmark' : 'bookmark'} label={tr('Salvează clipul')} onPress={() => cameraActions.current?.save()} />
+            <Round
+              icon={nav.sights ? 'trail-sign' : 'trail-sign-outline'}
+              color={nav.sights ? undefined : colors.muted}
+              label={nav.sights ? tr('Ascunde vârfurile și reperele') : tr('Arată vârfurile și reperele')}
+              onPress={() => updateSettings((x) => ({ ...x, nav: { ...x.nav, sights: !x.nav.sights } }))}
+            />
             <LensZoom />
           </View>
           <MiniMap width={low ? inset * 1.3 : inset} height={inset} source={source} theme={theme} pos={pos} heading={heading} trail={trail} route={route} obstacles={obstacles} feet={mph} onPress={onMap} />

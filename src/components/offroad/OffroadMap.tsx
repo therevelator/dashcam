@@ -3,11 +3,13 @@ import { memo, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useSta
 import { type GestureResponderEvent, type NativeSyntheticEvent, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import type { ExpressionSpecification } from '@maplibre/maplibre-gl-style-spec'
+import { useSnappedLine, useSnappedPos } from '../../hooks/useRoadSnap'
 import { mapAssets } from '../../lib/map/assets'
 import { type Box, type LatLon, zoomFor } from '../../lib/map/geo'
 import { Glide, horizonAt, pitchFor } from '../../lib/map/glide'
 import { type MapSource, useRelief } from '../../lib/map/source'
 import { mapStyle, type MapTheme, PALETTES } from '../../lib/map/style'
+import { currentTask } from '../../lib/offroad'
 import { isGap, type TrailPoint } from '../../lib/offroadCore'
 import { type OffroadSettings, updateSettings, useSettings } from '../../lib/settings'
 
@@ -47,12 +49,16 @@ const line = (parts: [number, number][][]): GeoJSON.FeatureCollection => {
   return collection(coordinates.length ? [{ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates } }] : [])
 }
 
-/** traseul, rupt acolo unde a lipsit semnalul */
-function parts(pts: readonly TrailPoint[], from: number, to: number): [number, number][][] {
-  const out: [number, number][][] = []
+type Row = [number, number][]
+const last = (r: Row) => r[r.length - 1]
+
+/** traseul pus pe drum (`road`, câte puncte sunt gata), rupt acolo unde a lipsit semnalul */
+function parts(pts: readonly TrailPoint[], road: readonly Row[], from: number, to: number): Row[] {
+  const out: Row[] = []
   for (let i = from; i < to; i++) {
-    if (i === from || isGap(pts[i - 1], pts[i])) out.push([])
-    out[out.length - 1].push([pts[i].lon, pts[i].lat])
+    const row = road[i] ?? [[pts[i].lon, pts[i].lat]]
+    if (i === from || isGap(pts[i - 1], pts[i])) out.push([last(row)])
+    else out[out.length - 1].push(...row)
   }
   return out
 }
@@ -64,7 +70,7 @@ function parts(pts: readonly TrailPoint[], from: number, to: number): [number, n
 export const OffroadMap = memo(function OffroadMap({
   source,
   theme,
-  pos,
+  pos: gps,
   heading,
   follow = true,
   headingUp = true,
@@ -116,6 +122,7 @@ export const OffroadMap = memo(function OffroadMap({
   onError?: () => void
   ref?: Ref<OffroadMapRef>
 }) {
+  const pos = useSnappedPos(source, gps, heading)
   const [assets, setAssets] = useState<string | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const win = useWindowDimensions()
@@ -308,18 +315,44 @@ export const OffroadMap = memo(function OffroadMap({
 
   const cut = Math.floor(trail.length / CHUNK) * CHUNK
   const plain = !painted
-  const old = useMemo(() => line(plain ? parts(trail, 0, Math.min(cut + 1, trail.length)) : []), [trail, cut, plain])
-  const fresh = useMemo(
-    () => line(plain ? parts(trail, cut, trail.length) : []),
-    // tabloul de puncte crește pe loc: lungimea spune că s-a schimbat
+  const road = useSnappedLine(source, plain ? trail : NONE)
+  // cât din partea veche e pus pe drum: se redesenează doar cât mai e de pus
+  const oldTo = Math.min(cut + 1, trail.length)
+  const oldDone = Math.min(road.length, oldTo)
+  const old = useMemo(
+    () => line(plain ? parts(trail, road, 0, oldTo) : []),
+    // tablourile cresc pe loc: lungimile spun că s-au schimbat
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [trail, cut, trail.length, plain],
+    [trail, road, oldTo, oldDone, plain],
   )
+  const fresh = useMemo(
+    () => line(plain ? parts(trail, road, cut, trail.length) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [trail, road, cut, trail.length, Math.max(cut, road.length), plain],
+  )
+  const inks = useMemo(() => (painted ?? []).flatMap((x) => x.line.map(([lon, lat]) => ({ lon, lat }))), [painted])
+  const inked = useSnappedLine(source, inks)
   const paint = useMemo(
-    () => collection((painted ?? []).map(({ color, line }) => ({ type: 'Feature', properties: { color }, geometry: { type: 'LineString', coordinates: line } }))),
-    [painted],
+    () => {
+      let i = 0
+      return collection(
+        (painted ?? []).map(({ color, line }) => {
+          const at = line.map((p) => inked[i++] ?? [p])
+          return { type: 'Feature', properties: { color }, geometry: { type: 'LineString', coordinates: at.flatMap((r, n) => (n ? r : [last(r)])) } }
+        }),
+      )
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [painted, inked, inked.length],
   )
-  const back = useMemo(() => line(route ? [route.map((p) => [p.lon, p.lat])] : []), [route])
+  // drumul navigației e deja pe drumurile hărții; cel înapoi e făcut din puncte măsurate
+  const walked = route && !currentTask() ? route : NONE
+  const wayRoad = useSnappedLine(source, walked)
+  const back = useMemo(
+    () => line(route ? [route.flatMap((p, i) => (i ? wayRoad[i] : wayRoad[i]?.slice(-1)) ?? [[p.lon, p.lat]])] : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [route, wayRoad, wayRoad.length],
+  )
   const first = trail[0]
   const marks = useMemo(() => collection([...(first ? [point(first, { color: '#24a854' })] : []), ...obstacles.map((o) => point(o, { color: o.color }))]), [first, obstacles])
   // pe mașină, săgeata stă fixă pe ecran și în modul cu nordul în sus: pusă pe hartă ar sări la fiecare poziție GPS
@@ -367,13 +400,6 @@ export const OffroadMap = memo(function OffroadMap({
         <GeoJSONSource id="route" data={back}>
           <Layer id="route-case" type="line" layout={ROUND} paint={{ 'line-color': ROUTE, 'line-width': WAY_WIDTH, 'line-opacity': 0.3 }} />
           <Layer id="route" type="line" layout={ROUND} paint={{ 'line-color': ROUTE, 'line-width': compact ? 4 : 5, 'line-opacity': 0.75 }} />
-          {/* săgeți culcate pe drum, spre start. Fără icon-padding: pe Android biblioteca îl vrea listă și închide aplicația */}
-          <Layer
-            id="route-way"
-            type="symbol"
-            layout={{ 'symbol-placement': 'line', 'symbol-spacing': compact ? 46 : 58, 'icon-image': 'way', 'icon-size': compact ? 0.6 : WAY_SIZE, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' }}
-            paint={{ 'icon-opacity': 0.9 }}
-          />
         </GeoJSONSource>
         <GeoJSONSource id="marks" data={marks}>
           <Layer id="marks" type="circle" paint={{ 'circle-radius': 8, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 }} />
@@ -422,8 +448,7 @@ const Sky = memo(function Sky({ theme, horizon, tall }: { theme: MapTheme; horiz
   )
 })
 
-const NONE: TrailPoint[] = []
+const NONE: readonly TrailPoint[] = []
 const WAY_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 9, 15, 16, 18, 26]
-const WAY_SIZE: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 0.6, 15, 0.85, 18, 1.3]
 const CLEAR: MapObstacle[] = []
 const ROUND = { 'line-cap': 'round', 'line-join': 'round' } as const

@@ -40,12 +40,21 @@ The *3D / 2D* button on the full map (`settings.offroad.map3d`, on by default); 
 - Hill shading, and buildings raised from zoom 15, at most 8 m so that they do not hide the road. MapLibre Native has **no terrain mesh**, so mountains are shaded and have contour lines, but do not rise from the ground.
 - Heights: `romania-relief.pmtiles` from the phone, otherwise public Mapzen tiles over the internet (AWS Open Data). With neither, only the shading is missing. The compass and the small map in the corner are flat and unshaded, to stay light.
 - `romania-relief.pmtiles` is a second download (*3D terrain, Romania*), handled by the same code as the map. Made by `tools/offroad-relief/relief.py` + `.github/workflows/offroad-relief.yml` from Copernicus GLO-30: terrarium PNG, 512 px, zoom 6–10, steps of 0.5 m (150 MB). Terrain does not change, so it is not rebuilt monthly.
-- The way back is a wide see-through blue line with arrows lying on it.
+- The way back is a wide see-through blue line, without arrows on it.
 - On an old phone the tilted map can be slow; use 2D there.
 
 ## Small map over the camera
 
 In Day and Night, the map button in the top bar (every theme) shows a small map over the camera picture, at the lower left, above the theme's panels: 250 m around the car, flat, direction of travel up, with the track of the trip and the way back. Tap it for the full map. Off by default, then remembered (`settings.miniMap`). It is missing in Parking and while the camera is off, when the map already fills the screen. Code: `MiniMap.tsx` (shared with the full-screen Offroad camera), `RoadMini` in `RoadWay.tsx`; each theme places it with `miniMapSize()` (`hud/types.ts`).
+
+## The track on the road 🧪
+
+A phone's GPS is a few metres off, and the map draws the middle of the road, not your lane, so the measured line runs beside the road. On the map, the recorded track, the coloured track of the summary, the way back and the car are therefore **drawn on the road** (`src/lib/map/roadSnap.ts`, `src/hooks/useRoadSnap.ts`).
+
+- Only within 12 m of a road that goes the way the car goes (5 m for a footpath). Anywhere else, in a field or across a road, the line stays where the GPS measured it.
+- Between two points the line follows the corners of the road. The road the car was on is preferred over one next to it; two roads a few metres apart can still be confused.
+- **Drawing only.** The saved track, distances, GPX, trip reports and signed evidence keep the measured positions, and so does the map of a trip outside Offroad (`RouteMap.tsx`).
+- Roads come from the downloaded Romania file or, without it, from the online map (zoom 14 tiles, up to 48 kept in memory). Downloaded zones abroad can't be read by the app, so there the line stays as measured.
 
 ## Movement
 

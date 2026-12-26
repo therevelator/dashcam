@@ -69,15 +69,16 @@ Follows the recorded track in reverse, for the current track or a saved one. Loo
 
 Works in **every driving mode**. In Day and Night it is started from *Quick access → Show the way back* and follows the trip being recorded, or the last one if it ended less than 12 h ago (`src/lib/wayBack.ts`); without a recorded trip there is nothing to follow and the app says so. It does not know one-way streets; a message at the start reminds of them. Hidden in Parking. Entering or leaving Offroad stops it.
 
-### Blue arrows
+### Blue arrow
 
 Drawn over the camera picture (`src/components/offroad/WayArrows.tsx`, shapes in `src/lib/wayShape.ts`): in the compass, on the full-screen camera, and on the camera screen in Day and Night, in all themes.
 
-- Straight on: a row of solid chevrons that bends with the road, and an arrow above it (in landscape on the road only the row, there is no room for both).
-- All arrows are solid 3D bodies (thickness, bevelled edges, light from the top left) that hover slowly over their shadow. The maths is in `src/lib/wayShape.ts`, drawn as SVG, so nothing depends on 3D support of the phone.
-- Before a turn (about 9 s ahead, 40 to 250 m): an upright curved arrow to the left or right with smaller ones around it, and the distance. A turn is a change of direction of 40° or more over 50 m.
+- **One big arrow at a time, nothing else** (owner's request, 2026-12-26): no rows of small arrows, no side arrows, and no arrows lying on the line on the map. Do not bring them back.
+- Straight on: a big arrow leaning forward, which turns towards the road like a compass needle.
+- It is a 3D body (thickness, bevelled edges, light from the top left) that hovers slowly over its shadow. The road shows through it: the body is drawn at 50% (`GLASS` in `WayArrows.tsx`), only the edges stay sharp. The opacity belongs to the whole picture, not to each face, otherwise the back faces show through. The maths is in `src/lib/wayShape.ts`, drawn as SVG, so nothing depends on 3D support of the phone.
+- Before a turn (about 9 s ahead, 40 to 250 m): an upright curved arrow to the left or right, and the distance. A turn is a change of direction of 40° or more over 50 m.
 - The way back is to the side or behind: the curved arrow, or a U-turn arrow above 130°. Orange = off the track.
-- They float: they are not attached to the asphalt and the camera is not calibrated. They need a heading, so nothing is drawn before the first one.
+- It floats: it is not attached to the asphalt and the camera is not calibrated. It needs a heading, so nothing is drawn before the first one.
 - No road names: a track holds only positions.
 
 **Full-screen camera** (`WayCamera.tsx`): the button in the lower left corner of the compass while the camera is in it, or the camera button on the full map. It has recording, photo, save clip, obstacle, zoom, a small map (tap for the full map) and the same bottom strip as the map. The preview is the one of `CameraScreen`, see *Camera in the compass*.

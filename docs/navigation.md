@@ -12,7 +12,7 @@ Opened from *Navigation* on the Offroad screen, on the full-screen map and in *Q
 - **Guidance** uses the way-back machinery ([offroad.md](offroad.md#backtrack)): 3D arrows, the line on the map, the panel with what comes next. Each turn is spoken once early and once just before (`expo-speech`, the phone's own voices, silent when alerts are muted). Four fixes in a row off the route: a new route, at most every 15 s; on a marked trail it points back to the trail instead.
 - **Places over the camera picture** 🧪: peaks, lakes, hills, refuges and others, each in its direction, with name, altitude and distance. The app does not know what the terrain hides. The camera is not calibrated (66° along the long side is assumed), so labels can sit a little to the side. A switch in the navigation screen turns them off.
 
-Settings: `nav.voice`, `nav.sights`. The car and its colour are in `offroad.vehicle`, see [offroad.md](offroad.md#your-car).
+Settings: `nav.voice`, `nav.sights`. Peaks and landmarks turn on and off from *Quick access → Peaks and landmarks*, from the signpost button on the full-screen Offroad camera, in the Offroad settings and in the navigation sheet; all four are the same setting. The car and its colour are in `offroad.vehicle`, see [offroad.md](offroad.md#your-car).
 
 ## Limits
 

@@ -1,5 +1,3 @@
-import type { WayStep } from './offroadCore.ts'
-
 /**
  * Săgețile de pe imaginea camerei: corpuri pline, cu grosime și muchii, care plutesc deasupra umbrei lor.
  * Doar calcule, ca să se poată verifica în Node.
@@ -18,11 +16,9 @@ export interface Solid {
   shadow: string[]
   /** cât e de mare pe ecran, pentru grosimea liniilor */
   size: number
-  /** 0–1: cele depărtate se sting */
-  fade: number
 }
 export interface TurnScene {
-  arrows: Solid[]
+  arrow: Solid
   /** mijlocul de deasupra săgeții, pentru distanță */
   label: { x: number; y: number }
 }
@@ -50,10 +46,6 @@ const TURN_SHAPE = unit([[2, 100], ...arc(36, 54, 34, 180, 270, 7), [56, 20], [5
 const UTURN_SHAPE = unit([[2, 100], ...arc(43, 41, 41, 180, 360, 12), [84, 52], [104, 52], [71, 98], [38, 52], [58, 52], ...arc(43, 41, 15, 360, 180, 7), [28, 100]])
 /** dreaptă */
 const AHEAD_SHAPE = unit([[50, -6], [102, 50], [69, 50], [69, 104], [31, 104], [31, 50], [-2, 50]])
-/** „>”, spre dreapta */
-const SIDE_SHAPE = unit([[18, 0], [46, 0], [84, 50], [46, 100], [18, 100], [54, 50]])
-/** culcată pe drum, în metri: [dreapta, înapoi] */
-const CHEVRON: P[] = [[0, -1.35], [1.55, -0.1], [1.55, 0.95], [0, -0.3], [-1.55, 0.95], [-1.55, -0.1]]
 
 /** aceeași săgeată ca semn mic, într-un pătrat de 100 */
 export const TURN_ICON = 'M4,100L4,52Q4,22 34,22L58,22L58,0L100,34L58,68L58,46L38,46Q28,46 28,56L28,100Z'
@@ -95,7 +87,6 @@ interface Pose {
   thick: number
   bevel: number
   size: number
-  fade: number
 }
 
 /** Un contur, ridicat într-un corp plin. Fața se vede mereu întreagă, deci e de ajuns ordinea: laterale, muchie, față. */
@@ -150,7 +141,6 @@ function solid(shape: readonly P[], o: Pose): Solid {
     outline: poly(rim.map(o.see)),
     shadow: o.ground ? SOFT.map((b) => poly(below(b * o.bevel).map(([x, , z]) => o.see([x, core[1] + o.ground, z])))) : [],
     size: o.size,
-    fade: o.fade,
   }
 }
 /** cu cât iese umbra în afară, în muchii */
@@ -167,8 +157,8 @@ function det(place: Pose['place']): number {
  * O săgeată în aer, în punctul (x, y) de pe ecran.
  * `lean`: 0 = în picioare, 90 = culcată cu vârful înainte. `yaw` plus = întoarsă spre dreapta.
  */
-function floating(shape: readonly P[], x: number, y: number, size: number, o: { dir?: 1 | -1; yaw?: number; lean?: number; fade?: number; ground?: number; thick?: number }): Solid {
-  const { dir = 1, yaw = 0, lean = 0, fade = 1, ground = 0.95 - lean * 0.003, thick = 0.2 } = o
+function floating(shape: readonly P[], x: number, y: number, size: number, o: { dir?: 1 | -1; yaw?: number; lean?: number; ground?: number; thick?: number }): Solid {
+  const { dir = 1, yaw = 0, lean = 0, ground = 0.95 - lean * 0.003, thick = 0.2 } = o
   const [cy, sy] = [Math.cos(yaw * RAD), Math.sin(yaw * RAD)]
   const [cl, sl] = [Math.cos(lean * RAD), Math.sin(lean * RAD)]
   const [ce, se] = [Math.cos(LOOK), Math.sin(LOOK)]
@@ -188,82 +178,27 @@ function floating(shape: readonly P[], x: number, y: number, size: number, o: { 
     thick,
     bevel: 0.035,
     size,
-    fade,
   })
 }
 
 // ---------------------------------------------------------------- scenele
 
-/** mai aproape de atât un punct nu mai încape în imagine */
-const MIN_Z = 2.5
-const SLAB = 0.42
-
-/**
- * Șirul de săgeți de-a lungul drumului, văzut din mașină. Primele din listă sunt cele depărtate.
- * `floor` = până unde coboară, ca parte din înălțime: sub el stau panourile de pe ecran.
- */
-export function chevrons(w: number, h: number, heading: number, steps: readonly WayStep[], floor = 1): Solid[] {
-  const f = Math.min(w * 1.05, h * 1.15)
-  const sky = h * 0.44
-  const eye = Math.min(2.3, ((h * floor - sky) * ((steps[0]?.d ?? 7) - 1)) / f - SLAB)
-  // privite aproape de la nivelul lor, plăcile groase ar ascunde vârful
-  const thick = Math.min(SLAB, eye * 0.18)
-  const see = ([x, y, z]: V): P => [w / 2 + (f * x) / z, sky + (f * y) / z]
-  const c = Math.cos(heading * RAD)
-  const s = Math.sin(heading * RAD)
-  const out: Solid[] = []
-  for (const p of steps) {
-    // est / nord → dreapta / înainte
-    const x = p.e * c - p.n * s
-    const z = p.e * s + p.n * c
-    const deg = ((((p.dir - heading) % 360) + 540) % 360) - 180
-    // drumul se întoarce spre noi: de aici încolo nu se mai vede
-    if (z < 3 || Math.abs(deg) > 100) break
-    // ieșită din imagine, la fel
-    if (Math.abs((f * x) / z) > w * 0.42) break
-    const k = 1 + p.d / 60
-    const [cd, sd] = [Math.cos(deg * RAD), Math.sin(deg * RAD)]
-    const place = (px: number, py: number, deep: number): V => [x + (px * cd - py * sd) * k, eye + deep * k, z + (-px * sd - py * cd) * k]
-    if (CHEVRON.some(([px, py]) => place(px, py, 0)[2] < MIN_Z)) continue
-    out.unshift(solid(CHEVRON, { place, see, ground: 0.75, thick, bevel: 0.09, size: (f * 3 * k) / z, fade: Math.max(0.5, 1 - p.d / 90) }))
-  }
-  return out
+/** Săgeata plutește în mijlocul imaginii, între `roof` și `floor` (părți din înălțime): sus sunt textele, jos panourile. */
+function spot(h: number, size: number, floor: number, roof: number, want: number) {
+  return Math.max(h * roof + size / 2, Math.min(want, h * floor - size / 2))
 }
 
-/**
- * Virajul care urmează: săgeata curbată în mijloc și un șir de săgeți mici care duc spre el, tot mai mici.
- * `floor` ca la `chevrons`, iar `roof` = până unde poate urca. `deg` plus = dreapta; peste 130° e o întoarcere. `m` = cât mai e: aproape, săgeata crește.
- */
-export function turnScene(w: number, h: number, deg: number, m: number, alone = false, floor = 1, roof = 0.44): TurnScene {
+/** Virajul care urmează. `deg` plus = dreapta; peste 130° e o întoarcere. `m` = cât mai e: aproape, săgeata crește. */
+export function turnScene(w: number, h: number, deg: number, m: number, compact = false, floor = 1, roof = 0.44): TurnScene {
   const dir = deg < 0 ? -1 : 1
-  const u = Math.min(w, h * 0.95)
-  const size = Math.min(u * (alone ? 0.46 : 0.26 + 0.1 * (1 - Math.min(1, m / 150))), h * (floor - roof))
-  const x = w / 2 + (alone ? 0 : dir * u * 0.04)
-  const y = alone ? h * 0.46 : Math.min(h * (h > w ? 0.45 : 0.53), h * (floor - 0.04) - size / 2)
-  const arrows: Solid[] = []
-  const back = Math.abs(deg) > 130
-  if (!alone && !back) {
-    const foot = y + size / 2
-    const side = (dx: number, s: number, fade: number) => arrows.push(floating(SIDE_SHAPE, x + dir * dx * u, foot - (s * u) / 2, s * u, { dir, yaw: dir * -34, fade }))
-    const edge = size / u / 2
-    side(edge + 0.21, 0.065, 0.75)
-    side(edge + 0.135, 0.075, 0.85)
-    side(edge + 0.05, 0.085, 0.95)
-    side(-edge - 0.09, 0.16, 1)
-    side(-edge - 0.23, 0.23, 1)
-  }
-  arrows.push(floating(back ? UTURN_SHAPE : TURN_SHAPE, x, y, size, { dir, yaw: dir * -26 }))
-  return { arrows, label: { x, y: y - size * 0.56 } }
+  const size = Math.min(Math.min(w, h * 0.95) * (compact ? 0.46 : 0.28 + 0.1 * (1 - Math.min(1, m / 150))), h * (floor - roof))
+  const x = w / 2
+  const y = compact ? h * 0.46 : spot(h, size, floor, roof, h * 0.5)
+  return { arrow: floating(Math.abs(deg) > 130 ? UTURN_SHAPE : TURN_SHAPE, x, y, size, { dir, yaw: dir * -26 }), label: { x, y: y - size * 0.56 } }
 }
 
-/** Drept înainte: săgeata plină, deasupra șirului. `foot` = unde îi e baza, parte din înălțime. */
-export function aheadArrow(w: number, h: number, alone = false, foot = 0.42): Solid {
-  const size = Math.min(w, h * 0.95) * (alone ? 0.3 : 0.23)
-  return floating(AHEAD_SHAPE, w / 2, h * foot - size * 0.42, size, { lean: 38, ground: alone ? undefined : 0 })
-}
-
-/** Drumul e puțin într-o parte: săgeata, culcată în aer, arată într-acolo ca un ac de busolă. `floor` și `roof` ca la `turnScene`. */
-export function slantArrow(w: number, h: number, deg: number, floor = 1, roof = 0.42): Solid {
-  const size = Math.min(Math.min(w, h * 0.95) * 0.36, h * (floor - roof))
-  return floating(AHEAD_SHAPE, w / 2, Math.min(h * 0.49, h * (floor - 0.04) - size / 2), size, { lean: 58, yaw: deg, thick: 0.24 })
+/** Fără viraj în față: săgeata, aplecată înainte, arată încotro e drumul, ca un ac de busolă. */
+export function aheadArrow(w: number, h: number, deg: number, compact = false, floor = 1, roof = 0.44): Solid {
+  const size = Math.min(Math.min(w, h * 0.95) * (compact ? 0.42 : 0.34), h * (floor - roof))
+  return floating(AHEAD_SHAPE, w / 2, compact ? h * 0.47 : spot(h, size, floor, roof, h * 0.5), size, { lean: 48, yaw: deg, thick: 0.22 })
 }

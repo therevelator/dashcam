@@ -467,10 +467,12 @@ def navigate(a):
     a.check(bool(a.find('^Acces rapid$')), 'Înapoi închide căutarea')
     # locurile peste imagine, în Zi și în Offroad, cu mașina aleasă
     a.gps.alt = 1900; a.gps.path = road[-12:] + walk; a.gps.kmh = 8; time.sleep(12); both('locuri', 1)
+    a.tap('^Acces rapid$'); a.scroll_to('^Vârfuri și repere$', 6); a.tap('^Vârfuri și repere$'); a.shot('acces-rapid-repere'); a.back(); time.sleep(2); a.shot('fara-repere')
+    a.check(a.settings()['nav']['sights'] is False, 'reperele se opresc din Acces rapid')
     a.put(lambda s: s['offroad'].update(vehicle={'id': 'jeep-wrangler-4', 'color': 'orange', 'drive': '4x4'})); a.wait('^Acces rapid$', 30); time.sleep(4)
     a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(10); a.tap('^Închide$', must=False); a.check(bool(a.find('^Navigație$')), 'navigația are buton pe ecranul Offroad'); both('offroad'); a.tap('^Alege mașina$'); time.sleep(2); both('masina'); a.back(); time.sleep(1)
     if a.find('^Schimbă mașina$'): a.tap('^Închide$', must=False)
-    a.tap('^Camera pe tot ecranul$'); both('offroad-camera'); a.tap('^Harta pe tot ecranul$', must=False); time.sleep(8); a.shot('offroad-harta'); a.say(a.texts())
+    a.tap('^Camera pe tot ecranul$'); time.sleep(2); a.shot('offroad-fara-repere'); a.tap('^Arată vârfurile și reperele$'); time.sleep(1); a.check(a.settings()['nav']['sights'] is True, 'reperele se pornesc de pe camera din Offroad'); both('offroad-camera'); a.tap('^Harta pe tot ecranul$', must=False); time.sleep(8); a.shot('offroad-harta'); a.say(a.texts())
     if a.tap('^Navigație$'): time.sleep(3); both('offroad-cautare')
 
 
@@ -511,6 +513,12 @@ def slope(a):
     a.gps.slope = 0; time.sleep(45); a.shot('dupa-panta'); a.check(not a.find('4x4 recomandat'), 'după pantă mesajul dispare')
     again(lambda s: s['offroad'].update(fourByFour=False)); got = climb(24); a.check(not got, 'oprit din setări, tace')
     a.tap('^Setări$'); a.scroll_to('^Anunță când e recomandat 4x4$', 10); a.shot('setarea')
+    # același drum, cu GPS-ul 4 m alături: linia și mașina trebuie să stea pe el
+    a.back(); again(); a.gps.lat, a.gps.lon = 45.65438 + 3.03e-5, 25.47400 + 2.77e-5; time.sleep(6)
+    a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(6); a.gps.kmh = 25; time.sleep(50); a.tap('^Harta pe tot ecranul$'); time.sleep(6); a.shot('linia-pe-drum-3d')
+    a.tap('^Harta plată$'); time.sleep(3)
+    for _ in range(3): a.tap('^Apropie$', must=False); time.sleep(1)
+    time.sleep(3); a.shot('linia-pe-drum-2d'); a.land(True); a.shot('linia-pe-drum-landscape'); a.land(False)
     a.gps.kmh = 0; a.gps.slope = None
 
 

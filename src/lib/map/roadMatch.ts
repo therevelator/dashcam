@@ -12,7 +12,7 @@ export function tilePos(lat: number, lon: number): { x: number; y: number } {
   return { x: ((lon + 180) / 360) * n, y: ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n }
 }
 /** latura unei plăci pe teren, m */
-const tileM = (lat: number) => (40_075_016.7 * Math.cos((lat * Math.PI) / 180)) / 2 ** TILE_Z
+export const tileM = (lat: number) => (40_075_016.7 * Math.cos((lat * Math.PI) / 180)) / 2 ** TILE_Z
 
 export interface TileRoad extends RoadInfo {
   /** liniile drumului, în fracțiuni din placă */

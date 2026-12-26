@@ -74,7 +74,7 @@ export function NavSheet({ pos, heading, portrait, bottom, onClose }: { pos: Lat
           <Search pos={pos} onPick={setTo} />
           <ToggleRow label={tr('Indicații cu voce')} value={s.nav.voice} onChange={(voice) => updateSettings((x) => ({ ...x, nav: { ...x.nav, voice } }))} />
           <ToggleRow
-            label={tr('Locuri peste imaginea camerei')}
+            label={tr('Vârfuri și repere peste imaginea camerei')}
             hint={tr('Vârfuri, dealuri, lacuri, refugii și altele, în direcția lor. Aplicația nu știe ce e ascuns după un deal: un loc arătat poate să nu se vadă.')}
             value={s.nav.sights}
             onChange={(sights) => updateSettings((x) => ({ ...x, nav: { ...x.nav, sights } }))}
