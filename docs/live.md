@@ -15,7 +15,7 @@ Watch the car's camera and telemetry in any browser. Android only for video (iPh
 ## The page
 
 - Big speed, cards, g-g bubble, horizon, trip km and average.
-- Rear / Front / GoPro tab (switches the camera live; GoPro only when it is connected, see [gopro.md](gopro.md)).
+- Rear / Front tab (switches the camera live).
 - Zoom 1x–3x (as far as the camera goes), resolution 360 / 480 / 720 / 1080, frames 1–60 or *Auto* (drops to Auto by itself when the network cannot keep up).
 - Flash button (blinking torch).
 - Endpoints: `/`, `/state`, `/ack`, `/stream`, `/snap.jpg`, `/cam`, `/flash`, `/quality`, `/fps`, `/zoom`.

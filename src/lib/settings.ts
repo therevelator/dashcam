@@ -2,7 +2,6 @@ import type { CarColor } from './offroadCar'
 import type { MiniMapPos } from './miniPlace'
 import type { TileId, TileMode } from './offroadTiles'
 import type { ObdKey } from './obd/pids'
-import type { GoproCopy, GoproFps, GoproLoop, GoproRes } from './gopro/protocol'
 import { File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
@@ -171,7 +170,6 @@ export interface AppSettings {
   /** la export: „Cu overlay” pornit (ultima alegere, ținută minte); lipsă = pornit */
   exportOverlay?: boolean
   obd: ObdSettings
-  gopro: GoproSettings
   /** ecranul rămâne aprins (fără ecran negru / economisire) în modurile de condus; parcarea nu e atinsă */
   keepScreenOn: boolean
   /** butonul „Alerte oprite” de pe ecranul principal: fără bipuri, oboseală și Telegram până la reactivare */
@@ -486,27 +484,6 @@ export interface DriveSettings {
   deleteLocal: boolean
   /** linkurile (codurile QR din raport) se deschid de oricine le are, fără cont Google */
   publicLinks: boolean
-}
-
-/** GoPro ca a doua cameră: comenzi pe Bluetooth, imagine pe Wi-Fi-ul camerei; filmarea rămâne pe cardul ei. */
-export interface GoproSettings {
-  enabled: boolean
-  /** adresa Bluetooth (Android) / identificatorul (iPhone) camerei împerecheate; gol = niciuna */
-  address: string
-  name: string
-  /** Wi-Fi-ul camerei, citit prin Bluetooth la împerechere (parola stă în stocarea securizată) */
-  ssid: string
-  password: string
-  /** imaginea live pe ecranul camerei (cere Wi-Fi-ul camerei) */
-  preview: boolean
-  /** ce punem pe cameră înainte să filmeze; „camera” = rămâne cum e setată ea */
-  res: GoproRes
-  fps: GoproFps
-  loop: GoproLoop
-  /** ce filmări se copiază de pe cameră pe telefon după cursă */
-  copy: GoproCopy
-  /** poziția chenarului pe ecran, ca la pipPos */
-  pos?: { portrait?: { x: number; y: number }; landscape?: { x: number; y: number } }
 }
 
 /** Live: pagină cu video + hartă + viteză, servită chiar de telefon; poziția și pe Telegram. */
@@ -979,7 +956,6 @@ export const defaultSettings = (): AppSettings => ({
     deckCount: 6,
     chartMin: 2,
   },
-  gopro: { enabled: false, address: '', name: '', ssid: '', password: '', preview: true, res: 'camera', fps: 'camera', loop: 'app', copy: 'saved' },
   miniMap: false,
   cameraOff: { off: false, view: 'map', tiles: {}, obdKeys: ['rpm', 'coolant', 'fuelLevel', 'load'], order: [], speedEnd: false },
   keepScreenOn: true,
@@ -1048,7 +1024,8 @@ function load(): AppSettings {
     merged.telegram.events = { ...d.telegram.events, ...(parsed.telegram?.events ?? {}) }
     merged.obd = { ...d.obd, ...(parsed.obd ?? {}) }
     merged.cameraOff = { ...d.cameraOff, ...(parsed.cameraOff ?? {}) }
-    merged.gopro = { ...d.gopro, ...(parsed.gopro ?? {}) }
+    // GoPro a fost scos din aplicație: setările lui vechi nu mai rămân în fișier
+    delete (merged as { gopro?: unknown }).gopro
     merged.batterySaver = { ...d.batterySaver, ...(parsed.batterySaver ?? {}) }
     merged.autoRecord = { ...d.autoRecord, ...(parsed.autoRecord ?? {}) }
     merged.parking = { ...d.parking, liveLink: true, ...(parsed.parking ?? {}) }

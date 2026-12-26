@@ -48,7 +48,6 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 ### Car and sensors
 
 - 🧪 **OBD-II** ([docs](docs/obd.md)) over Bluetooth LE or classic: about 100 standard values, gauges, charts, widgets, and engine problems as *Stop now* / *You can continue*.
-- 🧪 **GoPro** HERO5 to 7 as a rear camera ([docs](docs/gopro.md)): starts and stops with the phone, live image, impact clips copied to the phone.
 - ✅ / 🧪 **Telemetry** ([docs](docs/telemetry.md)): g-force, pitch and roll, horizon level, compass, barometer, CSV.
 
 ### Sharing and evidence
@@ -87,7 +86,7 @@ The short version. Every step, with the exact names on screen, is in [docs/user-
 | [Get alerts on Telegram](docs/user-flows.md#14-telegram-alerts---) | `@BotFather` token → *Verify* → *Start* in the bot → *Detect* → test |
 | [Watch from a browser](docs/user-flows.md#15-watch-the-car-live-) | *Settings → Live* → who can watch → *Send link* |
 
-Also there: [Monitoring](docs/user-flows.md#16-someone-else-drives-), [GoPro](docs/user-flows.md#17-gopro-as-a-rear-camera-), [Google Drive and the day report](docs/user-flows.md#18-google-drive-and-the-day-report-), [starting with the car](docs/user-flows.md#19-start-with-the-car-), [reporting a problem](docs/user-flows.md#20-report-a-problem-).
+Also there: [Monitoring](docs/user-flows.md#16-someone-else-drives-), [Google Drive and the day report](docs/user-flows.md#17-google-drive-and-the-day-report-), [starting with the car](docs/user-flows.md#18-start-with-the-car-), [reporting a problem](docs/user-flows.md#19-report-a-problem-).
 
 ## Build
 
@@ -118,7 +117,7 @@ This is proprietary software, not open source. You may not copy, modify, redistr
 
 IronGate Drive e o aplicație de dashcam pentru Android și iPhone. Interfața e în engleză (implicit) și română.
 
-**Ce știe să facă:** înregistrare în buclă cu detecție de impact, Spate + Față simultan, mod Parcare cu alerte pe Telegram, limite de viteză și semne de circulație, călătorii cu scor și rapoarte PDF, mod Offroad cu înclinometru, mașina ta și numele vârfurilor, hartă și navigație offline pentru România, OBD-II cu alerte de motor, GoPro ca a doua cameră, bord cu hartă, senzori sau OBD când camera e oprită, export cu overlay și blur pe numere, pachet de probe semnat, pagină Live în browser, backup pe Google Drive.
+**Ce știe să facă:** înregistrare în buclă cu detecție de impact, Spate + Față simultan, mod Parcare cu alerte pe Telegram, limite de viteză și semne de circulație, călătorii cu scor și rapoarte PDF, mod Offroad cu înclinometru, mașina ta și numele vârfurilor, hartă și navigație offline pentru România, OBD-II cu alerte de motor, bord cu hartă, senzori sau OBD când camera e oprită, export cu overlay și blur pe numere, pachet de probe semnat, pagină Live în browser, backup pe Google Drive.
 
 **Cum se folosește, pe scurt:**
 

@@ -39,8 +39,7 @@
             "UIApplicationShortcutItemIconType": "UIApplicationShortcutIconTypeHome"
           }
         ],
-        "NSBluetoothAlwaysUsageDescription": "IronGate Drive connects to your OBD-II Bluetooth adapter to show engine data (RPM, temperature, voltage), and to your GoPro to record together with the phone.",
-        "NSLocalNetworkUsageDescription": "IronGate Drive shows the live image from your GoPro over the camera's Wi-Fi."
+        "NSBluetoothAlwaysUsageDescription": "IronGate Drive connects to your OBD-II Bluetooth adapter to show engine data (RPM, temperature, voltage)."
       }
     },
     "android": {
