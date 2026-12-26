@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react'
+import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
@@ -252,10 +252,10 @@ export function Value({ v, unit }: { v: string; unit: string }) {
   )
 }
 
-export function Round({ icon, text, label, color = colors.text, onPress }: { icon?: Icon; /** în locul pictogramei */ text?: string; label: string; color?: string; onPress: () => void }) {
+export function Round({ icon, text, art, label, color = colors.text, onPress }: { icon?: Icon; /** în locul pictogramei */ text?: string; /** un desen al nostru, în locul pictogramei */ art?: ReactNode; label: string; color?: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={onPress} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
-      {icon ? <Ionicons name={icon} size={26} color={color} /> : <Text maxFontSizeMultiplier={1} style={[st.roundText, { color }]}>{text}</Text>}
+      {art ?? (icon ? <Ionicons name={icon} size={26} color={color} /> : <Text maxFontSizeMultiplier={1} style={[st.roundText, { color }]}>{text}</Text>)}
     </Pressable>
   )
 }

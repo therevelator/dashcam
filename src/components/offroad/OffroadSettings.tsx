@@ -1,12 +1,14 @@
 import { Text } from 'react-native'
 import { askFinish, setOffroad } from '../../lib/offroad'
 import { driveOf, gripLimit } from '../../lib/offroad4x4'
+import { useOfflineNav } from '../../lib/map/offline'
+import { navSupported } from '../../lib/nav/engine'
 import { type OffroadSettings, offroadTilt, updateSettings, useSettings } from '../../lib/settings'
 import { t as tr, useLang } from '../../i18n'
 import { ChoiceRow, colors, Section, TextButton, ToggleRow } from '../ui'
 import { CarChoice } from './CarChoice'
 import { DataConfig } from './DataConfig'
-import { MapDownloads } from './MapDownloads'
+import { MapDownloads, NavDownload } from './MapDownloads'
 import { ThemeChoice } from './MapScreen'
 
 const ANGLES = [15, 20, 25, 30, 35, 40, 45].map((value) => ({ value, label: `${value}°` }))
@@ -40,6 +42,7 @@ export function OffroadOptions({ onOpenObd }: { onOpenObd?: () => void }) {
   const o = s.offroad
   const mph = s.speedUnit === 'mph'
   const drive = driveOf(o)
+  const navFile = useOfflineNav().file
   const set = (patch: Partial<OffroadSettings>) => updateSettings((x) => ({ ...x, offroad: { ...x.offroad, ...patch } }))
   return (
     <>
@@ -116,6 +119,12 @@ export function OffroadOptions({ onOpenObd }: { onOpenObd?: () => void }) {
         value={s.nav.sights}
         onChange={(sights) => updateSettings((x) => ({ ...x, nav: { ...x.nav, sights } }))}
       />
+      {s.nav.sights && !navFile && (
+        <>
+          <Text style={{ color: colors.orange, fontSize: 13, fontWeight: '600' }}>{navSupported() ? tr('Încă nu apar: numele și înălțimile vârfurilor stau în fișierul de navigație, separat de harta României.') : tr('Versiunea asta a aplicației nu poate arăta vârfurile.')}</Text>
+          {navSupported() && <NavDownload />}
+        </>
+      )}
       <DataConfig onOpenObd={onOpenObd} />
     </>
   )

@@ -9,6 +9,7 @@ import { EngineAlert } from '../components/obd/EngineAlert'
 import { OffroadOptions } from '../components/offroad/OffroadSettings'
 import { Compass, HOLE } from '../components/offroad/Compass'
 import { NavSheet } from '../components/nav/NavSheet'
+import { PeakIcon } from '../components/nav/Sights'
 import { CarChoice } from '../components/offroad/CarChoice'
 import { Inclinometer } from '../components/offroad/Inclinometer'
 import { LensControls, LensZoom } from '../components/offroad/LensControls'
@@ -18,9 +19,9 @@ import { OffroadMap } from '../components/offroad/OffroadMap'
 import { WayArrows } from '../components/offroad/WayArrows'
 import { WayCamera } from '../components/offroad/WayCamera'
 import { TrailHistory } from '../components/offroad/History'
-import { MapDownloads } from '../components/offroad/MapDownloads'
+import { MapDownloads, NavDownload } from '../components/offroad/MapDownloads'
 import { Sheet } from '../components/offroad/Sheet'
-import { colors, TextButton } from '../components/ui'
+import { colors, TextButton, ToggleRow } from '../components/ui'
 import { useMapTheme } from '../hooks/useMapTheme'
 import { useOffroadState } from '../hooks/useOffroad'
 import { useOrientationSensors } from '../hooks/useOrientationSensors'
@@ -57,6 +58,9 @@ import { notify } from '../lib/events'
 import { cameraActions, type LensRect, setLens, useCameraLive } from '../lib/lens'
 import { tileMode } from '../lib/offroadTiles'
 import { offroadTilt, offroadTiltAlert, updateSettings, useSettings } from '../lib/settings'
+import { carName } from '../lib/offroadCar'
+import { useOfflineNav } from '../lib/map/offline'
+import { navSupported } from '../lib/nav/engine'
 import { useMapBroken, useSteadySource } from '../lib/map/source'
 import { locale, t as tr, useLang, windName } from '../i18n'
 
@@ -126,7 +130,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
   const tilt = useCarTilt(tiltOn)
 
   const [scale, setScale] = useState(1)
-  const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | 'config' | 'maps' | 'car' | 'nav' | null>(null)
+  const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | 'config' | 'maps' | 'car' | 'nav' | 'sights' | null>(null)
   const [metric, setMetric] = useState<Metric | null>(null)
   const [map, setMap] = useState<{ saved: readonly TrailPoint[] | null } | null>(null)
 
@@ -194,6 +198,13 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
   useEffect(() => setLens(lens), [lens])
   useEffect(() => () => setLens(null), [])
 
+  const navFile = useOfflineNav().file
+  /** vârfurile peste imaginea mare a camerei; fără fișierul lor, întâi descărcarea */
+  const showSights = () => {
+    updateSettings((x) => ({ ...x, nav: { ...x.nav, sights: true } }))
+    if (navFile) setFull(true)
+    else setSheet('sights')
+  }
   /** harta pe tot ecranul: pe mașină, sau pe un traseu salvat */
   const showMap = (saved: readonly TrailPoint[] | null = null) => {
     if (saved && saved.length < 2) return notify(tr('Traseul e încă gol'), 'error')
@@ -342,6 +353,12 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           )}
         </View>
         <View style={st.cornerBL}>
+          {/* în landscape cercul e prea aproape de colț: butonul e pe camera mare */}
+          {lensOn && !low && (
+            <Pressable hitSlop={4} accessibilityRole="button" accessibilityLabel={tr('Vârfuri pe imaginea camerei')} onPress={showSights} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
+              <PeakIcon size={22} color="#37d5ff" />
+            </Pressable>
+          )}
           <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel={lensOn ? tr('Camera pe tot ecranul') : tr('Harta pe tot ecranul')} onPress={() => (lensOn ? setFull(true) : showMap())} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
             <Ionicons name="expand" size={20} color={colors.text} />
           </Pressable>
@@ -430,6 +447,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
         />
       </Pressable>
       <View style={st.row}>
+        <Btn icon="car-sport-outline" text={carName(o.vehicle, tr) ?? tr('Alege mașina')} onPress={() => setSheet('car')} />
         <Btn icon="locate-outline" text={tr('Pune la zero')} onPress={zero} />
         <Btn icon={o.tiltSound ? 'volume-high-outline' : 'volume-mute-outline'} text={o.tiltSound ? tr('Alarmă pornită') : tr('Alarmă oprită')} on={o.tiltSound} onPress={quiet} />
       </View>
@@ -540,6 +558,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           portrait={portrait}
           way={way}
           alert={danger}
+          onSights={() => setSheet('sights')}
           onMark={() => setSheet('mark')}
           onMap={() => showMap()}
           onClose={() => setFull(false)}
@@ -614,9 +633,26 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
 
       {sheet === 'nav' && <NavSheet pos={fresh ? pos : null} heading={hdg} portrait={portrait} bottom={insets.bottom} onClose={() => setSheet(null)} />}
 
+      {sheet === 'sights' && (
+        <Sheet title={tr('Vârfuri și repere')} onClose={() => setSheet(null)} portrait={portrait} bottom={insets.bottom}>
+          <Text style={st.muted}>{!navSupported() ? tr('Versiunea asta a aplicației nu poate arăta vârfurile.') : navFile ? tr('Fișierul e pe telefon. Îndreaptă camera spre orizont: numele apar în direcția lor.') : tr('Numele și înălțimile vârfurilor stau în fișierul de navigație, separat de harta României. După descărcare merg și fără semnal.')}</Text>
+          {navSupported() && <NavDownload />}
+          {navFile && <ToggleRow label={tr('Vârfuri și repere peste imaginea camerei')} value={s.nav.sights} onChange={(sights) => updateSettings((x) => ({ ...x, nav: { ...x.nav, sights } }))} />}
+          {navFile && !camFull && lensOn && (
+            <TextButton
+              title={tr('Deschide camera pe tot ecranul')}
+              onPress={() => {
+                setSheet(null)
+                setFull(true)
+              }}
+            />
+          )}
+        </Sheet>
+      )}
+
       {sheet === 'car' && (
         <Sheet title={tr('Mașina ta')} onClose={() => setSheet(null)} portrait={portrait} bottom={insets.bottom}>
-          <CarChoice />
+          <CarChoice open />
         </Sheet>
       )}
 
@@ -756,7 +792,7 @@ const st = StyleSheet.create({
   middle: { position: 'absolute', overflow: 'hidden' },
   cornerTL: { position: 'absolute', left: 0, top: 0 },
   cornerTR: { position: 'absolute', right: 0, top: 0, gap: 10 },
-  cornerBL: { position: 'absolute', left: 0, bottom: 0 },
+  cornerBL: { position: 'absolute', left: 0, bottom: 0, gap: 10 },
   cornerBR: { position: 'absolute', right: 0, bottom: 0 },
   round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   scale: { height: 36, borderRadius: 18, paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },

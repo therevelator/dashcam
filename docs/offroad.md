@@ -110,7 +110,7 @@ Checks: `check_offroad.mts` (simulated drives with noise) and the `slope` emulat
 
 ## Your car 🧪
 
-*Settings → Offroad → Your car*, or a tap on the gauges: 57 models and general shapes, colour, drive (front, rear, 4x4). The chosen car is drawn on both gauges, from the rear and from the side, to the model's proportions. It is a drawing, not a photo. Code: `src/lib/offroadCar.ts`, `src/components/offroad/CarChoice.tsx`; `tools/offroad/check_car.mts` checks that every drawing fits.
+*Settings → Offroad → Your car*, or the car button or a tap on the gauges: pick the make, then the model (183 models of 35 makes, plus 8 general shapes), or search both. A model that isn't listed can be typed by hand and gets the closest shape (`offroad.vehicle.name`). Then colour and drive (front, rear, 4x4). The chosen car is drawn on both gauges, from the rear and from the side, to the model's proportions. It is a drawing, not a photo. Code: `src/lib/offroadCar.ts`, `src/components/offroad/CarChoice.tsx`; `tools/offroad/check_car.mts` checks that every drawing fits.
 
 ## Inclinometer and rollover warning
 

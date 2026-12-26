@@ -9,7 +9,8 @@ import { fmtAlt } from '../../lib/offroad'
 import type { TrailPoint } from '../../lib/offroadCore'
 import { updateSettings, useSettings } from '../../lib/settings'
 import { t as tr, useLang } from '../../i18n'
-import { Sights } from '../nav/Sights'
+import { useOfflineNav } from '../../lib/map/offline'
+import { PeakIcon, Sights } from '../nav/Sights'
 import { colors } from '../ui'
 import { MapDock, type Way } from './HeadingTape'
 import { LensZoom } from './LensControls'
@@ -63,6 +64,7 @@ export function WayCamera({
   portrait,
   way,
   alert,
+  onSights,
   onMark,
   onMap,
   onClose,
@@ -80,6 +82,8 @@ export function WayCamera({
   portrait: boolean
   way: Way
   alert?: { text: string; color: string; strong: boolean } | null
+  /** descărcarea fișierului cu vârfuri */
+  onSights: () => void
   onMark: () => void
   onMap: () => void
   onClose: () => void
@@ -89,12 +93,15 @@ export function WayCamera({
   const win = useWindowDimensions()
   const live = useCameraLive()
   const { speedUnit, nav } = useSettings()
+  // fără fișier nu e nimic de ascuns: butonul rămâne stins și duce la descărcare
+  const hasFile = !!useOfflineNav().file
+  const sightsOn = nav.sights && hasFile
   const mph = speedUnit === 'mph'
   const low = win.height < 500
   const inset = Math.round(Math.min(230, Math.min(win.width, win.height) * 0.36))
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Sights width={win.width} height={win.height} pos={pos} heading={heading} altitude={altitude} cover room={{ x: insets.left + 6, y: insets.top + (portrait ? 74 : 10), w: win.width - insets.left - insets.right - 12, h: win.height * (portrait ? 0.45 : 0.55) }} max={way.back ? 5 : 8} />
+      <Sights width={win.width} height={win.height} pos={pos} heading={heading} altitude={altitude} cover room={{ x: insets.left + 6, y: insets.top + (portrait ? 74 : 10), w: win.width - insets.left - insets.right - 12, h: win.height * (portrait ? 0.45 : 0.55) }} max={way.back ? 5 : 8} quiet={!!alert} chipTop={insets.top + 74} onFile={onSights} />
       {way.back && <WayArrows width={win.width} height={win.height} heading={heading} guidance={way.back.guidance} label floor={portrait ? 0.72 : 0.68} roof={portrait ? undefined : 0.3} />}
       <View pointerEvents="box-none" style={[st.over, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 10, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]}>
         <View pointerEvents="box-none" style={st.top}>
@@ -117,10 +124,12 @@ export function WayCamera({
             <Round icon="camera" label={tr('Fă o poză')} onPress={() => cameraActions.current?.photo()} />
             <Round icon={live && live.savingUntil > Date.now() ? 'checkmark' : 'bookmark'} label={tr('Salvează clipul')} onPress={() => cameraActions.current?.save()} />
             <Round
-              icon={nav.sights ? 'trail-sign' : 'trail-sign-outline'}
-              color={nav.sights ? undefined : colors.muted}
-              label={nav.sights ? tr('Ascunde vârfurile și reperele') : tr('Arată vârfurile și reperele')}
-              onPress={() => updateSettings((x) => ({ ...x, nav: { ...x.nav, sights: !x.nav.sights } }))}
+              art={<PeakIcon size={28} color={sightsOn ? '#37d5ff' : colors.muted} />}
+              label={sightsOn ? tr('Ascunde vârfurile și reperele') : tr('Arată vârfurile și reperele')}
+              onPress={() => {
+                updateSettings((x) => ({ ...x, nav: { ...x.nav, sights: !sightsOn } }))
+                if (!hasFile) onSights()
+              }}
             />
             <LensZoom />
           </View>

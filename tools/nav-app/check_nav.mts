@@ -87,6 +87,21 @@ assert(tags.some((t) => t.s === peak))
 for (const a of tags) for (const b of tags) assert(a === b || Math.abs(a.left - b.left) >= 132 || Math.abs(a.top - b.top) >= 38, 'etichete suprapuse')
 
 for (const t of tags) assert(t.top >= 0, 'în imagine')
+// telefonul în picioare, ridicat cu 12° spre vârfuri: orizontul coboară sub locul etichetelor, dar vârful rămâne arătat
+{
+  const room = { x: 6, y: 98, w: 388, h: 360 }
+  const lift = (12 * Math.PI) / 180
+  const up = [0, Math.cos(lift), -Math.sin(lift)] as const
+  const high = nav.placeTags(sights, nav.projector(up, peak.bearing, 400, 800, 66)!, room, { w: 132, h: 38 })
+  const t = high.find((x) => x.s === peak)
+  assert(t && t.y > room.y + 0.7 * room.h, 'vârful se vede și cu telefonul ridicat')
+  for (const x of high) assert(x.top >= room.y && x.top + 38 <= room.y + room.h + 0.01, 'eticheta stă în locul ei')
+}
+// de ce nu se vede nimic, în ordinea în care se rezolvă
+const fine = { engine: true, file: true, cameraOff: false, front: false, pos: true, heading: true, broken: false, loaded: true, around: 3, upright: true, shown: 2 }
+assert.equal(nav.sightsWhy(fine), null)
+for (const [patch, why] of [[{ file: false, pos: false }, 'file'], [{ engine: false, file: false }, 'build'], [{ cameraOff: true }, 'camera'], [{ front: true }, 'front'], [{ pos: false, heading: false }, 'gps'], [{ heading: false }, 'heading'], [{ broken: true, loaded: false }, 'broken'], [{ loaded: false }, 'loading'], [{ around: 0, shown: 0 }, 'none'], [{ upright: false, shown: 0 }, 'tilt'], [{ shown: 0 }, 'view']] as const)
+  assert.equal(nav.sightsWhy({ ...fine, ...patch }), why)
 
 // traseele marcate
 const trails = sample.trails.map(nav.readTrail)

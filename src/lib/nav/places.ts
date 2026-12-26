@@ -45,11 +45,12 @@ export async function findPlaces(query: string, from: LatLon | null): Promise<Pl
   return t ? searchPlaces(t.places, query, from) : []
 }
 
-/** Locurile la cel mult ~25 km. */
+/** Locurile la cel mult ~25 km; aruncă eroare dacă fișierul nu se poate citi. */
 export async function placesAround(at: LatLon): Promise<Place[]> {
   const t = await loadPlaces()
+  if (!t) throw new Error('places')
   const dLon = 0.23 / Math.cos((at.lat * Math.PI) / 180)
-  return t?.sights.filter((p) => Math.abs(p.lat - at.lat) < 0.23 && Math.abs(p.lon - at.lon) < dLon) ?? []
+  return t.sights.filter((p) => Math.abs(p.lat - at.lat) < 0.23 && Math.abs(p.lon - at.lon) < dLon)
 }
 
 /** Traseele marcate, cele mai apropiate primele. */

@@ -313,6 +313,22 @@ export function sightsAround(places: readonly Place[], at: LatLon, altitude: num
   return out.filter((s) => s.w < 0.9).sort((a, b) => a.w - b.w)
 }
 
+/** De ce nu se vede niciun loc peste imagine; în ordinea în care se rezolvă. */
+export type SightsWhy = 'build' | 'file' | 'camera' | 'front' | 'gps' | 'heading' | 'broken' | 'loading' | 'none' | 'tilt' | 'view'
+export function sightsWhy(s: { engine: boolean; file: boolean; cameraOff: boolean; front: boolean; pos: boolean; heading: boolean; broken: boolean; loaded: boolean; around: number; upright: boolean; shown: number }): SightsWhy | null {
+  if (!s.engine) return 'build'
+  if (!s.file) return 'file'
+  if (s.cameraOff) return 'camera'
+  if (s.front) return 'front'
+  if (!s.pos) return 'gps'
+  if (!s.heading) return 'heading'
+  if (s.broken) return 'broken'
+  if (!s.loaded) return 'loading'
+  if (!s.around) return 'none'
+  if (!s.upright) return 'tilt'
+  return s.shown ? null : 'view'
+}
+
 type Vec = readonly [number, number, number]
 const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
@@ -359,23 +375,27 @@ export interface Rect {
 }
 const GAP = 5
 
-/** Etichetele care încap: fiecare deasupra locului ei, urcată cât să nu calce alta. */
+/** cât de departe poate sta eticheta de locul ei; mai departe nu se mai înțelege ce arată */
+const FAR = 6
+/**
+ * Etichetele care încap: fiecare deasupra locului ei, urcată cât să nu calce alta. Cu telefonul ridicat spre vârfuri
+ * orizontul coboară sub `room`: locul rămâne arătat, doar eticheta stă în `room`.
+ */
 export function placeTags(sights: readonly Sight[], project: (b: number, e: number) => { x: number; y: number } | null, room: Rect, box: { w: number; h: number }, max = 8): Tag[] {
   const used: Rect[] = []
   const out: Tag[] = []
   for (const s of sights) {
     if (out.length >= max) break
     const at = project(s.bearing, s.up)
-    if (!at || at.x < room.x || at.x > room.x + room.w || at.y < room.y || at.y > room.y + room.h) continue
+    if (!at || at.x < room.x || at.x > room.x + room.w || at.y < room.y || at.y > room.y + room.h + box.h * (FAR - 1)) continue
     const left = Math.max(room.x, Math.min(room.x + room.w - box.w, at.x - box.w / 2))
-    let top = at.y - box.h - 26
+    let top = Math.min(at.y - box.h - 26, room.y + room.h - box.h)
     for (;;) {
       const hit = used.find((r) => left < r.x + r.w + GAP && r.x < left + box.w + GAP && top < r.y + r.h + GAP && r.y < top + box.h + GAP)
       if (!hit) break
       top = hit.y - box.h - GAP
     }
-    // prea departe de locul ei nu se mai înțelege ce arată
-    if (top < room.y || at.y - top > box.h * 6) continue
+    if (top < room.y || at.y - top > box.h * FAR) continue
     used.push({ x: left, y: top, ...box })
     out.push({ s, x: at.x, y: at.y, left, top })
   }

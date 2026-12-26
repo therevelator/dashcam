@@ -514,6 +514,39 @@ def navigate(a):
     if a.tap('^Navigație$'): time.sleep(3); both('offroad-cautare')
 
 
+def sights(a):
+    """vârfurile pe camera din Offroad pornind fără fișierul lor, ca la prima folosire; apoi marca și modelul mașinii"""
+    field = lambda: next((n for n in a.nodes() if 'EditText' in (n['cls'] or '')), None)
+    car = lambda: a.settings()['offroad'].get('vehicle', {})
+    # pe Leaota, mergând încet: vârful Omu și refugiile sunt în jur
+    a.gps.lat, a.gps.lon, a.gps.alt, a.gps.kmh = 45.3170, 25.3060, 2050, 8
+    time.sleep(5); a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(10); a.tap('^Închide$', must=False); a.shot('offroad'); a.say(a.texts())
+    a.tap('^Camera pe tot ecranul$'); a.check(bool(a.wait('au nevoie de fișierul de navigație', 15)), 'camera spune că lipsește fișierul cu vârfuri'); a.shot('fara-fisier')
+    a.check(bool(a.find('^Arată vârfurile și reperele$')), 'fără fișier, butonul e stins'); a.tap('^Arată vârfurile și reperele$')
+    a.check(bool(a.wait('^Navigație, România$', 8)), 'butonul duce la descărcare'); a.shot('descarcare'); a.back(); time.sleep(1)
+    a.back(); time.sleep(2); a.tap('^Vârfuri pe imaginea camerei$'); a.check(bool(a.wait('^Navigație, România$', 8)), 'butonul de lângă busolă duce la descărcare')
+    a.tap('^Descarcă$'); ok = a.wait('^Deschide camera pe tot ecranul$', 400)
+    if not a.check(bool(ok), 'fișierul se descarcă'): a.shot('descarcare-esuata'); a.say(a.texts()); return
+    a.shot('descarcat'); a.scroll_to('^Deschide camera pe tot ecranul$', 4); a.tap('^Deschide camera pe tot ecranul$')
+    a.check(bool(a.wait('^Ascunde vârfurile și reperele$', 10)), 'cu fișierul, butonul e aprins')
+    seen = []
+    for hdg in range(0, 360, 45):
+        a.gps.hdg = hdg; time.sleep(6); seen += [t for t in a.texts() if re.search(r' m · [\d.,]+ k?m$', t)]
+        a.shot(f'varfuri-{hdg}')
+        if len(set(seen)) > 2: break
+    a.say(sorted(set(seen))); a.check(bool(seen), 'numele vârfurilor apar peste imagine'); a.land(True); time.sleep(3); a.shot('varfuri-landscape'); a.land(False); time.sleep(2)
+    a.back(); time.sleep(2); a.gps.kmh = 0
+    # marca, apoi modelul
+    a.tap('^Alege mașina$'); a.check(bool(a.wait('^Marca$', 8)), 'lista mărcilor e deschisă'); a.shot('marci')
+    a.tap('^Dacia$'); time.sleep(2); a.shot('modele'); a.scroll_to('^Spring$', 6); a.tap('^Spring$'); time.sleep(2); a.shot('masina-aleasa')
+    a.check(car().get('id') == 'dacia-spring', 'modelul ales se salvează')
+    # un model care nu e în listă
+    a.tap('^Schimbă mașina$'); time.sleep(1); n = field(); sh(f"input tap {(n['b'][0] + n['b'][2]) // 2} {(n['b'][1] + n['b'][3]) // 2}"); time.sleep(2); sh('input text Rover%s75'); time.sleep(2); a.shot('model-scris')
+    a.scroll_to('^Alt model: îl scriu eu$', 4); a.tap('^Alt model: îl scriu eu$'); time.sleep(2); a.scroll_to('^Sedan$', 6); a.tap('^Sedan$'); time.sleep(2); a.shot('masina-scrisa')
+    a.check(car().get('id') == 'any-sedan' and car().get('name') == 'Rover 75', 'modelul scris de mână se salvează')
+    a.back(); time.sleep(1); a.shot('offroad-masina'); a.land(True); time.sleep(2); a.shot('offroad-masina-landscape'); a.land(False)
+
+
 def flow(a):
     """harta în mers, filmată: ecran mic și camera oprită, ca emulatorul fără placă video să apuce să deseneze"""
     a.put(lambda s: s.setdefault('cameraOff', {}).update(view='map')); a.wait('^Oprește camera$', 25); time.sleep(4)
@@ -706,6 +739,7 @@ SUITES = {
     'flow': [first_run, flow],
     'nav': [first_run, navigate],
     'mini': [first_run, mini_map],
+    'sights': [first_run, sights],
 }
 if __name__ == '__main__':
     suite, apk, out = sys.argv[1:4]

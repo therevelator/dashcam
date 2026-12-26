@@ -79,6 +79,7 @@ jobs:
           - { api: 34, suite: expo }
           - { api: 34, suite: nav, gpu: swangle_indirect }
           - { api: 34, suite: mini, gpu: swangle_indirect }
+          - { api: 34, suite: sights }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
