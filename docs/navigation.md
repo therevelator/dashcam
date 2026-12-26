@@ -20,12 +20,15 @@ Settings: `nav.voice`, `nav.sights`. Peaks and landmarks show only in Offroad, o
 - On long trips the road-surface breakdown is left out (over 190 km).
 - The route to Leaota ends 450 m before the peak by car, then goes on foot, as on the map.
 
+An engine failure is shown as *The route could not be calculated* with its reason; *no road or path* appears only when the engine really found none (`NO_ROUTE` in `core.ts`).
+
 ## Parts
 
 | Path | What |
 |---|---|
 | `tools/nav/`, `.github/workflows/nav-data.yml` | builds `romania-nav.tar` from OpenStreetMap and publishes it monthly in release `nav-ro-v1`. **A push that touches `tools/nav/` republishes it** |
-| `modules/offline-nav/` | native engine: Valhalla through [valhalla-mobile](https://github.com/Rallista/valhalla-mobile) 0.6.6 (MIT), JSON in, JSON out. On iPhone the library is downloaded at `pod install`, with a fixed checksum |
+| `modules/offline-nav/` | native engine: Valhalla through [valhalla-mobile](https://github.com/Rallista/valhalla-mobile) 0.6.6 (MIT), JSON in, JSON out. On iPhone the library is downloaded at `pod install`, with a fixed checksum, together with the time zone database it needs (`NavFiles.swift` puts it in `Library/tzdata`; without it every route fails) |
+| `tools/nav-ios/`, `.github/workflows/nav-ios.yml` | runs the iPhone engine with the published file in an iPhone simulator |
 | `src/lib/nav/core.ts` | calculations without imports: answers, recommendation, prompts, search, projection over the camera. Checked by `tools/nav-app/check_nav.mts` on real answers |
 | `src/lib/nav/engine.ts`, `nav.ts`, `places.ts` | opening the file and asking for routes; the running navigation and voice; search texts |
 | `src/components/nav/` | search and route choice (`NavSheet`), places over the camera (`Sights`) |
@@ -38,5 +41,5 @@ A tar: `places.tsv` and `trails.tsv` first, as plain text, then the routing tile
 
 ## Left to do
 
-- A phone: nothing here was tried on one. Emulator suite `nav` (Android 14) passes the whole path: download, search, options, start, next turn, new route, marked trails, places over the camera. The trial compile for iPhone passes; it never ran on one.
+- A phone: nothing here was tried on one. Emulator suite `nav` (Android 14) passes the whole path: download, search, options, start, next turn, new route, marked trails, places over the camera. On iPhone no route worked up to build 149 (the time zone database was missing); the engine is now checked in the simulator, the whole app not yet on a phone.
 - Android 7.0 downloads the file only thanks to the root certificates the app brings (see [build.md](build.md#android-7-check)). Do not add a second network security config here.
