@@ -22,6 +22,8 @@ Pod::Spec.new do |s|
 
   s.source_files = '*.{h,mm,swift}'
   s.vendored_frameworks = 'vendor/valhalla-wrapper.xcframework'
+  # fusurile orare fără de care motorul nu răspunde pe iPhone (NavFiles.installZones)
+  s.resource_bundles = { 'OfflineNavZones' => ['vendor/tzdata/*'] }
   s.libraries = 'z', 'c++'
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',

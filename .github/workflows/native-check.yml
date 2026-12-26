@@ -61,3 +61,5 @@ jobs:
           xcodebuild -workspace ios/IronGateDrive.xcworkspace -scheme IronGateDrive -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log || { grep -E "error:" build.log | sort -u | head -40; tail -60 build.log; exit 1; }
+      - name: Fusurile orare ale navigației sunt în aplicație
+        run: test -s build/Build/Products/Release-iphoneos/IronGateDrive.app/OfflineNavZones.bundle/version

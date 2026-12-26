@@ -89,13 +89,19 @@ interface RawRoute {
 }
 /** motorul a răspuns că nu are drum; codul lui, pentru jurnal */
 export class NoRoute extends Error {}
+/** prea departe, bucăți de hartă nelegate, niciun drum în apropiere, nicio cale. Orice alt cod e o defecțiune, nu un răspuns. */
+const NO_ROUTE = new Set([154, 170, 171, 442])
 
 /** traducerea românească a motorului scrie „Îndreaptă-te sprestânga” și „Îndreaptă-te stânga spre…” */
 const tidy = (s: string) => s.replace(/Îndreaptă-te (?:spre)?(stânga|dreapta)( spre)?/g, (_, side, to) => `Ia-o spre ${side}${to ? ', spre' : ''}`)
 
 export function readRoutes(json: string, mode: Mode): { leg: Leg; shape: string }[] {
   const r = JSON.parse(json) as RawRoute
-  if (!r.trip) throw new NoRoute(`${r.error_code ?? r.code ?? ''} ${r.error ?? r.message ?? ''}`.trim())
+  if (!r.trip) {
+    const code = r.error_code ?? r.code
+    const text = `${code ?? ''} ${r.error ?? r.message ?? ''}`.trim()
+    throw code != null && NO_ROUTE.has(code) ? new NoRoute(text) : new Error(text)
+  }
   return [r.trip, ...(r.alternates ?? []).map((a) => a.trip)].map((t) => {
     const l = t.legs[0]
     return {

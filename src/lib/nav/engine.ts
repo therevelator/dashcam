@@ -68,6 +68,7 @@ async function routes(from: LatLon, to: LatLon, mode: Mode, offroad: boolean, al
 
 /** un „nu există drum” nu e o defecțiune: celelalte variante rămân */
 const none = (e: unknown): Leg[] => {
+  debugLog('W', 'navigație', 'fără rută', e)
   if (e instanceof NoRoute) return []
   throw e
 }
