@@ -52,6 +52,7 @@ export const AlertArea = (p: ViewProps) => <Measured store={alertArea} {...p} />
 export const useMiniMoved = (screen: MiniScreen, portrait: boolean) => !!useSettings().miniMapPos?.[screen]?.[portrait ? 'portrait' : 'landscape']
 
 const HOLD_MS = 320
+const SLOP = 6
 const buzz = () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
 const EDGE = 4
 
@@ -136,7 +137,9 @@ export function MiniFloat({ screen, portrait, onPress, children }: { screen: Min
     if (!d) return
     drag.current = null
     setUp(false)
-    if (d.at.x === d.start.x && d.at.y === d.start.y) {
+    // un deget ținut pe loc tot tremură puțin: asta nu e mutare
+    if (Math.hypot(d.at.x - d.start.x, d.at.y - d.start.y) < SLOP) {
+      shift.setValue({ x: 0, y: 0 })
       // cu aplicația ocupată, ridicarea degetului ajunge după termen: după ceasul atingerii a fost tot o apăsare
       if (tap && e.nativeEvent.timestamp - touchedAt.current < HOLD_MS) onPress()
       return
