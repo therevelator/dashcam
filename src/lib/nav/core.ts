@@ -402,6 +402,30 @@ export function placeTags(sights: readonly Sight[], project: (b: number, e: numb
   return out
 }
 
+/**
+ * Vârfurile la orizontul hărții 3D: harta e plată, deci toate stau pe linia lui, în direcția lor. `focal` și `pitch`
+ * sunt ale hărții; `below` = etichetele atârnă sub orizont (pe telefonul culcat deasupra nu e loc).
+ */
+export function horizonTags(sights: readonly Sight[], view: { bearing: number; pitch: number; focal: number; w: number; horizon: number }, room: { left: number; right: number }, box: { w: number; h: number }, below: boolean, rows = 2): Tag[] {
+  const out: Tag[] = []
+  const taken: number[][] = Array.from({ length: rows }, () => [])
+  for (const s of sights) {
+    // de aproape, camera hărții (din spatele mașinii) le-ar vedea în altă parte
+    if ((s.p.kind !== 'peak' && s.p.kind !== 'hill') || s.m < 1500) continue
+    const a = ((s.bearing - view.bearing + 540) % 360) - 180
+    if (Math.abs(a) > 60) continue
+    const x = view.w / 2 + (view.focal * Math.tan(a * RAD)) / Math.sin(view.pitch * RAD)
+    if (x < room.left || x > view.w - room.right) continue
+    const left = Math.max(room.left, Math.min(view.w - room.right - box.w, x - box.w / 2))
+    const row = taken.findIndex((r) => r.every((l) => Math.abs(l - left) >= box.w + GAP))
+    if (row < 0) continue
+    taken[row].push(left)
+    const off = 12 + row * (box.h + GAP)
+    out.push({ s, x, y: view.horizon, left, top: below ? view.horizon + off : view.horizon - off - box.h })
+  }
+  return out
+}
+
 // ---------------------------------------------------------------- traseele marcate
 
 export interface Trail {

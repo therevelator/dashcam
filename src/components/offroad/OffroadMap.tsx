@@ -1,12 +1,13 @@
 import { Camera, type CameraRef, GeoJSONSource, Layer, Map, type MapRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native'
-import { memo, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { memo, type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { type GestureResponderEvent, type NativeSyntheticEvent, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import type { ExpressionSpecification } from '@maplibre/maplibre-gl-style-spec'
 import { useSnappedLine, useSnappedPos } from '../../hooks/useRoadSnap'
+import type { MapView3D } from '../nav/Sights'
 import { mapAssets } from '../../lib/map/assets'
 import { type Box, type LatLon, zoomFor } from '../../lib/map/geo'
-import { Glide, horizonAt, pitchFor } from '../../lib/map/glide'
+import { EYE, Glide, horizonAt, pitchFor } from '../../lib/map/glide'
 import { type MapSource, useRelief } from '../../lib/map/source'
 import { mapStyle, type MapTheme, PALETTES } from '../../lib/map/style'
 import { currentTask } from '../../lib/offroad'
@@ -88,6 +89,7 @@ export const OffroadMap = memo(function OffroadMap({
   onPan,
   onCenter,
   onError,
+  over,
   ref,
 }: {
   source: MapSource
@@ -120,6 +122,8 @@ export const OffroadMap = memo(function OffroadMap({
   onPan?: () => void
   onCenter?: (p: LatLon) => void
   onError?: () => void
+  /** ce se pune peste harta 3D cât urmează mașina, după orizontul ei */
+  over?: (view: MapView3D) => ReactNode
   ref?: Ref<OffroadMapRef>
 }) {
   const pos = useSnappedPos(source, gps, heading)
@@ -413,6 +417,7 @@ export const OffroadMap = memo(function OffroadMap({
         </GeoJSONSource>
       </Map>
       {horizon > 0 && <Sky theme={theme} horizon={horizon} tall={tall} />}
+      {tilted && follow && size.w > 0 && over?.({ horizon, pitch: real ?? pitch, focal: EYE * tall, bearing: headingUp ? heading : 0, w: size.w })}
       {/* cât harta urmează mașina, săgeata stă pe loc și drumul curge pe sub ea */}
       {arrow && pos && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', paddingTop: lookAhead, paddingBottom: below }]}>

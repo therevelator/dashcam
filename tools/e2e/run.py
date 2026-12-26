@@ -543,7 +543,13 @@ def sights(a):
         a.shot(f'varfuri-{hdg}')
         if len(set(seen)) > 2: break
     a.say(sorted(set(seen))); a.check(bool(seen), 'numele vârfurilor apar peste imagine'); a.land(True); time.sleep(3); a.shot('varfuri-landscape'); a.land(False); time.sleep(2)
-    a.back(); time.sleep(2); a.gps.kmh = 0
+    # aceleași vârfuri la orizontul hărții 3D
+    a.tap('^Harta pe tot ecranul$|^Harta mică$', must=False); time.sleep(12); on = lambda: [t for t in a.texts() if re.search(r' m · [\d.,]+ k?m$', t)]
+    a.check(bool(a.find('^Ascunde vârfurile$')), 'harta 3D are butonul de vârfuri'); a.shot('harta-varfuri'); a.say(on()); a.check(bool(on()), 'vârfurile apar la orizontul hărții')
+    a.land(True); time.sleep(6); a.shot('harta-varfuri-landscape'); a.say(on()); a.land(False); time.sleep(3)
+    a.tap('^Ascunde vârfurile$'); time.sleep(2); a.check(not on(), 'butonul le ascunde'); a.tap('^Arată vârfurile$'); time.sleep(2); a.check(bool(on()), 'butonul le arată la loc'); a.back(); time.sleep(2)
+    if a.find('^Ascunde vârfurile și reperele$'): a.back(); time.sleep(2)
+    a.gps.kmh = 0
     # marca, apoi modelul
     a.tap('^Alege mașina$'); a.check(bool(a.wait('^Marca$', 8)), 'lista mărcilor e deschisă'); a.shot('marci')
     a.tap('^Dacia$'); time.sleep(2); a.shot('modele'); a.scroll_to('^Spring$', 6); a.tap('^Spring$'); time.sleep(2); a.shot('masina-aleasa')

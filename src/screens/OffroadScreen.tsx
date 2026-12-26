@@ -600,6 +600,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           alert={danger}
           onMark={() => setSheet('mark')}
           onCamera={cam && !camOff && !map.saved ? () => (setMap(null), setFull(true)) : undefined}
+          onSights={() => setSheet('sights')}
           onClose={() => setMap(null)}
         />
       )}
@@ -635,10 +636,10 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
 
       {sheet === 'sights' && (
         <Sheet title={tr('Vârfuri și repere')} onClose={() => setSheet(null)} portrait={portrait} bottom={insets.bottom}>
-          <Text style={st.muted}>{!navSupported() ? tr('Versiunea asta a aplicației nu poate arăta vârfurile.') : navFile ? tr('Fișierul e pe telefon. Îndreaptă camera spre orizont: numele apar în direcția lor.') : tr('Numele și înălțimile vârfurilor stau în fișierul de navigație, separat de harta României. După descărcare merg și fără semnal.')}</Text>
+          <Text style={st.muted}>{!navSupported() ? tr('Versiunea asta a aplicației nu poate arăta vârfurile.') : navFile ? tr('Fișierul e pe telefon. Numele apar în direcția lor, peste imaginea camerei și la orizontul hărții 3D.') : tr('Numele și înălțimile vârfurilor stau în fișierul de navigație, separat de harta României. După descărcare merg și fără semnal.')}</Text>
           {navSupported() && <NavDownload />}
-          {navFile && <ToggleRow label={tr('Vârfuri și repere peste imaginea camerei')} value={s.nav.sights} onChange={(sights) => updateSettings((x) => ({ ...x, nav: { ...x.nav, sights } }))} />}
-          {navFile && !camFull && lensOn && (
+          {navFile && <ToggleRow label={tr('Vârfuri peste imaginea camerei și pe harta 3D')} value={s.nav.sights} onChange={(sights) => updateSettings((x) => ({ ...x, nav: { ...x.nav, sights } }))} />}
+          {navFile && !camFull && !map && lensOn && (
             <TextButton
               title={tr('Deschide camera pe tot ecranul')}
               onPress={() => {

@@ -1,16 +1,17 @@
 import { Ionicons } from '@expo/vector-icons'
-import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
 import { boxOf, inRomania, type LatLon } from '../../lib/map/geo'
-import { useOfflineMap } from '../../lib/map/offline'
+import { useOfflineMap, useOfflineNav } from '../../lib/map/offline'
 import { RELIEF_CREDIT, useRelief, useSteadySource } from '../../lib/map/source'
 import { type MapTheme, PALETTES } from '../../lib/map/style'
 import { fmtAlt } from '../../lib/offroad'
 import type { TrailPoint } from '../../lib/offroadCore'
 import { updateSettings, useSettings } from '../../lib/settings'
 import { t as tr, useLang, windName } from '../../i18n'
+import { MapSights, type MapView3D, PeakIcon } from '../nav/Sights'
 import { ChoiceRow, colors } from '../ui'
 import { MapDock, type Way } from './HeadingTape'
 import { MapDownloads } from './MapDownloads'
@@ -39,6 +40,7 @@ export function MapScreen({
   alert,
   onMark,
   onCamera,
+  onSights,
   onClose,
 }: {
   theme: MapTheme
@@ -63,6 +65,8 @@ export function MapScreen({
   onMark?: () => void
   /** trece pe imaginea camerei; lipsește când camera e oprită */
   onCamera?: () => void
+  /** descărcarea fișierului cu vârfuri; lipsește în afara modului Offroad, unde vârfurile nu se arată */
+  onSights?: () => void
   onClose: () => void
 }) {
   useLang()
@@ -91,6 +95,22 @@ export function MapScreen({
   const [dock, setDock] = useState(0)
   const offer = source?.kind === 'online' && !offline.file && !offline.job && !hideOffer && (!at || inRomania(at))
 
+  // vârfurile de la orizont: aceeași alegere ca pe camera din Offroad
+  const hasPeaks = !!useOfflineNav().file
+  const peaksOn = s.nav.sights && hasPeaks
+  const [asked, setAsked] = useState(0)
+  useEffect(() => {
+    if (!asked) return
+    const id = setTimeout(() => setAsked(0), 12_000)
+    return () => clearTimeout(id)
+  }, [asked])
+  const showPeaks = !!onSights && !whole
+  const quiet = !!alert || broken || offer
+  const over = useCallback(
+    (view: MapView3D) => <MapSights view={view} pos={pos} altitude={altitude} left={insets.left + 6} right={insets.right + 6} below={low} chipTop={insets.top + 74} asked={asked > 0} />,
+    [pos, altitude, insets.left, insets.right, insets.top, low, asked],
+  )
+
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: PALETTES[theme].land }]}>
       {source && (
@@ -113,6 +133,7 @@ export function MapScreen({
           onPan={() => setFollow(false)}
           onCenter={setCenter}
           onError={() => setBroken(true)}
+          over={showPeaks && !quiet ? over : undefined}
         />
       )}
 
@@ -147,6 +168,20 @@ export function MapScreen({
             <View pointerEvents="box-none" style={{ gap: 8, flexDirection: low ? 'row' : 'column' }}>
               {onMark && <Round icon="warning" color="#ffd23f" label={tr('Marchează un obstacol')} onPress={onMark} />}
               {onCamera && <Round icon="videocam" label={tr('Arată camera')} onPress={onCamera} />}
+              {showPeaks && map3d && (
+                <Round
+                  art={<PeakIcon size={28} color={peaksOn ? '#37d5ff' : colors.muted} />}
+                  label={peaksOn ? tr('Ascunde vârfurile') : tr('Arată vârfurile')}
+                  onPress={() => {
+                    updateSettings((x) => ({ ...x, nav: { ...x.nav, sights: !peaksOn } }))
+                    if (!hasPeaks) onSights?.()
+                    else if (!peaksOn) {
+                      setAsked(Date.now())
+                      if (!follow) setFollow(true)
+                    }
+                  }}
+                />
+              )}
               <Round icon="help" label={tr('Legenda hărții')} onPress={() => setSheet('legend')} />
             </View>
             {source && (

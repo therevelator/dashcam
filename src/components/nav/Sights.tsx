@@ -8,7 +8,7 @@ import { attitudeUp, watchAttitude } from '../../lib/attitude'
 import { useCameraLive } from '../../lib/lens'
 import type { LatLon } from '../../lib/map/geo'
 import { useOfflineNav } from '../../lib/map/offline'
-import { metres, type Place, placeTags, projector, type Rect, sightsAround, type Sight, type SightsWhy, sightsWhy } from '../../lib/nav/core'
+import { horizonTags, metres, type Place, placeTags, projector, type Rect, sightsAround, type Sight, type SightsWhy, sightsWhy, type Tag } from '../../lib/nav/core'
 import { navSupported } from '../../lib/nav/engine'
 import { placesAround } from '../../lib/nav/places'
 import { fmtAlt, fmtDist } from '../../lib/offroad'
@@ -24,6 +24,35 @@ const RAD = Math.PI / 180
 const RETRY_MS = 10_000
 /** cât se spune că nu e nimic în cadru: în mers s-ar aprinde și s-ar stinge la fiecare curbă */
 const HINT_MS = 15_000
+
+/** Locurile din jur, citite din fișierul de navigație cât `on`. */
+function usePlaces(on: boolean, pos: LatLon | null) {
+  const [places, setPlaces] = useState<Place[] | null>(null)
+  const [broken, setBroken] = useState(false)
+  const failedAt = useRef(0)
+  const asked = useRef<LatLon | null>(null)
+  useEffect(() => {
+    if (!on || !pos) return
+    // lista de 25 km ține câțiva kilometri de mers
+    if (asked.current && metres(asked.current, pos) < 2000) return
+    if (Date.now() - failedAt.current < RETRY_MS) return
+    asked.current = pos
+    placesAround(pos).then(
+      (p) => {
+        setPlaces(p)
+        setBroken(false)
+      },
+      (e) => {
+        // fără asta nu s-ar mai încerca până la următorii 2 km
+        asked.current = null
+        failedAt.current = Date.now()
+        setBroken(true)
+        debugLog('W', 'repere', `fișierul nu s-a citit: ${String(e)}`)
+      },
+    )
+  }, [on, pos])
+  return { places, broken }
+}
 
 /** Un munte: semnul butoanelor care arată vârfurile. */
 export const PeakIcon = ({ size, color }: { size: number; color: string }) => (
@@ -68,30 +97,7 @@ export const Sights = memo(function Sights({ width, height, pos, heading, altitu
   }, [wanted])
   const [engine, front] = [navSupported(), live?.road === false]
   const on = wanted && engine && !live?.off && !front && !!file && !!pos && heading != null
-  const [places, setPlaces] = useState<Place[] | null>(null)
-  const [broken, setBroken] = useState(false)
-  const failedAt = useRef(0)
-  const asked = useRef<LatLon | null>(null)
-  useEffect(() => {
-    if (!on || !pos) return
-    // lista de 25 km ține câțiva kilometri de mers
-    if (asked.current && metres(asked.current, pos) < 2000) return
-    if (Date.now() - failedAt.current < RETRY_MS) return
-    asked.current = pos
-    placesAround(pos).then(
-      (p) => {
-        setPlaces(p)
-        setBroken(false)
-      },
-      (e) => {
-        // fără asta nu s-ar mai încerca până la următorii 2 km
-        asked.current = null
-        failedAt.current = Date.now()
-        setBroken(true)
-        debugLog('W', 'repere', `fișierul nu s-a citit: ${String(e)}`)
-      },
-    )
-  }, [on, pos])
+  const { places, broken } = usePlaces(on, pos)
   const [up, setUp] = useState<readonly [number, number, number] | null>(null)
   useEffect(() => {
     if (!on) return
@@ -150,19 +156,68 @@ export const Sights = memo(function Sights({ width, height, pos, heading, altitu
           <Circle key={`${s.p.lat},${s.p.lon}`} cx={x} cy={y} r={3.5} fill="#37d5ff" stroke="#fff" strokeWidth={1} />
         ))}
       </Svg>
-      {tags.map(({ s, left, top }) => (
-        <View key={`${s.p.lat},${s.p.lon}`} style={[st.tag, { left, top }]}>
-          <Ionicons name={kindIcon(s.p.kind)} size={14} color="#9fe8ff" />
-          <View style={{ flexShrink: 1 }}>
-            <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={st.name}>
-              {s.p.name || kindName(s.p.kind)}
-            </Text>
-            <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={st.info}>
-              {[s.p.ele != null && fmtAlt(s.p.ele), fmtDist(s.m)].filter(Boolean).join(' · ')}
-            </Text>
-          </View>
+      <TagBoxes tags={tags} />
+    </View>
+  )
+})
+
+const TagBoxes = ({ tags }: { tags: readonly Tag[] }) =>
+  tags.map(({ s, left, top }) => (
+    <View key={`${s.p.lat},${s.p.lon}`} style={[st.tag, { left, top }]}>
+      <Ionicons name={kindIcon(s.p.kind)} size={14} color="#9fe8ff" />
+      <View style={{ flexShrink: 1 }}>
+        <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={st.name}>
+          {s.p.name || kindName(s.p.kind)}
+        </Text>
+        <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={st.info}>
+          {[s.p.ele != null && fmtAlt(s.p.ele), fmtDist(s.m)].filter(Boolean).join(' · ')}
+        </Text>
+      </View>
+    </View>
+  ))
+
+/** ce știe harta despre ce se vede: unde e orizontul și încotro privește */
+export interface MapView3D {
+  horizon: number
+  pitch: number
+  focal: number
+  bearing: number | null
+  w: number
+}
+
+/** Vârfurile la orizontul hărții 3D din Offroad. `asked` = butonul tocmai a fost apăsat: abia atunci spune ce lipsește. */
+export const MapSights = memo(function MapSights({ view, pos, altitude, left, right, below, chipTop, asked }: { view: MapView3D; pos: LatLon | null; altitude: number | null; left: number; right: number; /** etichetele stau sub orizont */ below: boolean; chipTop: number; asked: boolean }) {
+  useLang()
+  const wanted = useSettings().nav.sights
+  const file = useOfflineNav().file
+  const engine = navSupported()
+  const { bearing, horizon } = view
+  const on = wanted && engine && !!file && !!pos
+  const { places, broken } = usePlaces(on, pos)
+  const sights = useMemo(() => (on && pos && places ? sightsAround(places, pos, altitude).filter((s) => s.p.kind === 'peak' || s.p.kind === 'hill') : []), [on, places, pos, altitude])
+  const seen = horizon > 0
+  const tags = seen && bearing != null ? horizonTags(sights, { ...view, bearing }, { left, right }, BOX, below) : []
+  const why = wanted ? sightsWhy({ engine, file: !!file, cameraOff: false, front: false, pos: !!pos, heading: bearing != null, broken, loaded: !!places, around: sights.length, upright: seen, shown: tags.length }) : null
+  if (why)
+    return asked ? (
+      <View pointerEvents="none" style={[st.why, { top: chipTop, left, right }]}>
+        <View style={st.whyBox}>
+          <PeakIcon size={18} color="#9fe8ff" />
+          <Text maxFontSizeMultiplier={1.2} style={st.whyText}>{why === 'tilt' ? tr('Înclină harta cu două degete, până se vede orizontul.') : why === 'broken' ? tr('Fișierul de navigație nu se poate citi. Șterge-l și descarcă-l din nou, din Hărți offline.') : whyText(why, sights[0])}</Text>
         </View>
-      ))}
+      </View>
+    ) : null
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+        {tags.map(({ s, x, y, top }) => (
+          <Line key={`${s.p.lat},${s.p.lon}`} x1={x} y1={below ? top : top + BOX.h} x2={x} y2={y} stroke="#fff" strokeOpacity={0.75} strokeWidth={1.5} />
+        ))}
+        {tags.map(({ s, x, y }) => (
+          <Circle key={`${s.p.lat},${s.p.lon}`} cx={x} cy={y} r={3.5} fill="#37d5ff" stroke="#fff" strokeWidth={1} />
+        ))}
+      </Svg>
+      <TagBoxes tags={tags} />
     </View>
   )
 })

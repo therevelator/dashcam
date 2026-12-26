@@ -97,6 +97,17 @@ for (const t of tags) assert(t.top >= 0, 'în imagine')
   assert(t && t.y > room.y + 0.7 * room.h, 'vârful se vede și cu telefonul ridicat')
   for (const x of high) assert(x.top >= room.y && x.top + 38 <= room.y + room.h + 0.01, 'eticheta stă în locul ei')
 }
+// harta 3D: vârful spre care privește harta stă la mijloc, cel din dreapta la dreapta, toate pe orizont, fără suprapuneri
+for (const below of [true, false]) {
+  const view = { bearing: peak.bearing, pitch: 74, focal: 1.5 * 395, w: 624, horizon: 180 }
+  const box = { w: 132, h: 38 }
+  const h = nav.horizonTags(sights, view, { left: 6, right: 6 }, box, below)
+  near(h.find((t) => t.s === peak)!.x, 312, 0.01, 'vârful din față, la mijloc')
+  assert(h.every((t) => t.y === 180 && (below ? t.top > 180 : t.top + 38 < 180) && t.left >= 6 && t.left + 132 <= 618))
+  for (const a of h) for (const b of h) assert(a === b || Math.abs(a.left - b.left) >= 132 || Math.abs(a.top - b.top) >= 38, 'etichete suprapuse la orizont')
+  const turned = nav.horizonTags(sights, { ...view, bearing: peak.bearing - 10 }, { left: 6, right: 6 }, box, below).find((t) => t.s === peak)!
+  assert(turned.x > 400, 'harta întoarsă la stânga mută vârful la dreapta')
+}
 // de ce nu se vede nimic, în ordinea în care se rezolvă
 const fine = { engine: true, file: true, cameraOff: false, front: false, pos: true, heading: true, broken: false, loaded: true, around: 3, upright: true, shown: 2 }
 assert.equal(nav.sightsWhy(fine), null)
