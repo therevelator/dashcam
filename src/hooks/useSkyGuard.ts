@@ -20,8 +20,8 @@ const SAMPLE_W_PORTRAIT = 72
 /** fără nicio măsurătoare reușită de atâta timp: rămâne senzorul de lumină */
 const STALE_MS = 12_000
 /** o mișcare mai mică de atât nu se mai trimite: nu se vede, iar multe camere au oricum pași de 0,1 EV */
-const SEND_EV = 0.04
-const SHOW_MS = 200
+const SEND_EV = 0.1
+const SHOW_MS = 500
 /** în Jurnal cel mult un rând la atât și doar pentru o schimbare care se vede */
 const JOURNAL_MS = 60_000
 const JOURNAL_EV = 0.5
@@ -29,8 +29,6 @@ const JOURNAL_EV = 0.5
 const LOG_MS = 2000
 const LOG_EV = 0.3
 const LOG_STATE_MS = 60_000
-/** drumul mai întunecat de atât: farurile din față se tratează ca noaptea, și în modul Zi */
-const DUSK_ROAD = 70
 
 /** o imagine care nu mai vine nu are voie să oprească bucla */
 const MEASURE_TIMEOUT_MS = 1500
@@ -49,7 +47,7 @@ export interface AutoExposureOptions {
   night?: boolean
   /** protecția cerului */
   skyGuard?: boolean
-  /** cât mai luminos (+) sau mai întunecat (−) vrea utilizatorul imaginea; Auto merge mai departe */
+  /** cât mai luminos (+) sau mai întunecat (−) e modul față de cum vine din fabrică */
   pref?: number
   /** ce poate camera, EV */
   min?: number
@@ -79,6 +77,7 @@ export function useSkyGuard({ enabled, slow = false, night = false, skyGuard = t
   // zi <-> noapte, altă preferință sau altă cameră: pornim din nou de la valoarea ei
   const { start, lo, hi } = range
   useEffect(() => {
+    if (!enabled) return
     auto.current?.reset(start)
     live.current = start
     applyNow?.current?.(start)
@@ -106,7 +105,7 @@ export function useSkyGuard({ enabled, slow = false, night = false, skyGuard = t
       setActive(true)
       const { night: isNight, range: r } = opts.current
       const a = auto.current!
-      const next = a.step(m, r, now, isNight || m.road < DUSK_ROAD, opts.current.skyGuard)
+      const next = a.step(m, r, now, isNight, opts.current.skyGuard)
       if (Math.abs(next - live.current) >= SEND_EV) live.current = next
       // la fiecare imagine: camera primește doar ce s-a schimbat sau ce nu a luat (vezi setExposureNow)
       applyNow?.current?.(live.current)

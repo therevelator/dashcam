@@ -663,10 +663,11 @@ def exposure(a):
         for _ in range(8): time.sleep(2); evs += index()[:1]
         a.shot(name); a.say(name, 'la cameră', evs, *['\n  ' + l for l in log()[-10:]]); a.say(a.texts())
         seen[name] = evs
-        a.check(bool(a.find('Auto')), f'{name}: Auto rămâne pornit')
+        if comp is None: a.check(bool(a.find('Auto')), f'{name}: Auto e pornit')
+        else: a.check(len(set(evs)) == 1 and not a.find('^☀ Auto'), f'{name}: valoarea aleasă rămâne pe loc, Auto e oprit')
         a.check(bool(evs), f'{name}: Android spune ce compensare are camera')
     if seen['mai-luminos'] and seen['mai-intunecat']:
-        a.check(max(seen['mai-luminos']) > min(seen['mai-intunecat']), 'rigla mută expunerea camerei în ambele sensuri')
+        a.check(min(seen['mai-luminos']) > 0 > max(seen['mai-intunecat']), 'rigla mută expunerea camerei în ambele sensuri')
     moves = [m.groups() for l in log() if (m := re.search(r'expunere: (\S+) -> (\S+) EV', l))]
     a.check(any(x != y for x, y in moves), 'Auto a schimbat singur expunerea după imagine')
     a.put(lambda s: (s.update(activeModeId='zi'), s['exposureCtl'].update(comp=None)))

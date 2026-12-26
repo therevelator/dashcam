@@ -8,7 +8,7 @@ import type { Skin } from './hud/deck/skins'
 
 const CENTER = EV_STEPS.indexOf(0)
 
-/** null e mijlocul riglei; restul treptelor spun cât mai luminoasă sau mai întunecată să țină Auto imaginea */
+/** treapta cea mai apropiată; null = mijlocul riglei */
 const indexOf = (v: number | null) => {
   if (v == null) return CENTER
   let best = 0
@@ -17,10 +17,11 @@ const indexOf = (v: number | null) => {
 }
 /** „Auto −0,7 EV”: cât pune Auto acum */
 const autoText = (auto?: number) => (auto != null && Math.abs(auto) > 1e-6 ? `${t('Auto')} ${evLabel(auto)} EV` : t('Auto'))
-const valueAt = (i: number): number | null => (i === CENTER ? null : EV_STEPS[i])
+const valueAt = (i: number) => EV_STEPS[i]
 
 /**
- * Rigla −2…+2 EV, din 1/3 în 1/3: cât mai luminoasă sau mai întunecată să fie imaginea. Auto merge mereu. Tragi sau atingi direct pe riglă.
+ * Rigla −2…+2 EV, din 1/3 în 1/3. O valoare aleasă rămâne pe loc și oprește Auto, până apeși „Înapoi la Auto”
+ * (`value` null = Auto). Tragi sau atingi direct pe riglă.
  * `onLive` primește valoarea cât tragi (pentru previzualizare), `onChange` la ridicarea degetului.
  */
 export function EvSlider({
@@ -74,15 +75,16 @@ export function EvSlider({
     }),
   ).current
 
-  const idx = drag ?? indexOf(value)
+  const manual = drag != null || value != null
+  const idx = drag ?? indexOf(value ?? auto ?? null)
   const pct = (idx / (EV_STEPS.length - 1)) * 100
   const fg = dark ? '#fff' : '#e8eaed'
   return (
     <View style={s.wrap}>
       <View style={s.labels} pointerEvents="none">
         <Text style={[s.end, { color: fg }]}>−2</Text>
-        <Text style={[s.cur, { color: idx === CENTER ? '#7cd992' : '#ffd60a' }]}>
-          {idx === CENTER ? autoText(auto) : `${autoText(auto)} (${evLabel(EV_STEPS[idx])})`}
+        <Text style={[s.cur, { color: manual ? '#ffd60a' : '#7cd992' }]}>
+          {manual ? `${evLabel(EV_STEPS[idx])} EV` : autoText(auto)}
         </Text>
         <Text style={[s.end, { color: fg }]}>+2</Text>
       </View>
@@ -104,19 +106,20 @@ export function EvSlider({
             ]}
           />
         ))}
-        {auto != null && Math.abs(auto) > 1e-6 && (
-          <View pointerEvents="none" style={[s.autoMark, { left: `${(indexOf(auto) / (EV_STEPS.length - 1)) * 100}%` }]} />
-        )}
-        <View pointerEvents="none" style={[s.knob, { left: `${pct}%` }, idx !== CENTER && s.knobManual]} />
+        <View pointerEvents="none" style={[s.knob, { left: `${pct}%` }, manual && s.knobManual]} />
       </View>
+      {value != null && (
+        <Pressable hitSlop={8} onPress={() => onChange(null)} style={s.toAuto} accessibilityRole="button">
+          <Text style={s.toAutoTxt}>{t('Înapoi la Auto')}</Text>
+        </Pressable>
+      )}
     </View>
   )
 }
 
 /**
- * Pastila de expunere de pe ecranul camerei: arată „☀ Auto” (cu valoarea pusă de Auto, ex.
- * „☀ Auto +1,7” noaptea), galbenă când ai cerut o imagine mai luminoasă sau mai întunecată. Atingere =
- * deschide rigla; apăsare lungă = rigla la mijloc.
+ * Pastila de expunere de pe ecranul camerei: „☀ Auto” (cu valoarea pusă de Auto, ex. „☀ Auto +1”) sau, galbenă,
+ * valoarea aleasă de tine („☀ +1 EV”), care nu se mai mișcă. Atingere = deschide rigla; apăsare lungă = Auto.
  */
 export interface ExposureProps {
   value: number | null
@@ -139,7 +142,7 @@ export function ExposurePill({ value, onChange, onTouch, auto: showAuto, row }: 
     onChange(null)
     setOpen(false)
   }
-  const text = auto != null && Math.abs(auto) > 1e-6 ? `${t('☀ Auto')} ${evLabel(auto)}` : t('☀ Auto')
+  const text = value != null ? `☀ ${evLabel(value)} EV` : auto != null && Math.abs(auto) > 1e-6 ? `${t('☀ Auto')} ${evLabel(auto)}` : t('☀ Auto')
   const panel = open && (
     <View style={s.panel}>
       <EvSlider
@@ -199,16 +202,8 @@ const s = StyleSheet.create({
     borderColor: '#fff',
   },
   knobManual: { backgroundColor: '#ffd60a' },
-  autoMark: {
-    position: 'absolute',
-    width: 12,
-    height: 12,
-    marginLeft: -6,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: '#7cd992',
-    backgroundColor: 'rgba(124,217,146,0.35)',
-  },
+  toAuto: { alignSelf: 'center', marginTop: 6, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 16, backgroundColor: 'rgba(124,217,146,0.2)' },
+  toAutoTxt: { color: '#7cd992', fontSize: 14, fontWeight: '700' },
   pill: { paddingHorizontal: 12, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
   pillManual: { backgroundColor: 'rgba(0,0,0,0.7)' },
   pillTxt: { color: '#fff', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },

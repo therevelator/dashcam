@@ -531,9 +531,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // imaginea preview-ului. În parcare detecția rămâne (ecranul e stins oricum).
   const backThird = isDual && !detect ? null : thirdOutput
   // ---- expunerea (vezi lib/exposure) ----
-  // Auto merge mereu la condus (useSkyGuard). Rigla și expunerea modului spun doar cât mai luminoasă sau
-  // mai întunecată să fie imaginea: înainte o atingere pe riglă oprea Auto de tot, până la o apăsare lungă
-  // pe pastilă, și aplicația nu mai regla nimic. Fără măsurători: ziua, senzorul de lumină.
+  // La condus: valoarea aleasă pe riglă (`comp`) merge la cameră exact așa și rămâne acolo; fără ea reglează
+  // Auto (useSkyGuard), în jurul expunerii modului. Fără măsurători: ziua, senzorul de lumină.
   const nightMode = mode.id === 'noapte' // i18n-ignore: id
   const gpsRef = useRef<{ latitude: number; longitude: number } | null>(null)
   const sunDark = useSunDark(gpsRef)
@@ -543,9 +542,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const minEv = device?.supportsExposureBias ? device.minExposureBias : 0
   const maxEv = device?.supportsExposureBias ? device.maxExposureBias : 0
   const inRange = (ev: number) => Math.max(minEv, Math.min(maxEv, ev))
-  const evPref = (expo.comp ?? 0) + mode.exposure - (nightMode ? NIGHT_EXPOSURE : 0)
+  const manualEv = expo.comp
+  const evPref = mode.exposure - (nightMode ? NIGHT_EXPOSURE : 0)
   const sky = useSkyGuard({
-    enabled: !parking && !camOff && !!device?.supportsExposureBias,
+    enabled: manualEv == null && !parking && !camOff && !!device?.supportsExposureBias,
     // doar căldura o rărește: și pe loc vin mașini cu faza lungă
     slow: thermal.level >= 1,
     night: autoNightEv,
@@ -556,7 +556,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     applyNow: exposureNow,
   })
   // null = Auto trimite singur, direct la cameră (de mai multe ori pe secundă); altfel valoarea de aici
-  const exposure = parking || camOff ? inRange(mode.exposure + (expo.comp ?? 0)) : sky.active || !lightEv ? null : inRange(evPref + lightEv)
+  const exposure =
+    manualEv != null
+      ? inRange(manualEv)
+      : parking || camOff
+        ? inRange(mode.exposure)
+        : sky.active || !lightEv ? null : inRange(evPref + lightEv)
   // măsurarea pe drum: la condus (nu în parcare, unde camera supraveghează tot cadrul)
   const meterZone = expo.roadMetering && !parking ? ROAD_ZONE : null
   // zoom-ul ales pe camera curentă (ciupire / butoane), ținut separat pe fiecare cameră; implicit cel al
