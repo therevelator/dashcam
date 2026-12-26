@@ -156,7 +156,7 @@ def joints(a):
     for n in names:
         adb('pull', f'{FILES}/loop/{n}', f'/tmp/clips/{n}')
         bad = subprocess.run(['ffmpeg', '-v', 'error', '-i', f'/tmp/clips/{n}', '-f', 'null', '-'], capture_output=True, text=True).stderr
-        bad = '\n'.join(l for l in bad.splitlines() if 'non monotonically' not in l)
+        bad = '\n'.join(l for l in bad.splitlines() if 'non monotonically' not in l and 'Last message repeated' not in l)
         a.check(not bad.strip(), f'{n} se redă fără erori'); bad and a.say(bad[:600])
         clips.append({k: packets(f'/tmp/clips/{n}', k) for k in 'va'})
         v = clips[-1]['v']; a.say(n, 'video', len(v), v[:1], v[-1:], 'audio', len(clips[-1]['a']), clips[-1]['a'][:1], clips[-1]['a'][-1:])
