@@ -176,6 +176,8 @@ export function MapScreen({
                     updateSettings((x) => ({ ...x, nav: { ...x.nav, sights: !peaksOn } }))
                     if (!hasPeaks) onSights?.()
                     else if (!peaksOn) {
+                      // oferta de descărcare ar ține vârfurile ascunse
+                      setHideOffer(true)
                       setAsked(Date.now())
                       if (!follow) setFollow(true)
                     }

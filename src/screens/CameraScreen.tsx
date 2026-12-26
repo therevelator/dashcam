@@ -2745,9 +2745,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       {devOn && <DevPanel top={insets.top + 70} left={insets.left + 70} />}
       {showMini && (
         <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onTouchStart={touch}>
-          <MiniFloat screen="road" portrait={portrait}>
-            {(width, height, onHold, wasDragged) => (
-              <RoadMini gps={gpsStale ? null : gps} heading={orient.heading ?? gps?.heading ?? null} width={width} height={height} onPress={openWayMap} onHold={onHold} wasDragged={wasDragged} />
+          <MiniFloat screen="road" portrait={portrait} onPress={openWayMap}>
+            {(width, height, touch) => (
+              <RoadMini gps={gpsStale ? null : gps} heading={orient.heading ?? gps?.heading ?? null} width={width} height={height} touch={touch} />
             )}
           </MiniFloat>
         </View>

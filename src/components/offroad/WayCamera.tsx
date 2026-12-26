@@ -139,9 +139,9 @@ export function WayCamera({
         </View>
         <MapDock heading={heading} way={way} wide={!portrait} />
       </View>
-      <MiniFloat screen="offroad" portrait={portrait}>
-        {(width, height, onHold, wasDragged) => (
-          <MiniMap width={width} height={height} source={source} theme={theme} pos={pos} heading={heading} trail={trail} route={route} obstacles={obstacles} feet={mph} onPress={onMap} onHold={onHold} wasDragged={wasDragged} />
+      <MiniFloat screen="offroad" portrait={portrait} onPress={onMap}>
+        {(width, height, touch) => (
+          <MiniMap width={width} height={height} source={source} theme={theme} pos={pos} heading={heading} trail={trail} route={route} obstacles={obstacles} feet={mph} touch={touch} />
         )}
       </MiniFloat>
     </View>

@@ -16,6 +16,7 @@ import { tripTrack } from '../../lib/wayBack'
 import { NavSheet } from '../nav/NavSheet'
 import { colors } from '../ui'
 import { MapScreen } from './MapScreen'
+import type { MiniTouch } from './MiniFloat'
 import { MiniMap } from './MiniMap'
 import { TurnIcon, WayArrows } from './WayArrows'
 
@@ -95,12 +96,12 @@ function useLastPlace(gps: GpsFix | null) {
 }
 
 /** Harta mică de pe ecranul camerei; locul și mărimea le alege tema. */
-export const RoadMini = memo(function RoadMini({ gps, heading, width, height, onPress, onHold, wasDragged }: { gps: GpsFix | null; heading: number | null; width: number; height: number; onPress: () => void; onHold: () => void; wasDragged: () => boolean }) {
+export const RoadMini = memo(function RoadMini({ gps, heading, width, height, touch }: { gps: GpsFix | null; heading: number | null; width: number; height: number; touch: MiniTouch }) {
   useOffroadState()
   const { theme, pos } = useLastPlace(gps)
   const source = useSteadySource(pos)
   const feet = useSettings().speedUnit === 'mph'
-  return <MiniMap width={width} height={height} source={source} theme={theme} pos={pos} heading={heading} trail={track()} route={currentGuide()?.guide.pts ?? null} feet={feet} onPress={onPress} onHold={onHold} wasDragged={wasDragged} />
+  return <MiniMap width={width} height={height} source={source} theme={theme} pos={pos} heading={heading} trail={track()} route={currentGuide()?.guide.pts ?? null} feet={feet} touch={touch} />
 })
 
 /** harta mare, montată doar cât e deschisă */

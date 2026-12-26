@@ -51,15 +51,22 @@ export const AlertArea = (p: ViewProps) => <Measured store={alertArea} {...p} />
 /** harta mică a fost mutată de pe locul temei, în orientarea asta */
 export const useMiniMoved = (screen: MiniScreen, portrait: boolean) => !!useSettings().miniMapPos?.[screen]?.[portrait ? 'portrait' : 'landscape']
 
-const SPRING = { useNativeDriver: true, speed: 22, bounciness: 5 }
+const HOLD_MS = 320
 const buzz = () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
 const EDGE = 4
+
+/** ce pune harta mică pe Pressable-ul ei */
+export interface MiniTouch {
+  onPress: () => void
+  onLongPress: () => void
+  delayLongPress: number
+}
 
 /**
  * Harta mică peste tot ecranul: pe locul lăsat de temă sau acolo unde a fost dusă. Ții apăsat pe ea, se
  * ridică și merge după deget. E mereu aceeași hartă în arbore, deci mutarea nu o încarcă din nou.
  */
-export function MiniFloat({ screen, portrait, children }: { screen: MiniScreen; portrait: boolean; children: (width: number, height: number, onHold: () => void, wasDragged: () => boolean) => ReactNode }) {
+export function MiniFloat({ screen, portrait, onPress, children }: { screen: MiniScreen; portrait: boolean; onPress: () => void; children: (width: number, height: number, touch: MiniTouch) => ReactNode }) {
   const win = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const key = portrait ? 'portrait' : 'landscape'
@@ -77,24 +84,25 @@ export function MiniFloat({ screen, portrait, children }: { screen: MiniScreen; 
   }
   const rect = spot ? fromSpot(spot, area) : slot && { ...slot, x: slot.x - box.x, y: slot.y - box.y }
 
-  const pos = useRef(new Animated.ValueXY({ x: rect?.x ?? 0, y: rect?.y ?? 0 })).current
-  const lift = useRef(new Animated.Value(1)).current
+  // în repaus locul stă în left/top, nu în animație: altfel Pressable-ul își măsoară zona în locul vechi
+  const shift = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current
   const [up, setUp] = useState(false)
   const finger = useRef({ x: 0, y: 0 })
   const drag = useRef<{ from: { x: number; y: number }; start: Rect; at: Rect } | null>(null)
   const dragged = useRef(false)
+  const touchedAt = useRef(0)
 
   const x = rect?.x
   const y = rect?.y
   useLayoutEffect(() => {
-    if (x != null && y != null && !drag.current) pos.setValue({ x, y })
-  }, [x, y, pos])
+    if (!drag.current) shift.setValue({ x: 0, y: 0 })
+  }, [x, y, shift])
   // ecran rotit cu harta în mână: rămâne unde era salvată
   useEffect(() => {
     drag.current = null
-    lift.setValue(1)
+    shift.setValue({ x: 0, y: 0 })
     setUp(false)
-  }, [key, lift])
+  }, [key, shift])
 
   if (!rect) return <View ref={root} pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={onRoot} />
 
@@ -113,7 +121,6 @@ export function MiniFloat({ screen, portrait, children }: { screen: MiniScreen; 
     dragged.current = true
     setUp(true)
     buzz()
-    Animated.spring(lift, { toValue: 1.06, ...SPRING }).start()
   }
   const move = (e: GestureResponderEvent) => {
     const d = drag.current
@@ -122,15 +129,18 @@ export function MiniFloat({ screen, portrait, children }: { screen: MiniScreen; 
     if (e.nativeEvent.touches.length > 1) return
     const f = at(e)
     d.at = keepInside({ ...d.start, x: d.start.x + f.x - d.from.x, y: d.start.y + f.y - d.from.y }, area)
-    pos.setValue({ x: d.at.x, y: d.at.y })
+    shift.setValue({ x: d.at.x - d.start.x, y: d.at.y - d.start.y })
   }
-  const end = () => {
+  const end = (e: GestureResponderEvent, tap = false) => {
     const d = drag.current
     if (!d) return
     drag.current = null
     setUp(false)
-    Animated.spring(lift, { toValue: 1, ...SPRING }).start()
-    if (d.at.x === d.start.x && d.at.y === d.start.y) return
+    if (d.at.x === d.start.x && d.at.y === d.start.y) {
+      // cu aplicația ocupată, ridicarea degetului ajunge după termen: după ceasul atingerii a fost tot o apăsare
+      if (tap && e.nativeEvent.timestamp - touchedAt.current < HOLD_MS) onPress()
+      return
+    }
     const next = toSpot(d.at, area)
     updateSettings((s) => ({ ...s, miniMapPos: { ...s.miniMapPos, [screen]: { ...s.miniMapPos?.[screen], [key]: next } } }))
   }
@@ -142,14 +152,15 @@ export function MiniFloat({ screen, portrait, children }: { screen: MiniScreen; 
         onTouchStart={(e) => {
           if (e.nativeEvent.touches.length > 1) return
           dragged.current = false
+          touchedAt.current = e.nativeEvent.timestamp
           track(e)
         }}
         onTouchMove={move}
-        onTouchEnd={end}
+        onTouchEnd={(e) => end(e, true)}
         onTouchCancel={end}
-        style={{ position: 'absolute', left: 0, top: 0, width: rect.w, height: rect.h, opacity: hidden ? 0 : 1, transform: [...pos.getTranslateTransform(), { scale: lift }] }}
+        style={{ position: 'absolute', left: rect.x, top: rect.y, width: rect.w, height: rect.h, opacity: hidden ? 0 : 1, transform: [...shift.getTranslateTransform(), { scale: up ? 1.06 : 1 }] }}
       >
-        {children(rect.w, rect.h, hold, () => dragged.current)}
+        {children(rect.w, rect.h, { onLongPress: hold, delayLongPress: HOLD_MS, onPress: () => (dragged.current ? undefined : onPress()) })}
         {up && <View pointerEvents="none" style={st.held} />}
       </Animated.View>
     </View>

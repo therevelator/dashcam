@@ -43,3 +43,4 @@ yarn-error.*
 
 # motorul de rute pentru iPhone, descărcat la pod install
 modules/offline-nav/ios/vendor/
+__pycache__/

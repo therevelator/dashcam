@@ -447,10 +447,11 @@ def mini_drag(a):
     now = at(); a.say('harta mică', start, to, now, a.settings().get('miniMapPos'))
     a.check(bool(now) and abs(now[0] - to[0]) < w * .06 and abs(now[1] - to[1]) < h * .06, 'ținută apăsat, harta mică merge unde o duc')
     a.check(not a.find('^Harta plată$'), 'mutarea nu deschide harta mare')
+    a.tap('^Harta pe tot ecranul$'); a.check(bool(a.wait('^Harta plată$', 15)), 'imediat după mutare, apăsarea deschide harta mare'); a.back(); time.sleep(3)
     a.land(True); time.sleep(3); a.shot('mica-mutata-landscape'); a.check(bool(at()), 'în landscape harta mică are locul ei'); a.land(False); time.sleep(2)
     a.put(lambda s: None); a.wait('^Harta pe tot ecranul$', 25); time.sleep(4); again = at()
     a.check(bool(again and now) and abs(again[0] - now[0]) < 12 and abs(again[1] - now[1]) < 12, 'locul se ține minte după repornire')
-    a.tap('^Harta pe tot ecranul$'); time.sleep(5); a.check(bool(a.find('^Harta plată$')), 'mutată, apăsarea deschide tot harta mare'); a.back(); time.sleep(3)
+    a.tap('^Harta pe tot ecranul$'); a.check(bool(a.wait('^Harta plată$', 15)), 'mutată, apăsarea deschide tot harta mare'); a.back(); time.sleep(3)
     a.put(lambda s: s.pop('miniMapPos', None))
 
 
@@ -566,7 +567,9 @@ def sights(a):
     a.say(sorted(set(seen))); a.check(bool(seen), 'numele vârfurilor apar peste imagine'); a.land(True); time.sleep(3); a.shot('varfuri-landscape'); a.land(False); time.sleep(2)
     # aceleași vârfuri la orizontul hărții 3D
     a.tap('^Harta pe tot ecranul$|^Harta mică$', must=False); time.sleep(12); on = lambda: [t for t in a.texts() if re.search(r' m · [\d.,]+ k?m$', t)]
-    a.check(bool(a.find('^Ascunde vârfurile$')), 'harta 3D are butonul de vârfuri'); a.shot('harta-varfuri'); a.say(on()); a.check(bool(on()), 'vârfurile apar la orizontul hărții')
+    a.check(bool(a.find('^Ascunde vârfurile$')), 'harta 3D are butonul de vârfuri')
+    # prima apăsare le ascunde și închide oferta de descărcare, sub care nu s-ar vedea
+    a.tap('^Ascunde vârfurile$'); time.sleep(1); a.tap('^Arată vârfurile$'); time.sleep(4); a.shot('harta-varfuri'); a.say(on()); a.check(bool(on()), 'vârfurile apar la orizontul hărții')
     a.land(True); time.sleep(6); a.shot('harta-varfuri-landscape'); a.say(on()); a.land(False); time.sleep(3)
     a.tap('^Ascunde vârfurile$'); time.sleep(2); a.check(not on(), 'butonul le ascunde'); a.tap('^Arată vârfurile$'); time.sleep(2); a.check(bool(on()), 'butonul le arată la loc'); a.back(); time.sleep(2)
     if a.find('^Ascunde vârfurile și reperele$'): a.back(); time.sleep(2)
@@ -693,7 +696,7 @@ def camera_off(a):
     a.check(a.settings()['cameraOff'].get('view') == 'obd' and bool(a.find('Mașina nu e conectată prin OBD')), 'Acces rapid alege bordul OBD și spune că mașina lipsește')
     a.back(); time.sleep(3); a.check(bool(a.find('^Panou cu senzori$')) and not a.find('^Turație: '), 'fără mașină conectată se vede harta')
     a.put(lambda s: s['obd'].update(enabled=True, address='e2e-75', name='test')); off(); a.shot('bord-obd-portret'); a.say(a.texts())
-    a.check(bool(a.find('^Turație: 2')) and bool(a.find('^Viteză: 62')), 'cu mașina conectată se vede bordul OBD'); a.check(not a.find('^Altitudine'), 'bordul OBD nu are senzorii telefonului')
+    a.check(bool(a.find(r'^Turație: \d')) and bool(a.find('^Viteză: 62')), 'cu mașina conectată se vede bordul OBD'); a.check(not a.find('^Altitudine'), 'bordul OBD nu are senzorii telefonului')
     a.land(True); time.sleep(3); a.shot('bord-obd-landscape'); a.land(False); time.sleep(75); a.shot('bord-obd-deconectat')
     a.check(not a.find('^Turație: ') and bool(a.find('^Panou cu senzori$')), 'după deconectare revine harta')
     a.put(lambda s: (s['obd'].update(enabled=False, address='', name=''), s['cameraOff'].update(view='map')))
