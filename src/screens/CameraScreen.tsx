@@ -2593,7 +2593,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         speed={settings.showSpeed ? speedText : null}
         speedUnit={settings.speedUnit === 'kmh' ? 'km/h' : 'mph'}
         gThreshold={IMPACT_THRESHOLDS[mode.impactSensitivity] ?? 0}
-        sensitivityLabel={lastImpact ? lastImpact.text : autoSaveLabel(IMPACT_THRESHOLDS[mode.impactSensitivity] ?? 0)}
+        sensitivityLabel={lastImpact ? lastImpact.text : autoSaveLabel(IMPACT_THRESHOLDS[mode.impactSensitivity] ?? 0, !routeRec)}
         onSensitivity={cycleSensitivity}
         gps={settings.showGps ? gps : undefined}
         gpsStale={gpsStale}

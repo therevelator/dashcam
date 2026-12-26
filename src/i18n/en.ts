@@ -3100,4 +3100,5 @@ export const en: Record<string, string> = {
   "Se înregistrează drumul, fără video": "Recording the trip, without video",
   "Camera e oprită. Drumul se înregistrează mai departe, fără video": "Camera is off. The trip keeps recording, without video",
   "Camera e oprită. Record înregistrează drumul, fără video": "Camera is off. Record saves the trip, without video",
+  "Impact ≥{g} g": "Impact ≥{g} g",
 }
