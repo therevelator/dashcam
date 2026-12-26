@@ -4,9 +4,11 @@ import type { EdgeInsets } from 'react-native-safe-area-context'
 import { t as tr, useLang } from '../i18n'
 import { type AppSettings, applyHudPreset, DECK_OBD_OPTIONS, TOP_BAR_OPTIONS, updateSettings, useSettings } from '../lib/settings'
 import { SIGNS_SUPPORTED } from '../lib/device'
+import { useObdLinked } from '../lib/obd/obd'
 import { notify } from '../lib/events'
 import { downloadSignsModel, useSignsModelStatus } from '../lib/signs'
 import { setSignsAutoOff, useSignsAutoOff } from '../hooks/useSignsLoad'
+import { OFF_VIEWS, setOffView } from './CameraOff'
 import { isDeckTheme, UI_THEMES } from './hud'
 import { colors } from './ui'
 import { Ionicons, Text } from './scaled'
@@ -29,6 +31,7 @@ export function QuickPanel({
   onOpenDashboard,
   onOpenObd,
   onOpenOffroad,
+  cameraOff,
   onMap,
   onNav,
   wayOn,
@@ -43,6 +46,8 @@ export function QuickPanel({
   onOpenDashboard?: () => void
   onOpenObd?: () => void
   onOpenOffroad?: () => void
+  /** camera e oprită: aici se alege ce ia locul imaginii */
+  cameraOff?: boolean
   /** harta mare; lipsește în Parcare */
   onMap?: () => void
   /** drumul înapoi e pornit */
@@ -61,6 +66,7 @@ export function QuickPanel({
   const s = useSettings()
   const set = (fn: (x: AppSettings) => AppSettings) => updateSettings(fn)
   const obd = s.obd.enabled
+  const linked = useObdLinked() && obd
   const signsModel = useSignsModelStatus()
   const signsAutoOff = useSignsAutoOff()
   const signsOn = s.signs.enabled && !signsAutoOff && !s.offroad.enabled
@@ -132,6 +138,12 @@ export function QuickPanel({
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={{ paddingBottom: 8 }}>
+          {cameraOff && (
+            <View style={{ marginBottom: 14 }}>
+              <Chips label={tr('Pe ecran, cu camera oprită')} value={s.cameraOff.view} options={OFF_VIEWS.map((o) => ({ value: o.value, label: tr(o.label) }))} onChange={setOffView} />
+              {s.cameraOff.view === 'obd' && !linked && <Text style={st.note}>{tr('Mașina nu e conectată prin OBD: până atunci se vede harta.')}</Text>}
+            </View>
+          )}
           {(onOpenOffroad || onMap) && (
             <View style={[st.links, { marginTop: 6, marginBottom: 6 }]}>
               {onOpenOffroad && <Link icon="compass-outline" label={tr('Mod Offroad')} onPress={onOpenOffroad} />}
@@ -269,6 +281,7 @@ const st = StyleSheet.create({
   chipOn: { backgroundColor: colors.text },
   chipText: { color: colors.text, fontSize: 13 },
   chipTextOn: { color: colors.header, fontWeight: '700' },
+  note: { color: colors.muted, fontSize: 12, marginTop: 6 },
   links: { marginTop: 16, backgroundColor: colors.card, borderRadius: 10, overflow: 'hidden' },
   link: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   linkText: { color: colors.text, fontSize: 15, fontWeight: '600' },

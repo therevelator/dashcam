@@ -1,3 +1,4 @@
+import { DEV_TOOLS } from '../device'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { AppState, PermissionsAndroid, Platform } from 'react-native'
 import { obdAvailable, obdNative } from '../../../modules/dashcam-storage/src/obd'
@@ -1231,9 +1232,33 @@ async function session(address: string, id: number) {
   }
 }
 
+/** adresa mașinii simulate; se scrie doar de testele pe emulator, nu se poate alege din aplicație */
+const FAKE_CAR = 'e2e'
+let fakeTimer: ReturnType<typeof setInterval> | null = null
+/** Doar în build-ul de test: o mașină care merge, ca ecranele OBD să se vadă pe emulator. `e2e-60`: legătura cade după 60 s. */
+function fakeCar(address: string) {
+  if (fakeTimer) return
+  const from = Date.now()
+  const lost = Number(address.split('-')[1]) * 1000 || Infinity
+  const pids = (['rpm', 'speed', 'coolant', 'fuelLevel', 'load'] as ObdKey[]).map((k) => PID_BY_KEY[k]!.pid)
+  fakeTimer = setInterval(() => {
+    const now = Date.now()
+    if (now - from > lost || !getSettings().obd.enabled) {
+      if (fakeTimer) clearInterval(fakeTimer)
+      linkLost('test')
+      return set({ status: 'error', message: 'test' })
+    }
+    ecuAt = now
+    const values = { rpm: 2150 + Math.round(300 * Math.sin(now / 3000)), speed: 62, coolant: 91, fuelLevel: 47, load: 38 }
+    const at = Object.fromEntries(Object.keys(values).map((k) => [k, now]))
+    set({ status: 'ready', supported: pids, polling: pids, values, at, linkLostAt: 0 })
+  }, 500)
+}
+
 /** Pornește OBD-ul (și reconectarea automată) după setări. Se poate chema de mai multe ori. */
 export function obdStart() {
   const s = getSettings().obd
+  if (DEV_TOOLS && s.enabled && s.address.startsWith(FAKE_CAR)) return fakeCar(s.address)
   if (!s.enabled || !s.address || !obdAvailable()) return
   if (running) return
   running = true

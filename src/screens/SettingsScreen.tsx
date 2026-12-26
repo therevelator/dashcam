@@ -1,3 +1,4 @@
+import { OFF_VIEWS } from '../components/CameraOff'
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useState } from 'react'
 import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from 'expo-sensors'
 import { POTHOLE_THRESHOLDS } from '../hooks/useDrivingSensors'
@@ -610,12 +611,9 @@ function CameraOffSection() {
       <Section title={tr('Când camera e oprită')}>
         <ChoiceRow
           label={tr('Pe ecran, în locul imaginii')}
-          hint={tr('Fără hartă descărcată și fără internet, apare singur panoul. În Offroad harta stă în busolă, iar panoul se deschide peste ea.')}
+          hint={tr('Fără hartă descărcată și fără internet, apare singur panoul. În Offroad harta stă în busolă, iar panoul se deschide peste ea. Bordul OBD apare cât mașina e conectată, altfel harta. Se alege și din Acces rapid.')}
           value={c.view}
-          options={[
-            { value: 'map' as const, label: tr('Harta offroad') },
-            { value: 'dash' as const, label: tr('Panou cu senzori') },
-          ]}
+          options={OFF_VIEWS.map((o) => ({ value: o.value, label: tr(o.label) }))}
           onChange={(view) => set({ view })}
         />
       </Section>
@@ -637,7 +635,7 @@ function CameraOffSection() {
         ))}
       </Section>
       {s.obd.enabled && (
-        <Section title={tr('Valori OBD în panou')}>
+        <Section title={tr('Valori OBD în panou și pe bordul OBD')}>
           {metrics.map((m) => (
             <ToggleRow key={m.key} label={metricLabel(m)} value={c.obdKeys.includes(m.key)} onChange={(v) => set({ obdKeys: v ? [...c.obdKeys, m.key] : c.obdKeys.filter((k) => k !== m.key) })} />
           ))}

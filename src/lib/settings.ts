@@ -665,11 +665,13 @@ export type TelegramEvent =
 /** Valorile panoului de senzori care apare cu camera oprită, în ordinea de pe ecran. */
 export type DashTile = 'speed' | 'compass' | 'altitude' | 'slope' | 'gforce' | 'tilt' | 'trip' | 'average' | 'gps' | 'phone' | 'storage' | 'clock'
 
+export type CameraOffView = 'map' | 'dash' | 'obd'
+
 export interface CameraOffSettings {
   /** camera oprită din butonul ei; rămâne așa și după redeschiderea aplicației */
   off: boolean
-  /** harta offroad (dacă nu are de unde veni, tot panoul) sau panoul cu senzori */
-  view: 'map' | 'dash'
+  /** harta offroad (dacă nu are de unde veni, tot panoul), panoul cu senzori sau bordul OBD (fără mașină conectată: harta) */
+  view: CameraOffView
   /** ce s-a pornit / oprit de mână; restul rămân ca la început */
   tiles: Partial<Record<DashTile, boolean>>
   /** valorile OBD din panou; se văd și se aleg doar cu OBD pornit */

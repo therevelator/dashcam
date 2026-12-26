@@ -106,9 +106,10 @@ Auto runs while driving until you pick a value yourself. A picked value stays ex
 - While it is off nothing else starts it (charger, driving off from Parking, cooling down): the charger and driving off start the trip without video. In Parking the accelerometer still sends alerts, without a clip. The Live page gets no video. GoPro stops with the recording.
 - Remembered 🧪: after the app is reopened the camera stays as it was left (`settings.cameraOff.off`, `src/lib/cameraPower.ts`). Nothing starts recording by itself.
 
-**On screen while it is off** (Day, Night, Parking, Offroad), chosen in *Settings → Screen and theme*:
+**On screen while it is off** (Day, Night, Parking, Offroad), chosen in *Quick access* (first row while the camera is off) or *Settings → Screen and theme*:
 
 - **Offroad map**, the same one as in [offroad-map.md](offroad-map.md), under the theme's own controls; it follows the car. A 2D / 3D button, and in 3D two fingers change the angle. The map source is written at the very bottom, under the theme's dashboard; it is readable on the full map. With no downloaded map and no internet, the dashboard takes its place and the map returns by itself.
+- **OBD dashboard** 🧪, full screen: RPM and the car's own speed on two large gauges (in the OBD gauge theme), then the OBD values chosen in Settings, only those this car reports. It shows while the car is connected; without a connection, or 15 s after it is lost, the map shows and the dashboard returns by itself (`useOffView`).
 - **Sensor dashboard**, full screen: speed with the road's limit, direction, altitude, slope, g-force, trip, average and top speed, GPS accuracy, phone, and optionally free space, time and OBD values. What the phone does not measure is "—". Touch and hold a tile to move it; the others make room, and the list scrolls near the edges. The speed tile goes to the top or bottom, or left or right in landscape. The order is kept (`cameraOff.order`, `speedEnd`; `src/components/DragTiles.tsx`), and *Original order* in Settings resets it. Screen readers get *move* actions.
 - In Offroad the map takes the camera's place in the compass and the dashboard opens over the screen, with tilt.
 

@@ -14,11 +14,12 @@ import { locale, N_, t as tr, useLang, windName } from '../i18n'
 import { num } from '../i18n/hud'
 import { useMapBroken, useSteadySource } from '../lib/map/source'
 import { PALETTES } from '../lib/map/style'
-import { useObdHudItems, useObdKeys } from '../lib/obd/obd'
+import { getObd, useObdHudItems, useObdKeys, useObdLinked } from '../lib/obd/obd'
 import { metricLabel, type ObdKey, PID_BY_KEY } from '../lib/obd/pids'
 import { currentCarTilt, currentGuide, watchTilt } from '../lib/offroad'
-import { type CameraOffSettings, type DashTile, offroadTilt, updateSettings, useSettings } from '../lib/settings'
+import { type CameraOffSettings, type CameraOffView, type DashTile, offroadTilt, updateSettings, useSettings } from '../lib/settings'
 import { formatDuration, liveTrip } from '../lib/trip'
+import { ArcGauge, themeOf } from './obd/Gauges'
 import { DragGrid, DragSide } from './DragTiles'
 import { AlertSlot } from './hud/AlertSlot'
 import { isDeckTheme, SKINS } from './hud/deck/skins'
@@ -71,10 +72,33 @@ export function placeShown(all: readonly DashItem[], shown: readonly DashItem[])
 }
 
 const setOff = (patch: Partial<CameraOffSettings>) => updateSettings((x) => ({ ...x, cameraOff: { ...x.cameraOff, ...patch } }))
-export const setOffView = (view: 'map' | 'dash') => setOff({ view })
+export const setOffView = (view: CameraOffView) => setOff({ view })
+export const OFF_VIEWS: { value: CameraOffView; label: string }[] = [
+  { value: 'map', label: N_('Hartă') },
+  { value: 'dash', label: N_('Panou cu senzori') },
+  { value: 'obd', label: N_('Bord OBD') },
+]
+
+/** o legătură ruptă scurt nu schimbă ecranul */
+const OBD_GRACE_MS = 15_000
+/** Ce se arată acum cu camera oprită: bordul OBD doar cât mașina e conectată, altfel harta. */
+export function useOffView(): CameraOffView {
+  const s = useSettings()
+  const linked = useObdLinked() && s.obd.enabled
+  const [held, setHeld] = useState(linked)
+  useEffect(() => {
+    if (linked) return setHeld(true)
+    const t = setTimeout(() => setHeld(false), OBD_GRACE_MS)
+    return () => clearTimeout(t)
+  }, [linked])
+  if (s.cameraOff.view !== 'obd') return s.cameraOff.view
+  return s.obd.enabled && (linked || held) ? 'obd' : 'map'
+}
 
 const BG = 'rgba(24,26,30,0.92)'
 const NONE: readonly ObdKey[] = []
+/** cadranele mari ale bordului OBD */
+const CAR_HERO: readonly ObdKey[] = ['rpm', 'speed']
 
 /**
  * Harta offroad în locul imaginii, sub interfața camerei: urmează mașina, se mută și se apropie cu degetele.
@@ -142,6 +166,7 @@ export function CameraOffMap({ gps, heading, hidden, onMissing, onPower }: { gps
  * setări; o valoare pe care telefonul nu o are rămâne „—”. OBD-ul apare doar dacă e pornit.
  */
 export function CameraOffDash({
+  car = false,
   gps,
   heading,
   altitude,
@@ -163,6 +188,8 @@ export function CameraOffDash({
   onObd,
   onClose,
 }: {
+  /** bordul OBD: turația și viteza mașinii mari, apoi valorile alese; fără senzorii telefonului */
+  car?: boolean
   gps: GpsFix | null
   heading: number | null
   altitude: number | null
@@ -197,6 +224,7 @@ export function CameraOffDash({
   const insets = useSafeAreaInsets()
   const win = useWindowDimensions()
   const conf = s.cameraOff
+  const linked = useObdLinked()
   const accent = isDeckTheme(s.uiTheme) ? (SKINS[s.uiTheme].zoom ?? SKINS[s.uiTheme].accent) : '#5ce6e0'
   const tiltOn = s.offroad.enabled && offroadTilt(s.offroad)
   const on = (id: DashTile) => dashTileOn(conf.tiles, id)
@@ -205,12 +233,19 @@ export function CameraOffDash({
   const h = win.height - insets.top - insets.bottom - 2 * PAD
   const portrait = win.height > win.width
   const tablet = Math.min(win.width, win.height) >= 600
-  const obdKeys = s.obd.enabled ? conf.obdKeys : NONE
+  const obdKeys = useMemo(() => (car ? [...new Set([...CAR_HERO, ...conf.obdKeys])] : s.obd.enabled ? conf.obdKeys : NONE), [car, s.obd.enabled, conf.obdKeys])
 
   useObdKeys(obdKeys)
-  const items = dashOrder(conf, s.obd.enabled).filter((x) => x !== 'tilt' || tiltOn)
+  const pids = car ? getObd().supported : []
+  const items = dashOrder(conf, s.obd.enabled).filter((x) => {
+    if (!car) return x !== 'tilt' || tiltOn
+    if (!x.startsWith('obd:')) return false
+    const key = x.slice(4) as ObdKey
+    // doar ce are mașina asta; turația și viteza sunt deja pe cadrane
+    return !CAR_HERO.includes(key) && (key === 'adapterVoltage' || !pids.length || pids.includes(PID_BY_KEY[key]?.pid ?? ''))
+  })
   const n = items.length
-  const hero = on('speed')
+  const hero = car || on('speed')
   // până la prima mutare spunem că se poate
   const hint = !conf.order.length && !conf.speedEnd && n > 1
   const [bodyH, setBodyH] = useState(h - HEAD - GAP - (note || alert ? NOTE : 0) - (hint ? NOTE : 0))
@@ -254,7 +289,9 @@ export function CameraOffDash({
     }
   }
 
-  const heroView = hero && (
+  const heroView = car ? (
+    <CarHero w={heroW} h={heroH} row={portrait || !n} limit={limit} />
+  ) : hero && (
     <View style={[st.tile, { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' }]}>
       <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1} style={{ color: speedColor ?? '#fff', fontSize: big, lineHeight: big * 1.08, fontWeight: '800', letterSpacing: -big * 0.03, fontVariant: ['tabular-nums'] }}>
         {speed}
@@ -283,6 +320,9 @@ export function CameraOffDash({
         {onRecord && !portrait && <RouteButton since={since ?? null} onPress={onRecord} />}
         <View style={{ flexGrow: 1 }} />
         {extra?.map((x) => <Round key={x.label} {...x} />)}
+        {(car || linked) && (
+          <Round icon={car ? 'speedometer-outline' : 'hardware-chip-outline'} label={car ? tr('Panou cu senzori') : tr('Bord OBD')} onPress={() => setOffView(car ? 'dash' : 'obd')} />
+        )}
         <Round icon="map-outline" label={tr('Arată harta')} onPress={onMap} />
         {onQuick && <Round icon="options-outline" label={tr('Acces rapid')} onPress={onQuick} />}
         <Round icon="menu" label={tr('Setări')} onPress={onMenu} />
@@ -323,6 +363,37 @@ export function CameraOffDash({
       {onRecord && portrait && <RouteButton since={since ?? null} onPress={onRecord} />}
       {hint && <Text numberOfLines={1} style={[st.sub, { textAlign: 'center', height: NOTE - GAP }]}>{tr('Ține apăsat pe o casetă ca să o muți')}</Text>}
       {alerts && <AlertSlot x={insets.left + PAD + (portrait ? 0 : w * 0.2)} y={insets.top + PAD + HEAD + 8} w={portrait ? w : w * 0.6} engine={engine} />}
+    </View>
+  )
+}
+
+/** Turația și viteza citite din mașină, în tema indicatoarelor OBD. */
+function CarHero({ w, h, row, limit }: { w: number; h: number; row: boolean; limit: number }) {
+  const items = useObdHudItems(CAR_HERO)
+  const s = useSettings()
+  const theme = themeOf(s.obd.gaugeTheme)
+  const mph = s.speedUnit === 'mph'
+  const [rpm, speed] = CAR_HERO.map((k) => items?.find((x) => x.key === k) ?? null)
+  const size = Math.floor(row ? Math.min((w - 24) / 2, h - 12) : Math.min(w - 16, (h - 16) / 2))
+  const diesel = getObd().car?.fuel === 'diesel'
+  const rpmMax = Math.max(diesel ? 5000 : 7000, Math.ceil((rpm?.value ?? 0) / 1000) * 1000)
+  // mașina o trimite în km/h
+  const v = speed?.value == null ? null : speed.value / (mph ? 1.609 : 1)
+  const speedText = v == null ? '—' : String(Math.round(v))
+  const speedMax = Math.max(mph ? 100 : 160, Math.ceil(((v ?? 0) + 10) / 20) * 20)
+  return (
+    <View style={[st.tile, { width: '100%', height: '100%', flexDirection: row ? 'row' : 'column', alignItems: 'center', justifyContent: 'space-evenly' }]}>
+      <View accessible accessibilityLabel={`${tr('Turație')}: ${rpm?.text ?? '—'}`} style={{ opacity: rpm?.stale ? 0.5 : 1 }}>
+        <ArcGauge value={rpm?.value ?? null} min={0} max={rpmMax} size={size} theme={theme} text={rpm?.text ?? '—'} unit="RPM" redFrom={diesel ? 4500 : 6500} ticks={rpmMax / 1000} tickLabel={(x) => String(Math.round(x / 1000))} />
+      </View>
+      <View accessible accessibilityLabel={`${tr('Viteză')}: ${speedText}`} style={{ opacity: speed?.stale ? 0.5 : 1 }}>
+        <ArcGauge value={v} min={0} max={speedMax} size={size} theme={theme} text={speedText} unit={mph ? 'mph' : 'km/h'} ticks={speedMax / 20} tickLabel={(x) => String(Math.round(x))} />
+      </View>
+      {limit > 0 && (
+        <View accessibilityLabel={tr('Limită {n}', { n: limit })} style={st.limit}>
+          <Text maxFontSizeMultiplier={1} style={st.limitText}>{limit}</Text>
+        </View>
+      )}
     </View>
   )
 }

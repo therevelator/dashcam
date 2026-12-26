@@ -80,7 +80,7 @@ import { CERTAIN_H } from '../lib/impactDetector'
 import { useLocation } from '../hooks/useLocation'
 import { useOffroad } from '../hooks/useOffroad'
 import { currentGuide, currentTask, setOffroad, stopBacktrack } from '../lib/offroad'
-import { CameraOffDash, CameraOffMap, setOffView } from '../components/CameraOff'
+import { CameraOffDash, CameraOffMap, setOffView, useOffView } from '../components/CameraOff'
 import { debugLog } from '../lib/debugLog'
 import { errorText } from '../lib/share'
 import { cameraIsOff, setCameraOff, useCameraOff } from '../lib/cameraPower'
@@ -2458,7 +2458,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
 
   // camera oprită: harta sau panoul cu senzori, doar cât ecranul camerei chiar se vede
   const onScreen = visible && appActive && !black
-  const offDash = camOff && onScreen && (settings.cameraOff.view === 'dash' || noMap)
+  const offView = useOffView()
+  const offDash = camOff && onScreen && (offView !== 'map' || noMap)
   const openWayMap = useCallback(() => setWayMap(true), [])
   const mini = parking || camOff
     ? null
@@ -2521,7 +2522,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       {camOff && !lensBox && (
         // acoperă ultima imagine, care ar rămâne înghețată pe ecran
         <View style={[StyleSheet.absoluteFill, styles.camOff]} onTouchStart={touch}>
-          {onScreen && settings.cameraOff.view === 'map' && <CameraOffMap gps={gps} heading={orient.heading ?? gps?.heading ?? null} hidden={offDash} onMissing={setNoMap} onPower={onCameraPower} />}
+          {onScreen && offView === 'map' && <CameraOffMap gps={gps} heading={orient.heading ?? gps?.heading ?? null} hidden={offDash} onMissing={setNoMap} onPower={onCameraPower} />}
         </View>
       )}
       {/* mânerul de tragere al chenarului din față: deasupra zonei de tap, același loc cu chenarul */}
@@ -2563,7 +2564,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
             speedColor={speedTint}
             limit={shownLimit > 0 ? Math.round(settings.speedUnit === 'kmh' ? shownLimit : shownLimit / 1.609) : 0}
             status={tr(mode.name)}
-            note={settings.cameraOff.view === 'map' ? tr('Harta nu poate fi arătată acum: nu e descărcată și internetul lipsește.') : null}
+            car={offView === 'obd'}
+            note={offView === 'map' ? tr('Harta nu poate fi arătată acum: nu e descărcată și internetul lipsește.') : null}
             alerts
             engine={engineAlert}
             extra={[parking ? { icon: 'car-sport-outline', label: tr('Reia condusul'), onPress: () => (touch(), resumeDriving()) } : { icon: 'moon-outline', label: tr('Parcare'), onPress: () => (touch(), goParking()) }]}
@@ -2809,6 +2811,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           insets={insets}
           micOn={audio}
           onMic={toggleMic}
+          cameraOff={camOff}
           onClose={() => setQuick(false)}
           onOpenMenu={() => (setQuick(false), onOpenSettings())}
           onOpenDashboard={onOpenDrive ? () => (setQuick(false), onOpenDrive()) : undefined}

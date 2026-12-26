@@ -3,7 +3,7 @@ import { type ComponentProps, type ComponentRef, memo, useCallback, useEffect, u
 import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { CameraOffDash } from '../components/CameraOff'
+import { CameraOffDash, useOffView } from '../components/CameraOff'
 import { HorizonLevel } from '../components/hud/HorizonLevel'
 import { EngineAlert } from '../components/obd/EngineAlert'
 import { OffroadOptions } from '../components/offroad/OffroadSettings'
@@ -168,7 +168,8 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** â€žÃ
   const camOff = !!cam?.off
   const lensOn = o.center === 'camera' && !!cam && !camOff
   const [dash, setDash] = useState(false)
-  useEffect(() => setDash(camOff && s.cameraOff.view === 'dash'), [camOff, s.cameraOff.view])
+  const offView = useOffView()
+  useEffect(() => setDash(camOff && offView !== 'map'), [camOff, offView])
   const root = useRef<ViewRef>(null)
   const dialRef = useRef<ViewRef>(null)
   const [hole, setHole] = useState<LensRect | null>(null)
@@ -547,6 +548,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** â€žÃ
 
       {dash && camOff && (
         <CameraOffDash
+          car={offView === 'obd'}
           gps={fresh ? fix : null}
           heading={hdg}
           altitude={alt}

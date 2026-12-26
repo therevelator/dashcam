@@ -619,6 +619,16 @@ def camera_off(a):
     w, h = a.d.window_size(); a.shot('panou-plin-portret'); sh(f'input swipe {w//2} {int(h*.85)} {w//2} {int(h*.4)} 400'); time.sleep(1); a.shot('panou-plin-jos'); a.check(bool(a.find('OBD neconectat')), 'cu OBD pornit apar valorile mașinii')
     a.land(True); time.sleep(3); a.shot('panou-plin-landscape'); a.land(False)
     a.put(lambda s: (s['obd'].update(enabled=False), s['cameraOff'].update(view='map', tiles={})))
+    # bordul OBD: ales din Acces rapid; fără mașină rămâne harta, cu mașina (simulată în build-ul de test) apar cadranele, iar după deconectare iar harta
+    off = lambda: (a.wait('^Oprește camera$|^Pornește camera$', 25), time.sleep(4), a.find('^Oprește camera$') and a.tap('^Oprește camera$'), time.sleep(6))
+    off(); a.tap('^Acces rapid$'); time.sleep(2); a.shot('acces-rapid-camera-oprita'); a.tap('^Bord OBD$'); time.sleep(1); a.shot('acces-rapid-bord-obd')
+    a.check(a.settings()['cameraOff'].get('view') == 'obd' and bool(a.find('Mașina nu e conectată prin OBD')), 'Acces rapid alege bordul OBD și spune că mașina lipsește')
+    a.back(); time.sleep(3); a.check(bool(a.find('^Panou cu senzori$')) and not a.find('^Turație: '), 'fără mașină conectată se vede harta')
+    a.put(lambda s: s['obd'].update(enabled=True, address='e2e-75', name='test')); off(); a.shot('bord-obd-portret'); a.say(a.texts())
+    a.check(bool(a.find('^Turație: 2')) and bool(a.find('^Viteză: 62')), 'cu mașina conectată se vede bordul OBD'); a.check(not a.find('^Altitudine'), 'bordul OBD nu are senzorii telefonului')
+    a.land(True); time.sleep(3); a.shot('bord-obd-landscape'); a.land(False); time.sleep(75); a.shot('bord-obd-deconectat')
+    a.check(not a.find('^Turație: ') and bool(a.find('^Panou cu senzori$')), 'după deconectare revine harta')
+    a.put(lambda s: (s['obd'].update(enabled=False, address='', name=''), s['cameraOff'].update(view='map')))
     # harta sub fiecare temă
     for th in THEMES:
         a.put(lambda s: s.update(uiTheme=th)); a.wait('^Oprește camera$|^Pornește camera$', 25); time.sleep(3)
