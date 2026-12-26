@@ -10,7 +10,7 @@ import { useCameraPermission, useMicrophonePermission } from 'react-native-visio
 import { colors } from './src/components/ui'
 import { Toasts } from './src/components/Toasts'
 import { CameraScreen } from './src/screens/CameraScreen'
-import { ClipsScreen, type ClipsTab } from './src/screens/ClipsScreen'
+import { ClipsScreen, type ClipsTab, isTripsTab } from './src/screens/ClipsScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
 import { SystemStatusScreen } from './src/screens/SystemStatusScreen'
 import { LanguageScreen } from './src/screens/LanguageScreen'
@@ -68,7 +68,7 @@ export default function App() {
   const offroadBack = useRef<(() => boolean) | null>(null)
   /** Stare sistem deschisă automat (prima pornire): „Continuă” duce la cameră, nu înapoi în Setări */
   const [statusFirstRun, setStatusFirstRun] = useState(false)
-  /** limba se alege o dată, la prima pornire (înaintea permisiunilor), apoi din Setări → Afișaj */
+  /** limba se alege o dată, la prima pornire (înaintea permisiunilor), apoi din Setări → Sistem */
   const [langChosen, setLangChosen] = useState(() => !!getSettings().language)
 
   useEffect(() => {
@@ -127,7 +127,7 @@ export default function App() {
       setClipsAt({ tab: 'journal' })
       setScreen('clips')
     } else if (t === 'clips') {
-      setClipsAt({ tab: 'saved' })
+      setClipsAt({ tab: 'loop' })
       setScreen('clips')
     } else setScreen(t === 'camera' || t === 'drive' ? (offroad ? 'offroad' : t) : t)
   }
@@ -205,7 +205,7 @@ export default function App() {
                 {screen === 'offroad' ? (
                   <OffroadScreen backRef={offroadBack} onOpenObd={() => setScreen('obd')} onOpenSettings={() => setScreen('settings')} />
                 ) : (
-                  <NavFrame at={screen === 'clips' && clipsAt.tab === 'journal' ? 'trips' : screen} onNav={nav}>
+                  <NavFrame at={screen === 'clips' && isTripsTab(clipsAt.tab) ? 'trips' : screen} onNav={nav}>
                     {screen === 'drive' ? (
                       <DriveScreen onNav={nav} />
                     ) : screen === 'obd' ? (

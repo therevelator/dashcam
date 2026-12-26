@@ -22,7 +22,7 @@ import { TopBar } from './TopBar'
  *            [ G · GPS · busolă · drum · ADAS ]              [ mijloc liber │ zoom ]
  *                                                            [ panouri pe 2 rânduri ] [ bară ]
  *
- * Cât OBD-ul trimite date, ultimele trei panouri devin valorile mașinii (Setări → Widgeturi OBD).
+ * Cât OBD-ul trimite date, ultimele trei panouri devin valorile mașinii (Setări → OBD-II).
  * Pe tabletă e loc pentru amândouă: toate panourile și, deasupra lor, un rând întreg cu valorile OBD.
  */
 export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: 'frost' | 'neon'; alertsOn?: boolean }) {

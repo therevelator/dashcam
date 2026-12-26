@@ -8,7 +8,7 @@ import { ChoiceRow, Row, Section, TextButton, ToggleRow } from './ui'
 import { t, useLang } from '../i18n'
 
 /**
- * Setări → Supraveghere: pentru când dai mașina altcuiva (care știe: pe ecran apare un semn discret).
+ * Setări → Live și Supraveghere: pentru când dai mașina altcuiva (care știe: pe ecran apare un semn discret).
  * Doar în acest mod pleacă pe Telegram alerte și la condus.
  */
 export function SurveillanceSection() {
@@ -25,7 +25,7 @@ export function SurveillanceSection() {
     const msg = t('Cine conduce trebuie să știe: pe ecranul camerei apare semnul „Supraveghere”. Pe Telegram pleacă linkul Live, poziția pe hartă, alertele alese și raportul la final de drum.')
     Alert.alert(
       t('Pornești Supravegherea?'),
-      tgOk ? msg : `${msg}\n\n${t('Atenție: Telegram nu e setat încă (Setări → Alerte Telegram), deci nu va pleca nimic până nu pui token-ul și Chat ID-ul.')}`,
+      tgOk ? msg : `${msg}\n\n${t('Atenție: Telegram nu e setat încă (Setări → Telegram), deci nu va pleca nimic până nu pui token-ul și Chat ID-ul.')}`,
       [
         { text: t('Anulează'), style: 'cancel' },
         { text: t('Pornește'), onPress: () => askWhoSees(() => set({ enabled: true })) },
@@ -60,7 +60,7 @@ export function SurveillanceSection() {
         value={v.enabled}
         onChange={turnOn}
       />
-      {s.telegram.enabled && !tgOk && <Row label={t('Telegram nesetat')} hint={t('Fără token și Chat ID nu pleacă nimic. Setări → Alerte Telegram.')} />}
+      {s.telegram.enabled && !tgOk && <Row label={t('Telegram nesetat')} hint={t('Fără token și Chat ID nu pleacă nimic. Setări → Telegram.')} />}
       <ChoiceRow
         label={t('Alertă la viteză peste')}
         hint={t('Alerta pleacă după câteva secunde peste prag (nu la o depășire de o clipă); la final vine și viteza maximă a episodului, fără sunet.')}
@@ -103,7 +103,7 @@ export function SurveillanceSection() {
       />
       <ToggleRow
         label={t('Impact / posibil accident')}
-        hint={t('Alertă imediată cu locul, linkul Live și clipul scurt.')}
+        hint={t('Alertă imediată cu locul, linkul Live și clipul scurt. Un accident probabil trimite alerta și fără Supraveghere.')}
         value={v.impact}
         onChange={(impact) => set({ impact })}
       />
@@ -119,19 +119,17 @@ export function SurveillanceSection() {
         value={v.liveLocation}
         onChange={(liveLocation) => set({ liveLocation })}
       />
-      {Platform.OS === 'android' && (
-        <ToggleRow
-          label={t('Video Live la condus')}
-          hint={t('Imaginea camerei se trimite doar cât e deschis linkul. Fără asta, pagina Live arată harta și overlay-ul (viteză, OBD, forța g).')}
-          value={v.video}
-          onChange={(video) => set({ video })}
-        />
-      )}
+      <ToggleRow
+        label={t('GPS pierdut / revenit')}
+        hint={t('După 3 minute fără poziție.')}
+        value={s.telegram.events.gpsLost !== false}
+        onChange={(gpsLost) => updateSettings((x) => ({ ...x, telegram: { ...x.telegram, events: { ...x.telegram.events, gpsLost } } }))}
+      />
       <Row
         label={t('De știut')}
         hint={
           Platform.OS === 'android'
-            ? t('Cât filmezi sau ești în Parcare, merge și cu altă aplicație deschisă sau cu ecranul stins. Butonul „Alerte oprite” de pe ecran oprește doar bipurile, nu și mesajele Supravegherii.')
+            ? t('Cât filmezi sau ești în Parcare, merge și cu altă aplicație deschisă sau cu ecranul stins. Butonul „Alerte oprite” de pe ecran oprește doar bipurile, nu și mesajele Supravegherii. Video-ul la condus se pornește mai sus, la Live.')
             : t('Pe iPhone pagina Live nu există (camera nu merge în fundal); alertele, poziția pe hartă și raportul merg, în timpul drumului și cu altă aplicație deschisă.')
         }
       />

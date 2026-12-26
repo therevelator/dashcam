@@ -1,7 +1,7 @@
 import { File, Paths } from 'expo-file-system'
 import { journalEvent } from './journal'
 import { scoreSummary } from './score'
-import { getSettings, type TripStatsSettings } from './settings'
+import { getSettings } from './settings'
 import { topSpeed } from './speedCore'
 import { samplesBetween } from './track'
 import { locale, t as tr, decSep } from '../i18n'
@@ -475,7 +475,7 @@ export function formatDuration(ms: number) {
 }
 
 /** Rezumatul ca mesaj Telegram. */
-export function tripTelegramText(t: TripSummary, mph: boolean, o: TripStatsSettings = getSettings().tripStats) {
+export function tripTelegramText(t: TripSummary, mph: boolean) {
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
   const dist = mph ? `${(t.distance / 1609.34).toFixed(1)} mi` : `${(t.distance / 1000).toFixed(1)} km`
   const hm = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
@@ -491,7 +491,7 @@ export function tripTelegramText(t: TripSummary, mph: boolean, o: TripStatsSetti
     ...(t.pauses?.length ? [tripPausesText(t)] : []),
     tr('Viteză medie: {0} · maximă: {1}', { 0: spd(tripAvg(t)), 1: spd(t.maxSpeed) }),
     events.length ? `⚠️ ${events.join(' · ')}` : tr('Fără impacturi sau frânări bruște'),
-    ...tripExtraLines(t, mph, o),
+    ...tripExtraLines(t, mph),
   ].join('\n')
 }
 
@@ -524,16 +524,16 @@ export function tripObdLines(t: TripSummary): string[] {
   return out
 }
 
-/** Rândurile suplimentare (după Setări → Statistici călătorie). */
-export function tripExtraLines(t: TripSummary, mph: boolean, o: TripStatsSettings): string[] {
+/** Rândurile suplimentare ale rezumatului, câte s-au măsurat. */
+export function tripExtraLines(t: TripSummary, mph: boolean): string[] {
   const out: string[] = []
   if (t.noVideo) out.push(tr('Înregistrat fără video'))
-  if (o.drivingEvents && (t.accels != null || t.turns != null))
+  if (t.accels != null || t.turns != null)
     out.push(
       tr('Accelerări bruște: {0} · Viraje strânse: {1}{2}', { 0: t.accels ?? 0, 1: t.turns ?? 0, 2: t.motionSource === 'sensors' ? tr(' (senzori)') : '' }),
     )
   if (t.potholes) out.push(tr('Gropi: {potholes}', { potholes: t.potholes }))
-  if (o.overLimit && !t.offroad && t.overLimitMs != null) {
+  if (!t.offroad && t.overLimitMs != null) {
     const over = Math.round(t.overLimitMs / 1000)
     out.push(
       over > 0
@@ -541,8 +541,8 @@ export function tripExtraLines(t: TripSummary, mph: boolean, o: TripStatsSetting
         : tr('Fără depășiri ale limitei recunoscute'),
     )
   }
-  if (o.elevation && t.climb != null) out.push(tr('Urcare: {0} m · Coborâre: {1} m', { 0: Math.round(t.climb), 1: Math.round(t.descent ?? 0) }))
-  const score = o.score && !t.offroad ? tripScore(t) : null
+  if (t.climb != null) out.push(tr('Urcare: {0} m · Coborâre: {1} m', { 0: Math.round(t.climb), 1: Math.round(t.descent ?? 0) }))
+  const score = !t.offroad ? tripScore(t) : null
   if (score != null) out.push(tr('Scor de condus: {0}/100', { 0: score }))
   out.push(...tripObdLines(t))
   return out

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { DEV_TOOLS } from './device'
 
 /**
- * Valori afișate în Setări → Developer mode (doar build-ul de test). Oricine poate împinge:
+ * Valori afișate în Setări → Sistem → Developer mode (doar build-ul de test). Oricine poate împinge:
  * devSet('Semne: inferență', '23 ms'). În APK-ul public e no-op.
  */
 const values = new Map<string, { value: string; at: number }>()

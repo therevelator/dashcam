@@ -16,7 +16,7 @@ Topographic map for [Offroad mode](offroad.md), drawn by MapLibre Native from on
 - `src/lib/map/offline.ts`: Romania file: progress, pause, resume, update, delete. The old map stays until the new one is complete. The version is in the file name, because MapLibre remembers a file's directory by its address.
 - `src/lib/map/zones.ts`: areas. OpenFreeMap allows at most 3,000 tiles and 50 MB per download, started by the user, so the limit is about 70 by 70 km.
 - `src/lib/map/assets.ts`: copies the fonts and icons from the app to files (on Android an image from the APK must go through `new Asset` without its size, otherwise expo-asset returns only a resource name and no map loads, online or offline); MapLibre reads letters only from an address. Letters outside Latin and Cyrillic are not drawn.
-- `src/components/offroad/OffroadMap.tsx`: the map itself, used by the compass and by the full screen (`MapScreen.tsx`). `MapDownloads.tsx` is the download list, also first in *Settings → Offroad*, with Offroad mode on or off. The download needs the size of the map plus 500 MB free.
+- `src/components/offroad/OffroadMap.tsx`: the map itself, used by the compass and by the full screen (`MapScreen.tsx`). `MapDownloads.tsx` is the download list, also in *Settings → System → Downloads*, with Offroad mode on or off. The download needs the size of the map plus 500 MB free.
 
 ## Full screen
 
@@ -45,7 +45,7 @@ The *3D / 2D* button on the full map (`settings.offroad.map3d`, on by default); 
 
 ## Small map over the camera
 
-In Day and Night, the map button in the top bar (every theme) shows a small map over the camera picture, at the lower left, above the theme's panels: 250 m around the car, flat, direction of travel up, with the track of the trip and the way back. Tap it for the full map. **Touch and hold it, then drag it anywhere** (`MiniFloat.tsx`, `lib/miniPlace.ts`): the place is kept for portrait and landscape separately (`settings.miniMapPos`), and separately on the full-screen Offroad camera; *Settings → On the camera screen → Small map position → Reset* puts it back. Once moved, the theme no longer keeps room for it, and it hides while an alert shows underneath. Off by default, then remembered (`settings.miniMap`). It is missing in Parking and while the camera is off, when the map already fills the screen. Code: `MiniMap.tsx` (shared with the full-screen Offroad camera), `RoadMini` in `RoadWay.tsx`; each theme places it with `miniMapSize()` (`hud/types.ts`).
+In Day and Night, the map button in the top bar (every theme) shows a small map over the camera picture, at the lower left, above the theme's panels: 250 m around the car, flat, direction of travel up, with the track of the trip and the way back. Tap it for the full map. **Touch and hold it, then drag it anywhere** (`MiniFloat.tsx`, `lib/miniPlace.ts`): the place is kept for portrait and landscape separately (`settings.miniMapPos`), and separately on the full-screen Offroad camera; *Settings → Screen and theme → Small map position → Reset* puts it back. Once moved, the theme no longer keeps room for it, and it hides while an alert shows underneath. Off by default, then remembered (`settings.miniMap`). It is missing in Parking and while the camera is off, when the map already fills the screen. Code: `MiniMap.tsx` (shared with the full-screen Offroad camera), `RoadMini` in `RoadWay.tsx`; each theme places it with `miniMapSize()` (`hud/types.ts`).
 
 ## The track on the road 🧪
 

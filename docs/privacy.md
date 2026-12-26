@@ -1,6 +1,6 @@
 # Privacy, retention and evidence integrity 🧪
 
-*Settings → System → Privacy and evidence* (`src/components/PrivacySettings.tsx`, `settings.privacy`). Built from the proposal in `privacy-security.md` (PR #6). Not legal advice.
+How long data is kept is in *Settings → Storage*, what leaves the phone and the fingerprints in *Export and privacy*, what a Live viewer sees in *Live and Monitoring* (`src/components/PrivacySettings.tsx`, `settings.privacy`). Built from the proposal in `privacy-security.md` (PR #6). Not legal advice.
 
 ## Retention 🧪
 
@@ -11,7 +11,7 @@
 | Raw telemetry (`tele` = g per axis 5/s, `obd` rows per second) | 30 days | removed from the track file; GPS samples, peak g, signs stay (map, overlay, evidence pack keep working) |
 | Recognised plates (`plates`, OCR text) | 7 days | removed from the track file (only shown when *Save plates* is on, which is off by default) |
 | Debug log (`debug/`) | 7 days | deleted at start and every 6 hours |
-| Trip journals | 90 days | existing setting, *Driving → Trip journal* |
+| Trip journals | 90 days | existing setting, *Storage → How long data is kept* |
 | Loop / Parking / Saved / Impact clips | — | loop and parking by size (oldest first), Saved / Impact until you delete them |
 
 *Clean up now* runs it immediately.
@@ -45,7 +45,7 @@ Verify on a computer: `node tools/evidence/verify.js <unzipped folder>` (no depe
 
 ## Sound and VIN 🧪
 
-- **Without sound**: *No sound* in the export sheet, and *Settings → Privacy and evidence* for every clip that leaves the phone, trip and day ZIPs included (`privacy.muteExports`, off by default). The audio track is dropped without re-encoding (`VideoMute.kt` / `VideoMute.swift`). The evidence pack keeps the original with sound, because its hash would no longer match.
+- **Without sound**: *No sound* in the export sheet, and *Settings → Export and privacy* for every clip that leaves the phone, trip and day ZIPs included (`privacy.muteExports`, off by default). The audio track is dropped without re-encoding (`VideoMute.kt` / `VideoMute.swift`). The evidence pack keeps the original with sound, because its hash would no longer match.
 - **VIN**: journals, exports and the debug log show only the last 4 characters (`maskVin`, `hideVins` in `src/lib/obd/elm.ts`), also in journals saved earlier.
 
 ## What leaves the phone 🧪

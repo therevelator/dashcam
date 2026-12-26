@@ -4,7 +4,7 @@ Status: 🧪 not yet confirmed with a real adapter. Native Kotlin/Swift is compi
 
 ## Connection
 
-- **BLE** adapters on Android and iPhone (CoreBluetooth). The serial service is found automatically (FFF0 / FFE0 / 18F0 / E7810A71…, then the first with notify + write). BLE adapters are **not** paired from the phone's Bluetooth settings; pick them in *Settings → OBD*.
+- **BLE** adapters on Android and iPhone (CoreBluetooth). The serial service is found automatically (FFF0 / FFE0 / 18F0 / E7810A71…, then the first with notify + write). BLE adapters are **not** paired from the phone's Bluetooth settings; pick them in *Settings → OBD-II*.
 - **Bluetooth classic** (SPP, ELM327 clones like "HH OBD Advanced"): Android only, 3 connection methods.
 - `obd.transport`: `ble` or `classic` (iPhone always BLE).
 - Reconnects on its own (backoff up to 30 s), and right away when the app comes to the front, when recording starts, or when battery voltage rises over 13.2 V (engine started). After a phone restart Android scans 6 s for the saved address.
@@ -42,9 +42,8 @@ Status: 🧪 not yet confirmed with a real adapter. Native Kotlin/Swift is compi
 ## OBD screen
 
 - Gauges with themes **neon / sport / classic / minimal** (`src/components/obd/Gauges.tsx`), charts for every value.
-- Check a value to show it in the widgets and the overlay (`obd.hudKeys`, no limit). Pin = widget on the main screen, with ▲▼ ordering.
-- Widget style: gauges / bars / numbers; position top / left / right. Widgets size themselves to the free space so they never cover the speed.
-- OBD toggle on the main screen.
+- Check a value to show it in the widgets and the overlay (`obd.hudKeys`). Pin = widget on the main screen, with ▲▼ ordering.
+- On the camera screen: one switch (`obd.showInHud`), how many values (`obd.deckCount`, 4 / 6 / 8, the only limit in every theme) and the style (gauges / bars / numbers), all in *Settings → OBD-II → On the camera screen*. The switch is also in *Quick access*.
 
 ## In clips and photos
 

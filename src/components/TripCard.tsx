@@ -22,7 +22,7 @@ export function TripCard({
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
   const dist = mph ? `${(trip.distance / 1609.34).toFixed(1)} mi` : `${(trip.distance / 1000).toFixed(1)} km`
   const events = trip.impacts + trip.brakes
-  const extra = [...(trip.pauses?.length ? [tripPausesText(trip)] : []), ...tripExtraLines(trip, mph, useSettings().tripStats)]
+  const extra = [...(trip.pauses?.length ? [tripPausesText(trip)] : []), ...tripExtraLines(trip, mph)]
   return (
     <Pressable style={[StyleSheet.absoluteFill, styles.backdrop]} onPress={onClose}>
       <View style={styles.card}>

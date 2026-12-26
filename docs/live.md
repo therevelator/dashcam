@@ -12,6 +12,8 @@ Watch the car's camera and telemetry in any browser. Android only for video (iPh
 - In Parking the Live link is in every Telegram message (see [parking.md](parking.md)). At the start of a drive, with Live on, one silent message has the link and the location; later link changes while driving are not sent.
 - Other cars' plates are pixelated in the frames before they leave the phone (Android 10+, 🧪), see [overlay-export.md](overlay-export.md#plate-blur-).
 
+- **When it runs** 🧪: *Live in Parking* (`parking.liveLink`) and *Live while driving* (`live.enabled`) are separate switches; turning either on asks who can watch. The frame rate is chosen on the page.
+
 ## The page
 
 - Big speed, cards, g-g bubble, horizon, trip km and average.
@@ -36,13 +38,13 @@ The Cloudflare relay (fixed link) was removed on 2026-12-23, because it was too 
 
 ## Supervision mode 🧪
 
-*Settings → Parking → Monitoring* (`settings.surveillance`; the English app calls it *Monitoring*, the Romanian one *Supraveghere*), for when someone else drives the car. The camera screen shows a discreet 👁 *Monitoring* badge (under the Alerts button), so the driver knows.
+*Settings → Live and Monitoring → Monitoring* (`settings.surveillance`; the English app calls it *Monitoring*, the Romanian one *Supraveghere*), for when someone else drives the car. The camera screen shows a discreet 👁 *Monitoring* badge (under the Alerts button), so the driver knows.
 
 While it is on:
-- Live is always active (public link), video while driving optional (`video`).
-- Telegram is allowed while driving (the only exception to `telegramAllowed()`). The *Alerts off* button only mutes the beeps here.
+- Live is always active (public link). Video while driving follows the Live switch *Video while driving too* (`live.videoWhileDriving`).
+- Telegram is allowed while driving (besides it, only a probable accident passes `telegramAllowed()`). The *Alerts off* button only mutes the beeps here.
 - Live position on a Telegram map with speed (`liveLocation`).
-- Alerts: speed above a threshold for N seconds (`speedKmh`, `speedHoldSec`, then a silent "episode over, max X"), leaving the zone (`zoneOn`, centre = current position, radius `zoneKm`, 2 fixes outside, back under 90%), harsh braking / acceleration / turns (`harsh`, from sensors or GPS, at most one alert per minute, the rest batched), impact / possible accident (`impact`, with clip and Live link).
+- Alerts: speed above a threshold for N seconds (`speedKmh`, `speedHoldSec`, then a silent "episode over, max X"), leaving the zone (`zoneOn`, centre = current position, radius `zoneKm`, 2 fixes outside, back under 90%), harsh braking / acceleration / turns (`harsh`, from sensors or GPS, at most one alert per minute, the rest batched), impact / possible accident (`impact`, with clip and Live link), GPS lost / back (`telegram.events.gpsLost`).
 - End-of-trip report (`report`): route (Google Maps link with up to 10 points), score, top and average speed, stops with time, duration and map link, events, plus the trip PDF. It replaces the short trip summary.
 - Messages when the mode is turned on / off.
 

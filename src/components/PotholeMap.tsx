@@ -98,7 +98,7 @@ map.fitBounds(L.latLngBounds(all),{padding:[40,40],maxZoom:16});
           <Text style={styles.msg}>
             {s.sensors.potholes
               ? t('Nicio groapă încă. Le simte accelerometrul cât înregistrezi la condus, peste 15 km/h.')
-              : t('Harta gropilor e oprită din Setări → Senzori.')}
+              : t('Harta gropilor e oprită din Setări → Jurnal și scor.')}
           </Text>
         </View>
       )}

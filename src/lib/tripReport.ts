@@ -479,7 +479,7 @@ export function journalHtml(j: Journal, mph: boolean, o: JournalReportOptions = 
           ? chart(tr('Față / spate (sus accelerare, jos frânare)'), barsSvg(gColumns(tele, 1, gCols), 540, 60, '#34c759', true)) +
             chart(tr('Lateral (sus dreapta, jos stânga)'), barsSvg(gColumns(tele, 2, gCols), 540, 60, '#5c8ddb', true, '#ff9500')) +
             `<div class="ch"><div class="ol">${esc(tr('Cercul g-g'))}</div>${ggSvg(tele)}</div>`
-          : `<p class="muted">${esc(tr('Axa de mers a telefonului nu era încă determinată pe acest drum, așa că frânările și virajele nu pot fi separate. Se determină automat după câteva accelerări și frânări (sau Setări → Senzori → Calibrează).'))}</p>` +
+          : `<p class="muted">${esc(tr('Axa de mers a telefonului nu era încă determinată pe acest drum, așa că frânările și virajele nu pot fi separate. Se determină automat după câteva accelerări și frânări (sau Setări → Video și imagine → Calibrează orizontul).'))}</p>` +
             chart(tr('Forța orizontală pe parcurs'), barsSvg(gColumns(tele, 4, gCols), 540, 60, '#ff9500')))
       : ''
 

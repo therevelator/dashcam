@@ -407,7 +407,7 @@ export function kick() {
             const wait = err.code == null ? Math.min(60_000, backoff(j.tries)) : backoff(j.tries)
             j.nextAt = Date.now() + Math.max(err.retryAfterMs, wait)
             // fără internet (sau upload întrerupt) nu arătăm nimic pe ecran: alerta așteaptă și pleacă singură;
-            // starea cozii se vede în Setări → Alerte Telegram. Restul problemelor (429, 5xx) se anunță.
+            // starea cozii se vede în Setări → Telegram. Restul problemelor (429, 5xx) se anunță.
             const offline = e instanceof TelegramError && e.code == null
             if (!offline && Date.now() - errorToastAt > 10 * 60_000) {
               errorToastAt = Date.now()

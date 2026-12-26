@@ -58,17 +58,11 @@ def themes(a):
 
 def settings_pages(a):
     a.tap('^Setări$'); a.shot('meniu')
-    pages = ['Moduri', 'Video și imagine', 'Buclă și stocare', 'Overlay și numere', 'Offroad', 'Condus', 'Alerte la condus',
-             'Limite de viteză din hartă', 'Semne de circulație', 'Jurnal de călătorie', 'Parcare', 'Supraveghere', 'Live', 'Pornire automată', 'Senzori',
-             'OBD-II', 'Alerte Telegram', 'Limbă', 'Ecran și temă', 'Pe ecranul camerei', 'Economisire baterie', 'Confidențialitate și probe',
-             'Protecție termică', 'Camerele telefonului', 'Despre']
+    pages = ['Video și imagine', 'Impact și salvare', 'Stocare', 'Export și confidențialitate', 'Viteză, limite și semne', 'Jurnal și scor', 'Offroad',
+             'Parcare și pornire automată', 'OBD-II', 'Telegram', 'Live și Supraveghere', 'Ecran și temă', 'Sistem']
     w, h = a.d.window_size()
     for p in pages:
         f = a.scroll_to(f'^{re.escape(p)}$', 14)
-        if p in ('Condus', 'Parcare'):
-            # titlul zonei are același text ca pagina: al doilea e pagina
-            hits = [n for n in a.nodes() if n['text'] == p]
-            f = hits[-1] if hits else f
         if not a.check(bool(f), f'Setări: găsesc pagina {p}'):
             # pe emulatorul lent o glisare rapidă poate conta ca atingere și deschide altă pagină
             for _ in range(8): sh(f'input swipe {w//2} {int(h*.3)} {w//2} {int(h*.85)} 500')
@@ -308,8 +302,15 @@ def killed(a):
 def clips_screen(a):
     a.put(lambda s: None); a.wait('^Pornește$', 25)
     a.tap('^Setări$')
-    for tab in ('Călătorii', 'Impact', 'Salvate', 'Buclă', 'Scor șofer', 'Gropi'):
-        a.scroll_to(f'^{tab}$'); a.tap(f'^{tab}$'); time.sleep(2.5); time.sleep(8 if tab == 'Gropi' else 0); a.shot('clipuri-' + tab.replace(' ', '-')); a.say(tab, a.texts()[:50]); a.back()
+    for page, tabs in (('Călătorii', ('Drumuri', 'Scor șofer', 'Gropi')), ('Clipuri', ('Toate', 'Salvate', 'Impact', 'Parcare', 'Offroad'))):
+        a.scroll_to(f'^{page}$'); a.tap(f'^{page}$'); time.sleep(2.5)
+        for tab in tabs:
+            # Impact are și numărul în etichetă; „Salvate” e și în legenda listei, iar filtrul e cel de sus
+            hits = [n for n in a.nodes() if re.match(f'{tab}( \\d+)?$', n['text'])]
+            if not a.check(bool(hits), f'{page}: filtrul {tab}'): continue
+            b = min(hits, key=lambda n: n['b'][1])['b']; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 90')
+            time.sleep(10 if tab == 'Gropi' else 2.5); a.shot(f"{page}-{tab.replace(' ', '-')}"); a.say(tab, a.texts()[:50])
+        a.back(); a.check(bool(a.find('^Meniu$')), f'înapoi din {page} duce la meniu')
     a.scroll_to('^Călătorii$'); a.tap('^Călătorii$'); time.sleep(2)
     n = a.find(r'→|drum .*km|· \d+ min · ')
     if a.check(bool(n), 'călătoria apare în listă'):
@@ -621,7 +622,7 @@ def slope(a):
     a.check('urcare de 1' in got and 'drum de pământ' in got, 'pe drum de pământ din hartă, 18% dă mesajul')
     a.gps.slope = 0; time.sleep(45); a.shot('dupa-panta'); a.check(not a.find('4x4 recomandat'), 'după pantă mesajul dispare')
     again(lambda s: s['offroad'].update(fourByFour=False)); got = climb(24); a.check(not got, 'oprit din setări, tace')
-    a.tap('^Setări$'); a.scroll_to('^Anunță când e recomandat 4x4$', 10); a.shot('setarea')
+    a.tap('^Setări$'); a.scroll_to('^Offroad$', 14); a.tap('^Offroad$'); time.sleep(2); a.scroll_to('^Anunță când e recomandat 4x4$', 10); a.shot('setarea')
     # același drum, cu GPS-ul 4 m alături: linia și mașina trebuie să stea pe el
     a.back(); again(); a.gps.lat, a.gps.lon = 45.65438 + 3.03e-5, 25.47400 + 2.77e-5; time.sleep(6)
     a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(6); a.gps.kmh = 25; time.sleep(50); a.tap('^Arată harta în busolă$'); time.sleep(3); a.tap('^Harta pe tot ecranul$'); time.sleep(8); a.shot('linia-pe-drum-3d')
@@ -645,7 +646,7 @@ def old_tls(a):
     seen = sh(f'ls /proc/{a.pid()}/root/system/etc/security/cacerts | wc -l').strip(); a.say('rădăcini văzute de aplicație', seen)
     a.check(seen == str(len(os.listdir('/tmp/a7roots'))), 'aplicația vede doar rădăcinile din Android 7.0')
     a.put(lambda s: s['offroad'].update(enabled=False)); a.wait('^Setări$', 25); time.sleep(4)
-    a.tap('^Setări$'); a.scroll_to('^Offroad$', 14); a.tap('^Offroad$'); time.sleep(2); a.scroll_to('^Descarcă$', 6); a.shot('harta-inainte'); a.tap('^Descarcă$'); time.sleep(3)
+    a.tap('^Setări$'); a.scroll_to('^Sistem$', 14); a.tap('^Sistem$'); time.sleep(2); a.scroll_to('^Descarcă$', 6); a.shot('harta-inainte'); a.tap('^Descarcă$'); time.sleep(3)
     if a.find('^Descarci pe datele mobile'): a.tap('^DESCARCĂ$|^Descarcă$'); time.sleep(3)
     got = a.wait('se descarcă: [1-9]', 60); time.sleep(2); a.shot('harta-se-descarca'); a.say([t for t in a.texts() if 'descarc' in t.lower() or 'fetch' in t])
     a.check(bool(got), 'harta se descarcă de pe GitHub (ISRG Root X1)')

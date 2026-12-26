@@ -2,7 +2,7 @@ import { File } from 'expo-file-system'
 import * as Location from 'expo-location'
 import { getObd, obdOverlayLines, obdValue } from './obd/obd'
 import { METRICS, PID_BY_KEY, type ObdKey } from './obd/pids'
-import { getSettings, type PhotoOverlaySettings } from './settings'
+import { getSettings, type OverlaySettings } from './settings'
 import { SIGNS, isLimitSign } from './signs'
 import { toUri } from './storage-paths'
 import { lastSample, signsIn } from './track'
@@ -81,16 +81,16 @@ export function readPhotoMeta(photoPathOrUri: string): PhotoMeta | null {
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
 /** Rândurile overlay-ului pentru o poză, după elementele alese. */
-export async function photoOverlayLines(m: PhotoMeta, o: PhotoOverlaySettings): Promise<{ lines: string[]; limit: number }> {
+export async function photoOverlayLines(m: PhotoMeta, o: OverlaySettings): Promise<{ lines: string[]; limit: number }> {
   const mph = getSettings().speedUnit === 'mph'
   const d = new Date(m.t)
   const l1: string[] = ['IronGate Drive', `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}  ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`]
   if (o.speed && m.spd != null) l1.push(`${Math.round(m.spd * (mph ? 2.23694 : 3.6))} ${mph ? 'mph' : 'km/h'}`)
   const lines = [l1.join('   ')]
-  if (o.location && m.lat != null && m.lon != null) {
+  if (o.position && m.lat != null && m.lon != null) {
     const l2 = [`${Math.abs(m.lat).toFixed(5)}${m.lat >= 0 ? 'N' : 'S'} ${Math.abs(m.lon).toFixed(5)}${m.lon >= 0 ? 'E' : 'W'}`]
-    if (o.details && m.alt != null) l2.push(t('alt {0} m', { 0: m.alt }))
-    if (o.details && m.hdg != null && (m.spd ?? 0) > 2) l2.push(windName(m.hdg))
+    if (o.altitude && m.alt != null) l2.push(t('alt {0} m', { 0: m.alt }))
+    if (o.heading && m.hdg != null && (m.spd ?? 0) > 2) l2.push(windName(m.hdg))
     lines.push(l2.join('   '))
   }
   if (o.street && m.lat != null && m.lon != null) {
@@ -107,15 +107,7 @@ export async function photoOverlayLines(m: PhotoMeta, o: PhotoOverlaySettings): 
     const picked = m.obd.filter(([k]) => sel.includes(k) && PID_BY_KEY[k])
     lines.push(...obdOverlayLines(picked.length ? picked : m.obd.filter(([k]) => PID_BY_KEY[k]).slice(0, 6)))
   }
-  return { lines, limit: o.signs && m.limit ? Math.round(mph ? m.limit / 1.609 : m.limit) : 0 }
-}
-
-/** Presetările din meniul de export al pozelor. */
-export const PHOTO_PRESETS: Record<'simple' | 'location' | 'full' | 'obd', PhotoOverlaySettings> = {
-  simple: { enabled: false, speed: false, location: false, details: false, street: false, signs: false, obd: false },
-  location: { enabled: true, speed: false, location: true, details: false, street: true, signs: false, obd: false },
-  full: { enabled: true, speed: true, location: true, details: true, street: true, signs: true, obd: true },
-  obd: { enabled: true, speed: true, location: false, details: false, street: false, signs: false, obd: true },
+  return { lines, limit: o.speedLimit && m.limit ? Math.round(mph ? m.limit / 1.609 : m.limit) : 0 }
 }
 
 export const fmtPhotoTime = (ms: number) => new Date(ms).toLocaleString(locale())

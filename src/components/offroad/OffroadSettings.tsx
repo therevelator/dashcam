@@ -13,8 +13,8 @@ import { ThemeChoice } from './MapScreen'
 
 const ANGLES = [15, 20, 25, 30, 35, 40, 45].map((value) => ({ value, label: `${value}°` }))
 
-/** Setări → Condus → Offroad */
-export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
+/** Setări → La volan → Offroad */
+export function OffroadSection({ onOpen, onDownloads }: { onOpen?: () => void; /** în Setări hărțile se descarcă din pagina Sistem */ onDownloads?: () => void }) {
   useLang()
   const s = useSettings()
   const o = s.offroad
@@ -31,13 +31,13 @@ export function OffroadSection({ onOpen }: { onOpen?: () => void }) {
         }}
       />
       {o.enabled && onOpen && <TextButton title={tr('Deschide ecranul Offroad')} onPress={onOpen} />}
-      <OffroadOptions />
+      <OffroadOptions onDownloads={onDownloads} />
     </Section>
   )
 }
 
 /** Toate opțiunile Offroad, aceleași în Setări și pe ecranul Offroad: un singur loc de învățat. */
-export function OffroadOptions({ onOpenObd }: { onOpenObd?: () => void }) {
+export function OffroadOptions({ onOpenObd, onDownloads }: { onOpenObd?: () => void; onDownloads?: () => void }) {
   const s = useSettings()
   const o = s.offroad
   const mph = s.speedUnit === 'mph'
@@ -49,7 +49,7 @@ export function OffroadOptions({ onOpenObd }: { onOpenObd?: () => void }) {
       <Group title={tr('Mașina ta')} />
       <CarChoice />
       <Group title={tr('Harta')} />
-      <MapDownloads />
+      {onDownloads ? <TextButton title={tr('Descarcă harta României')} onPress={onDownloads} /> : <MapDownloads />}
       <ThemeChoice />
       <Group title={tr('Telefonul și avertizările')} />
       <ChoiceRow
