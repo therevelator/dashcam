@@ -15,11 +15,10 @@ export const SECRET_FIELDS = [
   ['live', 'key', 'live_key'],
   // ultimul link trimis: conține cheia Live
   ['live', 'sentUrl', 'live_sent_url'],
-  ['gopro', 'password', 'gopro_wifi_password'],
 ] as const
 
-/** chei ale unor funcții scoase (linkul Live prin Cloudflare): se șterg de pe telefon la pornire */
-const RETIRED_KEYS = ['cloudflare_api_token', 'live_relay_secret']
+/** chei ale unor funcții scoase (linkul Live prin Cloudflare, GoPro): se șterg de pe telefon la pornire */
+const RETIRED_KEYS = ['cloudflare_api_token', 'live_relay_secret', 'gopro_wifi_password']
 
 export interface SecretStore {
   get(key: string): string | null

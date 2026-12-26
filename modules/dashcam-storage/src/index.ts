@@ -114,8 +114,6 @@ interface NativeModule {
   liveFrame?(jpeg: Uint8Array): void
   livePreviewRun?(maxW: number, quality: number, front: boolean, fps: number): boolean
   livePreviewStop?(): void
-  livePushGopro?(maxW: number, quality: number): Promise<boolean>
-  liveCam?(cam: string): void
   liveState?(json: string): void
   liveInfo?(): LiveInfo
   tunnelStart?(port: number, name: string | null): void
@@ -606,8 +604,8 @@ export interface LiveInfo {
   idleMs: number
   /** IPv4 ale telefonului, cele din Wi-Fi / hotspot primele */
   addresses: string[]
-  /** camera cerută de pagina Live (sau aleasă pe telefon) */
-  wantedCam: 'back' | 'front' | 'gopro'
+  /** camera cerută de pagina Live */
+  wantedCam: 'back' | 'front'
   /** blițul cerut de pagina Live: 'off' | 'blink' */
   flash: 'off' | 'blink'
   /** rezoluția video cerută de pagina Live (lățimea țintă): '360' | '480' | '720' | '1080' */
@@ -666,16 +664,6 @@ export const live = {
   previewStop() {
     try {
       native?.livePreviewStop?.()
-    } catch {}
-  },
-  /** cadrul de la GoPro; false = camera nu trimite imagine acum */
-  async pushGopro(maxW: number, quality: number): Promise<boolean> {
-    return (await native?.livePushGopro?.(maxW, quality)) ?? false
-  },
-  /** camera arătată pe pagină, când se schimbă de pe telefon */
-  cam(cam: 'back' | 'front' | 'gopro') {
-    try {
-      native?.liveCam?.(cam)
     } catch {}
   },
   state(s: object) {

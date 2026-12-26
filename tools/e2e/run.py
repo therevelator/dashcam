@@ -58,7 +58,7 @@ def themes(a):
 
 def settings_pages(a):
     a.tap('^Setări$'); a.shot('meniu')
-    pages = ['Moduri', 'Video și imagine', 'GoPro', 'Buclă și stocare', 'Overlay și numere', 'Google Drive', 'Offroad', 'Condus', 'Alerte la condus',
+    pages = ['Moduri', 'Video și imagine', 'Buclă și stocare', 'Overlay și numere', 'Google Drive', 'Offroad', 'Condus', 'Alerte la condus',
              'Limite de viteză din hartă', 'Semne de circulație', 'Jurnal de călătorie', 'Parcare', 'Supraveghere', 'Live', 'Pornire automată', 'Senzori',
              'OBD-II', 'Alerte Telegram', 'Limbă', 'Ecran și temă', 'Pe ecranul camerei', 'Economisire baterie', 'Confidențialitate și probe',
              'Protecție termică', 'Camerele telefonului', 'Despre']

@@ -25,7 +25,7 @@ Chosen from the screen size (tablet = the short side is at least 600 points), in
 
 - The middle of the compass is the live camera or the map with the track ([offroad-map.md](offroad-map.md)); the button in the corner switches (`settings.offroad.center`).
 - There is one preview, not two. The Offroad screen leaves a round hole (`Mask`), and `CameraScreen` moves its own preview under it (`src/lib/lens.ts`). The preview view is never remounted, because that used to leave it black.
-- Switch camera, photo, record, save clip, microphone and zoom call the same functions as the camera screen, so clips and photos land in the same place with the same settings. With front + back, the front camera is a small frame at the bottom of the circle; on Android the photo taken in that mode is a picture of the preview, so from here it is smaller. A GoPro picked as the camera fills the circle.
+- Switch camera, photo, record, save clip, microphone and zoom call the same functions as the camera screen, so clips and photos land in the same place with the same settings. With front + back, the front camera is a small frame at the bottom of the circle; on Android the photo taken in that mode is a picture of the preview, so from here it is smaller.
 
 ## Values and charts
 
@@ -59,7 +59,7 @@ Code: `src/lib/offroadSummary.ts` (calculations, runs in Node), `src/lib/offroad
 
 ## Clips, signs and Parking
 
-- Clips, photos and GoPro copies are named `OffRoad_…` and have their own section in Clips, see [recording.md](recording.md).
+- Clips and photos are named `OffRoad_…` and have their own section in Clips, see [recording.md](recording.md).
 - Traffic signs are not watched and the map speed limit is off, so there is no limit on screen and no over-limit alert.
 - Parking cannot be entered while Offroad is on, see [parking.md](parking.md).
 

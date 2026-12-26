@@ -37,10 +37,6 @@ interface Options {
   hasFront?: boolean
   /** pagina a cerut altă cameră: pe telefon cu o singură cameră o schimbăm fizic */
   onWantCam?: (cam: 'back' | 'front') => void
-  /** GoPro: null = nu e legat, ok = are imagine, wait = legat, dar fără imagine */
-  gopro?: 'ok' | 'wait' | null
-  /** cineva se uită la GoPro pe pagină: imaginea ei trebuie ținută pornită */
-  onWatchGopro?: (on: boolean) => void
   previewView: RefObject<PreviewView | null>
   gps: GpsFix | null
   modeName: string
@@ -228,8 +224,7 @@ export function useLive(o: Options): LiveStatus {
         // pagina arată butoanele Spate/Față dacă telefonul are cameră frontală (dual = instant,
         // o singură cameră = schimbă fizic camera)
         hasFront: ref.current.hasFront ?? false,
-        gopro: ref.current.gopro ?? null,
-        cam: info?.wantedCam === 'gopro' && !ref.current.gopro ? 'back' : (info?.wantedCam ?? 'back'),
+        cam: info?.wantedCam ?? 'back',
         // telemetrie: forța g (pe axe, dacă axa e învățată) + înclinarea (orizont)
         g: tele ? { lon: r2(tele.lon), lat: r2(tele.lat), horiz: r2(tele.horiz), learned: tele.learned } : null,
         tilt: tl?.roll != null ? { roll: tl.roll, pitch: tl.pitch } : null,
@@ -254,8 +249,7 @@ export function useLive(o: Options): LiveStatus {
       if ((info?.viewers ?? 0) > 0) lastViewAt.current = Date.now()
       // comanda de cameră de pe pagină: pe telefon cu o singură cameră, schimbă camera activă
       const want = info?.wantedCam
-      if (want && want !== 'gopro' && !ref.current.dual) ref.current.onWantCam?.(want)
-      ref.current.onWatchGopro?.(want === 'gopro' && (info?.viewers ?? 0) > 0)
+      if (want && !ref.current.dual) ref.current.onWantCam?.(want)
       // zoom cerut din pagină: aplicat pe cameră (fără reconfigurare), o singură dată pe schimbare
       const z = info?.zoom ?? 0
       if (z > 0 && zr && ref.current.setZoom && z !== lastZoom.current) {
@@ -277,7 +271,6 @@ export function useLive(o: Options): LiveStatus {
     const id = setInterval(tick, 1000)
     return () => {
       clearInterval(id)
-      ref.current.onWatchGopro?.(false)
       obdRemoteViewers(false)
       live.stop()
     }
@@ -337,23 +330,16 @@ export function useLive(o: Options): LiveStatus {
           const scale = live.info()?.scale ?? 1
           const width = Math.max(320, Math.round(q.width * scale))
           const jpeg = Math.round(q.jpeg - (1 - scale) * 20)
-          // GoPro fără imagine: nu trimitem altă cameră în locul ei, pagina spune ce lipsește
-          const gopro = want === 'gopro' && !!ref.current.gopro
-          if (gopro) {
-            live.previewStop()
-            await live.pushGopro(width, jpeg)
-          } else {
-            // Android: ritmul îl ține partea nativă; aici doar îi spunem ce vrea pagina acum
-            const ran = Platform.OS === 'android' ? live.previewRun(width, jpeg, front, wantedFps()) : null
-            if (ran === true) {
-              missed = 0
-              await new Promise((r) => setTimeout(r, 300))
-              continue
-            }
-            // rezervă: calea nativă nu există sau nu găsește preview-ul
-            missed = ran === false ? 5 : 0
-            await grab(src, live.frame)
+          // Android: ritmul îl ține partea nativă; aici doar îi spunem ce vrea pagina acum
+          const ran = Platform.OS === 'android' ? live.previewRun(width, jpeg, front, wantedFps()) : null
+          if (ran === true) {
+            missed = 0
+            await new Promise((r) => setTimeout(r, 300))
+            continue
           }
+          // rezervă: calea nativă nu există sau nu găsește preview-ul
+          missed = ran === false ? 5 : 0
+          await grab(src, live.frame)
         } catch (e) {
           // preview oprit / în reconfigurare: încercăm la următorul pas
           console.warn('Live: cadru', (e as Error)?.message)

@@ -293,29 +293,4 @@ object LivePreviewFrames {
       encoding = false
     }
   }
-
-  /** un bitmap gata făcut (GoPro), comprimat pe firul de lucru */
-  fun send(bmp: Bitmap?, quality: Int, done: (Boolean) -> Unit) {
-    if (bmp == null) {
-      done(false)
-      return
-    }
-    worker.execute {
-      try {
-        // numerele de înmatriculare pixelate înainte să plece cadrul (dacă e pornit)
-        if (!LivePlateBlur.process(bmp)) {
-          done(true)
-          return@execute
-        }
-        val bos = java.io.ByteArrayOutputStream(64 * 1024)
-        bmp.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(30, 95), bos)
-        LiveServer.pushFrame(bos.toByteArray())
-        done(true)
-      } catch (_: Throwable) {
-        done(false)
-      } finally {
-        bmp.recycle()
-      }
-    }
-  }
 }

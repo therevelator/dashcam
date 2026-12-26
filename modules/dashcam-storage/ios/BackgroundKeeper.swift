@@ -4,7 +4,7 @@ import UIKit
 /**
  * Telemetria cu aplicația în fundal. iOS îngheață aplicația la câteva secunde după ce iese de pe ecran,
  * în afară de una care urmărește poziția: cât merge urmărirea de aici, merg și ceasurile din JavaScript,
- * accelerometrul, giroscopul și Bluetooth-ul (OBD, GoPro). Camera nu: pe iPhone iOS o dă doar aplicației
+ * accelerometrul, giroscopul și Bluetooth-ul (OBD). Camera nu: pe iPhone iOS o dă doar aplicației
  * de pe ecran (excepție fac apelurile video), deci filmarea reia la întoarcere.
  *
  * Pornește cu aplicația pe ecran; atunci ajunge permisiunea „Cât timp folosești aplicația”, iar iOS arată

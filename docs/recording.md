@@ -19,7 +19,7 @@ Works while something is being recorded: a drive, Parking or an Offroad track. I
 | Video and sound | yes | **no**: iOS takes the camera from any app that is not on screen (only video-call apps are exempt, see [Apple's answer](https://developer.apple.com/forums/thread/855269)). The clip closes when you leave and a new one starts when you return, with a message and a journal entry |
 | GPS, speed, trip, map limits | yes | yes, with the blue location mark; stops after 30 min of standing still in the background |
 | Accelerometer, gyroscope: impacts, braking, turns, potholes | yes | yes, without a clip |
-| OBD, GoPro over Bluetooth | yes | yes |
+| OBD over Bluetooth | yes | yes |
 | Parking | yes | no, it needs the camera. A drive in the background does not switch to Parking |
 | Traffic signs | yes, from camera frames; paused where they are read from the preview (Rear + Front, old Android above 1080p) | no |
 | Live video, Auto exposure | paused (they read the preview); exposure keeps its last value | – |
@@ -55,7 +55,7 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 
 - `src/lib/impactDetector.ts`: gravity is filtered out, then the **horizontal** force over a 300 ms window is compared with the threshold: 2.2 / 1.5 / 1.0 g (low / medium / high sensitivity, per mode). A single-sample spike is not enough. Only hits from the side, front or back count: if the vertical peak is larger than the horizontal one (potholes, kerbs) the clip is not saved as an impact, however strong the shock is. Below 4 g horizontal the rules are stricter: the vertical peak, including the 0.4 s before the shock, must stay under 70 % of the horizontal one; a shock that swings back and forth (the phone rocking in its mount) is ignored, because a real hit pushes one way; a single-sample spike with a vertical part is ignored; and the phone must still be in the same position 1 s later (within 40°), otherwise it was picked up. Turning the phone in the hand moves gravity to another axis and looks like a horizontal force, so the total felt force must change as well. Severity (*Low / Medium / High*) comes from the number shown next to it: from 2 g medium, from 4 g high. Impacts are only detected **while recording or in Parking**: with recording off the phone is usually in the hand, so nothing counts as an impact and nothing starts by itself. With the car standing, a shock within 4 s of touching the screen is ignored too. The vertical is measured from gravity, so the phone can sit in any position.
 - Same thresholds on Android and iPhone (decision: no per-platform tuning).
-- Hard braking (`useHardBrake`, 0.45–0.75 g) is noted in the trip, the score and as a GoPro tag, and sent as text on Telegram if that alert is on. It does not save the clip.
+- Hard braking (`useHardBrake`, 0.45–0.75 g) is noted in the trip and the score, and sent as text on Telegram if that alert is on. It does not save the clip.
 - Possible accident (`useDrivingSensors`): ≥ 2.5 g with the same shape as an impact (the phone may fall out of its mount), above 25 km/h followed by a stop within 10 s → saved and sent on Telegram.
 - Test: `node --experimental-strip-types tools/impact/check_impact.mts`.
 
@@ -103,7 +103,7 @@ Auto runs while driving until you pick a value yourself. A picked value stays ex
 - **Record with the camera off records the trip without video** 🧪, for a phone in a mount that cannot see the road: route, speed, g-force, pitch and roll, braking, turns, potholes, OBD, map limits, trip report and score. The status shows *TRIP* instead of *REC*. The dashboard has its own *Record the trip* button. Impacts are counted and can send the Telegram text, without a clip; the Save button only says there is no clip. It also goes on in the background, on iPhone too, and the switch to Parking and back works the same.
 - Turning the camera off while recording keeps the trip going without video; turning it back on resumes the video in the same trip. A trip with no video at all says *Recorded without video* in its summary (`TripSummary.noVideo`).
 - In Offroad the track is always recorded, so Record with the camera off only says so.
-- While it is off nothing else starts it (charger, driving off from Parking, cooling down): the charger and driving off start the trip without video. In Parking the accelerometer still sends alerts, without a clip. The Live page gets no video. GoPro stops with the recording.
+- While it is off nothing else starts it (charger, driving off from Parking, cooling down): the charger and driving off start the trip without video. In Parking the accelerometer still sends alerts, without a clip. The Live page gets no video.
 - Remembered 🧪: after the app is reopened the camera stays as it was left (`settings.cameraOff.off`, `src/lib/cameraPower.ts`). Nothing starts recording by itself.
 
 **On screen while it is off** (Day, Night, Parking, Offroad), chosen in *Quick access* (first row while the camera is off) or *Settings → Screen and theme*:

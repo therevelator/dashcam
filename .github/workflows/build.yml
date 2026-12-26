@@ -28,7 +28,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
-      - name: Teste HUD (zone, coada de alerte), impact, secrete și protocolul GoPro
+      - name: Teste HUD (zone, coada de alerte), impact, secrete
         run: |
           node --experimental-strip-types tools/hud/check_hud.mts
           node --experimental-strip-types tools/layout/check_layout.mts
@@ -42,7 +42,6 @@ jobs:
           node --experimental-strip-types tools/nav-app/check_nav.mts
           node --experimental-strip-types tools/secrets/check_secrets.mts
           node --experimental-strip-types tools/live-page/check_public_links.mts
-          node --experimental-strip-types tools/gopro/check_gopro.mts
           node --experimental-strip-types tools/parking/check_parking.mts
           node --experimental-strip-types tools/signs-model/check_signs_load.mts
           node --experimental-strip-types tools/signs-model/check_sign_filter.mts

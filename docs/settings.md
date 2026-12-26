@@ -10,7 +10,7 @@ What changes during a drive, without opening the menu. Everything is saved and i
 
 - **Save clip** and **OBD screen** (with OBD on) are big green tiles at the start, because they are actions, not switches. *Save clip* closes the panel and is missing while the camera is off.
 - Links: *Offroad mode*, *Navigation*, *Show the way back*, *3D map* (the last three not in Parking), *Dashboard*, *All settings*.
-- Switches: microphone, alerts, signs, OBD widgets, GoPro (once paired), speed, g-force, coordinates, compass, zoom buttons, screen on.
+- Switches: microphone, alerts, signs, OBD widgets, speed, g-force, coordinates, compass, zoom buttons, screen on.
 - Choices: what is on screen while the camera is off, HUD preset, theme, top bar, bottom area with OBD, text-only HUD, orientation, OBD widget position.
 
 ## Settings menu ✅ / 🧪
