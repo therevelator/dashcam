@@ -45,7 +45,7 @@ export const GForceSection = memo(function GForceSection({ j }: { j: Journal }) 
       </View>
       {!st.axes && (
         <Text style={styles.muted}>
-          {t('Axa de mers a telefonului nu era încă determinată pe acest drum, așa că frânările și virajele nu pot fi separate. Se determină automat după câteva accelerări și frânări (sau Setări → Senzori → Calibrează).')}
+          {t('Axa de mers a telefonului nu era încă determinată pe acest drum, așa că frânările și virajele nu pot fi separate. Se determină automat după câteva accelerări și frânări (sau Setări → Video și imagine → Calibrează orizontul).')}
         </Text>
       )}
       {st.axes ? (

@@ -4,7 +4,7 @@
 
 Saved clips stay clean. The overlay is chosen when you export (**Send** → *With overlay* / without), and the choice is remembered (`settings.overlay`, `exportOverlay`). Optional: burn the overlay right at save time (`stampVideo`, off by default).
 
-Overlay elements (each can be checked in Settings and per export): speed, sign limit (round sign, red background over the limit), signs (stay until the next one; Stop, Yield and keep-right / left signs 12 s, as on screen), position, altitude, grade, heading, g-force, street, OBD values. The limit circle follows the limit that was on screen at each second (stored in every GPS sample of the clip's track, 7th value; older clips rebuild it from the signs). The text is computed in JS per second (`src/lib/overlay.ts`); signs are 1/9 of the frame height at most, never taller than the text box; native code only draws it (Media3 on Android, AVFoundation on iPhone).
+Overlay elements (one list for clips and photos, checked in *Settings → Export and privacy* or per export): speed, sign limit (round sign, red background over the limit), signs (stay until the next one; Stop, Yield and keep-right / left signs 12 s, as on screen), position, altitude, grade, heading, g-force, street, OBD values. The limit circle follows the limit that was on screen at each second (stored in every GPS sample of the clip's track, 7th value; older clips rebuild it from the signs). The text is computed in JS per second (`src/lib/overlay.ts`); signs are 1/9 of the frame height at most, never taller than the text box; native code only draws it (Media3 on Android, AVFoundation on iPhone).
 
 ## Re-encoding for sharing 🧪
 
@@ -12,14 +12,14 @@ All exports go through one native pipeline (`ShareFormat.kt` / `VideoStamper.kt`
 
 ## Without sound 🧪
 
-*No sound* in the export sheet, or always from *Settings → Privacy and evidence*. See [privacy.md](privacy.md#sound-and-vin-).
+*No sound* in the export sheet, or always from *Settings → Export and privacy*. See [privacy.md](privacy.md#sound-and-vin-).
 
 ## Plate blur 🧪
 
 Plates only (no faces). The local loop recording is never blurred: it is the evidence. Blur applies to what leaves the phone.
 
 - At export: *Blur plates* / *No blur* (mode **strict**: detector on every frame).
-- Telegram clips (Parking alert 15 s, accident, whole clip) and Live frames: *Settings → Overlay and plates → Blur plates on Live and Telegram* (on by default). Telegram uses mode **fast** (detector on every 3rd frame of the 720p copy, same bitrate so it stays under 50 MB). If blurring fails, the alert still goes out, unblurred.
+- Telegram clips (Parking alert 15 s, accident, whole clip) and Live frames: *Settings → Export and privacy → Blur plates on Live and Telegram* (on by default). Telegram uses mode **fast** (detector on every 3rd frame of the 720p copy, same bitrate so it stays under 50 MB). If blurring fails, the alert still goes out, unblurred.
 - Mosaic: 6 × 2 cells per plate box plus a small per-cell brightness jitter (the old 10 × 3 grid was about one cell per character, too weak). Boxes have a safety margin.
 
 ### Android
@@ -52,7 +52,7 @@ ZIP with the clip(s) (rear + front), a full PDF report (`raport.pdf`), the trip 
 
 ## Photo stamp 🧪
 
-Photos have a sidecar `.json` from capture time; at export you pick plain / with location / with overlay / with OBD (`settings.photoOverlay`). Native `PhotoStamp` draws on a copy.
+Photos have a sidecar `.json` from capture time; at export *With overlay* writes the same elements as on clips (`settings.overlay`, on or off with `overlayPhotos`). Native `PhotoStamp` draws on a copy.
 
 ## Screenshots
 

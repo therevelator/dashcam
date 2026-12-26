@@ -39,7 +39,7 @@ export async function renderOverlay(
   label = labelFor(input),
   /** clipul de la care luăm traseul (pentru copii din cache, ex. varianta cu blur) */
   trackFrom = input,
-  /** elementele alese la export (implicit cele din Setări → Overlay) */
+  /** elementele alese la export (implicit cele din Setări → Export și confidențialitate) */
   elements?: OverlaySettings,
 ): Promise<void> {
   const track = readTrack(trackFrom)

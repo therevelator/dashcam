@@ -10,7 +10,7 @@ import { ChoiceRow, colors, TextButton, ToggleRow } from '../ui'
 
 /**
  * Sursele de date și ce se vede pe ecranul Offroad. Aceeași listă în bara de jos a ecranului și în
- * Setări → Condus → Offroad.
+ * Setări → La volan → Offroad.
  */
 export function DataConfig({ onOpenObd }: { onOpenObd?: () => void }) {
   useLang()

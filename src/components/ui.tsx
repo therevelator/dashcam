@@ -73,6 +73,11 @@ export function SearchScope({ query, children }: { query: string; children: Reac
   return <SearchCtx.Provider value={{ q: fold(query.trim()), hit: () => {} }}>{children}</SearchCtx.Provider>
 }
 
+/** Conținut fără rânduri de setări (hărțile de descărcat): la căutare nu se vede. */
+export function Unsearchable({ children }: { children: ReactNode }) {
+  return useContext(SearchCtx).q ? null : children
+}
+
 /** se potrivește textul (în română sau în limba afișată)? */
 function useSearchMatch(label: string): boolean {
   const { q, hit } = useContext(SearchCtx)

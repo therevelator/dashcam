@@ -5,7 +5,7 @@ import { colors } from '../components/ui'
 import { type Lang, LANGS } from '../i18n'
 import { Text } from '../components/scaled'
 
-/** Prima pornire: alegerea limbii (engleza e preselectată). Se poate schimba oricând din Setări → Afișaj. */
+/** Prima pornire: alegerea limbii (engleza e preselectată). Se poate schimba oricând din Setări → Sistem. */
 export function LanguageScreen({ onDone }: { onDone: (lang: Lang) => void }) {
   const insets = useSafeAreaInsets()
   const [sel, setSel] = useState<Lang>('en')
@@ -14,7 +14,7 @@ export function LanguageScreen({ onDone }: { onDone: (lang: Lang) => void }) {
       <View style={styles.box}>
         <Text style={styles.title}>{sel === 'ro' ? 'Alege limba' /* i18n-ignore */ : 'Choose your language'}</Text>
         <Text style={styles.sub}>
-          {sel === 'ro' ? 'O poți schimba oricând din Setări → Afișaj.' /* i18n-ignore */ : 'You can change it anytime in Settings → Display.'}
+          {sel === 'ro' ? 'O poți schimba oricând din Setări → Sistem.' /* i18n-ignore */ : 'You can change it anytime in Settings → System.'}
         </Text>
         <View style={styles.list}>
           {LANGS.map((l) => (

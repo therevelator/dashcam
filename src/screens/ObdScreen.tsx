@@ -358,7 +358,6 @@ function OverlayPicker({
         ).map(([v, l]) => (
           <Chip key={v} text={l} on={o.widgetStyle === v} onPress={() => set({ widgetStyle: v })} th={th} />
         ))}
-        <Chip text={o.showInHud ? tr('Afișate') : tr('Ascunse')} on={o.showInHud} onPress={() => set({ showInHud: !o.showInHud })} th={th} />
       </View>
     </View>
   )

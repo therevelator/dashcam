@@ -31,7 +31,7 @@ The phone stays in the car (on a power bank or the car's USB) with the app open,
 
 - Every time you enter Parking the first Telegram message has the location (address, Maps/Waze buttons, pin) and the Live link. The app waits up to 40 s for the tunnel; otherwise it says why the link is missing.
 - All Parking messages (alert, clip, summary, resume) include the location and the Live link.
-- `parking.liveLink` (off on a new install, kept on for older ones) starts the Live server and tunnel in Parking even if Live is otherwise off. Video is only sent while someone has the page open. See [live.md](live.md).
+- `parking.liveLink` (off on a new install, kept on for older ones) is *Live in Parking* in *Settings → Live and Monitoring*, separate from Live while driving. Video is only sent while someone has the page open. See [live.md](live.md).
 
 ## Park button 🧪
 
@@ -45,8 +45,8 @@ Code: `src/components/hud/ParkButton.tsx`, `goParking` in `src/screens/CameraScr
 
 ## Clips 🧪
 
-- Everything filmed in Parking is named `PARCARE_…` and shown only in *Clips → Parking*.
-- They have their own space, `parking.maxGb` (*Settings → Parking → Space for parking clips*, default 5 GB). When they no longer fit, or free space drops under the minimum, the **oldest are deleted automatically**, hits included. The newest one is never deleted. Clips from older versions follow the same rule.
+- Everything filmed in Parking is named `PARCARE_…` and shown in *Clips → Parking* and in *All*.
+- They have their own space, `parking.maxGb` (*Settings → Storage → Space for parking clips*, default 5 GB). When they no longer fit, or free space drops under the minimum, the **oldest are deleted automatically**, hits included. The newest one is never deleted. Clips from older versions follow the same rule.
 - The bookmark keeps a clip for good (green border); tapping it again gives the clip back to automatic deletion.
 - *Delete all* empties the section, kept clips included, after one confirmation.
 

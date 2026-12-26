@@ -2,7 +2,7 @@ import { N_ } from '../i18n'
 /**
  * Regulile de circulație pentru limita de viteză, pe țări (autoturisme, fără remorcă, categoria B).
  *
- * Ce se aplică (vezi și explicația din Setări → Semne):
+ * Ce se aplică (vezi și explicația din Setări → Viteză, limite și semne):
  * 1. Limita de pe un indicator (sau din hartă, dacă e pusă acolo) are prioritate.
  * 2. Fără indicator, se aplică limita generală a țării după tipul drumului:
  *    localitate / în afara localității / drum expres / autostradă / zonă rezidențială.

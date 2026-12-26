@@ -199,7 +199,7 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
         {!settings.plates.save ? (
           <>
             <Text style={styles.muted}>
-              {t('Citirea numerelor e oprită (Setări → Numere de înmatriculare → „Salvează numerele găsite”). Numerele rămân doar pe telefon, lângă clip.')}
+              {t('Citirea numerelor e oprită (Setări → Export și confidențialitate → „Salvează numerele găsite”). Numerele rămân doar pe telefon, lângă clip.')}
             </Text>
             <View style={styles.actions}>
               <Pressable

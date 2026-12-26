@@ -62,7 +62,7 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 
 - ✅ / 🧪 Six themes: Frost (default), Neon, Crystal, Military, Carbon, Retro; or text only.
 - 🧪 **Quick access** for what changes during a drive, with *Save clip* and *OBD screen* as big green tiles.
-- ✅ Searchable menu, English and Romanian, *System status* with *Fix* buttons. 🧪 Tablet layout.
+- 🧪 Settings on 13 pages, one *Downloads* list. ✅ Searchable menu, English and Romanian, *System status* with *Fix* buttons. 🧪 Tablet layout.
 
 ## User flows
 
@@ -74,8 +74,8 @@ The short version. Every step, with the exact names on screen, is in [docs/user-
 | [Record a drive](docs/user-flows.md#2-record-a-drive-) | **Record** → drive → Record again → *Trip summary* |
 | [Save a clip](docs/user-flows.md#3-save-a-clip-) | triple tap, or *Quick access → Save clip* |
 | [Leave the phone watching the parked car](docs/user-flows.md#4-park-and-leave-the-phone-watching-) | **P** → leave → alert on Telegram → **Resume driving**, or just drive off |
-| [Send a clip](docs/user-flows.md#5-find-and-send-a-clip-) | *Menu → Recordings* → share → overlay, blur or evidence pack |
-| [Look at a trip](docs/user-flows.md#6-look-at-a-trip---) | *Menu → Recordings → Trips* → trip → PDF, ZIP, GPX… |
+| [Send a clip](docs/user-flows.md#5-find-and-send-a-clip-) | *Menu → Clips* → share → overlay, blur or evidence pack |
+| [Look at a trip](docs/user-flows.md#6-look-at-a-trip---) | *Menu → Trips* → trip → PDF, ZIP, GPX… |
 | [Change the screen](docs/user-flows.md#7-change-what-is-on-screen-) | *Quick access* → switches, theme; map button for the small map |
 | [Drive without the camera](docs/user-flows.md#8-drive-with-the-camera-off-) | camera button → map, sensors or OBD → Record for the trip only |
 | [Go offroad](docs/user-flows.md#10-offroad-track-) | [download the maps](docs/user-flows.md#9-download-the-maps-) → *Quick access → Offroad mode* → *Set to zero* → drive → *Finish* |
@@ -83,8 +83,8 @@ The short version. Every step, with the exact names on screen, is in [docs/user-
 | [Navigate](docs/user-flows.md#11-navigate-to-a-place-) | *Quick access → Navigation* → search → option → *Start navigation* |
 | [Go back the way I came](docs/user-flows.md#12-find-the-way-back-) | *Quick access → Show the way back* → follow the blue arrow |
 | [Connect the car](docs/user-flows.md#13-connect-the-car-over-obd-) | adapter in, ignition on → *Settings → OBD-II* → search → pick |
-| [Get alerts on Telegram](docs/user-flows.md#14-telegram-alerts---) | `@BotFather` token → *Verify* → *Start* in the bot → *Detect* → test |
-| [Watch from a browser](docs/user-flows.md#15-watch-the-car-live-) | *Settings → Live* → who can watch → *Send link* |
+| [Get alerts on Telegram](docs/user-flows.md#14-telegram-alerts---) | `@BotFather` token → *Connect* → *Start* in the bot |
+| [Watch from a browser](docs/user-flows.md#15-watch-the-car-live-) | *Settings → Live and Monitoring* → who can watch → *Send link* |
 
 Also there: [Monitoring](docs/user-flows.md#16-someone-else-drives-), [the day report](docs/user-flows.md#17-the-day-report-), [starting with the car](docs/user-flows.md#18-start-with-the-car-), [reporting a problem](docs/user-flows.md#19-report-a-problem-).
 
@@ -126,7 +126,7 @@ IronGate Drive e o aplicație de dashcam pentru Android și iPhone. Interfața e
 | Înregistrez un drum | **Record** → conduc → Record din nou → rezumatul călătoriei |
 | Salvez un clip | triplu tap pe imagine sau *Acces rapid → Salvează clipul* |
 | Las telefonul de pază în parcare | **P** → plec → alertă pe Telegram → **Reia condusul** sau pornesc pur și simplu |
-| Trimit un clip | *Meniu → Înregistrări* → partajare → overlay, blur sau pachet de probe |
+| Trimit un clip | *Meniu → Clipuri* → partajare → overlay, blur sau pachet de probe |
 | Merg offroad | descarc hărțile → *Acces rapid → Mod Offroad* → *Pune la zero* → conduc → *Încheie* |
 | Văd numele vârfurilor | descarc fișierul *Navigație, România* → Offroad → butonul cu munte |
 | Navighez fără semnal | *Acces rapid → Navigație* → caut → aleg varianta → *Pornește navigația* |

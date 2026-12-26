@@ -1,6 +1,6 @@
 # Offroad mode 🧪
 
-*Quick access → Offroad mode* or *Settings → Driving → Offroad*. Off by default. A separate area of the app: while it is on, its screen takes the place of the camera screen and the dashboard. The track continues with another app open or the screen off 🧪, see [recording.md](recording.md#background-); on iPhone without video.
+*Quick access → Offroad mode* or *Settings → Offroad*. Off by default. A separate area of the app: while it is on, its screen takes the place of the camera screen and the dashboard. The track continues with another app open or the screen off 🧪, see [recording.md](recording.md#background-); on iPhone without video.
 
 - **Entering** pauses the normal trip, closes its clip and records the track on its own (recording starts if the phone is in the mount).
 - **Stopping the recording does not end the track.** Only *Finish* does (also reached from *Exit* at the top, the phone's back button and the switch in Settings, always with a question). All recording then stops and the full summary opens. Nothing starts by itself afterwards, not even a drive that was recording before Offroad: that trip is closed at the moment Offroad began.
@@ -15,7 +15,7 @@ Code: `src/lib/offroadCore.ts` (calculations, runs in Node), `src/lib/offroad.ts
 
 *Settings → Offroad → Where the phone is*, also the *Phone in mount* button on the Offroad screen, green while it is on. **In the mount** uses everything. **In a pocket or elsewhere** turns off roll, pitch, the rollover warning and the magnetometer, because they describe the phone and not the car; the heading then comes only from GPS above 1 m/s and keeps the last value when stopped. A phone without a magnetometer uses the same GPS heading. Track, backtrack and obstacles work in both.
 
-*Settings* in the bottom bar is the only settings entry on the Offroad screen: offline map, phone and warnings, what is on screen, and a link to all app settings. The same list (`OffroadOptions`) is in Settings → Driving → Offroad. It shows each data source with its state (phone sensors, GPS, car) and lets you hide each value, show it as a number, or as a number with a chart. The first choice is ours (`src/lib/offroadTiles.ts`); values from OBD beyond the usual ones are in the same list. With OBD-II on, the screen shows car values, the connection state and engine problems; they come over Bluetooth, so they work wherever the phone is.
+*Settings* in the bottom bar is the only settings entry on the Offroad screen: offline map, phone and warnings, what is on screen, and a link to all app settings. The same list (`OffroadOptions`) is in *Settings → Offroad*, with a link to *System → Downloads* instead of the map list. It shows each data source with its state (phone sensors, GPS, car) and lets you hide each value, show it as a number, or as a number with a chart. The first choice is ours (`src/lib/offroadTiles.ts`); values from OBD beyond the usual ones are in the same list. With OBD-II on, the screen shows car values, the connection state and engine problems; they come over Bluetooth, so they work wherever the phone is.
 
 ## Phone and tablet
 

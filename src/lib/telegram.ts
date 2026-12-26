@@ -254,7 +254,7 @@ export async function verifyBotToken(token: string): Promise<{ username: string;
 
 /**
  * Chat ID-ul îl aflăm din ultimul mesaj primit de bot: trimite-i /start din Telegram
- * de pe telefonul care trebuie să primească alertele, apoi apasă „Detectează”.
+ * de pe telefonul care trebuie să primească alertele, cât „Conectează” așteaptă.
  */
 export async function detectChatId(token: string): Promise<{ id: string; name: string } | null> {
   const res = await fetch(`https://api.telegram.org/bot${token.trim()}/getUpdates`).catch(() => {

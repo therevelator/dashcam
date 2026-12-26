@@ -16,20 +16,42 @@ What changes during a drive, without opening the menu. Everything is saved and i
 ## Settings menu ✅ / 🧪
 
 - Hamburger menu with zones and pages (`MenuZone` / `MenuPage` in `SettingsScreen.tsx`). Portrait: list → page. Landscape: two columns.
-- **Recordings** (the Clips tabs: Trips, Impact, Saved, Loop, Potholes, Driver score) is the first zone. Back from Clips returns to the menu.
+- One setting is in one place. *Quick access* has its own switches for what changes during a drive.
+
+| Zone | Page | What is in it |
+|---|---|---|
+| Recordings | *Trips*, *Clips* | links to the [Recordings screen](recording.md#saving-clips-); back returns to the menu |
+| Recording | *Video and image* | modes, automatic night mode, bitrate, stabilization, photos, exposure, horizon level, *Advanced* |
+| | *Impact and saving* | impact sensitivity (driving, Parking), accident detection, double / triple tap, seconds after the event |
+| | *Storage* | loop size, parking clips, minimum free space, SD card, gallery, how long data is kept |
+| | *Export and privacy* | overlay for clips and photos, plates and blur, sound, clip fingerprints |
+| At the wheel | *Speed, limits and signs* | alerts off, speed beep, one tolerance for map and signs, map limit, sign recognition |
+| | *Log and score* | trip log, trip summary, braking, acceleration, potholes, barometer, fatigue, car axis under *Advanced* |
+| | *Offroad*, *Dashboard* | Offroad options; link to the dashboard |
+| Parking | *Parking and auto start* | detection, alerts, quiet hours, charger, Bluetooth |
+| Connections | *OBD-II*, *OBD screen* | adapter, errors, values on the camera screen; link to the OBD screen |
+| | *Telegram* | connecting the bot, which messages go out |
+| | *Live and Monitoring* | when Live runs, who can watch, what they see, someone else driving |
+| App | *Screen and theme* | theme, how much shows, top bar, orientation, brightness, camera off |
+| | *System* | language, units, *Downloads*, heat, cameras, sensors, about |
+| | *System status*, *Send log* | links |
+
+- **How much shows on the camera screen**: *Little* (Drive HUD preset), *Everything* (Telemetry preset, compass on), *Text only*, or *My choice*, which opens one switch per value.
+- **Downloads** (*System*): the maps for Offroad and navigation, the speed limit map and the sign model, each with its size and what it is for. The other pages link here.
+- Settings from older versions are carried over once at start (`unifyOld` in `src/lib/settings.ts`).
 - **Search** at the top: rows built with the `ui.tsx` components (`Row`, `ToggleRow`, `ChoiceRow`, `FieldRow`, `TextButton`) hide themselves when they do not match; empty sections disappear.
 - **Modes** are Day, Night and Parking. Modes made by hand (*+ New mode*, *Duplicate*) are gone; saved ones are dropped at the first start and an active one becomes Day, or Parking if it was a parking mode.
-- **Advanced** 🧪 is a folded section at the end of a page: high-resolution codecs (Android) and HDR video in *Video and image*, the diagnostic mode in *Traffic signs*. Search finds what is inside (`folded` on `Section` in `ui.tsx`).
-- The whole layout is configurable and saved: OBD widgets (style / theme), overlay choices, front camera window position (resettable).
+- **Advanced** 🧪 is a folded section at the end of a page: high-resolution codecs (Android) and HDR video in *Video and image*, the diagnostic mode under signs, the car axis in *Log and score*, silent messages and Chat ID in *Telegram*, heat protection steps in *System*. Search finds what is inside (`folded` on `Section` in `ui.tsx`).
+- The layout is configurable and saved: OBD values (how many, style, theme), overlay choices, front camera window position (resettable).
 - `settings.json` is also written to `settings.bak.json`; if the main file is broken, the copy is loaded.
 
 ## Language
 
-English by default. On first start a language screen (English preselected); later *Settings → Display → Language*. Romanian and English. Details for developers: [build.md](build.md#translations).
+English by default. On first start a language screen (English preselected); later *Settings → System → Language*. Romanian and English. Details for developers: [build.md](build.md#translations).
 
 ## System status
 
-*Settings → System → System status*: checklist with a *Fix* button for each item: camera, microphone (only if a mode records sound), location (+ precise on iPhone), GPS on, battery optimization and Samsung "Restricted", power saving, display over other apps, notifications (Android 13+), space, SD card. Shown once after the first-start permissions (and once after an update). Red items also appear in the startup check.
+*Settings → System status*: checklist with a *Fix* button for each item: camera, microphone (only if a mode records sound), location (+ precise on iPhone), GPS on, battery optimization and Samsung "Restricted", power saving, display over other apps, notifications (Android 13+), space, SD card. Shown once after the first-start permissions (and once after an update). Red items also appear in the startup check.
 
 ## Widget and shortcuts
 
@@ -42,7 +64,7 @@ English by default. On first start a language screen (English preselected); late
 
 ## Debug log 🧪
 
-*Settings → System → Send log* opens the phone's mail app with a draft to the support address and `debug-log.txt` attached (share sheet if there is no mail app). Nothing leaves the phone without that.
+*Settings → Send log* opens the phone's mail app with a draft to the support address and `debug-log.txt` attached (share sheet if there is no mail app). Nothing leaves the phone without that.
 
 - `src/lib/debugLog.ts` writes one file per day in `Documents/debug`, 7 days, at most about 2 MB a day: console, uncaught errors, on-screen messages, journal events, screens, camera and recording state, settings changes (values only for switches and numbers), and once a minute the free space and temperature.
 - `redact()` runs on every line: tokens, passwords, chat ids, e-mail addresses, full links and exact coordinates (2 decimals stay). New code must not log a secret and count on it.

@@ -67,7 +67,7 @@ export const TripTerrain = memo(function TripTerrain({ s }: { s: OffroadSummary 
         )}
       </View>
       {source && source.schema !== 'own' && (
-        <Text style={[st.muted, { marginTop: 6 }]}>{tr('Fără curbe de nivel: ele vin din harta României pentru Offroad. O descarci din Setări → Condus → Offroad sau din harta completă.')}</Text>
+        <Text style={[st.muted, { marginTop: 6 }]}>{tr('Fără curbe de nivel: ele vin din harta României pentru Offroad. O descarci din Setări → Sistem → Descărcări sau din harta completă.')}</Text>
       )}
       <View style={st.chips}>
         {paints.map((x) => (

@@ -352,7 +352,7 @@ export function CameraOffDash({
             />
           </View>
         ) : (
-          !hero && <Text style={[st.sub, { textAlign: 'center', marginTop: 40 }]}>{tr('Alege ce vrei să vezi din Setări → Ecran și temă → Când camera e oprită.')}</Text>
+          !hero && <Text style={[st.sub, { textAlign: 'center', marginTop: 40 }]}>{tr('Alege ce vrei să vezi din Setări → Ecran și temă.')}</Text>
         )}
         {hero && (
           <DragSide atEnd={n > 0 && conf.speedEnd} row={!portrait} w={heroW} h={heroH} spanW={w} spanH={bodyH} onSide={(speedEnd) => setOff({ speedEnd })}>

@@ -142,7 +142,7 @@ interface Props {
   /** ecranul de cameră e vizibil (nu suntem în setări / clipuri) */
   visible: boolean
   onOpenSettings: () => void
-  /** deschide călătoria abia încheiată în Clipuri → Călătorii */
+  /** deschide călătoria abia încheiată în Înregistrări → Călătorii */
   onOpenTrip: (start: number) => void
   /** ecranul Condus / Telemetrie */
   onOpenDrive?: () => void
@@ -150,8 +150,8 @@ interface Props {
   onOpenOffroad?: () => void
 }
 
-/** motivul scris de useHardBrake (în ambele limbi) */
-const isBrakeReason = (reason: string) => /^(Frânare bruscă|Hard braking)/.test(reason)
+/** „Impact: posibil accident …”, scris de detecția de accident */
+const isAccidentReason = (reason: string) => /posibil accident|possible accident/.test(reason)
 
 /**
  * Suprapunerea dintre segmente: următorul pornește cu 1 s înainte să se închidă cel curent. Pe iOS
@@ -441,7 +441,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     // în Parcare pauza e normală, iar pastila Parcare o spune deja
     if (!SIGNS_SUPPORTED || !settings.signs.enabled || signsAutoOff || offroad || parking || camOff) return null
     const m = signs.modelStatus
-    if (m.state === 'missing') return { tone: 'warn', text: tr('Semne: model lipsă (Setări → Semne)') }
+    if (m.state === 'missing') return { tone: 'warn', text: tr('Semne: model lipsă (Setări → Sistem → Descărcări)') }
     if (m.state === 'downloading') return { tone: 'warn', text: tr('Semne: se descarcă modelul…') }
     if (m.state === 'error') return { tone: 'error', text: tr('Semne: descărcarea a eșuat') }
     if (signsPaused)
@@ -574,7 +574,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         ...(backThird ? [{ resolutionBias: backThird }] : []),
         // HDR 10-bit (HLG), doar dacă e cerut și camera îl are; altfel nimic (SDR implicit)
         ...(hdrVideo ? [{ videoDynamicRange: CommonDynamicRanges.ANY_HDR }] : []),
-        // stabilizarea din Setări → Senzori; pe Android vechi oprită explicit (procesare în plus pe fiecare cadru 4K)
+        // stabilizarea din Setări → Video și imagine; pe Android vechi oprită explicit (procesare în plus pe fiecare cadru 4K)
         ...(stabilize
           ? [{ videoStabilizationMode: 'standard' as const }]
           : IS_OLD_ANDROID
@@ -696,18 +696,14 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     return l ? `\n${l}` : ''
   }
   const wantsAlert = useCallback((reason: string) => {
-    const t = settings.telegram
-    if (isParkingReason(reason)) return t.onImpact && t.events.parking !== false
-    // frânarea bruscă stă în Salvate, dar pe Telegram urmează comutatorul „din mers”, nu pe cel de salvare manuală
-    if (isBrakeReason(reason)) return t.impactWhileDriving && t.onImpact
-    if (!reason.startsWith('Impact')) return t.onManualSave
-    // Supraveghere: impactul / accidentul din mers pleacă (cu clip); frâna bruscă merge ca text, separat
-    const sv = getSettings().surveillance
-    if (!parkingRef.current && sv.enabled && sv.impact) return t.onImpact
-    // în mers, gropile / frânele bruște nu mai pleacă pe Telegram (alerte „din senin”); accidentul da
-    if (!parkingRef.current && !t.impactWhileDriving && !/posibil accident|possible accident/.test(reason)) return false
-    return t.onImpact
-  }, [settings.telegram])
+    const st = getSettings()
+    if (isParkingReason(reason)) return st.telegram.events.parking !== false
+    if (!reason.startsWith('Impact')) return false
+    // accidentul probabil pleacă mereu; gropile și frânele bruște din mers nu
+    if (isAccidentReason(reason)) return true
+    if (parkingRef.current) return st.telegram.events.parking !== false
+    return st.surveillance.enabled && st.surveillance.impact
+  }, [])
   // Ultima poziție bună: fix-ul live dispare după 5 s fără semnal (ex. parcat sub acoperiș), iar
   // alertele de parcare plecau atunci fără locație.
   const lastFix = useRef<{ latitude: number; longitude: number } | null>(null)
@@ -728,6 +724,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           location: g,
           silent: o.silent ?? false,
           liveUrl: publicLiveUrl(),
+          // la condus Telegramul e oprit; accidentul probabil trece
+          force: isAccidentReason(reason),
         }),
       )
     },
@@ -773,6 +771,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           location: g ?? (await whereNow()),
           silent: false,
           liveUrl: publicLiveUrl(),
+          force: isAccidentReason(reason),
         })
       })
     },
@@ -1064,15 +1063,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // ---- Live: pagină cu video + hartă + viteză servită de telefon; poziția și pe Telegram ----
   // serverul și tunelul rămân active cât e pornit Live-ul, chiar dacă aplicația trece în fundal
   // (serviciu de prim-plan): linkul nu moare când ieși din aplicație. Video doar cu ecranul pe app.
-  // în Parcare linkul (video la cerere) merge și cu Live oprit, ca să intre în alerte
+  // se alege separat pentru Parcare (linkul intră în alerte) și pentru condus
   const surv = settings.surveillance.enabled
-  const liveOn = settings.live.enabled || (parking && settings.parking.liveLink) || surv
+  const liveOn = (parking ? settings.parking.liveLink : settings.live.enabled) || surv
   /** restul overlay-ului pentru pagina Live (completat mai jos, unde se calculează limita etc.) */
   const liveExtraRef = useRef<object>({})
   const liveStatus = useLive({
     active: liveOn,
     // camera oprită: altfel pagina ar primi la nesfârșit ultima imagine, ca și cum ar fi de acum
-    video: !camOff && (parking || settings.live.videoWhileDriving || (surv && settings.surveillance.video)),
+    video: !camOff && (parking || settings.live.videoWhileDriving),
     foreground: appActive,
     telegram: settings.live.telegramLocation || (surv && settings.surveillance.liveLocation),
     // de la prima treaptă termică (cald, 45 °C) video-ul Live merge la 1 cadru/s
@@ -1445,7 +1444,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     if (s.offroad.enabled) return noOffroadParking()
     const pm = s.modes.find((m) => m.isParking)
     if (!pm) {
-      notify(tr('Nu există niciun mod Parcare. Setări → Moduri'), 'error')
+      notify(tr('Nu există niciun mod Parcare. Setări → Video și imagine'), 'error')
       return
     }
     if (tripActive()) {
@@ -1638,7 +1637,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       if (t.enabled && !t.token.trim()) {
         // doar cu alertele Telegram pornite din Setări; oprite = nu avertizăm și nu scriem în Jurnal
         // setările sunt pe fiecare telefon; după ce există un token nu mai avertizăm (cerința lui Ionut)
-        parkingNote(tr('Parcare: niciun token Telegram pe acest telefon, alertele nu pleacă. Setări → Alerte Telegram'), 'error')
+        parkingNote(tr('Parcare: niciun token Telegram pe acest telefon, alertele nu pleacă. Setări → Telegram'), 'error')
         journalEvent('telegram', tr('Parcare fără alerte Telegram: niciun token'), 1)
       } else if (telegramReady(t) && t.events.parking !== false) {
         // Primul mesaj din Parcare (la fiecare intrare, și prin butonul „Parcare”): locația (adresă,
@@ -2607,7 +2606,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         speedColor={speedTint}
         obdKeys={
           settings.obd.enabled && settings.obd.showInHud && !parking
-            ? (settings.obd.hudKeys ?? []).slice(0, settings.obdHudMax ?? undefined)
+            ? (settings.obd.hudKeys ?? []).slice(0, settings.obd.deckCount)
             : null
         }
         onObd={onOpenObd ? () => (touch(), onOpenObd()) : undefined}

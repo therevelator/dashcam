@@ -164,7 +164,7 @@ export function JournalList({ onPlay, openStart }: { onPlay: (uri: string) => vo
         <Text style={styles.empty}>
           {settings.journal.enabled
             ? tr('Nicio călătorie încă. Se salvează singure cât înregistrezi la condus (drumurile sub un minut nu intră): traseul pe hartă, vitezele, scorul, evenimentele, opririle și clipurile.')
-            : tr('Jurnalul e oprit din Setări → Jurnal de călătorie, deci se păstrează doar rezumatul.')}
+            : tr('Jurnalul e oprit din Setări → Jurnal și scor, deci se păstrează doar rezumatul.')}
         </Text>
       }
       renderItem={({ item }) => <JournalRow item={item} mph={mph} on={split && item.id === shown?.id} onPress={() => setOpen({ id: item.id })} />}

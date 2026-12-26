@@ -23,7 +23,7 @@ flowchart LR
   QA[Quick access]
   MENU[Menu]
   OFF[Offroad]
-  CLIPS[Clips]
+  CLIPS[Recordings]
   DASH[Dashboard]
   OBD[OBD screen]
   MAP[3D map]
@@ -86,13 +86,13 @@ More: [recording.md](recording.md#saving-clips-).
 2. Leave the phone in its mount, on a power bank or the car's USB. On iPhone keep the app on screen.
 3. The app records only when something happens. Alerts go to Telegram if it is [set up](#14-telegram-alerts---).
 4. When you come back, press **Resume driving** (the same button, green), or just drive off. Within 20 minutes it is the same trip, later a new one.
-5. See what happened in *Menu → Recordings → Loop*, then the *Parking* tab. The bookmark keeps a clip; the others are deleted, oldest first, when they pass 5 GB.
+5. See what happened in *Menu → Clips → Parking*. The bookmark keeps a clip; the others are deleted, oldest first, when they pass 5 GB.
 
 P is not available in Offroad. More: [parking.md](parking.md).
 
 ## 5. Find and send a clip ✅
 
-1. *Menu → Recordings*: *Saved*, *Impact* or *Loop* (all of them, saved ones green, impacts red). *Parking* and *Offroad* clips have their own tabs.
+1. *Menu → Clips*: *All* (saved ones green, impacts red), or only *Saved*, *Impact*, *Parking* or *Offroad*.
 2. Tap a clip to play it. The icons beside it: bookmark (keep a loop clip), ⓘ (details of a kept clip), map, padlock, share, delete.
 3. Tap share and choose:
    - **No blur**: the clip as it is.
@@ -106,18 +106,18 @@ More: [overlay-export.md](overlay-export.md), [privacy.md](privacy.md).
 
 ## 6. Look at a trip ✅ / 🧪
 
-1. *Menu → Recordings → Trips*, then a trip.
+1. *Menu → Trips*, then a trip.
 2. At the top: duration, distance, top speed, score and the exports (PDF, ZIP with clips, GPX, CSV, JSON, text).
 3. Below: map with events, speed and altitude, traffic, stops, signs, potholes, OBD, kept clips.
 4. *Driver score* and *Potholes* are tabs of the same screen.
 
-A drive is kept in full only with *Settings → Driving → Trip log* on (the default). More: [driving.md](driving.md#trips---).
+A drive is kept in full only with *Settings → Log and score → Write a log for every trip* on (the default). More: [driving.md](driving.md#trips---).
 
 ## 7. Change what is on screen 🧪
 
 1. Press the sliders button for *Quick access*.
 2. Switch parts on and off (speed, g-force, coordinates, compass, signs, OBD widgets, zoom buttons), pick the theme, HUD preset, top bar or orientation. It applies at once and is kept.
-3. **Small map:** the map button in the top bar. Tap the map for the full one. Touch and hold it, then drag it anywhere; portrait and landscape keep their own place. *Settings → Display → On the camera screen → Small map position → Reset* puts it back.
+3. **Small map:** the map button in the top bar. Tap the map for the full one. Touch and hold it, then drag it anywhere; portrait and landscape keep their own place. *Settings → Screen and theme → Small map position → Reset* puts it back.
 
 More: [themes.md](themes.md), [settings.md](settings.md#quick-access-), [offroad-map.md](offroad-map.md#small-map-over-the-camera).
 
@@ -134,7 +134,7 @@ More: [recording.md](recording.md#camera-off-).
 
 ## 9. Download the maps 🧪
 
-*Settings → Driving → Offroad*, first section. Best on Wi-Fi, with the app open. Romania only, except the areas.
+*Settings → System → Downloads*, or *Settings* on the Offroad screen. Best on Wi-Fi, with the app open. Romania only, except the areas.
 
 | Download | Size | What it gives |
 |---|---|---|
@@ -143,7 +143,7 @@ More: [recording.md](recording.md#camera-off-).
 | Navigation, Romania | 180 MB | search, routes, marked trails **and the names of the peaks** |
 | Areas in other countries | up to 50 MB each | the area on screen, up to 70 by 70 km, without track grades or contour lines |
 
-The speed limit map and the sign model are separate and download by themselves when needed.
+The speed limit map and the sign model are in the same list; they also download by themselves when needed.
 
 ## 10. Offroad track 🧪
 
@@ -180,7 +180,7 @@ It follows only a road you have recorded. More: [offroad.md](offroad.md#backtrac
 ## 13. Connect the car over OBD 🧪
 
 1. Plug the adapter in and turn the ignition on.
-2. *Settings → Sensors and car → OBD-II → Use the OBD-II adapter*.
+2. *Settings → OBD-II → Use the OBD-II adapter*.
 3. Bluetooth LE: *Search BLE adapters* and pick it; do not pair it in the phone's settings. Classic (Android): pair it in the phone's Bluetooth settings first, then pick it from the list.
 4. *Quick access → OBD screen* shows gauges and charts. The pin puts a value on the camera screen; the check mark also puts it in the overlay.
 5. An engine problem shows on the camera screen as *Stop now* or *You can continue*. *Read errors* and *Clear errors* are on the OBD screen.
@@ -190,27 +190,26 @@ More: [obd.md](obd.md).
 ## 14. Telegram alerts ✅ / 🧪
 
 1. On your own phone, in Telegram: `@BotFather` → `/newbot`, copy the token.
-2. On the car phone: *Settings → Notifications → Telegram alerts*, paste the token, *Verify*.
-3. On your own phone, open the new bot and press *Start*.
-4. On the car phone: *Detect*, then *Send a test*.
+2. On the car phone: *Settings → Telegram*, paste the token, *Connect*.
+3. On your own phone, open the new bot and press *Start*. The car phone notices by itself and sends a test message.
 
-Alerts go out in Parking; while driving only the exceptions listed in [telegram.md](telegram.md#when-messages-are-sent).
+Alerts go out in Parking. While driving, a probable accident always goes out, plus the exceptions listed in [telegram.md](telegram.md#when-messages-are-sent).
 
 ## 15. Watch the car live 🧪
 
 Video is Android only.
 
-1. *Settings → Parking → Live*, turn it on and choose who can watch: *Same Wi-Fi* or *From anywhere*.
+1. *Settings → Live and Monitoring*: turn on *Live in Parking*, *Live while driving* or both, and choose who can watch: *Same Wi-Fi* or *From anywhere*.
 2. *Send link*, or open the link that arrives on Telegram.
 3. In the browser: picture, map, speed, camera, zoom and quality. The car phone shows how many are watching.
 4. *New key* makes the links sent so far stop working.
 
-For Parking only, turn on *Settings → Parking → Parking → Live link in alerts*. More: [live.md](live.md).
+While driving the page has video only with *Video while driving too* on (the default). More: [live.md](live.md).
 
 ## 16. Someone else drives 🧪
 
 1. Set up [Telegram](#14-telegram-alerts---) first.
-2. *Settings → Parking → Monitoring → Monitoring mode*. **Tell the driver**: a badge on the camera screen says it too.
+2. *Settings → Live and Monitoring → Monitoring mode*. **Tell the driver**: a badge on the camera screen says it too.
 3. Choose the alerts: speed, leaving a zone, harsh driving, impact.
 4. You get the position on a map, the alerts and an end-of-trip report on Telegram, plus the Live link on Android.
 
@@ -218,14 +217,14 @@ More: [live.md](live.md#supervision-mode-).
 
 ## 17. The day report 🧪
 
-1. *Menu → Recordings → Trips → Day report*: pick the day, then the PDF or *ZIP with clips*.
-2. To get it by itself every day, set *Daily summary time* in *Telegram alerts*.
+1. *Menu → Trips → Day report*: pick the day, then the PDF or *ZIP with clips*.
+2. To get it by itself every day, set *Daily summary time* in *Settings → Telegram*.
 
 More: [driving.md](driving.md#daily-report-).
 
 ## 18. Start with the car 🧪
 
-1. *Settings → Parking → Auto start*: when the charger connects, when the car's Bluetooth connects, or both. Pick the car from the list.
+1. *Settings → Parking and auto start*: when the charger connects, when the car's Bluetooth connects, or both. Pick the car from the list.
 2. Leave the app open; the camera cannot be started from the background.
 3. When power or Bluetooth goes, the app records a few more seconds and closes the clip.
 
@@ -233,7 +232,7 @@ More: [recording.md](recording.md#graceful-stop-and-auto-start).
 
 ## 19. Report a problem 🧪
 
-1. *Settings → System → System status* first: most problems show there, with a *Fix* button.
-2. *Settings → System → Send log* opens an e-mail draft with what the app did in the last 7 days. Nothing is sent until you send it.
+1. *Settings → System status* first: most problems show there, with a *Fix* button.
+2. *Settings → Send log* opens an e-mail draft with what the app did in the last 7 days. Nothing is sent until you send it.
 
 More: [settings.md](settings.md#debug-log-).

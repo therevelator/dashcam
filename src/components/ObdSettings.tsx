@@ -153,7 +153,7 @@ export function ObdSection({ onOpenObd }: { onOpenObd?: () => void } = {}) {
               <View style={styles.actions}>
                 <TextButton title={scanning ? t('Se caută… (8 s)') : t('Caută adaptoare BLE')} onPress={() => !scanning && void scan()} />
                 {!!o.address && <TextButton title={t('Reconectează')} onPress={() => void obdRestart()} />}
-                {!!onOpenObd && <TextButton title={t('Ecranul OBD (grafice)')} onPress={onOpenObd} />}
+                {!!onOpenObd && <TextButton title={t('Ecranul OBD')} onPress={onOpenObd} />}
               </View>
             </>
           ) : (
@@ -177,7 +177,7 @@ export function ObdSection({ onOpenObd }: { onOpenObd?: () => void } = {}) {
                 <TextButton title={t('Reîncarcă lista')} onPress={refresh} />
                 <TextButton title={t('Setări Bluetooth')} onPress={() => Linking.sendIntent('android.settings.BLUETOOTH_SETTINGS').catch(() => {})} />
                 {!!o.address && <TextButton title={t('Reconectează')} onPress={() => void obdRestart()} />}
-                {!!onOpenObd && <TextButton title={t('Ecranul OBD (grafice)')} onPress={onOpenObd} />}
+                {!!onOpenObd && <TextButton title={t('Ecranul OBD')} onPress={onOpenObd} />}
               </View>
             </>
           )}
@@ -297,7 +297,6 @@ export function ObdSection({ onOpenObd }: { onOpenObd?: () => void } = {}) {
             )}
           </View>
           <ToggleRow label={t('Reconectare automată')} hint={t('La pornirea aplicației și când revine adaptorul / mașina.')} value={o.autoConnect} onChange={(autoConnect) => set({ autoConnect })} />
-          <ToggleRow label={t('Widgeturile OBD pe ecranul principal')} hint={t('Valorile, aspectul și poziția se aleg pe ecranul OBD (pioneza de pe fiecare grafic).')} value={o.showInHud} onChange={(showInHud) => set({ showInHud })} />
           <ToggleRow label={t('Verifică erorile motorului')} hint={t('La conectare și la 5 minute; erorile noi apar pe ecran, în Jurnal și pe Telegram.')} value={o.checkDtc} onChange={(checkDtc) => set({ checkDtc })} />
           <ToggleRow
             label={t('Probleme motor pe ecran')}

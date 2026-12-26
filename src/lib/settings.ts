@@ -150,8 +150,8 @@ export interface AppSettings {
   signs: SignsSettings
   speedMap: SpeedMapSettings
   overlay: OverlaySettings
-  photoOverlay: PhotoOverlaySettings
-  tripStats: TripStatsSettings
+  /** aceleași elemente și pe poze, la export; oprit = poza simplă */
+  overlayPhotos: boolean
   plates: PlatesSettings
   thermal: ThermalSettings
   journal: JournalSettings
@@ -198,8 +198,8 @@ export interface AppSettings {
    * Presetul doar setează toggle-urile de mai jos; orice toggle schimbat după => 'custom'.
    */
   hudPreset: HudPreset
-  /** câte widgeturi OBD pe ecranul camerei (null = toate cele bifate) */
-  obdHudMax: number | null
+  /** o dată: Live are „Când merge” separat pentru Parcare și condus */
+  liveWhenMigrated?: boolean
 }
 
 /** opțiunile temelor (Setări și Acces rapid); textele se traduc la afișare */
@@ -214,12 +214,12 @@ export const DECK_OBD_OPTIONS: { value: ObdSettings['deck']; label: string }[] =
 
 export type HudPreset = 'drive' | 'telemetry' | 'custom'
 
-type HudPresetValues = Pick<AppSettings, 'showSpeed' | 'showGForce' | 'showGps' | 'zoomButtons' | 'obdHudMax'>
+type HudPresetValues = Pick<AppSettings, 'showSpeed' | 'showGForce' | 'showGps' | 'zoomButtons'>
 
 /** Valorile fiecărui preset HUD (toggle-urile individuale rămân unde sunt, presetul doar le setează). */
 export const HUD_PRESETS: Record<Exclude<HudPreset, 'custom'>, HudPresetValues> = {
-  drive: { showSpeed: true, showGForce: false, showGps: false, zoomButtons: true, obdHudMax: 2 },
-  telemetry: { showSpeed: true, showGForce: true, showGps: true, zoomButtons: true, obdHudMax: null },
+  drive: { showSpeed: true, showGForce: false, showGps: false, zoomButtons: true },
+  telemetry: { showSpeed: true, showGForce: true, showGps: true, zoomButtons: true },
 }
 
 function withPreset(s: AppSettings, preset: Exclude<HudPreset, 'custom'>): AppSettings {
@@ -232,12 +232,11 @@ function matchesPreset(s: AppSettings, preset: Exclude<HudPreset, 'custom'>) {
     s.showSpeed === v.showSpeed &&
     s.showGForce === v.showGForce &&
     s.showGps === v.showGps &&
-    s.zoomButtons === v.zoomButtons &&
-    s.obdHudMax === v.obdHudMax
+    s.zoomButtons === v.zoomButtons
   )
 }
 
-/** Aplică un preset HUD (Setări → Afișaj, Acces rapid). 'custom' lasă toggle-urile cum sunt. */
+/** Aplică un preset HUD (Acces rapid; în Setări: Puțin / Tot / Ales de mine). 'custom' lasă toggle-urile cum sunt. */
 export function applyHudPreset(preset: HudPreset) {
   updateSettings((s) => (preset === 'custom' ? { ...s, hudPreset: 'custom' } : withPreset(s, preset)))
 }
@@ -273,23 +272,6 @@ export interface OverlaySettings {
   obd?: boolean
 }
 
-/** Overlay-ul pozelor (ultima alegere din meniul de export rămâne salvată). */
-export interface PhotoOverlaySettings {
-  /** false = poza simplă, fără nimic desenat */
-  enabled: boolean
-  speed: boolean
-  /** coordonatele */
-  location: boolean
-  /** altitudinea și direcția */
-  details: boolean
-  /** strada și localitatea (geocodare, cere internet la export) */
-  street: boolean
-  /** ultimul semn și limita de viteză */
-  signs: boolean
-  /** valorile OBD-II din clipa pozei */
-  obd: boolean
-}
-
 /** Numerele de înmatriculare găsite în clipuri, salvate doar pe telefon, lângă clip. */
 export interface PlatesSettings {
   /** se pot căuta și salva (din detaliile clipului) */
@@ -298,18 +280,6 @@ export interface PlatesSettings {
   autoOnSave: boolean
   /** numerele altora pixelate în ce pleacă singur din telefon: cadrele Live și clipurile trimise pe Telegram */
   blurOutgoing: boolean
-}
-
-/** Ce statistici apar în rezumatul de călătorie. */
-export interface TripStatsSettings {
-  /** accelerări bruște, viraje strânse (din GPS) */
-  drivingEvents: boolean
-  /** timp și maxim peste limita recunoscută */
-  overLimit: boolean
-  /** urcare / coborâre totală */
-  elevation: boolean
-  /** scor de condus 0–100 */
-  score: boolean
 }
 
 /** Protecție termică: telefonul în parbriz, la soare, se poate încinge. */
@@ -449,16 +419,12 @@ export interface SignsSettings {
 
 /** Live: pagină cu video + hartă + viteză, servită chiar de telefon; poziția și pe Telegram. */
 export interface LiveSettings {
-  /** serverul pornește în modul Parcare */
+  /** Live la condus (Zi, Noapte); în Parcare îl pornește `parking.liveLink` */
   enabled: boolean
-  /** și la condus (doar poziție + viteză; video doar dacă e bifat `videoWhileDriving`) */
-  whileDriving: boolean
   videoWhileDriving: boolean
   port: number
   /** cheia din link; goală = se generează la prima pornire */
   key: string
-  /** cadre pe secundă trimise cât se uită cineva (1–5) */
-  fps: number
   /** poziție live pe Telegram (hartă care se mișcă în chat) + viteza, cât e pornit */
   telegramLocation: boolean
   /** s-a răspuns o dată la „Cine poate vedea?” */
@@ -494,8 +460,6 @@ export interface SurveillanceSettings {
   report: boolean
   /** poziția live pe hartă în Telegram, cu viteza */
   liveLocation: boolean
-  /** video Live la condus (altfel doar hartă + overlay) */
-  video: boolean
 }
 
 /** Limita de viteză din harta descărcată (OpenStreetMap), după poziția GPS: fără cameră, merge și noaptea. */
@@ -548,7 +512,7 @@ export interface ParkingSettings {
   alertFar: boolean
   /** în intervalul ăsta alertele fără lovitură vin fără sunet */
   quietHours: { enabled: boolean; from: number; to: number }
-  /** în Parcare linkul Live (video la cerere) intră în alerte, chiar dacă Live e oprit în rest */
+  /** Live în Parcare: linkul (video la cerere) intră în alerte, chiar dacă Live e oprit la condus */
   liveLink: boolean
   /** butonul Parcare: dacă reiei condusul în atâtea minute, călătoria continuă (oprirea e o pauză) */
   resumeMin: number
@@ -568,16 +532,7 @@ export interface TelegramSettings {
   chatId: string
   /** trimite și clipul, nu doar mesajul */
   sendVideo: boolean
-  /** alertă la impact (detecția din accelerometru) */
-  onImpact: boolean
-  /**
-   * impactul / frâna bruscă din MERS pe Telegram (implicit nu: gropile și frânele dădeau alerte „din
-   * senin”); accidentul probabil (g mare + oprire) pleacă oricum, sub „Alertă la impact”
-   */
-  impactWhileDriving: boolean
-  /** alertă și la salvare manuală (tap / buton) */
-  onManualSave: boolean
-  /** ce alte evenimente pleacă pe Telegram (impactul și salvarea manuală au comutatoarele de mai sus) */
+  /** ce evenimente pleacă pe Telegram; accidentul probabil pleacă mereu */
   events: Record<TelegramEvent, boolean>
   /** ora (0–23) la care pleacă rezumatul zilei, dacă e bifat */
   dailyHour: number
@@ -587,7 +542,7 @@ export interface TelegramSettings {
   richDetails: boolean
 }
 
-/** Evenimentele care pot pleca pe Telegram, pe lângă impact / salvare manuală. */
+/** Evenimentele care pot pleca pe Telegram. */
 export type TelegramEvent =
   | 'parking'
   | 'recStopped'
@@ -655,7 +610,7 @@ export interface ObdSettings {
    * în locul busolei, călătoriei și stării; info = rămân panourile obișnuite
    */
   deck: 'auto' | 'info'
-  /** câte valori OBD încap în zona de jos */
+  /** câte valori OBD apar pe ecranul camerei */
   deckCount: 4 | 6 | 8
   /** fereastra graficelor de pe ecranul OBD, minute */
   chartMin: number
@@ -772,15 +727,11 @@ export const defaultSettings = (): AppSettings => ({
   topBar: 'collapsed',
   // instalare nouă: tot ce au panourile de jos (presetul Telemetry)
   hudPreset: 'telemetry',
-  obdHudMax: null,
   telegram: {
     enabled: false,
     token: '',
     chatId: '',
     sendVideo: true,
-    onImpact: true,
-    impactWhileDriving: false,
-    onManualSave: false,
     events: {
       parking: true,
       recStopped: true,
@@ -841,8 +792,7 @@ export const defaultSettings = (): AppSettings => ({
     telegram: true,
     obd: true,
   },
-  photoOverlay: { enabled: false, speed: true, location: true, details: false, street: false, signs: true, obd: true },
-  tripStats: { drivingEvents: true, overLimit: true, elevation: true, score: true },
+  overlayPhotos: false,
   plates: { save: false, autoOnSave: false, blurOutgoing: true },
   thermal: {
     enabled: true,
@@ -856,7 +806,7 @@ export const defaultSettings = (): AppSettings => ({
   journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
   privacy: { rawTelemetryDays: 30, platesDays: 7, integrity: true, muteExports: false, liveObd: true, liveTelemetry: true },
   // la o instalare nouă nu pleacă nimic din telefon până nu cere omul (vezi liveAsk)
-  live: { enabled: false, whileDriving: false, videoWhileDriving: true, port: 8080, key: '', fps: 3, telegramLocation: true, tunnel: false },
+  live: { enabled: false, videoWhileDriving: true, port: 8080, key: '', telegramLocation: true, tunnel: false },
   surveillance: {
     enabled: false,
     speedKmh: 0,
@@ -869,7 +819,6 @@ export const defaultSettings = (): AppSettings => ({
     impact: true,
     report: true,
     liveLocation: true,
-    video: true,
   },
   exposureCtl: { comp: null, roadMetering: true, skyGuard: true, hdrVideo: false },
   sensors: {
@@ -918,6 +867,7 @@ export const defaultSettings = (): AppSettings => ({
   deckMigrated: true,
   nightSynced: true,
   autoExposureMigrated: true,
+  liveWhenMigrated: true,
 })
 
 export const activeMode = (s: AppSettings): Mode =>
@@ -960,6 +910,28 @@ const THEMES: readonly string[] = ['frost', 'neon', 'crystal', 'military', 'carb
 /** cum pornea Live până la build 135 */
 const LIVE_BEFORE = { enabled: true, tunnel: true }
 
+/** Setările unite sau scoase: valoarea veche trece în cea rămasă, apoi dispare din fișier. */
+function unifyOld(merged: AppSettings, parsed: Partial<AppSettings>) {
+  type Old = Record<string, unknown>
+  const old = parsed as unknown as Record<string, Old | undefined>
+  const drop = (o: unknown, ...keys: string[]) => keys.forEach((k) => delete (o as Old)[k])
+  // două comutatoare pentru parcare: era pornită doar dacă erau amândouă
+  if (old.telegram?.onImpact === false) merged.telegram.events.parking = false
+  drop(merged.telegram, 'onImpact', 'impactWhileDriving', 'onManualSave')
+  // pozele au acum aceleași elemente ca video-ul
+  if (parsed.overlayPhotos == null && typeof old.photoOverlay?.enabled === 'boolean') merged.overlayPhotos = old.photoOverlay.enabled
+  // Live pornit însemna și în Parcare
+  if (!parsed.liveWhenMigrated) {
+    if (merged.live.enabled) merged.parking.liveLink = true
+    merged.liveWhenMigrated = true
+  }
+  // video la condus are un singur comutator; cu Supravegherea pornită rămâne cum era
+  if (merged.surveillance.enabled && old.surveillance?.video === true) merged.live.videoWhileDriving = true
+  drop(merged.surveillance, 'video')
+  drop(merged.live, 'fps', 'whileDriving')
+  drop(merged, 'photoOverlay', 'tripStats', 'obdHudMax')
+}
+
 function load(): AppSettings {
   try {
     const parsed = readParsed()
@@ -986,8 +958,6 @@ function load(): AppSettings {
     merged.signs = { ...d.signs, ...(parsed.signs ?? {}) }
     merged.speedMap = { ...d.speedMap, ...(parsed.speedMap ?? {}) }
     merged.overlay = { ...d.overlay, ...(parsed.overlay ?? {}) }
-    merged.photoOverlay = { ...d.photoOverlay, ...(parsed.photoOverlay ?? {}) }
-    merged.tripStats = { ...d.tripStats, ...(parsed.tripStats ?? {}) }
     merged.plates = { ...d.plates, ...(parsed.plates ?? {}) }
     merged.thermal = { ...d.thermal, ...(parsed.thermal ?? {}) }
     merged.journal = { ...d.journal, ...(parsed.journal ?? {}) }
@@ -1005,6 +975,7 @@ function load(): AppSettings {
     // linkul fix prin Cloudflare a fost scos: ce a rămas din el nu se mai păstrează
     for (const k of ['relayUrl', 'relayId', 'relaySecret', 'relayVersion']) delete (merged.live as unknown as Record<string, unknown>)[k]
     merged.surveillance = { ...d.surveillance, ...(parsed.surveillance ?? {}) }
+    unifyOld(merged, parsed)
     merged.zoom = { ...(parsed.zoom ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
     // landscape-ul fix implicit bloca rotirea pe telefoanele noi (Note 8, Moto G04): trecem pe automat, o dată
@@ -1028,7 +999,6 @@ function load(): AppSettings {
     // cu toate widgeturile OBD
     if (parsed.hudPreset == null) {
       merged.hudPreset = 'custom'
-      merged.obdHudMax = null
       merged.showGForce = parsed.showGForce ?? true
       merged.showGps = parsed.showGps ?? true
     }
