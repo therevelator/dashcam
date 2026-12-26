@@ -139,7 +139,8 @@ All the work that started on 2026-12-21 and is on `main`:
 
 From the latest pushes:
 
-- **Offline navigation and the car drawing:** passed on the Android 14 emulator (`nav` suite); on iPhone compiled only. The voice was never heard, and names over the camera assume a 66° lens.
+- **Build 144 as a whole:** the merged code passed the type check and all check scripts, and on the Android 14 emulator the suites `flow`, `themes`, `drive`, `bg`, `offroad`, `way`, `mini`, `slope` and `expo`, plus `tls` on Android 9 with the certificates of Android 7.0. The `camoff` suite often freezes the whole emulator while turning the screen; it did so on older code too and passes when run again.
+- **Offline navigation and the car drawing:** search, routes, start, next turn, marked trails, places over the camera and the car passed on the Android 14 emulator just before the merge. The step for a new route after leaving the road is not confirmed: the car drives cross-country in the test and the script does not recognise the answer. On build 144 the `nav` suite stopped at its own mistake (it tapped the keyboard suggestion instead of the place). On iPhone compiled only. The voice was never heard, and names over the camera assume a 66° lens.
 - **HTTPS on Android 7:** the servers were checked against the certificate list of Android 7.0, not on an Android 7 phone. To check: the map download on the Galaxy S6 Edge+.
 - **4x4 recommended:** simulated drives and emulator only. To check on a real hill: whether the shown slope matches a road sign, and that it stays quiet on ordinary roads.
 - **Button bar without the OBD button:** browser pictures of all ten themes in both orientations only.
@@ -200,6 +201,7 @@ Older features still unconfirmed include OBD-II with a real adapter, plate blur,
 - **Temporary branch `signs-data`:** training of model v4 is over, so the owner can delete it. Never merge it.
 - **Single time base and sensor hub:** branch `claude/project-thread-livk3g`, not merged. Do not take its secrets or settings changes; `main` already has a newer version.
 - **[PR #6](https://github.com/therevelator/dashcam/pull/6)** (technical specs) is open and was in conflict with `main`.
+- **IronGate Moto:** a second app for motorcyclists from the same code, only with Offroad, on branch `claude/project-thread-ta2gfv`; not in build 144 and never tried on a phone. It was made before build 143, so it has to be merged with the navigation and car changes in Offroad first (`Inclinometer.tsx`, `OffroadSettings.tsx`, `OffroadScreen.tsx`).
 - **Clean-up:** `.gradle/` cache files under `modules/dashcam-storage/android/` were committed by mistake, and many old `claude/project-thread-*` branches remain. Ask before deleting.
 - **Known leftover:** `telegram-queue.json` can briefly hold a Live link in unsent messages.
 

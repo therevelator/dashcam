@@ -445,7 +445,7 @@ def navigate(a):
     a.say(sh(f'ls -la {FILES}/offroad-map')); a.shot('cautare')
     write('vf Leaota'); a.shot('cautare-leaota'); a.say(a.texts())
     a.check(bool(a.find(r'2\.?133')), 'găsește vf. Leaota, 2133 m'); a.land(True); time.sleep(2); a.shot('cautare-landscape'); a.land(False)
-    a.tap('^Leaota$'); t0 = time.time(); ok = a.wait('^Recomandat$', 90); a.say(f'rutele în {time.time() - t0:.0f} s')
+    a.tap(', Leaota, Vârf'); t0 = time.time(); ok = a.wait('^Recomandat$', 90); a.say(f'rutele în {time.time() - t0:.0f} s')
     a.check(bool(ok), 'calculează drumurile'); time.sleep(6); both('alegere')
     a.say(sh(f'ls -la {FILES}/offroad-map; du -sm {FILES}/offroad-map'))
     a.check(bool(a.find('^Cu mașina, apoi pe jos$')), 'recomandă mașina, apoi pe jos')
@@ -460,7 +460,7 @@ def navigate(a):
     # capătul drumului, apoi poteca
     a.tap('^Oprește navigația$'); time.sleep(2); a.check(not a.find('până la Leaota'), 'navigația se oprește')
     a.gps.lat, a.gps.lon = road[-12]; time.sleep(5)
-    a.tap('^Acces rapid$'); a.scroll_to('^Navigație$', 6); a.tap('^Navigație$'); time.sleep(4); a.shot('cautare-a-doua'); write('vf Leaota'); a.tap('^Leaota$'); a.wait('^Recomandat$', 60); time.sleep(4); a.shot('aproape'); a.say(a.texts())
+    a.tap('^Acces rapid$'); a.scroll_to('^Navigație$', 6); a.tap('^Navigație$'); time.sleep(4); a.shot('cautare-a-doua'); write('vf Leaota'); a.tap(', Leaota, Vârf'); a.wait('^Recomandat$', 60); time.sleep(4); a.shot('aproape'); a.say(a.texts())
     a.back(); time.sleep(1); a.check(bool(a.find('^Trasee marcate$')), 'Înapoi duce la căutare'); a.tap('^Trasee marcate$'); time.sleep(3); a.shot('trasee'); a.say(a.texts())
     a.tap('Vârful Leaota', 40); a.check(bool(a.wait('^Recomandat$', 60)), 'drumul până la traseul marcat'); time.sleep(5); a.shot('traseu-marcat'); a.say(a.texts()); a.back()
     if not a.find('^Acces rapid$'): a.back(); time.sleep(1)
