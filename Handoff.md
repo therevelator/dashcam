@@ -21,7 +21,7 @@ The repository is **public**. Never write keys, tokens, passwords, Live links, e
 - **A push to `main` builds the APK and IPA** and publishes a public `build-N` release. A newer push cancels a build still running, so check the Actions tab first. If the owner asks for a push without a build, put `[skip ci]` in the message of the last commit pushed: no build starts and a running one is left alone.
 - **The owner does the phone testing.** Say when something is ready and what was not tested. Never report a feature as working on a phone unless the owner confirmed it.
 - **Reply in Romanian.** Commit messages and code comments are mostly Romanian; `docs/` is in English.
-- When a feature changes, update its page in `docs/`, with ✅ / 🧪 / 🚧 as explained in [docs/README.md](docs/README.md).
+- When a feature changes, update its page in `docs/`, with ✅ / 🧪 / 🚧 as explained in [docs/README.md](docs/README.md). If what the user presses changes, update [docs/user-flows.md](docs/user-flows.md) and the feature and flow tables in [README.md](README.md) too (the Romanian summary there included). Use the names on screen, from `src/i18n/en.ts`.
 
 - **The public page follows the app:** every app change also updates the dashcam page on irongate.ie, including its settings guide. The site is not in this repository; pass on what changed and which settings were added, removed or renamed.
 
@@ -232,6 +232,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
+| 2026-12-26 | `855fc6c` | none, docs only | README with all the features and the user flows; new [docs/user-flows.md](docs/user-flows.md) with every step and a map of the screens; old statements in `docs/` corrected (zoom limit, button bar, menu paths, new-install HUD preset, clip overlap on Android, no face blur) |
 | 2026-12-26 | `855fc6c` | 149 | Save clip and OBD screen moved from the button bar (every theme) to big green tiles in *Quick access*; the small map is moved anywhere by touch and hold and keeps its place; mountain button and peak names on the horizon of the Offroad 3D map |
 | 2026-12-26 | `98523a4` | 148 | Peaks over the Offroad camera: the owner could not turn them on because the navigation download was missing and nothing said so; now a message gives the reason, and a mountain button by the compass opens them or the download. Labels stay when the phone is lifted towards the peaks. The car is chosen by make, then model (183 models), or typed by hand with the closest shape |
 | 2026-12-26 | `857f81a` | 147 | Parking pressed just as the car stops stays in Parking; until the car is seen standing, going back to driving takes 10 s of movement instead of 3 |
@@ -241,4 +242,3 @@ Do not start these unless the owner asks:
 | 2026-12-25 | `48b3d2e` | 143 | OBD widgets button removed from the button bar in every theme (the owner had asked for it; build 141 only dimmed it); the values still show by themselves when the car connects, and can be hidden in Quick access, Settings or on the OBD screen. Offroad settings no longer say the screen must stay on |
 | 2026-12-25 | `f7c3a7a` | 141 | Small map over the camera while driving, with its own button; OBD icon only while connected, green save icon removed from the top bar; 2D / 3D button on the map shown with the camera off, two-finger tilt, map view remembered; Android keeps recording with another app open or the screen off, iPhone keeps GPS, sensors and the trip but not the camera; iPhone rotates again on *Auto* and starts the way the phone is held |
 | 2026-12-25 | `92e44ee` | 140 | The map no longer stops between GPS positions; 3D view close to the ground, with horizon and sky; tall buildings no longer hide the road |
-| 2026-12-25 | `4f8b95c` | 139 | Tilt alerts only with the phone in the mount: red pulsing screen on by default, sound off until turned on by a button, alert angle in the Offroad settings; a phone moved in its mount no longer counts as a tilted car |

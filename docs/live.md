@@ -16,7 +16,7 @@ Watch the car's camera and telemetry in any browser. Android only for video (iPh
 
 - Big speed, cards, g-g bubble, horizon, trip km and average.
 - Rear / Front / GoPro tab (switches the camera live; GoPro only when it is connected, see [gopro.md](gopro.md)).
-- Zoom 1x–10x, resolution 360 / 480 / 720 / 1080, frames 1–60 or *Auto* (drops to Auto by itself when the network cannot keep up).
+- Zoom 1x–3x (as far as the camera goes), resolution 360 / 480 / 720 / 1080, frames 1–60 or *Auto* (drops to Auto by itself when the network cannot keep up).
 - Flash button (blinking torch).
 - Endpoints: `/`, `/state`, `/ack`, `/stream`, `/snap.jpg`, `/cam`, `/flash`, `/quality`, `/fps`, `/zoom`.
 
@@ -36,7 +36,7 @@ The Cloudflare relay (fixed link) was removed on 2026-12-23, because it was too 
 
 ## Supervision mode 🧪
 
-*Settings → Supervision* (`settings.surveillance`), for when someone else drives the car. The camera screen shows a discreet 👁 *Supervision* badge (under the Alerts button), so the driver knows.
+*Settings → Parking → Monitoring* (`settings.surveillance`; the English app calls it *Monitoring*, the Romanian one *Supraveghere*), for when someone else drives the car. The camera screen shows a discreet 👁 *Monitoring* badge (under the Alerts button), so the driver knows.
 
 While it is on:
 - Live is always active (public link), video while driving optional (`video`).

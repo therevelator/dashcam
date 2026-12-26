@@ -2,7 +2,16 @@
 
 ## Main screen
 
-Only the essentials: menu (☰), quick panel, OBD toggle, photo, record, save. Plus the **Parking / Resume driving** and **Alerts** buttons (left side) and the mode, camera and resolution chips. Clips, microphone and the dashboard panel moved to the menu / quick panel.
+The button bar has the menu (☰), *Quick access*, Record with the **P** button (*Parking* / *Resume driving*) next to it, photo and camera on / off. The top bar has the mode, camera and resolution, the small map, exposure and *Alerts*; in the Frost and Neon themes, tap it when it is collapsed.
+
+## Quick access 🧪
+
+What changes during a drive, without opening the menu. Everything is saved and is also in Settings.
+
+- **Save clip** and **OBD screen** (with OBD on) are big green tiles at the start, because they are actions, not switches. *Save clip* closes the panel and is missing while the camera is off.
+- Links: *Offroad mode*, *Navigation*, *Show the way back*, *3D map* (the last three not in Parking), *Dashboard*, *All settings*.
+- Switches: microphone, alerts, signs, OBD widgets, GoPro (once paired), speed, g-force, coordinates, compass, zoom buttons, screen on.
+- Choices: what is on screen while the camera is off, HUD preset, theme, top bar, bottom area with OBD, text-only HUD, orientation, OBD widget position.
 
 ## Settings menu ✅ / 🧪
 
@@ -18,7 +27,7 @@ English by default. On first start a language screen (English preselected); late
 
 ## System status
 
-*Settings → Advanced → System status*: checklist with a *Fix* button for each item: camera, microphone (only if a mode records sound), location (+ precise on iPhone), GPS on, battery optimization and Samsung "Restricted", power saving, display over other apps, notifications (Android 13+), space, SD card. Shown once after the first-start permissions (and once after an update). Red items also appear in the startup check.
+*Settings → System → System status*: checklist with a *Fix* button for each item: camera, microphone (only if a mode records sound), location (+ precise on iPhone), GPS on, battery optimization and Samsung "Restricted", power saving, display over other apps, notifications (Android 13+), space, SD card. Shown once after the first-start permissions (and once after an update). Red items also appear in the startup check.
 
 ## Widget and shortcuts
 
