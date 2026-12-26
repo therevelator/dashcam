@@ -13,21 +13,12 @@ import { useLang } from '../../i18n'
  */
 export const ObdWidgets = memo(function ObdWidgets({
   keys,
-  layout,
   onPress,
-  dense,
-  maxH,
   maxW,
 }: {
   keys: readonly ObdKey[]
-  /** rând (sus) sau coloană (lateral) */
-  layout: 'row' | 'column'
   onPress?: () => void
-  /** landscape, pe lateral: indicatoare mai mici */
-  dense?: boolean
-  /** coloană: înălțimea disponibilă (px); peste ea, valorile trec pe coloane alăturate, nu peste viteză */
-  maxH?: number
-  /** rând: lățimea disponibilă (px); peste ea, valorile trec pe rândul următor */
+  /** lățimea disponibilă (px); peste ea, valorile trec pe rândul următor */
   maxW?: number
 }) {
   useLang()
@@ -38,20 +29,15 @@ export const ObdWidgets = memo(function ObdWidgets({
   const style = o.widgetStyle ?? 'gauges'
   const n = items.length
   // multe valori: indicatoare mai mici
-  const size = dense || n > 6 ? 54 : 64
+  const size = n > 6 ? 54 : 64
   const GAP = style === 'gauges' ? 8 : 12
   const itemW = style === 'gauges' ? size : style === 'bars' ? 86 : 78
-  const itemH = style === 'gauges' ? size + 13 : style === 'bars' ? 42 : 36
   const padH = style === 'gauges' ? 6 : 12
   const padV = style === 'gauges' ? 4 : 7
-  // coloană: câte încap una sub alta, restul pe coloane alăturate
-  const perCol = layout === 'column' ? Math.max(1, Math.floor(((maxH ?? 9999) - padV * 2 + GAP) / (itemH + GAP))) : n
-  const colsN = layout === 'column' ? Math.ceil(n / perCol) : 1
-  const wrap = colsN > 1
   // chenarul intră și el în lățime: fără cele 2 puncte ultima valoare de pe rând cădea dedesubt
   const boxW = (cols: number) => cols * (itemW + GAP) - GAP + padH * 2 + 2
-  // rând: câte încap unul lângă altul, restul pe rândul următor
-  const perRow = layout === 'row' && maxW ? Math.max(1, Math.floor((maxW - padH * 2 - 2 + GAP) / (itemW + GAP))) : n
+  // câte încap unul lângă altul, restul pe rândul următor
+  const perRow = maxW ? Math.max(1, Math.floor((maxW - padH * 2 - 2 + GAP) / (itemW + GAP))) : n
 
   return (
     <Pressable
@@ -59,11 +45,9 @@ export const ObdWidgets = memo(function ObdWidgets({
       disabled={!onPress}
       style={[
         s.box,
-        layout === 'row' ? s.row : s.column,
+        s.row,
         { gap: GAP, paddingHorizontal: padH, paddingVertical: padV },
-        layout === 'row' && perRow < n && { flexWrap: 'wrap', width: boxW(Math.min(perRow, n)) },
-        // pe coloane: rânduri de câte `colsN`, ordinea se citește pe rând
-        wrap && { flexDirection: 'row', flexWrap: 'wrap', width: boxW(colsN) },
+        perRow < n && { flexWrap: 'wrap', width: boxW(Math.min(perRow, n)) },
       ]}
     >
       {items.map((it) => (
@@ -74,7 +58,7 @@ export const ObdWidgets = memo(function ObdWidgets({
           ) : style === 'bars' ? (
             <BarItem it={it} color={th.from} warn={th.warn} alarm={th.alarm} />
           ) : (
-            <NumItem it={it} warn={th.warn} alarm={th.alarm} width={wrap || perRow < n ? itemW : undefined} />
+            <NumItem it={it} warn={th.warn} alarm={th.alarm} width={perRow < n ? itemW : undefined} />
           )}
         </View>
       ))}
@@ -151,12 +135,8 @@ function NumItem({ it, warn, alarm, width }: { it: ObdHudItem; warn: string; ala
   )
 }
 
-/** Punctul „OBD” din linia de stare: verde = citește, portocaliu = contact oprit / erori, gri = neconectat. */
-/**
- * Punctul de stare OBD. dotOnly (starea compactă): doar punctul, cu text numai la probleme
- * (deconectat / eroare / coduri de eroare). Deconectat = roșu, widgeturile rămân cu „—”.
- */
-export const ObdStatusDot = memo(function ObdStatusDot({ textStyle, dotOnly }: { textStyle: object; dotOnly?: boolean }) {
+/** Punctul de stare OBD: verde = citește, portocaliu = contact oprit / coduri de eroare, roșu = deconectat. */
+export const ObdStatusDot = memo(function ObdStatusDot({ textStyle }: { textStyle: object }) {
   const st = useObd()
   const color =
     st.status === 'ready'
@@ -166,11 +146,10 @@ export const ObdStatusDot = memo(function ObdStatusDot({ textStyle, dotOnly }: {
       : st.status === 'ecuOff' || st.status === 'connecting' || st.status === 'init'
         ? '#f5a524'
         : '#ff5a4f'
-  const bad = st.status === 'error' || st.status === 'off' || st.dtcs.length > 0
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
       <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
-      {(!dotOnly || bad) && <Text style={textStyle}>{st.dtcs.length ? `OBD ⚠ ${st.dtcs.length}` : 'OBD' /* i18n-ignore */}</Text>}
+      <Text style={textStyle}>{st.dtcs.length ? `OBD ⚠ ${st.dtcs.length}` : 'OBD' /* i18n-ignore */}</Text>
     </View>
   )
 })
@@ -184,7 +163,6 @@ const s = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.12)',
   },
   row: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start' },
-  column: { flexDirection: 'column', alignItems: 'flex-start' },
   v: { color: '#fff', fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
   u: { color: 'rgba(255,255,255,0.7)', fontSize: 11, fontWeight: '600' },
   k: { color: 'rgba(255,255,255,0.78)', fontSize: 9, fontWeight: '800', letterSpacing: 0.5, marginTop: 1 },

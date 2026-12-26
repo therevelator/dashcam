@@ -61,11 +61,3 @@ Double tap = screenshot with everything on screen (Android `PixelCopy`; iPhone d
 ## Sharing
 
 `src/lib/share.ts` → on Android a native share with the app's own FileProvider (works for internal storage and SD), on iPhone `expo-sharing`.
-
-## Google Drive backup 🧪
-
-- *Settings → Google Drive*. **Android**: *Connect with Google* (native sign-in, no client ID in the app). **iPhone**: code on google.com/device (OAuth device flow, needs GitHub secrets `GDRIVE_CLIENT_ID` / `GDRIVE_CLIENT_SECRET`).
-- Scope `drive.file` (the app only sees its own files).
-- Backs up *Impact* + *Saved* (not the loop), Wi-Fi only, app open, not while driving. Size limit (default 10 GB, oldest copies removed), optional local delete after a verified upload, optional public links (default: only your account).
-- Files are reserved first (metadata only, works on mobile data) so the QR code in the daily report exists before the upload.
-- Google Cloud setup (one time, already done for the official build): Drive API on, consent screen External and published, Android client `com.dashcam.app` with the SHA-1 of the signing key. Privacy policy: irongate.ie/dashcam/privacy-policy.

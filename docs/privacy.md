@@ -10,7 +10,6 @@
 |---|---|---|
 | Raw telemetry (`tele` = g per axis 5/s, `obd` rows per second) | 30 days | removed from the track file; GPS samples, peak g, signs stay (map, overlay, evidence pack keep working) |
 | Recognised plates (`plates`, OCR text) | 7 days | removed from the track file (only shown when *Save plates* is on, which is off by default) |
-| Google Drive copies | until the size limit | copies older than N days are deleted from Drive, except clips already deleted from the phone (only copy) |
 | Debug log (`debug/`) | 7 days | deleted at start and every 6 hours |
 | Trip journals | 90 days | existing setting, *Driving → Trip journal* |
 | Loop / Parking / Saved / Impact clips | — | loop and parking by size (oldest first), Saved / Impact until you delete them |
@@ -54,7 +53,7 @@ Verify on a computer: `node tools/evidence/verify.js <unzipped folder>` (no depe
 - **Live is private until you ask for it**: on a new install Live, the public link and the Parking link are off. Turning one on asks *Who can watch?*: same Wi-Fi, or from anywhere. Phones that already had the app keep their settings.
 
 - **Live**: two toggles decide what the page shows: *OBD values and engine* and *g-force, tilt and trip*. With OBD off the app also stops reading every PID for the viewer. While a video viewer is connected the camera screen shows a blue **"Live: N watching"** badge (also on the black battery-saver screen). The public link goes through a free tunnel service (Serveo or a backup one), which can see the video.
-- **Telegram / Drive**: explained in the same screen (Telegram keeps what we send; Drive sees only app files, public links off).
+- **Telegram**: explained in the same screen (Telegram keeps what we send).
 - **Blur**: the export sheet and the privacy screen say what automatic blur can miss (small/angled/dirty plates, night, faces, audio, car, street names, house numbers) and that the person publishing is responsible under GDPR. Local recordings are never blurred.
 - **Map with the camera off and the small map over the camera** (off until you press its button): without a downloaded map, the tiles around the car come from OpenFreeMap, as in Offroad.
 - **Debug log**: only when you press *Send log*, as an e-mail draft you send yourself. See [settings.md](settings.md#debug-log-).

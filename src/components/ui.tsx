@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native'
 import { t, useLang } from '../i18n'
 import { Ionicons, Text } from './scaled'
 
-/** Tema „Drive”: gri-antracit, carduri puțin mai deschise, verde = bine, portocaliu = atenție, roșu = rău. */
+/** Culorile ecranelor (meniu, liste): gri-antracit, carduri puțin mai deschise, verde = bine, portocaliu = atenție, roșu = rău. */
 export const colors = {
   bg: '#24272c',
   /** bara de sus și cea de navigare */
@@ -83,7 +83,8 @@ function useSearchMatch(label: string): boolean {
   return ok
 }
 
-export function Section({ title, children }: { title: string; children: ReactNode }) {
+/** `folded`: pliată până e atinsă (opțiunile „Avansat”); căutarea o desface singură */
+export function Section({ title, folded, children }: { title: string; folded?: boolean; children: ReactNode }) {
   useLang()
   const { q } = useContext(SearchCtx)
   const [hits, setHits] = useState<string | null>(null)
@@ -91,11 +92,20 @@ export function Section({ title, children }: { title: string; children: ReactNod
   const titleOk = !q || fold(title).includes(q) || fold(t(title)).includes(q)
   const inner = titleOk ? '' : q
   const visible = titleOk || hits === q
+  const [open, setOpen] = useState(!folded)
+  const shown = open || !!q
   return (
     <SearchCtx.Provider value={{ q: inner, hit: () => setHits(q) }}>
       <View style={[styles.section, !visible && { display: 'none' }]}>
-        <Text style={styles.sectionTitle}>{t(title)}</Text>
-        <View style={styles.card}>{children}</View>
+        {folded ? (
+          <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: shown }} style={styles.fold}>
+            <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>{t(title)}</Text>
+            <Ionicons name={shown ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+          </Pressable>
+        ) : (
+          <Text style={styles.sectionTitle}>{t(title)}</Text>
+        )}
+        {shown && <View style={styles.card}>{children}</View>}
       </View>
     </SearchCtx.Provider>
   )
@@ -230,6 +240,7 @@ const styles = StyleSheet.create({
   round: { alignItems: 'center', justifyContent: 'center' },
   roundLabel: { color: '#fff', fontSize: 10, marginTop: 2, textShadowColor: '#000', textShadowRadius: 3 },
   section: { marginBottom: 20 },
+  fold: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, marginBottom: 4 },
   sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '700', marginBottom: 10, marginLeft: 2 },
   card: { backgroundColor: colors.card, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
@@ -258,7 +269,7 @@ const styles = StyleSheet.create({
 })
 
 /**
- * Cifră mare în stilul Drive: partea întreagă mare, zecimalele și unitatea mici, sus
+ * Cifră mare: partea întreagă mare, zecimalele și unitatea mici, sus
  * (ex. 23⁴ km). `value` e deja formatat cu punct sau virgulă zecimală.
  */
 export function BigNum({
@@ -294,7 +305,7 @@ export function BigNum({
   )
 }
 
-/** Card Drive: fundal puțin mai deschis, colțuri mici. */
+/** Card: fundal puțin mai deschis, colțuri mici. */
 export function Card({ children, style }: { children: ReactNode; style?: object }) {
   return <View style={[styles.dcard, style]}>{children}</View>
 }

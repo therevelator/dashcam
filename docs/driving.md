@@ -72,4 +72,4 @@ The potholes passed on a trip also appear on the trip map (*Trips → trip detai
 
 ## Daily report 🧪
 
-*Trips → Day report*: pick a day, get a PDF (each clip = thumbnail + time + ID + QR code to Google Drive if backup is on) or a ZIP (PDF + clips). Also sent on Telegram as a PDF at the chosen hour (never while driving). The last 14 reports are kept in `Documents/reports`.
+*Trips → Day report*: pick a day, get a PDF (each clip = thumbnail + time + ID) or a ZIP (PDF + clips). Also sent on Telegram as a PDF at the chosen hour (never while driving). The last 14 reports are kept in `Documents/reports`.

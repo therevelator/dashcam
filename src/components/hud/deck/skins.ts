@@ -121,8 +121,6 @@ export const SKINS: Record<DeckTheme, Skin> = {
   },
 }
 
-export const isDeckTheme = (t: string): t is DeckTheme => t in SKINS
-
 export const isDialTheme = (t: string): t is DialTheme => t === 'crystal' || t === 'military' || t === 'carbon' || t === 'retro'
 
 /** Mărimile, dintr-un singur loc: același calcul pe telefon, Fold și tabletă, portret și landscape. */
@@ -146,8 +144,8 @@ export interface DeckSize {
 /** De câte ori crește HUD-ul pe tabletă; 1 pe telefon. */
 export const hudScale = (w: number, h: number) => (Math.min(w, h) >= TABLET_MIN ? deckSize(w, h, { left: 0, right: 0 }).u : 1)
 
-/** La fel, pentru temele mai vechi și modul doar text: mai puțin, ca widgeturile OBD să rămână pe un rând. */
-export const classicScale = (w: number, h: number) => Math.min(1.35, hudScale(w, h))
+/** La fel, pentru modul doar text: mai puțin, ca widgeturile OBD să rămână pe un rând. */
+export const textScale = (w: number, h: number) => Math.min(1.35, hudScale(w, h))
 
 export function deckSize(w: number, h: number, insets: { left: number; right: number }): DeckSize {
   const min = Math.min(w, h)

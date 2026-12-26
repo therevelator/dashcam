@@ -74,7 +74,7 @@ export function dailySummaryText(now = new Date()): string {
 
 /**
  * Rezumatul zilei pe Telegram: textul scurt + raportul PDF atașat (hartă, evenimente, gropi,
- * aglomerat, clipuri cu cod QR spre Drive). Dacă PDF-ul nu iese, pleacă doar textul.
+ * aglomerat, clipuri). Dacă PDF-ul nu iese, pleacă doar textul.
  */
 export async function queueDailySummary(d = new Date(), event?: 'daily', force = false) {
   let document: { path: string; mime: string } | undefined

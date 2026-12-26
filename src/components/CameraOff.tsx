@@ -22,7 +22,7 @@ import { formatDuration, liveTrip } from '../lib/trip'
 import { ArcGauge, themeOf } from './obd/Gauges'
 import { DragGrid, DragSide } from './DragTiles'
 import { AlertSlot } from './hud/AlertSlot'
-import { isDeckTheme, SKINS } from './hud/deck/skins'
+import { SKINS } from './hud/deck/skins'
 import { OffroadMap, type OffroadMapRef } from './offroad/OffroadMap'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
@@ -225,7 +225,7 @@ export function CameraOffDash({
   const win = useWindowDimensions()
   const conf = s.cameraOff
   const linked = useObdLinked()
-  const accent = isDeckTheme(s.uiTheme) ? (SKINS[s.uiTheme].zoom ?? SKINS[s.uiTheme].accent) : '#5ce6e0'
+  const accent = SKINS[s.uiTheme].zoom ?? SKINS[s.uiTheme].accent
   const tiltOn = s.offroad.enabled && offroadTilt(s.offroad)
   const on = (id: DashTile) => dashTileOn(conf.tiles, id)
 

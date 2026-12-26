@@ -33,7 +33,6 @@
     "expo-video": "~58.0.14",
     "pbf": "5.2.1",
     "pmtiles": "4.5.0",
-    "qrcode-generator": "^2.0.4",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-fast-tflite": "^3.0.1",

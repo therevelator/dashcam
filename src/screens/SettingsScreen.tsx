@@ -15,7 +15,7 @@ import { ChoiceRow, colors, FieldRow, Header, Row, SearchScope, Section, TextBut
 import type { ClipsTab } from './ClipsScreen'
 import { GAUGE_THEMES } from '../components/obd/Gauges'
 import { EvSlider } from '../components/ExposureControl'
-import { isDeckTheme, UI_THEMES } from '../components/hud'
+import { UI_THEMES } from '../components/hud'
 import { SENSITIVITY_LABELS } from '../components/Overlay'
 import { num } from '../i18n/hud'
 import { useDualPair } from '../hooks/useDualCamera'
@@ -39,7 +39,6 @@ import {
   isDayNight,
   BITRATE_LEVELS,
   type Mode,
-  newMode,
   DECK_OBD_OPTIONS,
   type GaugeTheme,
   TOP_BAR_OPTIONS,
@@ -55,7 +54,6 @@ import { TelegramClient } from '../lib/telegramClient'
 import { clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
 import { queueDailySummary } from '../hooks/useTelegramWatch'
 import { ObdSection } from '../components/ObdSettings'
-import { DriveSection } from '../components/DriveSettings'
 import { SurveillanceSection } from '../components/SurveillanceSettings'
 import { OffroadSection } from '../components/offroad/OffroadSettings'
 import { PrivacySection } from '../components/PrivacySettings'
@@ -147,10 +145,9 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       title: N_('Înregistrare'),
       pages: [
         { id: 'modes', title: N_('Moduri'), icon: 'options-outline', hint: N_('Zi, Noapte, Parcare: cameră, rezoluție, luminozitate'), render: () => <ModesSection /> },
-        { id: 'video', title: N_('Video și imagine'), icon: 'videocam-outline', hint: N_('Pornire, salvare la atingere, calitate, expunere, poze'), render: () => (<><RecordingSection /><ExposureSection /><PhotosSection /></>) },
+        { id: 'video', title: N_('Video și imagine'), icon: 'videocam-outline', hint: N_('Pornire, salvare la atingere, calitate, expunere, poze'), render: () => (<><RecordingSection /><ExposureSection /><PhotosSection /><VideoAdvancedSection /></>) },
         { id: 'storage', title: N_('Buclă și stocare'), icon: 'server-outline', hint: N_('Cât ține bucla, spațiu minim, card SD, galerie'), render: () => (<><LoopSection /><StorageSection /></>) },
         { id: 'overlay', title: N_('Overlay și numere'), icon: 'layers-outline', hint: N_('Ce apare peste video, blur pe numere'), render: () => (<><OverlaySection /><PlatesSection /></>) },
-        { id: 'gdrive', title: N_('Google Drive'), icon: 'cloud-upload-outline', hint: N_('Backup automat al clipurilor importante'), render: () => <DriveSection /> },
       ],
     },
     {
@@ -406,19 +403,9 @@ function ModesSection() {
             <View style={{ flex: 1 }} />
             <TextButton title={editing === m.id ? tr('Închide') : tr('Editează')} onPress={() => setEditing(editing === m.id ? null : m.id)} />
           </Pressable>
-          {editing === m.id && <ModeEditor mode={m} canDelete={s.modes.length > 1} onDone={() => setEditing(null)} />}
+          {editing === m.id && <ModeEditor mode={m} />}
         </View>
       ))}
-      <View style={styles.modeActions}>
-        <TextButton
-          title={tr('+ Mod nou')}
-          onPress={() => {
-            const m = { ...newMode(), name: tr('Mod nou') }
-            updateSettings((x) => ({ ...x, modes: [...x.modes, m] }))
-            setEditing(m.id)
-          }}
-        />
-      </View>
     </Section>
   )
 }
@@ -478,12 +465,6 @@ function RecordingSection() {
           })),
         ]}
         onChange={(videoBitrate) => updateSettings((x) => ({ ...x, videoBitrate }))}
-      />
-      <ToggleRow
-        label={tr('Codecuri de rezoluție mare (Android)')}
-        hint={tr('Deblochează rezoluții peste profilele standard (ex. 8K). Poate fi instabil pe unele telefoane.')}
-        value={s.highResCodecs}
-        onChange={(v) => updateSettings((x) => ({ ...x, highResCodecs: v }))}
       />
     </Section>
   )
@@ -556,7 +537,7 @@ function ScreenSection() {
     <Section title={tr('Ecran și temă')}>
       <ChoiceRow
         label={tr('Temă')}
-        hint={tr('Frost, Neon: panouri jos (forța g, GPS, busolă, călătorie, sistem sau OBD) · Crystal, Military, Carbon, Retro: bord cu două ceasuri, viteza și turația (OBD) sau forța g · Drive: viteza + limita jos în stânga, călătoria live, comenzile în bara din dreapta · Glass: pastile translucide · Cluster: bandă luminoasă jos · HUD: text direct pe imagine')}
+        hint={tr('Frost, Neon: panouri jos (forța g, GPS, busolă, călătorie, sistem sau OBD) · Crystal, Military, Carbon, Retro: bord cu două ceasuri, viteza și turația (OBD) sau forța g')}
         value={s.uiTheme}
         options={UI_THEMES}
         onChange={(uiTheme) => updateSettings((x) => ({ ...x, uiTheme }))}
@@ -570,15 +551,13 @@ function ScreenSection() {
         ]}
         onChange={(v) => updateSettings((x) => ({ ...x, hudTextOnly: v === 'text' }))}
       />
-      {isDeckTheme(s.uiTheme) && (
-        <ChoiceRow
-          label={tr('Banda de sus')}
-          hint={tr('Collapsed: REC, camera și pictogramele de stare; atingerea desface tot pentru câteva secunde, iar ce nu e în regulă apare singur · Permanent: toate butoanele rămân pe ecran')}
-          value={s.topBar}
-          options={TOP_BAR_OPTIONS.map((o) => ({ value: o.value, label: tr(o.label) }))}
-          onChange={(topBar) => updateSettings((x) => ({ ...x, topBar }))}
-        />
-      )}
+      <ChoiceRow
+        label={tr('Banda de sus')}
+        hint={tr('Collapsed: REC, camera și pictogramele de stare; atingerea desface tot pentru câteva secunde, iar ce nu e în regulă apare singur · Permanent: toate butoanele rămân pe ecran')}
+        value={s.topBar}
+        options={TOP_BAR_OPTIONS.map((o) => ({ value: o.value, label: tr(o.label) }))}
+        onChange={(topBar) => updateSettings((x) => ({ ...x, topBar }))}
+      />
       <ChoiceRow
         label={tr('Orientare')}
         hint={tr('Clipurile se înregistrează în aceeași orientare ca ecranul')}
@@ -657,21 +636,10 @@ function HudSection() {
     <Section title={tr('Pe ecranul camerei')}>
       <ChoiceRow
         label={tr('HUD')}
-        hint={tr('Drive: doar ce contează la condus (viteză, limită, max 2 widgeturi OBD, stare compactă, zoom ca pastilă) · Telemetry: tot (forța g, coordonate, telemetrie, toate widgeturile) · Custom: alegi tu mai jos. Orice opțiune schimbată de mână trece pe Custom.')}
+        hint={tr('Drive: doar ce contează la condus (viteză, limită, max 2 widgeturi OBD) · Telemetry: tot (forța g, coordonate, toate widgeturile) · Custom: alegi tu mai jos. Orice opțiune schimbată de mână trece pe Custom.')}
         value={s.hudPreset}
         options={HUD_PRESET_OPTIONS}
         onChange={applyHudPreset}
-      />
-      <ToggleRow
-        label={tr('Stare compactă')}
-        hint={tr('Linia de stare devine puncte colorate (text doar când ceva nu e în regulă, tap = detalii), iar zoom-ul o pastilă care se deschide la atingere')}
-        value={s.hudCompact}
-        onChange={(v) => updateSettings((x) => ({ ...x, hudCompact: v }))}
-      />
-      <ToggleRow
-        label={tr('Butonul Alerte mic, doar pictograma')}
-        value={s.quickCollapsed}
-        onChange={(v) => updateSettings((x) => ({ ...x, quickCollapsed: v }))}
       />
       <ChoiceRow
         label={tr('Widgeturi OBD pe ecran')}
@@ -701,7 +669,7 @@ function HudSection() {
       />
       <ToggleRow
         label={tr('Butoane de zoom pe ecran')}
-        hint={tr('Treptele 0,6x / 1x / 2x… în dreapta, doar pe camerele care au zoom. Zoom-ul cu două degete merge oricum și nu oprește înregistrarea.')}
+        hint={tr('O pastilă în dreapta, care se deschide în treptele 0,6x / 1x / 2x… Doar pe camerele care au zoom. Zoom-ul cu două degete merge oricum și nu oprește înregistrarea.')}
         value={s.zoomButtons}
         onChange={(v) => updateSettings((x) => ({ ...x, zoomButtons: v }))}
       />
@@ -755,33 +723,19 @@ function ObdLayoutSection() {
         value={o.showInHud}
         onChange={(showInHud) => set({ showInHud })}
       />
-      {isDeckTheme(s.uiTheme) && (
-        <>
-          <ChoiceRow
-            label={tr('Zona de jos cu OBD conectat')}
-            hint={tr('Cât vin date de la mașină, valorile OBD iau locul busolei, călătoriei și sistemului. Butonul INFO / OBD din panou le schimbă pe loc. La temele cu ceasuri, turația trece pe ceasul din dreapta, iar restul valorilor apar pe rânduri în plus.')}
-            value={o.deck}
-            options={DECK_OBD_OPTIONS.map((x) => ({ value: x.value, label: tr(x.label) }))}
-            onChange={(deck) => set({ deck })}
-          />
-          <ChoiceRow
-            label={tr('Câte valori OBD jos')}
-            hint={tr('Întâi cele alese pe ecranul OBD, apoi cele uzuale pe care le are mașina')}
-            value={o.deckCount}
-            options={([4, 6, 8] as const).map((v) => ({ value: v, label: String(v) }))}
-            onChange={(deckCount) => set({ deckCount })}
-          />
-        </>
-      )}
       <ChoiceRow
-        label={tr('Poziție')}
-        value={o.widgetPos ?? 'top'}
-        options={[
-          { value: 'top' as const, label: tr('Sus, sub stare') },
-          { value: 'left' as const, label: tr('Coloană stânga') },
-          { value: 'right' as const, label: tr('Coloană dreapta') },
-        ]}
-        onChange={(widgetPos) => set({ widgetPos })}
+        label={tr('Zona de jos cu OBD conectat')}
+        hint={tr('Cât vin date de la mașină, valorile OBD iau locul busolei, călătoriei și sistemului. Butonul INFO / OBD din panou le schimbă pe loc. La temele cu ceasuri, turația trece pe ceasul din dreapta, iar restul valorilor apar pe rânduri în plus.')}
+        value={o.deck}
+        options={DECK_OBD_OPTIONS.map((x) => ({ value: x.value, label: tr(x.label) }))}
+        onChange={(deck) => set({ deck })}
+      />
+      <ChoiceRow
+        label={tr('Câte valori OBD jos')}
+        hint={tr('Întâi cele alese pe ecranul OBD, apoi cele uzuale pe care le are mașina')}
+        value={o.deckCount}
+        options={([4, 6, 8] as const).map((v) => ({ value: v, label: String(v) }))}
+        onChange={(deckCount) => set({ deckCount })}
       />
       <ChoiceRow
         label={tr('Aspect')}
@@ -829,7 +783,7 @@ function AboutSection() {
   )
 }
 
-function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolean; onDone: () => void }) {
+function ModeEditor({ mode }: { mode: Mode }) {
   useLang()
   const devices = useCameraDevices()
   const options = useMemo(() => listCameraOptions(devices), [devices])
@@ -843,14 +797,6 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
 
   return (
     <View style={styles.editor}>
-      <Row label={tr('Nume')}>
-        <TextInput
-          value={tr(mode.name)}
-          onChangeText={(name) => set({ name })}
-          style={styles.input}
-          placeholderTextColor={colors.muted}
-        />
-      </Row>
       {isDayNight(mode.id) && (
         <Text style={styles.note}>
           {tr('Zi și Noapte au aceleași setări de înregistrare (cameră, rezoluție, sunet, segment, impact): schimbate aici, se schimbă la amândouă. Diferă doar expunerea, low light boost și ecranul.')}
@@ -936,12 +882,6 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
       />
       <ToggleRow label={tr('Low light boost')} hint={tr('Imagine mai luminoasă noaptea, unde e suportat')} value={mode.lowLightBoost} onChange={(lowLightBoost) => set({ lowLightBoost })} />
       <ToggleRow label={tr('Înregistrează sunet')} value={mode.recordAudio} onChange={(recordAudio) => set({ recordAudio })} />
-      <ToggleRow
-        label={tr('Mod de parcare')}
-        hint={tr('Camera rămâne în supraveghere și înregistrează doar la detecție sau impact; nu se oprește la deconectarea încărcătorului.')}
-        value={mode.isParking}
-        onChange={(isParking) => set({ isParking })}
-      />
       <ChoiceRow
         label={tr('Detecție impact')}
         hint={tr('La o lovitură din față, din spate sau din lateral salvează automat clipul')}
@@ -954,37 +894,6 @@ function ModeEditor({ mode, canDelete, onDone }: { mode: Mode; canDelete: boolea
         ]}
         onChange={(impactSensitivity) => set({ impactSensitivity })}
       />
-      <View style={styles.modeActions}>
-        <TextButton
-          title={tr('Duplică')}
-          onPress={() => {
-            const copy = { ...newMode(mode), name: tr('{name} (copie)', { name: tr(mode.name) }) }
-            updateSettings((x) => ({ ...x, modes: [...x.modes, copy] }))
-          }}
-        />
-        {canDelete && (
-          <TextButton
-            title={tr('Șterge modul')}
-            danger
-            onPress={() =>
-              Alert.alert(tr('Ștergi modul?'), tr(mode.name), [
-                { text: tr('Nu'), style: 'cancel' },
-                {
-                  text: tr('Șterge'),
-                  style: 'destructive',
-                  onPress: () => {
-                    updateSettings((x) => {
-                      const modes = x.modes.filter((m) => m.id !== mode.id)
-                      return { ...x, modes, activeModeId: x.activeModeId === mode.id ? modes[0].id : x.activeModeId }
-                    })
-                    onDone()
-                  },
-                },
-              ])
-            }
-          />
-        )}
-      </View>
     </View>
   )
 }
@@ -1439,62 +1348,66 @@ function SignsSection() {
           ? tr('Descărcarea a eșuat: {message}', { message: status.message })
           : tr('Modelul (~15 MB) se descarcă o singură dată când pornești funcția.')
   return (
-    <Section title={tr('Semne de circulație')}>
-      <ToggleRow
-        label={tr('Recunoaște semnele')}
-        hint={tr('Model local, pe telefon: limitele de viteză, stop, cedează, interzis etc. (semne europene). Apar ca pictograme mari pe ecran și rămân afișate până la următorul semn. Funcționează în mers, doar pe camera din spate (și în Spate+Față, din imaginea preview-ului), nu în parcare. Cu o singură cameră, cât timp e activă nu se pot face fotografii.')}
-        value={s.signs.enabled}
-        onChange={(enabled) => {
-          setSignsAutoOff(false)
-          set({ enabled })
-          if (enabled && status.state !== 'ready') void downloadSignsModel()
-        }}
-      />
-      <ToggleRow
-        label={tr('Limita de pe semn comparată cu viteza')}
-        hint={tr('Bipul de viteză folosește limita recunoscută (nu doar valoarea fixă de la Alertă de viteză), iar semnul de pe ecran se colorează când o depășești.')}
-        value={s.signs.limitAlert}
-        onChange={(limitAlert) => set({ limitAlert })}
-      />
-      <ToggleRow
-        label={tr('Mod diagnostic')}
-        hint={tr('Afișează peste imagine zonele detectate de model, cu scorurile (verde = semn recunoscut, galben = sub prag), plus starea (rulează / de ce nu), ritmul și erorile.')}
-        value={!!s.signs.debug}
-        onChange={(debug) => set({ debug })}
-      />
-      <ChoiceRow
-        label={tr('Toleranță peste limită')}
-        value={s.signs.limitTolerance}
-        options={[0, 3, 5, 10].map((v) => ({ value: v, label: v ? `+${v} km/h` : 'Exact' }))}
-        onChange={(limitTolerance) => set({ limitTolerance })}
-      />
-      <Row label={tr('Model')} hint={statusText} />
-      {test && <Row label={test.ok ? tr('Autotest: OK') : tr('Autotest: nefuncțional')} hint={test.text} />}
-      <View style={styles.modeActions}>
-        {status.state === 'ready' ? (
-          <>
+    <>
+      <Section title={tr('Semne de circulație')}>
+        <ToggleRow
+          label={tr('Recunoaște semnele')}
+          hint={tr('Model local, pe telefon: limitele de viteză, stop, cedează, interzis etc. (semne europene). Apar ca pictograme mari pe ecran și rămân afișate până la următorul semn. Funcționează în mers, doar pe camera din spate (și în Spate+Față, din imaginea preview-ului), nu în parcare. Cu o singură cameră, cât timp e activă nu se pot face fotografii.')}
+          value={s.signs.enabled}
+          onChange={(enabled) => {
+            setSignsAutoOff(false)
+            set({ enabled })
+            if (enabled && status.state !== 'ready') void downloadSignsModel()
+          }}
+        />
+        <ToggleRow
+          label={tr('Limita de pe semn comparată cu viteza')}
+          hint={tr('Bipul de viteză folosește limita recunoscută (nu doar valoarea fixă de la Alertă de viteză), iar semnul de pe ecran se colorează când o depășești.')}
+          value={s.signs.limitAlert}
+          onChange={(limitAlert) => set({ limitAlert })}
+        />
+        <ChoiceRow
+          label={tr('Toleranță peste limită')}
+          value={s.signs.limitTolerance}
+          options={[0, 3, 5, 10].map((v) => ({ value: v, label: v ? `+${v} km/h` : 'Exact' }))}
+          onChange={(limitTolerance) => set({ limitTolerance })}
+        />
+        <Row label={tr('Model')} hint={statusText} />
+        {test && <Row label={test.ok ? tr('Autotest: OK') : tr('Autotest: nefuncțional')} hint={test.text} />}
+        <View style={styles.modeActions}>
+          {status.state === 'ready' ? (
+            <>
+              <TextButton
+                title={testing ? tr('Se testează…') : tr('Testează modelul')}
+                onPress={() => {
+                  if (testing) return
+                  setTesting(true)
+                  setTest(null)
+                  void selfTestSigns().then((r) => {
+                    setTest(r)
+                    setTesting(false)
+                  })
+                }}
+              />
+              <TextButton title={tr('Șterge modelul')} danger onPress={deleteSignsModel} />
+            </>
+          ) : (
             <TextButton
-              title={testing ? tr('Se testează…') : tr('Testează modelul')}
-              onPress={() => {
-                if (testing) return
-                setTesting(true)
-                setTest(null)
-                void selfTestSigns().then((r) => {
-                  setTest(r)
-                  setTesting(false)
-                })
-              }}
+              title={status.state === 'downloading' ? tr('Se descarcă…') : tr('Descarcă acum')}
+              onPress={() => void downloadSignsModel()}
             />
-            <TextButton title={tr('Șterge modelul')} danger onPress={deleteSignsModel} />
-          </>
-        ) : (
-          <TextButton
-            title={status.state === 'downloading' ? tr('Se descarcă…') : tr('Descarcă acum')}
-            onPress={() => void downloadSignsModel()}
-          />
-        )}
-      </View>
-    </Section>
+          )}
+        </View>
+      </Section>
+      <Section title={tr('Avansat')} folded>
+        <ToggleRow
+          label={tr('Mod diagnostic')}
+          hint={tr('Afișează peste imagine zonele detectate de model, cu scorurile (verde = semn recunoscut, galben = sub prag), plus starea (rulează / de ce nu), ritmul și erorile.')}
+          value={!!s.signs.debug}
+          onChange={(debug) => set({ debug })}
+        />
+      </Section>
+    </>
   )
 }
 
@@ -2030,7 +1943,7 @@ const TELEGRAM_EVENTS: [TelegramEvent, string, string?][] = [
   ['engine', N_('Plecare din Parcare'), N_('Când mașina pornește din loc și aplicația trece singură înapoi pe condus.')],
   ['obd', N_('OBD: erori motor, tensiune baterie mică'), N_('Coduri de eroare noi (Check Engine) și bateria mașinii sub prag în parcare.')],
   ['trip', N_('Rezumat la final de drum')],
-  ['daily', N_('Rezumatul zilei (cu raport PDF)'), N_('Drumuri, km, scor, evenimente, gropi, aglomerat și clipurile păstrate (miniatură, ora, ID, cod QR spre Google Drive). Dacă ești la volan la ora aleasă, pleacă după oprire.')],
+  ['daily', N_('Rezumatul zilei (cu raport PDF)'), N_('Drumuri, km, scor, evenimente, gropi, aglomerat și clipurile păstrate (miniatură, ora, ID). Dacă ești la volan la ora aleasă, pleacă după oprire.')],
   ['appStart', N_('Aplicația a pornit'), N_('Util după o repornire a telefonului sau o închidere neașteptată.')],
 ]
 
@@ -2235,12 +2148,6 @@ function SensorsSection() {
       />
       {n.telemetry && (
         <>
-          <ToggleRow
-            label={tr('Forța g live pe ecran')}
-            hint={tr('Un cerc mic pe marginea din stânga: punctul arată unde trage mașina (sus accelerare, jos frânare, lateral în viraje).')}
-            value={n.liveTelemetry}
-            onChange={(liveTelemetry) => set({ liveTelemetry })}
-          />
           <Row label={tr('Axa de mers')} hint={frameHint(frame)} />
         </>
       )}
@@ -2334,11 +2241,29 @@ function ExposureSection() {
         value={e.skyGuard}
         onChange={(skyGuard) => set({ skyGuard })}
       />
+    </Section>
+  )
+}
+
+/** ce schimbă puțini: stă pliat la capătul paginii Video și imagine */
+function VideoAdvancedSection() {
+  useLang()
+  const s = useSettings()
+  return (
+    <Section title={tr('Avansat')} folded>
+      {Platform.OS === 'android' && (
+        <ToggleRow
+          label={tr('Codecuri de rezoluție mare')}
+          hint={tr('Deblochează rezoluții peste profilele standard (ex. 8K). Poate fi instabil pe unele telefoane.')}
+          value={s.highResCodecs}
+          onChange={(v) => updateSettings((x) => ({ ...x, highResCodecs: v }))}
+        />
+      )}
       <ToggleRow
         label={tr('Video HDR (experimental)')}
         hint={tr('10-bit HLG, doar pe camerele care îl au, cu o singură cameră, la condus. Păstrează mai mult din cer și din umbre, dar clipurile pot arăta spălate în unele playere și conversia pentru Telegram / export durează mai mult. Schimbarea repornește înregistrarea.')}
-        value={e.hdrVideo}
-        onChange={(hdrVideo) => set({ hdrVideo })}
+        value={s.exposureCtl.hdrVideo}
+        onChange={(hdrVideo) => updateSettings((x) => ({ ...x, exposureCtl: { ...x.exposureCtl, hdrVideo } }))}
       />
     </Section>
   )

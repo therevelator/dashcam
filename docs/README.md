@@ -13,12 +13,12 @@ Detailed docs for every feature of the app, one page per topic. The top-level [R
 | [parking.md](parking.md) | Parking mode: detection, smart alert filter, Park button (manual only), parking clips |
 | [obd.md](obd.md) | OBD-II over Bluetooth (classic + BLE), OBD screen, gauges, widgets, engine problem alerts |
 | [telemetry.md](telemetry.md) | g-meter, vehicle axis learning, horizon level, extra sensors, telemetry CSV |
-| [overlay-export.md](overlay-export.md) | Overlay at export, plate blur, evidence pack, photo stamp, screenshots, sharing, Google Drive backup |
+| [overlay-export.md](overlay-export.md) | Overlay at export, plate blur, evidence pack, photo stamp, screenshots, sharing |
 | [telegram.md](telegram.md) | Telegram bot setup, which events are sent and when, offline queue |
 | [live.md](live.md) | Live page (video + telemetry in a browser), tunnel, remote controls, full overlay with OBD, Supervision (*Monitoring*) mode |
-| [privacy.md](privacy.md) | Retention of personal data, signed SHA-256 hash chain and evidence manifest, what Live / Telegram / Drive send, blur limits |
+| [privacy.md](privacy.md) | Retention of personal data, signed SHA-256 hash chain and evidence manifest, what Live / Telegram send, blur limits |
 | [settings.md](settings.md) | Settings menu and search, main screen, quick panel, language, system status, widget and shortcuts, developer build |
-| [themes.md](themes.md) | Drive, Glass, Cluster, HUD themes and the responsive layout |
+| [themes.md](themes.md) | The six themes, text-only mode and the responsive layout |
 | [tablet.md](tablet.md) | Phone and tablet mode: how it is chosen and what changes on each screen |
 | [privacy-security.md](privacy-security.md) | Technical: local processing, blur limits, where secrets are kept |
 | [schema.md](schema.md) | Technical: format of the telemetry, OBD and evidence files |

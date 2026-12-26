@@ -128,8 +128,8 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
       onLayout={(e) => setMid({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
       <FitBox style={{ flex: 1, minWidth: 0, marginBottom: mini ? mini.height + gap : 0 }} contentStyle={{ alignItems: 'flex-start' }} origin="top left">
-        {/* zona de jos rămâne pe informații: widgeturile OBD stau aici, ca în celelalte teme */}
-        {settings.obd.deck === 'info' && !!p.obdKeys?.length && mid.w > 0 && <ObdWidgets keys={p.obdKeys} layout="row" onPress={p.onObd} maxW={Math.max(80, freeW)} />}
+        {/* zona de jos rămâne pe informații: widgeturile OBD stau aici */}
+        {settings.obd.deck === 'info' && !!p.obdKeys?.length && mid.w > 0 && <ObdWidgets keys={p.obdKeys} onPress={p.onObd} maxW={Math.max(80, freeW)} />}
       </FitBox>
       {portrait && side}
       {mini && (

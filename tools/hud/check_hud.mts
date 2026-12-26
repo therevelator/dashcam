@@ -1,7 +1,7 @@
 // @ts-nocheck (rulat doar cu Node, nu face parte din aplicație)
-// Verifică zonele HUD (fără suprapuneri, în interiorul ecranului) și coada de alerte.
+// Verifică locul alertei în modul doar text (în interiorul ecranului, lângă bara de butoane) și coada de alerte.
 // node --experimental-strip-types tools/hud/check_hud.mts
-import { computeZones, inside, intersects } from '../../src/components/hud/zones.ts'
+import { ALERT_MAX_W, TEXT_RAIL, textAlertBox } from '../../src/components/hud/zones.ts'
 import { dismiss, push, settle, visible } from '../../src/lib/hudAlerts.ts'
 
 let bad = 0
@@ -10,7 +10,7 @@ const check = (ok: boolean, what: string) => {
   console.log(ok ? 'ok ' : 'RĂU', what)
 }
 
-// ---- zone: matricea de dispozitive (dp) ----
+// ---- slotul de alertă: matricea de dispozitive (dp) ----
 const screens = [
   ['iPhone 15 Pro Max portret', 430, 932, { top: 59, bottom: 34, left: 0, right: 0 }],
   ['iPhone 15 Pro Max landscape stânga', 932, 430, { top: 0, bottom: 21, left: 59, right: 0 }],
@@ -22,20 +22,12 @@ const screens = [
   ['Android mic 360', 360, 740, { top: 24, bottom: 16, left: 0, right: 0 }],
   ['iPhone SE landscape', 667, 375, { top: 0, bottom: 0, left: 0, right: 0 }],
 ]
-for (const theme of ['drive', 'glass', 'cluster', 'hud'])
-  for (const [name, w, h, i] of screens) {
-    const z = computeZones(w, h, i, theme, { top: 80, bottom: 90 })
-    const parts = { top: z.top, bottom: z.bottom, left: z.left, right: z.right, center: z.center }
-    const names = Object.keys(parts)
-    let ok = true
-    for (const a of names) {
-      if (!inside(parts[a], w, h, i)) ok = false
-      for (const b of names) if (a < b && intersects(parts[a], parts[b])) ok = false
-    }
-    // alerta stă în centru și nu intră în coloane
-    if (intersects(z.alert, z.left) || intersects(z.alert, z.right) || z.alert.w > 440) ok = false
-    check(ok, `zone ${theme} · ${name} (${z.posture}, ${z.klass})`)
-  }
+for (const [name, w, h, i] of screens) {
+  const portrait = h > w
+  const a = textAlertBox(w, i, portrait)
+  const right = w - i.right - (portrait ? 0 : TEXT_RAIL)
+  check(a.x >= i.left && a.x + a.w <= right && a.w >= 120 && a.w <= ALERT_MAX_W && a.y > i.top && a.y < h - i.bottom, `alerta · ${name}: ${Math.round(a.x)}+${Math.round(a.w)}`)
+}
 
 // ---- coada de alerte ----
 const A = (kind, at, ttlMs = 1000) => ({ id: kind + at, kind, short: kind, tone: 'neutral', ttlMs, at, shownMs: 0, shownSince: null })

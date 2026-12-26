@@ -17,7 +17,7 @@ import {
   usePhotoOutput,
   VisionCamera,
 } from 'react-native-vision-camera'
-import { classicScale, hudScale, isDeckTheme, isDialTheme, LiveHud, pipFrame } from '../components/hud'
+import { hudScale, isDialTheme, LiveHud, pipFrame, textScale } from '../components/hud'
 import { SKINS } from '../components/hud/deck/skins'
 import { TripCard, WarningBanner } from '../components/TripCard'
 import { hasZoom, ZoomButtons, ZoomTapLayer, type ZoomRange } from '../components/ZoomControl'
@@ -72,7 +72,6 @@ import { HorizonLevel } from '../components/hud/HorizonLevel'
 import { DevPanel } from '../components/hud/DevPanel'
 import { useDevProbes } from '../hooks/useDevProbes'
 import { devSet } from '../lib/devMetrics'
-import { TelemetryWidget } from '../components/hud/TelemetryWidget'
 import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { CERTAIN_H } from '../lib/impactDetector'
 import { useLocation } from '../hooks/useLocation'
@@ -135,7 +134,6 @@ import { formatBytes, keepFile, storageStatus, whenProcessed } from '../lib/stor
 import { telegramReady } from '../lib/telegram'
 import { alertAsync, setTelegramLive, startTelegramQueue } from '../lib/telegramQueue'
 import { useTelegramWatch } from '../hooks/useTelegramWatch'
-import { useDriveBackup } from '../hooks/useDriveBackup'
 import { useParkingAuto } from '../hooks/useParkingAuto'
 import { obdKick, obdRestart, obdStop, obdSummaryLine, setObdAlertHandler } from '../lib/obd/obd'
 import { t as tr, useLang, N_ } from '../i18n'
@@ -201,10 +199,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const portrait = winH > winW
   const settings = useSettings()
   // chenarul camerei din față (dual): poziția temei, mutabil cu degetul
-  // pe tabletă HUD-ul crește; temele vechi se măresc cu totul în HudLayer, deci piesele lor rămân 1:1
-  const deckHud = isDeckTheme(settings.uiTheme) && !settings.hudTextOnly
-  const hudK = (deckHud ? hudScale : classicScale)(winW, winH)
-  const partK = deckHud ? hudK : 1
+  // pe tabletă HUD-ul crește; modul doar text se mărește cu totul în HudLayer, deci piesele lui rămân 1:1
+  const hudK = (settings.hudTextOnly ? textScale : hudScale)(winW, winH)
+  const partK = settings.hudTextOnly ? 1 : hudK
   const pipBase = pipFrame(settings.uiTheme, portrait, insets, winW, hudK)
   const pipDrag = usePipDrag(pipBase, winW, winH, portrait)
   const { right: _pipRight, ...pipRest } = pipBase
@@ -1064,7 +1061,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     parking,
   })
   useTelegramWatch({ gps, recording: driveRec, parking, thermalLevel: thermal.level, thermalC: thermal.tempC, modeName: tr(mode.name) })
-  useDriveBackup({ recording: driveRec, parking })
   // ---- Live: pagină cu video + hartă + viteză servită de telefon; poziția și pe Telegram ----
   // serverul și tunelul rămân active cât e pornit Live-ul, chiar dacă aplicația trece în fundal
   // (serviciu de prim-plan): linkul nu moare când ieși din aplicație. Video doar cu ecranul pe app.
@@ -2559,7 +2555,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         onSensitivity={cycleSensitivity}
         gps={settings.showGps ? gps : undefined}
         gpsStale={gpsStale}
-        compact={settings.hudCompact}
         // sub harta mare nu s-ar vedea: atunci apar ca mesaje peste tot ecranul
         alertsOn={visible && !black && !(wayMap && !parking)}
         onRecord={onRecord}
@@ -2635,7 +2630,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
               surveillance={surv}
               onResume={() => (touch(), resumeDriving())}
               onToggleAlerts={() => (touch(), toggleAlerts())}
-              collapsed={settings.quickCollapsed}
               style={{ position: 'relative' }}
             />
           ) : null
@@ -2649,8 +2643,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
                 touch()
                 commitZoom(z)
               }}
-              variant={settings.hudCompact ? 'pill' : 'column'}
-              accent={isDeckTheme(settings.uiTheme) ? (SKINS[settings.uiTheme].zoom ?? SKINS[settings.uiTheme].accent) : undefined}
+              accent={SKINS[settings.uiTheme].zoom ?? SKINS[settings.uiTheme].accent}
               k={partK}
               style={{ position: 'relative' }}
             />
@@ -2683,8 +2676,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           onToggleAlerts: () => (touch(), toggleAlerts()),
         }}
         engineAlert={engineAlert}
-        // cercul g doar când tema nu arată altfel forța g (Drive îl are în banda de jos)
-        telemetry={settings.sensors.liveTelemetry && !settings.showGForce && visible && (settings.uiTheme !== 'drive' || settings.hudTextOnly) ? <TelemetryWidget /> : null}
       />
       )}
       {black && liveStatus.viewers > 0 && (
@@ -2728,7 +2719,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         portrait={portrait}
         insets={insets}
         chipsInHud={settings.showSpeed}
-        topOffset={isDeckTheme(settings.uiTheme) ? (portrait ? (isDialTheme(settings.uiTheme) ? 220 : 150) : 72) : undefined}
+        topOffset={portrait ? (isDialTheme(settings.uiTheme) ? 220 : 150) : 72}
         k={hudK}
       />
 
@@ -2816,8 +2807,6 @@ const lensPip = (l: LensRect) => {
   const width = l.size * 0.3
   return { left: l.x + (l.size - width) / 2, top: l.y + l.size * 0.7, width, height: l.size * 0.22 }
 }
-
-/** landscape: coloana de zoom stă lângă bara de butoane din dreapta a fiecărei teme */
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: '#000' },

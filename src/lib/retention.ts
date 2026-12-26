@@ -1,14 +1,12 @@
 import { getSettings } from './settings'
 import { listImpactClips, listLoopClips, listSavedClips } from './storage'
 import { readTrack, rewriteTrack } from './track'
-import { enforceDriveRetention } from './driveBackup'
 
 /**
  * Retenția: datele personale nu stau pe telefon mai mult decât trebuie.
  * - telemetria brută (axe g, OBD pe secundă) iese din traseele mai vechi de N zile; rămân GPS-ul,
  *   forța g maximă, semnele și clipul (ce trebuie pentru hartă, overlay și probă);
- * - numerele de înmatriculare citite (OCR) se șterg din trasee după N zile;
- * - copiile de pe Drive mai vechi de N zile se șterg (doar dacă clipul e încă pe telefon).
+ * - numerele de înmatriculare citite (OCR) se șterg din trasee după N zile.
  * Jurnalele au propria limită (Jurnal → Păstrează jurnalele). Clipurile nu se ating aici.
  * Rulează la pornire și o dată la câteva ore; e ieftin (citește doar JSON-urile mici).
  */
@@ -45,7 +43,6 @@ export function runRetention(now = Date.now()): { stripped: number } {
       }
     }
   }
-  if (p.driveDays > 0) void enforceDriveRetention(now - p.driveDays * 86_400_000).catch(() => {})
   return { stripped }
 }
 

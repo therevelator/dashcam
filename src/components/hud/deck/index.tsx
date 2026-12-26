@@ -79,9 +79,9 @@ export function DeckHud({ theme, alertsOn, ...p }: HudProps & { theme: 'frost' |
         onLayout={(e) => setMid({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
       >
         <FitBox style={{ flex: 1, minWidth: 0, marginBottom: mini ? mini.height + gap : 0 }} contentStyle={{ alignItems: 'flex-start' }} origin="top left">
-          {/* zona de jos rămâne pe informații: widgeturile OBD stau aici, ca în celelalte teme */}
+          {/* zona de jos rămâne pe informații: widgeturile OBD stau aici */}
           {obd.deck === 'info' && !!p.obdKeys?.length && mid.w > 0 && (
-            <ObdWidgets keys={p.obdKeys} layout="row" onPress={p.onObd} maxW={Math.max(80, mid.w - sideW - pad)} />
+            <ObdWidgets keys={p.obdKeys} onPress={p.onObd} maxW={Math.max(80, mid.w - sideW - pad)} />
           )}
         </FitBox>
         {hasSide && (

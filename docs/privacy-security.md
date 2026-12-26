@@ -26,10 +26,10 @@
 
 ## Secrets in Keychain / Keystore 🧪
 
-The Google Drive refresh token and client secret, the Live key and the last Live link sent (it contains the key) use the same secure storage as the Telegram token. In memory they stay in `AppSettings`; only the write to disk separates them (`src/lib/secrets.ts`).
+The Live key and the last Live link sent (it contains the key) use the same secure storage as the Telegram token. In memory they stay in `AppSettings`; only the write to disk separates them (`src/lib/secrets.ts`).
 
 - **Migration**: on the first start after the update, secrets found in `settings.json` are moved to secure storage and read back. Only then are `settings.json` and `settings.bak.json` rewritten without them.
 - **Fallback**: if secure storage refuses a value, it stays in the file instead of being lost, and the move is retried on the next start.
 - **Reinstall**: the iPhone Keychain survives uninstalling, so a fresh install clears the old values first.
-- **New phone**: the values are bound to the device, so Telegram and Google Drive must be connected again.
+- **New phone**: the values are bound to the device, so Telegram must be connected again.
 - Test: `node --experimental-strip-types tools/secrets/check_secrets.mts`.
