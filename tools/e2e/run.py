@@ -466,13 +466,11 @@ def navigate(a):
     if not a.find('^Acces rapid$'): a.back(); time.sleep(1)
     a.check(bool(a.find('^Acces rapid$')), 'Înapoi închide căutarea')
     # locurile peste imagine, în Zi și în Offroad, cu mașina aleasă
-    a.gps.alt = 1900; a.gps.path = road[-12:] + walk; a.gps.kmh = 8; time.sleep(12); both('locuri', 1)
-    a.tap('^Acces rapid$'); a.scroll_to('^Vârfuri și repere$', 6); a.tap('^Vârfuri și repere$'); a.shot('acces-rapid-repere'); a.back(); time.sleep(2); a.shot('fara-repere')
-    a.check(a.settings()['nav']['sights'] is False, 'reperele se opresc din Acces rapid')
+    a.gps.alt = 1900; a.gps.path = road[-12:] + walk; a.gps.kmh = 8; time.sleep(12); both('fara-repere-pe-drum', 1)
     a.put(lambda s: s['offroad'].update(vehicle={'id': 'jeep-wrangler-4', 'color': 'orange', 'drive': '4x4'})); a.wait('^Acces rapid$', 30); time.sleep(4)
     a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(10); a.tap('^Închide$', must=False); a.check(bool(a.find('^Navigație$')), 'navigația are buton pe ecranul Offroad'); both('offroad'); a.tap('^Alege mașina$'); time.sleep(2); both('masina'); a.back(); time.sleep(1)
     if a.find('^Schimbă mașina$'): a.tap('^Închide$', must=False)
-    a.tap('^Camera pe tot ecranul$'); time.sleep(2); a.shot('offroad-fara-repere'); a.tap('^Arată vârfurile și reperele$'); time.sleep(1); a.check(a.settings()['nav']['sights'] is True, 'reperele se pornesc de pe camera din Offroad'); both('offroad-camera'); a.tap('^Harta pe tot ecranul$', must=False); time.sleep(8); a.shot('offroad-harta'); a.say(a.texts())
+    a.tap('^Camera pe tot ecranul$'); both('offroad-camera'); a.tap('^Ascunde vârfurile și reperele$'); time.sleep(1); a.shot('offroad-fara-repere'); a.check(a.settings()['nav']['sights'] is False, 'reperele se opresc de pe camera din Offroad'); a.tap('^Harta pe tot ecranul$', must=False); time.sleep(8); a.shot('offroad-harta'); a.say(a.texts())
     if a.tap('^Navigație$'): time.sleep(3); both('offroad-cautare')
 
 

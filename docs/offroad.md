@@ -73,8 +73,8 @@ Works in **every driving mode**. In Day and Night it is started from *Quick acce
 
 Drawn over the camera picture (`src/components/offroad/WayArrows.tsx`, shapes in `src/lib/wayShape.ts`): in the compass, on the full-screen camera, and on the camera screen in Day and Night, in all themes.
 
-- **One big arrow at a time, nothing else** (owner's request, 2026-12-26): no rows of small arrows, no side arrows, and no arrows lying on the line on the map. Do not bring them back.
-- Straight on: a big arrow leaning forward, which turns towards the road like a compass needle.
+- **One kind of arrow at a time** (owner's request, 2026-12-26): no small arrows beside the curved one, no second arrow above the straight one, and no arrows lying on the line on the map. Do not bring them back.
+- Straight on: the wide blue steps that lie along the road and bend with it (the owner chose this one from a photo), the same in portrait and landscape. If the road is slightly to the side or leaves the picture: one straight arrow that turns towards it like a compass needle.
 - It is a 3D body (thickness, bevelled edges, light from the top left) that hovers slowly over its shadow. The road shows through it: the body is drawn at 50% (`GLASS` in `WayArrows.tsx`), only the edges stay sharp. The opacity belongs to the whole picture, not to each face, otherwise the back faces show through. The maths is in `src/lib/wayShape.ts`, drawn as SVG, so nothing depends on 3D support of the phone.
 - Before a turn (about 9 s ahead, 40 to 250 m): an upright curved arrow to the left or right, and the distance. A turn is a change of direction of 40° or more over 50 m.
 - The way back is to the side or behind: the curved arrow, or a U-turn arrow above 130°. Orange = off the track.

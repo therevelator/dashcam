@@ -10,7 +10,7 @@ import { registerHooks } from 'node:module'
 registerHooks({ resolve: (id, ctx, next) => next(/^\.\.?\/(\w+\/)*\w+$/.test(id) ? `${id}.ts` : id, ctx) })
 const { GRADE_STEPS, painted, profileAt, profileChart, summarize } = await import('../../src/lib/offroadSummary.ts')
 
-const { aheadArrow, turnScene } = await import('../../src/lib/wayShape.ts')
+const { aheadArrow, chevrons, turnScene } = await import('../../src/lib/wayShape.ts')
 
 let bad = 0
 const ok = (c, what, extra = '') => {
@@ -250,6 +250,11 @@ ok(x.includes('A &amp; B') && x.includes('Bolovan &lt;mare&gt;') && x.indexOf('<
   // 200 m spre nord, apoi la dreapta 200 m
   const r = new RouteGuide([at(0, 0), at(0, 200), at(200, 200)])
   r.update(at(0, 0))
+  const s = r.sample([10, 100, 250, 900])
+  ok(s.length === 3, 'dincolo de capăt nu mai sunt săgeți')
+  near(s[1].n, 100, 1, 'săgeata de la 100 m')
+  near(s[2].e, 50, 1, 'săgeata de după viraj')
+  near(s[2].dir, 90, 1, 'direcția de după viraj')
   const turn = r.nextTurn()
   near(turn.m, 200, 6, 'virajul e la 200 m')
   near(turn.deg, 90, 8, 'virajul e la dreapta')
@@ -262,6 +267,10 @@ ok(x.includes('A &amp; B') && x.includes('Bolovan &lt;mare&gt;') && x.indexOf('<
   let ext = east.from(at(-50, 0)).from(at(-100, 0))
   near(ext.update(at(-100, 0)).remaining, 1000, 1, 'drumul se lungește până unde întorci')
   near(ext.update(at(-40, 0)).remaining, 940, 1, 'și se scurtează la întoarcere')
+  const v = chevrons(400, 800, 0, r.sample([7, 15, 30]))
+  ok(v.length === 0, 'drumul în lateral nu se desenează ca șir')
+  const c = chevrons(400, 800, 90, r.sample([7, 15, 30]))
+  ok(c.length === 3 && !c.some((x) => /NaN/.test(x.front + x.shadow + x.faces.map((f) => f.d).join())), 'șirul de săgeți')
   const xs = (sc) => sc.arrow.front.match(/-?[\d.]+(?=,)/g).map(Number)
   const [R, L] = [xs(turnScene(400, 800, 90, 50)), xs(turnScene(400, 800, -90, 50))]
   ok(R.every((x, i) => Math.abs(x + L[i] - 400) < 0.3), 'stânga e oglinda dreptei')

@@ -1,3 +1,5 @@
+import type { WayStep } from './offroadCore.ts'
+
 /**
  * Săgețile de pe imaginea camerei: corpuri pline, cu grosime și muchii, care plutesc deasupra umbrei lor.
  * Doar calcule, ca să se poată verifica în Node.
@@ -46,6 +48,9 @@ const TURN_SHAPE = unit([[2, 100], ...arc(36, 54, 34, 180, 270, 7), [56, 20], [5
 const UTURN_SHAPE = unit([[2, 100], ...arc(43, 41, 41, 180, 360, 12), [84, 52], [104, 52], [71, 98], [38, 52], [58, 52], ...arc(43, 41, 15, 360, 180, 7), [28, 100]])
 /** dreaptă */
 const AHEAD_SHAPE = unit([[50, -6], [102, 50], [69, 50], [69, 104], [31, 104], [31, 50], [-2, 50]])
+
+/** culcată pe drum, în metri: [dreapta, înapoi] */
+const CHEVRON: P[] = [[0, -1.35], [1.55, -0.1], [1.55, 0.95], [0, -0.3], [-1.55, 0.95], [-1.55, -0.1]]
 
 /** aceeași săgeată ca semn mic, într-un pătrat de 100 */
 export const TURN_ICON = 'M4,100L4,52Q4,22 34,22L58,22L58,0L100,34L58,68L58,46L38,46Q28,46 28,56L28,100Z'
@@ -183,6 +188,42 @@ function floating(shape: readonly P[], x: number, y: number, size: number, o: { 
 
 // ---------------------------------------------------------------- scenele
 
+/** mai aproape de atât un punct nu mai încape în imagine */
+const MIN_Z = 2.5
+const SLAB = 0.42
+
+/**
+ * Șirul de săgeți de-a lungul drumului, văzut din mașină. Primele din listă sunt cele depărtate.
+ * `floor` = până unde coboară, ca parte din înălțime: sub el stau panourile de pe ecran.
+ */
+export function chevrons(w: number, h: number, heading: number, steps: readonly WayStep[], floor = 1): Solid[] {
+  const f = Math.min(w * 1.05, h * 1.15)
+  const sky = h * 0.44
+  const eye = Math.min(2.3, ((h * floor - sky) * ((steps[0]?.d ?? 7) - 1)) / f - SLAB)
+  // privite aproape de la nivelul lor, plăcile groase ar ascunde vârful
+  const thick = Math.min(SLAB, eye * 0.18)
+  const see = ([x, y, z]: V): P => [w / 2 + (f * x) / z, sky + (f * y) / z]
+  const c = Math.cos(heading * RAD)
+  const s = Math.sin(heading * RAD)
+  const out: Solid[] = []
+  for (const p of steps) {
+    // est / nord → dreapta / înainte
+    const x = p.e * c - p.n * s
+    const z = p.e * s + p.n * c
+    const deg = ((((p.dir - heading) % 360) + 540) % 360) - 180
+    // drumul se întoarce spre noi: de aici încolo nu se mai vede
+    if (z < 3 || Math.abs(deg) > 100) break
+    // ieșită din imagine, la fel
+    if (Math.abs((f * x) / z) > w * 0.42) break
+    const k = 1 + p.d / 60
+    const [cd, sd] = [Math.cos(deg * RAD), Math.sin(deg * RAD)]
+    const place = (px: number, py: number, deep: number): V => [x + (px * cd - py * sd) * k, eye + deep * k, z + (-px * sd - py * cd) * k]
+    if (CHEVRON.some(([px, py]) => place(px, py, 0)[2] < MIN_Z)) continue
+    out.unshift(solid(CHEVRON, { place, see, ground: 0.75, thick, bevel: 0.09, size: (f * 3 * k) / z }))
+  }
+  return out
+}
+
 /** Săgeata plutește în mijlocul imaginii, între `roof` și `floor` (părți din înălțime): sus sunt textele, jos panourile. */
 function spot(h: number, size: number, floor: number, roof: number, want: number) {
   return Math.max(h * roof + size / 2, Math.min(want, h * floor - size / 2))
@@ -197,7 +238,7 @@ export function turnScene(w: number, h: number, deg: number, m: number, compact 
   return { arrow: floating(Math.abs(deg) > 130 ? UTURN_SHAPE : TURN_SHAPE, x, y, size, { dir, yaw: dir * -26 }), label: { x, y: y - size * 0.56 } }
 }
 
-/** Fără viraj în față: săgeata, aplecată înainte, arată încotro e drumul, ca un ac de busolă. */
+/** Drumul e puțin într-o parte sau nu se vede în imagine: săgeata, aplecată înainte, arată încotro e drumul, ca un ac de busolă. */
 export function aheadArrow(w: number, h: number, deg: number, compact = false, floor = 1, roof = 0.44): Solid {
   const size = Math.min(Math.min(w, h * 0.95) * (compact ? 0.42 : 0.34), h * (floor - roof))
   return floating(AHEAD_SHAPE, w / 2, compact ? h * 0.47 : spot(h, size, floor, roof, h * 0.5), size, { lean: 48, yaw: deg, thick: 0.22 })

@@ -1,13 +1,18 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native'
-import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg'
+import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg'
 import { currentGuide, currentTask, fmtDist, offroadFix } from '../../lib/offroad'
 import { angDiff, type Guidance, type NextTurn } from '../../lib/offroadCore'
-import { aheadArrow, TURN_ICON, turnScene, UTURN_ICON } from '../../lib/wayShape'
+import { aheadArrow, chevrons, TURN_ICON, turnScene, UTURN_ICON } from '../../lib/wayShape'
 
+/** la ce distanță pe drum stă fiecare treaptă a săgeții de mers înainte, m */
+const FAR = [7, 10.5, 15, 21, 29, 40, 55]
+const NEAR = [7, 11, 17, 26, 38]
 /** drumul e în lateral / în spate, grade */
 const ASIDE = 55
 const BEHIND = 130
+/** sub atât ești pe direcție și se vede săgeata de-a lungul drumului */
+const STRAIGHT = 22
 /** săgeata curbată apare cu atâtea secunde înainte de viraj, în limitele astea (m) */
 const AHEAD_S = 9
 const AHEAD_M = [40, 250] as const
@@ -54,24 +59,30 @@ function Hover({ by, children }: { by: number; children: ReactNode }) {
 const GLASS = 0.5
 
 /**
- * Săgeata mare de peste imaginea camerei: un corp 3D ca de sticlă, care plutește în fața mașinii, deasupra umbrei
- * lui. Curbată înainte de un viraj, altfel arată încotro e drumul. Una singură (cerut așa). Nu e lipită de asfalt,
- * deci nu cere calibrarea camerei.
+ * Săgeata de peste imaginea camerei: un corp 3D ca de sticlă, care plutește în fața mașinii, deasupra umbrei lui.
+ * La mers înainte sunt treptele albastre de-a lungul drumului; înainte de un viraj, săgeata curbată, în picioare;
+ * cu drumul puțin într-o parte, o săgeată dreaptă care arată spre el. Niciodată două feluri deodată (cerut așa).
+ * Nu e lipită de asfalt, deci nu cere calibrarea camerei.
  */
 export const WayArrows = memo(function WayArrows({ width, height, heading, guidance, compact = false, label = false, floor, roof }: { width: number; height: number; heading: number | null; guidance: Guidance | null; /** în busolă */ compact?: boolean; /** distanța, deasupra săgeții curbate */ label?: boolean; /** între ce înălțimi e loc, vezi wayShape */ floor?: number; roof?: number }) {
+  // drumul din față se schimbă odată cu poziția, adică la fiecare `guidance` nou
+  const steps = useMemo(() => (guidance && !guidance.offRoute ? (currentGuide()?.guide.sample(compact ? NEAR : FAR) ?? []) : []), [guidance, compact])
   const turn = heading != null && guidance ? angDiff(heading, guidance.bearing) : 0
   const next = useMemo(() => (guidance ? turnNow(turn, guidance) : null), [guidance, turn])
   if (heading == null || !guidance || width < 40 || height < 40) return null
   const paint = guidance.offRoute ? ORANGE : BLUE
   const scene = next && turnScene(width, height, next.deg, next.m, compact, floor, roof)
-  const a = scene?.arrow ?? aheadArrow(width, height, turn, compact, floor, roof)
+  const row = scene || Math.abs(turn) > STRAIGHT ? [] : chevrons(width, height, heading, steps, floor)
+  // drumul iese repede din imagine: o treaptă rămasă singură n-ar spune încotro
+  const arrows = scene ? [scene.arrow] : row.length > 1 ? row : [aheadArrow(width, height, turn, compact, floor, roof)]
+  const big = arrows[arrows.length - 1].size
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {/* umbra stă pe loc, săgeata plutește deasupra ei */}
       <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
-        {a.shadow.map((d, n) => <Path key={n} d={d} fill="#000" fillOpacity={0.09} />)}
+        {arrows.map((a, i) => a.shadow.map((d, n) => <Path key={`${i} ${n}`} d={d} fill="#000" fillOpacity={0.09} />))}
       </Svg>
-      <Hover by={Math.max(2, a.size * 0.035)}>
+      <Hover by={Math.max(2, big * 0.035)}>
         {/* transparența e a imaginii întregi (View-ul, nu Svg-ul): pe fiecare față în parte s-ar vedea dosul prin ea */}
         <View needsOffscreenAlphaCompositing style={{ opacity: GLASS }}>
           <Svg width={width} height={height}>
@@ -82,18 +93,27 @@ export const WayArrows = memo(function WayArrows({ width, height, heading, guida
                 <Stop offset="1" stopColor={paint.front[2]} />
               </LinearGradient>
             </Defs>
-            <Path d={a.outline} fill="none" stroke={paint.glow} strokeOpacity={0.25} strokeWidth={a.size * 0.09} strokeLinejoin="round" />
-            {a.faces.map((f, n) => (
-              // conturul de aceeași culoare închide crăpăturile dintre fețe
-              <Path key={n} d={f.d} fill={shade(paint.tones, f.tone)} stroke={shade(paint.tones, f.tone)} strokeWidth={0.7} strokeLinejoin="round" />
+            {/* de la cea mai depărtată la cea mai apropiată */}
+            {arrows.map((a, i) => (
+              <G key={i}>
+                <Path d={a.outline} fill="none" stroke={paint.glow} strokeOpacity={0.25} strokeWidth={a.size * 0.09} strokeLinejoin="round" />
+                {a.faces.map((f, n) => (
+                  // conturul de aceeași culoare închide crăpăturile dintre fețe
+                  <Path key={n} d={f.d} fill={shade(paint.tones, f.tone)} stroke={shade(paint.tones, f.tone)} strokeWidth={0.7} strokeLinejoin="round" />
+                ))}
+                <Path d={a.front} fill="url(#way)" />
+              </G>
             ))}
-            <Path d={a.front} fill="url(#way)" />
           </Svg>
         </View>
         {/* marginea rămâne clară, ca săgeata să se vadă și pe asfalt, și pe cer */}
         <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
-          <Path d={a.outline} fill="none" stroke={paint.front[2]} strokeOpacity={0.9} strokeWidth={Math.max(1, a.size * 0.012)} strokeLinejoin="round" />
-          <Path d={a.front} fill="none" stroke={paint.edge} strokeOpacity={0.9} strokeWidth={Math.max(1, a.size * 0.01)} strokeLinejoin="round" />
+          {arrows.map((a, i) => (
+            <G key={i}>
+              {arrows.length === 1 && <Path d={a.outline} fill="none" stroke={paint.front[2]} strokeOpacity={0.9} strokeWidth={Math.max(1, a.size * 0.012)} strokeLinejoin="round" />}
+              <Path d={a.front} fill="none" stroke={paint.edge} strokeOpacity={0.9} strokeWidth={Math.max(1, Math.min(2.5, a.size * 0.01))} strokeLinejoin="round" />
+            </G>
+          ))}
         </Svg>
       </Hover>
       {label && scene && next && next.m >= 15 && (

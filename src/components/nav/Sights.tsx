@@ -23,7 +23,7 @@ const RAD = Math.PI / 180
  * Vârfuri, lacuri, dealuri, refugii… scrise peste imaginea camerei, în direcția lor. Direcția vine din busolă sau din
  * mers, înălțimea din cum e ținut telefonul; camera nu e calibrată, deci pot sta puțin alături.
  */
-export const Sights = memo(function Sights({ width, height, pos, heading, altitude, room, taken, cover = false, max }: { width: number; height: number; pos: LatLon | null; heading: number | null; altitude: number | null; /** unde e voie să stea etichetele */ room: Rect; /** ce e deja acolo */ taken?: readonly Rect[]; /** imaginea umple ecranul și e tăiată; altfel se vede întreagă, cu margini negre */ cover?: boolean; max?: number }) {
+export const Sights = memo(function Sights({ width, height, pos, heading, altitude, room, cover = false, max }: { width: number; height: number; pos: LatLon | null; heading: number | null; altitude: number | null; /** unde e voie să stea etichetele */ room: Rect; /** imaginea umple ecranul și e tăiată; altfel se vede întreagă, cu margini negre */ cover?: boolean; max?: number }) {
   useLang()
   const wanted = useSettings().nav.sights
   const file = useOfflineNav().file
@@ -70,7 +70,6 @@ export const Sights = memo(function Sights({ width, height, pos, heading, altitu
     },
     room,
     BOX,
-    taken,
     max,
   )
   return (

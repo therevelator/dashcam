@@ -171,6 +171,16 @@ export interface Guidance {
   offRoute: boolean
   arrived: boolean
 }
+
+/** un loc de pe drumul din față */
+export interface WayStep {
+  /** metri de mers până acolo */
+  d: number
+  e: number
+  n: number
+  /** direcția drumului acolo, grade față de nord */
+  dir: number
+}
 export interface NextTurn {
   m: number
   /** cât se întoarce drumul: plus = dreapta */
@@ -246,6 +256,20 @@ export class RouteGuide {
     const d = this.cum[hi] - this.cum[lo]
     const f = d > 0 ? Math.max(0, Math.min(1, (m - this.cum[lo]) / d)) : 0
     return [this.xy[lo][0] + (this.xy[hi][0] - this.xy[lo][0]) * f, this.xy[lo][1] + (this.xy[hi][1] - this.xy[lo][1]) * f]
+  }
+
+  /** Drumul de acum înainte, la fiecare din distanțele cerute: metri spre est / nord de locul de pe drum și direcția de mers. */
+  sample(dists: readonly number[]): WayStep[] {
+    const [ox, oy] = this.pointAt(this.at)
+    const out: WayStep[] = []
+    for (const d of dists) {
+      if (this.at + d > this.total) break
+      const [x, y] = this.pointAt(this.at + d)
+      const [ax, ay] = this.pointAt(Math.max(this.at, this.at + d - 4))
+      const [bx, by] = this.pointAt(Math.min(this.total, this.at + d + 4))
+      out.push({ d, e: x - ox, n: y - oy, dir: wrap360(Math.atan2(bx - ax, by - ay) / RAD) })
+    }
+    return out
   }
 
   /** Primul viraj clar de pe drum, în următorii `within` metri. Curbele line nu se anunță. */

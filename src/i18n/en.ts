@@ -3003,7 +3003,6 @@ export const en: Record<string, string> = {
   "Oprește navigația": "Stop navigation",
   "Indicații cu voce": "Voice directions",
   "Vârfuri și repere peste imaginea camerei": "Peaks and landmarks over the camera view",
-  "Vârfuri și repere": "Peaks and landmarks",
   "Ascunde vârfurile și reperele": "Hide peaks and landmarks",
   "Arată vârfurile și reperele": "Show peaks and landmarks",
   "Vârfuri, dealuri, lacuri, refugii și altele, în direcția lor. Aplicația nu știe ce e ascuns după un deal: un loc arătat poate să nu se vadă.": "Peaks, hills, lakes, shelters and more, in their direction. The app does not know what is hidden behind a hill: a place it shows may not be visible.",

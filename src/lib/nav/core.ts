@@ -359,9 +359,9 @@ export interface Rect {
 }
 const GAP = 5
 
-/** Etichetele care încap: fiecare deasupra locului ei, urcată cât să nu calce alta sau ce e deja pe ecran (`taken`). */
-export function placeTags(sights: readonly Sight[], project: (b: number, e: number) => { x: number; y: number } | null, room: Rect, box: { w: number; h: number }, taken: readonly Rect[] = [], max = 8): Tag[] {
-  const used = [...taken]
+/** Etichetele care încap: fiecare deasupra locului ei, urcată cât să nu calce alta. */
+export function placeTags(sights: readonly Sight[], project: (b: number, e: number) => { x: number; y: number } | null, room: Rect, box: { w: number; h: number }, max = 8): Tag[] {
+  const used: Rect[] = []
   const out: Tag[] = []
   for (const s of sights) {
     if (out.length >= max) break

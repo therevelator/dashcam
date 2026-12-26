@@ -14,7 +14,6 @@ import { useSteadySource } from '../../lib/map/source'
 import { getSettings, useSettings } from '../../lib/settings'
 import { tripTrack } from '../../lib/wayBack'
 import { NavSheet } from '../nav/NavSheet'
-import { Sights } from '../nav/Sights'
 import { colors } from '../ui'
 import { MapScreen } from './MapScreen'
 import { MiniMap } from './MiniMap'
@@ -52,20 +51,12 @@ export function RoadWay({ gps, heading, altitude, arrows, mapOpen, onMap, navOpe
         {search}
       </>
     )
-  const sights = arrows && !navOpen && <Sights width={win.width} height={win.height} pos={pos} heading={heading} altitude={altitude} room={{ x: insets.left + 6, y: win.height * 0.16, w: win.width - insets.left - insets.right - 12, h: win.height * (portrait ? 0.48 : 0.5) }} taken={g ? [{ x: win.width / 2 - 190, y: win.height * (portrait ? 0.3 : 0.27), w: 380, h: 84 }] : undefined} max={g ? 5 : 8} />
-  if (!g || navOpen)
-    return (
-      <>
-        {sights}
-        {search}
-      </>
-    )
+  if (!g || navOpen) return search || null
   const turn = guidance && heading != null ? angDiff(heading, guidance.bearing) : null
   const next = guidance && !guidance.offRoute ? (currentTask() ? currentTask()!.turn() : g.guide.nextTurn()) : null
   const color = guidance?.offRoute ? colors.orange : '#37d5ff'
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      {sights}
       {arrows && <WayArrows width={win.width} height={win.height} heading={heading} guidance={guidance} floor={0.66} roof={portrait ? 0.4 : 0.41} />}
       {/* cu camera oprită, locul e ocupat de butoanele hărții: stă sub ele */}
       <View style={[st.chip, { top: win.height * (portrait ? 0.3 : 0.27) + (arrows ? 0 : 76) }]}>
