@@ -374,7 +374,7 @@ function TextOnlyHud({
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <View style={st.textBox}>
             <Text style={st.textLine}>
-              {p.isRecording ? `REC ${p.elapsed}` : 'STOP'}
+              {p.isRecording ? `${p.noVideo ? t('DRUM') : 'REC'} ${p.elapsed}` : 'STOP'}
               {p.savingLeft != null ? ` · SAVE ${p.savingLeft}s` : ''}
             </Text>
             {/* modul, camera și rezoluția se schimbă prin atingere, ca în celelalte teme */}

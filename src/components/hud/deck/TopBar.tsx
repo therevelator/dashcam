@@ -51,7 +51,7 @@ export function TopBar({ p, skin, u, tells }: { p: HudProps; skin: Skin; u: numb
   const rec = (
     <Pill skin={skin} u={u} bg={p.isRecording ? skin.recBg : undefined} border={p.isRecording ? '#ff6b6b' : undefined}>
       <Dot size={8 * u} color={p.isRecording ? (skin.recText ?? '#ffffff') : '#9aa4ae'} />
-      {text(p.isRecording ? `REC ${p.elapsed}` : t('OPRIT'), p.isRecording ? (skin.recText ?? skin.text) : skin.text)}
+      {text(p.isRecording ? `${p.noVideo ? t('DRUM') : 'REC'} ${p.elapsed}` : t('OPRIT'), p.isRecording ? (skin.recText ?? skin.text) : skin.text)}
     </Pill>
   )
   // apar singure, în orice variantă: salvarea, parcarea, supravegherea și ce nu e în regulă

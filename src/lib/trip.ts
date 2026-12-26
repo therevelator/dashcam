@@ -51,6 +51,8 @@ export interface TripSummary {
   pauses?: TripPause[]
   /** drum cu modul Offroad pornit: are rezumatul lui, fără scor de condus și fără limite */
   offroad?: true
+  /** înregistrat tot timpul cu camera oprită: nu are niciun clip */
+  noVideo?: true
 }
 
 export interface TripPause {
@@ -146,7 +148,7 @@ export function tripActive() {
   return !!cur
 }
 
-export function startTrip(offroad = false) {
+export function startTrip(offroad = false, video = true) {
   if (cur) return
   const now = Date.now()
   cur = {
@@ -174,7 +176,13 @@ export function startTrip(offroad = false) {
     harsh: [],
     drivingSince: now,
     ...(offroad && { offroad }),
+    ...(!offroad && !video && { noVideo: true as const }),
   }
+}
+
+/** Camera a filmat măcar o parte din drum. */
+export function tripFilmed() {
+  if (cur) delete cur.noVideo
 }
 
 const harshMark = (t = Date.now()) => {
@@ -424,6 +432,7 @@ export function endTrip(endAt?: number): TripSummary | null {
     obd: c.obd,
     pauses: c.pauses?.length ? c.pauses : undefined,
     offroad: c.offroad,
+    noVideo: c.noVideo,
   }
   if (s.end - s.start < 60_000 || (s.distance < 300 && s.impacts + s.brakes === 0)) return null
   saveTrip(s)
@@ -518,6 +527,7 @@ export function tripObdLines(t: TripSummary): string[] {
 /** Rândurile suplimentare (după Setări → Statistici călătorie). */
 export function tripExtraLines(t: TripSummary, mph: boolean, o: TripStatsSettings): string[] {
   const out: string[] = []
+  if (t.noVideo) out.push(tr('Înregistrat fără video'))
   if (o.drivingEvents && (t.accels != null || t.turns != null))
     out.push(
       tr('Accelerări bruște: {0} · Viraje strânse: {1}{2}', { 0: t.accels ?? 0, 1: t.turns ?? 0, 2: t.motionSource === 'sensors' ? tr(' (senzori)') : '' }),

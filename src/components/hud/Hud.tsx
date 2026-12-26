@@ -47,7 +47,7 @@ export function HudTheme(p: HudProps) {
       <View pointerEvents="box-none" onLayout={topSlot} style={[s.top, { top: frame.top + 8, left: frame.left + 8, right: frame.right + 8 }]}>
         <View pointerEvents="box-none" style={s.back}>
         <View pointerEvents="box-none" style={s.row}>
-          <Text style={[s.txt, { color: p.isRecording ? '#ff3b30' : '#aaa' }]}>● {p.isRecording ? `REC ${p.elapsed}` : t('OPRIT')}</Text>
+          <Text style={[s.txt, { color: p.isRecording ? '#ff3b30' : '#aaa' }]}>● {p.isRecording ? `${p.noVideo ? t('DRUM') : 'REC'} ${p.elapsed}` : t('OPRIT')}</Text>
           <Pressable onPress={p.onMode} hitSlop={8}>
             <Text style={[s.txt, { color: AMBER }]}>{p.modeName} ▾</Text>
           </Pressable>

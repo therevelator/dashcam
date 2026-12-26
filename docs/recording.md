@@ -98,8 +98,11 @@ Auto is always on while driving, in every mode except Parking. Until build 143 o
 
 ## Camera off 🧪
 
-- Button with a video camera icon on the camera screen, in every theme, mode and in Offroad. It closes the current clip, then the camera; the same button, the camera button on the map or dashboard, or Record turns it back on. Turning it on does not start recording; Record does.
-- While it is off nothing else starts it (charger, driving off from Parking, cooling down). In Parking the accelerometer still sends alerts, without a clip. The Live page gets no video. GoPro stops with the recording.
+- Button with a video camera icon on the camera screen, in every theme, mode and in Offroad. It closes the current clip, then the camera; the same button or the camera button on the map or dashboard turns it back on.
+- **Record with the camera off records the trip without video** 🧪, for a phone in a mount that cannot see the road: route, speed, g-force, pitch and roll, braking, turns, potholes, OBD, map limits, trip report and score. The status shows *TRIP* instead of *REC*. The dashboard has its own *Record the trip* button. Impacts are counted and can send the Telegram text, without a clip; the Save button only says there is no clip. It also goes on in the background, on iPhone too, and the switch to Parking and back works the same.
+- Turning the camera off while recording keeps the trip going without video; turning it back on resumes the video in the same trip. A trip with no video at all says *Recorded without video* in its summary (`TripSummary.noVideo`).
+- In Offroad the track is always recorded, so Record with the camera off only says so.
+- While it is off nothing else starts it (charger, driving off from Parking, cooling down): the charger and driving off start the trip without video. In Parking the accelerometer still sends alerts, without a clip. The Live page gets no video. GoPro stops with the recording.
 - Not saved: after a restart of the app the camera is on (`src/lib/cameraPower.ts`).
 
 **On screen while it is off** (Day, Night, Parking, Offroad), chosen in *Settings → Screen and theme*:

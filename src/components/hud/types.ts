@@ -21,6 +21,8 @@ export interface HudProps {
   portrait: boolean
   insets: EdgeInsets
   isRecording: boolean
+  /** se înregistrează doar drumul, cu camera oprită */
+  noVideo?: boolean
   /** „02:41” */
   elapsed: string
   /** secunde rămase din salvarea în curs, sau null */

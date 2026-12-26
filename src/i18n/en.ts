@@ -3091,4 +3091,13 @@ export const en: Record<string, string> = {
   "Albastru": "Blue",
   "Bej": "Beige",
   "Maro": "Brown",
+  "Înregistrează drumul": "Record the trip",
+  "DRUM": "TRIP",
+  "Înregistrat fără video": "Recorded without video",
+  "Camera e oprită: drumul se înregistrează fără video": "Camera off: the trip is recorded without video",
+  "Drumul se înregistrează fără video: nu există clip de salvat": "The trip is recorded without video: there is no clip to save",
+  "Traseul se înregistrează deja, fără video. Pentru filmare pornește camera.": "The track is already being recorded, without video. Turn the camera on to film.",
+  "Se înregistrează drumul, fără video": "Recording the trip, without video",
+  "Camera e oprită. Drumul se înregistrează mai departe, fără video": "Camera is off. The trip keeps recording, without video",
+  "Camera e oprită. Record înregistrează drumul, fără video": "Camera is off. Record saves the trip, without video",
 }
