@@ -68,6 +68,7 @@ jobs:
           - { api: 34, suite: themes }
           - { api: 34, suite: drive }
           - { api: 34, suite: bg }
+          - { api: 34, suite: route }
           - { api: 34, suite: offroad }
           # Android 7 (api 24) lipsește: emulatorul lui se blochează la pornire pe GitHub (încercat de 3 ori)
           # alt motor grafic: pe swiftshader numele străzilor de pe hartă nu se desenează

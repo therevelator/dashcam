@@ -45,7 +45,7 @@ export function TripCard({
                 trip.brakes ? `${trip.brakes} ${trip.brakes === 1 ? t('frânare bruscă') : t('frânări bruște')}` : '',
               ]
                 .filter(Boolean)
-                .join(' · ') + t(' (clipurile sunt în Impact)')}
+                .join(' · ') + (trip.noVideo ? '' : t(' (clipurile sunt în Impact)'))}
         </Text>
         {extra.map((l) => (
           <Text key={l} style={styles.extra}>

@@ -124,7 +124,7 @@ function RecPill(p: HudProps) {
   return (
     <View style={[s.pill, p.isRecording ? s.recPill : s.glass]}>
       <View style={[s.dot, { backgroundColor: p.isRecording ? '#fff' : '#888' }]} />
-      <Text style={s.pillText}>{p.isRecording ? `REC ${p.elapsed}` : t('OPRIT')}</Text>
+      <Text style={s.pillText}>{p.isRecording ? `${p.noVideo ? t('DRUM') : 'REC'} ${p.elapsed}` : t('OPRIT')}</Text>
     </View>
   )
 }

@@ -155,6 +155,8 @@ export function CameraOffDash({
   alerts,
   extra,
   onPower,
+  onRecord,
+  since,
   onMap,
   onQuick,
   onMenu,
@@ -180,6 +182,10 @@ export function CameraOffDash({
   /** butoane în plus lângă cele ale panoului */
   extra?: { icon: Icon; label: string; onPress: () => void }[]
   onPower: () => void
+  /** înregistrarea drumului fără video; lipsește în Offroad, unde traseul merge oricum */
+  onRecord?: () => void
+  /** de când se înregistrează drumul; null = nu se înregistrează */
+  since?: number | null
   onMap: () => void
   onQuick?: () => void
   onMenu: () => void
@@ -274,6 +280,8 @@ export function CameraOffDash({
           </View>
         </Pressable>
         <View style={{ flexGrow: 1 }} />
+        {onRecord && !portrait && <RouteButton since={since ?? null} onPress={onRecord} />}
+        <View style={{ flexGrow: 1 }} />
         {extra?.map((x) => <Round key={x.label} {...x} />)}
         <Round icon="map-outline" label={tr('Arată harta')} onPress={onMap} />
         {onQuick && <Round icon="options-outline" label={tr('Acces rapid')} onPress={onQuick} />}
@@ -312,9 +320,37 @@ export function CameraOffDash({
           </DragSide>
         )}
       </View>
+      {onRecord && portrait && <RouteButton since={since ?? null} onPress={onRecord} />}
       {hint && <Text numberOfLines={1} style={[st.sub, { textAlign: 'center', height: NOTE - GAP }]}>{tr('Ține apăsat pe o casetă ca să o muți')}</Text>}
       {alerts && <AlertSlot x={insets.left + PAD + (portrait ? 0 : w * 0.2)} y={insets.top + PAD + HEAD + 8} w={portrait ? w : w * 0.6} engine={engine} />}
     </View>
+  )
+}
+
+/** Record cu camera oprită: doar drumul și parametrii */
+function RouteButton({ since, onPress }: { since: number | null; onPress: () => void }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (since == null) return
+    setNow(Date.now())
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [since])
+  const s = since == null ? 0 : Math.max(0, Math.floor((now - since) / 1000))
+  const two = (n: number) => String(n).padStart(2, '0')
+  const time = `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ''}${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={since == null ? tr('Pornește') : tr('Oprește')}
+      onPress={onPress}
+      style={({ pressed }) => [st.route, since != null && { borderColor: '#ff3b30', backgroundColor: 'rgba(255,59,48,0.18)' }, pressed && { opacity: 0.6 }]}
+    >
+      <View style={{ width: 16, height: 16, borderRadius: since == null ? 8 : 3, backgroundColor: '#ff3b30' }} />
+      <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[st.powerText, { fontVariant: ['tabular-nums'] }]}>
+        {since == null ? tr('Înregistrează drumul') : `${tr('DRUM')} ${time}`}
+      </Text>
+    </Pressable>
   )
 }
 
@@ -457,6 +493,7 @@ function Round({ icon, text, label, color = '#fff', onPress }: { icon?: Icon; /*
 
 const MUTED = 'rgba(255,255,255,0.62)'
 const st = StyleSheet.create({
+  route: { height: 44, paddingHorizontal: 18, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.25)', backgroundColor: BG },
   mapBar: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', gap: 10 },
   credit: { position: 'absolute', bottom: 0, alignSelf: 'center', fontSize: 7, opacity: 0.35 },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: BG, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },

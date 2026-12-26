@@ -5,6 +5,7 @@ import { decSep, N_, t } from './index'
  * Valorile lipsă se arată „—”, niciodată 0.
  */
 export const HUD = {
+  impactFrom: N_('Impact ≥{g} g'),
   autoSave: N_('Salvare auto ≥{g} g'),
   autoSaveOff: N_('Salvare auto oprită'),
   gpsNoFix: N_('Fără GPS'),
@@ -22,4 +23,6 @@ export const HUD = {
 export const num = (v: number, digits = 1) => v.toFixed(digits).replace('.', decSep())
 
 /** eticheta salvării automate în repaus (NU o severitate): „Salvare auto ≥1,5 g” */
-export const autoSaveLabel = (threshold: number) => (threshold > 0 ? t(HUD.autoSave, { g: num(threshold) }) : t(HUD.autoSaveOff))
+/** `clip` = false: drum fără video, lovitura se notează, dar nu are ce salva */
+export const autoSaveLabel = (threshold: number, clip = true) =>
+  threshold > 0 ? t(clip ? HUD.autoSave : HUD.impactFrom, { g: num(threshold) }) : t(HUD.autoSaveOff)

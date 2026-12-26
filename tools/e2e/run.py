@@ -245,6 +245,41 @@ def background(a):
     a.gps.kmh = 0; a.start(); a.check(bool(a.wait('^Pornește$', 40)), 'după închidere se deschide fără să filmeze'); a.shot('redeschisa')
 
 
+def route_only(a):
+    """camera oprită + Record: drumul și parametrii, fără niciun clip; camera oprită și pornită din mers nu rupe drumul"""
+    trips = lambda: json.loads(sh(f'cat {FILES}/trips.json 2>/dev/null') or '[]')
+    cam = lambda: PKG in sh('dumpsys media.camera | grep -A3 "Active Camera Clients"')
+    keep = lambda: 'KeepAliveService' in sh(f'dumpsys activity services {PKG}')
+    allclips = lambda: {x[0] for x in a.clips() + a.clips('impact')}
+    last = lambda: max(trips(), key=lambda x: x.get('start', 0), default={})
+    close = lambda: a.find('^Rezumat călătorie$') and (a.shot('rezumat'), a.say(a.texts()), sh('input tap 540 200'), time.sleep(2))
+    sh(f'pm grant {PKG} android.permission.POST_NOTIFICATIONS')
+    a.put(lambda s: ([m.update(segmentSec=20) for m in s['modes']], s.setdefault('cameraOff', {}).update(view='map'))); a.wait('^Oprește camera$', 25); time.sleep(5)
+    a.gps.kmh = 50; a.tap('^Oprește camera$'); time.sleep(9); c0, n0 = allclips(), len(trips())
+    a.check(not cam(), 'camera e închisă'); a.tap('^Pornește$'); time.sleep(3); a.shot('drum-fara-video')
+    a.check(bool(a.find('^DRUM ')) and bool(a.find('^Oprește$')), 'cu camera oprită Record pornește drumul'); a.check(not cam(), 'Record lasă camera oprită')
+    a.check(keep(), 'drumul fără video are serviciul de fundal'); time.sleep(20)
+    adb('emu', 'sensor', 'set', 'acceleration', '0:9.81:0'); time.sleep(1); a.shock(); time.sleep(2); a.shot('impact-fara-video')
+    sh('input keyevent 3'); time.sleep(40); a.start(); time.sleep(5); a.land(True); time.sleep(3); a.shot('drum-landscape'); a.land(False)
+    a.tap('^Oprește$'); time.sleep(8); close()
+    a.check(len(trips()) == n0 + 1, 'drumul fără video e salvat în Călătorii'); t = last(); a.say(t)
+    a.check(t.get('noVideo') is True and t.get('distance', 0) > 650, 'drumul are kilometrii și din fundal și spune că nu are video'); a.check(t.get('impacts', 0) >= 1, 'lovitura e în drum')
+    a.check(allclips() == c0, 'niciun clip nou')
+    # același buton pe panoul cu senzori
+    a.tap('^Panou cu senzori$'); time.sleep(3); a.shot('panou-oprit'); a.tap('^Pornește$'); time.sleep(4); a.shot('panou-drum'); a.check(bool(a.find('^DRUM ')) or bool(a.find('^Oprește$')), 'panoul pornește drumul')
+    a.land(True); time.sleep(3); a.shot('panou-drum-landscape'); a.land(False)
+    # Parcare din drumul fără video, apoi plecare: continuă fără video, același drum
+    n1 = len(trips()); time.sleep(40); a.gps.kmh = 0; a.tap('^Parcare$'); time.sleep(12); a.shot('parcare'); a.check(a.settings().get('activeModeId') not in ('zi', 'noapte'), 'Parcare din drumul fără video')
+    a.gps.kmh = 40; time.sleep(22); a.shot('plecare'); a.check(a.settings().get('activeModeId') in ('zi', 'noapte') and bool(a.wait('^Oprește$', 8)), 'la plecare drumul continuă'); a.check(not cam(), 'la plecare camera rămâne oprită')
+    # camera pornită din mers: filmează în același drum
+    a.tap('^Pornește camera$'); time.sleep(12); a.shot('camera-din-mers'); a.check(cam() and bool(a.wait('^Oprește$', 5)) and len(allclips()) > len(c0), 'camera pornită din mers filmează')
+    a.check(len(trips()) == n1, 'drumul nu s-a rupt la pornirea camerei')
+    a.tap('^Oprește camera$'); time.sleep(12); a.shot('camera-oprita-din-mers'); a.check(not cam() and bool(a.find('^Oprește$')) and len(trips()) == n1, 'camera oprită din mers lasă drumul să continue')
+    a.tap('^Oprește$'); time.sleep(8); close(); t = last(); a.say(t)
+    a.check(len(trips()) == n1 + 1 and not t.get('noVideo') and bool(t.get('pauses')), 'un singur drum, cu pauza din Parcare și cu video')
+    a.gps.kmh = 0
+
+
 def killed(a):
     """aplicația închisă în plin drum: la pornire drumul e în Călătorii și nu pornește nimic singur"""
     import json
@@ -641,6 +676,7 @@ SUITES = {
     'expo': [first_run, exposure],
     'camoff': [first_run, camera_off, debug_log],
     'bg': [first_run, background],
+    'route': [first_run, route_only],
     'trip': [first_run, killed],
     'old': [first_run, quick, settings_pages, offroad, no_frames],
     'settings': [first_run, quick, settings_pages],
