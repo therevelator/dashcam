@@ -346,6 +346,14 @@ def live(a):
         a.check('403' in str(e), f'serverul Live răspunde și cere cheia ({e})')
 
 
+def press_zero(a):
+    """„Pune la zero” de pe cartela de nivel, nu cel de pe ecranul din spatele ei: ordinea lor în listă diferă de la o rulare la alta"""
+    all = a.nodes(); shut = a.find('^Închide$', all)
+    hit = [n for n in all if n['text'] == 'Pune la zero' and shut and abs(n['b'][1] + n['b'][3] - shut['b'][1] - shut['b'][3]) < 60]
+    if not a.check(bool(hit), 'cartela de nivel are butonul Pune la zero'): return
+    b = hit[0]['b']; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 90')
+
+
 def tilt_alert(a):
     """mașina se lasă încet pe o parte, peste unghiul de alertă: ecran roșu, fără sunet din start"""
     lean = lambda deg: adb('emu', 'sensor', 'set', 'acceleration', f'{9.81 * math.sin(math.radians(deg)):.2f}:{9.81 * math.cos(math.radians(deg)):.2f}:0')
@@ -353,7 +361,7 @@ def tilt_alert(a):
     a.check(o.get('tiltAlerts') is not False and not o.get('tiltSound'), 'ecranul roșu pornit, sunetul oprit de la început')
     # senzorii simulați sar fără ca giroscopul să simtă rotirea: filtrul crede accelerometrul abia după 20 s
     time.sleep(25)
-    a.tap('^Pune la zero$', must=False); a.wait('^Orizont drept$', 60); a.shot('nivel'); a.tap('^Pune la zero$', must=False); time.sleep(3); a.tap('^Închide$', must=False, sec=2)
+    a.tap('^Pune la zero$', must=False); a.wait('^Orizont drept$', 60); a.shot('nivel'); press_zero(a); time.sleep(3); a.tap('^Închide$', must=False, sec=2)
     a.check(bool(a.settings()['offroad'].get('zero')), 'înclinometrul e pus la zero')
     for d in range(4, 37, 4): lean(d); time.sleep(1.5)
     time.sleep(25)
