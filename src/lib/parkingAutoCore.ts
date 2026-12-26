@@ -41,23 +41,29 @@ export class StillClock {
 /** peste viteza asta, ținută câteva secunde, mașina a plecat din parcare */
 export const LEAVE_KMH = 10
 export const LEAVE_HOLD_MS = 3_000
+/** Parcare apăsat chiar când oprești: GPS-ul mai arată mers câteva secunde și asta nu e o plecare */
+export const LEAVE_HOLD_ENTRY_MS = 10_000
 /** mai imprecis de atât, viteza GPS din parcare nu e de crezut */
 const LEAVE_ACCURACY_M = 30
 
 /** A plecat mașina din parcare? */
 export class LeaveWatch {
   private since: number | null = null
+  /** a stat măcar o clipă de la intrarea în Parcare */
+  private settled = false
 
   reset() {
     this.since = null
+    this.settled = false
   }
 
   feed(kmh: number | null, accuracy: number | null | undefined, now: number): boolean {
     if (kmh == null || kmh < LEAVE_KMH || (accuracy != null && accuracy > LEAVE_ACCURACY_M)) {
       this.since = null
+      this.settled = true
       return false
     }
     this.since ??= now
-    return now - this.since >= LEAVE_HOLD_MS
+    return now - this.since >= (this.settled ? LEAVE_HOLD_MS : LEAVE_HOLD_ENTRY_MS)
   }
 }

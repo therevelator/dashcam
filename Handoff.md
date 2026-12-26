@@ -142,7 +142,7 @@ All the work that started on 2026-12-21 and is on `main`:
 
 From the latest pushes:
 
-- **Build 146 as a whole:** pushed on the owner's word before the emulator suites had finished; only the type check, the check scripts and the emulator suites that were already done covered it. The rest ran after the push.
+- **Build 146 as a whole:** pushed on the owner's word before the emulator suites had finished; only the type check, the check scripts and the emulator suites that were already done covered it. The rest ran after the push (run 57): the OBD dashboard, the choice in *Quick access* and the remembered camera state passed. `route` failed once, where Parking pressed just as the car stopped went back to Day (fixed after 146, see [docs/parking.md](docs/parking.md)). As in older runs, `drive` failed the double tap, and on Android 9 `old` failed the Parking settings page and the tilt alert; not looked into.
 - **Build 145 as a whole:** the merged code passed the type check and all check scripts; on the Android 14 emulator (run 55, after the merge) the suites `route`, `way`, `slope`, `offroad`, `flow`, `expo`, `themes`, `mini` and `bg` found no app fault. `camoff` froze the emulator while turning the screen, as before. In `nav` the next turn showed up later than the script waits, and double tap in `drive` failed, as it does in some earlier runs.
 - **OBD dashboard with the camera off:** Android 14 emulator with a simulated car (test build only), never with a real adapter. To check: connect, disconnect, ignition off.
 - **Record with the camera off:** Android 14 emulator only (`route` suite, with the camera still off after reopening the app). To check: a real drive with the phone in a vent mount, and on iPhone with another app open.

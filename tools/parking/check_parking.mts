@@ -24,7 +24,10 @@ const leave = (xs: [number | null, number][]) => {
   const w = new LeaveWatch()
   return xs.findIndex(([v, acc], i) => w.feed(v, acc, i * 1000))
 }
-assert.equal(leave(Array(10).fill([12, 5])), 3, 'pleacă după 3 s')
+assert.equal(leave([[0, 5], ...Array(10).fill([12, 5])]), 4, 'pleacă după 3 s')
+assert.equal(leave([[40, 5], [40, 5], [40, 5], [30, 5], [20, 5], ...Array(20).fill([0, 5])]), -1, 'Parcare apăsat când oprești, cu GPS-ul în urmă')
+assert.equal(leave(Array(20).fill([40, 5])), 10, 'Parcare apăsat din mers: revine după 10 s')
+assert.equal(leave([[null, 5], ...Array(10).fill([12, 5])]), 4, 'fără semnal la început, apoi pleacă')
 assert.equal(leave(Array(60).fill([6, 5])), -1, 'plimbat prin curte')
 assert.equal(leave(Array(60).fill([25, 80])), -1, 'GPS imprecis')
 assert.equal(leave([[12, 5], [12, 5], [0, 5], [12, 5], [12, 5], [0, 5]]), -1, 'salturi scurte')
