@@ -119,7 +119,7 @@ export interface AutoRange {
   skyMax: number
   trafficMax: number
 }
-export const DAY_RANGE: AutoRange = { lo: -1.7, hi: 0.5, start: 0, target: 114, roadMin: 62, roadLow: 50, skyMax: 0.05, trafficMax: 0.04 }
+export const DAY_RANGE: AutoRange = { lo: -1.3, hi: 0.3, start: 0, target: 114, roadMin: 62, roadLow: 50, skyMax: 0.05, trafficMax: 0.04 }
 export const NIGHT_RANGE: AutoRange = { lo: -1, hi: 1.5, start: 1, target: 84, roadMin: 45, roadLow: 34, skyMax: 0.08, trafficMax: 0.03 }
 
 /**
@@ -170,17 +170,19 @@ export function exposureError(m: SkySample, range: AutoRange, skyGuard = true): 
  * (cer sau lumină arsă) și urcăm domol: telefonul își potrivește singur expunerea după drum, aici doar o corectăm,
  * iar ce e mai repede decât se vede efectul în imagine sare dintr-o parte în alta.
  */
-const DOWN_GAIN = 1.1
-const DOWN_MAX = 1.5
-const UP_GAIN = 0.5
+const DOWN_GAIN = 0.9
+const DOWN_MAX = 1.2
+const UP_GAIN = 0.3
 const UP_MAX = 0.5
-/** măsurătorile se netezesc: un copac sau o umbră nu mută expunerea */
-const SMOOTH_MS = 350
+/** măsurătorile se netezesc: un nor, un copac sau o umbră nu mută expunerea */
+const SMOOTH_MS = 600
 /** pornim abia la o greșeală care se vede și ne oprim aproape de țintă */
 const START_EV = 0.35
 const STOP_EV = 0.1
-/** după o coborâre, urcăm abia dacă drumul rămâne întunecat atât */
-const UP_HOLD_MS = 1500
+/** urcăm abia dacă imaginea rămâne prea întunecată atât; la un întuneric mare (tunel), mai repede */
+const UP_HOLD_MS = 4000
+const UP_HOLD_DARK_MS = 1000
+const DARK_EV = 1
 /** o cameră mai lentă decât credem se vede după întoarceri dese: la fiecare mergem mai domol, apoi uităm încet */
 const TURN_EV = 0.4
 const TURN_MS = 8000
@@ -241,7 +243,7 @@ export class AutoExposure {
     const e = this.error
     if (e < STOP_EV) this.lowAt = now
     if (e < -START_EV) this.moving = -1
-    else if (e > START_EV && now - this.lowAt > UP_HOLD_MS) this.moving = 1
+    else if (e > START_EV && now - this.lowAt > (e > DARK_EV ? UP_HOLD_DARK_MS : UP_HOLD_MS)) this.moving = 1
     else if (this.moving * e < STOP_EV) this.moving = 0
     this.forget(dt)
     if (this.moving) {

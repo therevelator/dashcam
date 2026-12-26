@@ -120,7 +120,8 @@ for (const kind of ['senin', 'cer alb', 'pădure', 'spre soare', 'oraș noaptea'
       const n = swings(r.evs)
       if (n >= most) [most, at] = [n, `${delay}+${tau} ms, contrast ${contrast}, ${Math.min(...r.evs).toFixed(1)}…${Math.max(...r.evs).toFixed(1)} EV`]
     }
-  check(most <= 4, `40 s de drum, ${kind}: nu sare dintr-o parte în alta`, `cel mult ${most} întoarceri de 1 EV (${at})`)
+  // build 144: până la 14 pe aceleași drumuri; 3 rămân doar la o cameră cu 2 s în urmă, când chiar se schimbă lumina
+  check(most <= 3, `40 s de drum, ${kind}: nu sare dintr-o parte în alta`, `cel mult ${most} întoarceri de 1 EV (${at})`)
 }
 
 for (const [delay, tau] of CAMERAS) {
@@ -139,18 +140,18 @@ for (const [delay, tau] of CAMERAS) {
   check(burnt <= 0.15, '  cerul nu mai e ars', burnt.toFixed(2))
 }
 const cloudy = run({ sky: 2.6, trees: 0 }, 6, DAY)
-check(cloudy.evs[10] <= -0.4 && Math.max(...cloudy.evs.map((v, i) => (i ? Math.abs(v - cloudy.evs[i - 1]) : 0))) < 0.2, 'cer alb: jos din prima secundă, fără salturi', show(cloudy.evs))
+check(cloudy.evs[15] <= -0.3 && Math.max(...cloudy.evs.map((v, i) => (i ? Math.abs(v - cloudy.evs[i - 1]) : 0))) < 0.2, 'cer alb: jos în mai puțin de două secunde, fără salturi', show(cloudy.evs, 20))
 check(run({ sky: 3.5, peak: 245 }, 8, DAY).ev < -0.9, 'alb la 245 (telefon care nu ajunge la 255): tot coboară')
-const sun = run((t) => ({ sky: 1, lamp: t >= 3 && t < 6 ? 0.5 : 0 }), 14, DAY)
-check(sun.evs[43] < sun.evs[29] - 0.4, 'ziua, lumină puternică în față: jos cu 0,4 EV într-o secundă și jumătate', show(sun.evs.slice(29)))
+const sun = run((t) => ({ sky: 1, lamp: t >= 3 && t < 6 ? 0.5 : 0 }), 18, DAY)
+check(sun.evs[49] < sun.evs[29] - 0.4, 'ziua, lumină puternică în față: jos cu 0,4 EV în două secunde', show(sun.evs.slice(29), 22))
 check(sun.ev > sun.evs[29] - 0.4, '  și revine după ea')
 for (const [barX, barY, n] of [[0, 10, 'sus și jos (Fold)'], [8, 0, 'stânga și dreapta']]) {
   const a = frame(0, { barX, barY, trees: 0 })
   const b = frame(0, { trees: 0 })
   check(Math.abs(a.skyClipped - b.skyClipped) < 0.06 && Math.abs(a.road - b.road) < 6, `benzi negre ${n}: aceeași măsurătoare`, `${a.skyClipped.toFixed(2)} / ${b.skyClipped.toFixed(2)}`)
 }
-const tunnel = run({ sky: -1, road: -2 }, 8, DAY, { from: -1.7, ae: false })
-check(tunnel.ev >= 0.4, 'tunel: din −1,7 urcă până la capăt', show(tunnel.evs.filter((_, i) => i % 5 === 0), 16))
+const tunnel = run({ sky: -1, road: -2 }, 11, DAY, { from: -1.3, ae: false })
+check(tunnel.ev >= 0.25, 'tunel: din −1,3 urcă până la capăt', show(tunnel.evs.filter((_, i) => i % 5 === 0), 22))
 for (const road of [-7, -5, -3])
   for (const sky of [road - 2, road + 1])
     for (const [delay, tau] of CAMERAS) {
@@ -169,11 +170,11 @@ const beam = run((t) => ({ sky: -6, road: -5, lamp: t >= 3 && t < 5 ? 0.3 : 0 })
 check(beam.evs[32] <= beam.evs[28] - 0.8, 'noaptea, fază lungă: jos până la minim în 0,3 s', show(beam.evs.slice(28), 12))
 check(settled(beam.evs, 5000) < 4000, '  revine lin după ea', show(beam.evs.slice(50), 20))
 
-// oraș: lumini care stau în cadru, drumul se întunecă la 14 s, o fază lungă la 24 s
-const city = run((t) => ({ sky: -6, road: t < 14 ? -2 : -4.5, lamp: t >= 24 && t < 26 ? 0.3 : 0.07 }), 34, NIGHT, { gainMax: 3, night: true })
-check(city.evs[185] > city.evs[135] + 0.3, 'oraș, lumini care stau în cadru: Auto nu rămâne blocat', `${city.evs[135].toFixed(1)} -> ${city.evs[185].toFixed(1)} EV`)
-check(Math.max(...city.evs.slice(190, 235)) - Math.min(...city.evs.slice(190, 235)) < 0.2, '  și nu pulsează')
-check(city.evs[243] < city.evs[235] - 0.5, '  faza lungă se vede și peste ele', show(city.evs.slice(236), 12))
+// oraș: lumini care stau în cadru, drumul se întunecă la 14 s, o fază lungă la 34 s
+const city = run((t) => ({ sky: -6, road: t < 14 ? -2 : -4.5, lamp: t >= 34 && t < 36 ? 0.3 : 0.07 }), 40, NIGHT, { gainMax: 3, night: true })
+check(city.evs[299] > city.evs[135] + 0.3, 'oraș, lumini care stau în cadru: Auto nu rămâne blocat', `${city.evs[135].toFixed(1)} -> ${city.evs[299].toFixed(1)} EV`)
+check(Math.max(...city.evs.slice(290, 335)) - Math.min(...city.evs.slice(290, 335)) < 0.2, '  și nu pulsează')
+check(city.evs[343] <= NIGHT.lo + 0.01, '  faza lungă se vede și peste ele', show(city.evs.slice(336), 12))
 
 // farurile unei mașini din față, o imagine la 200 ms; pata lor scade cu expunerea (halou)
 function drive(ev, size, ms) {

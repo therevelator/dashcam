@@ -21,7 +21,7 @@ const SAMPLE_W_PORTRAIT = 72
 const STALE_MS = 12_000
 /** o mișcare mai mică de atât nu se mai trimite: nu se vede, iar multe camere au oricum pași de 0,1 EV */
 const SEND_EV = 0.1
-const SHOW_MS = 200
+const SHOW_MS = 500
 /** în Jurnal cel mult un rând la atât și doar pentru o schimbare care se vede */
 const JOURNAL_MS = 60_000
 const JOURNAL_EV = 0.5
