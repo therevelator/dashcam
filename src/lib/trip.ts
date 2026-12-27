@@ -1,5 +1,6 @@
 import { File, Paths } from 'expo-file-system'
 import { journalEvent } from './journal'
+import { tripPotholes } from './potholes'
 import { scoreSummary } from './score'
 import { getSettings } from './settings'
 import { topSpeed } from './speedCore'
@@ -532,7 +533,8 @@ export function tripExtraLines(t: TripSummary, mph: boolean): string[] {
     out.push(
       tr('Accelerări bruște: {0} · Viraje strânse: {1}{2}', { 0: t.accels ?? 0, 1: t.turns ?? 0, 2: t.motionSource === 'sensors' ? tr(' (senzori)') : '' }),
     )
-  if (t.potholes) out.push(tr('Gropi: {potholes}', { potholes: t.potholes }))
+  const potholes = tripPotholes(t)
+  if (potholes) out.push(tr('Gropi: {potholes}', { potholes }))
   if (!t.offroad && t.overLimitMs != null) {
     const over = Math.round(t.overLimitMs / 1000)
     out.push(

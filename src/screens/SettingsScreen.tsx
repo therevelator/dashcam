@@ -1,7 +1,7 @@
 import { OFF_VIEWS } from '../components/CameraOff'
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from 'expo-sensors'
-import { POTHOLE_THRESHOLDS } from '../hooks/useDrivingSensors'
+import { POTHOLE_THRESHOLDS } from '../lib/potholeDetector'
 import { Alert, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native'
 import { dualUnsupportedReason, getBluetoothAudioDevices, live } from '../../modules/dashcam-storage/src'
 import { liveKey, liveUrls, linkLines, publicLinks, resetLiveKey } from '../hooks/useLive'
@@ -981,7 +981,7 @@ function TripsSection() {
         />
         <ToggleRow
           label={tr('Harta gropilor')}
-          hint={tr('Șocurile verticale de la peste 15 km/h, cu locul din GPS. Le vezi în Călătorii → Gropi; aceeași groapă (15 m) adună treceri.{0}', { 0: missing('accel') ? no : '' })}
+          hint={tr('Șocurile verticale scurte de la peste 20 km/h, mai tari decât vibrația drumului, cu locul din GPS. Le vezi în Călătorii → Gropi; aceeași groapă (15 m) adună treceri.{0}', { 0: missing('accel') ? no : '' })}
           value={n.potholes}
           onChange={(potholes) => set({ potholes })}
         />

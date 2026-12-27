@@ -21,12 +21,17 @@ Phone mounts vary in orientation. `VehicleFrame` learns the car's axes `(forward
 - **Sharp Cornering (Lateral G)**: `|lat_g| >= 0.40 g` from gyroscope yaw-rate × GNSS speed (or GNSS heading rate fallback).
 - **Impact Detection (`src/lib/impactDetector.ts`)**: High-rate accelerometer peak + duration + delta-V classification (`low` / `medium` / `high`).
 
-## 4. Pothole Detection & False-Positive Filtering (`src/lib/potholes.ts`)
+## 4. Pothole Detection & False-Positive Filtering (`src/lib/potholeDetector.ts`)
 
-- **Input**: High-pass filtered vertical Z-axis peak (`vert_g`) paired with GNSS coordinates.
-- **False-positive filtering (`shouldAcceptPotholeCandidate`)**:
-  - Speed gate: ignored below `15 km/h` (avoids door slams, speed bumps at crawl, or parking curbs).
-  - Steering / lateral-G gate: events with `|lat_g| >= 0.35 g` (sharp cornering / curb strike) or `horiz_g > vert_g * 1.2` are rejected.
+- **Input**: vertical acceleration without gravity (`vert_g`, 20 Hz) paired with GNSS coordinates.
+- **Threshold**: peak `>= 1.2 / 0.9 / 0.75 g` (low / medium / high sensitivity).
+- **False-positive filtering**:
+  - Speed gate: ignored below `20 km/h`.
+  - Road vibration: the peak must be `>= 4x` the vertical RMS of the previous `3 s`.
+  - Shape: at most `180 ms` (3 samples) above half of the peak; longer swings are speed bumps or road waves.
+  - From `2.5 g` up, the shock must be more vertical than horizontal, otherwise it is an impact.
+- **Cooldown**: `2 s` after a pothole, `0.5 s` after a rejected shock.
+- **Old data**: potholes saved below `0.75 g` are kept on disk but hidden (`listPotholes`, `readJournal`).
 - **Deduplication**: Hits within `15 m` (`MERGE_M`) are merged; hits within `20 s` (`sameRun`) are not double-counted for front + rear axles.
 
 ## 5. Fatigue Proxy (`src/lib/score.ts`, `src/hooks/useDrivingSensors.ts`)

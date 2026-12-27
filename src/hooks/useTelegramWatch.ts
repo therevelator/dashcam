@@ -5,6 +5,7 @@ import { isPlugged } from '../../modules/dashcam-storage/src'
 import type { GpsFix } from './useLocation'
 import { THERMAL_LABELS, type ThermalLevel } from './useThermalGuard'
 import { journalEvent } from '../lib/journal'
+import { tripPotholes } from '../lib/potholes'
 import { getSettings } from '../lib/settings'
 import { formatBytes, listImpactClips, listSavedClips, sdVolume } from '../lib/storage'
 import { alertAsync, telegramQueueStatus, telegramWants } from '../lib/telegramQueue'
@@ -45,7 +46,8 @@ export function dailySummaryText(now = new Date()): string {
   const dist = trips.reduce((a, t) => a + t.distance, 0)
   const moving = trips.reduce((a, t) => a + t.movingMs, 0)
   const maxV = trips.reduce((a, t) => Math.max(a, t.maxSpeed), 0)
-  const sum = (k: 'impacts' | 'brakes' | 'accels' | 'turns' | 'potholes') => trips.reduce((a, t) => a + (t[k] ?? 0), 0)
+  const sum = (k: 'impacts' | 'brakes' | 'accels' | 'turns') => trips.reduce((a, t) => a + (t[k] ?? 0), 0)
+  const holes = trips.reduce((a, t) => a + tripPotholes(t), 0)
   const today = (c: { modified: number }) => c.modified >= from
   const saved = listSavedClips().filter(today).length
   const impact = listImpactClips().filter(today).length
@@ -63,7 +65,7 @@ export function dailySummaryText(now = new Date()): string {
       sum('brakes') && tr('{0} frânări bruște', { 0: sum('brakes') }),
       sum('accels') && tr('{0} accelerări bruște', { 0: sum('accels') }),
       sum('turns') && tr('{0} viraje strânse', { 0: sum('turns') }),
-      sum('potholes') && tr('{0} gropi', { 0: sum('potholes') }),
+      holes && tr('{0} gropi', { 0: holes }),
     ].filter(Boolean)
     lines.push(ev.length ? `⚠️ ${ev.join(' · ')}` : tr('Fără evenimente la condus'))
   } else lines.push(tr('Niciun drum azi'))
