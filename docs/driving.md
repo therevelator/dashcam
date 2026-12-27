@@ -73,7 +73,15 @@ Every trip, everything except video: events with time to the second and place, s
 
 ## Potholes 🧪
 
-Detected from the accelerometer (sensitivity 1–3), stored in `potholes.json`, shown on a map (*Trips → Potholes*). Tapping one opens a card: g, m/s², speed, address, coordinates, number of passes, Maps / Waze / Share / Delete.
+Detected from the accelerometer while driving above 20 km/h. A pothole is a vertical peak that is (`src/lib/potholeDetector.ts`):
+
+- **strong enough:** 1.2 / 0.9 / 0.75 g (low / medium / high sensitivity; medium by default);
+- **well above the road itself:** at least 4 times the average (RMS) vertical vibration of the last 3 s, so cobbles and gravel don't fill the map;
+- **short:** at most about 150 ms above half of the peak, so speed bumps and long waves don't count.
+
+After a pothole the next one is looked for 2 s later. The earlier thresholds (0.9 / 0.6 / 0.4 g, no other filter) gave 64 "potholes" on 80 km of new road, of which only 3 reach 0.75 g. Potholes saved then below 0.75 g stay in the files but are not shown or counted (map, trips, reports, Telegram). Small potholes can be missed: the sensor is read 20 times a second and may not catch the top of the shock. Potholes never enter the driver score. Test: `node --experimental-strip-types tools/impact/check_potholes.mts`.
+
+Stored in `potholes.json`, shown on a map (*Trips → Potholes*). Tapping one opens a card: g, m/s², speed, address, coordinates, number of passes, Maps / Waze / Share / Delete.
 
 The potholes passed on a trip also appear on the trip map (*Trips → trip details*, brown diamonds, dark = large) and in the trip PDF (map + table); the daily report PDF shows the day's potholes the same way (`potholesIn` / `potholesBetween` in `src/lib/potholes.ts`). Route maps drop broken GPS points (0,0, NaN, jumps faster than ~330 km/h, a stale position at the start) with `cleanRoute` (`src/lib/routeStats.ts`): the longest plausible run of points is kept. Without internet the map still draws the route. They re-fit when the WebView gets its real size.
 

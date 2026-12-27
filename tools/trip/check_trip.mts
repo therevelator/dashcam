@@ -150,6 +150,24 @@ ok(!/OBD|12,4 V|undefined|NaN/.test(html), 'raportul PDF nu are OBD fără OBD �
 ok(!/undefined|NaN/.test(journalHtml(alone, false)), 'raportul PDF al unui drum doar cu rezumat')
 ok(journalCsv(a.j).split('\n').length > 1400, 'CSV cu toate secundele')
 
+// gropile vechi sub pragul de acum: nu se arată, dar rămân în fișier
+{
+  const { addPothole, listPotholes, tripPotholes } = await import('../../src/lib/potholes.ts?iar') // fără ce a citit deja raportul
+  const f = 'file:///doc/potholes.json'
+  const old = (g, i) => ({ lat: 46 + i / 100, lon: 25, g, n: 1, first: now + i, last: now + i })
+  globalThis.__disk.set(f, JSON.stringify([old(0.45, 0), old(0.9, 1), old(0.6, 2)]))
+  ok(listPotholes().length === 1, 'pe hartă doar groapa de 0,90 g')
+  ok(tripPotholes({ start: now - 1, end: now + 10, potholes: 3 }) === 1, 'drumul vechi arată 1 groapă, nu 3')
+  const p = addPothole(46, 25, 1.1, 50)
+  ok(p.n === 1 && p.g === 1.1 && listPotholes().length === 2, 'o groapă nouă peste una ascunsă e prima trecere')
+  ok(JSON.parse(globalThis.__disk.get(f)).length === 4, 'cele ascunse rămân în fișier')
+
+  const { saveJournal } = await import('../../src/lib/journal.ts')
+  const ev = (g) => ({ t: a.j.start, kind: 'pothole', text: `Pothole small (${g} g)` })
+  saveJournal({ ...a.j, id: 'gropi', events: [ev('0.45'), ev('0.83')] })
+  ok(readJournal('gropi').events.map((e) => e.text).join() === 'Pothole small (0.83 g)', 'cronologia drumului vechi, fără cele slabe')
+}
+
 Date.now = realNow
 console.log(bad ? `Călătoria: ${bad} probleme` : 'Călătoria: în regulă')
 process.exit(bad ? 1 : 0)

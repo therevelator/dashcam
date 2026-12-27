@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 
 import { ImpactDetector } from '../lib/impactDetector'
+import { PotholeDetector, POTHOLE_THRESHOLDS } from '../lib/potholeDetector'
 
 /** accelerare bruscă: ~0,3 g pe orizontală, ținută, cu viteza GPS crescând */
 const ACCEL_G = 0.3
@@ -14,11 +15,6 @@ const TURN_MS2 = 4
 const TURN_SUSTAIN_MS = 600
 const TURN_MIN_SPEED = 5
 const EVENT_COOLDOWN_MS = 5000
-/** gropi: vârful vertical, peste viteza asta */
-export const POTHOLE_THRESHOLDS = [0, 0.9, 0.6, 0.4]
-const POTHOLE_MIN_SPEED = 15 / 3.6
-const POTHOLE_WINDOW_MS = 250
-const POTHOLE_COOLDOWN_MS = 1000
 /** accident: șoc mare la viteză, apoi mașina stă */
 const ACCIDENT_G = 2.5
 const ACCIDENT_H = 2
@@ -96,10 +92,7 @@ export function useDrivingSensors(o: DrivingSensorOptions, cbs: DrivingSensorCal
     let turnPeak = 0
     let lastTurn = 0
     // gropi
-    let holeAt = 0
-    let holePeak = 0
-    let holeHoriz = 0
-    let lastHole = 0
+    const holes = potholes ? new PotholeDetector(POTHOLE_THRESHOLDS[potholeSensitivity] ?? POTHOLE_THRESHOLDS[2]) : null
     // accident
     let crash: { at: number; g: number; v: number } | null = null
     let stillSince = 0
@@ -107,7 +100,6 @@ export function useDrivingSensors(o: DrivingSensorOptions, cbs: DrivingSensorCal
     const crashShape = new ImpactDetector(ACCIDENT_H, false)
     // viteza din ultimele secunde (reper pentru accelerare / accident)
     const speeds: { t: number; v: number }[] = []
-    const potholeThr = POTHOLE_THRESHOLDS[potholeSensitivity] ?? 0.6
 
     const subs: { remove: () => void }[] = []
     if (has.gyro && motionEvents) {
@@ -184,27 +176,10 @@ export function useDrivingSensors(o: DrivingSensorOptions, cbs: DrivingSensorCal
           }
         }
 
-        // ---- gropi: vârf vertical scurt la mers ----
-        if (potholes && v != null && v >= POTHOLE_MIN_SPEED) {
-          const av = Math.abs(vert)
-          if (holeAt) {
-            holePeak = Math.max(holePeak, av)
-            holeHoriz = Math.max(holeHoriz, h)
-            if (now - holeAt >= POTHOLE_WINDOW_MS) {
-              const g = holePeak
-              holeAt = 0
-              holePeak = 0
-              // un șoc mare e groapă doar dacă e mai mult vertical; altfel e impact
-              if (g < ACCIDENT_G || g > holeHoriz) {
-                lastHole = now
-                cb.current.onPothole(g, v * 3.6)
-              }
-            }
-          } else if (av >= potholeThr && now - lastHole > POTHOLE_COOLDOWN_MS) {
-            holeAt = now
-            holePeak = av
-            holeHoriz = h
-          }
+        // ---- gropi: vârf vertical scurt la mers, peste vibrația drumului ----
+        if (holes) {
+          const g = holes.push(now, vert, h, v)
+          if (g != null && v != null) cb.current.onPothole(g, v * 3.6)
         }
 
         if (!motionEvents || v == null) return

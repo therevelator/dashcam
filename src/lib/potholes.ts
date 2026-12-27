@@ -1,5 +1,6 @@
 import { File, Paths } from 'expo-file-system'
 import { N_ } from '../i18n'
+import { POTHOLE_MIN_G } from './potholeDetector'
 
 /**
  * Harta gropilor: fiecare șoc vertical la mers (din accelerometru) cu locul din GPS.
@@ -26,6 +27,8 @@ const MAX = 5000
 const file = () => new File(Paths.document, 'potholes.json')
 
 let cache: Pothole[] | null = null
+/** ce se arată din cache */
+let shown: Pothole[] | null = null
 const listeners = new Set<() => void>()
 
 const hav = (lat1: number, lon1: number, lat2: number, lon2: number) => {
@@ -39,26 +42,6 @@ const hav = (lat1: number, lon1: number, lat2: number, lon2: number) => {
 /** mică / medie / mare după șocul vertical */
 export const potholeLevel = (g: number): 0 | 1 | 2 => (g >= 1.6 ? 2 : g >= 1 ? 1 : 0)
 export const POTHOLE_LABELS = [N_('mică'), N_('medie'), N_('mare')] as const
-
-/**
- * Filtru anti-fals-pozitiv pentru gropi:
- * - ignoră sub 15 km/h (uși trântite, borduri la parcare);
- * - ignoră dacă accelerația laterală e mare (>= 0.35 g) sau componenta orizontală domină (viraj/bordură).
- */
-export function shouldAcceptPotholeCandidate(opts: {
-  vertG: number
-  latG?: number
-  horizG?: number
-  speedKmh?: number | null
-  minVertG?: number
-}): boolean {
-  const minG = opts.minVertG ?? 0.65
-  if (opts.vertG < minG) return false
-  if (opts.speedKmh != null && opts.speedKmh < 15) return false
-  if (opts.latG != null && Math.abs(opts.latG) >= 0.35) return false
-  if (opts.horizG != null && opts.horizG > opts.vertG * 1.2) return false
-  return true
-}
 
 /** gropile prin care s-a trecut între from și to (ms epoch): după trecerile salvate sau prima/ultima trecere */
 export function potholesIn(list: readonly Pothole[], from: number, to: number): Pothole[] {
@@ -74,7 +57,25 @@ export function potholesBetween(from: number, to: number): Pothole[] {
   return potholesIn(listPotholes(), from, to)
 }
 
+/** Gropile adevărate. Cele vechi, sub pragul de acum, rămân în fișier, dar nu se arată și nu se numără. */
 export function listPotholes(): Pothole[] {
+  return (shown ??= allPotholes().filter((p) => p.g >= POTHOLE_MIN_G))
+}
+
+/**
+ * Câte gropi arată un drum: contorul salvat, fără cele ascunse de listPotholes. Drumurile vechi au
+ * numărat orice vibrație.
+ */
+export const tripPotholes = (t: { start: number; end: number; potholes?: number }): number =>
+  t.potholes ? Math.min(t.potholes, potholesBetween(t.start, t.end).length) : 0
+
+/** Textul unui eveniment vechi din jurnal, „Groapă mică (0.45 g)”, sub pragul de acum. */
+export const isWeakPotholeText = (text: string): boolean => {
+  const g = /\((\d+(?:[.,]\d+)?) g\)/.exec(text)
+  return g != null && parseFloat(g[1].replace(',', '.')) < POTHOLE_MIN_G
+}
+
+function allPotholes(): Pothole[] {
   if (cache) return cache
   try {
     const f = file()
@@ -87,6 +88,7 @@ export function listPotholes(): Pothole[] {
 
 function save(list: Pothole[]) {
   cache = list
+  shown = null
   try {
     file().writeSync(JSON.stringify(list))
   } catch (e) {
@@ -97,11 +99,12 @@ function save(list: Pothole[]) {
 
 /** O groapă nouă sau încă o trecere prin una cunoscută. Întoarce groapa (cu n actualizat). */
 export function addPothole(lat: number, lon: number, g: number, kmh?: number): Pothole {
-  const list = listPotholes().slice()
+  const list = allPotholes().slice()
   const t = Date.now()
   // căutăm de la coadă: cele recente sunt cel mai probabil pe drumul de acum
   for (let i = list.length - 1; i >= 0; i--) {
     const p = list[i]
+    if (p.g < POTHOLE_MIN_G) continue
     if (Math.abs(p.lat - lat) > 0.0003 || Math.abs(p.lon - lon) > 0.0005) continue
     if (hav(p.lat, p.lon, lat, lon) > MERGE_M) continue
     // aceeași trecere (șocurile de la roțile din față și din spate): nu numărăm de două ori
@@ -136,12 +139,12 @@ export function addPothole(lat: number, lon: number, g: number, kmh?: number): P
 }
 
 export function deletePotholesNear(lat: number, lon: number, m = MERGE_M) {
-  save(listPotholes().filter((p) => hav(p.lat, p.lon, lat, lon) > m))
+  save(allPotholes().filter((p) => hav(p.lat, p.lon, lat, lon) > m))
 }
 
 /** șterge exact o groapă (cea atinsă pe hartă) */
 export function deletePothole(p: Pothole) {
-  save(listPotholes().filter((x) => !(x.lat === p.lat && x.lon === p.lon && x.first === p.first)))
+  save(allPotholes().filter((x) => !(x.lat === p.lat && x.lon === p.lon && x.first === p.first)))
 }
 
 export function clearPotholes() {

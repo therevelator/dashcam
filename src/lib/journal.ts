@@ -8,6 +8,7 @@ import { type TeleTuple, teleBetween } from './telemetry'
 import type { TripSummary } from './trip'
 import { carTiltSince } from './offroad'
 import { obdLogBetween, type ObdTripLog } from './obd/history'
+import { isWeakPotholeText } from './potholes'
 import { cleanRoute } from './routeStats'
 import { measuredSpeeds, topSpeed } from './speedCore'
 import { t as tr } from '../i18n'
@@ -583,7 +584,7 @@ export async function fillPlaces(j: Journal): Promise<Journal | null> {
     const places = await placesOf(ll(first), ll(last))
     if (!places) return null
     // între timp jurnalul se poate fi schimbat (clip lipit după oprire): pornim de la ce e pe disc
-    const cur = readJournal(j.id) ?? j
+    const cur = readFullJournal(j.id) ?? j
     const next = { ...cur, places }
     writeJournal(next)
     return next
@@ -660,7 +661,14 @@ function verified(j: Journal): Journal {
   return out
 }
 
+/** Un drum salvat, fără „gropile” vechi sub pragul de acum (rămân în fișier). */
 export function readJournal(id: string): Journal | null {
+  const j = readFullJournal(id)
+  return j && { ...j, events: j.events.filter((e) => e.kind !== 'pothole' || !isWeakPotholeText(e.text)) }
+}
+
+/** Tot ce e în fișier: de aici pornește orice rescriere. */
+function readFullJournal(id: string): Journal | null {
   try {
     const f = new File(dir(), `${id}.json`)
     if (!f.exists) return null
