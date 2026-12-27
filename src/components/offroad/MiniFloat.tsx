@@ -53,12 +53,14 @@ export const useMiniMoved = (screen: MiniScreen, portrait: boolean) => !!useSett
 
 const HOLD_MS = 320
 const SLOP = 6
+/** peste atât, degetul a tras, nu a apăsat */
+const TAP_SLOP = 24
 const buzz = () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
 const EDGE = 4
 
 /** ce pune harta mică pe Pressable-ul ei */
 export interface MiniTouch {
-  onPress: () => void
+  onPress: (e: GestureResponderEvent) => void
   onLongPress: () => void
   delayLongPress: number
 }
@@ -92,6 +94,7 @@ export function MiniFloat({ screen, portrait, onPress, children }: { screen: Min
   const drag = useRef<{ from: { x: number; y: number }; start: Rect; at: Rect } | null>(null)
   const dragged = useRef(false)
   const touchedAt = useRef(0)
+  const touchedXY = useRef({ x: 0, y: 0 })
 
   const x = rect?.x
   const y = rect?.y
@@ -113,6 +116,11 @@ export function MiniFloat({ screen, portrait, onPress, children }: { screen: Min
   const at = (e: GestureResponderEvent) => {
     const f = e.nativeEvent.touches[0] ?? e.nativeEvent
     return { x: f.pageX, y: f.pageY }
+  }
+  // cu aplicația ocupată mișcările pot lipsi cu totul: contează unde s-a ridicat degetul, nu doar că s-a ridicat
+  const pulled = (e: GestureResponderEvent) => {
+    const { pageX, pageY } = e.nativeEvent
+    return Math.hypot(pageX - touchedXY.current.x, pageY - touchedXY.current.y) > TAP_SLOP
   }
   const track = (e: GestureResponderEvent) => {
     finger.current = at(e)
@@ -141,7 +149,7 @@ export function MiniFloat({ screen, portrait, onPress, children }: { screen: Min
     if (Math.hypot(d.at.x - d.start.x, d.at.y - d.start.y) < SLOP) {
       shift.setValue({ x: 0, y: 0 })
       // cu aplicația ocupată, ridicarea degetului ajunge după termen: după ceasul atingerii a fost tot o apăsare
-      if (tap && e.nativeEvent.timestamp - touchedAt.current < HOLD_MS) onPress()
+      if (tap && e.nativeEvent.timestamp - touchedAt.current < HOLD_MS && !pulled(e)) onPress()
       return
     }
     const next = toSpot(d.at, area)
@@ -157,13 +165,14 @@ export function MiniFloat({ screen, portrait, onPress, children }: { screen: Min
           dragged.current = false
           touchedAt.current = e.nativeEvent.timestamp
           track(e)
+          touchedXY.current = finger.current
         }}
         onTouchMove={move}
         onTouchEnd={(e) => end(e, true)}
         onTouchCancel={end}
         style={{ position: 'absolute', left: rect.x, top: rect.y, width: rect.w, height: rect.h, opacity: hidden ? 0 : 1, transform: [...shift.getTranslateTransform(), { scale: up ? 1.06 : 1 }] }}
       >
-        {children(rect.w, rect.h, { onLongPress: hold, delayLongPress: HOLD_MS, onPress: () => (dragged.current ? undefined : onPress()) })}
+        {children(rect.w, rect.h, { onLongPress: hold, delayLongPress: HOLD_MS, onPress: (e) => (dragged.current || pulled(e) ? undefined : onPress()) })}
         {up && <View pointerEvents="none" style={st.held} />}
       </Animated.View>
     </View>
