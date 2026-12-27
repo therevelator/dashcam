@@ -1,4 +1,4 @@
-import { harshCounts } from './harshEvents'
+import { harshCounts, harshTotals } from './harshEvents'
 import { angleChart, angleStats, deg, PITCH, ROLL } from './attitudeStats'
 import { gColumns, gStats } from './gstats'
 import { type Journal, journalDuration } from './journal'
@@ -409,9 +409,9 @@ export function journalHtml(j: Journal, mph: boolean, o: JournalReportOptions = 
     stats.push(stat(tr('Viteză medie'), spd(tripAvg(s))))
     if (s.movingMs > 0) stats.push(stat(tr('Medie în mișcare'), spd(s.movingAvgSpeed ?? s.distance / (s.movingMs / 1000))))
     stats.push(stat(tr('Viteză maximă'), spd(s.maxSpeed)))
-    const hc = harshCounts(j.tele, j.route)
-    stats.push(stat(tr('Impacturi / frânări'), `${s.impacts} / ${Math.max(s.brakes, hc.brakes)}`))
-    stats.push(stat(tr('Accelerări / viraje'), `${s.accels == null && !hc.source ? '—' : Math.max(s.accels ?? 0, hc.accels)} / ${s.turns == null && !hc.source ? '—' : Math.max(s.turns ?? 0, hc.turns)}`))
+    const hc = harshTotals(s, harshCounts(j.tele, j.route))
+    stats.push(stat(tr('Impacturi / frânări'), `${s.impacts} / ${hc.brakes ?? '—'}`))
+    stats.push(stat(tr('Accelerări / viraje'), `${hc.accels ?? '—'} / ${hc.turns ?? '—'}`))
     if (!j.offroad) stats.push(stat(tr('Peste limită'), s.overLimitMs ? `${journalDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)} km/h` : '—'))
     stats.push(stat(tr('Urcare / coborâre'), s.climb == null ? '—' : `${Math.round(s.climb)} / ${Math.round(s.descent ?? 0)} m`))
     if (s.pauses?.length) stats.push(stat(tr('Pauze'), `${s.pauses.length}× · ${dur(s.pauses.reduce((a, p) => a + p.end - p.start, 0))}`))

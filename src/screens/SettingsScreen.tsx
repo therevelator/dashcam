@@ -975,7 +975,7 @@ function TripsSection() {
         />
         <ToggleRow
           label={tr('Accelerări și viraje din senzori')}
-          hint={tr('Accelerometru + giroscop, 20 de citiri pe secundă, cât înregistrezi la condus. Viraj strâns = cât de repede se rotește mașina × viteza, peste ~0,4 g lateral. Intră în scorul de condus.{0}{1}', { 0: missing('gyro') ? tr(' Fără giroscop, virajele rămân din GPS.') : '', 1: missing('accel') ? no : '' })}
+          hint={tr('Accelerometru + giroscop, 20 de citiri pe secundă, cât înregistrezi la condus. Viraj strâns = cât de repede se rotește mașina × viteza, peste ~0,4 g lateral. În scor intră doar cele peste 0,47 g.{0}{1}', { 0: missing('gyro') ? tr(' Fără giroscop, virajele rămân din GPS.') : '', 1: missing('accel') ? no : '' })}
           value={n.motionEvents}
           onChange={(motionEvents) => set({ motionEvents })}
         />
