@@ -7,9 +7,11 @@ import './app_in_node.mts'
 
 const { FixClock, topSpeed } = await import('../../src/lib/speedCore.ts')
 const { pushSample } = await import('../../src/lib/track.ts')
-const { startTrip, tripSample, endTrip, tripObdLines } = await import('../../src/lib/trip.ts')
+const { startTrip, tripSample, endTrip, tripObdLines, tripScore } = await import('../../src/lib/trip.ts')
 const { journalStart, journalEnd, readJournal, listJournals } = await import('../../src/lib/journal.ts')
 const { scoreJournal, summaryJournal } = await import('../../src/lib/score.ts')
+const { judgedLimit } = await import('../../src/lib/speedJudge.ts')
+const { harshCounts } = await import('../../src/lib/harshEvents.ts')
 const { routeProfile } = await import('../../src/lib/tripView.ts')
 const { journalHtml, journalCsv } = await import('../../src/lib/tripReport.ts')
 
@@ -49,10 +51,12 @@ function record(xs, { late = () => 0, limit = 0 } = {}) {
   journalStart('Șosea')
   let arrived = start
   xs.forEach((x, i) => {
+    // o limită fixă sau una pe secundă
+    const lim = typeof limit === 'function' ? limit(i) : limit
     now = arrived = Math.max(arrived, start + x.t + 200 + late(i))
     const t = clock.time(start + x.t, now)
-    pushSample(x.lat, x.lon, x.spd < 0 ? null : x.spd, 100, x.hdg ?? 0, limit, { t, accuracy: x.acc })
-    tripSample(x.lat, x.lon, x.spd < 0 ? null : x.spd, x.acc, { altitude: 100, heading: x.hdg ?? 0, limitKmh: limit, t })
+    pushSample(x.lat, x.lon, x.spd < 0 ? null : x.spd, 100, x.hdg ?? 0, lim, { t, accuracy: x.acc })
+    tripSample(x.lat, x.lon, x.spd < 0 ? null : x.spd, x.acc, { altitude: 100, heading: x.hdg ?? 0, limitKmh: lim, judgeKmh: lim, t })
   })
   now = start + xs[xs.length - 1].t + 1000
   const s = endTrip()
@@ -122,8 +126,8 @@ ok(total(a.j) >= 95, 'drum liniștit de 26 km', total(a.j))
 // gropi: vârfuri de 0,3–0,6 g la fiecare 4 s, la viteză constantă
 const holes = a.j.route.map((p, i) => [p[0], i % 8 === 0 ? -0.5 : i % 4 === 0 ? 0.45 : 0.05, i % 6 === 0 ? 0.55 : 0.02, 0.6, 0.6])
 ok(total({ ...a.j, tele: holes }) >= 95, 'gropile nu se numără ca frânări, accelerări și viraje', total({ ...a.j, tele: holes }))
-// două frânări adevărate: 100 -> 40 km/h în 4 s
-const hard = (s) => (s < 30 ? s * 2 : s % 600 < 300 ? 60 : s % 600 < 340 ? 60 + (s % 600) - 300 : s % 600 < 400 ? 100 : s % 600 < 404 ? 100 - ((s % 600) - 399) * 15 : 40 + Math.min(20, (s % 600) - 404))
+// două frânări adevărate: 100 -> 40 km/h în 3 s (0,57 g)
+const hard = (s) => (s < 30 ? s * 2 : s % 600 < 300 ? 60 : s % 600 < 340 ? 60 + (s % 600) - 300 : s % 600 < 400 ? 100 : s % 600 < 403 ? 100 - ((s % 600) - 399) * 20 : 40 + Math.min(20, (s % 600) - 403))
 const d = record(fixes(1500, hard, { spd: 0.1 }))
 const tele = d.j.route.map((p, i) => [p[0], (d.j.route[i + 1]?.[3] - p[3]) / 9.81 || 0, 0, 0, 0])
 const brakes = part({ ...d.j, tele }, 'brakes')
@@ -134,6 +138,44 @@ ok(part(shock, 'impacts') === 100, 'un șoc după care mașina merge la fel nu s
 const stop = a.j.route.map((p) => (p[0] > 300_000 ? [...p.slice(0, 3), 0, ...p.slice(4)] : p))
 ok(part({ ...shock, route: stop }, 'impacts') === 50, 'un impact care oprește mașina scade scorul')
 ok(part(a.j, 'speed') === null, 'fără limită sigură, viteza e „nemăsurat”')
+// frânare obișnuită, 0,35 g: nu costă
+const soft = d.j.route.map((p, i) => [p[0], tele[i][1] <= -0.5 ? -0.35 : tele[i][1], 0, 0, 0])
+ok(part({ ...d.j, tele: soft }, 'brakes') === 100, 'o frânare de 0,35 g nu scade scorul', part({ ...d.j, tele: soft }, 'brakes'))
+// aceleași frânări cu vârf de urgență: dublu
+const severe = d.j.route.map((p, i) => [p[0], tele[i][1] <= -0.5 ? -0.7 : tele[i][1], 0, 0, 0])
+ok(harshCounts(severe, d.j.route).severeBrakes === 2 && Math.abs(100 - part({ ...d.j, tele: severe }, 'brakes') - 2 * (100 - brakes)) <= 1, 'peste 0,6 g costă dublu', part({ ...d.j, tele: severe }, 'brakes'))
+// viraje: 0,45 g trece, 0,5 g se numără (viteză și direcție GPS pe măsură)
+const bend = (g) => {
+  const route = Array.from({ length: 600 }, (_, i) => [i * 1000, 45, 25, 12, 100, Math.round((i >= 300 && i < 303 ? ((i - 299) * g * 9.81 * 180) / Math.PI / 12 : 0) % 360)])
+  return harshCounts(route.map((p, i) => [p[0], 0, i === 301 ? g : 0, 0, g]), route).turns
+}
+ok(bend(0.45) === 0 && bend(0.5) === 1, 'viraj strâns abia de la 0,47 g')
+
+// ---- viteza în scor ----
+const at60 = (extra = () => 0) => fixes(1200, (s) => Math.min(60, s * 3) + extra(s), { spd: 0.05 })
+const speeding = (xs, limit) => {
+  const r = record(xs, { limit })
+  return { ...r.s.speeding, score: part(r.j, 'speed') }
+}
+ok(speeding(at60(), 52).score === 100, 'până la 10 km/h peste limită nu se scade nimic')
+ok(speeding(at60(), 30).score === null, 'limita de 30 nu se judecă deloc')
+const by15 = speeding(at60(), 45)
+ok(by15.score <= 3 && by15.farOverMs === 0, 'tot drumul cu 15 peste: −1 la 1% din timp', by15.score)
+const burst = speeding(at60((s) => (s >= 600 && s < 604 ? 25 : 0)), 60)
+ok(burst.score === 100, 'o depășire de 4 s nu se numără')
+const far = speeding(at60((s) => (s >= 600 && s < 660 ? 30 : 0)), 60)
+ok(far.score >= 72 && far.score <= 77 && far.at.length === 1, '5% din timp cu 30 peste: −25', far.score)
+// ieșire de pe autostradă: limita cade brusc, mașina încetinește în 8 s
+const drop = speeding(at60((s) => (s < 60 ? 0 : s < 600 ? 60 : Math.max(0, 60 - (s - 600) * 8))), (s) => (s < 600 ? 130 : 60))
+ok(drop.score === 100, 'când scade limita ai 10 s să încetinești', drop.score)
+const ignored = speeding(at60((s) => (s < 60 ? 0 : 60)), (s) => (s < 600 ? 130 : 60))
+ok(ignored.score < 10, 'dacă nu încetinești deloc, după 10 s se scade', ignored.score)
+ok(judgedLimit(50, 130, true) === 130 && judgedLimit(30, 50, true) === 50 && judgedLimit(50, 0, false) === 50 && judgedLimit(0, 90, false) === 0, 'semnul și harta se contrazic: limita mai mare; doar estimată: niciuna')
+
+// drumuri salvate cu regulile vechi
+const oldScore = { ...a.s, score: 12, scoreV: undefined, speeding: undefined }
+ok(tripScore(oldScore) >= 90, 'scorul vechi din lista de drumuri se recalculează', tripScore(oldScore))
+ok(part({ ...a.j, summary: oldScore }, 'speed') === null, 'drum vechi: viteza e „nemăsurat”')
 const lim = record(base, { limit: 90 })
 ok(part(lim.j, 'speed') < 100 && part(lim.j, 'speed') > 0, 'cu limita de 90 cunoscută, depășirea scade', part(lim.j, 'speed'))
 

@@ -16,9 +16,12 @@ Phone mounts vary in orientation. `VehicleFrame` learns the car's axes `(forward
 
 ## 3. Harsh Driving & Kinematics (`src/lib/harshEvents.ts`, `src/lib/impactDetector.ts`)
 
-- **Hard Braking**: Longitudinal deceleration `<= -0.30 g`, or a brake event from `useHardBrake`, counted only when GPS speed drops too (ignored `< 7 km/h`).
-- **Hard Acceleration**: Longitudinal acceleration `>= +0.30 g` confirmed by GNSS speed rise (`+9 km/h`), or GNSS `+3 m/s` in `1 s` when IMU is absent.
-- **Sharp Cornering (Lateral G)**: `|lat_g| >= 0.40 g` from gyroscope yaw-rate × GNSS speed (or GNSS heading rate fallback).
+For the score and the trip figures, counted after the trip from telemetry (or GPS speed and heading without it):
+
+- **Hard Braking**: longitudinal `<= -0.50 g`, counted only when GPS speed drops too, at `0.30 g` or more (ignored `< 7 km/h`). `0.60 g` and up costs double.
+- **Hard Acceleration**: longitudinal `>= +0.45 g`, confirmed by a GPS speed rise.
+- **Sharp Cornering (Lateral G)**: `|lat_g| >= 0.47 g`, confirmed by the GPS heading.
+- The live detectors (journal entries, *Monitoring* alerts) keep their own lower thresholds (acceleration `0.3 g`, turns `0.4 g`, braking per `useHardBrake`). They count in the score only when nothing was recorded; braking also when there is only GPS.
 - **Impact Detection (`src/lib/impactDetector.ts`)**: High-rate accelerometer peak + duration + delta-V classification (`low` / `medium` / `high`).
 
 ## 4. Pothole Detection & False-Positive Filtering (`src/lib/potholes.ts`)
@@ -40,13 +43,13 @@ Starts at 100 per component; unmeasured components (e.g., no recognized speed li
 
 | Component | Weight | Rule |
 |---|---|---|
-| Speed vs. Limit | 10% | `-2` pts per 1% of the time with a known limit spent over it (max `-60`), `-2` pts per km/h over `limit + 10` at peak (max `-40`). Only limits read from signs or set on the map |
-| Braking | 20% | `-4` pts per hard brake (`>= 0.3 g`, confirmed by GPS) per 100 km (min 20 km) |
-| Acceleration | 20% | `-3` pts per hard accel (`>= 0.3 g`, confirmed by GPS) per 100 km |
-| Lateral G | 20% | `-3` pts per sharp turn (`>= 0.4 g`, confirmed by GPS) per 100 km |
+| Speed vs. Limit | 10% | `-1` pt per 1% of the judged time spent `10–20 km/h` over the limit, `-5` pts per 1% above `20 km/h`. Runs under `5 s` and the first `10 s` after a drop in the limit are free. Limit = the higher of sign and map; `30` and lower, and limits only estimated, are not judged (`src/lib/speedJudge.ts`) |
+| Braking | 20% | `-4` pts per hard brake (`>= 0.5 g`, confirmed by GPS at `0.3 g`) per 100 km (min 20 km), `-8` from `0.6 g` |
+| Acceleration | 20% | `-3` pts per hard accel (`>= 0.45 g`, confirmed by GPS) per 100 km |
+| Lateral G | 20% | `-3` pts per sharp turn (`>= 0.47 g`, confirmed by GPS) per 100 km |
 | Impacts | 20% | `-50` pts per impact after which the car's speed dropped sharply |
 | Fatigue & Night | 10% | `-10` pts per 30 min over 2 h continuous (max `-60`); `-0.4` pts per 1% night driving 22:00–06:00 (max `-40`) |
 
-Stop / Yield checks are listed in the trip journal but are not part of the score. When weights or rules change, raise `SCORE_VERSION`: scores saved in the trip index are then recalculated once.
+Stop / Yield checks are listed in the trip journal but are not part of the score. When weights or rules change, raise `SCORE_VERSION`: scores saved in the trip index are then recalculated once, and those in `trips.json` whenever they are read.
 
 Every deduction includes human-readable `why[]` reasons and `moments[]` timestamps.

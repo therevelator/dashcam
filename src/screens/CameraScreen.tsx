@@ -111,6 +111,7 @@ import { captureScreen, getThermal, onQuickAction, setWidgetRecording, takePendi
 import { File, Paths } from 'expo-file-system'
 import { lastSample, pushSample, pushSign } from '../lib/track'
 import { scoreJournal } from '../lib/score'
+import { judgedLimit } from '../lib/speedJudge'
 import {
   cameraCycle,
   DUAL_KEY,
@@ -423,6 +424,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // limita recunoscută, pentru statisticile de călătorie (timp peste limită)
   const limitRef = useRef(0)
   const limitKnown = useRef(true)
+  const judgeRef = useRef(0)
   limitRef.current = signs.active ? signs.limit?.limit ?? 0 : 0
   // la pornire (și la revenirea în aplicație): a apărut un model mai nou? Cel vechi merge până vine tot
   useEffect(() => {
@@ -1170,8 +1172,10 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const signExplicit = signKmh > 0 && !signs.limit?.implied
   const useMapLimit = mapKmh > 0 && !signExplicit && (!!mapLimit?.explicit || !signKmh)
   limitRef.current = useMapLimit ? mapKmh : signKmh
-  // depășirile din raport și scor se judecă doar după o limită citită sau pusă în hartă, nu estimată
+  // depășirile din raport: doar după o limită citită sau pusă în hartă, nu estimată
   limitKnown.current = !useMapLimit || !!mapLimit?.explicit
+  // scorul are regulile lui, mai îngăduitoare
+  judgeRef.current = judgedLimit(signKmh, mapLimit?.limit ?? 0, !!mapLimit?.explicit)
   // în Jurnal: fiecare limită nouă din hartă, cu drumul și sursa (ca să se poată verifica după drum)
   const loggedMap = useRef('')
   useEffect(() => {
@@ -1207,6 +1211,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       altitude,
       heading: gps.heading,
       limitKmh: limitKnown.current ? limitRef.current : 0,
+      judgeKmh: judgeRef.current,
       t,
     })
   }

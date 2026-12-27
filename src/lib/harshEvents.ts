@@ -16,10 +16,15 @@
  * Secundele peste prag la cel mult MERGE_MS una de alta = un singur episod.
  */
 
-/** frânare / accelerare: ~0,3 g (pragul uzual la telematica de asigurări) */
-export const HARSH_LON_G = 0.3
-/** viraj: ~0,4 g lateral */
-export const HARSH_LAT_G = 0.4
+/**
+ * Pragurile de manevră bruscă. La 0,3 g un șofer obișnuit frânează cam o dată la 3 km (Virginia Tech), iar
+ * studiile numesc bruscă o frânare de la 0,4–0,6 g și un viraj de la 0,47 g; asigurătorii, o accelerare de la 0,35–0,45 g.
+ */
+const BRAKE_G = 0.5
+const ACCEL_G = 0.45
+const TURN_G = 0.47
+/** frânare de urgență: costă dublu în scor */
+const SEVERE_BRAKE_G = 0.6
 const MERGE_MS = 3000
 /** sub atât (m/s, ~7 km/h) mașina stă: șocuri de la uși / telefon atins nu contează */
 const MIN_SPEED = 2
@@ -34,6 +39,8 @@ export interface HarshCounts {
   /** de unde: telemetria accelerometrului, GPS-ul din traseu, sau nimic */
   source: 'tele' | 'gps' | null
   brakes: number
+  /** câte dintre frânări au trecut de 0,6 g */
+  severeBrakes: number
   accels: number
   turns: number
   /** momentele de început ale episoadelor, ms de la start */
@@ -44,15 +51,21 @@ export interface HarshCounts {
 
 class Episodes {
   at: number[] = []
+  /** cel mai mare vârf al fiecărui episod, g */
+  peak: number[] = []
   private last = -Infinity
-  hit(t: number) {
-    if (t - this.last > MERGE_MS) this.at.push(t)
+  hit(t: number, g: number) {
+    if (t - this.last > MERGE_MS) {
+      this.at.push(t)
+      this.peak.push(g)
+    } else this.peak[this.peak.length - 1] = Math.max(this.peak[this.peak.length - 1], g)
     this.last = t
   }
 }
 
 /** cât trebuie să arate GPS-ul (mai lent și mai neted) ca să confirme un vârf din telemetrie, g */
-const GPS_LON_G = 0.2
+const GPS_BRAKE_G = 0.3
+const GPS_ACCEL_G = 0.2
 const GPS_LAT_G = 0.25
 /** cât poate întârzia GPS-ul față de accelerometru */
 const CONFIRM_MS = 3500
@@ -117,22 +130,32 @@ export function harshCounts(tele: readonly Tele[] | undefined, route: readonly R
   const brake = new Episodes()
   const accel = new Episodes()
   const turn = new Episodes()
+  const result = (source: HarshCounts['source']): HarshCounts => ({
+    source,
+    brakes: brake.at.length,
+    severeBrakes: brake.peak.filter((g) => g >= SEVERE_BRAKE_G).length,
+    accels: accel.at.length,
+    turns: turn.at.length,
+    brakeAt: brake.at,
+    accelAt: accel.at,
+    turnAt: turn.at,
+  })
   const axes = !!tele?.some((p) => p[1] || p[2])
   if (tele && axes) {
     const ptr = { i: 0 }
     const near = { i: 0 }
     for (const [t, lon, lat] of tele) {
-      if (Math.abs(lon) < HARSH_LON_G && Math.abs(lat) < HARSH_LAT_G) continue
+      if (-lon < BRAKE_G && lon < ACCEL_G && Math.abs(lat) < TURN_G) continue
       const v = speedNear(r, t, ptr)
       if (v != null && v < MIN_SPEED) continue
       const seen = gpsManeuver(r, t, near)
-      if (-lon >= HARSH_LON_G && seen.brake >= GPS_LON_G) brake.hit(t)
-      if (lon >= HARSH_LON_G && seen.accel >= GPS_LON_G) accel.hit(t)
-      if (Math.abs(lat) >= HARSH_LAT_G && seen.turn >= GPS_LAT_G) turn.hit(t)
+      if (-lon >= BRAKE_G && seen.brake >= GPS_BRAKE_G) brake.hit(t, -lon)
+      if (lon >= ACCEL_G && seen.accel >= GPS_ACCEL_G) accel.hit(t, lon)
+      if (Math.abs(lat) >= TURN_G && seen.turn >= GPS_LAT_G) turn.hit(t, Math.abs(lat))
     }
-    return { source: 'tele', brakes: brake.at.length, accels: accel.at.length, turns: turn.at.length, brakeAt: brake.at, accelAt: accel.at, turnAt: turn.at }
+    return result('tele')
   }
-  if (r.length < 3) return { source: null, brakes: 0, accels: 0, turns: 0, brakeAt: [], accelAt: [], turnAt: [] }
+  if (r.length < 3) return result(null)
   for (let i = 1; i < r.length; i++) {
     const p = r[i]
     // față/spate: Δv pe ~2 s (o probă GPS pe secundă e prea zgomotoasă singură)
@@ -141,14 +164,24 @@ export function harshCounts(tele: readonly Tele[] | undefined, route: readonly R
     if (p[3] >= 0 && q[3] >= 0 && dt2 >= 1 && dt2 <= 4 && Math.max(p[3], q[3]) >= MIN_SPEED) {
       const g = (p[3] - q[3]) / dt2 / G
       if (Math.abs(g) <= MAX_GPS_G) {
-        if (g <= -HARSH_LON_G) brake.hit(p[0])
-        else if (g >= HARSH_LON_G) accel.hit(p[0])
+        if (g <= -BRAKE_G) brake.hit(p[0], -g)
+        else if (g >= ACCEL_G) accel.hit(p[0], g)
       }
     }
     // viraj: viteză × viteza de rotire a direcției
     const o = r[i - 1]
     const lat = lateralG(o, p)
-    if (lat >= HARSH_LAT_G && lat <= MAX_GPS_G) turn.hit(p[0])
+    if (lat >= TURN_G && lat <= MAX_GPS_G) turn.hit(p[0], lat)
   }
-  return { source: 'gps', brakes: brake.at.length, accels: accel.at.length, turns: turn.at.length, brakeAt: brake.at, accelAt: accel.at, turnAt: turn.at }
+  return result('gps')
+}
+
+/**
+ * Cifrele unui drum, aceleași în scor, pe ecran și în rapoarte: cele măsurate din înregistrare; fără ea,
+ * contoarele detectoarelor live. Acelea au praguri mai mici la accelerări și viraje, deci nu se amestecă. Doar la
+ * frânări, când avem numai GPS (prea lent pentru una scurtă), contează și detectorul din accelerometru. null = nu știm.
+ */
+export function harshTotals(live: { brakes: number; accels?: number; turns?: number } | null | undefined, m: HarshCounts) {
+  if (!m.source) return { brakes: live?.brakes ?? null, accels: live?.accels ?? null, turns: live?.turns ?? null }
+  return { brakes: m.source === 'gps' ? Math.max(live?.brakes ?? 0, m.brakes) : m.brakes, accels: m.accels, turns: m.turns }
 }

@@ -21,7 +21,7 @@ import {
 } from '../lib/journal'
 import { NOT_MEASURED, SCORE_RULES, scoreColor, scoreJournal, scoreWord, summaryJournal, type DriverScore } from '../lib/score'
 import { getSettings, useSettings } from '../lib/settings'
-import { harshCounts } from '../lib/harshEvents'
+import { harshCounts, harshTotals } from '../lib/harshEvents'
 import { isVideoName, withoutSound } from '../lib/export'
 import { toPath, toUri } from '../lib/storage-paths'
 import { type ClipTrack, trackPathFor } from '../lib/track'
@@ -349,7 +349,7 @@ export function JournalDetail({
   const jamSegs = useMemo(() => jamSegments(jams, j?.start ?? 0, settings.speedUnit === 'mph'), [jams, j, settings.speedUnit])
   const score = useMemo(() => (j && !j.offroad ? scoreJournal(j) : null), [j])
   const terrain = useMemo(() => (j?.offroad ? journalSummary(j) : null), [j])
-  const harsh = useMemo(() => harshCounts(j?.tele, j?.route), [j])
+  const harsh = useMemo(() => harshTotals(j?.summary, harshCounts(j?.tele, j?.route)), [j])
   const plates = useMemo(() => (j ? journalPlates(j) : []), [j])
   // același obiect între randări, ca harta să nu se refacă
   const track = useMemo<ClipTrack | null>(
@@ -435,10 +435,10 @@ export function JournalDetail({
             <Stat label={tr('Viteză medie')} value={spd(tripAvg(s))} />
             {s.movingMs > 0 && <Stat label={tr('Medie în mișcare')} value={spd(s.movingAvgSpeed ?? s.distance / (s.movingMs / 1000))} />}
             <Stat label={tr('Viteză maximă')} value={spd(s.maxSpeed)} />
-            <Stat label={tr('Impacturi / frânări')} value={`${s.impacts} / ${Math.max(s.brakes, harsh.brakes)}`} />
+            <Stat label={tr('Impacturi / frânări')} value={`${s.impacts} / ${harsh.brakes ?? '—'}`} />
             <Stat
               label={tr('Accelerări / viraje')}
-              value={`${s.accels == null && !harsh.source ? '—' : Math.max(s.accels ?? 0, harsh.accels)} / ${s.turns == null && !harsh.source ? '—' : Math.max(s.turns ?? 0, harsh.turns)}`}
+              value={`${harsh.accels ?? '—'} / ${harsh.turns ?? '—'}`}
             />
             {!j.offroad && (
               <Stat label={tr('Peste limită')} value={s.overLimitMs ? `${journalDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)}` : '—'} />
@@ -1215,7 +1215,7 @@ function TripScore({ s, onClose, onJournal }: { s: Scored; onClose: () => void; 
 
 export function journalText(j: Journal, mph: boolean): string {
   const s = j.summary
-  const hc = harshCounts(j.tele, j.route)
+  const hc = harshTotals(j.summary, harshCounts(j.tele, j.route))
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
   const out: string[] = []
   out.push(tr('JURNAL DE CĂLĂTORIE · {0}', { 0: dateLong(j.start) }))
@@ -1227,9 +1227,9 @@ export function journalText(j: Journal, mph: boolean): string {
     out.push(tr('Viteză medie: {0} (în mișcare {1}) · maximă: {2}', { 0: spd(tripAvg(s)), 1: spd(s.movingAvgSpeed ?? (s.movingMs > 0 ? s.distance / (s.movingMs / 1000) : 0)), 2: spd(s.maxSpeed) }))
     out.push(tr('Impacturi: {impacts} · Frânări bruște: {brakes} · Accelerări bruște: {0} · Viraje strânse: {1}', {
       impacts: s.impacts,
-      brakes: Math.max(s.brakes, hc.brakes),
-      0: s.accels == null && !hc.source ? '—' : Math.max(s.accels ?? 0, hc.accels),
-      1: s.turns == null && !hc.source ? '—' : Math.max(s.turns ?? 0, hc.turns),
+      brakes: hc.brakes ?? '—',
+      0: hc.accels ?? '—',
+      1: hc.turns ?? '—',
     }))
     if (s.overLimitMs) out.push(tr('Peste limită: {0}, maxim +{1} km/h', { 0: journalDuration(s.overLimitMs), 1: Math.round(s.maxOverKmh ?? 0) }))
     if (s.climb != null) out.push(tr('Urcare: {0} m · Coborâre: {1} m', { 0: Math.round(s.climb ?? 0), 1: Math.round(s.descent ?? 0) }))

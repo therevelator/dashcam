@@ -1,8 +1,9 @@
 import { File, Paths } from 'expo-file-system'
 import { journalEvent } from './journal'
-import { scoreSummary } from './score'
+import { SCORE_VERSION, scoreSummary } from './score'
 import { getSettings } from './settings'
 import { topSpeed } from './speedCore'
+import { judgeSpeed, newSpeedJudge, type SpeedJudge } from './speedJudge'
 import { samplesBetween } from './track'
 import { locale, t as tr, decSep } from '../i18n'
 
@@ -34,10 +35,11 @@ export interface TripSummary {
   /** ms peste limita recunoscută și depășirea maximă, km/h */
   overLimitMs?: number
   maxOverKmh?: number
-  /** ms de mers cu limita cunoscută (semn sau hartă, nu estimată); lipsește la călătoriile vechi */
-  limitMs?: number
-  /** scorul din jurnal, 0–100 */
+  /** pentru scor: cât s-a mers peste limită cu toleranță (speedJudge.ts); lipsește la călătoriile vechi */
+  speeding?: Pick<SpeedJudge, 'judgedMs' | 'overMs' | 'farOverMs' | 'at'>
+  /** scorul din jurnal, 0–100, și regulile după care s-a calculat */
   score?: number
+  scoreV?: number
   /** gropi simțite pe drum (accelerometru) */
   potholes?: number
   /** de unde vin accelerările / virajele: senzori (accelerometru + giroscop) sau GPS */
@@ -84,8 +86,8 @@ const ACCEL_MS2 = 3
 const TURN_MS2 = 4
 const EVENT_COOLDOWN_MS = 5000
 
-/** Scorul drumului: cel din jurnal; fără jurnal, după aceleași reguli, din rezumat. null = nimic de judecat. */
-export const tripScore = (t: TripSummary): number | null => t.score ?? scoreSummary(t)
+/** Scorul drumului: cel din jurnal; fără jurnal sau după reguli vechi, recalculat din rezumat. null = nimic de judecat. */
+export const tripScore = (t: TripSummary): number | null => (t.scoreV === SCORE_VERSION && t.score != null ? t.score : scoreSummary(t))
 
 /**
  * Viteza medie a unei călătorii: distanța / toată durata, ca la orice calculator de drum.
@@ -123,6 +125,7 @@ type Running = TripSummary & {
   /** episodul curent peste limită: de când și dacă l-am trecut deja în jurnal */
   overSince: number
   overLogged: boolean
+  judge: SpeedJudge
   /** momentele evenimentelor bruște (frânări, accelerări, viraje), pentru „condus mai agitat” */
   harsh: number[]
   /** pauza în curs (butonul Parcare) */
@@ -165,7 +168,6 @@ export function startTrip(offroad = false, video = true) {
     potholes: 0,
     overLimitMs: 0,
     maxOverKmh: 0,
-    limitMs: 0,
     climb: 0,
     descent: 0,
     altWin: [],
@@ -173,6 +175,7 @@ export function startTrip(offroad = false, video = true) {
     lastTurnAt: 0,
     overSince: 0,
     overLogged: false,
+    judge: newSpeedJudge(),
     harsh: [],
     drivingSince: now,
     ...(offroad && { offroad }),
@@ -263,7 +266,7 @@ export function tripSample(
   lon: number,
   speed: number | null,
   accuracy?: number | null,
-  extra: { altitude?: number | null; heading?: number | null; limitKmh?: number; t?: number } = {},
+  extra: { altitude?: number | null; heading?: number | null; limitKmh?: number; judgeKmh?: number; t?: number } = {},
 ) {
   if (!cur || cur.pausedAt) return
   const t = extra.t ?? Date.now()
@@ -309,7 +312,7 @@ export function tripSample(
       }
       // peste limita recunoscută
       const lim = extra.limitKmh ?? 0
-      if (lim > 0 && speed != null && speed >= MOVING_MS) cur.limitMs = (cur.limitMs ?? 0) + dt * 1000
+      if (speed != null && speed >= MOVING_MS) judgeSpeed(cur.judge, t, dt * 1000, speed * 3.6, extra.judgeKmh ?? 0)
       if (lim > 0 && speed != null && speed * 3.6 > lim) {
         cur.overLimitMs = (cur.overLimitMs ?? 0) + dt * 1000
         cur.maxOverKmh = Math.max(cur.maxOverKmh ?? 0, speed * 3.6 - lim)
@@ -426,7 +429,7 @@ export function endTrip(endAt?: number): TripSummary | null {
     motionSource: sensorAccels || sensorTurns ? 'sensors' : 'gps',
     overLimitMs: c.overLimitMs,
     maxOverKmh: c.maxOverKmh,
-    limitMs: c.limitMs,
+    ...(c.judge && { speeding: { judgedMs: c.judge.judgedMs, overMs: c.judge.overMs, farOverMs: c.judge.farOverMs, at: c.judge.at } }),
     climb: c.climb,
     descent: c.descent,
     obd: c.obd,
@@ -454,8 +457,9 @@ export function listTrips(): TripSummary[] {
 /** Scorul calculat din jurnal, pus pe rezumatul abia salvat. */
 export function setTripScore(s: TripSummary, score: number) {
   s.score = score
+  s.scoreV = SCORE_VERSION
   try {
-    file.writeSync(JSON.stringify(listTrips().map((t) => (t.start === s.start ? { ...t, score } : t))))
+    file.writeSync(JSON.stringify(listTrips().map((t) => (t.start === s.start ? { ...t, score, scoreV: SCORE_VERSION } : t))))
   } catch {}
 }
 

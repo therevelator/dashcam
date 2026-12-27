@@ -1,4 +1,4 @@
-import { harshCounts, shockSlowedCar } from './harshEvents'
+import { harshCounts, harshTotals, shockSlowedCar } from './harshEvents'
 import { type Journal, type JournalKind, setJournalScorer } from './journal'
 import type { TripSummary } from './trip'
 import { N_, t as tr } from '../i18n'
@@ -46,28 +46,28 @@ export const SCORE_RULES: { key: string; label: string; weight: number; rule: st
     label: N_('Viteză față de limită'),
     weight: 10,
     rule:
-      N_('−2 puncte pentru fiecare 1% din timpul mers cu limita cunoscută în care ai depășit-o (max −60) și −2 pentru fiecare km/h peste limită+10 la depășirea maximă (max −40). Contează doar limitele citite de pe semne sau puse în hartă, nu cele estimate.'),
+      N_('−1 punct pentru fiecare 1% din timp mers cu 10–20 km/h peste limită și −5 pentru fiecare 1% cu mai mult de 20 km/h peste. Până la 10 km/h peste și depășirile sub 5 s nu contează, iar când limita scade ai 10 s să încetinești. Se ia limita mai mare dintre semn și hartă; limitele de 30 sau mai mici nu se judecă.'),
   },
   {
     key: 'brakes',
     label: N_('Frânări bruște'),
     weight: 20,
     rule:
-      N_('−4 puncte pentru fiecare frânare bruscă la 100 km (un drum mai scurt de 20 km se socotește ca 20 km). Frânare bruscă = peste 0,3 g din accelerometru, confirmată de scăderea vitezei GPS; o groapă nu e frânare.'),
+      N_('−4 puncte pentru fiecare frânare bruscă la 100 km, −8 dacă trece de 0,6 g (un drum mai scurt de 20 km se socotește ca 20 km). Frânare bruscă = peste 0,5 g din accelerometru, confirmată de scăderea vitezei GPS; o groapă nu e frânare.'),
   },
   {
     key: 'accels',
     label: N_('Accelerări bruște'),
     weight: 20,
     rule:
-      N_('−3 puncte pentru fiecare accelerare bruscă la 100 km: peste 0,3 g din accelerometru, confirmată de creșterea vitezei GPS, sau, fără senzor, +3 m/s într-o secundă din GPS.'),
+      N_('−3 puncte pentru fiecare accelerare bruscă la 100 km: peste 0,45 g din accelerometru, confirmată de creșterea vitezei GPS, sau, fără senzor, din viteza GPS.'),
   },
   {
     key: 'turns',
     label: N_('Viraje strânse'),
     weight: 20,
     rule:
-      N_('−3 puncte pentru fiecare viraj cu peste ~0,4 g lateral la 100 km: giroscop × viteza GPS, sau forța g înregistrată, confirmată de schimbarea direcției GPS.'),
+      N_('−3 puncte pentru fiecare viraj cu peste 0,47 g lateral la 100 km: forța g înregistrată, confirmată de schimbarea direcției GPS, sau, fără senzor, din GPS.'),
   },
   {
     key: 'impacts',
@@ -86,7 +86,7 @@ export const SCORE_RULES: { key: string; label: string; weight: number; rule: st
 
 /** sub atât, o singură frânare ar conta ca zeci la 100 km */
 const MIN_KM = 20
-/** sub atât timp cu limita cunoscută nu judecăm viteza */
+/** sub atât timp cu o limită de judecat nu dăm notă la viteză */
 const MIN_LIMIT_MS = 60_000
 
 export function scoreJournal(j: Journal): DriverScore {
@@ -103,36 +103,35 @@ export function scoreJournal(j: Journal): DriverScore {
     comps.push({ ...r, score, why, moments })
   }
 
-  // viteză
-  // drumurile vechi nu știu cât s-a mers cu o limită sigură și cât cu una estimată: nu le judecăm
-  const limitMs = s?.limitMs
-  if (s && limitMs != null && limitMs >= MIN_LIMIT_MS) {
-    const pct = Math.min(100, ((s.overLimitMs ?? 0) / limitMs) * 100)
-    const over = Math.max(0, (s.maxOverKmh ?? 0) - 10)
+  // viteză: cât s-a mers peste limită după regulile din speedJudge.ts; drumurile vechi nu au măsura asta
+  const sp = s?.speeding
+  if (sp && sp.judgedMs >= MIN_LIMIT_MS) {
+    const pct = (ms: number) => (ms / sp.judgedMs) * 100
+    const far = pct(sp.farOverMs)
+    const mild = pct(sp.overMs) - far
     const why: string[] = []
-    if (pct > 0) why.push(tr('{0}% din timpul cu limita cunoscută, peste ea (−{1})', { 0: pct.toFixed(1), 1: Math.min(60, Math.round(pct * 2)) }))
-    if (over > 0) why.push(tr('depășire maximă +{0} km/h (−{1})', { 0: Math.round(s.maxOverKmh ?? 0), 1: Math.min(40, Math.round(over * 2)) }))
-    add('speed', clamp(100 - Math.min(60, pct * 2) - Math.min(40, over * 2)), why, times(j, 'overLimit'))
-  } else add('speed', null, [limitMs == null ? tr('drum vechi: nu se știe ce limite erau sigure și ce era estimat') : tr('nicio limită de viteză sigură pe acest drum')])
+    if (mild > 0) why.push(tr('{0}% din timp cu 10–20 km/h peste limită (−{1})', { 0: mild.toFixed(1), 1: Math.round(mild) }))
+    if (far > 0) why.push(tr('{0}% din timp cu peste 20 km/h peste limită (−{1})', { 0: far.toFixed(1), 1: Math.min(100, Math.round(far * 5)) }))
+    add('speed', clamp(100 - mild - far * 5), why, sp.at)
+  } else add('speed', null, [sp || !s ? tr('nicio limită de viteză sigură pe acest drum') : tr('drum vechi sau clip: nu s-a măsurat cât ai mers peste toleranța de 10 km/h')])
 
-  // frânări / accelerări / viraje: contorul detectoarelor live SAU ce arată telemetria (forța g pe
-  // axe, altfel viteza GPS), care e mai mare. Detectoarele live au praguri mari (frâna blochează clipul)
-  // sau pot fi oprite din Setări, deci singure lăsau scorul 100 pe un drum plin de frânări.
+  // frânări / accelerări / viraje: din telemetrie sau GPS (harshEvents.ts), altfel contoarele live
   const hc = harshCounts(j.tele, j.route)
+  const n = harshTotals(s, hc)
   const src = hc.source === 'tele' ? tr('forța g') : tr('viteza GPS')
-  const rate = (key: string, live: number | undefined, measured: number, measuredAt: number[], k: number, what: string, kind: JournalKind, thr: string) => {
+  const rate = (key: string, count: number | null, measured: number, measuredAt: number[], points: number, what: string, kind: JournalKind, thr: string) => {
     // nici detector, nici telemetrie, nici GPS: nu știm
-    if (live == null && !hc.source) return add(key, null, [tr('fără date pentru acest drum')])
-    const known = live ?? 0
-    const n = Math.max(known, measured)
-    const r = per100(n)
-    const why = n ? [`${n} ${what}${measured > known ? tr(' peste {thr} (din {src})', { thr, src }) : ''} ${tr(' ({rate} la 100 km, −{pts})', { rate: r.toFixed(1), pts: Math.min(100, Math.round(r * k)) })}`] : []
-    const moments = measured > known ? measuredAt.map((t) => j.start + t) : times(j, kind)
-    add(key, clamp(100 - r * k), why, moments)
+    if (count == null) return add(key, null, [tr('fără date pentru acest drum')])
+    const lost = per100(points)
+    const fromRoute = hc.source != null && count === measured
+    const why = count
+      ? [`${count} ${what}${fromRoute ? tr(' peste {thr} (din {src})', { thr, src }) : ''} ${tr(' ({rate} la 100 km, −{pts})', { rate: per100(count).toFixed(1), pts: Math.min(100, Math.round(lost)) })}`]
+      : []
+    add(key, clamp(100 - lost), why, fromRoute ? measuredAt.map((t) => j.start + t) : times(j, kind))
   }
-  rate('brakes', s?.brakes, hc.brakes, hc.brakeAt, 4, tr('frânări bruște'), 'brake', tr('0,3 g'))
-  rate('accels', s?.accels, hc.accels, hc.accelAt, 3, tr('accelerări bruște'), 'accel', tr('0,3 g'))
-  rate('turns', s?.turns, hc.turns, hc.turnAt, 3, tr('viraje strânse'), 'turn', tr('0,4 g lateral'))
+  rate('brakes', n.brakes, hc.brakes, hc.brakeAt, 4 * ((n.brakes ?? 0) + hc.severeBrakes), tr('frânări bruște'), 'brake', tr('0,5 g'))
+  rate('accels', n.accels, hc.accels, hc.accelAt, 3 * (n.accels ?? 0), tr('accelerări bruște'), 'accel', tr('0,45 g'))
+  rate('turns', n.turns, hc.turns, hc.turnAt, 3 * (n.turns ?? 0), tr('viraje strânse'), 'turn', tr('0,47 g lateral'))
   const shocks = times(j, 'impact')
   const hits = shocks.filter((t) => shockSlowedCar(j.route ?? [], t - j.start) !== false)
   const imp = shocks.length ? hits.length : (s?.impacts ?? 0)
@@ -184,7 +183,7 @@ export const summaryJournal = (t: TripSummary): Journal => ({
 })
 
 /** Crește când se schimbă ponderile sau regulile: scorurile din index se recalculează o dată. */
-const SCORE_VERSION = 3
+export const SCORE_VERSION = 4
 
 setJournalScorer((j) => scoreJournal(j).total, SCORE_VERSION)
 
