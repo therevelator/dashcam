@@ -1,20 +1,32 @@
-name: Model semne v4 (Europa)
+name: Model semne v5 (Europa)
 
 # Modelul de semne antrenat pe setul Roboflow „Traffic Signs Detection Europe” (55 de clase
 # europene, CC BY 4.0), plus GTSDB / GTSRB și semne sintetice. Fără Mapillary. Pozele (exportul
 # Roboflow „YOLOv8”, ZIP) vin de pe branch-ul DATA_BRANCH sau din release-ul ciornă DATA_TAG
-# (tools/signs-model/fetch_europe.sh). Publică release-ul signs-model-v4 doar dacă
-# modelul nou citește mai bine decât v3 pe pozele de validare.
+# (tools/signs-model/fetch_europe.sh). v5 = clasificator care știe și tonajul, înălțimea și lățimea
+# („10 t” ieșea „Limită 10”); detectorul rămâne cel din v4 dacă nu se cere altul. Rezultatul rămâne la
+# rulare, ca artifact `signs-model-v5`; release-ul se publică doar cu `publish`, iar atunci telefoanele
+# îl descarcă singure la pornire.
 on:
   # doar la cerere: pornirea după fișierul europe-run.txt se repeta la fiecare branch nou care îl conținea
   workflow_dispatch:
+    inputs:
+      detector:
+        description: Antrenează și detectorul (~5 ore)
+        type: boolean
+        default: false
+      publish:
+        description: Publică release-ul (telefoanele îl iau singure)
+        type: boolean
+        default: false
 
 concurrency:
   group: signs-model-europe
   cancel-in-progress: false
 
 env:
-  TAG: signs-model-v4
+  TAG: signs-model-v5
+  OLD: signs-model-v4
   DATA_BRANCH: signs-data
   DATA_TAG: signs-data-europe-v14
   # exact arhiva verificată (v14, 4.381 de poze)
@@ -36,7 +48,7 @@ jobs:
           python-version: '3.13'
       - name: Dependențe
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-noto-color-emoji
+          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-dejavu-extra fonts-liberation fonts-noto-color-emoji
           pip install tensorflow==2.22.0 pillow
       - name: Setul europe
         env:
@@ -58,6 +70,7 @@ jobs:
           path: out/
 
   detector:
+    if: inputs.detector
     runs-on: ubuntu-latest
     timeout-minutes: 355
     permissions:
@@ -70,7 +83,7 @@ jobs:
           python-version: '3.13'
       - name: Dependențe
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-noto-color-emoji
+          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-dejavu-extra fonts-liberation fonts-noto-color-emoji
           pip install torch==2.14.1 torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install ultralytics==8.4.231 litert-torch==0.10.0 tensorflow==2.22.0 pillow
       - name: Setul europe
@@ -97,6 +110,7 @@ jobs:
 
   publish:
     needs: [classifier, detector]
+    if: ${{ !cancelled() && needs.classifier.result == 'success' && needs.detector.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -106,7 +120,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: pip install tensorflow==2.22.0 pillow
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-dejavu-extra fonts-liberation fonts-noto-color-emoji
+          pip install tensorflow==2.22.0 pillow
       - uses: actions/download-artifact@v4
         with:
           path: art
@@ -114,12 +130,16 @@ jobs:
       - name: Descriere model
         run: |
           mkdir -p out old
-          cp art/sign-detector.tflite art/sign-classifier.tflite out/
+          for f in sign-detector.tflite sign-classifier.tflite signs-model.json; do
+            curl -fsSL --retry 3 -o "old/$f" "https://github.com/${GITHUB_REPOSITORY}/releases/download/$OLD/$f"
+          done
+          cp art/sign-classifier.tflite out/
+          if [ -f art/sign-detector.tflite ]; then cp art/sign-detector.tflite out/; else cp old/sign-detector.tflite out/; fi
           python3 - <<'PY'
           import json, os, time
           extra = json.load(open('art/classes-extra.json'))
           json.dump({
-              'version': 4,
+              'version': 5,
               'built': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
               'commit': os.environ['GITHUB_SHA'],
               'detector': 'sign-detector.tflite',
@@ -134,21 +154,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tools/signs-model/fetch_europe.sh
-      - name: Mai bun decât v3?
-        run: |
-          for f in sign-detector.tflite sign-classifier.tflite signs-model.json; do
-            curl -fsSL --retry 3 -o "old/$f" "https://github.com/${GITHUB_REPOSITORY}/releases/download/signs-model-v3/$f"
-          done
-          python tools/signs-model/evaluate.py europe/val.json europe/det/images/val old out
+      - name: Mai bun decât v4?
+        run: python tools/signs-model/evaluate.py europe/val.json europe/det/images/val old out
+      - name: Tonajul nu mai e limită de viteză?
+        if: ${{ !cancelled() }}
+        run: python tools/signs-model/check_loads.py europe/det/images/val old out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: signs-model-v5
+          path: out/
+          retention-days: 90
       - uses: softprops/action-gh-release@v2
+        if: inputs.publish
         with:
           tag_name: ${{ env.TAG }}
           target_commitish: ${{ github.sha }}
-          name: Model semne de circulație v4 (Europa)
+          name: Model semne de circulație v5 (Europa)
           body: |
             Detector YOLOv8n și clasificator antrenate pe „Traffic Signs Detection Europe” (radu-oprea-r4xnm,
             Roboflow Universe, CC BY 4.0), GTSDB, GTSRB și semne sintetice, cu variante pe fond galben.
-            Rezultatele față de v3, pe pozele de validare, sunt în evaluation.json.
+            Știe și semnele de tonaj, înălțime și lățime. Rezultatele față de v4, pe pozele de validare, sunt în evaluation.json.
           make_latest: false
           prerelease: true
           files: |

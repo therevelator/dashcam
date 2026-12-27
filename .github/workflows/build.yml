@@ -43,6 +43,7 @@ jobs:
           node --experimental-strip-types tools/signs-model/check_signs_load.mts
           node --experimental-strip-types tools/signs-model/check_sign_filter.mts
           node --experimental-strip-types tools/signs-model/check_sign_track.mts
+          node --experimental-strip-types tools/signs-model/check_limit_decider.mts
       - name: Pagina Live (scriptul valid în ro și en)
         run: node tools/live-page/check_live_page.mjs
       - name: Scrieri de fișiere fără await

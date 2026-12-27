@@ -100,7 +100,7 @@ import { speedColor } from '../lib/speedColor'
 import { useSignsAutoOff, useSignsLoad } from '../hooks/useSignsLoad'
 import { useSignRecognizer, type RecognizedSign, type RoadContext } from '../hooks/useSignRecognizer'
 import { useCountry } from '../hooks/useCountry'
-import { roadTypeOfMap, type RoadType } from '../lib/trafficRules'
+import { shownLimit as pickLimit, zoneOfMap } from '../lib/limitDecider'
 import type { HudNote } from '../components/hud/types'
 import { SignBadge, SignChips, SignDiagLayer, type SignStatus } from '../components/SignBadge'
 import { DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
@@ -109,7 +109,7 @@ import { checkPlatesModel } from '../lib/platesModel'
 import { checkSignsModel, limitClassOf, SIGNS } from '../lib/signs'
 import { captureScreen, getThermal, onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
 import { File, Paths } from 'expo-file-system'
-import { lastSample, pushSample, pushSign } from '../lib/track'
+import { lastSample, pushSample } from '../lib/track'
 import { scoreJournal } from '../lib/score'
 import {
   cameraCycle,
@@ -1141,19 +1141,21 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const mapKmh =
     mapLimit && mapLimit.limit > 0 && (mapLimit.explicit || settings.speedMap.useEstimated) ? mapLimit.limit : 0
   roadCtx.current.map = mapLimit
-    ? { cls: mapLimit.cls, urban: mapLimit.urban, explicitKmh: mapLimit.explicit ? mapLimit.limit : 0 }
+    ? {
+        cls: mapLimit.cls,
+        urban: mapLimit.urban,
+        oneway: mapLimit.oneway,
+        limitKmh: mapLimit.limit,
+        explicitKmh: mapLimit.explicit ? mapLimit.limit : 0,
+      }
     : null
   // harta arată alt tip de drum (ex. ieșire din localitate, panou nevăzut): limita citită pe drumul
   // de dinainte nu mai e valabilă
-  const mapRoad: RoadType | null = mapLimit ? roadTypeOfMap(mapLimit.cls, mapLimit.urban) : null
-  const prevMapRoad = useRef<RoadType | null>(null)
+  const mapZone = roadCtx.current.map ? zoneOfMap(roadCtx.current.map) : null
   useEffect(() => {
-    const prev = prevMapRoad.current
-    if (mapRoad) prevMapRoad.current = mapRoad
-    if (!prev || !mapRoad || prev === mapRoad) return
-    if (signs.road !== mapRoad) signs.resetRoad()
+    if (mapZone) signs.mapChanged()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapRoad])
+  }, [mapZone])
   const mapWay = mapLimit?.wayId ?? 0
   const prevMapWay = useRef(0)
   useEffect(() => {
@@ -1163,13 +1165,13 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     if (prev && mapWay && prev !== mapWay && mapKmh > 0) signs.leftRoad()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapWay])
-  // prioritatea: indicatorul citit de cameră (inclusiv cel galben, temporar) > limita pusă explicit
-  // în hartă > limita legală după panoul văzut (localitate, autostradă) > limita estimată din hartă.
-  // Unde nu e niciun semn valabil (a expirat după distanță / tip de drum) rămâne harta.
+  // semnul citit (inclusiv cel galben, temporar) > limita pusă în hartă > limita legală după panoul
+  // văzut > limita estimată din hartă. Dacă semnul se aplică a hotărât deja lib/limitDecider.ts.
   const signKmh = signs.active ? signs.limit?.limit ?? 0 : 0
-  const signExplicit = signKmh > 0 && !signs.limit?.implied
-  const useMapLimit = mapKmh > 0 && !signExplicit && (!!mapLimit?.explicit || !signKmh)
-  limitRef.current = useMapLimit ? mapKmh : signKmh
+  const implied = !!signs.limit?.implied
+  const picked = pickLimit(implied ? 0 : signKmh, implied ? signKmh : 0, mapKmh, !!mapLimit?.explicit)
+  const useMapLimit = picked.source === 'map'
+  limitRef.current = picked.kmh
   // depășirile din raport și scor se judecă doar după o limită citită sau pusă în hartă, nu estimată
   limitKnown.current = !useMapLimit || !!mapLimit?.explicit
   // în Jurnal: fiecare limită nouă din hartă, cu drumul și sursa (ca să se poată verifica după drum)
@@ -1185,14 +1187,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         (mapLimit.limit ? tr('limită {limit} km/h {0}', { limit: mapLimit.limit, 0: mapLimit.explicit ? tr('din hartă') : tr('estimată') }) : tr('limită necunoscută')),
     )
   }, [mapLimit])
-  // în overlay-ul de la export limita din hartă intră ca semn de limită
-  const pushedMapLimit = useRef(0)
-  useEffect(() => {
-    if (!mapKmh || mapKmh === pushedMapLimit.current) return
-    pushedMapLimit.current = mapKmh
-    const lc = limitClassOf(mapKmh)
-    if (lc >= 0) pushSign(SIGNS[lc].label)
-  }, [mapKmh])
   eachFix.current = (gps, t) => {
     speedRef.current = gps.speed
     // altitudinea barometrică (legată de GPS) e mult mai liniștită; direcția pe loc vine din busolă

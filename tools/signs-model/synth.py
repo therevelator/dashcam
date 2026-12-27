@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageEnhance, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'sign-icons'))
 import make_icons  # noqa: E402
@@ -46,6 +46,70 @@ def icon(cid: int, rnd: random.Random) -> Image.Image:
         finally:
             make_icons.OUT = old
     return _cache[key]
+
+
+# Semne rotunde cu cifre care NU sunt limite de viteză: tonaj, înălțime, lățime. Fără ele în antrenare,
+# „10 t” ieșea „Limită 10”, „5 t” ieșea „Limită 50”, iar „4 m” ieșea „Limită 40”.
+LOADS = {
+    'regulatory--weight-limit': 't',
+    'regulatory--height-limit': 'h',
+    'regulatory--width-limit': 'w',
+}
+_FONTS = [
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSansNarrow-Bold.ttf',
+]
+
+
+def load_icon(label: str, rnd: random.Random, fonts=None, value: str | None = None) -> Image.Image:
+    """Un semn de tonaj / înălțime / lățime la 256 px, cu valoare, font și scriere aleatoare."""
+    kind = LOADS[label]
+    if value is None:
+        if kind == 't':
+            # 3,5 și 7,5 au clasele lor
+            value = rnd.choice(['1', '1,5', '2', '2,5', '3', '4', '5', '6', '7', '8', '9', '10', '10', '11', '12', '13', '14', '15', '16', '17', '18', '20', '24', '25', '30', '40'])
+        elif kind == 'h':
+            value = rnd.choice(['2', '3', '4', '5'] + [f'{a},{b}' for a in (1, 2, 3, 4, 5) for b in range(1, 10)])
+        else:
+            value = rnd.choice(['2', '3'] + [f'{a},{b}' for a in (1, 2, 3) for b in range(1, 10)])
+    unit = 't' if kind == 't' else 'm'
+    have = [f for f in (fonts or _FONTS) if Path(f).exists()]
+    path = rnd.choice(have)
+    S = 256
+    im = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    red = (rnd.randint(170, 215), rnd.randint(15, 45), rnd.randint(20, 50), 255)
+    d.ellipse((2, 2, S - 2, S - 2), fill=red)
+    ring = rnd.randint(26, 40)
+    d.ellipse((ring, ring, S - ring, S - ring), fill=(245, 245, 243, 255))
+    black = (20, 20, 20, 255)
+    c = S / 2
+    room = (S - 2 * ring) * (0.92 if kind != 'w' else 0.7)
+    size = rnd.randint(74, 122)
+    small = rnd.uniform(0.55, 1.0)  # unitatea e des mai mică decât cifra
+    gap = rnd.choice([0, 0, 0.12, 0.25])
+    while True:
+        f, u = ImageFont.truetype(path, size), ImageFont.truetype(path, max(10, int(size * small)))
+        wv, wu = f.getlength(value), u.getlength(unit)
+        if wv + wu + gap * size <= room or size < 40:
+            break
+        size -= 4
+    x = c - (wv + wu + gap * size) / 2
+    base = c + size * 0.36
+    d.text((x, base), value, font=f, fill=black, anchor='ls')
+    d.text((x + wv + gap * size, base), unit, font=u, fill=black, anchor='ls')
+    a = rnd.randint(14, 24)
+    e = ring + 4
+    if kind == 'h':
+        d.polygon([(c - a, e), (c + a, e), (c, e + a * 1.5)], fill=black)
+        d.polygon([(c - a, S - e), (c + a, S - e), (c, S - e - a * 1.5)], fill=black)
+    elif kind == 'w':
+        d.polygon([(e, c - a), (e, c + a), (e + a * 1.5, c)], fill=black)
+        d.polygon([(S - e, c - a), (S - e, c + a), (S - e - a * 1.5, c)], fill=black)
+    return im
 
 
 def distort(im: Image.Image, rnd: random.Random) -> Image.Image:
@@ -89,7 +153,11 @@ def photo_look(rgb: Image.Image, rnd: random.Random) -> Image.Image:
 
 def sign_patch(cid: int, width: int, rnd: random.Random) -> Image.Image:
     """Semnul gata de lipit: RGBA, lățimea dată."""
-    im = distort(icon(cid, rnd), rnd)
+    return fit_patch(icon(cid, rnd), width, rnd)
+
+
+def fit_patch(im: Image.Image, width: int, rnd: random.Random) -> Image.Image:
+    im = distort(im, rnd)
     bbox = im.getbbox() or (0, 0, im.width, im.height)
     im = im.crop(bbox)
     h = max(4, round(im.height * width / im.width))
@@ -98,8 +166,14 @@ def sign_patch(cid: int, width: int, rnd: random.Random) -> Image.Image:
 
 def classifier_sample(cid: int, bg: Image.Image, rnd: random.Random, size: int = 32) -> np.ndarray:
     """Un decupaj ca în aplicație: semnul + margine 0–25%, pe fundal real, la 32×32."""
-    s = rnd.randint(18, 110)
-    patch = sign_patch(cid, s, rnd)
+    return on_background(sign_patch(cid, rnd.randint(18, 110), rnd), bg, rnd, size)
+
+
+def load_sample(label: str, bg: Image.Image, rnd: random.Random, size: int = 32, fonts=None, value=None) -> np.ndarray:
+    return on_background(fit_patch(load_icon(label, rnd, fonts, value), rnd.randint(18, 110), rnd), bg, rnd, size)
+
+
+def on_background(patch: Image.Image, bg: Image.Image, rnd: random.Random, size: int) -> np.ndarray:
     m = rnd.uniform(0.0, 0.25)
     cw = int(patch.width * (1 + m)) + 2
     chh = int(patch.height * (1 + m)) + 2

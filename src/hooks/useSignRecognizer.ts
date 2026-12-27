@@ -22,7 +22,7 @@ import {
   STOP_LIKE,
   useSignsModelStatus,
 } from '../lib/signs'
-import { aliasLimit, fitsMotion, isForeignSign, isShortLimit, isUnusedLimit, LEFT_ROAD_DEG, type Motion, sameSighting, SHORT_LIMIT_REACH_M, type Sighting, type SignGroup } from '../lib/signFilter'
+import { aliasLimit, fitsMotion, isForeignSign, isUnusedLimit, LEFT_ROAD_DEG, type Motion, sameSighting, type Sighting, type SignGroup } from '../lib/signFilter'
 import { type SignHit, SignTracks, singleLook, type Tracked } from '../lib/signTrack'
 
 /**
@@ -37,7 +37,8 @@ function loadTensorflowModel(...args: Parameters<typeof import('react-native-fas
 }
 import { pushSign } from '../lib/track'
 import type { SignsPace } from '../lib/signsLoad'
-import { defaultLimit, type MapRoad, plausibleLimit, type RoadType, signLimitReachM } from '../lib/trafficRules'
+import { type LimitContext, LimitDecider, limitLooks, zoneOfMap, zoneOfPanel } from '../lib/limitDecider'
+import { defaultLimit, type MapRoad, type RoadType } from '../lib/trafficRules'
 import { t as tr } from '../i18n'
 
 /**
@@ -50,8 +51,7 @@ import { t as tr } from '../i18n'
  * pe camion.
  * Worklet-ul raportează o dată pe secundă ce face (cadre, durată, erori), iar în modul diagnostic
  * și cutiile cu scorurile, ca să se vadă pe ecran ce vede modelul.
- * Limita de viteză rămâne afișată până apare alta (sau un semn de sfârșit); cea de 30 doar 300 m, apoi
- * se arată cea din hartă. Fiecare indicator se anunță o singură dată (sameSighting). Celălalt semn rămâne
+ * Dacă o limită citită se aplică și cât ține hotărăște lib/limitDecider.ts (semn + hartă + viteză). Fiecare indicator se anunță o singură dată (sameSighting). Celălalt semn rămâne
  * până apare alt semn (maxim 30 de minute, apoi presupunem că e alt drum).
  */
 
@@ -99,7 +99,6 @@ const PREVIEW_POLL_MS = 100
 const CROP = 32
 /** semnele rămân pe ecran până apare altul; după atât fără niciun semn nou presupunem alt drum */
 const SHOW_MS = 30 * 60_000
-const LIMIT_MS = 30 * 60_000
 /** cât se vede un semn nou înainte să vină la rând următorul */
 const TURN_SHOW_MS = 3_000
 /** altfel trebuie văzut de două ori în intervalul ăsta */
@@ -611,11 +610,15 @@ export function useSignRecognizer(
   // limita de pe indicator (explicită) și tipul de drum dat de panouri (localitate, autostradă...)
   const [signLimit, setLimit] = useState<RecognizedSign | null>(null)
   const [road, setRoad] = useState<{ type: RoadType; sign: RecognizedSign } | null>(null)
-  /** odometrul la ultima vedere a limitei explicite */
-  const limitOdo = useRef(0)
+  /** hotărăște dacă o limită citită se aplică și cât ține */
+  const decider = useRef(new LimitDecider())
   const odo = () => ctxRef?.current?.odoM ?? 0
   const roadRef = useRef<RoadType | null>(null)
   roadRef.current = road?.type ?? null
+  const limitCtx = (): LimitContext => {
+    const c = ctxRef?.current
+    return { nowMs: Date.now(), odoM: c?.odoM ?? 0, speedKmh: c?.motion?.speedKmh ?? null, country: c?.country, map: c?.map, panel: roadRef.current }
+  }
   /** semnele urmărite de la un cadru la altul: câte confirmări au și dacă sunt pentru noi */
   const tracks = useRef(new SignTracks())
   /** ultima vedere a fiecărui semn confirmat: același indicator se anunță o singură dată */
@@ -634,9 +637,14 @@ export function useSignRecognizer(
     setLimit(v)
   }, [])
   /** limita citită nu mai e valabilă (alt drum, sfârșit de limită) */
-  const dropLimit = useCallback(() => putLimit(null), [putLimit])
+  const dropLimit = useCallback(() => {
+    decider.current.drop()
+    putLimit(null)
+  }, [putLimit])
+  /** ultimul semn respins scris în Jurnal (unul pe indicator) */
+  const rejected = useRef<Record<number, Sighting>>({})
 
-  const onSign = useCallback((h: Tracked, slowPace: boolean) => {
+  const onSign = useCallback((h: Tracked, slowPace: boolean, gapM: number) => {
     const now = Date.now()
     const { id: classId, sure, aspect, hits } = h
     const info = SIGNS[classId]
@@ -651,11 +659,8 @@ export function useSignRecognizer(
     const group: SignGroup = isLimitSign(info) ? 'limit' : stopLike ? 'stop' : minor ? 'minor' : 'other'
     const motion = ctxRef?.current?.motion
     if (motion && !fitsMotion(classId, group, motion)) return
-    // o limită care nu poate exista pe drumul ăsta (120 pe un drum județean) e o citire greșită
-    const c0 = ctxRef?.current
-    if (group === 'limit' && !plausibleLimit(info.limit ?? 0, c0?.country, c0?.map, roadRef.current, motion?.speedKmh ?? null)) return
     // de câte ori trebuie văzut:
-    // - limitele: de 2 ori;
+    // - limitele: de 2 ori, de 3 dacă harta arată altceva (limitLooks);
     // - interdicțiile (cerc roșu) se confundă ușor între ele, iar autostrada / localitatea schimbă
     //   limita: de 2 ori dacă e clar, altfel de 3;
     // - stop / cedează și semnele „mărunte” (ocolire, treci pe oricare parte, panouri de pe
@@ -671,8 +676,26 @@ export function useSignRecognizer(
             ? 2
             : 3
           : 2
-    const need = slowPace && sure ? Math.max(1, usual - 1) : usual
+    const need =
+      group === 'limit' ? limitLooks(info.limit ?? 0, ctxRef?.current?.map, slowPace, sure, gapM) : slowPace && sure ? Math.max(1, usual - 1) : usual
     if (hits < need) return
+    // un 120 pe un drum județean sau un 50 de pe bretea, la 95 pe autostradă, nu devin limita noastră
+    if (group === 'limit') {
+      const why = decider.current.read(info.limit ?? 0, limitCtx())
+      if (why !== 'ok') {
+        const at = { at: now, odoM: odo() }
+        const before = rejected.current[classId]
+        rejected.current[classId] = at
+        if (!sameSighting(before, now, at.odoM, !!motion))
+          journalEvent(
+            'info',
+            why === 'step'
+              ? tr('Semn ignorat: limită {kmh}, prea mică pentru drumul ăsta', { kmh: info.limit ?? 0 })
+              : tr('Semn ignorat: limită {kmh}, nu se potrivește cu drumul', { kmh: info.limit ?? 0 }),
+          )
+        return
+      }
+    }
     const sign: RecognizedSign = { ...info, classId, at: now, since: now }
     // același indicator, văzut în continuare: doar îi reîmprospătăm ora, fără să-l anunțăm din nou
     const here = odo()
@@ -682,7 +705,6 @@ export function useSignRecognizer(
       const l = limitNow.current
       if (l && l.classId === classId) putLimit({ ...l, at: now })
       else putLimit(sign)
-      limitOdo.current = here
     } else {
       // panou de tip de drum (intrare / ieșire din localitate, autostradă...): limita de pe
       // indicatorul de dinainte se încheie, se aplică limita legală a noului tip de drum
@@ -744,11 +766,12 @@ export function useSignRecognizer(
       // o singură limită pe cadru, cea mai apropiată; aceeași clasă de două ori: o dată
       const nearest = ours.find((h) => h.limit)
       const seen = new Set<number>()
-      if (nearest) onSign(nearest, slowPace)
+      const gapM = (paceMs * (kmh ?? 0)) / 3600
+      if (nearest) onSign(nearest, slowPace, gapM)
       for (const h of ours) {
         if (h.limit || seen.has(h.id)) continue
         seen.add(h.id)
-        onSign(h, slowPace)
+        onSign(h, slowPace, gapM)
       }
     },
     [ctxRef, onSign],
@@ -766,17 +789,8 @@ export function useSignRecognizer(
       } else if (c && now - c.at > (STOP_LIKE.has(c.classId) || isMinorSign(c.classId, c) ? LOCAL_SHOW_MS : SHOW_MS)) {
         putCurrent(null)
       }
-      const l = limitNow.current
-      if (!l) return
-      const gone = odo() - limitOdo.current
-      if (isShortLimit(l.limit) && gone > SHORT_LIMIT_REACH_M) {
-        // 30 nerepetat și neînlocuit de altă limită: rămâne harta sau limita legală
-        dropLimit()
-        return
-      }
-      // limita de pe indicator ține până la prima intersecție; nu le vedem, așa că o încheiem după
-      // o distanță fără să o mai vedem (aproximativ: 1 km în localitate, 5 km în afara ei)
-      if (now - l.at > LIMIT_MS || gone > signLimitReachM(roadRef.current)) dropLimit()
+      // 30 după 300 m, restul după 1 km în localitate și 2 km în afara ei: rămâne harta sau limita legală
+      if (limitNow.current && decider.current.tick(limitCtx())) putLimit(null)
     }, 1000)
     return () => clearInterval(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -786,6 +800,7 @@ export function useSignRecognizer(
     if (enabled) return
     putCurrent(null)
     dropLimit()
+    decider.current.reset()
     setRoad(null)
     setDiagData(null)
     tracks.current.reset()
@@ -1031,12 +1046,22 @@ export function useSignRecognizer(
     if (lc < 0) return null
     return { ...SIGNS[lc], classId: lc, at: road.sign.at, since: road.sign.since, implied: true }
   }, [signLimit, road, country])
-  /** harta arată alt tip de drum (ex. ai ieșit din localitate și panoul nu s-a văzut) */
-  const resetRoad = useCallback(() => {
-    setRoad(null)
-    // un 30 abia citit ține 300 m sau până la altă limită, chiar dacă harta schimbă tipul drumului
-    if (!isShortLimit(limitNow.current?.limit)) dropLimit()
-  }, [dropLimit])
+  /** harta arată alt tip de drum (localitate, autostradă...): panoul și limita de dinainte se încheie */
+  const mapChanged = useCallback(() => {
+    const m = ctxRef?.current?.map
+    if (!m) return
+    const zone = zoneOfMap(m)
+    const before = decider.current.roadZone
+    const late = decider.current.road(limitCtx())
+    if (before && before !== zone && roadRef.current && zoneOfPanel(roadRef.current) !== zone) setRoad(null)
+    if (late) {
+      // semn refuzat pe autostradă, dar harta arată acum bretelea: era al ei
+      const lc = limitClassOf(late)
+      const now = Date.now()
+      if (lc >= 0) putLimit({ ...SIGNS[lc], classId: lc, at: now, since: now })
+    } else if (!decider.current.kmh && limitNow.current) putLimit(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctxRef, putLimit])
 
   /**
    * Harta spune că am trecut pe alt drum: dacă am și virat, limita citită a rămas pe drumul vechi
@@ -1049,7 +1074,7 @@ export function useSignRecognizer(
     if (l && Date.now() - l.at > CONFIRM_MS) dropLimit()
   }, [ctxRef, dropLimit])
 
-  return { output, current, limit, road: road?.type ?? null, resetRoad, leftRoad, active, modelStatus, loadError, stats, diag: diagData, source: src }
+  return { output, current, limit, road: road?.type ?? null, mapChanged, leftRoad, active, modelStatus, loadError, stats, diag: diagData, source: src }
 }
 
 /**

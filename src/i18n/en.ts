@@ -1546,6 +1546,8 @@ export const en: Record<string, string> = {
   '⏹ Înregistrarea s-a oprit\nCamera nu își revine după mai multe refaceri: {why}. Deschide aplicația și apasă REC.': '⏹ Recording stopped\nThe camera doesn\'t recover after several rebuilds: {why}. Open the app and tap REC.',
   'Clip salvat: {reason}': 'Clip saved: {reason}',
   'Hartă: {0}{1}, ': 'Map: {0}{1}, ',
+  'Semn ignorat: limită {kmh}, prea mică pentru drumul ăsta': 'Sign ignored: limit {kmh}, too low for this road',
+  'Semn ignorat: limită {kmh}, nu se potrivește cu drumul': 'Sign ignored: limit {kmh}, does not fit this road',
   ' (localitate)': ' (in town)',
   'limită {limit} km/h {0}': 'limit {limit} km/h {0}',
   'din hartă': 'from map',

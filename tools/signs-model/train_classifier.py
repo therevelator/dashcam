@@ -66,6 +66,7 @@ def main():
     ap.add_argument('--epochs', type=int, default=20)
     ap.add_argument('--synth-bg', type=Path, help='poze de drum (GTSDB) pentru fundalul semnelor sintetice')
     ap.add_argument('--synth-per-class', type=int, default=1500)
+    ap.add_argument('--synth-loads', type=int, default=3000, help='semne sintetice de tonaj / înălțime / lățime, pe fiecare')
     ap.add_argument('--mtsd', type=Path, help='decupajele MTSD (prepare_mtsd.py: <out>/crops/<etichetă>/)')
     ap.add_argument('--mtsd-min', type=int, default=60, help='minim de decupaje ca o etichetă nouă să devină clasă')
     ap.add_argument('--mtsd-max-new', type=int, default=250)
@@ -88,6 +89,10 @@ def main():
         print(f'sintetice: {len(synth.SYNTH_CLASSES)} clase x {a.synth_per_class}')
     n_classes = N_CLASSES
     extra = []
+    loads = {}
+    if a.synth_bg:
+        # tonaj, înălțime, lățime: clase noi, ca să nu mai iasă limite de viteză
+        loads = {b: [synth.load_sample(b, rnd.choice(bgs), rnd, SIZE) for _ in range(a.synth_loads)] for b in synth.LOADS}
     if a.mtsd:
         import mtsd_classes as mc
 
@@ -110,9 +115,12 @@ def main():
             mapped_n += len(files)
         new.sort(key=lambda bf: -len(bf[1]))
         new = new[: a.mtsd_max_new]
+        have = {b for b, _ in new}
+        new += [(b, []) for b in loads if b not in have]
         for i, (b, files) in enumerate(new):
             cid = N_CLASSES + i
-            info = {'label': mc.ro_name(b), 'kind': mc.kind_of(b), 'mtsd': b, 'n': len(files)}
+            own = loads.get(b, [])
+            info = {'label': mc.ro_name(b), 'kind': mc.kind_of(b), 'mtsd': b, 'n': len(files) + len(own)}
             sp = mc.speed_of(b)
             if sp:
                 info['limit'] = sp
@@ -120,6 +128,8 @@ def main():
             for p in files:
                 xs.append(np.asarray(Image.open(p).convert('RGB'), dtype=np.uint8))
                 ys.append(cid)
+            xs.extend(own)
+            ys.extend([cid] * len(own))
         # nume unice (aplicația caută semnele după nume)
         seen = {}
         for e in extra:

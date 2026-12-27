@@ -80,13 +80,6 @@ export function sameSighting(prev: Sighting | undefined, now: number, odoM: numb
 }
 
 /**
- * Limita de 30 se încheie singură după atâția metri de la ultima vedere a semnului, dacă nu apare
- * altă limită (cerut de proprietar): apoi rămâne cea din hartă sau cea legală.
- */
-export const SHORT_LIMIT_REACH_M = 300
-export const isShortLimit = (kmh: number | undefined) => kmh === 30
-
-/**
  * Un semn cu o viteză care nu e o limită folosită de aplicație („Limită 5”, viteza recomandată de 35).
  * Nu se arată deloc: ar sta lângă limita curentă ca o a doua limită.
  */

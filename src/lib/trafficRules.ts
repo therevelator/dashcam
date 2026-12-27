@@ -12,8 +12,8 @@ import { N_ } from '../i18n'
  * 4. O limită de pe indicator se încheie la: altă limită, „sfârșitul limitării / tuturor
  *    restricțiilor”, schimbarea tipului de drum. În majoritatea țărilor UE se încheie și la prima
  *    intersecție; aplicația nu vede intersecțiile, așa că o consideră încheiată după o distanță
- *    fără să mai fie văzută (APROXIMATIV: 1 km în localitate, 5 km în afara ei) sau când harta
- *    arată că drumul s-a schimbat.
+ *    fără să mai fie văzută (APROXIMATIV: 1 km în localitate, 2 km în afara ei, vezi limitDecider.ts)
+ *    sau când harta arată că drumul s-a schimbat.
  * Ce NU se aplică: limitele pe vreme (ploaie, ceață), pe oră sau pe anotimp, cele pentru alte
  * vehicule (camioane, remorci) și panourile adiționale de sub semn.
  */
@@ -102,7 +102,8 @@ export const ROAD_TYPE_RO: Record<RoadType, string> = {
 /** tipul de drum din clasa OSM a hărții */
 export function roadTypeOfMap(cls: string, urban: boolean): RoadType {
   if (cls === 'motorway') return 'motorway'
-  if (cls === 'trunk') return 'expressway'
+  // „trunk” sunt la noi și drumurile naționale mari, care trec prin sate
+  if (cls === 'trunk') return urban ? 'urban' : 'expressway'
   if (cls === 'living_street') return 'living'
   return urban ? 'urban' : 'rural'
 }
@@ -114,6 +115,10 @@ export interface MapRoad {
   urban: boolean
   /** limita pusă în hartă, km/h; 0 = harta are doar una estimată sau niciuna */
   explicitKmh: number
+  /** limita din hartă, pusă sau estimată; 0 = necunoscută */
+  limitKmh?: number
+  /** sens unic: pe drumurile mari înseamnă sensuri despărțite */
+  oneway?: boolean
 }
 
 /** de la viteza asta, fără hartă, credem că suntem pe un drum rapid */
@@ -135,6 +140,16 @@ export function plausibleLimit(
   panel: RoadType | null,
   speedKmh: number | null,
 ): boolean {
+  // cifrele mici se judecă înaintea hărții: „10 t” era citit „10” și trecea, fiindcă harta avea 70.
+  // 5 / 10 sunt de curte, fabrică sau parcare; 20 rămâne doar unde harta arată o zonă lentă, iar pe
+  // drumurile mari din afara localității deloc
+  if (speedKmh != null && speedKmh > 40) {
+    if (kmh <= 10) return false
+    if (kmh <= 20 && map) {
+      if (!map.urban && /^(motorway|trunk|primary|secondary)$/.test(map.cls)) return false
+      if (map.explicitKmh > 30) return false
+    }
+  }
   if (map && map.explicitKmh >= kmh) return true
   const r = rulesFor(country)
   if (kmh > Math.max(r.rural, r.ruralEuropean ?? 0)) {
@@ -142,15 +157,6 @@ export function plausibleLimit(
     if (map && !/^(trunk|motorway_link|trunk_link)$/.test(map.cls)) return false
     return speedKmh != null && speedKmh >= FAST_ROAD_KMH
   }
-  // un 5 / 10 km/h de la intrarea într-o curte, fabrică sau parcare nu e pentru cine trece cu viteză
-  // de drum; pe drumurile mari din afara localității, nici un 20
-  if (speedKmh != null && speedKmh > 40) {
-    if (kmh <= 10) return false
-    if (kmh <= 20 && map && !map.urban && /^(motorway|trunk|primary|secondary)$/.test(map.cls)) return false
-  }
   if (map && kmh > URBAN_MAX_KMH && roadTypeOfMap(map.cls, map.urban) === 'urban') return false
   return true
 }
-
-/** după cât drum parcurs fără să mai fie văzută se încheie o limită de pe indicator (aproximativ) */
-export const signLimitReachM = (road: RoadType | null) => (road === 'urban' || road === 'living' ? 1000 : 5000)

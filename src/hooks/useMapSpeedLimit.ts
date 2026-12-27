@@ -10,6 +10,7 @@ export interface MapLimit {
   explicit: boolean
   cls: string
   urban: boolean
+  oneway: boolean
   wayId: number
   /** de când e limita asta, ms */
   since: number
@@ -99,6 +100,7 @@ export function useMapSpeedLimit(fix: GpsFix | null, enabled: boolean): MapLimit
           explicit: hit.explicit,
           cls: hit.cls,
           urban: hit.urban,
+          oneway: hit.oneway,
           wayId: hit.wayId,
           since,
         })
