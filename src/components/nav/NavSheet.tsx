@@ -32,11 +32,11 @@ const FOOT = '#24a854'
  * Unde mergem: caută un loc sau un trasee marcat, alege drumul, pornește. Înainte de plecare spune dacă se ajunge cu
  * mașina, pe jos, sau cu mașina până la un punct și apoi pe jos.
  */
-export function NavSheet({ pos, heading, portrait, bottom, onClose }: { pos: LatLon | null; heading: number | null; portrait: boolean; bottom: number; onClose: () => void }) {
+export function NavSheet({ pos, heading, portrait, bottom, to: first = null, onClose }: { pos: LatLon | null; heading: number | null; portrait: boolean; bottom: number; /** ales deja, ex. cortul */ to?: (LatLon & { name: string }) | null; onClose: () => void }) {
   useLang()
   const file = useOfflineNav().file
   const s = useSettings()
-  const [to, setTo] = useState<Target | null>(null)
+  const [to, setTo] = useState<Target | null>(first)
   const on = navigating()
   // Înapoi: de la alegerea drumului la căutare, apoi închide
   const back = useRef(() => {})

@@ -398,7 +398,8 @@ def offroad(a):
     a.check(bool(a.find('^Încheie$')), 'Înapoi din harta mare duce la ecranul Offroad'); a.gps.kmh = 0
     tilt_alert(a)
     a.tap('^(Încheie|Ieși din Offroad)$', must=False); time.sleep(3); a.shot('offroad-incheie'); a.say(a.texts())
-    a.tap('(?i)^(Încheie|Da)', must=False); time.sleep(30); a.shot('offroad-rezumat'); a.say(a.texts())
+    a.check(bool(a.find('(?i)^Pauză$')), 'la încheiere se poate alege și pauza')
+    a.tap('(?i)^Încheie$', must=False); time.sleep(30); a.shot('offroad-rezumat'); a.say(a.texts())
     a.back(); time.sleep(4); a.shot('offroad-dupa')
     n0 = sum(x[1] for x in a.clips()); time.sleep(12)
     a.check(sum(x[1] for x in a.clips()) == n0, 'după Finish nu mai filmează nimic')
@@ -435,6 +436,34 @@ def way(a):
     a.tap('^Harta pe tot ecranul$'); both('offroad-harta-3d', 8)
     a.tap('^Arată camera$'); time.sleep(3); a.shot('offroad-camera-din-harta'); a.check(bool(a.find('^Fă o poză$')), 'din hartă se trece la cameră')
     a.back(); time.sleep(2); a.check(bool(a.find('^Încheie$')), 'Înapoi duce la ecranul Offroad'); a.shot('offroad-la-loc')
+
+
+def camp(a):
+    """noaptea la cort: pauză, aplicația închisă, dimineața înapoi pe același traseu; apoi și după Încheie"""
+    a.gps.lat, a.gps.lon = 45.4130, 25.5350; a.gps.hdg = 0; a.gps.kmh = 0; time.sleep(4)
+    size = lambda: sum(x[1] for x in a.clips())
+    close_level = lambda: a.tap('^Închide$', must=False, sec=3)
+    a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(6)
+    a.gps.kmh = 40; time.sleep(30); a.gps.hdg = 90; time.sleep(30); a.gps.kmh = 0; time.sleep(4); close_level()
+    a.tap('^Pune traseul în pauză$'); time.sleep(4); close_level(); a.shot('pauza'); a.say(a.texts())
+    a.check(bool(a.find('^Traseu în pauză din')), 'pauza se vede pe ecran')
+    n0 = size(); time.sleep(12); a.check(size() == n0, 'în pauză nu filmează')
+    # noaptea: aplicația închisă de tot
+    a.stop(); time.sleep(4); a.start(); time.sleep(15); close_level(); a.shot('dimineata'); a.say(a.texts())
+    a.check(bool(a.wait('^Traseu în pauză din', 20)), 'după repornire traseul așteaptă în pauză')
+    n0 = size(); time.sleep(12); a.check(size() == n0, 'după repornire nu filmează singur')
+    a.tap('^Înapoi pe drum$'); a.gps.hdg = 270; a.gps.kmh = 25; time.sleep(8); a.shot('inapoi-din-pauza'); a.say(a.texts())
+    a.check(bool(a.wait('până la start', 8)), 'din pauză pornește drumul înapoi')
+    # aplicația închisă în plină întoarcere
+    a.stop(); time.sleep(3); a.start(); time.sleep(15); a.shot('intoarcere-dupa-repornire'); a.say(a.texts())
+    a.check(bool(a.wait('până la start', 20)), 'drumul înapoi continuă după repornire')
+    a.gps.kmh = 0; a.tap('^Oprește$', must=False); time.sleep(2); close_level()
+    # încheiat de tot, apoi înapoi pe el din rezumat
+    a.tap('^Încheie$'); time.sleep(2); a.shot('intrebare'); a.tap('(?i)^Încheie$'); time.sleep(20); a.shot('rezumat'); a.say(a.texts())
+    if a.check(bool(a.wait('^Întoarce-te pe traseu$', 15)), 'rezumatul are butonul de întoarcere'):
+        a.tap('^Întoarce-te pe traseu$'); time.sleep(8); a.gps.kmh = 20; time.sleep(6); a.shot('inapoi-din-rezumat'); a.say(a.texts())
+        a.check(bool(a.wait('până la start', 10)), 'după Încheie pornește întoarcerea pe traseul salvat')
+    a.gps.kmh = 0
 
 
 def mini_drag(a):
@@ -773,6 +802,7 @@ SUITES = {
     'offroad': [first_run, offroad],
     'map': [first_run, offroad],
     'way': [first_run, way],
+    'camp': [first_run, camp],
     'slope': [first_run, slope],
     'tls': [old_roots, old_tls],
     'flow': [first_run, flow],

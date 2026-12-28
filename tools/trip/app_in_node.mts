@@ -19,7 +19,8 @@ export class File extends Entry {
   get size() { return (disk.get(this.uri) ?? '').length }
   textSync() { return disk.get(this.uri) }
   async text() { return disk.get(this.uri) }
-  writeSync(x) { disk.set(this.uri, x) }
+  create() { disk.set(this.uri, '') }
+  writeSync(x, o) { disk.set(this.uri, (o?.append ? disk.get(this.uri) ?? '' : '') + x) }
   write(x) { disk.set(this.uri, x) }
   delete() { disk.delete(this.uri) }
   moveSync(to) { disk.set(to.uri, disk.get(this.uri)); disk.delete(this.uri) }

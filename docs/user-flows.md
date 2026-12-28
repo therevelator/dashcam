@@ -154,8 +154,9 @@ The speed limit map and the sign model are in the same list; they also download 
 5. The corner button of the compass switches between camera and map; the full-screen buttons enlarge them.
 6. **Peaks:** the mountain button by the compass (while the camera is in it, phone upright) opens the full-screen camera with names over the peaks. With the phone sideways, open the full-screen camera and use the mountain button there. The same button is on the full-screen 3D map, where the names sit on the horizon. If none show, the message on the camera says why; usually the navigation file is missing.
 7. *Obstacle* marks a boulder, ditch or ford at the car's position; you are told when you get near it again.
-8. *Finish* (or *Exit*) ends the track after a question. The summary opens: contour map, profile, climbs, tilt, PDF and GPX.
-9. Older tracks: *Tracks* on the same screen, or *Clips → Offroad*.
+8. **Staying overnight?** Press *Pause* at the top. You can close the app; in the morning choose *Continue* or *Go back*. *Tent and car* saves where each of them is and takes you there.
+9. *Finish* (or *Exit*) ends the track after a question. The summary opens: contour map, profile, climbs, tilt, PDF and GPX.
+10. Older tracks: *Tracks* on the same screen, or *Clips → Offroad*. From there you can go back along a track, follow it again (*Follow it*) or import a GPX file.
 
 After *Finish* nothing records until you press Record. More: [offroad.md](offroad.md), [offroad-map.md](offroad-map.md).
 
@@ -171,7 +172,7 @@ Romania only, without traffic. More: [navigation.md](navigation.md).
 
 ## 12. Find the way back 🧪
 
-1. In Day or Night: *Quick access → Show the way back*. In Offroad: *Backtrack*.
+1. In Day or Night: *Quick access → Show the way back*. In Offroad: *Backtrack*. After *Finish*: *Go back along this track* in the summary, or *Tracks* later.
 2. Follow the big blue arrow over the camera, or the blue line on the map. Orange means you are off the track.
 3. It ends within 20 m of the start, or with *Stop the way back* / *Stop*.
 

@@ -52,6 +52,51 @@ const GAP_MS = 120_000
 const GAP_M = 200
 export const isGap = (a: TrailPoint, b: TrailPoint) => b.t - a.t > GAP_MS && distM(a, b) > GAP_M
 
+/** pe loc: atât timp fără să iasă din cercul ăsta */
+const REST_MS = 120_000
+const REST_M = 25
+/** pleacă: atâtea probe la rând în afara cercului lărgit, sau viteză clară */
+const LEAVE_M = 40
+const LEAVE_FIXES = 3
+const LEAVE_SPEED = 1.5
+
+/**
+ * Mașina stă? GPS-ul se plimbă câțiva metri pe loc, iar un telefon care nu spune viteza ar aduna noaptea
+ * kilometri de drum care nu există. Cât stă, traseul nu primește puncte.
+ */
+export class RestWatch {
+  private at: LatLon | null = null
+  private t0 = 0
+  private out = 0
+  /** de când stă; null = merge */
+  since: number | null = null
+
+  feed(p: LatLon, t: number, accuracy: number | null, speed: number | null): boolean {
+    // o poziție proastă nu spune nici că stă, nici că a plecat
+    if (accuracy != null && accuracy > MAX_ACC_M) return this.since != null
+    if (!this.at) this.move(p, t)
+    const d = distM(this.at!, p)
+    if (this.since != null) {
+      const away = d > Math.max(LEAVE_M, 2 * (accuracy ?? 0)) || (speed != null && speed >= LEAVE_SPEED && d > 10)
+      this.out = away ? this.out + 1 : 0
+      if (this.out >= LEAVE_FIXES) this.move(p, t)
+    } else if (d > REST_M) this.move(p, t)
+    else if (t - this.t0 >= REST_MS) this.since = this.t0
+    return this.since != null
+  }
+  reset() {
+    this.at = null
+    this.since = null
+    this.out = 0
+  }
+  private move(p: LatLon, t: number) {
+    this.at = p
+    this.t0 = t
+    this.since = null
+    this.out = 0
+  }
+}
+
 /** Intră proba în traseu? (precizie bună și mișcare adevărată) */
 export function acceptPoint(last: TrailPoint | undefined, p: TrailPoint, accuracy: number | null, speed: number | null): boolean {
   if (accuracy != null && accuracy > MAX_ACC_M) return false
@@ -170,6 +215,8 @@ export interface Guidance {
   /** ești în afara traseului: săgeata arată spre el, nu de-a lungul lui */
   offRoute: boolean
   arrived: boolean
+  /** m până la capătul bucății neînregistrate în care ești; drumul de acolo nu se știe */
+  gap?: number
 }
 
 /** un loc de pe drumul din față */
@@ -196,22 +243,43 @@ const BACK_M = 60
 const FWD_M = 200
 /** departe de bucata așteptată, dar chiar pe una mai din față: ai scurtat drumul */
 const REJOIN_M = 20
+/** cu atât mai aproape trebuie să fie alt loc de pe drum ca să plece de acolo */
+const JOIN_KEEP_M = 15
 const ARRIVE_M = 20
 
 /** Ghidarea pe un șir de puncte, de la primul la ultimul. */
 export class RouteGuide {
-  readonly pts: LatLon[]
+  readonly pts: (LatLon & { t?: number })[]
+  /** bucățile fără înregistrare (aplicația a fost oprită): de la ce metru la ce metru */
+  readonly gaps: { from: number; to: number }[] = []
   private xy: [number, number][]
   private cum: number[] = [0]
   private at = 0
   readonly total: number
 
-  constructor(pts: readonly LatLon[]) {
-    this.pts = pts.map(({ lat, lon }) => ({ lat, lon }))
+  constructor(pts: readonly (LatLon & { t?: number })[]) {
+    this.pts = pts.map(({ lat, lon, t }) => ({ lat, lon, ...(t != null && { t }) }))
     this.xy = this.pts.map((p) => toXY(p, this.pts[0]))
     for (let i = 1; i < this.xy.length; i++)
       this.cum.push(this.cum[i - 1] + Math.hypot(this.xy[i][0] - this.xy[i - 1][0], this.xy[i][1] - this.xy[i - 1][1]))
     this.total = this.cum[this.cum.length - 1]
+    for (let i = 1; i < this.pts.length; i++) {
+      const [a, b] = [this.pts[i - 1].t, this.pts[i].t]
+      // la întoarcere timpul merge invers
+      if (a != null && b != null && Math.abs(b - a) > GAP_MS && this.cum[i] - this.cum[i - 1] > GAP_M) this.gaps.push({ from: this.cum[i - 1], to: this.cum[i] })
+    }
+  }
+
+  /**
+   * Prinde drumul din locul în care ești, nu de la capăt: ai înnoptat la jumătatea lui sau ai mers pe jos.
+   * `at` = cât mersesei deja din el, după o repornire. Capătul rămâne ales dacă e la fel de aproape.
+   */
+  join(p: LatLon, at = 0) {
+    this.at = Math.max(0, Math.min(this.total, at))
+    const [x, y] = toXY(p, this.pts[0])
+    const near = this.nearest(x, y, this.at - BACK_M, this.at + FWD_M)
+    const all = this.nearest(x, y, 0, Infinity)
+    this.at = near.off <= Math.max(JOIN_KEEP_M, all.off + JOIN_KEEP_M) ? near.at : all.at
   }
 
   /** m de la început până la punctul `i` */
@@ -311,8 +379,10 @@ export class RouteGuide {
       if (w.off < REJOIN_M) n = w
     }
     this.at = n.at
-    const offRoute = n.off > OFF_M
-    const [tx, ty] = this.pointAt(offRoute ? n.at : Math.min(this.total, n.at + LOOKAHEAD_M))
+    // între capetele unei bucăți lipsă linia e trasă de noi: drumul adevărat poate ocoli oricât
+    const hole = this.gaps.find((g) => n.at > g.from + 1 && n.at < g.to - 1)
+    const offRoute = !hole && n.off > OFF_M
+    const [tx, ty] = this.pointAt(hole ? hole.to : offRoute ? n.at : Math.min(this.total, n.at + LOOKAHEAD_M))
     const [ex, ey] = this.xy[this.xy.length - 1]
     const remaining = this.total - n.at
     return {
@@ -321,6 +391,7 @@ export class RouteGuide {
       off: n.off,
       offRoute,
       arrived: remaining < ARRIVE_M && Math.hypot(ex - x, ey - y) < ARRIVE_M,
+      ...(hole && { gap: hole.to - n.at }),
     }
   }
 }
@@ -684,4 +755,46 @@ export class SteadyPeak {
   pause() {
     this.last = []
   }
+}
+
+/** Punctele dintr-un GPX: trasee (trk) sau rute (rte). Bucățile separate rămân separate. */
+export function parseGpx(xml: string): { name: string | null; segs: { lat: number; lon: number; alt: number | null }[][] } {
+  const plain = (x: string | undefined) => x?.replace(/^<!\[CDATA\[|\]\]>$/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim() || null
+  const body = xml.replace(/<!--[\s\S]*?-->/g, '')
+  const read = (part: string, tag: string) => {
+    const out: { lat: number; lon: number; alt: number | null }[] = []
+    for (const m of part.matchAll(new RegExp(`<(?:\\w+:)?${tag}\\b([^>]*?)(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${tag}>)`, 'g'))) {
+      const at = (k: string) => {
+        const v = m[1].match(new RegExp(`\\b${k}\\s*=\\s*["']([^"']+)["']`))?.[1]
+        return v == null ? NaN : Number(v)
+      }
+      const [lat, lon] = [at('lat'), at('lon')]
+      const ele = m[2]?.match(/<(?:\w+:)?ele>\s*([-\d.]+)/)?.[1]
+      if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) out.push({ lat, lon, alt: ele != null && Number.isFinite(Number(ele)) ? Number(ele) : null })
+    }
+    return out
+  }
+  const parts = (tag: string) => [...body.matchAll(new RegExp(`<(?:\\w+:)?${tag}\\b[^>]*>([\\s\\S]*?)</(?:\\w+:)?${tag}>`, 'g'))].map((m) => m[1])
+  let segs = parts('trkseg').map((x) => read(x, 'trkpt'))
+  if (!segs.some((x) => x.length > 1)) segs = parts('rte').map((x) => read(x, 'rtept'))
+  const head = body.match(/<(?:\w+:)?(?:trk|rte)\b[^>]*>\s*(?:<(?:\w+:)?name>([\s\S]*?)<\/(?:\w+:)?name>)?/)
+  return { name: plain(head?.[1]), segs: segs.filter((x) => x.length > 1) }
+}
+
+/** Bucata din drumul tău dintre două locuri, în sensul de mers; null = drumul nu trece pe lângă amândouă. */
+export function between(pts: readonly TrailPoint[], from: LatLon, to: LatLon, fromM: number, toM: number): TrailPoint[] | null {
+  const best = (p: LatLon) => {
+    let k = -1
+    let d = Infinity
+    pts.forEach((q, i) => {
+      const x = distM(p, q)
+      if (x < d) [k, d] = [i, x]
+    })
+    return { k, d }
+  }
+  const [a, b] = [best(from), best(to)]
+  if (a.k < 0 || a.d > fromM || b.d > toM || a.k === b.k) return null
+  const part = pts.slice(Math.min(a.k, b.k), Math.max(a.k, b.k) + 1)
+  const out = withoutLoops(a.k < b.k ? part : part.reverse())
+  return out.length > 1 ? out : null
 }

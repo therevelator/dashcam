@@ -17,7 +17,7 @@ Works while something is being recorded: a drive, Parking or an Offroad track. I
 | | Android | iPhone |
 |---|---|---|
 | Video and sound | yes | **no**: iOS takes the camera from any app that is not on screen (only video-call apps are exempt, see [Apple's answer](https://developer.apple.com/forums/thread/855269)). The clip closes when you leave and a new one starts when you return, with a message and a journal entry |
-| GPS, speed, trip, map limits | yes | yes, with the blue location mark; stops after 30 min of standing still in the background |
+| GPS, speed, trip, map limits | yes | yes, with the blue location mark; stops after 30 min of standing still in the background. On an Offroad track it only becomes rare and approximate, and turns exact again when you move, so the first 150 m or so can be missing |
 | Accelerometer, gyroscope: impacts, braking, turns, potholes | yes | yes, without a clip |
 | OBD over Bluetooth | yes | yes |
 | Parking | yes | no, it needs the camera. A drive in the background does not switch to Parking |
@@ -103,7 +103,7 @@ Auto runs while driving until you pick a value yourself. A picked value stays ex
 - Button with a video camera icon on the camera screen, in every theme, mode and in Offroad. It closes the current clip, then the camera; the same button or the camera button on the map or dashboard turns it back on.
 - **Record with the camera off records the trip without video** 🧪, for a phone in a mount that cannot see the road: route, speed, g-force, pitch and roll, braking, turns, potholes, OBD, map limits, trip report and score. The status shows *TRIP* instead of *REC*. The dashboard has its own *Record the trip* button. Impacts are counted and can send the Telegram text, without a clip; the Save button only says there is no clip. It also goes on in the background, on iPhone too, and the switch to Parking and back works the same.
 - Turning the camera off while recording keeps the trip going without video; turning it back on resumes the video in the same trip. A trip with no video at all says *Recorded without video* in its summary (`TripSummary.noVideo`).
-- In Offroad the track is always recorded, so Record with the camera off only says so.
+- In Offroad the track is always recorded, so Record with the camera off only says so. Turning the camera on in Offroad starts recording at once 🧪.
 - While it is off nothing else starts it (charger, driving off from Parking, cooling down): the charger and driving off start the trip without video. In Parking the accelerometer still sends alerts, without a clip. The Live page gets no video.
 - Remembered 🧪: after the app is reopened the camera stays as it was left (`settings.cameraOff.off`, `src/lib/cameraPower.ts`). Nothing starts recording by itself.
 

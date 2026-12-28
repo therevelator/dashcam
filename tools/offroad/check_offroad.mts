@@ -2,7 +2,7 @@
 // Verifică modul Offroad: întoarcerea pe traseu, obstacolele, înclinarea mașinii, avertizarea și GPX.
 // node --experimental-strip-types tools/offroad/check_offroad.mts
 import {
-  acceptPoint, angDiff, bearing, bridge, carTilt, carZero, distM, ObstacleWatch, RouteGuide, SteadyPeak, TiltAlarm, TiltGuard, TimeRing, trailGpx, trailStats, withoutLoops, withZero,
+  acceptPoint, angDiff, bearing, between, bridge, carTilt, carZero, distM, ObstacleWatch, parseGpx, RestWatch, RouteGuide, SteadyPeak, TiltAlarm, TiltGuard, TimeRing, trailGpx, trailStats, withoutLoops, withZero,
 } from '../../src/lib/offroadCore.ts'
 import { registerHooks } from 'node:module'
 
@@ -409,6 +409,82 @@ ok(x.includes('A &amp; B') && x.includes('Bolovan &lt;mare&gt;') && x.indexOf('<
   ok(under([ns(3, 'track', 4), ns(18, 'minor', 2)], 0) === 'track4', 'drumul de sub mașină: cel apropiat')
   ok(under([ns(3, 'track', 4), ns(-7, 'minor', 2)], 0) === 'track4,minor2', 'drumul de sub mașină: două la fel de apropiate')
   ok(under([ns(30, 'track', 4)], 0) === '', 'drumul de sub mașină: 30 m e prea departe')
+}
+
+let dice = 1
+const noise = () => ((dice = (dice * 16807) % 2147483647) / 2147483647 - 0.5) * 2
+// întoarcerea a doua zi: de oriunde de pe traseu, cu goluri, cu mașina stând noaptea
+{
+  const go = line([0, 0], [0, 3000], [2000, 3000])
+  const back = (p, m) => {
+    const g = new RouteGuide(withoutLoops(go).reverse())
+    g.join(p, m)
+    return { g, u: g.update(p) }
+  }
+  near(back(at(2000, 3000)).u.remaining, 5000, 30, 'de la capăt: tot drumul')
+  const mid = back(at(40, 1500)).u
+  near(mid.remaining, 1500, 30, 'de la jumătate, la 40 m lângă drum: doar restul')
+  near(mid.off, 40, 2, 'și distanța până la el')
+  near(back(at(2150, 3000)).u.remaining, 5000, 30, 'cortul la 150 m după capăt')
+  // drum dus-întors pe două benzi la 10 m: după repornire rămâne pe cea pe care era
+  const two = [...line([0, 0], [0, 2000]), ...line([10, 2000], [10, 0])]
+  const g2 = new RouteGuide(two)
+  g2.join(at(5, 1000), 1010)
+  near(g2.progress, 1000, 30, 'după repornire continuă de unde era')
+
+  // aplicația oprită pe 1,4 km, după o curbă
+  const hole = [...go.slice(0, 200), ...go.slice(400).map((p) => ({ ...p, t: p.t + 3600_000 }))]
+  const h = new RouteGuide(withoutLoops(hole).reverse())
+  ok(h.gaps.length === 1 && h.gaps[0].to - h.gaps[0].from > 1200, 'golul din înregistrare e găsit și la întoarcere')
+  ok(new RouteGuide(withoutLoops(go).reverse()).gaps.length === 0, 'un drum întreg nu are goluri')
+  let inside = 0, off = 0, last
+  for (const p of [...go].reverse()) {
+    last = h.update(p)
+    if (last.gap != null) inside++
+    if (last.offRoute) off++
+  }
+  ok(inside > 50 && off === 0, 'prin gol nu zice că ai ieșit de pe traseu', `${inside} / ${off}`)
+  ok(last.arrived, 'și ajunge la start')
+
+  // o noapte pe loc: GPS plimbat, telefon care nu spune viteza, apoi plecare
+  for (const [what, spd] of [['fără viteză', () => null], ['cu viteză falsă', () => Math.abs(noise()) * 0.3]]) {
+    const w = new RestWatch()
+    let e = 0, n = 0, points = 0, prev = at(0, 0, 800, 0)
+    for (let i = 1; i < 36000; i++) {
+      e = e * 0.995 + noise()
+      n = n * 0.995 + noise()
+      const p = at(e, n, 800, i * 1000)
+      const v = spd()
+      if (!w.feed(p, p.t, 10, v) && acceptPoint(prev, p, 10, v)) (points++, (prev = p))
+    }
+    ok(w.since != null && points < 20, `noaptea ${what} nu adună drum`, `${points} puncte`)
+    let left = null
+    for (let i = 1; i < 60 && left == null; i++) if (!w.feed(at(e + i * 3, n, 800), 36e6 + i * 1000, 10, 3)) left = i * 3
+    ok(left != null && left < 40, 'la plecare pornește la loc', `${left} m`)
+  }
+  // la pas, 2 km/h, nu e stat pe loc
+  const slow = new RestWatch()
+  let stuck = 0
+  for (let i = 0; i < 1800; i++) if (slow.feed(at(i * 0.55, 0), i * 1000, 8, 0.55)) stuck++
+  ok(stuck === 0, 'la 2 km/h traseul nu se oprește', String(stuck))
+
+  // înapoi la mașină, pe propriul drum
+  const path = between(go, at(1500, 3010), at(5, 1000), 150, 100)
+  near(trailStats(path.slice().reverse()).meters, 3500, 40, 'drumul până la mașină, invers')
+  const fwd = between(go, at(0, 500), at(1000, 3000), 150, 100)
+  near(trailStats(fwd).meters, 3500, 40, 'și în sensul traseului')
+  ok(between(go, at(800, 1000), at(0, 500), 150, 100) === null, 'departe de traseu nu inventează drum')
+}
+
+// GPX: al nostru, dus-întors, și cum îl scriu alții
+{
+  const own = line([0, 0], [500, 0])
+  const g = parseGpx(trailGpx('A & <B>', own, [{ lat: 45, lon: 25, t: 0, alt: null, name: 'x' }]))
+  ok(g.segs.length === 1 && g.segs[0].length === own.length && Math.abs(g.segs[0][3].lon - own[3].lon) < 1e-5, 'GPX-ul nostru se citește la loc')
+  const other = parseGpx(`<?xml version='1.0'?><gpx><metadata><name>fișier</name></metadata><trk><name><![CDATA[Creasta & co]]></name><trkseg><trkpt lon='25.1' lat='45.1'/><trkpt lon="25.2" lat="45.2"><ele>900</ele></trkpt></trkseg><trkseg><trkpt lat="45.3" lon="25.3"></trkpt><trkpt lat="45.4" lon="25.4"></trkpt></trkseg></trk></gpx>`)
+  ok(other.name === 'Creasta & co' && other.segs.length === 2 && other.segs[0][1].alt === 900 && other.segs[0][0].lat === 45.1, 'GPX cu CDATA, ghilimele simple și puncte goale', JSON.stringify(other))
+  ok(parseGpx('<gpx><rte><name>R</name><rtept lat="1" lon="2"/><rtept lat="3" lon="4"/></rte></gpx>').segs[0].length === 2, 'GPX cu rută')
+  ok(!parseGpx('nu e gpx').segs.length, 'alt fișier: nimic')
 }
 
 if (bad) {

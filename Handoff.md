@@ -146,6 +146,17 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Your car** in Offroad: make, then model (183 models, 8 general shapes) or a model typed by hand, colour and drive, drawn on both inclinometers. The drive also sets the *4x4 recommended* limit. See [docs/offroad.md](docs/offroad.md#your-car-).
 - **CI:** check scripts for pitch and roll, Offroad, secrets, the Live page and the public Live links; a check for `PreviewView` in the APK.
 
+### Not on main yet: Offroad, way back after *Finish* and camp pause
+
+Branch `claude/project-thread-3ilq7f`, waiting for the owner's phone test and his "push". Asked for by the owner on 2026-12-28: camp overnight without keeping the track running, then drive back. Details in [docs/offroad.md](docs/offroad.md#camp-pause).
+
+- Way back from the summary and from saved tracks, from anywhere on the track, kept after an app restart; in Day and Night it joins the Offroad tracks with the drive before them.
+- *Pause*, places for tent and car, follow a track, GPX import, no GPS drift while standing, gaps announced, filming stops after 10 minutes of standing, battery messages, safety copy of the Offroad trip.
+- Turning the camera on in Offroad starts recording.
+- iPhone: on an Offroad track, standing still in the background makes the location rare instead of stopping it (`BackgroundKeeper.swift`).
+- Checked with simulated tracks and app restarts in Node only. To check on a phone: a real night in pause, the way back the next morning, filming that stops and restarts, battery use, all of it on iPhone.
+- On push: move this to *Recent pushes* and update the page on irongate.ie. The same work in MotoDrive comes only after the owner has tested it here.
+
 ## Not tested on a phone
 
 From the latest pushes:

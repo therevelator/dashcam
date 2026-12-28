@@ -76,7 +76,8 @@ import { IMPACT_THRESHOLDS, useImpact } from '../hooks/useImpact'
 import { CERTAIN_H } from '../lib/impactDetector'
 import { useLocation } from '../hooks/useLocation'
 import { useOffroad } from '../hooks/useOffroad'
-import { currentGuide, currentTask, setOffroad, stopBacktrack } from '../lib/offroad'
+import { useOffroadCare } from '../hooks/useOffroadCare'
+import { currentGuide, currentTask, loadOffroad, setOffroad, stopBacktrack, trailPaused } from '../lib/offroad'
 import { CameraOffDash, CameraOffMap, setOffView, useOffView } from '../components/CameraOff'
 import { debugLog } from '../lib/debugLog'
 import { errorText } from '../lib/share'
@@ -884,8 +885,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     offroadStop.current = false
     setRouteOnly(false)
     if (offroad) {
-      // din buzunar n-are ce filma
-      if (!on && !cameraIsOff() && getSettings().offroad.phoneIn === 'mount') all('start')
+      // din buzunar n-are ce filma, iar un traseu lăsat în pauza de tabără așteaptă să îl continui
+      loadOffroad()
+      if (!on && !trailPaused() && !cameraIsOff() && getSettings().offroad.phoneIn === 'mount') all('start')
     } else {
       // nici repornirile care așteaptă (rezoluție la cald, răcire) nu mai au ce porni
       hotSwitch.current = null
@@ -1358,10 +1360,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       if (!loop.isRecording) autoStopped.current = true
     }
     const close = (reason: string, endAt?: number) => {
-      const normal = !!tripSnapshot()
+      const open = tripSnapshot()
+      const wasOffroad = !!open?.offroad
       const s = endTrip()
       const j = journalEnd(s, reason, endAt)
-      if (normal) dropOpenTrip()
+      if (open) dropOpenTrip(wasOffroad)
       // același scor peste tot: card, listă, Telegram, detalii
       if (s && j && !j.offroad) setTripScore(s, scoreJournal(j).total)
       // la Finish se vede doar rezumatul Offroad, deschis de el
@@ -1834,6 +1837,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // ---- mersul în fundal: cât filmăm, în Parcare sau pe un traseu Offroad ----
   wantsBgCam.current = !camOff && (loop.isRecording || parking)
   useBackground(offroad ? (tracking || loop.isRecording ? 'offroad' : null) : parking ? 'parking' : driveRec ? 'drive' : null, speed, loop.isRecording, () => tripActive() && tripPausedAt() == null)
+  useOffroadCare({ on: offroad, tracking, recording: loop.isRecording, speed, start: startAll, stop: stopAll, filmable: !camOff && settings.offroad.phoneIn === 'mount' })
   // filmarea oprită în fundal: după ce clipul s-a închis, camera se eliberează pentru alte aplicații
   useEffect(() => {
     if (!bgCam || parking || loop.isRecording || frontLoop.isRecording) return
@@ -2387,8 +2391,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     if (going) {
       if (next) startRoute()
       else startAll()
-    }
-    const text = next ? tr('Camera e oprită') : tr('Camera pornește')
+    } else if (!next && offroad) startAll()
+    // în Offroad camera pornită înseamnă și înregistrare: degeaba ar merge doar imaginea
+    const text = next ? tr('Camera e oprită') : offroad ? tr('Camera pornește și înregistrează') : tr('Camera pornește')
     journalEvent('mode', text)
     notify(!next || parking || offroad ? text : going ? tr('Camera e oprită. Drumul se înregistrează mai departe, fără video') : tr('Camera e oprită. Record înregistrează drumul, fără video'), 'info')
   }

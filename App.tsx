@@ -20,7 +20,9 @@ import { ObdScreen } from './src/screens/ObdScreen'
 import { TiltFlash } from './src/components/offroad/TiltFlash'
 import { OffroadScreen } from './src/screens/OffroadScreen'
 import { getSettings, updateSettings, useSettings } from './src/lib/settings'
-import { closeFinished, finishedTrail, resetAtLaunch } from './src/lib/offroad'
+import { closeFinished, finishedTrail, resetAtLaunch, setOffroad, startBacktrack, startFollow } from './src/lib/offroad'
+import type { TrailPoint } from './src/lib/offroadCore'
+import { notify } from './src/lib/events'
 import { ALL_ORIENTATIONS, autoLock } from './src/lib/orientations'
 import { useOffroadState } from './src/hooks/useOffroad'
 import { TrailReport } from './src/components/offroad/TrailReport'
@@ -121,6 +123,15 @@ export default function App() {
       stop = true
     }
   }, [orientation])
+
+  /** Întoarcerea sau urmarea unui traseu salvat, de oriunde: pe ecranul Offroad, cu busola și harta lui. */
+  const drive = (go: (pts: readonly TrailPoint[]) => boolean) => (pts: readonly TrailPoint[]) => {
+    if (pts.length < 2) return notify(tr('Traseul e prea scurt ca să te întorci pe el'), 'error')
+    if (!go(pts)) return notify(tr('Traseul se termină de unde a început: nu ai pe ce să te întorci. Îl poți urma în sensul lui.'), 'error')
+    if (!offroad) setOffroad(true)
+    closeFinished()
+    setScreen('offroad')
+  }
 
   const nav = (t: NavTarget) => {
     if (t === 'trips') {
@@ -224,7 +235,7 @@ export default function App() {
                         backRef={menuBack}
                       />
                     ) : (
-                      <ClipsScreen onBack={() => setScreen(clipsAt.fromMenu ? 'settings' : home)} initialTab={clipsAt.tab} openTrip={clipsAt.trip} onTab={(tab) => setClipsAt((c) => ({ tab, fromMenu: c.fromMenu }))} />
+                      <ClipsScreen onBack={() => setScreen(clipsAt.fromMenu ? 'settings' : home)} initialTab={clipsAt.tab} openTrip={clipsAt.trip} onTab={(tab) => setClipsAt((c) => ({ tab, fromMenu: c.fromMenu }))} onBacktrack={drive(startBacktrack)} onFollow={drive(startFollow)} />
                     )}
                   </NavFrame>
                 )}
@@ -253,7 +264,7 @@ export default function App() {
         )}
         {/* Finish: rezumatul complet al traseului, peste ce ecran urmează */}
         <Modal visible={!!finished} animationType="slide" supportedOrientations={ALL_ORIENTATIONS} onRequestClose={closeFinished}>
-          {finished && <TrailReport fresh start={finished.start} end={finished.end} onClose={closeFinished} />}
+          {finished && <TrailReport fresh start={finished.start} end={finished.end} onClose={closeFinished} onBack={drive(startBacktrack)} />}
         </Modal>
         <Toasts />
       </View>
