@@ -18,16 +18,20 @@ DET, CLS, BACKGROUND, MIN_PX = 0.35, 0.75, 43, 24
 
 
 def load(path: Path):
-    import tensorflow as tf
+    try:
+        from ai_edge_litert.interpreter import Interpreter
+    except ImportError:
+        import tensorflow as tf
 
-    it = tf.lite.Interpreter(str(path), num_threads=4)
+        Interpreter = tf.lite.Interpreter
+    it = Interpreter(str(path), num_threads=4)
     it.allocate_tensors()
     i, o = it.get_input_details()[0], it.get_output_details()[0]
 
     def run(x):
         it.set_tensor(i['index'], x)
         it.invoke()
-        return it.get_tensor(o['index'])[0]
+        return it.get_tensor(o['index'])[0].copy()
 
     return run, i['shape']
 

@@ -1,32 +1,34 @@
 name: Model semne v5 (Europa)
 
-# Modelul de semne antrenat pe setul Roboflow „Traffic Signs Detection Europe” (55 de clase
-# europene, CC BY 4.0), plus GTSDB / GTSRB și semne sintetice. Fără Mapillary. Pozele (exportul
-# Roboflow „YOLOv8”, ZIP) vin de pe branch-ul DATA_BRANCH sau din release-ul ciornă DATA_TAG
-# (tools/signs-model/fetch_europe.sh). v5 = clasificator care știe și tonajul, înălțimea și lățimea
-# („10 t” ieșea „Limită 10”); detectorul rămâne cel din v4 dacă nu se cere altul. Rezultatul rămâne la
-# rulare, ca artifact `signs-model-v5`; release-ul se publică doar cu `publish`, iar atunci telefoanele
-# îl descarcă singure la pornire.
+# Modelul de semne v6, antrenat pe poze reale: Panoramax (FR, DE, NL, BE), „Traffic Signs Detection
+# Europe” (Roboflow), GTSRB și GTSDB. Semne desenate rămân doar unde nu avem destule poze.
+# v6 = clasă separată „Sfârșit limită” (v5 citea 71% din ele ca limită) și detector antrenat pe cadre
+# întregi de drum. Cadrele din România nu intră la antrenare: sunt testul.
+# Rezultatul rămâne la rulare, ca artifact `signs-model-v6`. Release-ul se publică doar cu `from_run`,
+# iar atunci telefoanele îl descarcă singure la pornire.
 on:
-  # doar la cerere: pornirea după fișierul europe-run.txt se repeta la fiecare branch nou care îl conținea
   workflow_dispatch:
     inputs:
+      from_run:
+        description: Publică modelul verificat al unei rulări vechi (id), fără antrenare
+        type: string
+        default: ''
       detector:
-        description: Antrenează și detectorul (~5 ore)
+        description: Antrenează și detectoarele (~5 ore)
         type: boolean
-        default: false
-      publish:
-        description: Publică release-ul (telefoanele îl iau singure)
-        type: boolean
-        default: false
+        default: true
+      classifier_run:
+        description: Ia clasificatorul din rularea asta (id), nu îl mai antrena
+        type: string
+        default: ''
 
 concurrency:
-  group: signs-model-europe
+  group: signs-model-v6
   cancel-in-progress: false
 
 env:
-  TAG: signs-model-v5
-  OLD: signs-model-v4
+  TAG: signs-model-v6
+  OLD: signs-model-v5
   DATA_BRANCH: signs-data
   DATA_TAG: signs-data-europe-v14
   # exact arhiva verificată (v14, 4.381 de poze)
@@ -35,7 +37,41 @@ env:
   GTSRB_URL: https://sid.erda.dk/public/archives/daaeac0d7ce1152aea9b61d9f1e19370/GTSRB-Training_fixed.zip
 
 jobs:
+  # publică exact fișierele unei rulări care a trecut verificarea; o antrenare nouă ar da alt model
+  release:
+    if: inputs.from_run != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.from_run }}
+    steps:
+      - name: Rularea a trecut verificarea?
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '"\(.path) \(.conclusion)"' | tee run.txt
+          grep -qx '.github/workflows/signs-model-europe.yml success' run.txt
+      - name: Modelul
+        run: |
+          gh run download "$RUN" -n signs-model-v6 -D out
+          jq -e '.version == 6' out/signs-model.json
+          sha256sum out/*
+      - name: Publică
+        run: |
+          printf '%s\n' \
+            'Model de semne antrenat pe poze reale, cu clasă separată pentru sfârșitul limitei de viteză.' \
+            'Date: Panoramax (FR: Etalab 2.0; DE, NL, BE și cadrele de drum: CC BY-SA 4.0 sau Etalab 2.0, autorii în tools/signs-model/frames-panoramax.json.gz), „Traffic Signs Detection Europe” (radu-oprea-r4xnm, Roboflow Universe, CC BY 4.0), GTSDB, GTSRB.' > note.md
+          # ciornă până urcă toate fișierele: telefoanele nu văd un model pe jumătate
+          gh release create "$TAG" --draft --prerelease --latest=false --target "$(jq -r .commit out/signs-model.json)" \
+            --title 'Model semne de circulație v6 (poze reale)' --notes-file note.md \
+            out/sign-detector.tflite out/sign-classifier.tflite out/signs-model.json out/evaluation-real.json
+          gh release edit "$TAG" --draft=false
+
   classifier:
+    if: inputs.from_run == '' && inputs.classifier_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 350
     permissions:
@@ -54,6 +90,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tools/signs-model/fetch_europe.sh
+      - name: Setul Panoramax
+        run: bash tools/signs-model/fetch_panoramax.sh
       - name: Date
         run: |
           mkdir -p data
@@ -63,19 +101,29 @@ jobs:
           echo "GTSDB_DIR=$(dirname "$(find data/gtsdb -name gt.txt | head -1)")" >> "$GITHUB_ENV"
           echo "GTSRB_DIR=$(dirname "$(dirname "$(find data/gtsrb -name 'GT-00000.csv' | head -1)")")" >> "$GITHUB_ENV"
       - run: python tools/signs-model/prepare_gtsdb.py "$GTSDB_DIR" data/yolo --background data/background
-      - run: python tools/signs-model/train_classifier.py "$GTSRB_DIR" data/background out --synth-bg data/yolo/images/train --synth-per-class 1000 --mtsd europe
+      - run: python tools/signs-model/train_classifier.py "$GTSRB_DIR" data/background out --synth-bg data/yolo/images/train --synth-per-class 1000 --mtsd europe --real px --epochs 24 --hours 4.3
       - uses: actions/upload-artifact@v4
         with:
           name: classifier
           path: out/
 
   detector:
-    if: inputs.detector
+    if: inputs.detector && inputs.from_run == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix:
+        # YOLOv8n continuă de la detectorul publicat; YOLOX Nano e arhitectura cu licență Apache
+        kind: [yolov8n, yolox]
     permissions:
-      # release-ul ciornă se vede doar cu drept de scriere
       contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      YOLOX_URL: https://files.pythonhosted.org/packages/f8/a1/08f57037146540133673aecca2c371064d567928beaebc69611e4c7745b0/yolox-0.3.0.tar.gz
+      YOLOX_SHA256: 1b8ee68846434408c40074f0806259fe3b9387181e562dbc435ea666533d8d08
+      YOLOX_WEIGHTS: https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.pth
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -85,100 +133,99 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-dejavu-extra fonts-liberation fonts-noto-color-emoji
           pip install torch==2.14.1 torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install ultralytics==8.4.231 litert-torch==0.10.0 tensorflow==2.22.0 pillow
+          pip install litert-torch==0.10.0 tensorflow==2.22.0 pillow
+      - name: YOLOv8n, de unde a rămas detectorul publicat
+        if: matrix.kind == 'yolov8n'
+        run: |
+          pip install ultralytics==8.4.231
+          gh run download 50894649109 -R "$GITHUB_REPOSITORY" -n detector -D start
+      - name: YOLOX
+        if: matrix.kind == 'yolox'
+        run: |
+          pip install loguru tabulate thop opencv-python-headless
+          curl -fL --retry 3 -o yolox.tar.gz "$YOLOX_URL"
+          echo "$YOLOX_SHA256  yolox.tar.gz" | sha256sum -c -
+          mkdir -p yolox-src && tar xzf yolox.tar.gz -C yolox-src --strip-components 1
+          curl -fL --retry 3 -o weights.pth "$YOLOX_WEIGHTS"
       - name: Setul europe
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: bash tools/signs-model/fetch_europe.sh
       - name: Date
         run: |
           mkdir -p data
           curl -fL --retry 3 -o data/gtsdb.zip "$GTSDB_URL"
           unzip -q data/gtsdb.zip -d data/gtsdb && rm data/*.zip
-          python tools/signs-model/prepare_gtsdb.py "$(dirname "$(find data/gtsdb -name gt.txt | head -1)")" data/yolo --synth
+          python tools/signs-model/prepare_gtsdb.py "$(dirname "$(find data/gtsdb -name gt.txt | head -1)")" data/yolo
+          rm -rf data/gtsdb
+          python tools/signs-model/prepare_frames.py tools/signs-model/frames-panoramax.json.gz data/yolo
           for s in train val; do for k in images labels; do cp europe/det/$k/$s/* data/yolo/$k/$s/; done; done
           ls data/yolo/images/train | wc -l
-      - run: python tools/signs-model/train_detector.py data/yolo/data.yaml out --epochs 60 --hours 4.7
+      - name: Antrenare YOLOv8n
+        if: matrix.kind == 'yolov8n'
+        run: python tools/signs-model/train_detector.py data/yolo/data.yaml out --weights start/sign-detector.pt --epochs 60 --hours 4.4
+      - name: Antrenare YOLOX
+        if: matrix.kind == 'yolox'
+        run: python tools/signs-model/train_detector_yolox.py data/yolo out --size nano --imgsz 640 --weights weights.pth --hours 4.4
+        env:
+          PYTHONPATH: yolox-src
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: detector
+          name: detector-${{ matrix.kind }}
           path: |
             out/sign-detector.tflite
             out/sign-detector.pt
           if-no-files-found: ignore
 
-  publish:
+  check:
     needs: [classifier, detector]
-    if: ${{ !cancelled() && needs.classifier.result == 'success' && needs.detector.result != 'failure' }}
+    if: ${{ !cancelled() && inputs.from_run == '' && needs.classifier.result != 'failure' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CLASSIFIER_RUN: ${{ inputs.classifier_run || github.run_id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: |
-          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-dejavu-extra fonts-liberation fonts-noto-color-emoji
-          pip install tensorflow==2.22.0 pillow
-      - uses: actions/download-artifact@v4
-        with:
-          path: art
-          merge-multiple: true
-      - name: Descriere model
+      - run: pip install ai-edge-litert pillow numpy
+      - name: Modelele
         run: |
-          mkdir -p out old
+          mkdir -p old
           for f in sign-detector.tflite sign-classifier.tflite signs-model.json; do
             curl -fsSL --retry 3 -o "old/$f" "https://github.com/${GITHUB_REPOSITORY}/releases/download/$OLD/$f"
           done
-          cp art/sign-classifier.tflite out/
-          if [ -f art/sign-detector.tflite ]; then cp art/sign-detector.tflite out/; else cp old/sign-detector.tflite out/; fi
-          python3 - <<'PY'
-          import json, os, time
-          extra = json.load(open('art/classes-extra.json'))
-          json.dump({
-              'version': 5,
-              'built': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
-              'commit': os.environ['GITHUB_SHA'],
-              'detector': 'sign-detector.tflite',
-              'classifier': 'sign-classifier.tflite',
-              'classes': 74 + len(extra),
-              'background': 43,
-              'source': 'Traffic Signs Detection Europe, radu-oprea-r4xnm, Roboflow Universe (CC BY 4.0)',
-              'extra': extra,
-          }, open('out/signs-model.json', 'w'), ensure_ascii=False)
-          PY
-      - name: Setul europe
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash tools/signs-model/fetch_europe.sh
-      - name: Mai bun decât v4?
-        run: python tools/signs-model/evaluate.py europe/val.json europe/det/images/val old out
-      - name: Tonajul nu mai e limită de viteză?
+          gh run download "$CLASSIFIER_RUN" -R "$GITHUB_REPOSITORY" -n classifier -D art
+          python3 tools/signs-model/describe.py art/classes-extra.json signs-model.json
+          for k in old yolov8n yolox; do
+            mkdir -p "m-$k" && cp art/sign-classifier.tflite signs-model.json "m-$k/"
+            if [ $k = old ]; then cp old/sign-detector.tflite m-old/; continue; fi
+            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "detector-$k" -D "d-$k" && cp "d-$k/sign-detector.tflite" "m-$k/" || rm -rf "m-$k"
+          done
+          ls -la m-*
+      - name: Date
+        run: |
+          bash tools/signs-model/fetch_europe.sh
+          bash tools/signs-model/fetch_panoramax.sh
+          python tools/signs-model/prepare_frames.py tools/signs-model/frames-panoramax.json.gz frames --only-check
+      - name: Citirea, pe decupaje reale nevăzute la antrenare
+        run: python tools/signs-model/evaluate_real.py px/val old m-old
+      - name: Detectoarele, pe drum
         if: ${{ !cancelled() }}
-        run: python tools/signs-model/check_loads.py europe/det/images/val old out
+        run: |
+          python tools/signs-model/evaluate_frames.py frames/frames-val.json frames/images/val old m-*
+          python tools/signs-model/evaluate_frames.py frames/frames-ro.json frames/images/ro old m-*
+      - name: Alege detectorul și verifică
+        if: ${{ !cancelled() }}
+        run: python tools/signs-model/choose_detector.py europe/val.json europe/det/images/val frames out old m-* && cp m-old/evaluation-real.json out/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: signs-model-v5
+          name: signs-model-v6
           path: out/
+          if-no-files-found: ignore
           retention-days: 90
-      - uses: softprops/action-gh-release@v2
-        if: inputs.publish
-        with:
-          tag_name: ${{ env.TAG }}
-          target_commitish: ${{ github.sha }}
-          name: Model semne de circulație v5 (Europa)
-          body: |
-            Detector YOLOv8n și clasificator antrenate pe „Traffic Signs Detection Europe” (radu-oprea-r4xnm,
-            Roboflow Universe, CC BY 4.0), GTSDB, GTSRB și semne sintetice, cu variante pe fond galben.
-            Știe și semnele de tonaj, înălțime și lățime. Rezultatele față de v4, pe pozele de validare, sunt în evaluation.json.
-          make_latest: false
-          prerelease: true
-          files: |
-            out/sign-detector.tflite
-            out/sign-classifier.tflite
-            out/signs-model.json
-            out/evaluation.json

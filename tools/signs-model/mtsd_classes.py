@@ -159,13 +159,24 @@ def kind_of(label: str) -> str:
 
 
 def speed_of(label: str):
-    m = re.fullmatch(r'regulatory--maximum-speed-limit-(\d+)', base(label))
+    m = re.fullmatch(r'regulatory--(?:maximum-speed-limit|speed-limit-zone)-(\d+)', base(label))
     return int(m.group(1)) if m else None
 
 
 # numele verificate de mână pentru clasele noi din modelul v3
 RO_NAMES = {
     "regulatory--weight-limit-7.5t": "Interzis peste 7,5 t",
+    "regulatory--axle-weight-limit": "Masă maximă pe axă",
+    "regulatory--end-of-maximum-speed-limit": "Sfârșit limită",
+    "regulatory--speed-limit-zone-20": "Limită 20 (zonă)",
+    "regulatory--speed-limit-zone-30": "Limită 30 (zonă)",
+    "regulatory--speed-limit-zone-50": "Limită 50 (zonă)",
+    "regulatory--speed-limit-zone-60": "Limită 60 (zonă)",
+    "regulatory--no-mopeds": "Interzis mopedelor",
+    "regulatory--no-agricultural-vehicles": "Interzis tractoarelor",
+    "information--end-of-living-street": "Sfârșit zonă rezidențială",
+    "information--end-of-limited-access-road": "Sfârșit drum cu acces limitat",
+    "regulatory--turn-left-or-right": "Viraj stânga sau dreapta",
     "information--taxi-rank": "Stație taxi",
     "warning--trams-crossing": "Tramvai",
     "warning--roundabout-ahead": "Presemnalizare sens giratoriu",
