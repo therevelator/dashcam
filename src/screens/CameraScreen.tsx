@@ -2590,6 +2590,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
               estimated={!!mapSign && !mapLimit?.explicit}
               over={speedOver && roadLimit > 0}
               size={(portrait ? 44 : 40) * partK}
+              column
             />
           ) : null
         }

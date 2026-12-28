@@ -16,7 +16,7 @@ export const Led = memo(function Led({ seg, h, color, label }: { seg: { d: strin
 })
 
 /** Pune pe ecran un desen din art.ts. */
-export const Art = memo(function Art({ w, h, art, labels, ink, font }: { w: number; h: number; art: Drawing; labels?: Label[]; ink?: string; font?: string }) {
+export const Art = memo(function Art({ w, h, art, labels, ink }: { w: number; h: number; art: Drawing; labels?: Label[]; ink?: string }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '')
   if (w <= 0 || h <= 0) return null
   const paint = (c?: string) => (!c ? 'none' : c.startsWith('@') ? `url(#${id}${c.slice(1)})` : c)
@@ -41,7 +41,7 @@ export const Art = memo(function Art({ w, h, art, labels, ink, font }: { w: numb
           s.d ? <Path key={k} d={s.d} fill={paint(s.fill)} stroke={paint(s.stroke)} strokeWidth={s.sw ?? 1} strokeDasharray={s.dash} opacity={s.o ?? 1} /> : null,
         )}
         {labels?.map((l) => (
-          <SvgText key={l.text} x={l.x} y={l.y + l.size * 0.36} fontSize={l.size} fontWeight="600" fontFamily={font} fill={ink} textAnchor="middle">
+          <SvgText key={l.text} x={l.x} y={l.y + l.size * 0.36} fontSize={l.size} fontWeight="600" fill={ink} textAnchor="middle">
             {l.text}
           </SvgText>
         ))}
@@ -58,7 +58,7 @@ export function DialArt({ look, r, scale, value, color, limit, force }: { look: 
   const live = useMemo(() => dialLive(look, r, scale, value, color, limit, force), [look, r, scale, value, color, limit, force?.x, force?.y, force?.limit])
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Art w={s} h={s} art={face} labels={face.labels} ink={(cross && look.tick2) || look.tick} font={look.font} />
+      <Art w={s} h={s} art={face} labels={face.labels} ink={(cross && look.tick2) || look.tick} />
       <View style={StyleSheet.absoluteFill}>
         <Art w={s} h={s} art={live} />
       </View>

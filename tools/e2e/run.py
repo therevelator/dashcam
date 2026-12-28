@@ -3,7 +3,7 @@ import io, json, math, os, re, subprocess, sys, time
 from PIL import Image
 from driver import App, FILES, PKG, adb, part, sh
 
-THEMES = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military', 'timemachine', 'starship', 'classic']
+THEMES = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military', 'timemachine', 'classic']
 
 
 def first_run(a):
@@ -23,7 +23,7 @@ def first_run(a):
     a.check(bool(a.wait('^Pornește$', 25)), 'ecranul camerei are butonul de înregistrare')
     time.sleep(6)
     a.shot('camera-prima-data'); a.say(a.texts())
-    a.check(bool(a.wait('GPS ±', 20)), 'GPS-ul merge de la prima pornire, fără repornire')
+    a.check(bool(a.wait('° [NS] · .*° [EV]', 20)), 'GPS-ul merge de la prima pornire, fără repornire')
     a.check(not a.clips(), 'la deschidere nu se înregistrează nimic')
     a.check(a.settings().get('activeModeId') in ('zi', 'noapte'), 'la deschidere nu e în Parcare')
     lv, pk = a.settings().get('live', {}), a.settings().get('parking', {})
@@ -35,7 +35,7 @@ def themes(a):
     sh(f'dumpsys deviceidle whitelist +{PKG}')
     a.gps.kmh = 50
     clean = lambda s: (s.update(devOverlay=False), s['sensors'].update(horizon='off'))
-    buttons = lambda: sorted({n['desc'] for n in a.nodes() if n['click'] and not re.search(r'\d', n['desc']) and re.match(r'(Acces rapid|Setări|Salvează|Pornește|Parcare|Fotografie|Oprește|Alerte|Microfon|OBD|GPS|Telegram|Stare|Cameră)', n['desc'])})
+    buttons = lambda: sorted({n['desc'] for n in a.nodes() if n['click'] and not re.search(r'\d', n['desc']) and re.match(r'(Acces rapid|Setări|Salvează|Pornește|Parcare|Fotografie|Oprește|Alerte|Microfon|OBD|GPS$|Telegram|Stare|Cameră)', n['desc'])})
     for th in THEMES:
         a.put(lambda s: (clean(s), s.update(uiTheme=th, orientation='auto')))
         a.land(False)
@@ -50,6 +50,15 @@ def themes(a):
         a.land(False)
         for need in ('^Pornește$', '^Setări$', '^Acces rapid$', '^Fotografie$'):
             a.check(bool(a.find(need)), f'{th} portret: buton {need}')
+    # cameră decupată în ecran: pastilele stau pe lângă ea, butoanele dedesubt
+    for cut in ('hole', 'corner'):
+        sh(f'cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation.{cut}'); time.sleep(4)
+        for th in ('slate', 'glass', 'military'):
+            a.put(lambda s: s.update(uiTheme=th)); a.wait('^Pornește$', 20); time.sleep(4)
+            a.shot(f'decupaj-{cut}-{th}')
+            for need in ('^Pornește$', '^Cameră$', '^Harta mică$'):
+                a.check(bool(a.find(need)), f'decupaj {cut}, {th}: {need}')
+        sh(f'cmd overlay disable com.android.internal.display.cutout.emulation.{cut}'); time.sleep(3)
     a.put(lambda s: s.update(uiTheme='slate', hudTextOnly=True)); a.wait('^Pornește$', 20); time.sleep(3)
     a.shot('doar-text-portret'); a.land(True); a.shot('doar-text-landscape'); a.land(False)
     a.put(lambda s: s.update(hudTextOnly=False))

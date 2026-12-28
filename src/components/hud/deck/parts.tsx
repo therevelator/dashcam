@@ -1,23 +1,18 @@
 import { Ionicons } from '@expo/vector-icons'
-import { type ComponentProps, createContext, type ReactNode, useContext } from 'react'
-import { Platform, Pressable, Text, type TextProps, View } from 'react-native'
+import type { ComponentProps, ReactNode } from 'react'
+import { Pressable, Text, type TextProps, View } from 'react-native'
 import { Led } from '../dials/SvgArt'
 import { segments } from '../dials/segments'
 import type { Skin, Tone } from './skins'
 
 export type Icon = ComponentProps<typeof Ionicons>['name']
 
-/** Fontul îngust al sistemului (Starship); restul temelor scriu cu cel obișnuit. */
-export const NARROW = Platform.select({ ios: 'Avenir Next Condensed', android: 'sans-serif-condensed', default: 'Liberation Sans Narrow, sans-serif' })
-export const HudFont = createContext<string | undefined>(undefined)
-
 /**
  * Textul panourilor: mărimea o dă unitatea ecranului, nu fontul mărit din sistem (altfel panourile
  * s-ar micșora la loc ca să încapă). Un singur rând, niciodată tăiat: FitBox micșorează panoul.
  */
 export function T({ size, color, weight = '600', style, ...p }: TextProps & { size: number; color: string; weight?: '500' | '600' | '700' | '800' }) {
-  const fontFamily = useContext(HudFont)
-  return <Text allowFontScaling={false} {...p} style={[{ fontFamily, fontSize: size, color, fontWeight: weight, fontVariant: ['tabular-nums'] }, style]} />
+  return <Text allowFontScaling={false} {...p} style={[{ fontSize: size, color, fontWeight: weight, fontVariant: ['tabular-nums'] }, style]} />
 }
 
 /** Scris cu leduri, dacă toate semnele se pot scrie așa; altfel text obișnuit. */
@@ -77,7 +72,7 @@ export function Pill({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6 * u,
-        height: 34 * u,
+        height: (skin.pillH ?? 34) * u,
         paddingHorizontal: (bare ? 8 : (skin.padH ?? 12)) * u,
         borderRadius: (skin.radius ?? 17) * u,
         backgroundColor: bare ? undefined : (bg ?? tone?.bg ?? skin.pillBg),

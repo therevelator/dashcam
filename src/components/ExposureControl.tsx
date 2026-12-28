@@ -118,6 +118,24 @@ export function EvSlider({
   )
 }
 
+/** Rigla de sub pastilă. */
+export function ExposurePanel({ value, onChange, onTouch, auto }: ExposureProps) {
+  const now = useAutoEv()
+  return (
+    <View style={s.panel}>
+      <EvSlider
+        dark
+        value={value}
+        auto={auto ? now : undefined}
+        onChange={(v) => {
+          onTouch?.()
+          onChange(v)
+        }}
+      />
+    </View>
+  )
+}
+
 /**
  * Pastila de expunere de pe ecranul camerei: „☀ Auto” (cu valoarea pusă de Auto, ex. „☀ Auto +1”) sau, galbenă,
  * valoarea aleasă de tine („☀ +1 EV”), care nu se mai mișcă. Atingere = deschide rigla; apăsare lungă = Auto.
@@ -129,14 +147,17 @@ export interface ExposureProps {
   onChange: (v: number | null) => void
   onTouch?: () => void
 }
-export function ExposurePill({ value, onChange, onTouch, auto: showAuto, row }: ExposureProps & { /** în banda de stare, cu înfățișarea pastilelor ei; rigla se deschide pe rândul următor */ row?: { skin: Skin; u: number } }) {
+export function ExposurePill({ value, onChange, onTouch, auto: showAuto, row }: ExposureProps & { /** în banda de stare, cu înfățișarea pastilelor ei; rigla se deschide pe rândul următor */ row?: { skin: Skin; u: number; /** fără cuvântul Auto: „A −0,7” */ short?: boolean; /** rigla se deschide în altă parte (`ExposurePanel`) */ open?: boolean; onOpen?: (open: boolean) => void } }) {
   useLang()
-  const [open, setOpen] = useState(false)
+  const [own, setOwn] = useState(false)
+  const away = row?.onOpen
+  const open = away ? !!row.open : own
+  const setOpen = away ?? setOwn
   const now = useAutoEv()
   const auto = showAuto ? now : undefined
   const press = () => {
     onTouch?.()
-    setOpen((o) => !o)
+    setOpen(!open)
   }
   const reset = () => {
     onTouch?.()
@@ -144,30 +165,19 @@ export function ExposurePill({ value, onChange, onTouch, auto: showAuto, row }: 
     setOpen(false)
   }
   const text = value != null ? `☀ ${evLabel(value)} EV` : auto != null && Math.abs(auto) > 1e-6 ? `${t('☀ Auto')} ${evLabel(auto)}` : t('☀ Auto')
+  const label = !row?.short ? text.replace('☀ ', '') : value != null ? evLabel(value) : auto != null && Math.abs(auto) > 1e-6 ? `A ${evLabel(auto)}` : 'Auto' // i18n-ignore
   const tone = row?.skin.tones?.ev
-  const panel = open && (
-    <View style={s.panel}>
-      <EvSlider
-        dark
-        value={value}
-        auto={auto}
-        onChange={(v) => {
-          onTouch?.()
-          onChange(v)
-        }}
-      />
-    </View>
-  )
+  const panel = open && !away && <ExposurePanel value={value} auto={showAuto} onChange={onChange} onTouch={onTouch} />
   if (row)
     return (
       <>
         <Pill skin={row.skin} u={row.u} tone={tone} tag={t('Expunere')} onPress={press} onLongPress={reset}>
           <Ionicons name="sunny" size={15 * row.u} color={tone?.fg ?? '#ffb340'} />
           {row.skin.led ? (
-            <LedText text={text.replace('☀ ', '')} size={13 * row.u} color={value != null ? '#ffd60a' : (tone?.fg ?? row.skin.text)} />
+            <LedText text={label} size={(row.short ? 12 : 13) * row.u} color={value != null ? '#ffd60a' : (tone?.fg ?? row.skin.text)} />
           ) : (
-            <T size={13 * row.u} color={value != null && !row.skin.narrow ? '#ffd60a' : (tone?.fg ?? row.skin.text)} weight="700" style={row.skin.upper && { textTransform: 'uppercase' }}>
-              {text.replace('☀ ', '')}
+            <T size={(row.short ? 12 : 13) * row.u} color={value != null ? '#ffd60a' : (tone?.fg ?? row.skin.text)} weight="700" style={row.skin.upper && { textTransform: 'uppercase' }}>
+              {label}
             </T>
           )}
         </Pill>

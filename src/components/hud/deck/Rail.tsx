@@ -8,7 +8,7 @@ import type { HudProps } from '../types'
 import { hazardArt } from '../dials/art'
 import { Art } from '../dials/SvgArt'
 import { Brackets, type Icon, T } from './parts'
-import { MachineRail, StarRail } from './FilmRail'
+import { MachineRail } from './FilmRail'
 import type { DeckSize, Skin } from './skins'
 
 /** Semnul cu limita de viteză. */
@@ -90,7 +90,6 @@ function RecordButton({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
 /** Bara de comenzi; fundalul îl desenează tema (railArt). */
 export function Rail(a: { p: HudProps; skin: Skin; z: DeckSize }) {
   if (a.skin.id === 'timemachine') return <MachineRail {...a} />
-  if (a.skin.id === 'starship') return <StarRail {...a} />
   return <PlainRail {...a} />
 }
 
@@ -102,12 +101,12 @@ function PlainRail({ p, skin, z }: { p: HudProps; skin: Skin; z: DeckSize }) {
     <Pressable
       key={key}
       onPress={onPress}
-      hitSlop={5}
+      hitSlop={p.portrait ? 8 : 5}
       accessibilityLabel={label}
       accessibilityRole="button"
       style={({ pressed }) => [{ width: 40 * u, height: 40 * u, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 }, box]}
     >
-      <Ionicons name={icon} size={24 * u} color={color} />
+      <Ionicons name={icon} size={(p.portrait ? 27 : 24) * u} color={color} />
       {deco}
       {key === 'set' && skin.brackets && <Brackets color={skin.pillBorder} u={u} out={-2} />}
     </Pressable>
