@@ -458,8 +458,9 @@ const textH = (lines: number, u: number) => (lines > 0 ? lines * LINE * u + 13 *
 /** Classic: cu cât e carcasa mai lată sus decât ceasurile, pe fiecare parte (din rază) */
 export const WING = 0.5
 
-/** În portret bara cu butoane e mai joasă și urcă puțin spre decupajul camerei, care se termină înaintea marginii sigure. */
-export const BAR = 0.8
+/** mărimea butoanelor din portret față de landscape */
+export const BAR = 1
+/** Fără loc de pastile lângă decupaj, butoanele urcă spre el: se termină înaintea marginii sigure. */
 export const barTop = (top: number) => (top >= 44 ? top - 8 : top)
 
 export function plan(

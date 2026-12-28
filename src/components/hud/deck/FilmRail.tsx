@@ -138,7 +138,7 @@ export function StarRail({ p, z }: { p: HudProps; z: DeckSize }) {
             ]}
           >
             {/* un singur rând; pe consola verticală pictograma stă sub text, altfel cuvintele lungi („ACCES”) nu au loc */}
-            <T size={(b.key === 'rec' ? 14 : row ? 13 : 10.5) * u} color={ink} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ textTransform: 'uppercase', textAlign: 'center', alignSelf: 'stretch' }}>
+            <T size={(b.key === 'rec' ? 14 : row ? 12 : 10.5) * u} color={ink} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ textTransform: 'uppercase', textAlign: 'center', alignSelf: 'stretch' }}>
               {b.text}
             </T>
             {b.key === 'rec' ? (

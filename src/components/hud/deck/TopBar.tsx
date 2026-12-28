@@ -4,34 +4,42 @@ import { View } from 'react-native'
 import { t, useLang } from '../../../i18n'
 import { useObd } from '../../../lib/obd/obd'
 import { useSettings } from '../../../lib/settings'
-import { ExposurePill } from '../../ExposureControl'
+import { ExposurePanel, ExposurePill } from '../../ExposureControl'
 import type { HudProps } from '../types'
 import { lampArt } from '../dials/film'
 import { Art } from '../dials/SvgArt'
+import { type PillKey, SHORT_PILL } from '../dials/wings'
 import { Brackets, Dot, type Icon, LedText, Pill, T } from './parts'
 import type { Skin } from './skins'
 
 const BAD = '#ffb340'
 const OPEN_MS = 7000
 
-/**
- * Banda de sus. Collapsed: REC, camera (mod · obiectiv · rezoluție) și pictogramele de stare; ce nu e în
- * regulă apare singur, cu text. O atingere desface tot, 7 s. Permanent: toate butoanele, ca în schițe.
- */
-export function TopBar({ p, skin: base, u, brief }: { p: HudProps; skin: Skin; u: number; /** în portret: totul pe un rând, cu texte scurte */ brief?: boolean }) {
-  useLang()
-  const always = useSettings().topBar === 'permanent'
-  const obd = useObd()
+/** Ce e desfăcut în bandă; stă afară pentru că în portret pastilele sunt împărțite în jurul decupajului. */
+export function useTopBar() {
   const [openAt, setOpenAt] = useState(0)
+  const [ev, setEv] = useState(false)
   useEffect(() => {
     if (!openAt) return
     const id = setTimeout(() => setOpenAt(0), OPEN_MS)
     return () => clearTimeout(id)
   }, [openAt])
-  const full = always || openAt > 0
+  return { openAt, setOpenAt, ev, setEv }
+}
+
+/**
+ * Banda de sus. Collapsed: REC, camera (mod · obiectiv · rezoluție) și pictogramele de stare; ce nu e în
+ * regulă apare singur, cu text. O atingere desface tot, 7 s. Permanent: toate butoanele, ca în schițe.
+ */
+export function TopBar({ p, skin: base, u, brief, bar, wing, away }: { p: HudProps; skin: Skin; u: number; bar: ReturnType<typeof useTopBar>; /** doar pastilele astea, lângă decupaj */ wing?: PillKey[]; /** pastilele mutate lângă decupaj, care aici lipsesc */ away?: PillKey[]; /** în portret: totul pe un rând, cu texte scurte */ brief?: boolean }) {
+  useLang()
+  const always = useSettings().topBar === 'permanent'
+  const obd = useObd()
+  const { openAt, setOpenAt } = bar
+  const full = !wing && (always || openAt > 0)
   const d = p.deck
   const one = !!brief && !full
-  const skin = one ? { ...base, pillH: 30, padH: Math.min(8, base.padH ?? 8) } : base
+  const skin = one ? { ...base, pillH: SHORT_PILL, padH: Math.min(wing ? 7 : 8, base.padH ?? 8), tags: base.tags && !wing } : base
   const f = (one ? 12 : 13) * u
   // cât e desfăcută de mână, fiecare apăsare o mai ține deschisă
   const keep = (fn: () => void) => () => {
@@ -125,15 +133,15 @@ export function TopBar({ p, skin: base, u, brief }: { p: HudProps; skin: Skin; u
           </View>
         ))
       : kids
-  const row = { flexDirection: 'row', flexWrap: 'wrap', alignItems: skin.tags ? 'flex-start' : 'center', gap: (skin.joined ? 4 : skin.narrow ? 3 : 7) * u } as const
+  const row = { flexDirection: 'row', flexWrap: 'wrap', alignItems: skin.tags ? 'flex-start' : 'center', gap: (skin.joined ? 4 : skin.narrow ? 3 : wing ? 5 : 7) * u } as const
 
   // expunerea stă aici în ambele orientări, nu agățată lângă coloana de zoom
-  const exposure = p.exposure ? <ExposurePill key="ev" {...p.exposure} row={{ skin, u, short: one }} /> : null
+  const exposure = p.exposure ? <ExposurePill key="ev" {...p.exposure} row={{ skin, u, short: one, ...(wing && { open: bar.ev, onOpen: bar.setEv }) }} /> : null
 
   // pe un singur rând modul apare doar dacă are loc lângă stare; atingerea arată tot
   const state = p.isRecording ? (p.noVideo ? `${t('DRUM')} ${p.elapsed}` : p.elapsed) : t('OPRIT')
   const withMode = `${p.modeName} · ${p.resLabel}`
-  const shortCam = !skin.led && state.length + withMode.length <= (skin.narrow ? 19 : 21) ? withMode : p.resLabel
+  const shortCam = !skin.led && state.length + withMode.length <= (wing ? 13 : skin.narrow ? 19 : 21) ? withMode : p.resLabel
 
   const map = p.map && (
     <Pill key="map" skin={skin} u={u} tone={tone?.map} tag={t('Hartă')} onPress={p.map.onToggle} label={t('Harta mică')} border={p.map.on ? skin.accent : undefined}>
@@ -142,19 +150,39 @@ export function TopBar({ p, skin: base, u, brief }: { p: HudProps; skin: Skin; u
     </Pill>
   )
 
+  const cams = (
+    <Pill key="cam" skin={skin} u={u} tone={tone?.cam} tag={t('Cameră')} onPress={() => setOpenAt(openAt && wing ? 0 : Date.now())} label={t('Cameră')}>
+      {text(one ? shortCam : `${p.modeName} · ${p.camLabel} · ${p.resLabel}`, cam)}
+      {!one && chev()}
+    </Pill>
+  )
+  const has = (k: PillKey) => !away?.includes(k)
+
+  if (wing) {
+    const all: Record<PillKey, ReactNode> = { rec, lens: cams, map, ev: exposure }
+    return (
+      <View pointerEvents="box-none" style={[row, { flexWrap: 'nowrap', alignItems: 'center' }]}>
+        {joined(wing.map((k) => all[k]))}
+      </View>
+    )
+  }
+  const panel = away?.includes('ev') && bar.ev && p.exposure && (
+    <View pointerEvents="box-none" style={{ width: '100%' }}>
+      <ExposurePanel {...p.exposure} />
+    </View>
+  )
+
   if (!full)
     return (
       <View pointerEvents="box-none" style={row}>
         {joined([
           !one && lamp,
-          rec,
-          <Pill key="cam" skin={skin} u={u} tone={tone?.cam} tag={t('Cameră')} onPress={() => setOpenAt(Date.now())} label={t('Cameră')}>
-            {text(one ? shortCam : `${p.modeName} · ${p.camLabel} · ${p.resLabel}`, cam)}
-            {!one && chev()}
-          </Pill>,
-          map,
-          exposure,
+          has('rec') && rec,
+          has('lens') && cams,
+          has('map') && map,
+          has('ev') && exposure,
         ])}
+        {panel}
         {obdBad && (
           <Pill skin={skin} u={u} border={BAD} onPress={p.onObd}>
             {icon('hardware-chip', BAD)}
@@ -167,8 +195,8 @@ export function TopBar({ p, skin: base, u, brief }: { p: HudProps; skin: Skin; u
   return (
     <View pointerEvents="box-none" style={row}>
       {joined([
-        lamp,
-        rec,
+        has('rec') && lamp,
+        has('rec') && rec,
         <Pill key="mode" skin={skin} u={u} tone={tone?.cam} tag={t('Mod')} onPress={keep(p.onMode)}>
           {text(p.modeName, cam)}
           {chev()}
@@ -181,8 +209,8 @@ export function TopBar({ p, skin: base, u, brief }: { p: HudProps; skin: Skin; u
           {text(p.resLabel, cam)}
           {chev()}
         </Pill>,
-        map,
-        exposure,
+        has('map') && map,
+        has('ev') && exposure,
         !!d && (
           <Pill key="alerts" skin={skin} u={u} onPress={keep(d.onToggleAlerts)} border={d.muted ? BAD : undefined}>
             {icon(d.muted ? 'notifications-off' : 'notifications', d.muted ? BAD : skin.accent)}
@@ -203,6 +231,7 @@ export function TopBar({ p, skin: base, u, brief }: { p: HudProps; skin: Skin; u
           </Pill>
         ),
       ])}
+      {panel}
       {events}
       {!always && (
         <Pill skin={skin} u={u} onPress={() => setOpenAt(0)} label={t('Închide')}>

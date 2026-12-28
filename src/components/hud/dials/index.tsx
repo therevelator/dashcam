@@ -13,10 +13,12 @@ import { useDeckObd, useLiveTrip, useSmallGauges, useSpeedHistory } from '../dec
 import { Brackets, Dot, HudFont, type Icon, LedText, NARROW, T, Tape } from '../deck/parts'
 import { Limit, Rail, Rocker } from '../deck/Rail'
 import { deckSize, type Skin, SKINS } from '../deck/skins'
-import { TopBar } from '../deck/TopBar'
+import { TopBar, useTopBar } from '../deck/TopBar'
+import { useTopHole } from '../../../hooks/useTopHole'
 import { FitBox } from '../layout'
 import { gText, type HudProps, miniMapSize, NA } from '../types'
 import { ALERT_MAX_W } from '../zones'
+import { SHORT_PILL, wingsOf } from './wings'
 import { Art, DialArt } from './SvgArt'
 import { CAR_ICONS, dashParts, QUAD_ICONS, quadArt, tabArt } from './film'
 import { edgeAt } from './shapes'
@@ -70,7 +72,10 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   useLang()
   const win = useWindowDimensions()
   const { portrait } = p
-  const i = portrait ? { ...p.insets, top: barTop(p.insets.top) } : p.insets
+  const bar = useTopBar()
+  const hole = useTopHole(win.width, win.height, portrait ? p.insets.top : 0)
+  const wings = wingsOf(hole, win.width, p.insets.top, deckSize(win.width, win.height).u)
+  const i = portrait ? { ...p.insets, top: wings?.bottom ?? barTop(p.insets.top) } : p.insets
   const settings = useSettings()
   const skin = SKINS[theme]
   const look = useMemo(() => ({ ...lookOf(theme), font: skin.narrow ? NARROW : undefined }), [theme, skin])
@@ -149,9 +154,10 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   const bandW = portrait ? win.width : win.width - at.rail + (theme === 'neon' ? 6 * u : 0)
   const stripW = Math.min(bandW * 0.62, 218 * u)
   const band = useMemo(() => (banded && topH > 0 ? bandArt(look, bandW, bandH, u, strip ? stripW + 14 * u : 0, i.left + (star ? pad * 0.6 : 0)) : null), [banded, topH, look, bandW, bandH, u, strip, stripW, i.left, star, pad])
+  const away = wings ? [...(wings.left?.pills ?? []), ...(wings.right?.pills ?? [])] : undefined
   const top = (
     <View pointerEvents="box-none" style={{ marginLeft: stub }} onLayout={(e) => setTopH(Math.round(e.nativeEvent.layout.height))}>
-      <TopBar p={p} skin={skin} u={u} brief={brief} />
+      <TopBar p={p} skin={skin} u={u} brief={brief} bar={bar} away={away} />
     </View>
   )
   // semnele stau sub zoom, unul sub altul: oricâte ar fi, pastilele își păstrează lățimea și rândul;
@@ -174,7 +180,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   const middle = (
     <View
       pointerEvents="box-none"
-      style={{ flex: 1, minHeight: 0, flexDirection: 'row', marginTop: banded ? 4 * u + strip : 0 }}
+      style={{ flex: 1, minHeight: 0, flexDirection: 'row', marginTop: banded && topH > 0 ? 4 * u + strip : 0 }}
       onLayout={(e) => setMid({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
       <FitBox style={{ flex: 1, minWidth: 0, marginBottom: mini ? mini.height + gap : 0 }} contentStyle={{ alignItems: 'flex-start' }} origin="top left">
@@ -240,9 +246,21 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
         <Art w={portrait ? win.width : at.rail} h={portrait ? at.rail : win.height - at.railTop} art={rail} />
       </View>
       {portrait ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: i.left, right: i.right, top: i.top }}>
-          {railView}
-        </View>
+        <>
+          <View pointerEvents="box-none" style={{ position: 'absolute', left: i.left, right: i.right, top: i.top }}>
+            {railView}
+          </View>
+          {/* pastilele stau pe lângă decupajul camerei */}
+          {wings && [wings.left, wings.right].map((w, k) =>
+            w && (
+              <FitBox key={k} horizontal origin={k ? 'right center' : 'left center'} style={{ position: 'absolute', left: w.x, width: w.w, top: wings.cy - (SHORT_PILL * u) / 2, height: SHORT_PILL * u, justifyContent: k ? 'flex-end' : 'flex-start' }}>
+                <View pointerEvents="box-none" style={theme === 'glass' && { borderRadius: 20 * u, backgroundColor: skin.pillBg }}>
+                  <TopBar p={p} skin={skin} u={u} brief bar={bar} wing={w.pills} />
+                </View>
+              </FitBox>
+            ),
+          )}
+        </>
       ) : (
         <>
           {at.railHead > 0 && (

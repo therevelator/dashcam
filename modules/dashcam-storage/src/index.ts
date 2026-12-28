@@ -96,6 +96,7 @@ interface NativeModule {
   systemStatus?(): NativeSystemStatus | null
   captureScreen?(output: string, quality: number, cameraImage: string | null): Promise<{ path: string; width: number; height: number }>
   interfaceOrientation?(): Promise<'portrait' | 'portraitUpsideDown' | 'landscapeLeft' | 'landscapeRight' | 'unknown'>
+  cutouts?(): number[][]
   uiFramesWatch?(on: boolean): void
   uiFrames?(): { ms: number; frames: number; stuckMs: number } | null
   previewPixels?(maxSide: number): Promise<{ width: number; height: number; rgba: Uint8Array } | null>
@@ -703,6 +704,15 @@ export const live = {
 export async function interfaceOrientation() {
   if (!native?.interfaceOrientation) return null
   return native.interfaceOrientation()
+}
+
+/** Android: decupajele ecranului, [x, y, lățime, înălțime] în dp; gol dacă nu are sau modulul nu știe. */
+export function topCutouts(): number[][] {
+  try {
+    return native?.cutouts?.() ?? []
+  } catch {
+    return []
+  }
 }
 
 /** Stocare securizată (Android Keystore + AES-GCM / iOS Keychain). */

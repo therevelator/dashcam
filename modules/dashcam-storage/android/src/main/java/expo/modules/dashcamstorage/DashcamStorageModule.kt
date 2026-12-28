@@ -510,6 +510,14 @@ class DashcamStorageModule : Module() {
       )
     }
 
+    // decupajele ecranului [x, y, lățime, înălțime] în dp: în portret pastilele stau pe lângă cameră
+    Function("cutouts") {
+      val density = appContext.reactContext?.resources?.displayMetrics?.density ?: 1f
+      val cutout = if (Build.VERSION.SDK_INT >= 28) appContext.currentActivity?.window?.decorView?.rootWindowInsets?.displayCutout else null
+      if (Build.VERSION.SDK_INT < 28 || cutout == null) emptyList()
+      else cutout.boundingRects.map { listOf(it.left / density, it.top / density, it.width() / density, it.height() / density) }
+    }
+
     // cât de fluid se desenează ecranul, cât rulează semnele; vezi UiFrames
     Function("uiFramesWatch") { on: Boolean -> UiFrames.set(on) }
     Function("uiFrames") { UiFrames.read() }
