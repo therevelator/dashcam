@@ -2680,7 +2680,7 @@ export const en: Record<string, string> = {
   "Traseu fără nume": "Unnamed trail",
   "Nu am găsit nimic cu numele ăsta în România. Încearcă doar numele străzii și orașul.": "Nothing found by that name in Romania. Try just the street name and the town.",
   "Nu pot citi fișierul de navigație: {0}. Dacă se repetă, șterge-l și descarcă-l din nou.": "Can't read the navigation file: {0}. If it happens again, delete it and download it again.",
-  "Harta nu are numere de case, așa că {0} nu a contat. Te duc spre mijlocul străzii; de acolo cauți numărul.": "The map has no house numbers, so {0} was ignored. This takes you to the middle of the street; look for the number from there.",
+  "Harta nu are numere de case, așa că {0} nu a contat. Te duc spre mijlocul străzii; dacă strada apare de mai multe ori, fiecare rând e altă bucată din ea.": "The map has no house numbers, so {0} was ignored. This takes you to the middle of the street; if the street is listed more than once, each row is a different part of it.",
   "Niciun traseu marcat cu numele ăsta pe hartă.": "No marked trail by that name on the map.",
   "Alt loc": "Another place",
   "Aștept semnalul GPS, ca să știu de unde pleci.": "Waiting for GPS, to know where you start from.",

@@ -28,6 +28,7 @@ const top = find('vf Leaota')[0]
     ['Strada Lipscani', 'București', 44.431, 26.1], ['Bulevardul Unirii', 'București', 44.427, 26.11], ['Drumul Taberei', 'București', 44.42, 26.03], ['Strada Taberei', 'Popești-Leordeni, Ilfov', 44.38, 26.16],
     ['Strada Republicii', 'Râșnov, Brașov', 45.59, 25.46], ['Strada Republicii', 'Brașov', 45.642, 25.59], ['Strada 13 Decembrie', 'Brașov', 45.66, 25.61],
     ['Bulevardul 1 Decembrie', 'Oltenița, Călărași', 44.08, 26.63], ['Bulevardul 1 Decembrie 1918', 'București', 44.42, 26.17], ['Strada București', '1 Decembrie, Ilfov', 44.29, 26.06],
+    ['Bulevardul Timișoara', 'București', 44.42888, 26.05698], ['Bulevardul Timișoara', 'Sector 6, București', 44.42823, 26.04912], ['Bulevardul Timișoara', 'Roșu, București', 44.42524, 26.01445],
     ['Strada Mihai Eminescu', 'Ploiești, Prahova', 44.94, 26.02], ['Strada Memorandumului', 'Cluj-Napoca, Cluj', 46.769, 23.585],
   ] as const
   const data = rows.map(([n, a, lat, lon]) => [nav.foldText(`${n} ${a}`), n, 'street', lat, lon, '', a].join('\t')).join('\n') + '\n'
@@ -38,6 +39,7 @@ const top = find('vf Leaota')[0]
   for (const [q, want] of [
     ['Calea Victoriei 100', 'Calea Victoriei, București'], ['100 Calea Victoriei', 'Calea Victoriei, București'], ['București, Calea Victoriei nr.100', 'Calea Victoriei, București'], ['Calea Victoriei 5 Turda', 'Calea Victoriei, Turda, Cluj'],
     ['p-ța Victoriei', 'Piața Victoriei, București'], ['strada Lipscani 12A, sector 3, București', 'Strada Lipscani, București'], ['Strada Lipscani 12-14', 'Strada Lipscani, București'],
+    ['Bd Timișoara 7c, București sector 6', 'Bulevardul Timișoara, Sector 6, București'], ['Bulevardul Timisoara 7 C', 'Bulevardul Timișoara, București'], ['Strada Memorandumului 28 B Cluj', 'Strada Memorandumului, Cluj-Napoca, Cluj'],
     ['bd. Unirii', 'Bulevardul Unirii, București'], ['B-dul Unirii nr. 10, bl. A3, sc. B, et. 2, ap. 12, București', 'Bulevardul Unirii, București'], ['Dr. Taberei 34', 'Drumul Taberei, București'],
     ['str. Republicii 15, Brasov', 'Strada Republicii, Brașov'], ['Strada 13 Decembrie 5 Brașov', 'Strada 13 Decembrie, Brașov'], ['Strada 1 Decembrie 1918 nr 10', 'Bulevardul 1 Decembrie 1918, București'],
     ['Str. Mihai Eminescu nr 5, Ploiești, județul Prahova, România', 'Strada Mihai Eminescu, Ploiești, Prahova'], ['Strada Memorandumului 28, Cluj-Napoca', 'Strada Memorandumului, Cluj-Napoca, Cluj'],
@@ -45,6 +47,7 @@ const top = find('vf Leaota')[0]
   assert.equal(first('Strada Inexistentă 5'), undefined)
   const house = (q: string) => nav.ignoredHouse(q, nav.searchPlaces(data, q, null)[0])
   assert.equal(house('Strada Lipscani 12A, sector 3'), '12a')
+  assert.equal(house('Bulevardul Timisoara 7 C'), '7c')
   assert.equal(house('100 Calea Victoriei'), '100')
   for (const q of ['Strada Lipscani, sector 3', 'Strada 1 Decembrie 1918', 'Strada 13 Decembrie', 'Lipscani']) assert.equal(house(q), null, q)
 }

@@ -281,6 +281,8 @@ function readAddress(query: string): Address {
     // blocul, scara, etajul, apartamentul nu sunt pe hartă
     .replace(/(?<= )(bl|bloc|blocul|sc|scara|et|etaj|etajul|ap|apartament|apartamentul) ?(\d+[a-z]?|[a-z]\d*)(?= |$)/g, ' ')
     .replace(/(?<= )(nr|numar|numarul) ?(?=\d)/g, ' ')
+    // „16 B” e tot un număr de casă
+    .replace(/(?<=\p{L}{3} +)(\d{1,4}) ([a-h])(?= |$)/gu, '$1$2')
     .split(' ')
     .filter(Boolean)
   const kinds = words.length > 1 ? HINTS[words[0]] : undefined
@@ -359,10 +361,13 @@ function scan(data: string, { kinds, street, words, must, may }: Address, from: 
     const away = must.filter((w) => !inName.includes(w))
     const area = away.length * 150 + (away.some((w) => !town.includes(` ${w}`) && county !== ' bucuresti') ? 200 : 0)
     const extra = may.filter((w) => ` ${full} `.includes(` ${w} `)).length
+    // sectorul scris, dacă harta îl știe
+    const s = words.findIndex((w) => w.startsWith('sector')) + 1
+    const sector = s && ` ${key}`.includes(` sector ${words[s]} `) ? 150 : 0
     const size = p.kind === 'city' ? 400 : p.kind === 'town' ? 200 : 0
     const km = from ? metres(from, p) / 1000 : 0
     const wrongType = typed && street && !sameType ? (street === 'strada' ? 50 : 600) : 0
-    hits.push({ p, score: fit * 1000 + area + wrongType - extra * 500 - size + (typed ? -500 : 0) + Math.min(400, km) + (p.kind === 'street' ? 300 : 0) + order++ * 0.001 })
+    hits.push({ p, score: fit * 1000 + area + wrongType - extra * 500 - sector - size + (typed ? -500 : 0) + Math.min(400, km) + (p.kind === 'street' ? 300 : 0) + order++ * 0.001 })
   }
   return hits
 }

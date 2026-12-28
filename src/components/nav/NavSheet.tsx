@@ -157,7 +157,7 @@ function Search({ pos, onPick }: { pos: LatLon | null; onPick: (t: Target) => vo
           <TextButton title={tr('Încearcă din nou')} onPress={() => setTries(tries + 1)} />
         </>
       )}
-      {house && <Text style={st.muted}>{tr('Harta nu are numere de case, așa că {0} nu a contat. Te duc spre mijlocul străzii; de acolo cauți numărul.', { 0: house })}</Text>}
+      {house && <Text style={st.muted}>{tr('Harta nu are numere de case, așa că {0} nu a contat. Te duc spre mijlocul străzii; dacă strada apare de mai multe ori, fiecare rând e altă bucată din ea.', { 0: house })}</Text>}
       {tab === 'places'
         ? found.map((p, i) => (
             <Row
