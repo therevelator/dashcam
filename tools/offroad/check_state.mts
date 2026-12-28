@@ -71,10 +71,17 @@ const enter = () => {
 const stages = {
   seara() {
     launch()
+    const set = (patch) => updateSettings((x) => ({ ...x, offroad: { ...x.offroad, ...patch } }))
+    set({ phoneIn: 'free' })
     enter()
+    ok(getSettings().offroad.phoneIn === 'mount' && !getSettings().offroad.held, 'la intrare telefonul e în suport')
+    set({ held: 'LANDSCAPE_RIGHT' })
     go([0, 0], [0, 3000], true)
+    off.setOffroad(true)
+    ok(getSettings().offroad.held === 'LANDSCAPE_RIGHT', 'cât merge traseul ecranul rămâne blocat')
     ok(off.stopTrail(), 'Stop salvează traseul')
     off.setOffroad(false)
+    ok(!getSettings().offroad.held, 'la Stop ecranul se deblochează')
   },
   dimineata() {
     now = T0 + 20 * H

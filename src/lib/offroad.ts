@@ -400,7 +400,8 @@ export function setOffroad(enabled: boolean) {
   alarm.reset()
   guard.reset()
   four.reset()
-  updateSettings((x) => ({ ...x, offroad: { ...x.offroad, enabled } }))
+  // la fiecare intrare telefonul e socotit în suport; pentru buzunar apeși butonul
+  updateSettings((x) => ({ ...x, offroad: { ...x.offroad, enabled, ...(enabled !== x.offroad.enabled && { phoneIn: 'mount' as const, held: null }) } }))
 }
 
 /** traseul abia încheiat, cu rezumatul de arătat */

@@ -386,10 +386,20 @@ def tilt_alert(a):
     if n: a.tap('^Alarmă oprită$', must=False); time.sleep(1); a.check(a.settings()['offroad'].get('tiltSound') is True, 'butonul pornește sunetul'); a.shot('alarma-pornita')
 
 
+def in_mount(a, on):
+    """butonul „Telefon în suport”, mai jos pe ecranul Offroad; cu telefonul liber ecranul se rotește din nou"""
+    a.tap('^Închide$', must=False, sec=2); a.scroll_to('^Telefon în suport$'); a.tap('^Telefon în suport$')
+    w, h = a.d.window_size()
+    for _ in range(3): sh(f'input swipe {w//2} {int(h*.62)} {w//2} {int(h*.85)} 250'); time.sleep(.5)
+    a.check(a.settings()['offroad'].get('phoneIn') == ('mount' if on else 'free'), f'telefon {"în suport" if on else "liber"}')
+
+
 def offroad(a):
     a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(6); a.shot('offroad-intrare'); a.say(a.texts())
     a.back() if a.find('nivel|Nivel') is None else None
     a.shot('offroad-1'); a.gps.kmh = 12; time.sleep(20); a.shot('offroad-mers'); a.say(a.texts())
+    a.check(a.settings()['offroad'].get('held') == 'PORTRAIT_UP', 'pe traseu ecranul e blocat în portret')
+    a.land(True); a.shot('offroad-blocat'); a.land(False); in_mount(a, False)
     a.land(True); time.sleep(2); a.shot('offroad-landscape'); a.say(a.texts()); a.land(False); time.sleep(3); a.shot('offroad-portret')
     # un colț de drum, ca întoarcerea să aibă ce urma; fără cartela de nivel, ascunsă din mers
     a.gps.kmh = 40; time.sleep(25); a.gps.hdg = 90; time.sleep(25)
@@ -405,6 +415,7 @@ def offroad(a):
     a.check(bool(n) and n['b'][3] <= h and n['b'][1] > h * .6, 'busola-bandă încape jos în landscape')
     a.land(False); a.tap('^Oprește$'); a.back(); time.sleep(2); a.back(); time.sleep(2); a.shot('offroad-dupa-harta')
     a.check(bool(a.find('^Stop$')), 'Înapoi din harta mare duce la ecranul Offroad'); a.gps.kmh = 0
+    in_mount(a, True); time.sleep(3); a.check(bool(a.settings()['offroad'].get('held')), 'înapoi în suport: blocat din nou')
     tilt_alert(a)
     a.tap('^(Stop|Ieși din Offroad)$', must=False); time.sleep(3); a.shot('offroad-incheie'); a.say(a.texts())
     a.tap('(?i)^Stop$', must=False); time.sleep(30); a.shot('offroad-rezumat'); a.say(a.texts())
@@ -436,7 +447,7 @@ def way(a):
     # prima apăsare poate închide rezumatul călătoriei abia oprite
     a.gps.hdg = 0; a.shot('dupa-oprire'); a.say(a.texts()); a.tap('^Acces rapid$')
     if not a.find('Mod Offroad'): a.shot('acces-rapid-inchis'); a.tap('^Acces rapid$')
-    a.tap('Mod Offroad'); time.sleep(6)
+    a.tap('Mod Offroad'); time.sleep(6); in_mount(a, False)
     a.gps.kmh = 40; time.sleep(25); a.gps.hdg = 90; time.sleep(20); a.shot('offroad')
     a.tap('^Întoarcere$'); a.gps.hdg = 270; a.gps.kmh = 25; time.sleep(5); both('offroad-busola', 1)
     a.tap('^Camera pe tot ecranul$'); both('offroad-camera', 2)
@@ -456,6 +467,7 @@ def camp(a):
     a.check(not a.find('^Pauză$'), 'nu mai există pauză')
     a.tap('^Stop$'); time.sleep(2); a.shot('intrebare'); a.tap('(?i)^Stop$'); time.sleep(20); a.shot('rezumat'); a.say(a.texts())
     a.check(bool(a.wait('^Întoarce-te pe traseu$', 15)), 'rezumatul are butonul de întoarcere')
+    a.land(True); a.land(False)
     n0 = size(); time.sleep(12); a.check(size() == n0, 'după Stop nu filmează')
     # noaptea: aplicația închisă de tot; dimineața telefonul e la jumătatea traseului
     a.stop(); time.sleep(4); a.gps.hdg = 270; a.gps.kmh = 40; time.sleep(18); a.gps.kmh = 0
@@ -574,7 +586,7 @@ def navigate(a):
     # locurile peste imagine, în Zi și în Offroad, cu mașina aleasă
     a.gps.alt = 1900; a.gps.path = road[-12:] + walk; a.gps.kmh = 8; time.sleep(12); both('fara-repere-pe-drum', 1)
     a.put(lambda s: s['offroad'].update(vehicle={'id': 'jeep-wrangler-4', 'color': 'orange', 'drive': '4x4'})); a.wait('^Acces rapid$', 30); time.sleep(4)
-    a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(10); a.tap('^Închide$', must=False); a.check(bool(a.find('^Navigație$')), 'navigația are buton pe ecranul Offroad'); both('offroad'); a.tap('^Alege mașina$'); time.sleep(2); both('masina'); a.back(); time.sleep(1)
+    a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(10); a.tap('^Închide$', must=False); a.check(bool(a.find('^Navigație$')), 'navigația are buton pe ecranul Offroad'); in_mount(a, False); both('offroad'); a.tap('^Alege mașina$'); time.sleep(2); both('masina'); a.back(); time.sleep(1)
     if a.find('^Schimbă mașina$'): a.tap('^Închide$', must=False)
     a.tap('^Camera pe tot ecranul$'); both('offroad-camera'); a.tap('^Ascunde vârfurile și reperele$'); time.sleep(1); a.shot('offroad-fara-repere'); a.check(a.settings()['nav']['sights'] is False, 'reperele se opresc de pe camera din Offroad'); a.tap('^Harta pe tot ecranul$', must=False); time.sleep(8); a.shot('offroad-harta'); a.say(a.texts())
     if a.tap('^Navigație$'): time.sleep(3); both('offroad-cautare')

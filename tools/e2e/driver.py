@@ -190,8 +190,14 @@ class App:
         sh('input keyevent 4'); time.sleep(0.9)
 
     def land(self, on=True):
-        # telefonul întors pe o parte: aplicația urmează senzorul
+        # telefonul întors pe o parte: aplicația urmează senzorul, în afară de un traseu Offroad cu telefonul în suport
+        o = self.settings().get('offroad', {})
+        held = o.get('held') if o.get('enabled') and o.get('phoneIn') == 'mount' else None
         adb('emu', 'sensor', 'set', 'acceleration', '9.81:0:0' if on else '0:9.81:0')
+        if held:
+            time.sleep(5)
+            w, h = self.d.window_size()
+            return self.check((w > h) == held.startswith('LANDSCAPE'), f'pe traseu ecranul rămâne {held}')
         end = time.time() + 8
         while time.time() < end:
             w, h = self.d.window_size()

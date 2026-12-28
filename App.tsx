@@ -105,24 +105,23 @@ export default function App() {
 
   // orientarea aleasă în setări; clipurile o urmează, pentru că output-urile camerei folosesc orientarea interfeței
   const orientation = useSettings().orientation
+  // pe un traseu Offroad ecranul stă cum era la pornire, orice ar face telefonul
+  const { enabled: inOffroad, phoneIn, held: heldScreen } = useSettings().offroad
+  const held = inOffroad && phoneIn === 'mount' ? heldScreen : null
   const language = useSettings().language
   // erorile din codul nativ (Kotlin/Swift) vin în limba aleasă
   useEffect(() => setNativeLanguage(lang()), [language])
   useEffect(() => {
     let stop = false
     ;(async () => {
-      const lock =
-        orientation === 'portrait'
-          ? ScreenOrientation.OrientationLock.PORTRAIT_UP
-          : orientation === 'landscape'
-            ? ScreenOrientation.OrientationLock.LANDSCAPE
-            : await autoLock()
+      const { PORTRAIT_UP, LANDSCAPE } = ScreenOrientation.OrientationLock
+      const lock = held ? ScreenOrientation.OrientationLock[held] : orientation === 'portrait' ? PORTRAIT_UP : orientation === 'landscape' ? LANDSCAPE : await autoLock()
       if (!stop) await ScreenOrientation.lockAsync(lock)
     })().catch((e) => console.warn('Orientare:', e))
     return () => {
       stop = true
     }
-  }, [orientation])
+  }, [orientation, held])
 
   /** Întoarcerea sau urmarea unui traseu salvat, de oriunde: pe ecranul Offroad, cu busola și harta lui. */
   const drive = (go: (pts: readonly TrailPoint[]) => boolean) => (pts: readonly TrailPoint[]) => {

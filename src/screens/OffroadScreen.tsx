@@ -71,6 +71,7 @@ import { distM, type LatLon, type TrailPoint } from '../lib/offroadCore'
 import { notify } from '../lib/events'
 import { cameraActions, type LensRect, setLens, useCameraLive } from '../lib/lens'
 import { tileMode } from '../lib/offroadTiles'
+import { screenNow } from '../lib/orientations'
 import { offroadTilt, offroadTiltAlert, updateSettings, useSettings } from '../lib/settings'
 import { carName } from '../lib/offroadCar'
 import { useOfflineNav } from '../lib/map/offline'
@@ -287,6 +288,25 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
   useEffect(() => {
     if (driving) setLevel(false)
   }, [driving])
+  /**
+   * Cât merge traseul ecranul nu se mai rotește: ruliul și tangajul țin de cum stă telefonul. La început, cât e
+   * deschisă nivela, îl poți așeza în suport; un traseu reluat după o repornire se blochează direct.
+   */
+  const hold = !!trail && !free && !o.held && (!(level && tiltOn) || trail.meter.meters > 50)
+  useEffect(() => {
+    if (!hold) return
+    let stop = false
+    void screenNow()
+      .then((held) => {
+        if (stop) return
+        updateSettings((x) => ({ ...x, offroad: { ...x.offroad, held } }))
+        notify(held.startsWith('PORTRAIT') ? tr('Ecranul rămâne în portret până la Stop') : tr('Ecranul rămâne în landscape până la Stop'))
+      })
+      .catch((e) => console.warn('Orientare:', e))
+    return () => {
+      stop = true
+    }
+  }, [hold])
 
   if (backRef)
     backRef.current = () => {
@@ -520,7 +540,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           text={tr('Telefon în suport')}
           on={!free}
           onPress={() => {
-            updateSettings((x) => ({ ...x, offroad: { ...x.offroad, phoneIn: free ? 'mount' : 'free' } }))
+            updateSettings((x) => ({ ...x, offroad: { ...x.offroad, phoneIn: free ? 'mount' : 'free', held: null } }))
             notify(free ? tr('Telefon în suport: ruliul, tangajul și busola sunt pornite') : tr('Telefon liber: fără ruliu, tangaj și avertizare de răsturnare; direcția vine din GPS'))
           }}
         />

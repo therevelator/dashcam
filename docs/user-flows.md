@@ -148,8 +148,8 @@ The speed limit map and the sign model are in the same list; they also download 
 ## 10. Offroad track 🧪
 
 1. *Quick access → Offroad mode*. The normal trip is set aside; the track starts by itself (if *Start the track automatically* is off, press *Track*).
-2. The level opens. On level ground, with the phone in its mount, press **Set to zero**. Without it there are no tilt angles and no rollover warning.
-3. Phone in a pocket? Switch *Phone in mount* off: track and backtrack still work.
+2. The level opens. On level ground, with the phone in its mount, press **Set to zero**. Without it there are no tilt angles and no rollover warning. When the level closes, the screen stays in that orientation until *Stop*.
+3. Phone in a pocket? Switch *Phone in mount* off: track and backtrack still work, and the screen can rotate.
 4. Once: tap the gauges to **choose your car** by make and model, or type it by hand, then colour and drive. It is drawn on both gauges, and the drive sets the *4x4 recommended* limit.
 5. The corner button of the compass switches between camera and map; the full-screen buttons enlarge them.
 6. **Peaks:** the mountain button by the compass (while the camera is in it, phone upright) opens the full-screen camera with names over the peaks. With the phone sideways, open the full-screen camera and use the mountain button there. The same button is on the full-screen 3D map, where the names sit on the horizon. If none show, the message on the camera says why; usually the navigation file is missing.

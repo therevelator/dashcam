@@ -154,6 +154,7 @@ Branch `claude/project-thread-3ilq7f`, waiting for the owner's phone test and hi
 - A camp *Pause* was tried on this branch and removed: the owner wants only *Stop*. Do not bring it back.
 - Places for tent and car, follow a track, GPX import, no GPS drift while standing, gaps announced, filming stops after 10 minutes of standing, battery messages, safety copy of the Offroad trip.
 - Turning the camera on in Offroad starts recording.
+- Entering Offroad always sets the phone to *in the mount*, and the screen orientation is held during a track until *Stop*.
 - iPhone: on an Offroad track, standing still in the background makes the location rare instead of stopping it (`BackgroundKeeper.swift`).
 - Checked with simulated tracks and app restarts in Node only. To check on a phone: *Stop* in the evening and the way back the next morning, filming that stops and restarts, battery use, all of it on iPhone.
 - On push: move this to *Recent pushes* and update the page on irongate.ie. The same work in MotoDrive comes only after the owner has tested it here.

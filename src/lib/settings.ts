@@ -327,11 +327,16 @@ export interface SensorSettings {
 }
 
 
+/** cum e ținut ecranul cât merge traseul; numele din ScreenOrientation.OrientationLock */
+export type HeldScreen = 'PORTRAIT_UP' | 'PORTRAIT_DOWN' | 'LANDSCAPE_LEFT' | 'LANDSCAPE_RIGHT'
+
 /** Modul Offroad: busolă mare, înclinare, traseu cu întoarcere, obstacole marcate */
 export interface OffroadSettings {
   enabled: boolean
   /** mount = în suport; free = în buzunar, pe scaun, în mână: înclinarea și busola telefonului nu spun nimic despre mașină */
   phoneIn: 'mount' | 'free'
+  /** ecranul blocat de la pornirea traseului până la Stop, ca ruliul și tangajul să nu sară; ținut minte și după o repornire */
+  held: HeldScreen | null
   /** mașina ta: desenul de pe înclinometre (src/lib/offroadCar.ts) și tracțiunea; null = nespus, nu ghicim din model */
   vehicle: { id: string | null; /** marca și modelul scrise de om, când nu sunt în listă; `id` e atunci o formă generală */ name?: string; color: CarColor; drive: 'fwd' | 'rwd' | '4x4' | null }
   /** ce se vede pe ecranul Offroad */
@@ -835,7 +840,7 @@ export const defaultSettings = (): AppSettings => ({
     horizon: 'auto',
   },
   nav: { voice: true, sights: true },
-  offroad: { enabled: false, phoneIn: 'mount', vehicle: { id: null, color: 'silver', drive: null }, show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, mapView: { zoom: null, zoom3d: null, tilt: null, north: false }, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, tiltSound: false, rollLimit: 30, pitchLimit: 35, fourByFour: true, zero: null, zeros: [] },
+  offroad: { enabled: false, phoneIn: 'mount', held: null, vehicle: { id: null, color: 'silver', drive: null }, show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, mapView: { zoom: null, zoom3d: null, tilt: null, north: false }, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, tiltSound: false, rollLimit: 30, pitchLimit: 35, fourByFour: true, zero: null, zeros: [] },
   devOverlay: true,
   obd: {
     enabled: false,
