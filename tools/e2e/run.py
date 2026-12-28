@@ -3,7 +3,7 @@ import io, json, math, os, re, subprocess, sys, time
 from PIL import Image
 from driver import App, FILES, PKG, adb, part, sh
 
-THEMES = ['frost', 'neon', 'crystal', 'military', 'carbon', 'retro']
+THEMES = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military']
 
 
 def first_run(a):
@@ -50,7 +50,7 @@ def themes(a):
         a.land(False)
         for need in ('^Pornește$', '^Setări$', '^Acces rapid$', '^Fotografie$'):
             a.check(bool(a.find(need)), f'{th} portret: buton {need}')
-    a.put(lambda s: s.update(uiTheme='frost', hudTextOnly=True)); a.wait('^Pornește$', 20); time.sleep(3)
+    a.put(lambda s: s.update(uiTheme='slate', hudTextOnly=True)); a.wait('^Pornește$', 20); time.sleep(3)
     a.shot('doar-text-portret'); a.land(True); a.shot('doar-text-landscape'); a.land(False)
     a.put(lambda s: s.update(hudTextOnly=False))
     a.wait('^Pornește$', 20)
@@ -706,7 +706,7 @@ def camera_off(a):
         a.put(lambda s: s.update(uiTheme=th)); a.wait('^Oprește camera$|^Pornește camera$', 25); time.sleep(3)
         if a.find('^Oprește camera$'): a.tap('^Oprește camera$')
         time.sleep(9); a.shot(f'harta-{th}-portret'); a.land(True); time.sleep(2); a.shot(f'harta-{th}-landscape'); a.land(False)
-    a.put(lambda s: s.update(uiTheme='frost'))
+    a.put(lambda s: s.update(uiTheme='slate'))
     # fără internet și fără hartă descărcată: panoul, singur
     sh('svc wifi disable'); sh('svc data disable'); time.sleep(3)
     a.wait('^Oprește camera$|^Pornește camera$', 25)

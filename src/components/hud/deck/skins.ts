@@ -1,11 +1,8 @@
 import { TABLET_MIN } from '../../../lib/screenLayout'
 import type { DialTheme } from '../dials/art'
 
-/** Temele cu panouri jos (Frost, Neon) și cele cu ceasuri (Crystal, Military, Carbon, Retro). */
-export type DeckTheme = 'frost' | 'neon' | DialTheme
-
 export interface Skin {
-  id: DeckTheme
+  id: DialTheme
   accent: string
   /** treapta aleasă de zoom, dacă accentul nu se vede pe butoanele închise */
   zoom?: string
@@ -14,114 +11,129 @@ export interface Skin {
   text: string
   muted: string
   ok: string
-  speed: string
-  glow: string
   pillBg: string
   pillBorder: string
   pillBorderW: number
   recBg: string
-  /** scrisul din pastila REC, dacă nu e cel al temei */
-  recText?: string
+  /** spațiul din marginile pastilelor, în unități */
+  padH?: number
+  /** rotunjirea pastilelor, în unități (implicit capsulă) */
+  radius?: number
+  /** pastila de stare cât nu înregistrează */
+  stopBg?: string
+  stopDot?: string
+  stopText?: string
+  /** colțare luminoase la pastila de stare și la meniu */
+  brackets?: string
+  /** butoanele din bară stau în casete */
+  box?: { backgroundColor: string; borderColor: string }
+  /** toate pastilele într-o singură capsulă, despărțite de linii */
+  joined?: boolean
+  /** scris cu majuscule */
+  upper?: boolean
   /** pictogramă oprită */
   off: string
 }
 
-export const SKINS: Record<DeckTheme, Skin> = {
-  frost: {
-    id: 'frost',
-    accent: '#5ce6e0',
-    icon: '#ffffff',
+export const SKINS: Record<DialTheme, Skin> = {
+  slate: {
+    id: 'slate',
+    accent: '#ffb340',
+    icon: '#e3e7e9',
     text: '#ffffff',
     muted: 'rgba(255,255,255,0.74)',
-    ok: '#6ff0a4',
-    speed: '#ffffff',
-    glow: 'rgba(0,0,0,0.75)',
-    pillBg: 'rgba(62,76,94,0.74)',
-    pillBorder: 'rgba(255,255,255,0.3)',
+    ok: '#45dd7c',
+    pillBg: 'rgba(56,66,74,0.82)',
+    pillBorder: 'rgba(255,255,255,0.22)',
     pillBorderW: 1,
-    recBg: 'rgba(240,72,72,0.92)',
+    recBg: 'rgba(206,44,44,0.94)',
+    radius: 11,
+    off: 'rgba(255,255,255,0.4)',
+  },
+  glass: {
+    id: 'glass',
+    accent: '#ffc04d',
+    icon: '#ffffff',
+    text: '#ffffff',
+    muted: 'rgba(255,255,255,0.78)',
+    ok: '#5df09a',
+    pillBg: 'rgba(98,112,122,0.66)',
+    pillBorder: 'rgba(255,255,255,0.5)',
+    pillBorderW: 1,
+    recBg: 'rgba(224,56,56,0.92)',
+    joined: true,
+    off: 'rgba(255,255,255,0.45)',
+  },
+  carbon: {
+    id: 'carbon',
+    accent: '#ffa630',
+    icon: '#cfd8dc',
+    text: '#f2f6f8',
+    muted: 'rgba(205,220,226,0.76)',
+    ok: '#45dd7c',
+    pillBg: 'rgba(22,28,32,0.92)',
+    pillBorder: 'rgba(130,146,154,0.55)',
+    pillBorderW: 1.2,
+    recBg: 'rgba(190,24,30,0.96)',
+    radius: 8,
+    stopBg: 'rgba(52,22,26,0.94)',
+    stopDot: '#ff4b46',
+    upper: true,
     off: 'rgba(255,255,255,0.4)',
   },
   neon: {
     id: 'neon',
-    accent: '#35dcf5',
-    icon: '#35dcf5',
-    text: '#f2fbff',
-    muted: 'rgba(190,225,238,0.78)',
-    ok: '#4be38a',
-    speed: '#8df1ff',
-    glow: 'rgba(20,200,235,0.85)',
-    pillBg: 'rgba(10,28,40,0.82)',
-    pillBorder: '#35dcf5',
-    pillBorderW: 1.5,
-    recBg: 'rgba(150,26,42,0.94)',
-    off: 'rgba(255,255,255,0.4)',
-  },
-  crystal: {
-    id: 'crystal',
-    accent: '#17647f',
-    zoom: '#8ff5e2',
-    icon: '#22314f',
-    text: '#22314f',
-    muted: 'rgba(34,49,79,0.7)',
-    ok: '#12796c',
-    speed: '#22314f',
-    glow: 'rgba(255,255,255,0.7)',
-    pillBg: 'rgba(250,251,253,0.88)',
-    pillBorder: 'rgba(255,255,255,0.95)',
+    accent: '#ffb02e',
+    icon: '#8fd0e0',
+    text: '#e9f5f9',
+    muted: 'rgba(169,214,226,0.8)',
+    ok: '#4fdcf2',
+    pillBg: 'rgba(12,32,44,0.9)',
+    pillBorder: '#4f9fb5',
     pillBorderW: 1.2,
-    recBg: 'rgba(255,240,240,0.94)',
-    recText: '#d9342b',
-    off: 'rgba(34,49,79,0.38)',
-  },
-  military: {
-    id: 'military',
-    accent: '#ffab3d',
-    icon: '#ded9b8',
-    text: '#f1ecd6',
-    muted: 'rgba(222,217,184,0.78)',
-    ok: '#6fe08a',
-    speed: '#f1ecd6',
-    glow: 'rgba(0,0,0,0.7)',
-    pillBg: 'rgba(66,70,50,0.94)',
-    pillBorder: '#8b8f6c',
-    pillBorderW: 1.2,
-    recBg: 'rgba(196,30,40,0.95)',
-    off: 'rgba(222,217,184,0.4)',
-  },
-  carbon: {
-    id: 'carbon',
-    accent: '#ffae42',
-    icon: '#a9e4ea',
-    text: '#f5f8f9',
-    muted: 'rgba(205,220,226,0.76)',
-    ok: '#6ce98f',
-    speed: '#f5f8f9',
-    glow: 'rgba(0,0,0,0.7)',
-    pillBg: 'rgba(38,48,56,0.92)',
-    pillBorder: 'rgba(150,180,192,0.5)',
-    pillBorderW: 1,
-    recBg: 'rgba(196,28,36,0.95)',
-    off: 'rgba(255,255,255,0.4)',
+    recBg: 'rgba(168,24,44,0.95)',
+    radius: 6,
+    stopDot: '#ffb02e',
+    stopText: '#ffb02e',
+    brackets: '#5fe3f5',
+    upper: true,
+    off: 'rgba(169,214,226,0.4)',
   },
   retro: {
     id: 'retro',
-    accent: '#ffae45',
-    icon: '#dcdedd',
-    text: '#fbeed3',
-    muted: 'rgba(235,220,196,0.76)',
-    ok: '#76df8e',
-    speed: '#fbeed3',
-    glow: 'rgba(0,0,0,0.7)',
-    pillBg: 'rgba(66,66,66,0.9)',
-    pillBorder: 'rgba(205,212,215,0.6)',
+    accent: '#f0a63a',
+    icon: '#e6d8b4',
+    text: '#f6edd4',
+    muted: 'rgba(230,216,180,0.76)',
+    ok: '#8fd49a',
+    pillBg: 'rgba(30,64,50,0.96)',
+    pillBorder: '#bfc1ba',
+    pillBorderW: 2,
+    recBg: 'rgba(176,28,28,0.97)',
+    stopBg: 'rgba(118,28,32,0.97)',
+    stopDot: '#ff5a4e',
+    upper: true,
+    off: 'rgba(230,216,180,0.4)',
+  },
+  military: {
+    id: 'military',
+    accent: '#ecc25a',
+    icon: '#d9d6bd',
+    text: '#ece8d2',
+    muted: 'rgba(207,205,180,0.78)',
+    ok: '#86d68c',
+    pillBg: 'rgba(31,35,26,0.97)',
+    pillBorder: '#868a74',
     pillBorderW: 1.2,
-    recBg: 'rgba(172,24,26,0.95)',
-    off: 'rgba(255,255,255,0.4)',
+    recBg: 'rgba(176,28,28,0.97)',
+    radius: 6,
+    padH: 9,
+    stopDot: '#ff5148',
+    box: { backgroundColor: '#262a20', borderColor: '#7d816c' },
+    upper: true,
+    off: 'rgba(207,205,180,0.4)',
   },
 }
-
-export const isDialTheme = (t: string): t is DialTheme => t === 'crystal' || t === 'military' || t === 'carbon' || t === 'retro'
 
 /** Mărimile, dintr-un singur loc: același calcul pe telefon, Fold și tabletă, portret și landscape. */
 export interface DeckSize {
@@ -131,23 +143,17 @@ export interface DeckSize {
   gap: number
   /** grosimea barei de comenzi */
   rail: number
-  /** înălțimea unui rând de panouri */
-  row: number
-  /** ecran de tabletă: panourile și valorile OBD se văd împreună */
+  /** ecran de tabletă */
   tablet: boolean
-  /** înălțimea rândului OBD de pe tabletă */
-  obdRow: number
-  /** toate panourile pe un rând (altfel două rânduri, în portret) */
-  oneRow: boolean
 }
 
 /** De câte ori crește HUD-ul pe tabletă; 1 pe telefon. */
-export const hudScale = (w: number, h: number) => (Math.min(w, h) >= TABLET_MIN ? deckSize(w, h, { left: 0, right: 0 }).u : 1)
+export const hudScale = (w: number, h: number) => (Math.min(w, h) >= TABLET_MIN ? deckSize(w, h).u : 1)
 
 /** La fel, pentru modul doar text: mai puțin, ca widgeturile OBD să rămână pe un rând. */
 export const textScale = (w: number, h: number) => Math.min(1.35, hudScale(w, h))
 
-export function deckSize(w: number, h: number, insets: { left: number; right: number }): DeckSize {
+export function deckSize(w: number, h: number): DeckSize {
   const min = Math.min(w, h)
   const portrait = h > w
   const tablet = min >= TABLET_MIN
@@ -158,9 +164,6 @@ export function deckSize(w: number, h: number, insets: { left: number; right: nu
     pad,
     gap: Math.round(6 * u),
     rail: Math.round((portrait ? 68 : 62) * u),
-    row: Math.round(94 * u),
     tablet,
-    obdRow: Math.round(76 * u),
-    oneRow: !portrait || w - insets.left - insets.right - pad * 2 >= 5 * 118 * u,
   }
 }

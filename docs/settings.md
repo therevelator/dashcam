@@ -2,7 +2,7 @@
 
 ## Main screen
 
-The button bar has the menu (☰), *Quick access*, Record with the **P** button (*Parking* / *Resume driving*) next to it, photo and camera on / off. The top bar has the mode, camera and resolution, the small map, exposure and *Alerts*; in the Frost and Neon themes, tap it when it is collapsed.
+The button bar has the menu (☰), *Quick access*, Record with the **P** button (*Parking* / *Resume driving*) next to it, photo and camera on / off. The top bar has the mode, camera and resolution, the small map, exposure and *Alerts*; tap it when it is collapsed.
 
 ## Quick access 🧪
 

@@ -1,29 +1,32 @@
 import { Ionicons } from '@expo/vector-icons'
-import { type ReactNode, useMemo, useState } from 'react'
+import { useBatteryLevel } from 'expo-battery'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
-import { t, useLang } from '../../../i18n'
+import { locale, t, useLang } from '../../../i18n'
 import { type ObdHudItem, obdFmt, obdValue, useObd } from '../../../lib/obd/obd'
 import { useSettings } from '../../../lib/settings'
 import { ObdWidgets } from '../../obd/ObdWidgets'
 import { AlertSlot } from '../AlertSlot'
-import { Spark } from '../deck/cards'
+import { Spark } from '../deck/Spark'
 import { useDeckObd, useSpeedHistory } from '../deck/data'
-import { type Icon, T } from '../deck/parts'
+import { Brackets, Dot, type Icon, T } from '../deck/parts'
 import { Limit, Rail } from '../deck/Rail'
-import { deckSize, SKINS } from '../deck/skins'
+import { deckSize, type Skin, SKINS } from '../deck/skins'
 import { TopBar } from '../deck/TopBar'
 import { FitBox } from '../layout'
 import { gText, type HudProps, miniMapSize, NA } from '../types'
 import { ALERT_MAX_W } from '../zones'
 import { Art, DialArt } from './SvgArt'
-import { dashArt, dialBox, type DialTheme, LINE, type Look, lookOf, plan, railArt, type Rect, type Scale } from './art'
-import { dec, headingOf, type Line, useInfo, windOf } from './info'
+import { bandArt, dashArt, dialBox, type DialTheme, type Force, LINE, type Look, lookOf, plan, railArt, type Rect, roseArt, type Scale } from './art'
+import { dec, headingOf, type Line, useInfo, useTele, windOf } from './info'
 
 const NONE: readonly ObdHudItem[] = []
 
 // scalele sunt constante: fața ceasului nu se redesenează la fiecare valoare
-const KMH: Scale = { max: 200, step: 20, every: 2 }
-const MPH: Scale = { max: 140, step: 20 }
+const KMH: Scale = { max: 200, step: 20, every: 2, zones: true }
+const MPH: Scale = { max: 140, step: 20, zones: true }
+// Carbon are loc de toate cifrele
+const KMH_ALL: Scale = { max: 200, step: 20, zones: true }
 const RPM: Scale = { max: 7, step: 1, red: 6 }
 const G_LOW: Scale = { max: 1.5, step: 0.5, text: (v) => (v % 1 ? dec(v) : String(v)) }
 const G_HIGH: Scale = { max: 3, step: 1 }
@@ -40,13 +43,15 @@ interface DialData {
   unit: string
   /** al treilea rând din mijloc */
   note?: string
+  /** cadranul forței g: cruce, cercuri și punctul pe axele mașinii */
+  force?: Force
   onPress?: () => void
 }
 
 /**
- * Temele Crystal, Military, Carbon și Retro: două ceasuri cu ace pe un bord de mașină. Stânga =
- * viteza, dreapta = turația cât vin date OBD, altfel forța g. Între ele martorii și busola, sub ele
- * (portret) sau pe lângă ele (landscape) toate celelalte valori. Locurile vin din plan() (art.ts).
+ * Toate temele: două cadrane și busola, cu informațiile pe lângă ele (landscape) sau dedesubt (portret).
+ * Stânga = viteza, dreapta = turația cât vin date OBD, altfel forța g. Locurile vin din plan(), desenul din
+ * dashArt() / railArt() / bandArt() (art.ts).
  */
 export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme; alertsOn?: boolean }) {
   useLang()
@@ -55,10 +60,12 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   const settings = useSettings()
   const skin = SKINS[theme]
   const look = useMemo(() => lookOf(theme), [theme])
-  const base = deckSize(win.width, win.height, i)
+  const base = deckSize(win.width, win.height)
   const { u, pad, gap } = base
   const [mid, setMid] = useState({ w: 0, h: 0 })
   const [sideW, setSideW] = useState(0)
+  const [topH, setTopH] = useState(0)
+  const tele = useTele()
 
   const items = useDeckObd(settings.obd.deck === 'auto' && !!p.obdKeys)
   const rpm = items?.length ? obdValue('rpm', 5000) : null
@@ -67,16 +74,16 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   const cells = items?.filter((x) => !(rpm != null && x.key === 'rpm') && x !== coolant) ?? NONE
 
   const compassOn = settings.sensors.compass
-  const info = useInfo(p, look, cells)
+  const info = useInfo(p, look, cells, tele, { chip: theme === 'glass' || theme === 'carbon', rpm: rpm != null })
 
   const speed = p.speed != null && p.speed !== NA ? Number(p.speed) : null
   const history = useSpeedHistory(speed)
 
-  const counts = info.map((l) => l.length)
+  const counts = info.map((c) => c.reduce((sum, l) => sum + (l.lead || l.title ? 1.3 : 1), 0))
   const key = [theme, portrait, win.width, win.height, i.top, i.bottom, i.left, i.right, u, ...counts].join('|')
   const { at, dash, rail } = useMemo(() => {
     const pl = plan(theme, portrait, win, i, u, counts)
-    return { at: pl, dash: dashArt(look, pl, u), rail: railArt(look, portrait, portrait ? win.width : pl.rail, portrait ? pl.rail : win.height, u) }
+    return { at: pl, dash: dashArt(look, pl, u), rail: railArt(look, portrait, portrait ? win.width : pl.rail, portrait ? pl.rail : win.height - pl.railTop, u, i) }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tot ce intră în calcul e în `key`
   }, [key, look])
 
@@ -85,7 +92,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   const alt = p.deck?.altitude ?? null
   const left: DialData =
     p.speed != null
-      ? { scale: mph ? MPH : KMH, value: speed, color: p.speedColor ?? look.arc, limit: p.speedLimit, big: p.speed, bigColor: p.speedColor, unit: p.speedUnit }
+      ? { scale: mph ? MPH : theme === 'carbon' ? KMH_ALL : KMH, value: speed, color: p.speedColor ?? look.arc, limit: p.speedLimit, big: p.speed, bigColor: p.speedColor, unit: p.speedUnit }
       : // viteza ascunsă din meniu: ceasul devine busolă
         { scale: HEADING, value: compassOn ? h : null, color: look.arc, big: compassOn && h != null ? `${h}°` : NA, unit: compassOn && h != null ? windOf(h) : '' }
   const right: DialData =
@@ -100,11 +107,15 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
             unit: 'g',
             note: `max ${gText(p.gforce?.peak)}`, // i18n-ignore
             onPress: p.onSensitivity,
+            force: { x: tele?.learned ? tele.lat : null, y: tele?.learned ? tele.lon : null, limit: p.gThreshold },
           }
         : { scale: ALTITUDE, value: alt == null ? null : Math.max(0, alt), color: look.arc2, big: alt == null ? NA : String(Math.round(alt)), unit: 'm', note: 'ALT' } // i18n-ignore
 
-  const signs = p.speed != null && (p.signs || (p.speedLimit > 0 ? <Limit value={p.speedLimit} over={p.speedOver} u={u * 0.95} /> : null))
-  const hasSide = !!p.zoom || (!portrait && !!signs)
+  const signs = p.speed != null && (p.signs || (p.speedLimit > 0 ? <Limit value={p.speedLimit} over={p.speedOver} u={u * 0.74} dark={theme === 'neon'} /> : null))
+  // casetele cu GPS și ora intră în banda Military doar dacă rămâne loc de pastile pe un rând
+  const tactical = theme === 'military' && (portrait || win.width - at.rail - i.left > 700 * u)
+  const hasSide = !!p.zoom || (!portrait && (!!signs || tactical))
+  const status = <Status look={look} skin={skin} p={p} u={u} />
   const side = hasSide && (
     <FitBox
       style={{ alignItems: 'flex-end' }}
@@ -114,17 +125,32 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
     >
       {!portrait && signs}
       {p.zoom}
+      {!portrait && tactical && status}
     </FitBox>
   )
 
-  const top = <TopBar p={p} skin={skin} u={u} tells />
+  // Neon, Military: bandă în spatele pastilelor; Glass: o singură capsulă
+  const banded = theme === 'neon' || theme === 'military'
+  const strip = theme === 'neon' ? 20 * u : 0
+  const topAt = portrait ? at.rail + gap + 3 * u : i.top + pad
+  // în portret intră sub marginea crestată a consolei
+  const bandTop = portrait ? at.rail - (theme === 'neon' ? 8 * u : 0) : 0
+  const bandH = topAt - bandTop + topH + 6 * u
+  const bandW = portrait ? win.width : win.width - at.rail + (theme === 'neon' ? 6 * u : 0)
+  const stripW = Math.min(bandW * 0.62, 218 * u)
+  const band = useMemo(() => (banded && topH > 0 ? bandArt(look, bandW, bandH, u, stripW + 14 * u) : null), [banded, topH, look, bandW, bandH, u, stripW])
+  const top = (
+    <View pointerEvents="box-none" onLayout={(e) => setTopH(Math.round(e.nativeEvent.layout.height))}>
+      <TopBar p={p} skin={skin} u={u} tail={portrait && theme !== 'neon' ? status : undefined} />
+    </View>
+  )
   const freeW = mid.w - (portrait && hasSide ? sideW + pad : 0)
   const alertW = Math.min(ALERT_MAX_W * (base.tablet ? u : 1), freeW)
   const mini = p.map?.on && !p.map.moved && mid.w > 0 ? miniMapSize(mid.w, mid.h, portrait, u) : null
   const middle = (
     <View
       pointerEvents="box-none"
-      style={{ flex: 1, minHeight: 0, flexDirection: 'row' }}
+      style={{ flex: 1, minHeight: 0, flexDirection: 'row', marginTop: banded ? 4 * u + strip : 0 }}
       onLayout={(e) => setMid({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
       <FitBox style={{ flex: 1, minWidth: 0, marginBottom: mini ? mini.height + gap : 0 }} contentStyle={{ alignItems: 'flex-start' }} origin="top left">
@@ -141,8 +167,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
     </View>
   )
 
-  const z = { ...base, rail: Math.round((portrait ? 62 : 66) * u) }
-  const railView = <Rail p={p} skin={skin} z={z} />
+  const railView = <Rail p={p} skin={skin} z={{ ...base, rail: Math.round((portrait ? 62 : 66) * u) }} />
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: at.top, width: at.w, height: at.h }}>
@@ -155,27 +180,51 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
       <Dial look={look} r={at.r} x={at.cx2} y={at.cy} d={right} />
       <Center p={p} look={look} at={at.mid} compass={compassOn} heading={h} u={u} />
 
+      {band && (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: bandTop, width: bandW, height: bandH + 24 * u }}>
+          <Art w={bandW} h={bandH + 24 * u} art={band} />
+        </View>
+      )}
+      {theme === 'neon' && topH > 0 && (
+        <View pointerEvents="none" style={{ position: 'absolute', right: win.width - bandW + (portrait ? pad : 8 * u), top: bandTop + bandH, height: 17 * u, maxWidth: stripW, justifyContent: 'center' }}>
+          {status}
+        </View>
+      )}
+      {theme === 'glass' && topH > 0 && (
+        <View
+          pointerEvents="none"
+          style={{ position: 'absolute', left: i.left + pad, right: portrait ? i.right + pad : at.rail + pad, top: topAt - 3 * u, height: topH + 6 * u, borderRadius: 20 * u, borderWidth: 1, borderColor: skin.pillBorder, backgroundColor: skin.pillBg }}
+        />
+      )}
+
       {/* consola cu butoane: sus în portret, în dreapta în landscape */}
-      <View pointerEvents="none" style={portrait ? { position: 'absolute', left: 0, right: 0, top: 0, height: at.rail } : { position: 'absolute', right: 0, top: 0, bottom: 0, width: at.rail }}>
-        <Art w={portrait ? win.width : at.rail} h={portrait ? at.rail : win.height} art={rail} />
+      <View pointerEvents="none" style={portrait ? { position: 'absolute', left: 0, right: 0, top: 0, height: at.rail } : { position: 'absolute', right: 0, top: at.railTop, bottom: 0, width: at.rail }}>
+        <Art w={portrait ? win.width : at.rail} h={portrait ? at.rail : win.height - at.railTop} art={rail} />
       </View>
       {portrait ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', left: i.left, right: i.right, top: i.top }}>
           {railView}
         </View>
       ) : (
-        <View pointerEvents="box-none" style={{ position: 'absolute', right: i.right + 2 * u, top: Math.max(pad, i.top), bottom: Math.max(pad, i.bottom - 10), flexDirection: 'row' }}>
-          {railView}
-        </View>
+        <>
+          {at.railHead > 0 && (
+            <View pointerEvents="none" style={{ position: 'absolute', right: i.right + 2 * u, top: Math.max(pad, i.top), width: 66 * u, alignItems: 'center' }}>
+              {status}
+            </View>
+          )}
+          <View pointerEvents="box-none" style={{ position: 'absolute', right: i.right + 2 * u, top: Math.max(pad, i.top, at.railHead), bottom: Math.max(pad, i.bottom - 10), flexDirection: 'row' }}>
+            {railView}
+          </View>
+        </>
       )}
 
       <View
         pointerEvents="box-none"
         style={{
           position: 'absolute',
-          left: i.left + pad,
-          right: portrait ? i.right + pad : at.rail + pad,
-          top: portrait ? at.rail + gap + 3 * u : i.top + pad,
+          left: i.left + pad + (theme === 'glass' ? 6 * u : 0),
+          right: (portrait ? i.right + pad : at.rail + pad) + (theme === 'glass' ? 6 * u : 0),
+          top: topAt,
           bottom: at.h + gap,
           flexDirection: portrait ? 'column' : 'row',
           gap: portrait ? gap : 10 * u,
@@ -207,38 +256,46 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
 
 function Dial({ look, r, x, y, d }: { look: Look; r: number; x: number; y: number; d: DialData }) {
   const s = dialBox(r)
-  const hub = r * 0.88
+  const { theme } = look
+  // unde mijlocul e ocupat (radarul Carbon, acul Retro) scrisul stă jos, în deschiderea scalei
+  const low = theme === 'carbon' ? !!d.force : theme === 'retro' && !d.force
+  const k = low ? 0.6 : theme === 'military' ? 0.86 : 1
+  const over = d.bigColor && theme === 'retro' ? '#b3161b' : d.bigColor
+  const line = (text: string, size: number, color: string) => (
+    <T size={r * size} color={color} weight={size > 0.2 ? '800' : '700'} style={{ lineHeight: r * size * 1.14 }}>
+      {text}
+    </T>
+  )
   return (
     <Pressable onPress={d.onPress} disabled={!d.onPress} style={{ position: 'absolute', left: x - s / 2, top: y - s / 2, width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
-      <DialArt look={look} r={r} scale={d.scale} value={d.value} color={d.color} limit={d.limit} />
-      {/* textul lung („1.24”, „2500”) se micșorează, nu iese din butuc */}
-      <FitBox horizontal origin="center" style={{ width: hub }} contentStyle={{ alignItems: 'center' }}>
+      <DialArt look={look} r={r} scale={d.scale} value={d.value} color={d.color} limit={d.limit} force={d.force} />
+      {/* textul lung („1.24”, „2500”) se micșorează, nu iese din mijlocul cadranului */}
+      <FitBox horizontal origin="center" style={{ width: r * (low ? 0.8 : 0.9), marginTop: low ? r * (d.force ? 1.32 : 1.12) : 0 }} contentStyle={{ alignItems: 'center' }}>
         <View style={{ alignItems: 'center' }}>
-          <T size={r * (d.big.length > 3 ? 0.31 : 0.42)} color={d.bigColor ?? look.ink} weight="800" style={{ lineHeight: r * 0.44 }}>
-            {d.big}
-          </T>
-          {!!d.unit && (
-            <T size={r * 0.13} color={look.unit} weight="700" style={{ lineHeight: r * 0.16 }}>
-              {d.unit}
-            </T>
+          {low && d.force ? (
+            line(`${d.big} ${d.unit}`, 0.18, look.ink)
+          ) : (
+            <>
+              {line(d.big, (d.big.length > 3 ? 0.36 : 0.5) * k, over ?? look.big)}
+              {!!d.unit && line(d.unit, 0.16, look.unit)}
+            </>
           )}
-          {!!d.note && (
-            <T size={r * 0.12} color={look.hot} weight="700" style={{ lineHeight: r * 0.15 }}>
-              {d.note}
-            </T>
-          )}
+          {!!d.note && line(d.note, 0.135, look.note)}
         </View>
       </FitBox>
     </Pressable>
   )
 }
 
-/** Între ceasuri: martorii (Telegram, alerte, GPS, microfon, OBD cât e conectat) și busola. */
+/** Între cadrane: martorii (Telegram, alerte, GPS, microfon, OBD cât e conectat) și busola. */
 function Center({ p, look, at, compass, heading, u }: { p: HudProps; look: Look; at: Rect; compass: boolean; heading: number | null; u: number }) {
   const obd = useObd()
   const d = p.deck
-  const carbon = look.theme === 'carbon'
-  const size = 16 * u
+  const { theme } = look
+  // Carbon: busola rotundă ocupă tot ce rămâne sub martori; Neon: roza e în spatele cifrelor
+  const roseR = theme === 'carbon' ? Math.min(at.w / 2, (at.h - 27 * u) / 2) + 2 * u : at.w * 0.36
+  const rose = useMemo(() => (theme === 'carbon' || theme === 'neon' ? roseArt(look, roseR, heading, windOf) : null), [theme, look, roseR, heading])
+  const size = (theme === 'neon' ? 14 : 16) * u
   const tell = (key: string, name: Icon, color: string, label: string, onPress?: () => void) => (
     <Pressable key={key} onPress={onPress} disabled={!onPress} hitSlop={4} accessibilityLabel={label} accessibilityRole={onPress ? 'button' : undefined}>
       <Ionicons name={name} size={size} color={color} />
@@ -253,50 +310,165 @@ function Center({ p, look, at, compass, heading, u }: { p: HudProps; look: Look;
     tell('mic', d?.micOn ? 'mic' : 'mic-off', d?.micOn ? look.tellMic : look.tellOff, t('Microfon'), d?.onMic),
     p.obdOn != null && obd.status === 'ready' && tell('obd', 'hardware-chip', obd.dtcs.length ? look.warn : look.tellOk, 'OBD', p.onObd), // i18n-ignore
   ]
-  const row = (kids: ReactNode, k: string) => (
-    <View key={k} pointerEvents="box-none" style={{ height: '30%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 * u }}>
-      {kids}
-    </View>
-  )
-  const boxed = carbon || look.theme === 'retro'
-  const north = compass && (
-    <View
-      key="compass"
-      pointerEvents="none"
-      style={[
-        { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 4 * u },
-        boxed && { paddingHorizontal: 9 * u, paddingVertical: 3 * u, borderRadius: 7 * u, borderWidth: 1.2 * u, borderColor: look.theme === 'retro' ? '#8d8378' : '#5d707b', backgroundColor: look.theme === 'retro' ? '#15110e' : '#0b1318' },
-      ]}
-    >
-      <T size={17 * u} color={look.ink} weight="800">
-        {heading == null ? NA : `${heading}°`}
-      </T>
-      {heading != null && (
-        <T size={17 * u} color={look.hot} weight="800">
-          {windOf(heading)}
-        </T>
-      )}
-    </View>
-  )
   const place = { position: 'absolute', left: at.x, top: at.y, width: at.w, height: at.h } as const
-  if (carbon)
+  const text = heading == null ? NA : `${heading}°${theme === 'carbon' ? '' : ` ${windOf(heading)}`}`
+  if (rose && theme === 'carbon')
     return (
-      <View pointerEvents="box-none" style={place}>
-        {/* martorii în adâncitura de sus a căștii, busola sub ei */}
-        <View pointerEvents="box-none" style={{ height: '43%', paddingTop: 5 * u, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' }}>
+      <View pointerEvents="box-none" style={[place, { alignItems: 'center' }]}>
+        <View pointerEvents="box-none" style={{ height: 23 * u, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' }}>
           {first}
           {second}
         </View>
-        <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          {north}
+        {compass && (
+          <View pointerEvents="none" style={{ position: 'absolute', bottom: -4 * u, width: roseR * 2, height: roseR * 2, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={StyleSheet.absoluteFill}>
+              <Art w={roseR * 2} h={roseR * 2} art={rose} labels={rose.labels} ink={look.ink} />
+            </View>
+            <T size={roseR * 0.36} color={look.ink} weight="800" style={{ lineHeight: roseR * 0.4 }}>
+              {text}
+            </T>
+            {heading != null && (
+              <T size={roseR * 0.32} color={look.unit} weight="700" style={{ lineHeight: roseR * 0.36 }}>
+                {windOf(heading)}
+              </T>
+            )}
+          </View>
+        )}
+      </View>
+    )
+  if (rose)
+    return (
+      <View pointerEvents="box-none" style={[place, { alignItems: 'center', justifyContent: 'space-between' }]}>
+        {compass && (
+          <View pointerEvents="none" style={{ position: 'absolute', top: 9 * u, opacity: 0.85 }}>
+            <Art w={roseR * 2} h={roseR * 2} art={rose} labels={rose.labels} ink={look.soft} />
+          </View>
+        )}
+        <View style={{ height: at.h * 0.36 }} />
+        {compass && (
+          <View pointerEvents="none" style={{ paddingHorizontal: 8 * u, height: 25 * u, justifyContent: 'center', borderRadius: 4 * u, borderWidth: 1, borderColor: '#4f9fb5', backgroundColor: 'rgba(11,32,44,0.94)' }}>
+            <Brackets color="#6fd3e6" u={u} out={1} />
+            <T size={16 * u} color={look.big} weight="800">
+              {text}
+            </T>
+          </View>
+        )}
+        <View pointerEvents="box-none" style={{ height: at.h * 0.28, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' }}>
+          {first}
+          {second}
         </View>
       </View>
     )
+  const cells = theme === 'military'
+  const row = (kids: ReactNode, k: string) => (
+    <View key={k} pointerEvents="box-none" style={{ height: '33.3%', width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: cells ? 'space-evenly' : 'center', gap: cells ? 0 : 14 * u }}>
+      {kids}
+    </View>
+  )
+  const boxed = theme === 'retro' && { paddingHorizontal: 8 * u, height: 27 * u, borderRadius: 14 * u, borderWidth: 1.4 * u, borderColor: '#c9ae74', backgroundColor: '#1a3a2e' }
   return (
-    <View pointerEvents="box-none" style={[place, { justifyContent: 'space-between', alignItems: 'center' }]}>
+    <View pointerEvents="box-none" style={[place, { alignItems: 'center' }]}>
       {row(first, 'a')}
-      {north}
+      <View pointerEvents="none" style={{ height: '33.3%', width: '100%', alignItems: 'center', justifyContent: 'center' }}>
+        {theme === 'glass' && <View style={{ position: 'absolute', left: 10 * u, right: 10 * u, top: 0, bottom: 0, borderTopWidth: 1, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.28)' }} />}
+        {compass && (
+          <FitBox horizontal origin="center" style={{ width: at.w - 2 * u }} contentStyle={{ alignItems: 'center' }}>
+            <View style={[{ alignItems: 'center', justifyContent: 'center' }, boxed]}>
+              <T size={(boxed ? 15.5 : cells ? 14.5 : 17) * u} color={cells ? look.big : look.ink} weight="800">
+                {text}
+              </T>
+            </View>
+          </FitBox>
+        )}
+      </View>
       {row(second, 'b')}
+    </View>
+  )
+}
+
+/** Ora telefonului, HH:MM. */
+function useClock() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 5000)
+    return () => clearInterval(id)
+  }, [])
+  return now.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
+/**
+ * Starea telefonului, în forma fiecărei teme: bateria și semnalul GPS (Glass, Carbon), ora (Retro),
+ * GPS · REC · ora pe un rând (Neon) sau în casete (Military). Semnalul vine din precizia GPS.
+ */
+function Status({ look, skin, p, u }: { look: Look; skin: Skin; p: HudProps; u: number }) {
+  const level = useBatteryLevel()
+  const clock = useClock()
+  const { theme } = look
+  const acc = p.gps?.accuracy ?? null
+  const fix = !!p.gps
+  const gpsColor = fix ? look.ok : p.gpsStale ? look.warn : look.soft
+  const gpsText = fix ? t('GPS OK') : t('FĂRĂ GPS')
+  if (theme === 'slate') return null
+  if (theme === 'neon')
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 * u }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 * u }}>
+          <Ionicons name="navigate" size={9 * u} color={gpsColor} />
+          <T size={9 * u} color={gpsColor}>{gpsText}</T>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 * u }}>
+          <Dot size={7 * u} color="#ff4b56" />
+          <T size={9 * u} color="#ff6b74">{p.isRecording ? t('FILMEAZĂ') : t('REC PREGĂTIT')}</T>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 * u }}>
+          <Ionicons name="time-outline" size={10 * u} color={look.soft} />
+          <T size={9 * u} color={look.soft}>{clock}</T>
+        </View>
+      </View>
+    )
+  if (theme === 'military') {
+    const cell = { height: 34 * u, minWidth: 46 * u, paddingHorizontal: 6 * u, alignItems: 'center', justifyContent: 'center', borderRadius: 5 * u, borderWidth: 1.2 * u, borderColor: skin.pillBorder, backgroundColor: skin.pillBg } as const
+    return (
+      <View pointerEvents="none" style={{ flexDirection: 'row', gap: 5 * u }}>
+        <View style={cell}>
+          <Ionicons name="navigate" size={12 * u} color={gpsColor} />
+          <T size={8 * u} color={gpsColor}>{gpsText}</T>
+        </View>
+        <View style={cell}>
+          <T size={8 * u} color={look.soft}>{t('ORA')}</T>
+          <T size={11.5 * u} color={look.ink} weight="700">{clock}</T>
+        </View>
+      </View>
+    )
+  }
+  const shape = { flexDirection: 'row', alignItems: 'center', height: 34 * u, paddingHorizontal: 9 * u, gap: 7 * u } as const
+  if (theme === 'retro')
+    return (
+      <View pointerEvents="none" style={[shape, { gap: 4 * u }, p.portrait ? { borderRadius: 17 * u, borderWidth: skin.pillBorderW, borderColor: skin.pillBorder, backgroundColor: skin.pillBg } : { paddingHorizontal: 0 }]}>
+        <Ionicons name="stopwatch-outline" size={14 * u} color={skin.icon} />
+        <T size={13 * u} color={skin.icon} weight="700">{clock}</T>
+      </View>
+    )
+  // liniuțele semnalului: precizia GPS sub 5, 10, 25, 50 m
+  const bars = acc == null ? 0 : acc <= 5 ? 4 : acc <= 10 ? 3 : acc <= 25 ? 2 : 1
+  const low = level >= 0 && level < 0.15
+  return (
+    <View pointerEvents="none" style={[shape, !(skin.joined && p.portrait) && { borderRadius: (skin.radius ?? 12) * u, borderWidth: 1, borderColor: skin.pillBorder, backgroundColor: skin.pillBg }]}>
+      <View accessibilityLabel={t('Baterie telefon')} style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <View style={{ width: 19 * u, height: 10 * u, borderRadius: 3 * u, borderWidth: 1.2 * u, borderColor: skin.text, padding: 1.2 * u }}>
+          {level >= 0 && <View style={{ height: '100%', width: `${Math.max(6, level * 100)}%`, borderRadius: 1.2 * u, backgroundColor: low ? '#ff5a4e' : skin.text }} />}
+        </View>
+        <View style={{ width: 1.8 * u, height: 4 * u, borderRadius: u, backgroundColor: skin.text }} />
+      </View>
+      {theme === 'glass' ? (
+        <Ionicons name={fix ? 'navigate' : 'navigate-outline'} size={13 * u} color={p.gpsStale && !fix ? look.warn : skin.text} />
+      ) : (
+        <View accessibilityLabel={t('SEMNAL GPS')} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 1.6 * u }}>
+          {[1, 2, 3, 4].map((k) => (
+            <View key={k} style={{ width: 2.8 * u, height: (3 + k * 2.2) * u, borderRadius: 0.8 * u, backgroundColor: k <= bars ? skin.text : skin.off }} />
+          ))}
+        </View>
+      )}
     </View>
   )
 }
@@ -315,9 +487,9 @@ function InfoBox({ at, lines, look, u, history }: { at: Rect; lines: Line[]; loo
       contentStyle={{ alignSelf: 'center', minWidth: w }}
     >
       {lines.map((l, k) => (
-        <Pressable key={k} onPress={l.onPress} disabled={!l.onPress} style={{ height: LINE * u, flexDirection: 'row', alignItems: 'center', gap: 10 * u }}>
+        <Pressable key={k} onPress={l.onPress} disabled={!l.onPress} style={{ height: LINE * u * (l.lead || l.title ? 1.3 : 1), flexDirection: 'row', alignItems: 'center', gap: 10 * u }}>
           {l.segs.length > 0 && (
-            <T size={f} color={look.ink} weight="600" numberOfLines={1}>
+            <T size={f * (l.lead ? 1.32 : 1)} color={look.ink} weight={l.title ? '700' : '600'} numberOfLines={1}>
               {l.segs.map((s, n) => (
                 <Text key={n}>
                   {n > 0 && <Text style={{ color: look.soft }}> · </Text>}

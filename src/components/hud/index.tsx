@@ -11,45 +11,45 @@ import { FitBox } from './layout'
 import { AlertSlot } from './AlertSlot'
 import { SAFE_PAD, TEXT_RAIL, textAlertBox } from './zones'
 import { t, useLang } from '../../i18n'
-import { DeckHud } from './deck'
 import { DialHud } from './dials'
-import { type DeckTheme, isDialTheme, textScale } from './deck/skins'
+import type { DialTheme } from './dials/art'
+import { textScale } from './deck/skins'
 
-export type UiTheme = DeckTheme
+export type UiTheme = DialTheme
 export type { HudProps } from './types'
 
 export const UI_THEMES: { value: UiTheme; label: string }[] = [
-  { value: 'frost', label: 'Frost' },
-  { value: 'neon', label: 'Neon' },
-  { value: 'crystal', label: 'Crystal' },
-  { value: 'military', label: 'Military' },
+  { value: 'slate', label: 'Slate' },
+  { value: 'glass', label: 'Glass' },
   { value: 'carbon', label: 'Carbon' },
+  { value: 'neon', label: 'Neon' },
   { value: 'retro', label: 'Retro' },
+  { value: 'military', label: 'Military' },
 ]
 
 /**
- * Poziția camerei din față (PiP) pentru fiecare temă. Preview-ul e desenat de ecranul camerei,
+ * Poziția camerei din față (PiP), aceeași în toate temele. Preview-ul e desenat de ecranul camerei,
  * nu de temă, ca la schimbarea temei / orientării să se mute doar chenarul, fără remontare.
  */
-export function pipFrame(theme: UiTheme, portrait: boolean, i: { top: number; left: number }, winW: number, k = 1) {
+export function pipFrame(portrait: boolean, i: { top: number; left: number }, winW: number, k = 1) {
   // în stânga, sub banda de stare (în dreapta stau viteza, expunerea și zoom-ul); pe tabletă crește cu HUD-ul (k)
   const size = portrait ? { width: 96, height: 128 } : { width: 150, height: 84 }
   return {
     width: size.width * k,
     height: size.height * k,
     right: winW - i.left - (12 + size.width) * k,
-    top: i.top + (portrait ? (isDialTheme(theme) ? 170 : 100) : 56) * k,
+    top: i.top + (portrait ? 170 : 56) * k,
     borderRadius: 12,
     borderColor: 'rgba(255,255,255,0.7)',
   }
 }
 
-export { hudScale, isDialTheme, textScale } from './deck/skins'
+export { hudScale, textScale } from './deck/skins'
 
 export function HudLayer({ theme, alertsOn, ...p }: HudProps & { theme: UiTheme; alertsOn?: boolean }) {
   const textOnly = useSettings().hudTextOnly
   if (textOnly) return <TextHud {...p} alertsOn={alertsOn} />
-  return isDialTheme(theme) ? <DialHud {...p} theme={theme} alertsOn={alertsOn} /> : <DeckHud {...p} theme={theme} alertsOn={alertsOn} />
+  return <DialHud {...p} theme={theme} alertsOn={alertsOn} />
 }
 
 /** Modul doar text are mărimi fixe, de telefon: pe tabletă se așază ca pe un ecran mai mic și se mărește. */

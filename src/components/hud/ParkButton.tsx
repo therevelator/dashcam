@@ -11,6 +11,8 @@ interface Look {
   color: string
   /** fundalul și marginea butoanelor din temă; fără el, doar semnul P ca pictogramă */
   box?: StyleProp<ViewStyle>
+  /** ornamentul casetei */
+  deco?: ReactNode
 }
 
 /**
@@ -18,7 +20,7 @@ interface Look {
  * pornește supravegherea. În Parcare același buton, verde, reia condusul. În Offroad lipsește: de
  * acolo nu se intră în Parcare.
  */
-function ParkButton({ p, size, color, box }: Look & { p: HudProps }) {
+function ParkButton({ p, size, color, box, deco }: Look & { p: HudProps }) {
   const d = p.deck
   const go = d?.parking ? d.onResume : d?.onPark
   if (!d || !go) return null
@@ -36,6 +38,7 @@ function ParkButton({ p, size, color, box }: Look & { p: HudProps }) {
         pressed && { opacity: 0.6 },
       ]}
     >
+      {deco}
       {d.parking ? (
         <Ionicons name="car-sport" size={size * 0.56} color="#fff" />
       ) : (

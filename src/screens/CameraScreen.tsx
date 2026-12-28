@@ -17,7 +17,7 @@ import {
   usePhotoOutput,
   VisionCamera,
 } from 'react-native-vision-camera'
-import { hudScale, isDialTheme, LiveHud, pipFrame, textScale } from '../components/hud'
+import { hudScale, LiveHud, pipFrame, textScale } from '../components/hud'
 import { SKINS } from '../components/hud/deck/skins'
 import { TripCard, WarningBanner } from '../components/TripCard'
 import { hasZoom, ZoomButtons, ZoomTapLayer, type ZoomRange } from '../components/ZoomControl'
@@ -203,7 +203,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // pe tabletă HUD-ul crește; modul doar text se mărește cu totul în HudLayer, deci piesele lui rămân 1:1
   const hudK = (settings.hudTextOnly ? textScale : hudScale)(winW, winH)
   const partK = settings.hudTextOnly ? 1 : hudK
-  const pipBase = pipFrame(settings.uiTheme, portrait, insets, winW, hudK)
+  const pipBase = pipFrame(portrait, insets, winW, hudK)
   const pipDrag = usePipDrag(pipBase, winW, winH, portrait)
   const { right: _pipRight, ...pipRest } = pipBase
   const pip = { ...pipRest, left: winW - pipBase.right - pipBase.width }
@@ -2643,6 +2643,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
               }}
               accent={SKINS[settings.uiTheme].zoom ?? SKINS[settings.uiTheme].accent}
               k={partK}
+              skin={SKINS[settings.uiTheme]}
               style={{ position: 'relative' }}
             />
           ) : null
@@ -2717,7 +2718,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         portrait={portrait}
         insets={insets}
         chipsInHud={settings.showSpeed}
-        topOffset={portrait ? (isDialTheme(settings.uiTheme) ? 220 : 150) : 72}
+        topOffset={portrait ? 220 : 72}
         k={hudK}
       />
 

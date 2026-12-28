@@ -4,40 +4,35 @@
 
 | Theme | Description |
 |---|---|
-| **Frost** (default) 🧪 | Frosted glass panels, cyan accent |
-| **Neon** 🧪 | Dark panels with cut corners and glowing cyan edges |
-| **Crystal** 🧪 | Two dials on white frosted glass, navy text and needles, joined by a glass bridge |
-| **Military** 🧪 | Olive metal plate, screws, toothed bezels |
-| **Carbon** 🧪 | Carbon dashboard with a stitched hood, chrome bezels, amber and cyan (replaces Cockpit; saved settings move over) |
-| **Retro** 🧪 | Wood dashboard, chrome trim, warm lettering |
+| **Slate** (default) 🧪 | One dark see-through panel, the two dials side by side, the compass after them |
+| **Glass** 🧪 | Separate light glass cards, one capsule for the status pills, a floating button bar; battery and GPS above it |
+| **Carbon** 🧪 | Carbon fibre dashboard, panels with cut corners and cyan edges, round compass, g-force radar |
+| **Neon** 🧪 | Dark blue see-through display with cyan lines, amber marks and a status strip (GPS, REC, time) |
+| **Retro** 🧪 | Wood, British green and gold, cream dials with a long needle, the time above the buttons |
+| **Military** 🧪 | Olive metal, screws, buttons in boxes, hazard stripes around Record, MGRS position; GPS and time boxes where there is room |
+
+All six were redrawn from the owner's pictures on 2026-12-28.
 
 **Portrait and landscape are the same theme.** Same material, colours, dials, button order, status pills and values in both; only the place on the screen changes (the bar at the top in portrait is the rail on the right in landscape). A drawing or a colour must not depend on orientation. After any theme change, compare the two side by side: the `themes` suite of *Emulator Android* takes both pictures and checks that both have the same buttons.
 
-Drive, Glass, Cluster and HUD were removed at the owner's request, with the settings made only for them: OBD widget position, compact status, small Alerts button, the separate live g-force circle. A phone that had one of them starts on Frost.
+The older looks (Drive, Cluster, HUD, Cockpit, Frost, Crystal and the first Glass, Neon, Carbon, Retro and Military) are gone at the owner's request. Saved settings move once in `unifyOld`: Frost and Crystal become Glass, Cockpit becomes Carbon, anything else unknown becomes Slate; Neon, Carbon, Retro and Military keep their name with the new look.
 
 Status notes (why signs are not running, *n watching Live*) are drawn by the HUD among its own pills, in every theme (`notes` in `HudProps`), so they never cover a button. The paused sign reading in Parking shows no note. Start-up warnings (space, battery) sit in the middle of the screen and close on tap.
 
-## Frost, Neon 🧪
+## One layout, six looks 🧪
 
-One layout (`src/components/hud/deck/`), two skins (`skins.ts`). Sizes come from `deckSize()`: one unit scaled by the short side of the screen, so phones, foldables and tablets share the same code. Panels never clip or ellipsize: content that does not fit is scaled down by `FitBox`.
+`src/components/hud/dials/` has the layout and the drawings, `src/components/hud/deck/` the parts around them (status pills, button bar, colours in `skins.ts`). `art.ts` has no React: `plan()` computes every position from the screen size and safe areas, `dialFace()` / `dialLive()` / `roseArt()` / `dashArt()` / `bandArt()` / `railArt()` return plain SVG shapes that `SvgArt.tsx` draws. No images. Sizes come from `deckSize()`: one unit scaled by the short side of the screen, so phones, foldables and tablets share the same code. Glass is a see-through gradient, not a real blur of the camera picture.
 
-- **Bottom panels**: g-force, GPS, compass / altitude / tilt, trip, ADAS / system. One row in landscape and on tablets, two rows on phones in portrait.
-- **OBD**: while the car sends data, the last three panels become OBD values; tablets show all panels and a row of OBD values together (see [tablet.md](tablet.md)). *Settings → OBD-II → On the camera screen*: OBD data or the usual panels, and 4 / 6 / 8 values. The INFO / OBD button swaps them in place.
-- **Satellites**: used / in view, Android only (`GnssStatus`). iOS does not expose the count, so iPhone shows signal quality from the GPS accuracy.
-- **Top bar**: *Collapsed* (default) or *Permanent*, right under the theme choice in Settings and in Quick access. Problems (no GPS, alerts muted, OBD codes) stay visible in both. The map button shows or hides the [small map](offroad-map.md#small-map-over-the-camera). The OBD icon is there only while the car answers and shows by itself when it connects. The button bar has no save button and no OBD screen button: both are big green tiles at the start of *Quick access* (the clip is also saved by a triple tap on the picture). It has no OBD widgets button either: showing or hiding the values is in *Quick access*, *Settings → OBD-II* and with the pins on the OBD screen.
+- **Left dial**: speed, with the limit marked on the scale. Speed hidden in the menu: compass. Retro shows the speed with the needle and as a small number under it.
+- **Right dial**: engine rpm and coolant while OBD sends data, otherwise g-force. G-force hidden: altitude. The dot shows the direction of the force on the axes of the car, once they are learned (Slate and Retro have a needle instead). In Carbon the dot is to scale and the red circle is the auto-save threshold.
+- **Compass** between the dials (after them in Slate), with Telegram, alerts (tap = mute), GPS, microphone (tap = on / off) and OBD while the car answers (tap = OBD screen).
+- **Text lines** (`info.ts`): two columns, beside the dials in landscape and under them in portrait. Left: position, satellites, tilt, auto-save, impact. Right: distance and time, average and peak speed, storage, speed history. OBD values add lines. Nothing is clipped: lines that do not fit are scaled down together by `FitBox`.
+- **Satellites**: used / in view, Android only (`GnssStatus`). iOS does not expose the count, so iPhone shows signal quality from the GPS accuracy. The bars in Carbon are GPS accuracy too, not mobile signal.
+- **MGRS** (Military): `src/lib/mgrs.ts`, 1 m, from the GPS position.
+- **OBD**: *Settings → OBD-II → On the camera screen*: OBD data or the usual panels, and 4 / 6 / 8 values.
+- **Status pills**: *Collapsed* (default) or *Permanent*, right under the theme choice in Settings and in Quick access. Problems (no GPS, OBD codes) stay visible in both. The map button shows or hides the [small map](offroad-map.md#small-map-over-the-camera).
+- **Buttons**: at the top in portrait, on the right in landscape. The same buttons in the same order in every theme, Record and Park included. No save button and no OBD screen button: both are big green tiles at the start of *Quick access* (the clip is also saved by a triple tap on the picture).
 - **Zoom** is a pill with the current value; tapped, it opens the steps and closes after 4 s. Capped at 3x everywhere (`MAX_ZOOM`), or lower if the camera stops earlier.
-- Existing installs switch to Frost once (`deckMigrated`).
-
-## Crystal, Military, Carbon, Retro 🧪
-
-One layout (`src/components/hud/dials/`), four looks. `art.ts` has no React: `plan()` computes every position from the screen size and safe areas, `dialFace()` / `dialLive()` / `dashArt()` / `railArt()` return plain SVG shapes that `SvgArt.tsx` draws.
-
-- **Left dial**: speed, with the limit marked on the scale. Speed hidden in the menu: compass.
-- **Right dial**: engine rpm and coolant while OBD sends data, otherwise g-force. G-force hidden: altitude.
-- **Between the dials**: Telegram, alerts (tap = mute), GPS, microphone (tap = on / off), OBD while the car answers (tap = OBD screen), and the compass.
-- **Text lines** (`info.ts`): everything the Frost panels show. Below the dials in portrait, on both sides in landscape. OBD values add lines instead of replacing them. All lines shrink together if one does not fit.
-- The same switches as in Frost and Neon hide or show each part (Quick access, Settings).
-- **Buttons**: top console in portrait, right console in landscape. The same buttons in the same order in every theme, Record and Park included.
 
 ## Responsive layout 🧪 on iPhone
 

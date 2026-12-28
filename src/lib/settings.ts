@@ -124,7 +124,7 @@ export interface AppSettings {
   /** orientarea ecranului (și a clipurilor): automat după telefon, portret sau landscape blocat */
   orientation: 'auto' | 'portrait' | 'landscape'
   /** tema interfeței de pe ecranul camerei */
-  uiTheme: 'frost' | 'neon' | 'crystal' | 'military' | 'carbon' | 'retro'
+  uiTheme: 'slate' | 'glass' | 'carbon' | 'neon' | 'retro' | 'military'
   /**
    * ce se vede în banda de sus: collapsed (REC, camera și pictograme, restul la
    * atingere) sau permanent (toate butoanele, mereu)
@@ -181,7 +181,7 @@ export interface AppSettings {
   orientationMigrated?: boolean
   /** iOS: copia în galerie devine opțiune (oprită), o singură dată la upgrade */
   galleryMigrated?: boolean
-  /** o dată: trecerea pe tema Frost, cu forța g și coordonatele în panourile de jos */
+  /** o dată: trecerea pe temele cu panouri jos, cu forța g și coordonatele pornite */
   deckMigrated?: boolean
   /** ecranul „Stare sistem” a fost arătat o dată (la prima pornire / prima pornire după actualizare) */
   systemStatusSeen?: boolean
@@ -723,7 +723,7 @@ export const defaultSettings = (): AppSettings => ({
   // pe iOS clipurile stau în aplicație (și în Fișiere → IronGate Drive); galeria e doar la cerere
   copyToGallery: Platform.OS !== 'ios',
   orientation: 'auto',
-  uiTheme: 'frost',
+  uiTheme: 'slate',
   topBar: 'collapsed',
   // instalare nouă: tot ce au panourile de jos (presetul Telemetry)
   hudPreset: 'telemetry',
@@ -905,7 +905,9 @@ function withoutOffroadParking(next: AppSettings, prev: AppSettings): AppSetting
   return back ? { ...next, activeModeId: back } : next
 }
 
-const THEMES: readonly string[] = ['frost', 'neon', 'crystal', 'military', 'carbon', 'retro']
+const THEMES: readonly string[] = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military']
+/** temele scoase trec pe cea mai apropiată dintre cele rămase */
+const OLD_THEMES: Record<string, AppSettings['uiTheme']> = { frost: 'glass', crystal: 'glass', cockpit: 'carbon' }
 
 /** cum pornea Live până la build 135 */
 const LIVE_BEFORE = { enabled: true, tunnel: true }
@@ -914,6 +916,7 @@ const LIVE_BEFORE = { enabled: true, tunnel: true }
 function unifyOld(merged: AppSettings, parsed: Partial<AppSettings>) {
   type Old = Record<string, unknown>
   const old = parsed as unknown as Record<string, Old | undefined>
+  merged.uiTheme = OLD_THEMES[merged.uiTheme] ?? merged.uiTheme
   const drop = (o: unknown, ...keys: string[]) => keys.forEach((k) => delete (o as Old)[k])
   // două comutatoare pentru parcare: era pornită doar dacă erau amândouă
   if (old.telegram?.onImpact === false) merged.telegram.events.parking = false
@@ -1004,15 +1007,13 @@ function load(): AppSettings {
     }
     // temele de acum, o dată; panourile de jos au nevoie de forța g și coordonate
     if (!parsed.deckMigrated) {
-      merged.uiTheme = 'frost'
+      merged.uiTheme = d.uiTheme
       merged.showGForce = true
       merged.showGps = true
       merged.hudPreset = 'custom'
       merged.deckMigrated = true
     }
-    // bordul Cockpit a fost înlocuit de Carbon
-    if ((merged.uiTheme as string) === 'cockpit') merged.uiTheme = 'carbon'
-    // Drive, Glass, Cluster și HUD au fost scoase, cu setările făcute doar pentru ele
+    // orice altă temă necunoscută; Drive, Cluster și HUD au fost scoase, cu setările făcute doar pentru ele
     if (!THEMES.includes(merged.uiTheme)) merged.uiTheme = d.uiTheme
     for (const k of ['hudCompact', 'quickCollapsed', 'driveMigrated']) delete (merged as unknown as Record<string, unknown>)[k]
     delete (merged.obd as { widgetPos?: unknown }).widgetPos

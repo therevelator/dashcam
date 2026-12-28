@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { decSep, t, windName } from '../../../i18n'
 import type { ObdHudItem } from '../../../lib/obd/obd'
 import { getLive, type LiveTele, onLive } from '../../../lib/telemetry'
+import { mgrs } from '../../../lib/mgrs'
 import { useCarExtras, useLiveTrip, useSatellites, useTilt } from '../deck/data'
 import { gText, type HudProps, NA } from '../types'
 import type { Look } from './art'
@@ -17,21 +18,34 @@ export interface Line {
   onPress?: () => void
   /** graficul vitezei, în ce rămâne din rând */
   spark?: boolean
+  /** valori OBD: etichetele și unitățile lor rămân cum sunt */
+  car?: boolean
+  /** titlul panoului */
+  title?: boolean
+  /** rând mai mare: distanța */
+  lead?: boolean
 }
 
 export const dec = (v: number, n = 1) => v.toFixed(n).replace('.', decSep())
 export const headingOf = (p: HudProps) => (p.deck?.heading == null ? null : ((Math.round(p.deck.heading) % 360) + 360) % 360)
 export const windOf = windName
 
+/** forța g pe axele mașinii, live */
+export function useTele() {
+  const [tele, setTele] = useState<LiveTele | null>(getLive)
+  useEffect(() => onLive(setTele), [])
+  return tele
+}
+
+/** cu majuscule, dar unitățile rămân cum se scriu */
+const upper = (s: string) => s.toUpperCase().replace(/KM\/H|\bMPH\b|\bKM\b|\bMI\b|(\d ?)(?:G|M|H)\b/g, (x) => x.toLowerCase())
+
 const chunk = <X>(a: readonly X[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, k) => a.slice(k * n, k * n + n))
 
 /**
- * Toate informațiile din panourile temelor Frost / Neon, ca rânduri de text: o coloană în portret,
- * două în landscape. Ce e ascuns din meniu (forța g, coordonatele, busola, OBD) lipsește și de aici.
+ * Informațiile de lângă cadrane, ca rânduri de text: două coloane. Ce e ascuns din meniu (forța g, coordonatele, busola, OBD) lipsește și de aici.
  */
-export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[]): Line[][] {
-  const [tele, setTele] = useState<LiveTele | null>(getLive)
-  useEffect(() => onLive(setTele), [])
+export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], tele: LiveTele | null, { chip, rpm }: { chip: boolean; rpm: boolean }): Line[][] {
   const sat = useSatellites()
   const trip = useLiveTrip()
   const tilt = useTilt()
@@ -98,24 +112,45 @@ export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[]): Li
   const car = (n: number): Line[] =>
     chunk(obd, n).map((c) => ({
       onPress: p.onObd,
+      car: true,
       segs: c.map((i) => ({ k: i.short, v: `${i.text}${i.unit ? ` ${i.unit}` : ''}`, c: i.stale ? look.soft : i.level === 2 ? '#ff6a5e' : i.level === 1 ? look.warn : look.hot })),
     }))
 
   const keep = (a: Line[]) => a.filter((l) => l.segs.length > 0 || l.spark)
-  if (p.portrait)
-    return [
-      keep([
-        { segs: [...fix, ...pos, ...alt] },
-        { segs: [...way, ...avg, ...system] },
-        { segs: [...force, ...axes, ...save], onPress: p.onSensitivity },
-        ...car(4),
-        { segs: [...lean, ...phone, ...extra], spark: true },
-      ]),
-    ]
+  // două coloane, la fel în portret și în landscape; fiecare valoare apare o singură dată
+  const speed = (v: number | undefined) => `${v == null ? NA : Math.round(v * (mph ? 2.23694 : 3.6))} ${p.speedUnit}`
+  const impact: Seg = { v: `${t('IMPACT')} ${d?.impactOn ? t('ACTIV') : t('OPRIT')}`, c: d?.impactOn ? look.impact : '#ff7a6e' }
+  const title = (s: string, on: boolean): Line[] => (on ? [{ segs: [{ k: s, v: '' }], title: true }] : [])
+  const { theme } = look
   const rows = car(2)
   const half = Math.ceil(rows.length / 2)
-  return [
-    keep([{ segs: [...fix, ...alt] }, { segs: pos }, { segs: force, onPress: p.onSensitivity }, { segs: axes, onPress: p.onSensitivity }, { segs: save, onPress: p.onSensitivity }, { segs: lean }, ...rows.slice(0, half)]),
-    keep([{ segs: way }, { segs: [...avg, ...phone] }, ...system.map((x) => ({ segs: [x] })), ...rows.slice(half), { segs: extra }, { segs: [], spark: true }]),
-  ]
+  const out = [
+    [
+      ...title(theme === 'military' ? t('TELEMETRIE TACTICĂ') : t('GPS ȘI MIȘCARE'), theme === 'military' || theme === 'carbon'),
+      { segs: [...fix, ...alt] },
+      { segs: pos },
+      ...(theme === 'military' && g ? [{ segs: [{ k: 'MGRS', v: mgrs(g.latitude, g.longitude) ?? NA }] }] : []), // i18n-ignore
+      { segs: [system[0]] },
+      { segs: lean },
+      // cât cadranul din dreapta arată turația, forța g trece în text
+      ...(rpm ? [{ segs: force, onPress: p.onSensitivity }] : []),
+      { segs: [{ v: p.sensitivityLabel }], onPress: p.onSensitivity },
+      { segs: [impact] },
+      ...rows.slice(0, half),
+    ],
+    [
+      ...title(t('CĂLĂTORIE'), theme === 'military' || theme === 'carbon' || theme === 'retro'),
+      { segs: way, lead: true },
+      { segs: [{ v: t('Medie {v}', { v: speed(trip?.avgSpeed) }) }] },
+      { segs: [{ v: t('Max. {v}', { v: speed(trip?.maxSpeed) }) }] },
+      // punctul de pe cadran arată axele; în text doar unde nu e punct sau cât se învață
+      ...(rpm || !tele?.learned || theme === 'slate' || theme === 'retro' ? [{ segs: axes }] : []),
+      { segs: [{ v: p.storageLabel }, ...(chip ? [] : phone)] },
+      { segs: extra },
+      ...rows.slice(half),
+      { segs: [], spark: true },
+    ],
+  ].map(keep)
+  if (!look.upper) return out
+  return out.map((c) => c.map((l) => (l.car ? l : { ...l, segs: l.segs.map((x) => ({ ...x, k: x.k && x.k !== 'g' ? upper(x.k) : x.k, v: upper(x.v) })) })))
 }

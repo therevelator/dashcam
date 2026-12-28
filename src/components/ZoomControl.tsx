@@ -136,6 +136,7 @@ export function ZoomButtons({
   onPick,
   accent = '#ffd60a',
   k = 1,
+  skin,
 }: {
   range: ZoomRange
   value: number
@@ -145,6 +146,8 @@ export function ZoomButtons({
   accent?: string
   /** mărirea pe tabletă */
   k?: number
+  /** pastila închisă, ca restul pastilelor temei */
+  skin?: { radius?: number; pillBg: string; pillBorder: string; pillBorderW: number; joined?: boolean }
 }) {
   const shown = value * range.scale
   const presets = zoomPresets(range)
@@ -158,7 +161,7 @@ export function ZoomButtons({
   if (presets.length < 2) return null
   if (!open)
     return (
-      <Pressable hitSlop={8} onPress={() => (setOpen(true), setTouchedAt(Date.now()))} style={[s.pill, k !== 1 && { minWidth: 48 * k, height: 34 * k, borderRadius: 17 * k }, style]}>
+      <Pressable hitSlop={8} onPress={() => (setOpen(true), setTouchedAt(Date.now()))} style={[s.pill, k !== 1 && { minWidth: 48 * k, height: 34 * k, borderRadius: 17 * k }, skin && !skin.joined && { borderRadius: (skin.radius ?? 17) * k, backgroundColor: skin.pillBg, borderColor: skin.pillBorder, borderWidth: skin.pillBorderW }, style]}>
         <Text style={[s.txt, s.txtOn, { color: accent }, k !== 1 && { fontSize: 13 * k }]}>{zoomLabel(shown)}</Text>
       </Pressable>
     )

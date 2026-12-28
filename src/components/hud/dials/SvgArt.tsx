@@ -1,7 +1,7 @@
 import { memo, useId, useMemo } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Svg, { Defs, G, LinearGradient, Path, RadialGradient, Stop, Text as SvgText } from 'react-native-svg'
-import { dialBox, dialFace, dialLive, type Drawing, type Label, type Look, type Scale } from './art'
+import { dialBox, dialFace, dialLive, type Drawing, type Force, type Label, type Look, type Scale } from './art'
 
 /** Pune pe ecran un desen din art.ts. */
 export const Art = memo(function Art({ w, h, art, labels, ink }: { w: number; h: number; art: Drawing; labels?: Label[]; ink?: string }) {
@@ -39,10 +39,11 @@ export const Art = memo(function Art({ w, h, art, labels, ink }: { w: number; h:
 })
 
 /** Ceasul: fața se desenează o singură dată, doar acul și arcul se schimbă cu valoarea. */
-export function DialArt({ look, r, scale, value, color, limit }: { look: Look; r: number; scale: Scale; value: number | null; color: string; limit?: number }) {
+export function DialArt({ look, r, scale, value, color, limit, force }: { look: Look; r: number; scale: Scale; value: number | null; color: string; limit?: number; force?: Force }) {
   const s = dialBox(r)
-  const face = useMemo(() => dialFace(look, r, scale), [look, r, scale])
-  const live = useMemo(() => dialLive(look, r, scale, value, color, limit), [look, r, scale, value, color, limit])
+  const cross = !!force
+  const face = useMemo(() => dialFace(look, r, scale, cross), [look, r, scale, cross])
+  const live = useMemo(() => dialLive(look, r, scale, value, color, limit, force), [look, r, scale, value, color, limit, force?.x, force?.y, force?.limit])
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Art w={s} h={s} art={face} labels={face.labels} ink={look.tick} />

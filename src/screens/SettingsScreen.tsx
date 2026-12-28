@@ -506,7 +506,7 @@ function ScreenSection() {
     <Section title={tr('Ecran și temă')}>
       <ChoiceRow
         label={tr('Temă')}
-        hint={tr('Frost, Neon: panouri jos (forța g, GPS, busolă, călătorie, sistem sau OBD) · Crystal, Military, Carbon, Retro: bord cu două ceasuri, viteza și turația (OBD) sau forța g')}
+        hint={tr('Toate au aceleași valori și butoane: viteza, forța g sau turația (OBD), busola, GPS-ul și călătoria. Se schimbă doar cum arată.')}
         value={s.uiTheme}
         options={UI_THEMES}
         onChange={(uiTheme) => updateSettings((x) => ({ ...x, uiTheme }))}

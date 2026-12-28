@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons'
 import { useRef, useState } from 'react'
 import { PanResponder, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
 import { EV_STEPS, evLabel } from '../lib/exposure'
@@ -160,8 +161,9 @@ export function ExposurePill({ value, onChange, onTouch, auto: showAuto, row }: 
     return (
       <>
         <Pill skin={row.skin} u={row.u} onPress={press} onLongPress={reset}>
-          <T size={13 * row.u} color={value != null ? '#ffd60a' : row.skin.text} weight="700">
-            {text}
+          <Ionicons name="sunny" size={15 * row.u} color="#ffb340" />
+          <T size={13 * row.u} color={value != null ? '#ffd60a' : row.skin.text} weight="700" style={row.skin.upper && { textTransform: 'uppercase' }}>
+            {text.replace('☀ ', '')}
           </T>
         </Pill>
         {panel && (
