@@ -1,6 +1,6 @@
 # IronGate Drive: meniul complet, cu toate funcțiile
 
-Starea codului: 28 decembrie 2026, cu filmarea care pornește singură și cu noul meniu de Filmare și Navigație. Ce există doar pe o ramură nepublicată e separat, în capitolul 10.
+Starea codului: 28 decembrie 2026, cu filmarea care pornește singură și cu noul meniu de Filmare și Navigație. Ultimele schimbări din Offroad sunt adunate în capitolul 10.
 
 Documentul descrie ce există acum. Nu conține propuneri de restructurare, doar observații din cod, în capitolul 9.
 
@@ -699,7 +699,7 @@ Cod: `src/screens/OffroadScreen.tsx`, `src/components/nav/NavSheet.tsx`, `src/co
 
 - **Sus și în mijloc:** Ieși, busola cu camera sau harta în centru, scara hărții, Navigație, Vârfuri, tot ecranul.
 - **Comenzi:** Alege mașina, Pune la zero, Alarmă, Telefon în suport, Harta pe tot ecranul, Trasee, Obstacole.
-- **Jos:** Obstacol (marchează), Navigație, Întoarcere / Oprește, Traseu / Încheie, Setări.
+- **Jos:** Obstacol (marchează), Navigație, Întoarcere / Oprește, Traseu / Stop, Setări.
 - **Comenzile camerei:** schimbă camera, poză, înregistrare, Salvează, Microfon, oprește camera, zoom.
 - **Navigația:** Locuri și Trasee marcate, căutare, rute cu mașina, pe jos sau combinat, Oprește navigația, Indicații cu voce (`nav.voice`, implicit da).
 - **Harta mare:** Hărți offline, culori, Legendă, 2D / 3D, vârfuri, nordul sau direcția de mers în sus, tot traseul, înapoi la mașină, marchează un obstacol.
@@ -754,13 +754,11 @@ Cod: `src/screens/OffroadScreen.tsx`, `src/components/nav/NavSheet.tsx`, `src/co
 
 20. Nu găsește hărțile de descărcat, deși de ele depind mai multe funcții.
 
-## 10. Schimbări de meniu care NU sunt încă pe `main`
+## 10. Ce s-a schimbat în Offroad (28 decembrie 2026, build 156)
 
-Offroad, ramura `claude/project-thread-3ilq7f`:
-
-- „Încheie” devine „Stop”.
+- „Încheie” se numește acum „Stop”.
 - Buton nou **Cort și mașină**: salvezi locul și te duce înapoi la el.
 - Întoarcere pe orice traseu salvat, din orice loc, cu alegerea traseului.
 - Aduci un traseu GPX și îl urmezi, inclusiv din Clipuri → Offroad.
 - La fiecare intrare, telefonul e pus pe „În suport”, iar ecranul nu se mai rotește cât merge traseul.
-- În pagina de setări Offroad nu apar rânduri noi, se schimbă doar texte.
+- În pagina de setări Offroad n-au apărut rânduri noi, s-au schimbat doar texte.
