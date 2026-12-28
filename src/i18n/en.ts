@@ -1723,6 +1723,11 @@ export const en: Record<string, string> = {
   "Valorile citite de la mașină prin adaptorul OBD-II, la circa 2 s. Tabelul complet, pe secundă, e în CSV.": "Values read from the car through the OBD-II adapter, about every 2 s. The full per-second table is in the CSV.",
   // meniul de setări (hamburger)
   'Meniu': 'Menu',
+  'Caută o adresă sau un traseu marcat, fără internet': 'Search for a place or a marked trail, without internet',
+  'Baterie mică': 'Low battery',
+  'Fără spațiu': 'No space',
+  'Camera nu răspunde': 'Camera not responding',
+  'Nu se filmează: telefonul nu mai are spațiu liber. Șterge din Clipuri sau din telefon.': 'Not recording: the phone has no free space. Delete from Clips or from the phone.',
   'Înregistrări': 'Recordings',
   'Filmarea se oprește în {left} s': 'Recording stops in {left} s',
   'Filmarea continuă': 'Recording continues',

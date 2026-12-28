@@ -134,7 +134,7 @@ import { concurrentStreamLimit, dualUnsupportedReason, live } from '../../module
 import { activeMode, getSettings, NIGHT_EXPOSURE, updateMode, updateSettings, useSettings, videoBitRate } from '../lib/settings'
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { savePhotoMeta } from '../lib/photoMeta'
-import { formatBytes, keepFile, storageStatus, whenProcessed } from '../lib/storage'
+import { formatBytes, keepFile, noSpace, storageStatus, whenProcessed } from '../lib/storage'
 import { telegramReady } from '../lib/telegram'
 import { alertAsync, setTelegramLive, startTelegramQueue } from '../lib/telegramQueue'
 import { useTelegramWatch } from '../hooks/useTelegramWatch'
@@ -152,6 +152,9 @@ interface Props {
   onOpenDrive?: () => void
   onOpenObd?: () => void
   onOpenOffroad?: () => void
+  /** s-a cerut navigația din meniu: se deschide căutarea, apoi onNavOpened stinge cererea */
+  openNav: boolean
+  onNavOpened: () => void
 }
 
 /** „Impact: posibil accident …”, scris de detecția de accident */
@@ -188,6 +191,7 @@ const FRONT_SHOT_SEC = 10
 const INCIDENT_TELEGRAM_SEC = 15
 /** la intrarea în Parcare așteptăm atât linkul public Live (tunelul) înainte de primul mesaj */
 const PARK_LINK_WAIT_MS = 40_000
+const NO_SPACE = N_('Nu se filmează: telefonul nu mai are spațiu liber. Șterge din Clipuri sau din telefon.')
 const clockHM = (t: number) => {
   const d = new Date(t)
   return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':')
@@ -211,7 +215,7 @@ const TRIP_RESUME_MS = 5 * 60_000
 const noOffroadParking = () => notify(tr('Din Offroad nu se intră în Parcare. Oprește întâi modul Offroad.'))
 const parkingNote = (m: string, k: 'info' | 'error' = 'info') => parkingAlert(m, k, notify)
 
-export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive, onOpenObd, onOpenOffroad }: Props) {
+export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive, onOpenObd, onOpenOffroad, openNav, onNavOpened }: Props) {
   useLang()
   useKeepAwake()
   const insets = useSafeAreaInsets()
@@ -829,12 +833,16 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     alertAsync(tr('⏹ Nu se filmează\nCamera nu își revine după mai multe refaceri: {why}. Se încearcă mai departe; dacă poți, redeschide aplicația.', { why }), undefined, { event: 'recStopped' })
   }, [])
   // s-a cerut filmarea, dar nu se scrie nimic: se aude și se vede, nu mai pare că filmează
+  /** cât ține golul: de ce nu se filmează, deși s-a cerut (pastila de lângă „OPRIT”) */
+  const [gapWhy, setGapWhy] = useState<string | null>(null)
   const onGap = useCallback((since: number, why: string) => {
+    setGapWhy(why)
     debugLog('W', 'filmare', `nu se mai scrie de la ${clockHM(since)}: ${why}`)
     if (!getSettings().alertsMuted) beepSequence(2)
-    notify(tr('Nu se filmează: {why}. Camera se reface singură.', { why }), 'error')
+    notify(noSpace() ? tr(NO_SPACE) : tr('Nu se filmează: {why}. Camera se reface singură.', { why }), 'error')
   }, [])
   const onGapEnd = useCallback((since: number, why: string, quiet: boolean) => {
+    setGapWhy(null)
     // iPhone: ieșirea din aplicație are deja rândurile ei în jurnal (useBackground)
     if (quiet && !CAMERA_IN_BACKGROUND) return
     logGap(since, why)
@@ -2402,6 +2410,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const [quick, setQuick] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
   useEffect(() => {
+    if (!visible || !openNav) return
+    setNavOpen(true)
+    onNavOpened()
+  }, [visible, openNav, onNavOpened])
+  useEffect(() => {
     if (!visible) setQuick(false)
   }, [visible])
   const pickMode = useCallback(
@@ -2467,6 +2480,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     return `${st.label} · ${formatBytes(st.freeBytes)}`
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.storageLocation, minuteTick])
+  // spațiul contează doar când filmarea cerută nu merge: altfel bucla își face singură loc
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const full = useMemo(() => gapWhy != null && noSpace(), [gapWhy, minuteTick, visible])
   // intervalul real al sesiunii (după output-uri), plafonat la 3x afișat în useCameraEngine
   const zi = engine.zoomInfo
   const zoomRange = useMemo<ZoomRange | null>(
@@ -2501,6 +2517,17 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         updateSettings((x) => ({ ...x, signs: { ...x.signs, debug: !x.signs.debug } }))
       },
     })
+  // de ce scrie „OPRIT” deși n-ai oprit tu: stă cât ține problema, nu câteva secunde ca un mesaj
+  const blocked = isRecording
+    ? null
+    : lowPct != null
+      ? { text: tr('Baterie mică'), more: batteryRefuses }
+      : gapWhy == null
+        ? null
+        : full
+          ? { text: tr('Fără spațiu'), more: () => notify(tr(NO_SPACE), 'error') }
+          : { text: tr('Camera nu răspunde'), more: () => notify(tr('Nu se filmează: {why}. Camera se reface singură.', { why: gapWhy }), 'error') }
+  if (blocked) notes.unshift({ key: 'blocked', color: '#ffb340', text: blocked.text, onPress: () => (touch(), blocked.more()) })
   if (liveStatus.viewers > 0) notes.push({ key: 'live', color: '#0a84ff', text: tr('Live: {0} se uită', { 0: liveStatus.viewers }) })
   const onRecord = () => {
     touch()

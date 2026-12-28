@@ -11,7 +11,7 @@ import { thermalSteps } from '../hooks/useThermalGuard'
 import { selfTestSigns } from '../hooks/useSignRecognizer'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCameraDevices } from 'react-native-vision-camera'
-import { ChoiceRow, colors, FieldRow, Header, Row, SearchScope, Section, TextButton, ToggleRow, Unsearchable } from '../components/ui'
+import { ChoiceRow, colors, FieldRow, fold, Header, Row, SearchScope, Section, TextButton, ToggleRow, Unsearchable } from '../components/ui'
 import type { ClipsTab } from './ClipsScreen'
 import { GAUGE_THEMES } from '../components/obd/Gauges'
 import { EvSlider } from '../components/ExposureControl'
@@ -100,6 +100,8 @@ export type SettingsNav = {
   onOpenStatus: () => void
   onOpenObd?: () => void
   onOpenDrive?: () => void
+  /** căutarea de adrese și trasee, pe ecranul principal */
+  onOpenNav?: () => void
   onOpenOffroad?: () => void
   onOpenClips?: (tab: ClipsTab) => void
   /** App întreabă meniul la „înapoi” (butonul de sistem): true = l-a consumat meniul */
@@ -113,7 +115,7 @@ let lastPage: string | null = null
  * Meniul (hamburger) cu toate setările, pe zone și pagini. Portret: lista, apoi pagina cu „înapoi”.
  * Landscape și tabletă: lista în stânga, pagina în dreapta. Căutarea filtrează rândurile din toate paginile.
  */
-export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, onOpenOffroad, onOpenClips, backRef }: SettingsNav) {
+export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, onOpenNav, onOpenOffroad, onOpenClips, backRef }: SettingsNav) {
   useLang()
   const insets = useSafeAreaInsets()
   const { tablet, landscape, contentW } = useScreenLayout()
@@ -122,6 +124,8 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
   const sysIssues = useSysIssues()
+  const { modes, activeModeId } = useSettings()
+  const parking = !!modes.find((m) => m.id === activeModeId)?.isParking
 
   const open = (id: string | null) => {
     lastPage = id
@@ -155,6 +159,8 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       title: N_('La volan'),
       pages: [
         { id: 'speed', title: N_('Viteză, limite și semne'), icon: 'speedometer-outline', hint: N_('Bip, toleranță, limita din hartă, recunoașterea semnelor'), render: () => (<><SpeedSection onDownloads={toDownloads} /><SignsSection onDownloads={toDownloads} /></>) },
+        // ca în Acces rapid: în Parcare ecranul camerei nu are navigație
+        ...(onOpenNav && !parking ? [{ id: 'nav', title: N_('Navigație'), icon: 'navigate-outline' as IconName, hint: N_('Caută o adresă sau un traseu marcat, fără internet'), go: onOpenNav }] : []),
         { id: 'trips', title: N_('Jurnal și scor'), icon: 'book-outline', hint: N_('Rezumat, frânare, gropi, oboseală, ce se notează'), render: () => <TripsSection /> },
         { id: 'offroad', title: N_('Offroad'), icon: 'compass-outline', hint: N_('Harta offline, telefonul în suport, avertizări, ce se vede pe ecran'), render: () => <OffroadSection onOpen={onOpenOffroad} onDownloads={toDownloads} /> },
         ...(onOpenDrive ? [{ id: 'dash', title: N_('Panou de bord'), icon: 'speedometer-outline' as IconName, hint: N_('Călătoria live, viteza, forța g, pe tot ecranul'), go: onOpenDrive }] : []),
@@ -255,32 +261,34 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
     </Pressable>
   )
 
+  const menuItem = (p: MenuPage, i: number) => {
+    const active = wide && shown?.id === p.id
+    const alarm = p.id === 'status' && sysIssues ? (sysIssues.bad ? colors.red : sysIssues.warn ? colors.orange : colors.green) : null
+    return (
+      <Pressable
+        key={p.id}
+        onPress={() => pick(p)}
+        style={({ pressed }) => [styles.item, i > 0 && styles.itemSep, active && styles.itemOn, pressed && { opacity: 0.7 }]}
+      >
+        <Ionicons name={p.icon} size={20} color={alarm ?? (active ? colors.text : colors.muted)} style={styles.itemIcon} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.itemTitle}>{tr(p.title)}</Text>
+          <Text style={[styles.itemHint, alarm && alarm !== colors.green ? { color: alarm } : null]} numberOfLines={wide ? 1 : 2}>
+            {tr(p.hint)}
+          </Text>
+        </View>
+        <Ionicons name={p.go ? 'open-outline' : 'chevron-forward'} size={16} color={colors.muted} />
+      </Pressable>
+    )
+  }
+
   const menuList = (
     <ScrollView contentContainerStyle={[styles.menu, { paddingBottom: insets.bottom + 40 }]}>
       {zones.map((z) => (
         <View key={z.title} style={styles.zone}>
           <Text style={styles.zoneTitle}>{tr(z.title)}</Text>
           <View style={styles.zoneCard}>
-            {z.pages.map((p, i) => {
-              const active = wide && shown?.id === p.id
-              const alarm = p.id === 'status' && sysIssues ? (sysIssues.bad ? colors.red : sysIssues.warn ? colors.orange : colors.green) : null
-              return (
-                <Pressable
-                  key={p.id}
-                  onPress={() => pick(p)}
-                  style={({ pressed }) => [styles.item, i > 0 && styles.itemSep, active && styles.itemOn, pressed && { opacity: 0.7 }]}
-                >
-                  <Ionicons name={p.icon} size={20} color={alarm ?? (active ? colors.text : colors.muted)} style={styles.itemIcon} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.itemTitle}>{tr(p.title)}</Text>
-                    <Text style={[styles.itemHint, alarm && alarm !== colors.green ? { color: alarm } : null]} numberOfLines={wide ? 1 : 2}>
-                      {tr(p.hint)}
-                    </Text>
-                  </View>
-                  <Ionicons name={p.go ? 'open-outline' : 'chevron-forward'} size={16} color={colors.muted} />
-                </Pressable>
-              )
-            })}
+            {z.pages.map(menuItem)}
           </View>
         </View>
       ))}
@@ -293,7 +301,11 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
     </ScrollView>
   )
 
-  // căutare: toate paginile, cu rândurile filtrate; o pagină fără rezultate dispare
+  /** paginile care deschid alt ecran n-au rânduri de filtrat: se caută după nume și descriere */
+  const q = fold(query.trim())
+  const screens = pages.filter((p) => p.go && [p.title, tr(p.title), p.hint, tr(p.hint)].some((x) => fold(x).includes(q)))
+
+  // căutare: ecranele potrivite, apoi toate paginile, cu rândurile filtrate; o pagină fără rezultate dispare
   if (searching)
     return (
       <View style={[styles.fill, { paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -309,6 +321,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
           <Text style={styles.searchHint}>{tr('Scrie cel puțin două litere: de ex. „buclă”, „Telegram”, „bitrate”, „temă”.')}</Text>
         ) : (
           <ScrollView contentContainerStyle={[styles.content, tablet && styles.readable, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
+            {screens.length > 0 && <View style={[styles.zoneCard, { marginBottom: 20 }]}>{screens.map(menuItem)}</View>}
             <SearchScope query={query}>
               {zones.map((z) =>
                 z.pages

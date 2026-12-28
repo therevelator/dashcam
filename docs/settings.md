@@ -27,6 +27,7 @@ What changes during a drive, without opening the menu. Everything is saved and i
 | | *Export and privacy* | overlay for clips and photos, plates and blur, sound, clip fingerprints |
 | At the wheel | *Speed, limits and signs* | alerts off, speed beep, one tolerance for map and signs, map limit, sign recognition |
 | | *Log and score* | trip log, trip summary, braking, acceleration, potholes, barometer, fatigue, car axis under *Advanced* |
+| | *Navigation* 🧪 | link to the place and trail search, on the camera or Offroad screen; not shown in Parking |
 | | *Offroad*, *Dashboard* | Offroad options; link to the dashboard |
 | Parking | *Parking and auto start* | detection, alerts, quiet hours, charger, Bluetooth |
 | Connections | *OBD-II*, *OBD screen* | adapter, errors, values on the camera screen; link to the OBD screen |
@@ -39,7 +40,7 @@ What changes during a drive, without opening the menu. Everything is saved and i
 - **How much shows on the camera screen**: *Little* (Drive HUD preset), *Everything* (Telemetry preset, compass on), *Text only*, or *My choice*, which opens one switch per value.
 - **Downloads** (*System*): the maps for Offroad and navigation, the speed limit map and the sign model, each with its size and what it is for. The other pages link here.
 - Settings from older versions are carried over once at start (`unifyOld` in `src/lib/settings.ts`).
-- **Search** at the top: rows built with the `ui.tsx` components (`Row`, `ToggleRow`, `ChoiceRow`, `FieldRow`, `TextButton`) hide themselves when they do not match; empty sections disappear.
+- **Search** at the top: rows built with the `ui.tsx` components (`Row`, `ToggleRow`, `ChoiceRow`, `FieldRow`, `TextButton`) hide themselves when they do not match; empty sections disappear. Entries that open another screen (*Clips*, *Trips*, *Navigation*, *OBD screen*, *Dashboard*, *System status*, *Send log*) are matched by name and description and listed first. 🧪
 - **Modes** are Day, Night and Parking. Modes made by hand (*+ New mode*, *Duplicate*) are gone; saved ones are dropped at the first start and an active one becomes Day, or Parking if it was a parking mode.
 - **Advanced** 🧪 is a folded section at the end of a page: high-resolution codecs (Android) and HDR video in *Video and image*, the diagnostic mode under signs, the car axis in *Log and score*, silent messages and Chat ID in *Telegram*, heat protection steps in *System*. Search finds what is inside (`folded` on `Section` in `ui.tsx`).
 - The layout is configurable and saved: OBD values (how many, style, theme), overlay choices, front camera window position (resettable).

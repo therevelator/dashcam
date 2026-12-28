@@ -92,6 +92,10 @@ export function currentFreeBytes(): number {
   return Paths.availableDiskSpace
 }
 
+/** sub atât nu mai încape un clip: înregistrarea se întrerupe la scriere */
+const NO_SPACE_BYTES = 300 * 1024 ** 2
+export const noSpace = () => currentFreeBytes() < NO_SPACE_BYTES
+
 export function ensureDirs() {
   if (!internalLoopDir.exists) internalLoopDir.create({ intermediates: true, idempotent: true })
   if (!internalSavedDir.exists) internalSavedDir.create({ intermediates: true, idempotent: true })

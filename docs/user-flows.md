@@ -40,6 +40,7 @@ flowchart LR
   MENU --> DASH
   MENU --> OBD
   MENU --> OFF
+  MENU --> NAV
   OFF --> MAP
   OFF --> NAV
   OFF -->|Finish| SUM[Track summary]
@@ -161,7 +162,7 @@ After *Finish* nothing records until you press Record. More: [offroad.md](offroa
 
 ## 11. Navigate to a place 🧪
 
-1. *Navigation* in *Quick access*, on the Offroad screen or on the full map. The first time, download the file (180 MB).
+1. *Navigation* in *Quick access*, in the *Menu*, on the Offroad screen or on the full map. The first time, download the file (180 MB).
 2. Search a place (*vf Leaota*, a street) or open *Marked trails*.
 3. Compare the options (by car, on foot, car then on foot); one is marked *Recommended*.
 4. *Start navigation*. Arrows show over the camera picture, the route on the map, and turns are spoken.

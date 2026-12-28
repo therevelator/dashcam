@@ -3,7 +3,7 @@ import { NavigationBar } from 'expo-navigation-bar'
 import { StatusBar } from 'expo-status-bar'
 import * as Location from 'expo-location'
 import * as MediaLibrary from 'expo-media-library'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BackHandler, Linking, Modal, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera'
@@ -63,6 +63,9 @@ export default function App() {
   const finished = finishedTrail()
   /** cu ce tab se deschide Clipuri (și ce călătorie, din rezumatul de la final de drum) */
   const [clipsAt, setClipsAt] = useState<{ tab?: ClipsTab; trip?: number; fromMenu?: boolean }>({})
+  /** „Navigație” din meniu: ecranul principal (camera sau Offroad) deschide căutarea și stinge cererea */
+  const [openNav, setOpenNav] = useState(false)
+  const navOpened = useCallback(() => setOpenNav(false), [])
   /** „înapoi” în meniu: închide căutarea / pagina deschisă înainte să iasă din meniu */
   const menuBack = useRef<(() => boolean) | null>(null)
   /** la fel, pe ecranul Offroad: închide foaia / harta, apoi întreabă dacă închei traseul */
@@ -196,6 +199,8 @@ export default function App() {
               onOpenDrive={() => setScreen('drive')}
               onOpenObd={() => setScreen('obd')}
               onOpenOffroad={() => setScreen('offroad')}
+              openNav={openNav}
+              onNavOpened={navOpened}
               onOpenTrip={(start) => {
                 setClipsAt({ tab: 'journal', trip: start })
                 setScreen('clips')
@@ -204,7 +209,7 @@ export default function App() {
             {screen !== 'camera' && screen !== 'status' && (
               <View style={StyleSheet.absoluteFill}>
                 {screen === 'offroad' ? (
-                  <OffroadScreen backRef={offroadBack} onOpenObd={() => setScreen('obd')} onOpenSettings={() => setScreen('settings')} />
+                  <OffroadScreen backRef={offroadBack} openNav={openNav} onNavOpened={navOpened} onOpenObd={() => setScreen('obd')} onOpenSettings={() => setScreen('settings')} />
                 ) : (
                   <NavFrame at={screen === 'clips' && isTripsTab(clipsAt.tab) ? 'trips' : screen} onNav={nav}>
                     {screen === 'drive' ? (
@@ -217,6 +222,10 @@ export default function App() {
                         onOpenStatus={() => setScreen('status')}
                         onOpenObd={() => setScreen('obd')}
                         onOpenDrive={() => nav('drive')}
+                        onOpenNav={() => {
+                          setOpenNav(true)
+                          setScreen(home)
+                        }}
                         onOpenOffroad={() => setScreen('offroad')}
                         onOpenClips={(tab) => {
                           setClipsAt({ tab, fromMenu: true })

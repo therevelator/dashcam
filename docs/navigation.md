@@ -2,7 +2,7 @@
 
 Search, routes and turn-by-turn without internet, by car and on foot, in Day, Night and Offroad. Not tried on a phone.
 
-Opened from *Navigation* on the Offroad screen, on the full-screen map and in *Quick access*. It needs its own file (about 180 MB, on top of the Romania map), downloaded once from the same screen or from the Offroad map settings. Romania only.
+Opened from *Navigation* on the Offroad screen, on the full-screen map, in *Quick access* and in *Menu → At the wheel*. It needs its own file (about 180 MB, on top of the Romania map), downloaded once from the same screen or from the Offroad map settings. Romania only.
 
 ## What it does
 

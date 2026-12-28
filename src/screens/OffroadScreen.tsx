@@ -97,7 +97,7 @@ function useCarTilt(on: boolean): TiltState | null {
  * Ecranul Offroad: busola mare cu traseul în mijloc, înclinarea mașinii cu avertizare, întoarcerea
  * pe același drum și marcarea obstacolelor. Camera rămâne montată dedesubt și înregistrează.
  */
-export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „înapoi” de pe telefon */ backRef?: { current: (() => boolean) | null }; onOpenSettings: () => void; onOpenObd: () => void }) {
+export function OffroadScreen({ backRef, openNav, onNavOpened, onOpenSettings, onOpenObd }: { /** „Navigație” din meniu */ openNav: boolean; onNavOpened: () => void; /** „înapoi” de pe telefon */ backRef?: { current: (() => boolean) | null }; onOpenSettings: () => void; onOpenObd: () => void }) {
   useLang()
   useOffroadState()
   const insets = useSafeAreaInsets()
@@ -133,6 +133,11 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
   const [sheet, setSheet] = useState<'mark' | 'obstacles' | 'trails' | 'config' | 'maps' | 'car' | 'nav' | 'sights' | null>(null)
   const [metric, setMetric] = useState<Metric | null>(null)
   const [map, setMap] = useState<{ saved: readonly TrailPoint[] | null } | null>(null)
+  useEffect(() => {
+    if (!openNav) return
+    setSheet('nav')
+    onNavOpened()
+  }, [openNav, onNavOpened])
 
   const lat = fix?.latitude
   const lon = fix?.longitude

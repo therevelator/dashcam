@@ -19,7 +19,7 @@ All eight were drawn from the owner's pictures on 2026-12-28. A ninth, Starship,
 
 The older looks (Drive, Cluster, HUD, Cockpit, Frost, Crystal and the first Glass, Neon, Carbon, Retro and Military) are gone at the owner's request. Saved settings move once in `unifyOld`: Frost and Crystal become Glass, Cockpit becomes Carbon, anything else unknown becomes Slate; Neon, Carbon, Retro and Military keep their name with the new look.
 
-Status notes (why signs are not running, *n watching Live*) are drawn by the HUD among its own pills, in every theme (`notes` in `HudProps`), so they never cover a button. The paused sign reading in Parking shows no note. Start-up warnings (space, battery) sit in the middle of the screen and close on tap.
+Status notes (why it says *STOPPED* although nobody stopped it 🧪: *Low battery*, *No space*, *Camera not responding*; why signs are not running, *n watching Live*) are drawn by the HUD among its own pills, in every theme (`notes` in `HudProps`), so they never cover a button. The paused sign reading in Parking shows no note. Start-up warnings (space, battery) sit in the middle of the screen and close on tap.
 
 ## One layout, eight looks 🧪
 

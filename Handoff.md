@@ -226,6 +226,7 @@ Older features still unconfirmed include OBD-II with a real adapter, plate blur,
 
 ## Open items
 
+- **Not on `main` yet, branch `claude/project-thread-znzlts`** (on top of the recording work of `claude/project-thread-bcd3iw`, to be pushed after it, on the owner's "push"): an orange pill next to *STOPPED* that stays as long as the problem does (*Low battery*, *No space*, *Camera not responding*); menu search also finds the entries that open another screen; *Navigation* in the menu. The owner decided that the way into and out of Offroad stays as it is; do not propose a button again. On push: move this to *Recent pushes* and add *Navigation* to the settings guide on irongate.ie.
 - **Phone test** of everything above, by the owner.
 - **Temporary branch `signs-data`:** training of model v4 is over, so the owner can delete it. Never merge it.
 - **Single time base and sensor hub:** branch `claude/project-thread-livk3g`, not merged. Do not take its secrets or settings changes; `main` already has a newer version.
