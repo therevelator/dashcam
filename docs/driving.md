@@ -53,7 +53,7 @@ Priority order: **accepted sign (yellow temporary signs included) > explicit map
 ## Trips ✅ / 🧪
 
 - 🧪 **Way back and 3D map** in Quick access, in Day and Night: a big see-through blue arrow over the camera picture, towards the road you came on, see [offroad.md](offroad.md#backtrack) and [offroad-map.md](offroad-map.md#3d).
-- 🧪 Offroad sets the normal trip aside. At *Finish* it is closed as of the moment Offroad began; what was measured in between belongs to the track, see [offroad.md](offroad.md). Nothing records again until you start it.
+- 🧪 Offroad sets the normal trip aside. At *Stop* it is closed as of the moment Offroad began; what was measured in between belongs to the track, see [offroad.md](offroad.md). Nothing records again until you start it.
 - A trip starts when you drive and ends after 3 min stopped (5 min to resume; traffic lights and charging do not end it).
 - *Recordings → Trips*: map with event markers, speed/altitude profile, speed bands, departure → arrival addresses, acceleration chart, traffic jams (average under 15 km/h for ≥ 2 min and 150 m, red stripes on the map).
 - Average speed = distance / total duration; *Moving average* separately.

@@ -35,6 +35,7 @@ jobs:
           node --experimental-strip-types tools/attitude/check_attitude.mts
           node --experimental-strip-types tools/exposure/check_exposure.mts
           node --experimental-strip-types tools/offroad/check_offroad.mts
+          node --experimental-transform-types tools/offroad/check_state.mts
           node --experimental-strip-types tools/offroad/check_map.mts
           node --experimental-strip-types tools/offroad/check_car.mts
           node --experimental-strip-types tools/nav-app/check_nav.mts

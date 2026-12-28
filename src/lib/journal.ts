@@ -265,8 +265,8 @@ export function journalClip(path: string, label: string, reason: string, event: 
   }
 }
 
-/** Jurnalul drumului normal în curs, pentru copia de siguranță (lib/tripRecovery.ts). */
-export const journalSnapshot = () => (live && !live.offroad ? live : null)
+/** Jurnalul drumului în curs, pentru copia de siguranță (lib/tripRecovery.ts). */
+export const journalSnapshot = () => live
 export function journalRestore(j: NonNullable<ReturnType<typeof journalSnapshot>>) {
   if (!live) live = j
 }

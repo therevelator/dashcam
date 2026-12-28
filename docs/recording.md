@@ -19,14 +19,14 @@ Works while something is being recorded: a drive, Parking or an Offroad track. I
 | | Android | iPhone |
 |---|---|---|
 | Video and sound | yes | **no**: iOS takes the camera from any app that is not on screen (only video-call apps are exempt, see [Apple's answer](https://developer.apple.com/forums/thread/855269)). The clip closes when you leave and a new one starts when you return, with a message and a journal entry |
-| GPS, speed, trip, map limits | yes | yes, with the blue location mark; stops after 30 min of standing still in the background |
+| GPS, speed, trip, map limits | yes | yes, with the blue location mark; stops after 30 min of standing still in the background. On an Offroad track it only becomes rare and approximate, and turns exact again when you move, so the first 150 m or so can be missing |
 | Accelerometer, gyroscope: impacts, braking, turns, potholes | yes | yes, without a clip |
 | OBD over Bluetooth | yes | yes |
 | Parking | yes | no, it needs the camera. A drive never switches to Parking by itself |
 | Traffic signs | yes, from camera frames; paused where they are read from the preview (Rear + Front, old Android above 1080p) | no |
 | Live video, Auto exposure | paused (they read the preview); exposure keeps its last value | – |
 
-- **Android**: `KeepAliveService.kt`, a foreground service of type camera, microphone and location. Permanent notification with **Stop** (missing in Offroad, where only *Finish* ends the track). Stop closes the clip and the trip and leaves Parking. Closing the app from the recent apps list does the same. It must start while the app is on screen: Android does not give the camera to a service started from the background.
+- **Android**: `KeepAliveService.kt`, a foreground service of type camera, microphone and location. Permanent notification with **Stop** (missing in Offroad, where only *Stop* in the app ends the track). Stop closes the clip and the trip and leaves Parking. Closing the app from the recent apps list does the same. It must start while the app is on screen: Android does not give the camera to a service started from the background.
 - The service also keeps JavaScript timers running (a headless task that never ends, registered in `index.ts`), the GPS and sensors of Expo (`patches/expo-location`, `patches/expo-sensors`, both built from source through `expo.autolinking` in `package.json`) and React Native's drawing, which would otherwise pile up until you return.
 - **iPhone**: `BackgroundKeeper.swift` follows the location with the *While using the app* permission, which keeps the whole app awake. Background positions come from there, the ones on screen from `expo-location`. Background modes in `app.json`: `location`, `bluetooth-central`.
 - Phones that kill background apps (Samsung, Oppo, Xiaomi): take the app out of battery optimization in *Settings → System status*.
@@ -105,7 +105,7 @@ Auto runs while driving until you pick a value yourself. A picked value stays ex
 - Button with a video camera icon on the camera screen, in every theme, mode and in Offroad. It closes the current clip, then the camera; the same button or the camera button on the map or dashboard turns it back on.
 - **Record with the camera off records the trip without video** 🧪, for a phone in a mount that cannot see the road: route, speed, g-force, pitch and roll, braking, turns, potholes, OBD, map limits, trip report and score. The status shows *TRIP* instead of *REC*. The dashboard has its own *Record the trip* button. Impacts are counted and can send the Telegram text, without a clip; the Save button only says there is no clip. It also goes on in the background, on iPhone too, and Parking works the same.
 - Turning the camera off while recording keeps the trip going without video; turning it back on resumes the video in the same trip. A trip with no video at all says *Recorded without video* in its summary (`TripSummary.noVideo`).
-- In Offroad the track is always recorded, so Record with the camera off only says so.
+- In Offroad the track is always recorded, so Record with the camera off only says so. Turning the camera on in Offroad starts recording at once 🧪.
 - While it is off nothing else starts it (Auto-record, Auto-resume, driving off from Parking, cooling down): these start the trip without video. In Parking the accelerometer still sends alerts, without a clip. The Live page gets no video.
 - Remembered 🧪: after the app is reopened the camera stays as it was left (`settings.cameraOff.off`, `src/lib/cameraPower.ts`). Nothing starts recording by itself.
 
@@ -133,7 +133,7 @@ The goal, in the owner's words: *Plug in. Drive. Unplug. Done.* Five settings ar
 - **Standing still**: after 5 min the trip is paused (the stop stays out of the average) and recording goes on. After `parking.resumeMin` (20 min) that trip is closed and driving off starts a new one.
 - **Leaving** is seen from the GPS speed or, when the speed is missing, from the position moving 150 m away for 10 s.
 - **Minimum battery** (`minBatteryPct`: 5, 10, 15 or 20 %, default 10) counts only while the phone is not charging. Below it recording stops, and neither recording nor an Offroad track starts. An Offroad track already running goes on.
-- After *Finish* in Offroad nothing starts by itself until you press Record.
+- After *Stop* in Offroad nothing starts by itself until you press Record.
 
 Code: `src/hooks/useAutoRecord.ts`, `src/hooks/useParkingAuto.ts`, `src/lib/parkingAutoCore.ts`, `src/lib/battery.ts`. Checks: `tools/parking/check_parking.mts`, suite `auto` in `tools/e2e/run.py`.
 

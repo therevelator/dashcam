@@ -12,7 +12,7 @@ import { currentGuide, currentTask, currentTrail, fmtDist, startBacktrack, stopB
 import { angDiff } from '../../lib/offroadCore'
 import { useSteadySource } from '../../lib/map/source'
 import { getSettings, useSettings } from '../../lib/settings'
-import { tripTrack } from '../../lib/wayBack'
+import { tripTrack, wholeWay } from '../../lib/wayBack'
 import { NavSheet } from '../nav/NavSheet'
 import { colors } from '../ui'
 import { MapScreen } from './MapScreen'
@@ -25,7 +25,7 @@ const track = () => (getSettings().offroad.enabled ? currentTrail()?.pts : null)
 
 /** Pornește întoarcerea pe drumul pe care ai venit. */
 export function startWayBack() {
-  if (!startBacktrack(track())) return notify(tr('Nu am un drum înregistrat pe care să te întorci. Se ține minte de când pornești înregistrarea.'), 'error')
+  if (!startBacktrack(getSettings().offroad.enabled ? track() : wholeWay())) return notify(tr('Nu am un drum înregistrat pe care să te întorci. Se ține minte de când pornești înregistrarea.'), 'error')
   notify(tr('Te întorci pe drumul pe care ai venit. Atenție la sensurile unice.'))
 }
 

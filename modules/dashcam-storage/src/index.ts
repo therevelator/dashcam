@@ -77,6 +77,7 @@ interface NativeModule {
   setWidgetRecording(recording: boolean): void
   keepAliveStart?(title: string, text: string, stopLabel: string | null): void
   keepAliveStop?(): void
+  keepAliveRest?(): void
   keepAliveRunning?(): boolean
   takePendingAction(): string | null
   blurVideoSupported?(): boolean
@@ -329,6 +330,16 @@ export const keepAlive = {
     try {
       native?.keepAliveStop?.()
     } catch {}
+  },
+  /** iPhone: pe loc de mult, urmărire rară până pleacă mașina. false = versiunea asta nu știe */
+  rest(): boolean {
+    try {
+      if (!native?.keepAliveRest) return false
+      native.keepAliveRest()
+      return true
+    } catch {
+      return false
+    }
   },
   running(): boolean {
     try {

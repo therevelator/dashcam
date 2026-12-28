@@ -22,7 +22,7 @@ export function OffroadSection({ onOpen, onDownloads }: { onOpen?: () => void; /
     <Section title={tr('Offroad')}>
       <ToggleRow
         label={tr('Mod Offroad')}
-        hint={tr('Se pornește și din Acces rapid. E separat de condus: drumul normal intră în pauză, iar traseul se înregistrează aparte, fără semne și limite de viteză. Se termină cu Încheie. Merge și cu altă aplicație deschisă sau cu ecranul stins; pe iPhone fără filmare.')}
+        hint={tr('Se pornește și din Acces rapid. E separat de condus: drumul normal intră în pauză, iar traseul se înregistrează aparte, fără semne și limite de viteză. Se termină cu Stop. Merge și cu altă aplicație deschisă sau cu ecranul stins; pe iPhone fără filmare.')}
         value={o.enabled}
         onChange={(on) => {
           if (!on) return askFinish()
@@ -54,13 +54,13 @@ export function OffroadOptions({ onOpenObd, onDownloads }: { onOpenObd?: () => v
       <Group title={tr('Telefonul și avertizările')} />
       <ChoiceRow
         label={tr('Unde stă telefonul')}
-        hint={tr('Ruliul, tangajul și busola telefonului sunt bune doar cu telefonul fix în suport. În buzunar, pe scaun sau în mână se opresc, cu tot cu avertizarea de răsturnare, iar direcția vine din GPS, cât te miști.')}
+        hint={tr('Ruliul, tangajul și busola telefonului sunt bune doar cu telefonul fix în suport. În buzunar, pe scaun sau în mână se opresc, cu tot cu avertizarea de răsturnare, iar direcția vine din GPS, cât te miști. La fiecare intrare în Offroad se pune singur pe În suport, iar ecranul nu se mai rotește cât merge traseul.')}
         value={o.phoneIn}
         options={[
           { value: 'mount' as const, label: tr('În suport') },
           { value: 'free' as const, label: tr('În buzunar sau altundeva') },
         ]}
-        onChange={(phoneIn) => set({ phoneIn })}
+        onChange={(phoneIn) => set({ phoneIn, held: null })}
       />
       <ToggleRow
         label={tr('Traseul pornește singur')}

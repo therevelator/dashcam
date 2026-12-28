@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { AppState, Platform } from 'react-native'
+import { keepAlive } from '../../modules/dashcam-storage/src'
 import { type Doing, dropBackground, inBackground, keepInBackground, releaseBackground } from '../lib/background'
 import { notify } from '../lib/events'
 import { journalEvent } from '../lib/journal'
@@ -66,6 +67,8 @@ export function useBackground(doing: Doing | null, speed: number | null, filming
     })
     const id = setInterval(() => {
       if (!inBackground() || Date.now() - movedAt.current < IOS_STILL_MIN * 60_000) return
+      // pe un traseu Offroad urmărirea doar se rărește: la plecare revine singură
+      if (ref.current.doing === 'offroad' && keepAlive.rest()) return
       journalEvent('mode', t('Mașina stă de {0} min cu aplicația în fundal: urmărirea s-a oprit', { 0: IOS_STILL_MIN }), 1)
       dropBackground()
     }, 60_000)

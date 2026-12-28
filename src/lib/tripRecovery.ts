@@ -10,8 +10,10 @@ import { endTrip, setTripScore, tripActive, tripRestore, tripSnapshot } from './
  * baterie sau sistemul o oprește, se pierdea cu totul. La 30 s îl scriem pe disc: cifrele și evenimentele
  * se rescriu, traseul se adaugă la coadă. La următoarea pornire doar îl salvăm în Călătorii; nu repornește nimic.
  */
-const head = new File(Paths.document, 'trip-open.json')
-const route = new File(Paths.document, 'trip-open-route.jsonl')
+const files = (offroad: boolean) => {
+  const name = offroad ? 'offroad-open' : 'trip-open'
+  return { head: new File(Paths.document, `${name}.json`), route: new File(Paths.document, `${name}-route.jsonl`) }
+}
 
 interface Saved {
   trip: NonNullable<ReturnType<typeof tripSnapshot>>
@@ -25,6 +27,8 @@ let lastT = 0
 export function saveOpenTrip() {
   const trip = tripSnapshot()
   if (!trip) return
+  // drumul normal ținut deoparte cât e Offroad își păstrează copia lui
+  const { head, route } = files(!!trip.offroad)
   try {
     if (writing !== trip.start) {
       writing = trip.start
@@ -47,9 +51,9 @@ export function saveOpenTrip() {
 }
 
 /** Drumul s-a încheiat normal: copia nu mai e de folos. */
-export function dropOpenTrip() {
+export function dropOpenTrip(offroad = false) {
   writing = 0
-  for (const f of [head, route])
+  for (const f of Object.values(files(offroad)))
     try {
       if (f.exists) f.delete()
     } catch {}
@@ -57,6 +61,12 @@ export function dropOpenTrip() {
 
 /** La pornire, înaintea primului ecran: drumul rămas deschis se încheie la ultima lui probă. */
 export function recoverOpenTrip() {
+  recover(false)
+  recover(true)
+}
+
+function recover(offroad: boolean) {
+  const { head, route } = files(offroad)
   if (!head.exists || tripActive()) return
   try {
     const { trip, journal } = JSON.parse(head.textSync()) as Saved
@@ -77,9 +87,9 @@ export function recoverOpenTrip() {
     if (journal) journalRestore(journal)
     const s = endTrip(end)
     const j = journalEnd(s, tr('aplicația a fost închisă în timpul drumului'), end)
-    if (s && j) setTripScore(s, scoreJournal(j).total)
+    if (s && j && !s.offroad) setTripScore(s, scoreJournal(j).total)
   } catch (e) {
     console.warn('Drumul rămas deschis nu s-a putut citi', e)
   }
-  dropOpenTrip()
+  dropOpenTrip(offroad)
 }

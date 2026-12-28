@@ -37,7 +37,8 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 - **Peaks and landmarks** named over the Offroad camera and on the horizon of the 3D map.
 - **Offline topographic map** of Romania with track grades and contour lines, in 2D or 3D; areas of other countries.
 - **Offline navigation** in Romania, by car and on foot: search, marked trails, spoken turns.
-- **Way back** along the road you came on, with a large arrow over the camera, in every driving mode.
+- **Way back** along the road you came on, with a large arrow over the camera, in every driving mode, along any recorded track, from any place on it, also days later.
+- **Tent and car** saved as places, follow an older track or an imported GPX.
 - **Small map** over the camera picture; touch and hold it to move it anywhere.
 
 ### Parking ([docs](docs/parking.md))
@@ -79,7 +80,8 @@ The short version. Every step, with the exact names on screen, is in [docs/user-
 | [Look at a trip](docs/user-flows.md#6-look-at-a-trip---) | *Menu → Trips* → trip → PDF, ZIP, GPX… |
 | [Change the screen](docs/user-flows.md#7-change-what-is-on-screen-) | *Quick access* → switches, theme; map button for the small map |
 | [Drive without the camera](docs/user-flows.md#8-drive-with-the-camera-off-) | camera button → map, sensors or OBD → Record for the trip only |
-| [Go offroad](docs/user-flows.md#10-offroad-track-) | [download the maps](docs/user-flows.md#9-download-the-maps-) → *Quick access → Offroad mode* → *Set to zero* → drive → *Finish* |
+| [Go offroad](docs/user-flows.md#10-offroad-track-) | [download the maps](docs/user-flows.md#9-download-the-maps-) → *Quick access → Offroad mode* → *Set to zero* → drive → *Stop* |
+| [Camp overnight and drive back](docs/user-flows.md#10-offroad-track-) | *Stop* → close the app → in the morning *Offroad → Backtrack* → pick the track → follow the blue arrow |
 | [See the names of the peaks](docs/user-flows.md#10-offroad-track-) | download *Navigation, Romania* → Offroad → mountain button |
 | [Navigate](docs/user-flows.md#11-navigate-to-a-place-) | *Quick access → Navigation* → search → option → *Start navigation* |
 | [Go back the way I came](docs/user-flows.md#12-find-the-way-back-) | *Quick access → Show the way back* → follow the blue arrow |
@@ -128,7 +130,8 @@ IronGate Drive e o aplicație de dashcam pentru Android și iPhone. Interfața e
 | Salvez un clip | triplu tap pe imagine sau *Acces rapid → Salvează clipul* |
 | Las telefonul de pază în parcare | **P** → plec → alertă pe Telegram → **Reia condusul** sau pornesc pur și simplu |
 | Trimit un clip | *Meniu → Clipuri* → partajare → overlay, blur sau pachet de probe |
-| Merg offroad | descarc hărțile → *Acces rapid → Mod Offroad* → *Pune la zero* → conduc → *Încheie* |
+| Merg offroad | descarc hărțile → *Acces rapid → Mod Offroad* → *Pune la zero* → conduc → *Stop* |
+| Dorm la cort și mă întorc | *Stop* → închid aplicația → dimineața *Offroad → Întoarcere* → aleg traseul → urmez săgeata albastră |
 | Văd numele vârfurilor | descarc fișierul *Navigație, România* → Offroad → butonul cu munte |
 | Navighez fără semnal | *Acces rapid → Navigație* → caut → aleg varianta → *Pornește navigația* |
 | Mă întorc pe unde am venit | *Acces rapid → Arată drumul înapoi* → urmez săgeata albastră |

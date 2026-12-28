@@ -135,6 +135,7 @@ public class DashcamStorageModule: Module {
         BackgroundKeeper.shared.start()
       }
     }
+    Function("keepAliveRest") { DispatchQueue.main.async { BackgroundKeeper.shared.rest() } }
     Function("keepAliveStop") { DispatchQueue.main.async { BackgroundKeeper.shared.stop() } }
     Function("keepAliveRunning") { () -> Bool in BackgroundKeeper.shared.running }
 
