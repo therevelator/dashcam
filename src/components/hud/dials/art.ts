@@ -1,5 +1,5 @@
 import { bandFilm, dashFilm, isFilm, railFilm } from './film'
-import { at, circle, type Drawing, type Grad, type Label, n, rad, type Rect, rrect, screws, type Shape, softSquare } from './shapes'
+import { at, circle, type Drawing, edgeArc, edgeAt, type Grad, type Label, n, rad, type Rect, rrect, screws, type Shape, softSquare } from './shapes'
 
 export type { Drawing, Label, Rect } from './shapes'
 
@@ -163,14 +163,14 @@ export function lookOf(theme: DialTheme): Look {
       tellInfo: '#dcdad4',
       tellMic: '#ffab3d',
       tellOff: '#54565a',
-      needle: '#ff4a2b',
+      needle: '#ff6a2c',
       arc: '#ff4a2b',
       arc2: '#ff4a2b',
       tick: '#eceae4',
       face: [
-        [0, '#45474a'],
-        [0.7, '#3a3c3f'],
-        [1, '#2f3134'],
+        [0, '#2e3338'],
+        [0.7, '#262a2f'],
+        [1, '#1c1f23'],
       ],
       hub: [
         [0, '#4a4c4f'],
@@ -455,6 +455,9 @@ const FRAME: Partial<Record<DialTheme, { cap: number; side: number }>> = {
 const textH = (lines: number, u: number) => (lines > 0 ? lines * LINE * u + 13 * u : 0)
 
 /** Unde stă fiecare piesă: cadranele cu busola, iar informațiile în două coloane (pe lângă ele sau, în portret, dedesubt). */
+/** Classic: cu cât e carcasa mai lată sus decât ceasurile, pe fiecare parte (din rază) */
+export const WING = 0.5
+
 export function plan(
   theme: DialTheme,
   portrait: boolean,
@@ -489,10 +492,10 @@ export function plan(
       : { cx1: x + r, cx2: x + 3 * r + 2 * g + midOf(r), midX: x + 2 * r + g }
 
   // Classic: ceasurile stau în stânga, ca în fața șoferului, pe cel mult jumătate din planșă; restul e pentru butoane, text și torpedou
-  const landR = triple ? Math.min(landR0, Math.max(48 * u, (width * 0.48 - 2 * g - 40 * u) / 6)) : landR0
-  const edgeOf = (cy: number, r: number) => cy - r * (triple ? 0.55 : 0.86)
+  const landR = triple ? Math.min(landR0, Math.max(46 * u, (width * 0.48 - 2 * g - 36 * u) / 7)) : landR0
+  const edgeOf = (cy: number, r: number) => cy - r * (triple ? 0.66 : 0.86)
   const beside = (cx1: number, r: number, cy: number): Rect[] => {
-    const x = cx1 - r + row(r) + 24 * u
+    const x = cx1 - r + row(r) + r * 0.34 + 19 * u
     const w = x0 + width - x
     const y = edgeOf(cy, r) + 16 * u
     return [{ x, y, w, h: w > 0 ? cy + r + 5 * u - y : 0 }]
@@ -500,7 +503,7 @@ export function plan(
 
   if (portrait) {
     const low = Math.max(m, i.bottom - 14)
-    const r = triple ? Math.min(92 * u, (width - 2 * g - 26 * u) / 6) : Math.min(s.portrait * u, (width - 2 * g - midOf(0) - (slate ? 12 * u : 0)) / 4)
+    const r = triple ? Math.min(92 * u, (width - 2 * g - 20 * u) / 7) : Math.min(s.portrait * u, (width - 2 * g - midOf(0) - (slate ? 12 * u : 0)) / 4)
     const midW = midOf(r)
     const at = place(x0 + (width - row(r)) / 2, r)
     const col = (width - (slate ? 0 : g)) / 2
@@ -538,7 +541,7 @@ export function plan(
   // pe tablete textul rămâne lângă cadrane, nu se întinde până în margine
   const col = Math.min(270 * u, (width - row(r) - 2 * g) / 2)
   const start = x0 + (width - row(r) - 2 * g - 2 * col) / 2
-  const at = place(triple ? x0 + 20 * u : start + col + g, r)
+  const at = place(triple ? x0 + 12 * u + r * WING : start + col + g, r)
   const cy = H - low - r
   const top = cy - r - (triple ? 21 : 8) * u
   const y = cy - box / 2
@@ -605,6 +608,16 @@ const RING = [
 /** latura pătratului în care se desenează un ceas cu raza `r` */
 export const dialBox = (r: number) => 2.28 * r
 
+/** Classic: zona roșie, pe marginea cadranului, cu un capăt alb înainte */
+const redZone = (c: number, r: number, s: Scale, from: number): Shape[] => {
+  const a = angle(s, from)
+  const b = Math.max(A0, a - 14)
+  return [
+    { d: `M${edgeArc(c, r, 0.98, a, b)} L${edgeArc(c, r, 0.93, a, a)} Z`, fill: '#e6e2d8' },
+    { d: `M${edgeArc(c, r, 0.985, a, A1)} L${edgeArc(c, r, 0.905, A1, a)} Z`, fill: '#d95f47' },
+  ]
+}
+
 /** Partea fixă: inelul, cadranul, gradațiile și cifrele. `cross` = cadranul forței g, cu cercuri și cruce. */
 export function dialFace(look: Look, r: number, s: Scale, cross = false): Drawing & { labels: Label[] } {
   const c = dialBox(r) / 2
@@ -621,13 +634,13 @@ export function dialFace(look: Look, r: number, s: Scale, cross = false): Drawin
   const shapes: Shape[] = []
   if (classic) {
     // cadran cu colțurile rotunjite; vitezometrul are ferestrele kilometrajului
-    shapes.push({ d: softSquare(c, c, r), fill: '@face', stroke: '#0d0e0f', sw: r * 0.03 })
+    shapes.push({ d: softSquare(c, r), fill: '@face', stroke: '#08090b', sw: r * 0.035 })
     if (s.zones)
       for (const q of [
-        { x: c - r * 0.32, y: c - r * 0.47, w: r * 0.64, h: r * 0.21 },
+        { x: c - r * 0.31, y: c - r * 0.45, w: r * 0.62, h: r * 0.2 },
         { x: c - r * 0.27, y: c + r * 0.17, w: r * 0.54, h: r * 0.27 },
       ])
-        shapes.push({ d: rrect(q, r * 0.03), fill: '#08090a', stroke: '#6a6d70', sw: 1 })
+        shapes.push({ d: rrect(q, r * 0.02), fill: '#060708' })
   } else if (time) {
     // ramă cromată, groasă
     shapes.push(
@@ -682,7 +695,7 @@ export function dialFace(look: Look, r: number, s: Scale, cross = false): Drawin
     )
     if (fine) shapes.push({ d: [45, 135, 225, 315].map((a) => line(a, 0.6, 0.8)).join(''), stroke: grid, sw: 0.9, o: 0.5 })
   }
-  if (s.red != null && classic) shapes.push({ d: `${arc(c, r * 0.95, angle(s, s.red), A1)} ${arc(c, r * 0.88, angle(s, s.red), A1)}`, stroke: '#ff5a2b', sw: r * 0.028 })
+  if (s.red != null && classic) shapes.push(...redZone(c, r, s, s.red))
   else if (s.red != null && !star) shapes.push({ d: arc(c, r * 0.86, angle(s, s.red), A1), stroke: '#ff4639', sw: r * 0.045, o: 0.95 })
   // radarul Neon n-are scală, doar cercuri
   const bare = (neon || star) && cross
@@ -692,8 +705,33 @@ export function dialFace(look: Look, r: number, s: Scale, cross = false): Drawin
   const big = new Map<string, string>()
   const small = new Map<string, string>()
   const labels: Label[] = []
-  const [out, long, short] = military ? [0.84, 0.74, 0.79] : theme === 'glass' ? [0.92, 0.82, 0.86] : carbon ? [0.92, 0.79, 0.85] : time ? [0.89, 0.78, 0.83] : star ? [0.93, 0.83, 0.88] : retro ? [0.87, 0.76, 0.81] : classic ? [0.94, 0.8, 0.87] : [0.92, 0.82, 0.86]
-  const count = Math.round((s.max / s.step) * 4)
+  const [out, long, short] = military ? [0.84, 0.74, 0.79] : theme === 'glass' ? [0.92, 0.82, 0.86] : carbon ? [0.92, 0.79, 0.85] : time ? [0.89, 0.78, 0.83] : star ? [0.93, 0.83, 0.88] : retro ? [0.87, 0.76, 0.81] : [0.92, 0.82, 0.86]
+  if (classic) {
+    // gradațiile merg pe conturul pătrat, ca la ceasurile Dacia: groase la cifre, iar de la 0 pleacă o căsuță albă
+    const parts = s.zones ? 2 : 5
+    const total = Math.round((s.max / s.step) * parts)
+    let thick = ''
+    let thin = ''
+    for (let k = 0; k <= total; k++) {
+      const v = (k * s.step) / parts
+      const a = angle(s, v)
+      const main = k % parts === 0
+      const d = `M${edgeAt(c, r, 0.95, a)} L${edgeAt(c, r, main ? 0.84 : 0.865, a)} `
+      if (main) thick += d
+      else thin += d
+      if (main && (k / parts) % (s.every ?? 1) === 0) {
+        const p = edgeAt(c, r, 0.68, a)
+        labels.push({ x: p[0], y: p[1], size: r * 0.155, text: s.text ? s.text(v) : String(v) })
+      }
+    }
+    const [z0, z1] = [angle(s, 0), angle(s, s.step / parts)]
+    shapes.push(
+      { d: thin, stroke: look.tick, sw: Math.max(0.8, r * 0.018), o: 0.9 },
+      { d: thick, stroke: look.tick, sw: Math.max(1.4, r * (s.zones ? 0.026 : 0.045)) },
+      { d: `M${edgeAt(c, r, 0.95, z0)} L${edgeAt(c, r, 0.84, z0)} L${edgeAt(c, r, 0.84, z1)} L${edgeAt(c, r, 0.95, z1)}`, stroke: look.tick, sw: Math.max(1, r * 0.022) },
+    )
+  }
+  const count = classic ? -1 : Math.round((s.max / s.step) * 4)
   for (let k = 0; !bare && k <= count; k++) {
     const v = (k * s.step) / 4
     const major = k % 4 === 0
@@ -703,7 +741,7 @@ export function dialFace(look: Look, r: number, s: Scale, cross = false): Drawin
     set.set(color, `${set.get(color) ?? ''}M${at(c, r * out, a)} L${at(c, r * (major ? long : short), a)} `)
     // Glass e fără cifre pe margine
     if (major && theme !== 'glass' && (k / 4) % (s.every ?? 1) === 0) {
-      const t = at(c, r * (retro || military ? 0.6 : classic ? 0.65 : time ? (cross ? 0.7 : 0.63) : star ? 0.68 : 0.66), a)
+      const t = at(c, r * (retro || military ? 0.6 : time ? (cross ? 0.7 : 0.63) : star ? 0.68 : 0.66), a)
       labels.push({ x: t[0], y: t[1], size: r * 0.14, text: s.text ? s.text(v) : String(v) })
     }
   }
@@ -753,9 +791,9 @@ export function dialLive(look: Look, r: number, s: Scale, value: number | null, 
     }
     shapes.push({ d: off, stroke: look.arc2, sw: r * 0.05, o: 0.28 }, { d: on, stroke: look.arc2, sw: r * 0.05 })
   }
-  const whole = ((retro && !force) || theme === 'classic') && value != null
+  const whole = retro && !force && value != null
   // Classic: zona roșie începe de la pragul de salvare automată
-  if (theme === 'classic' && force && force.limit < s.max) shapes.push({ d: `${arc(c, r * 0.95, angle(s, force.limit), A1)} ${arc(c, r * 0.88, angle(s, force.limit), A1)}`, stroke: '#ff5a2b', sw: r * 0.028 })
+  if (theme === 'classic' && force && force.limit < s.max) shapes.push(...redZone(c, r, s, force.limit))
   // Carbon: cercul roșu e pragul de la care se salvează singur clipul
   if (force && theme === 'carbon' && force.limit > 0 && force.limit <= s.max) {
     const d = circle(c, c, r * reach * (force.limit / s.max))
@@ -766,6 +804,12 @@ export function dialLive(look: Look, r: number, s: Scale, value: number | null, 
     if (theme === 'glass') shapes.push({ d, fill: '@hub' }, { d: arc(c, r * 0.66, 185, 355), stroke: look.hubEdge, sw: r * 0.022, o: 0.9 })
     if (theme === 'carbon') shapes.push({ d, fill: '@hub', stroke: look.hubEdge, sw: 1.2 })
   }
+  if (value != null && theme === 'classic') {
+    // ac lat, drept, care trece puțin dincolo de centru, fără butuc
+    const a = angle(s, value)
+    const bar = (from: number, to: number) => `M${at(c, r * from, a)} L${at(c, r * to, a)}`
+    shapes.push({ d: bar(-0.15, 0.74), stroke: '#000000', sw: r * 0.1, o: 0.35 }, { d: bar(-0.15, 0.74), stroke: look.needle, sw: r * 0.06 }, { d: bar(0.04, 0.28), stroke: '#7a2410', sw: r * 0.016 })
+  }
   if (value != null) {
     const a = angle(s, value)
     if ((theme === 'glass' || theme === 'carbon') && !force && a > A0 + 0.5) {
@@ -773,11 +817,11 @@ export function dialLive(look: Look, r: number, s: Scale, value: number | null, 
       shapes.push({ d, stroke: color, sw: r * 0.11, o: 0.25 }, { d, stroke: color, sw: r * 0.038 })
     }
     if (limit > 0 && limit <= s.max) {
-      const p = at(c, r * 0.87, angle(s, limit))
+      const p = theme === 'classic' ? edgeAt(c, r, 0.9, angle(s, limit)) : at(c, r * 0.87, angle(s, limit))
       shapes.push({ d: circle(p[0], p[1], r * 0.075), fill: '#ffffff', stroke: '#e3241b', sw: r * 0.04 })
     }
     // pe radarul Carbon forța se vede din punct, fără ac
-    if (!(force && (theme === 'carbon' || theme === 'neon' || theme === 'military' || look.tick2))) {
+    if (theme !== 'classic' && !(force && (theme === 'carbon' || theme === 'neon' || theme === 'military' || look.tick2))) {
       const [from, to] = theme === 'glass' ? [0.68, 0.9] : theme === 'carbon' ? [0.52, 0.86] : whole ? [-0.2, 0.84] : theme === 'military' ? [0.52, 0.8] : [0.5, 0.86]
       const tip = at(c, r * to, a)
       const b = at(c, r * from, a)
@@ -788,7 +832,7 @@ export function dialLive(look: Look, r: number, s: Scale, value: number | null, 
       shapes.push({ d, stroke: tint, sw: r * 0.05, o: 0.3 }, { d, fill: tint })
     }
   }
-  if (whole) shapes.push({ d: circle(c, c, r * (theme === 'classic' ? 0.06 : 0.11)), fill: '@hub', stroke: look.hubEdge, sw: 1 })
+  if (whole) shapes.push({ d: circle(c, c, r * 0.11), fill: '@hub', stroke: look.hubEdge, sw: 1 })
   // Slate și Retro au ac pentru forță, deci fără punct
   const size = Math.hypot(force?.x ?? 0, force?.y ?? 0)
   const carbon = theme === 'carbon'

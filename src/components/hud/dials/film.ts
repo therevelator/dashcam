@@ -1,4 +1,4 @@
-import { circle, type Drawing, type Grad, n, type Rect, rrect, screws, type Shape, softSquare } from './shapes'
+import { circle, type Drawing, edgeArc, edgeAt, type Grad, n, rad, type Rect, rrect, screws, type Shape, softSquare } from './shapes'
 
 /**
  * Bordul, banda de sus și consola pentru Time Machine (tablă zgâriată, șuruburi, afișaje cu leduri),
@@ -138,26 +138,30 @@ export function dashFilm(theme: FilmTheme, p: Desk, u: number): Drawing {
     for (let x = 10 * u; x < w - 10 * u; x += 3.6 * u) fins += `M${n(x)},${n(slot + 1.5 * u)} V${n(slot + 7.5 * u)} `
     const a = x1 - r
     const b = mid.x + mid.w
-    // gura carcasei: lată sus, cu colțurile de sus mult rotunjite, puțin îngustată jos
-    const big = r * 0.62
+    // Carcasa ceasurilor Dacia e un trapez: lată sus, cu laturile înclinate spre interior, cu colțurile rotunjite.
+    // `m` = cât iese în afara ceasurilor, `q` = colțurile de sus, `d` = cât de bombată e muchia de sus
+    const wing = r * 0.5
+    const lid = (m: number, q: number, d = 0) => {
+      const [l, e, v] = [a - wing - m, b + wing + m, cy - r - m]
+      // punctul de pe latura înclinată, la distanța q sub colț
+      const lean = ((wing + m * 0.2) * q) / (2 * r + 2 * m)
+      return { from: `${n(l + lean)},${n(v + q)}`, d: `Q${n(l)},${n(v + q * 0.1)} ${n(l + q)},${n(v)} Q${n((l + e) / 2)},${n(v - 2 * d)} ${n(e - q)},${n(v)} Q${n(e)},${n(v + q * 0.1)} ${n(e - lean)},${n(v + q)}` }
+    }
     const mouth = (m: number) => {
-      const [t0, l, q, k, c] = [cy - r - m, cy + r + m, 13 * u, 7 * u, big + m]
-      return `M${n(a - m + c)},${n(t0)} H${n(b + m - c)} C${n(b + m - c * 0.42)},${n(t0)} ${n(b + m)},${n(t0 + c * 0.42)} ${n(b + m)},${n(t0 + c)} L${n(b + m - k)},${n(l - q)} Q${n(b + m - k)},${n(l)} ${n(b + m - k - q)},${n(l)} H${n(a - m + k + q)} Q${n(a - m + k)},${n(l)} ${n(a - m + k)},${n(l - q)} L${n(a - m)},${n(t0 + c)} C${n(a - m)},${n(t0 + c * 0.42)} ${n(a - m + c * 0.42)},${n(t0)} ${n(a - m + c)},${n(t0)} Z`
+      const top = lid(m, r * 0.5 + m)
+      const l = cy + r + m
+      const q = r * 0.26 + m * 0.6
+      const [bl, br] = [a - m * 0.8, b + m * 0.8]
+      const lean = (wing * q) / (2 * r)
+      return `M${top.from} ${top.d} L${n(br + lean)},${n(l - q)} Q${n(br)},${n(l)} ${n(br - q)},${n(l)} H${n(bl + q)} Q${n(bl)},${n(l)} ${n(bl - lean)},${n(l - q)} Z`
     }
-    // cozorocul de vinil: umeri mari, rotunzi, bombat la mijloc, coboară pe lângă ceasuri până în planșă
-    const t0 = cy - r - 18 * u
-    const out = p.portrait ? 13 * u : 19 * u
-    const c = big + out + 6 * u
-    const waist = cy + r * 0.3
-    const arch = (d: number) => {
-      const [l, m, v, q] = [a - out + d, b + out - d, t0 + d, c - d]
-      return { from: `${n(l)},${n(v + q)}`, d: `C${n(l)},${n(v + q * 0.4)} ${n(l + q * 0.42)},${n(v + u)} ${n(l + q * 1.1)},${n(v)} Q${n((l + m) / 2)},${n(v - 4 * u)} ${n(m - q * 1.1)},${n(v)} C${n(m - q * 0.42)},${n(v + u)} ${n(m)},${n(v + q * 0.4)} ${n(m)},${n(v + q)}` }
-    }
-    const brow = arch(0)
-    const seam = arch(5.5 * u)
+    // cozorocul de vinil urmează carcasa, cu umeri mari, rotunzi
+    const over = p.portrait ? 13 * u : 17 * u
+    const brow = lid(over, r * 0.62 + over, 2 * u)
+    const seam = lid(over - 4.5 * u, r * 0.62 + over - 4.5 * u, 2 * u)
     // în portret planșa continuă sub ceasuri, deci cozorocul se închide acolo
-    const foot = p.portrait ? cy + r + 11 * u : h
-    const cowl = `M${n(a - out + 7 * u)},${n(foot)} L${n(a - out)},${n(waist)} L${brow.from} ${brow.d} L${n(b + out)},${n(waist)} L${n(b + out - 7 * u)},${n(foot)} Z`
+    const foot = p.portrait ? cy + r + 13 * u : h
+    const cowl = `M${n(a - over * 0.8)},${n(foot)} L${brow.from} ${brow.d} L${n(b + over * 0.8)},${n(foot)} Z`
     const [side] = info
     const parts = side ? dashParts(side, u) : null
     const shapes: Shape[] = [
@@ -188,9 +192,15 @@ export function dashFilm(theme: FilmTheme, p: Desk, u: number): Drawing {
       { d: `M${brow.from} ${brow.d}`, stroke: '#aab0b7', sw: 1.1 * u, o: 0.55 },
       // cusătura și umbra de sub cozoroc
       { d: `M${seam.from} ${seam.d}`, stroke: '#1a1b1d', sw: 0.9 * u, dash: `${n(3 * u)} ${n(2.2 * u)}`, o: 0.6 },
-      { d: mouth(7 * u), fill: '#090a0b', stroke: '#050506', sw: 2 * u },
-      { d: mouth(5 * u), stroke: '#c3c8ca', sw: 1.2 * u, o: 0.45 },
-      { d: mouth(3.4 * u), fill: '@cluster' },
+      { d: mouth(8 * u), fill: '#090a0b', stroke: '#050506', sw: 1.6 * u },
+      // rama de plastic transparent, fumuriu
+      { d: mouth(6 * u), fill: '@rim', stroke: '#a7a9a5', sw: 0.8 * u },
+      { d: mouth(2.6 * u), fill: '@cluster', stroke: '#0a0b0c', sw: u },
+      // butoanele de metal dintre ceasuri
+      ...[(x1 + xs[1]) / 2, (xs[1] + mid.x + r) / 2].flatMap((x): Shape[] => [
+        { d: circle(x, cy + r * 0.8, r * 0.13), fill: '#8b8d8c', stroke: '#0b0c0d', sw: r * 0.03 },
+        { d: circle(x, cy + r * 0.8, r * 0.065), fill: '#17191b' },
+      ]),
     )
     return {
       shapes,
@@ -198,7 +208,8 @@ export function dashFilm(theme: FilmTheme, p: Desk, u: number): Drawing {
         { id: 'vinyl', kind: 'v', stops: [[0, '#4a4e54'], [0.3, '#303338'], [1, '#17181b']] },
         { id: 'cowl', kind: 'v', stops: [[0, '#747a82'], [0.1, '#50555b'], [0.3, '#2f3236'], [1, '#1b1c1f']] },
         { id: 'glove', kind: 'v', stops: [[0, '#3a3e43'], [1, '#222427']] },
-        { id: 'cluster', kind: 'v', stops: [[0, '#141517'], [0.3, '#1e2022'], [1, '#292b2e']] },
+        { id: 'rim', kind: 'v', stops: [[0, '#2b2d2e'], [0.5, '#4a4c4b'], [1, '#7d7f7b']] },
+        { id: 'cluster', kind: 'v', stops: [[0, '#0e1013'], [0.35, '#191c20'], [1, '#272b31']] },
       ],
     }
   }
@@ -387,35 +398,80 @@ export interface Gauge {
 }
 
 /**
- * Classic: al treilea cadran, cu patru indicatoare mici: sus, dreapta, jos, stânga. Fiecare are acul lui, cu
- * articulația spre mijloc și scala spre margine; în centru rămâne loc de săgeți și de busolă.
+ * Classic: al treilea ceas, cu patru indicatoare mici, fiecare desenat altfel, ca la Dacia: sus bandă în trei culori,
+ * în dreapta și în stânga scale pe verticală (stânga într-un locaș închis), jos căsuțe albe. Ordinea: sus, dreapta, jos, stânga.
  */
 export function quadArt(r: number, gauges: readonly Gauge[]): Drawing {
-  const shapes: Shape[] = [{ d: softSquare(r, r, r), fill: '@face', stroke: '#0d0e0f', sw: r * 0.03 }]
-  gauges.forEach((g, k) => {
-    const out = -90 + k * 90
-    const t = (out * Math.PI) / 180
-    // locașul: un sector de inel, puțin mai închis
-    const ring = (R: number, a: number) => `${n(r + R * Math.cos(t + a))},${n(r + R * Math.sin(t + a))}`
-    const w = 0.62
-    const [a, b] = [r * 0.9, r * 0.47]
-    shapes.push({ d: `M${ring(a, -w)} A${n(a)},${n(a)} 0 0 1 ${ring(a, w)} L${ring(b, w)} A${n(b)},${n(b)} 0 0 0 ${ring(b, -w)} Z`, fill: '#17181a', stroke: '#17181a', sw: r * 0.05 })
-    // pe laterale scala urcă de jos în sus, sus și jos merge de la stânga la dreapta
-    const flip = k === 1 || k === 2 ? -1 : 1
-    const px = r + r * 0.14 * Math.cos(t)
-    const py = r + r * 0.14 * Math.sin(t)
-    const at0 = (v: number, R: number) => {
-      const q = t + flip * (v - 0.5) * 1.36
-      return `${n(px + r * R * Math.cos(q))},${n(py + r * R * Math.sin(q))}`
+  const white = '#eceae4'
+  const red = '#d95f47'
+  const shapes: Shape[] = [{ d: softSquare(r, r * 0.99), fill: '@face', stroke: '#121417', sw: r * 0.02 }]
+  // locașurile închise: lentila din stânga și cel de jos, lipite de contur
+  shapes.push(
+    { d: `M${edgeArc(r, r, 0.97, 137, 223)} Q${n(r * 0.5)},${n(r)} ${edgeAt(r, r, 0.97, 137)} Z`, fill: '#0f1113', stroke: '#08090a', sw: r * 0.015 },
+    { d: `M${edgeArc(r, r, 0.97, 52, 128)} L${n(r * 0.62)},${n(r * 1.44)} H${n(r * 1.38)} Z`, fill: '#15181b', stroke: '#0c0d0f', sw: r * 0.015 },
+  )
+  // centrul acului, raza scalei, unghiul la 0 și la maxim
+  const spots = [
+    [0, -0.16, 0.6, -128, -52],
+    [0.98, 0, 0.34, 130, 230],
+    [0, 0.34, 0.5, 132, 48],
+    [-0.98, 0, 0.34, 50, -50],
+  ] as const
+  gauges.slice(0, 4).forEach((g, k) => {
+    const [px, py, R, a0, a1] = spots[k]
+    const pt = (f: number, v: number) => {
+      const q = rad(a0 + (a1 - a0) * v)
+      return `${n(r * (1 + px + R * f * Math.cos(q)))},${n(r * (1 + py + R * f * Math.sin(q)))}`
     }
-    const band = (from: number, to: number) => `M${at0(from, 0.7)} A${n(r * 0.7)},${n(r * 0.7)} 0 0 ${flip > 0 ? 1 : 0} ${at0(to, 0.7)} `
-    shapes.push({ d: band(0, 1), stroke: '#eceae4', sw: r * 0.02 })
-    if (g.low) shapes.push({ d: band(0, g.low), stroke: '#ff5a2b', sw: r * 0.07 })
-    if (g.high) shapes.push({ d: band(g.high, 1), stroke: '#ff5a2b', sw: r * 0.07 })
-    shapes.push({ d: [0, 0.25, 0.5, 0.75, 1].map((v) => `M${at0(v, 0.7)} L${at0(v, v % 0.5 ? 0.64 : 0.6)}`).join(' '), stroke: '#eceae4', sw: r * 0.026 })
-    if (g.v != null) shapes.push({ d: `M${at0(Math.max(0, Math.min(1, g.v)), 0.36)} L${at0(Math.max(0, Math.min(1, g.v)), 0.72)}`, stroke: '#ff4a2b', sw: r * 0.045 })
+    const block = (from: number, to: number, f0: number, f1: number) => {
+      const m = 5
+      const row = (f: number, a: number, b: number) => Array.from({ length: m + 1 }, (_, i) => pt(f, a + ((b - a) * i) / m)).join(' L')
+      return `M${row(f1, from, to)} L${row(f0, to, from)} Z `
+    }
+    const line = (from: number, to: number) => `M${Array.from({ length: 13 }, (_, i) => pt(1, from + ((to - from) * i) / 12)).join(' L')}`
+    const low = g.low ?? 0
+    const high = g.high ?? 1
+    if (k === 0) {
+      shapes.push({ d: block(low, high, 0.84, 1), fill: white })
+      if (low > 0) shapes.push({ d: block(0, low, 0.84, 1), fill: red })
+      if (high < 1) shapes.push({ d: block(high, 1, 0.84, 1), fill: red })
+    } else if (k === 2) {
+      // căsuțe: goală, pe jumătate, plină
+      shapes.push(
+        { d: block(0, 1, 0.97, 1.02), fill: white },
+        { d: block(0.06, 0.24, 0.8, 1), stroke: low > 0 ? red : white, sw: r * 0.03 },
+        { d: block(0.41, 0.59, 0.8, 1), stroke: white, sw: r * 0.03 },
+        { d: block(0.76, 0.94, 0.8, 1), fill: white, stroke: white, sw: r * 0.03 },
+      )
+    } else {
+      shapes.push({ d: line(0, 1), stroke: white, sw: r * 0.03 }, { d: [0, 0.25, 0.5, 0.75, 1].map((v) => `M${pt(1, v)} L${pt(v % 0.5 ? 1.18 : 1.26, v)}`).join(' '), stroke: white, sw: r * 0.035 })
+      if (low > 0) shapes.push({ d: block(0, low, 0.98, 1.24), fill: red })
+      if (high < 1) shapes.push({ d: block(high, 1, 0.98, 1.24), fill: red })
+    }
+    if (g.v != null) {
+      const v = Math.max(0, Math.min(1, g.v))
+      const f = k % 2 ? [0.3, 1.32] : k ? [0.34, 1.06] : [0.62, 1.08]
+      shapes.push({ d: `M${pt(f[0], v)} L${pt(f[1], v)}`, stroke: '#ff6a2c', sw: r * 0.05 })
+    }
   })
-  return { shapes, grads: [{ id: 'face', kind: 'r', stops: [[0, '#45474a'], [0.7, '#3a3c3f'], [1, '#2f3134']] }] }
+  return { shapes, grads: [{ id: 'face', kind: 'r', stops: [[0, '#2b3036'], [0.7, '#262a30'], [1, '#22262b']] }] }
+}
+
+/** Classic: unde stă pictograma fiecărui indicator mic, față de centru (din rază) */
+export const QUAD_ICONS = [
+  [0, -0.4],
+  [0.72, 0.48],
+  [0.46, 0.75],
+  [-0.76, -0.45],
+] as const
+
+/** Classic: martorii de jos ai unui cadran, clapete colorate care urmează conturul. `a` = unghiul la care stau. */
+export function tabArt(r: number, tabs: readonly { a: number; color: string }[]): Drawing {
+  const h = 10
+  return {
+    shapes: tabs.map(({ a, color }) => ({ d: `M${edgeArc(r, r, 0.97, a - h, a + h)} L${edgeAt(r, r, 0.74, a + h * 0.72)} L${edgeAt(r, r, 0.74, a - h * 0.72)} Z`, fill: color, stroke: '#0a0b0d', sw: r * 0.025 })),
+    grads: [],
+  }
 }
 
 /** Pictogramele de bord care lipsesc din Ionicons, pe o grilă de 24: ulei, combustibil, temperatura apei, baterie. */

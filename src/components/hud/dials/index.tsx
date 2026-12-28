@@ -18,7 +18,8 @@ import { FitBox } from '../layout'
 import { gText, type HudProps, miniMapSize, NA } from '../types'
 import { ALERT_MAX_W } from '../zones'
 import { Art, DialArt } from './SvgArt'
-import { CAR_ICONS, dashParts, quadArt } from './film'
+import { CAR_ICONS, dashParts, QUAD_ICONS, quadArt, tabArt } from './film'
+import { edgeAt } from './shapes'
 import { angle, bandArt, dashArt, dialBox, type DialTheme, type Force, LINE, type Look, lookOf, plan, type Plan, railArt, type Rect, roseArt, type Scale } from './art'
 import { dec, headingOf, type Line, useInfo, useTele, windOf } from './info'
 
@@ -33,6 +34,8 @@ const MPH: Scale = { max: 140, step: 20, zones: true }
 const KMH_ALL: Scale = { max: 200, step: 20, zones: true }
 const RPM: Scale = { max: 7, step: 1, red: 6 }
 /** Classic: turometrul în sute de rotații, ca pe bord */
+/** Classic: ca la Dacia, până la 180 */
+const KMH_180: Scale = { max: 180, step: 20, zones: true }
 const RPM_100: Scale = { max: 8, step: 1, red: 6, text: (v) => String(v * 10) }
 const G_LOW: Scale = { max: 1.5, step: 0.5, text: (v) => (v % 1 ? dec(v) : String(v)) }
 const G_HIGH: Scale = { max: 3, step: 1 }
@@ -103,7 +106,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   const alt = p.deck?.altitude ?? null
   const left: DialData =
     p.speed != null
-      ? { scale: mph ? MPH : theme === 'carbon' || theme === 'timemachine' || theme === 'classic' ? KMH_ALL : KMH, value: speed, color: p.speedColor ?? look.arc, limit: p.speedLimit, big: p.speed, bigColor: p.speedColor, unit: p.speedUnit, odo: trip ? dec(trip.distance / (mph ? 1609.34 : 1000)).padStart(6, '0') : undefined }
+      ? { scale: mph ? MPH : theme === 'classic' ? KMH_180 : theme === 'carbon' || theme === 'timemachine' ? KMH_ALL : KMH, value: speed, color: p.speedColor ?? look.arc, limit: p.speedLimit, big: p.speed, bigColor: p.speedColor, unit: p.speedUnit, odo: trip ? dec(trip.distance / (mph ? 1609.34 : 1000)).padStart(6, '0') : undefined }
       : // viteza ascunsă din meniu: ceasul devine busolă
         { scale: HEADING, value: compassOn ? h : null, color: look.arc, big: compassOn && h != null ? `${h}°` : NA, unit: compassOn && h != null ? windOf(h) : '' }
   const right: DialData =
@@ -478,17 +481,25 @@ function Quad({ p, look, at, text, lat }: { p: HudProps; look: Look; at: Rect; t
   const key = gauges.map((g) => `${g.v == null ? '' : g.v.toFixed(2)}${g.car ?? ''}`).join('|')
   // eslint-disable-next-line react-hooks/exhaustive-deps -- desenul depinde doar de valorile din `key`
   const art = useMemo(() => quadArt(r, gauges), [r, key])
-  const size = r * 0.2
-  const arrow = (side: 1 | -1) => <Ionicons name={side > 0 ? 'arrow-forward' : 'arrow-back'} size={r * 0.24} color={lat * side > 0.12 ? '#35e36b' : '#1f7a45'} />
+  const size = r * 0.17
+  // săgeți goale, ca la semnalizare; în viraj se umplu cu verde
+  const arrow = (side: 1 | -1) => {
+    const on = lat * side > 0.12
+    return (
+      <Svg width={r * 0.27} height={r * 0.27} viewBox="0 0 24 24">
+        <Path d={side > 0 ? 'M22 12 L13 4 V9 H2 V15 H13 V20 Z' : 'M2 12 L11 4 V9 H22 V15 H11 V20 Z'} fill={on ? '#35e36b' : 'none'} stroke={on ? '#35e36b' : '#b9bab6'} strokeWidth={1.8} strokeLinejoin="round" />
+      </Svg>
+    )
+  }
   return (
     <Pressable onPress={p.onObd} disabled={!p.onObd} style={{ position: 'absolute', left: at.x, top: at.y, width: at.w, height: at.h }}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <Art w={at.w} h={at.h} art={art} />
       </View>
       {gauges.map((g, k) => {
-        const a = ((k * 90 - 90) * Math.PI) / 180
+        const [ix, iy] = QUAD_ICONS[k]
         return (
-          <View key={k} accessible accessibilityLabel={g.label} style={{ position: 'absolute', left: r + r * 0.6 * Math.cos(a) - size / 2, top: r + r * 0.58 * Math.sin(a) - size / 2, width: size, height: size }}>
+          <View key={k} accessible accessibilityLabel={g.label} style={{ position: 'absolute', left: r + r * ix - size / 2, top: r + r * iy - size / 2, width: size, height: size }}>
             {g.car ? (
               <Svg width={size} height={size} viewBox="0 0 24 24">
                 <Path d={CAR_ICONS[g.car]} fill="none" stroke={look.ink} strokeWidth={2.2} strokeLinejoin="round" strokeLinecap="round" />
@@ -521,44 +532,53 @@ function Lamps({ p, at, u }: { p: HudProps; at: Plan; u: number }) {
   const obd = useObd()
   const d = p.deck
   const { r } = at
-  const w = r * 0.27
-  const h = r * 0.24
   const linked = p.obdOn != null && obd.status === 'ready'
   const faults = linked && obd.dtcs.length > 0
   const lamp = (name: Icon, on: string | null, label: string, onPress?: () => void) => ({ name, on, label, onPress })
-  const row = (cx: number, list: ReturnType<typeof lamp>[]) => (
-    <View key={cx} pointerEvents="box-none" style={{ position: 'absolute', left: cx - r * 0.7, width: r * 1.4, top: at.cy + r * 0.64, flexDirection: 'row', justifyContent: 'center', gap: r * 0.04 }}>
-      {list.map((l) => (
-        <Pressable
-          key={l.label}
-          onPress={l.onPress}
-          disabled={!l.onPress}
-          hitSlop={{ top: 12 * u, bottom: 10 * u }}
-          accessibilityLabel={l.label}
-          accessibilityRole={l.onPress ? 'button' : undefined}
-          style={{ width: w, height: h, borderRadius: r * 0.06, alignItems: 'center', justifyContent: 'center', backgroundColor: l.on ?? '#1d1f21', borderWidth: 0.8, borderColor: '#0b0c0d' }}
-        >
-          <Ionicons name={l.name} size={r * 0.17} color={l.on ? '#ffffff' : '#8a8d90'} />
-        </Pressable>
-      ))}
-    </View>
-  )
+  // martorii stau pe marginea de jos a cadranului, ca niște clapete colorate
+  const row = (cx: number, step: number, list: ReturnType<typeof lamp>[]) => {
+    const tabs = list.map((l, k) => ({ ...l, a: 90 + ((list.length - 1) / 2 - k) * step, color: l.on ?? '#30343b' }))
+    const hit = r * 0.36
+    return (
+      <View key={cx} pointerEvents="box-none" style={{ position: 'absolute', left: cx - r, top: at.cy - r, width: 2 * r, height: 2 * r }}>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Art w={2 * r} h={2 * r} art={tabArt(r, tabs)} />
+        </View>
+        {tabs.map((l) => {
+          const [x, y] = edgeAt(r, r, 0.86, l.a)
+          return (
+            <Pressable
+              key={l.label}
+              onPress={l.onPress}
+              disabled={!l.onPress}
+              hitSlop={{ top: 10 * u, bottom: 12 * u }}
+              accessibilityLabel={l.label}
+              accessibilityRole={l.onPress ? 'button' : undefined}
+              style={{ position: 'absolute', left: x - hit / 2, top: y - hit / 2, width: hit, height: hit, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Ionicons name={l.name} size={r * 0.17} color={l.on ? '#ffffff' : '#a4a7ab'} />
+            </Pressable>
+          )
+        })}
+      </View>
+    )
+  }
   const D = 15 * u
   const bulb = (x: number, on: string | null, name: Icon, label: string) => (
-    <View key={label} pointerEvents="none" accessibilityLabel={label} style={{ position: 'absolute', left: x - D / 2, top: at.cy - r * 0.84 - D / 2, width: D, height: D, borderRadius: D / 2, borderWidth: 1, borderColor: on ? '#ffd0c4' : '#4b4e51', backgroundColor: on ?? '#1b1d1f', alignItems: 'center', justifyContent: 'center' }}>
+    <View key={label} pointerEvents="none" accessibilityLabel={label} style={{ position: 'absolute', left: x - D / 2, top: at.cy - r * 0.84 - D / 2, width: D, height: D, borderRadius: D / 2, borderWidth: 1, borderColor: on ? '#ffd0c4' : '#0d0e10', backgroundColor: on ?? '#3a231c', alignItems: 'center', justifyContent: 'center' }}>
       <Ionicons name={name} size={9 * u} color={on ? '#ffffff' : '#8a8d90'} />
     </View>
   )
   return (
     <>
-      {row(at.cx1, [
-        lamp('navigate', p.gps ? '#1f9d4c' : p.gpsStale ? '#d9462b' : null, 'GPS'), // i18n-ignore
-        lamp(d?.micOn ? 'mic' : 'mic-off', d?.micOn ? '#2c6fd1' : null, t('Microfon'), d?.onMic),
-        lamp(d?.muted ? 'notifications-off' : 'notifications', d?.muted ? '#d9462b' : '#c98412', t('Alerte'), d?.onToggleAlerts),
+      {row(at.cx1, 23, [
+        lamp('navigate', p.gps ? '#2a9d98' : p.gpsStale ? '#d9462b' : null, 'GPS'), // i18n-ignore
+        lamp(d?.micOn ? 'mic' : 'mic-off', d?.micOn ? '#3b6db3' : null, t('Microfon'), d?.onMic),
+        lamp(d?.muted ? 'notifications-off' : 'notifications', d?.muted ? '#d9462b' : '#d9832b', t('Alerte'), d?.onToggleAlerts),
         lamp('car', d?.parking ? '#d9462b' : null, t('Parcare')),
       ])}
-      {row(at.cx2, [
-        lamp('paper-plane', p.telegramOn ? '#2c6fd1' : null, t('Telegram')),
+      {row(at.cx2, 27, [
+        lamp('paper-plane', p.telegramOn ? '#3b6db3' : null, t('Telegram')),
         lamp('shield-checkmark', d?.impactOn ? '#1f9d4c' : null, t('Impact')),
         lamp('hardware-chip', faults ? '#d9462b' : linked ? '#1f9d4c' : null, 'OBD', p.onObd), // i18n-ignore
       ])}

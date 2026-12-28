@@ -59,9 +59,12 @@ export function screws(at0: readonly (readonly [number, number])[], r: number, h
   ]
 }
 
-/** pătrat cu colțurile foarte rotunjite, ca al cadranelor din Classic */
-export const softSquare = (x: number, y: number, r: number) => {
-  const a = r * 0.34
-  const k = r * 0.86
-  return `M${n(x - a)},${n(y - r)} H${n(x + a)} C${n(x + k)},${n(y - r)} ${n(x + r)},${n(y - k)} ${n(x + r)},${n(y - a)} V${n(y + a)} C${n(x + r)},${n(y + k)} ${n(x + k)},${n(y + r)} ${n(x + a)},${n(y + r)} H${n(x - a)} C${n(x - k)},${n(y + r)} ${n(x - r)},${n(y + k)} ${n(x - r)},${n(y + a)} V${n(y - a)} C${n(x - r)},${n(y - k)} ${n(x - k)},${n(y - r)} ${n(x - a)},${n(y - r)} Z`
+/** conturul cadranelor din Classic: între cerc și pătrat; `f` = fracția din contur, `a` = unghiul */
+const swell = (a: number) => (Math.abs(Math.cos(rad(a))) ** 3 + Math.abs(Math.sin(rad(a))) ** 3) ** (-1 / 3)
+export const edgeAt = (c: number, r: number, f: number, a: number) => at(c, r * f * swell(a), a)
+/** o bucată din contur, de la unghiul `a` la `b` (merge și invers) */
+export const edgeArc = (c: number, r: number, f: number, a: number, b: number) => {
+  const k = Math.max(1, Math.ceil(Math.abs(b - a) / 5))
+  return Array.from({ length: k + 1 }, (_, i) => edgeAt(c, r, f, a + ((b - a) * i) / k).join(',')).join(' L')
 }
+export const softSquare = (c: number, r: number) => `M${edgeArc(c, r, 1, 0, 360)} Z`
