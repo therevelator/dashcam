@@ -23,6 +23,10 @@ on:
         description: Publică modelul verificat al unei rulări vechi (id), fără antrenare
         type: string
         default: ''
+      yolox:
+        description: Doar detectoarele YOLOX (Apache 2.0), comparate cu cel publicat; nu publică nimic (~5 ore)
+        type: boolean
+        default: false
 
 concurrency:
   group: signs-model-europe
@@ -73,7 +77,7 @@ jobs:
           gh release edit "$TAG" --draft=false
 
   classifier:
-    if: inputs.from_run == ''
+    if: inputs.from_run == '' && !inputs.yolox
     runs-on: ubuntu-latest
     timeout-minutes: 350
     permissions:
@@ -108,7 +112,7 @@ jobs:
           path: out/
 
   detector:
-    if: inputs.detector && inputs.from_run == ''
+    if: inputs.detector && inputs.from_run == '' && !inputs.yolox
     runs-on: ubuntu-latest
     timeout-minutes: 355
     permissions:
@@ -146,9 +150,66 @@ jobs:
             out/sign-detector.pt
           if-no-files-found: ignore
 
+  # YOLOX în locul lui YOLOv8n (Ultralytics e AGPL). Nano e pentru orice telefon, Tiny pentru cele rapide.
+  yolox:
+    if: inputs.yolox && inputs.from_run == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { size: nano, imgsz: 640 }
+          - { size: tiny, imgsz: 512 }
+    permissions:
+      # release-ul ciornă se vede doar cu drept de scriere
+      contents: write
+    env:
+      YOLOX_URL: https://files.pythonhosted.org/packages/f8/a1/08f57037146540133673aecca2c371064d567928beaebc69611e4c7745b0/yolox-0.3.0.tar.gz
+      YOLOX_SHA256: 1b8ee68846434408c40074f0806259fe3b9387181e562dbc435ea666533d8d08
+      YOLOX_WEIGHTS: https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Dependențe
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-dejavu-extra fonts-liberation fonts-noto-color-emoji
+          pip install torch==2.14.1 torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install litert-torch==0.10.0 tensorflow==2.22.0 pillow loguru tabulate thop opencv-python-headless
+          curl -fL --retry 3 -o yolox.tar.gz "$YOLOX_URL"
+          echo "$YOLOX_SHA256  yolox.tar.gz" | sha256sum -c -
+          mkdir -p yolox-src && tar xzf yolox.tar.gz -C yolox-src --strip-components 1
+          curl -fL --retry 3 -o weights.pth "$YOLOX_WEIGHTS/yolox_${{ matrix.size }}.pth"
+          sha256sum weights.pth
+      - name: Setul europe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/signs-model/fetch_europe.sh
+      - name: Date
+        run: |
+          mkdir -p data
+          curl -fL --retry 3 -o data/gtsdb.zip "$GTSDB_URL"
+          unzip -q data/gtsdb.zip -d data/gtsdb && rm data/*.zip
+          python tools/signs-model/prepare_gtsdb.py "$(dirname "$(find data/gtsdb -name gt.txt | head -1)")" data/yolo --synth
+          for s in train val; do for k in images labels; do cp europe/det/$k/$s/* data/yolo/$k/$s/; done; done
+          curl -fsSL --retry 3 -o old.tflite "https://github.com/${GITHUB_REPOSITORY}/releases/download/$OLD/sign-detector.tflite"
+      - run: python tools/signs-model/train_detector_yolox.py data/yolo out --size ${{ matrix.size }} --imgsz ${{ matrix.imgsz }} --weights weights.pth --hours 4.5
+        env:
+          PYTHONPATH: yolox-src
+      - name: Găsește la fel de multe semne ca detectorul publicat?
+        run: python tools/signs-model/check_detector.py europe/val.json europe/det/images/val old.tflite out/sign-detector.tflite out/detector-check.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: detector-yolox-${{ matrix.size }}
+          path: out/
+          if-no-files-found: ignore
+
   publish:
     needs: [classifier, detector]
-    if: ${{ !cancelled() && needs.classifier.result == 'success' && needs.detector.result != 'failure' }}
+    if: ${{ !cancelled() && !inputs.yolox && needs.classifier.result == 'success' && needs.detector.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:

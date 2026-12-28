@@ -42,7 +42,7 @@ They run separately and publish releases that the app downloads at runtime (noth
 |---|---|---|
 | `signs-model.yml` | `signs-model-v1`, `signs-model-v2` | traffic signs (GTSRB + synthetic) |
 | `signs-model-mtsd.yml` (manual, secret `MTSD_URLS`) | `signs-model-v3` | 212 classes incl. Mapillary |
-| `signs-model-europe.yml` (manual) | `signs-model-v5` | Classes of v4 (81, the one in use) plus weight, height and width. New classifier with the detector of v4, unless `detector` is ticked. Without `publish` the result stays as an artifact of the run |
+| `signs-model-europe.yml` (manual) | `signs-model-v5` | Classes of v4 (81, the one in use) plus weight, height and width. New classifier with the detector of v4, unless `detector` is ticked. Without `publish` the result stays as an artifact of the run. `yolox` trains only the YOLOX detectors (Apache 2.0, to replace YOLOv8n, which is AGPL) and compares them with the published one; it never publishes |
 | `plates-model.yml` | `plates-model-v1`, `plates-model-v2` | plate blur detector |
 | `speed-map.yml` (monthly) | `speed-map-ro-v1` | offline speed limits |
 
