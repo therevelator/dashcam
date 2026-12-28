@@ -147,7 +147,7 @@ export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], tel
       { segs: [{ v: t('Medie {v}', { v: speed(trip?.avgSpeed) }) }] },
       { segs: [{ v: t('Max. {v}', { v: speed(trip?.maxSpeed) }) }] },
       // punctul de pe cadran arată axele; în text doar unde nu e punct sau cât se învață
-      ...(rpm || !tele?.learned || theme === 'slate' || theme === 'retro' || theme === 'classic' ? [{ segs: axes }] : []),
+      ...(rpm || !tele?.learned || theme === 'slate' || theme === 'retro' ? [{ segs: axes }] : []),
       { segs: [{ v: p.storageLabel }, ...(chip ? [] : phone)] },
       { segs: extra },
       ...rows.slice(half),

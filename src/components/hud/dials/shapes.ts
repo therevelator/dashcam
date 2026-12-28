@@ -58,3 +58,10 @@ export function screws(at0: readonly (readonly [number, number])[], r: number, h
     { d: slot, stroke: line, sw: r * 0.32 },
   ]
 }
+
+/** pătrat cu colțurile foarte rotunjite, ca al cadranelor din Classic */
+export const softSquare = (x: number, y: number, r: number) => {
+  const a = r * 0.34
+  const k = r * 0.86
+  return `M${n(x - a)},${n(y - r)} H${n(x + a)} C${n(x + k)},${n(y - r)} ${n(x + r)},${n(y - k)} ${n(x + r)},${n(y - a)} V${n(y + a)} C${n(x + r)},${n(y + k)} ${n(x + k)},${n(y + r)} ${n(x + a)},${n(y + r)} H${n(x - a)} C${n(x - k)},${n(y + r)} ${n(x - r)},${n(y + k)} ${n(x - r)},${n(y + a)} V${n(y - a)} C${n(x - r)},${n(y - k)} ${n(x - k)},${n(y - r)} ${n(x - a)},${n(y - r)} Z`
+}

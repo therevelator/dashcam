@@ -1,5 +1,5 @@
 import { bandFilm, dashFilm, isFilm, railFilm } from './film'
-import { at, circle, type Drawing, type Grad, type Label, n, rad, type Rect, rrect, screws, type Shape } from './shapes'
+import { at, circle, type Drawing, type Grad, type Label, n, rad, type Rect, rrect, screws, type Shape, softSquare } from './shapes'
 
 export type { Drawing, Label, Rect } from './shapes'
 
@@ -168,9 +168,9 @@ export function lookOf(theme: DialTheme): Look {
       arc2: '#ff4a2b',
       tick: '#eceae4',
       face: [
-        [0, '#232527'],
-        [0.7, '#18191b'],
-        [1, '#0e0f10'],
+        [0, '#45474a'],
+        [0.7, '#3a3c3f'],
+        [1, '#2f3134'],
       ],
       hub: [
         [0, '#4a4c4f'],
@@ -420,7 +420,7 @@ export interface Plan {
   edge: number
   /** între ceasuri: martorii și busola */
   mid: Rect
-  /** textele: una (portret) sau două zone (stânga, dreapta) */
+  /** textele: una (portret) sau două zone (stânga, dreapta); Classic nu are */
   info: Rect[]
   /** Slate: panoul mare din spatele cadranelor și al textelor */
   panel?: Rect
@@ -443,15 +443,13 @@ const SIZES: Record<DialTheme, { portrait: number; land: number; mid: number; ga
   military: { portrait: 60, land: 54, mid: 84, gap: 12 },
   timemachine: { portrait: 61, land: 56, mid: 88, gap: 9 },
   starship: { portrait: 60, land: 55, mid: 80, gap: 13 },
-  classic: { portrait: 62, land: 56, mid: 80, gap: 9 },
+  classic: { portrait: 62, land: 62, mid: 0, gap: 11 },
 }
 
 /** locul etichetei de deasupra panourilor cu text și al benzii colorate de lângă ele, în unități */
 const FRAME: Partial<Record<DialTheme, { cap: number; side: number }>> = {
   timemachine: { cap: 14, side: 0 },
   starship: { cap: 11, side: 13 },
-  // grila de aerisire
-  classic: { cap: 12, side: 0 },
 }
 
 const textH = (lines: number, u: number) => (lines > 0 ? lines * LINE * u + 13 * u : 0)
@@ -469,7 +467,9 @@ export function plan(
   const slate = theme === 'slate'
   const g = s.gap * u
   const m = 9 * u
-  const midW = s.mid * u
+  // Classic: trei cadrane la fel de mari, vitezometrul în mijloc
+  const triple = theme === 'classic'
+  const landR = Math.min(s.land * u, H * (triple ? 0.19 : 0.17))
   const frame = FRAME[theme]
   const cap = (frame?.cap ?? 0) * u
   const side = (frame?.side ?? 0) * u
@@ -481,15 +481,17 @@ export function plan(
   const x0 = i.left + m
   const width = (portrait ? W - i.right : W - rail) - m - x0
   // Slate are cadranele lipite și busola după ele; celelalte au busola între cadrane
-  const row = (r: number) => 4 * r + 2 * g + midW
+  const midOf = (r: number) => (triple ? 2 * r : s.mid * u)
+  const row = (r: number) => 4 * r + 2 * g + midOf(r)
   const place = (x: number, r: number) =>
-    slate
+    slate || triple
       ? { cx1: x + r, cx2: x + 3 * r + g, midX: x + 4 * r + 2 * g }
-      : { cx1: x + r, cx2: x + 3 * r + 2 * g + midW, midX: x + 2 * r + g }
+      : { cx1: x + r, cx2: x + 3 * r + 2 * g + midOf(r), midX: x + 2 * r + g }
 
   if (portrait) {
     const low = Math.max(m, i.bottom - 14)
-    const r = Math.min(s.portrait * u, (width - 2 * g - midW - (slate ? 12 * u : 0)) / 4)
+    const r = Math.min(s.portrait * u, triple ? (width - 2 * g - 6 * u) / 6 : (width - 2 * g - midOf(0) - (slate ? 12 * u : 0)) / 4)
+    const midW = midOf(r)
     const at = place(x0 + (width - row(r)) / 2, r)
     const col = (width - (slate ? 0 : g)) / 2
     const y = H - low - text
@@ -504,8 +506,8 @@ export function plan(
       cx1: at.cx1,
       cx2: at.cx2,
       cy,
-      edge: cy - r * 0.86,
-      mid: { x: at.midX, y: cy - r * 0.86, w: midW, h: r * 1.72 },
+      edge: cy - r * (triple ? 0.45 : 0.86),
+      mid: triple ? { x: at.midX, y: cy - r, w: midW, h: 2 * r } : { x: at.midX, y: cy - r * 0.86, w: midW, h: r * 1.72 },
       info: [
         pane({ x: x0, y, w: col, h: text }, false),
         pane({ x: x0 + width - col, y, w: col, h: text }, true),
@@ -516,8 +518,9 @@ export function plan(
       railHead: 0,
     }
   }
-  const low = Math.max((theme === 'slate' || theme === 'glass' || theme === 'neon' ? 9 : 6) * u, i.bottom - 12)
-  const r = Math.min(s.land * u, H * 0.17)
+  const low = Math.max((theme === 'slate' || theme === 'glass' || theme === 'neon' ? 9 : triple ? 11 : 6) * u, i.bottom - 12)
+  const r = landR
+  const midW = midOf(r)
   // multe valori OBD: textul se strânge în înălțimea cadranelor, panoul nu urcă peste imagine
   const box = Math.min(2 * r, Math.max(text, 1.76 * r))
   // pe tablete textul rămâne lângă cadrane, nu se întinde până în margine
@@ -539,11 +542,12 @@ export function plan(
     cx1: at.cx1,
     cx2: at.cx2,
     cy,
-    edge: y - 5 * u,
-    mid: { x: at.midX, y, w: midW, h: box },
+    // Classic: planșa e joasă, doar carcasa cadranelor urcă peste imagine
+    edge: triple ? cy - r * 0.45 : y - 5 * u,
+    mid: triple ? { x: at.midX, y: cy - r, w: midW, h: 2 * r } : { x: at.midX, y, w: midW, h: box },
     info: [
-      pane({ x: start, y, w: col, h: box }, false),
-      pane({ x: start + col + 2 * g + row(r), y, w: col, h: box }, true),
+      pane({ x: start, y, w: col, h: triple ? 0 : box }, false),
+      pane({ x: start + col + 2 * g + row(r), y, w: col, h: triple ? 0 : box }, true),
     ],
     panel: { x: start, y, w: 2 * col + 2 * g + row(r), h: box },
     rail,
@@ -604,9 +608,14 @@ export function dialFace(look: Look, r: number, s: Scale, cross = false): Drawin
   const tick = (cross && look.tick2) || look.tick
   const shapes: Shape[] = []
   if (classic) {
-    shapes.push({ d: circle(c, c, r), fill: '@face', stroke: '@bezel', sw: r * 0.05 })
-    // ferestrele kilometrajului, deasupra și dedesubtul acului
-    if (!cross) shapes.push({ d: `${rrect({ x: c - r * 0.3, y: c - r * 0.42, w: r * 0.6, h: r * 0.2 }, r * 0.03)} ${rrect({ x: c - r * 0.27, y: c + r * 0.28, w: r * 0.54, h: r * 0.3 }, r * 0.03)}`, fill: '#08090a', stroke: '#4d4f52', sw: 1 })
+    // cadran cu colțurile rotunjite; vitezometrul are ferestrele kilometrajului
+    shapes.push({ d: softSquare(c, c, r), fill: '@face', stroke: '#0d0e0f', sw: r * 0.03 })
+    if (s.zones)
+      for (const q of [
+        { x: c - r * 0.32, y: c - r * 0.47, w: r * 0.64, h: r * 0.21 },
+        { x: c - r * 0.27, y: c + r * 0.17, w: r * 0.54, h: r * 0.27 },
+      ])
+        shapes.push({ d: rrect(q, r * 0.03), fill: '#08090a', stroke: '#6a6d70', sw: 1 })
   } else if (time) {
     // ramă cromată, groasă
     shapes.push(
@@ -661,7 +670,8 @@ export function dialFace(look: Look, r: number, s: Scale, cross = false): Drawin
     )
     if (fine) shapes.push({ d: [45, 135, 225, 315].map((a) => line(a, 0.6, 0.8)).join(''), stroke: grid, sw: 0.9, o: 0.5 })
   }
-  if (s.red != null && !star) shapes.push({ d: arc(c, r * 0.86, angle(s, s.red), A1), stroke: '#ff4639', sw: r * 0.045, o: 0.95 })
+  if (s.red != null && classic) shapes.push({ d: `${arc(c, r * 0.95, angle(s, s.red), A1)} ${arc(c, r * 0.88, angle(s, s.red), A1)}`, stroke: '#ff5a2b', sw: r * 0.028 })
+  else if (s.red != null && !star) shapes.push({ d: arc(c, r * 0.86, angle(s, s.red), A1), stroke: '#ff4639', sw: r * 0.045, o: 0.95 })
   // radarul Neon n-are scală, doar cercuri
   const bare = (neon || star) && cross
   // gradațiile: pe trei culori la Carbon, altfel albe
@@ -733,7 +743,7 @@ export function dialLive(look: Look, r: number, s: Scale, value: number | null, 
   }
   const whole = ((retro && !force) || theme === 'classic') && value != null
   // Classic: zona roșie începe de la pragul de salvare automată
-  if (theme === 'classic' && force && force.limit < s.max) shapes.push({ d: arc(c, r * 0.87, angle(s, force.limit), A1), stroke: '#e23a26', sw: r * 0.1 })
+  if (theme === 'classic' && force && force.limit < s.max) shapes.push({ d: `${arc(c, r * 0.95, angle(s, force.limit), A1)} ${arc(c, r * 0.88, angle(s, force.limit), A1)}`, stroke: '#ff5a2b', sw: r * 0.028 })
   // Carbon: cercul roșu e pragul de la care se salvează singur clipul
   if (force && theme === 'carbon' && force.limit > 0 && force.limit <= s.max) {
     const d = circle(c, c, r * reach * (force.limit / s.max))
@@ -766,7 +776,7 @@ export function dialLive(look: Look, r: number, s: Scale, value: number | null, 
       shapes.push({ d, stroke: tint, sw: r * 0.05, o: 0.3 }, { d, fill: tint })
     }
   }
-  if (whole) shapes.push({ d: circle(c, c, r * 0.11), fill: '@hub', stroke: look.hubEdge, sw: 1 })
+  if (whole) shapes.push({ d: circle(c, c, r * (theme === 'classic' ? 0.06 : 0.11)), fill: '@hub', stroke: look.hubEdge, sw: 1 })
   // Slate și Retro au ac pentru forță, deci fără punct
   const size = Math.hypot(force?.x ?? 0, force?.y ?? 0)
   const carbon = theme === 'carbon'

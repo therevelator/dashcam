@@ -1,18 +1,21 @@
 import { useBatteryLevel } from 'expo-battery'
 import { useEffect, useState } from 'react'
-import { satellites, satellitesSupported, satellitesWatch } from '../../../../modules/dashcam-storage/src'
+import { getThermal, satellites, satellitesSupported, satellitesWatch } from '../../../../modules/dashcam-storage/src'
+import { t } from '../../../i18n'
 import { currentTilt, watchAttitude } from '../../../lib/attitude'
 import { type ObdHudItem, obdLevel, obdValue, useObd, useObdHudItems } from '../../../lib/obd/obd'
 import type { ObdKey } from '../../../lib/obd/pids'
 import { useSettings } from '../../../lib/settings'
+import { storageStatus } from '../../../lib/storage'
 import { liveTrip } from '../../../lib/trip'
+import type { CAR_ICONS, Gauge } from '../dials/film'
 
 /** Se redesenează la fiecare `ms` (panourile citesc singure valorile lente). */
 function useTick(ms: number) {
   const [n, set] = useState(0)
   useEffect(() => {
-    const t = setInterval(() => set((x) => x + 1), ms)
-    return () => clearInterval(t)
+    const id = setInterval(() => set((x) => x + 1), ms)
+    return () => clearInterval(id)
   }, [ms])
   return n
 }
@@ -45,8 +48,8 @@ export const useLiveTrip = () => {
 export function useTilt() {
   useEffect(watchAttitude, [])
   useTick(500)
-  const t = currentTilt()
-  return t && { pitch: Math.round(t.pitch), roll: t.roll == null ? null : Math.round(t.roll) }
+  const a = currentTilt()
+  return a && { pitch: Math.round(a.pitch), roll: a.roll == null ? null : Math.round(a.roll) }
 }
 
 const HISTORY = 60
@@ -79,6 +82,47 @@ export function useCarExtras() {
   return { ambient, volt, voltLevel: obdLevel(key, volt), phone: level >= 0 ? Math.round(level * 100) : null }
 }
 
+export interface SmallGauge extends Gauge {
+  /** pictograma mașinii; fără ea valoarea e a telefonului, cu pictograma `phone` */
+  car?: keyof typeof CAR_ICONS
+  phone: 'battery-half' | 'thermometer-outline' | 'save-outline' | 'navigate-outline'
+  /** pentru cititorul de ecran */
+  label: string
+}
+
+/**
+ * Cele patru indicatoare mici din Classic: bateria, temperatura, rezervorul și uleiul, cât le dă mașina prin OBD.
+ * Fiecare valoare care lipsește e înlocuită cu perechea ei din telefon: bateria, temperatura, spațiul liber
+ * (scală până la 64 GB) și semnalul GPS.
+ */
+export function useSmallGauges(accuracy: number | null): SmallGauge[] {
+  useTick(3000)
+  const level = useBatteryLevel()
+  const sat = useSatellites()
+  const volt = obdValue('adapterVoltage', 60_000) ?? obdValue('moduleVoltage', 60_000)
+  const water = obdValue('coolant', 60_000)
+  const fuel = obdValue('fuelLevel', 120_000)
+  const oil = obdValue('oilTemp', 60_000)
+  const heat = water == null ? (getThermal().batteryTempC) : null
+  const free = fuel == null ? storageStatus().freeBytes / 1e9 : 0
+  const part = (v: number, from: number, to: number) => (v - from) / (to - from)
+  const used = sat.supported ? (sat.value ? sat.value.used / 24 : null) : accuracy == null ? null : 1 - Math.min(1, accuracy / 50)
+  return [
+    volt != null
+      ? { v: part(volt, 10, 16), low: 0.3, high: 0.85, car: 'battery', phone: 'battery-half', label: `${t('Baterie')} ${volt.toFixed(1)} V` }
+      : { v: level >= 0 ? level : null, low: 0.15, phone: 'battery-half', label: t('Baterie telefon') },
+    water != null
+      ? { v: part(water, 40, 125), high: 0.77, car: 'coolant', phone: 'thermometer-outline', label: `${t('Lichid răcire')} ${Math.round(water)} °C` }
+      : { v: heat == null ? null : part(heat, 15, 55), high: 0.75, phone: 'thermometer-outline', label: t('Temperatura telefonului') },
+    fuel != null
+      ? { v: fuel / 100, low: 0.12, car: 'fuel', phone: 'save-outline', label: `${t('Nivel combustibil')} ${Math.round(fuel)}%` }
+      : { v: free / 64, low: 0.08, phone: 'save-outline', label: t('Spațiu liber') },
+    oil != null
+      ? { v: part(oil, 40, 150), high: 0.77, car: 'oil', phone: 'navigate-outline', label: `${t('Ulei')} ${Math.round(oil)} °C` }
+      : { v: used, low: 0.2, phone: 'navigate-outline', label: t('Semnal GPS') },
+  ]
+}
+
 /** ce completează zona de jos după valorile alese pe ecranul OBD, dacă mașina le are */
 const FILL: ObdKey[] = ['rpm', 'coolant', 'adapterVoltage', 'load', 'fuelRate', 'throttle', 'fuelLevel', 'intake', 'oilTemp', 'boost', 'map', 'ambient', 'moduleVoltage']
 const NONE: readonly ObdKey[] = []
@@ -98,8 +142,8 @@ export function useDeckObd(enabled: boolean): ObdHudItem[] | null {
       setSeenAt(Date.now())
       return
     }
-    const t = setTimeout(() => setSeenAt(0), 8000)
-    return () => clearTimeout(t)
+    const id = setTimeout(() => setSeenAt(0), 8000)
+    return () => clearTimeout(id)
   }, [live])
   if (!enabled || (!live && !seenAt)) return null
   const all = items ?? []

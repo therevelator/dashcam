@@ -1,9 +1,9 @@
-import { circle, type Drawing, type Grad, n, type Rect, rrect, screws, type Shape } from './shapes'
+import { circle, type Drawing, type Grad, n, type Rect, rrect, screws, type Shape, softSquare } from './shapes'
 
 /**
  * Bordul, banda de sus și consola pentru Time Machine (tablă zgâriată, șuruburi, afișaje cu leduri),
  * Starship (blocuri colorate pe fond bleumarin, cu coturi rotunjite) și Classic (bord negru de vinil, din
- * anii '80, cu grilă de aerisire). Fără React, ca art.ts.
+ * anii '80, cu grilă de aerisire și trei cadrane). Fără React, ca art.ts.
  */
 export type FilmTheme = 'timemachine' | 'starship' | 'classic'
 export const isFilm = (t: string): t is FilmTheme => t === 'timemachine' || t === 'starship' || t === 'classic'
@@ -132,42 +132,28 @@ export function dashFilm(theme: FilmTheme, p: Desk, u: number): Drawing {
   }
 
   if (theme === 'classic') {
-    const [i0] = info
-    const slot = i0 ? i0.y - 12 * u : y
+    const slot = y + 4 * u
     // lamelele grilei de aerisire
     let fins = ''
     for (let x = 10 * u; x < w - 10 * u; x += 3.6 * u) fins += `M${n(x)},${n(slot + 1.5 * u)} V${n(slot + 7.5 * u)} `
-    // carcasa cadranelor: colțurile de sus rotunjite, jos ușor îngustată
-    const hood = (m: number) => {
-      const a = x1 - r - m
-      const b = x2 + r + m
-      const t0 = cy - r - m
-      const l = cy + r + m
-      const q = 14 * u
-      const k = 9 * u
-      return `M${n(a)},${n(t0 + q)} Q${n(a)},${n(t0)} ${n(a + q)},${n(t0)} H${n(b - q)} Q${n(b)},${n(t0)} ${n(b)},${n(t0 + q)} V${n(l - q)} L${n(b - k)},${n(l)} H${n(a + k)} L${n(a)},${n(l - q)} Z`
-    }
-    const cell = (at0: number, tall: number): Rect => ({ x: mid.x, y: mid.y + mid.h * at0, w: mid.w, h: mid.h * tall })
-    const window = (q: Rect): Shape => ({ d: rrect(q, 3 * u), fill: '#0d0e0f', stroke: '#45474a', sw: 1 })
+    // carcasa: ramă de plastic transparent, cu partea de sus întunecată
+    const hood = (m: number): Rect => ({ x: x1 - r - m, y: cy - r - m, w: mid.x + mid.w - x1 + r + 2 * m, h: 2 * r + 2 * m })
     return {
       shapes: [
         { d: `M0,${n(y + 10 * u)} Q0,${n(y)} ${n(12 * u)},${n(y)} H${n(w - 12 * u)} Q${n(w)},${n(y)} ${n(w)},${n(y + 10 * u)} V${n(h)} H0 Z`, fill: '@vinyl' },
         { d: `M${n(12 * u)},${n(y + 1)} H${n(w - 12 * u)}`, stroke: '#7b7f85', sw: 1.2, o: 0.7 },
         { d: rrect({ x: 7 * u, y: slot, w: w - 14 * u, h: 9 * u }, 2 * u), fill: '#0c0d0e' },
         { d: fins, stroke: '#5b5f64', sw: 1.5 * u },
-        { d: hood(7 * u), fill: '@hood', stroke: '#0e0f10', sw: 1.4 * u },
-        { d: hood(3 * u), fill: '#141517', stroke: '#5a5d61', sw: 1 },
-        window(cell(0, 0.4)),
-        window(cell(0.43, 0.2)),
-        window(cell(0.66, 0.34)),
-        ...info.flatMap((q) => [
-          { d: rrect(q, 5 * u), fill: '#121315', stroke: '#08090a', sw: 3 * u },
-          { d: rrect(q, 5 * u), stroke: '#c4c3bd', sw: 1.1 },
-        ]),
+        // ornamentul cromat de pe planșă
+        { d: `M0,${n(cy + r * 0.62)} H${n(w)}`, stroke: '#08090a', sw: 3 * u },
+        { d: `M0,${n(cy + r * 0.62)} H${n(w)}`, stroke: '#c4c3bd', sw: 1.2 * u, o: 0.8 },
+        { d: rrect(hood(7 * u), 20 * u), fill: '#101112', stroke: '#08090a', sw: 1.4 * u },
+        { d: rrect(hood(5 * u), 18 * u), stroke: '#c3c8ca', sw: 1.6 * u, o: 0.6 },
+        { d: rrect(hood(2.6 * u), 16 * u), fill: '@cluster', stroke: '#8b9093', sw: 0.8 },
       ],
       grads: [
         { id: 'vinyl', kind: 'v', stops: [[0, '#4a4e54'], [0.3, '#303338'], [1, '#17181b']] },
-        { id: 'hood', kind: 'v', stops: [[0, '#41454a'], [0.4, '#26282b'], [1, '#1a1b1d']] },
+        { id: 'cluster', kind: 'v', stops: [[0, '#141517'], [0.3, '#1e2022'], [1, '#292b2e']] },
       ],
     }
   }
@@ -329,23 +315,49 @@ export function warnArt(s: number, u: number): Drawing {
   }
 }
 
-/** Classic: indicatorul mic cu ac, 0–1 (bateria telefonului). */
-export function miniGaugeArt(w: number, h: number, v: number | null): Drawing {
-  const x = w / 2
-  const y = h * 0.92
-  const R = Math.min(w * 0.46, h * 0.78)
-  const p = (f: number, k: number) => {
-    const a = ((215 + 110 * f) * Math.PI) / 180
-    return `${n(x + R * k * Math.cos(a))},${n(y + R * k * Math.sin(a))}`
-  }
-  const tick = (f: number, k: number) => `M${p(f, 1)} L${p(f, k)} `
-  return {
-    shapes: [
-      { d: [0.25, 0.5, 0.75, 1].map((f) => tick(f, f % 0.5 ? 0.86 : 0.78)).join(''), stroke: '#eceae4', sw: 1.4 },
-      { d: tick(0, 0.76) + tick(0.12, 0.84), stroke: '#ff4a2b', sw: 2 },
-      ...(v == null ? [] : [{ d: `M${n(x)},${n(y)} L${p(Math.max(0, Math.min(1, v)), 0.94)}`, stroke: '#ff4a2b', sw: 2 }]),
-      { d: circle(x, y, R * 0.13), fill: '#2b2d30', stroke: '#0b0b0c', sw: 1 },
-    ],
-    grads: [],
-  }
+/** Un indicator mic: valoarea 0–1 și zonele roșii de la capete (părți din scală). */
+export interface Gauge {
+  v: number | null
+  low?: number
+  high?: number
 }
+
+/**
+ * Classic: al treilea cadran, cu patru indicatoare mici: sus, dreapta, jos, stânga. Fiecare are acul lui, cu
+ * articulația spre mijloc și scala spre margine; în centru rămâne loc de săgeți și de busolă.
+ */
+export function quadArt(r: number, gauges: readonly Gauge[]): Drawing {
+  const shapes: Shape[] = [{ d: softSquare(r, r, r), fill: '@face', stroke: '#0d0e0f', sw: r * 0.03 }]
+  gauges.forEach((g, k) => {
+    const out = -90 + k * 90
+    const t = (out * Math.PI) / 180
+    // locașul: un sector de inel, puțin mai închis
+    const ring = (R: number, a: number) => `${n(r + R * Math.cos(t + a))},${n(r + R * Math.sin(t + a))}`
+    const w = 0.62
+    const [a, b] = [r * 0.9, r * 0.47]
+    shapes.push({ d: `M${ring(a, -w)} A${n(a)},${n(a)} 0 0 1 ${ring(a, w)} L${ring(b, w)} A${n(b)},${n(b)} 0 0 0 ${ring(b, -w)} Z`, fill: '#17181a', stroke: '#17181a', sw: r * 0.05 })
+    // pe laterale scala urcă de jos în sus, sus și jos merge de la stânga la dreapta
+    const flip = k === 1 || k === 2 ? -1 : 1
+    const px = r + r * 0.14 * Math.cos(t)
+    const py = r + r * 0.14 * Math.sin(t)
+    const at0 = (v: number, R: number) => {
+      const q = t + flip * (v - 0.5) * 1.36
+      return `${n(px + r * R * Math.cos(q))},${n(py + r * R * Math.sin(q))}`
+    }
+    const band = (from: number, to: number) => `M${at0(from, 0.7)} A${n(r * 0.7)},${n(r * 0.7)} 0 0 ${flip > 0 ? 1 : 0} ${at0(to, 0.7)} `
+    shapes.push({ d: band(0, 1), stroke: '#eceae4', sw: r * 0.02 })
+    if (g.low) shapes.push({ d: band(0, g.low), stroke: '#ff5a2b', sw: r * 0.07 })
+    if (g.high) shapes.push({ d: band(g.high, 1), stroke: '#ff5a2b', sw: r * 0.07 })
+    shapes.push({ d: [0, 0.25, 0.5, 0.75, 1].map((v) => `M${at0(v, 0.7)} L${at0(v, v % 0.5 ? 0.64 : 0.6)}`).join(' '), stroke: '#eceae4', sw: r * 0.026 })
+    if (g.v != null) shapes.push({ d: `M${at0(Math.max(0, Math.min(1, g.v)), 0.36)} L${at0(Math.max(0, Math.min(1, g.v)), 0.72)}`, stroke: '#ff4a2b', sw: r * 0.045 })
+  })
+  return { shapes, grads: [{ id: 'face', kind: 'r', stops: [[0, '#45474a'], [0.7, '#3a3c3f'], [1, '#2f3134']] }] }
+}
+
+/** Pictogramele de bord care lipsesc din Ionicons, pe o grilă de 24: ulei, combustibil, temperatura apei, baterie. */
+export const CAR_ICONS = {
+  oil: 'M2,9 h3 l2,2 h7 l6,-3 l1.5,1.5 l-6,7 h-9 v-5 M9,11 v-3 h4 M7.5,8 h7 M21.5,14 v2',
+  fuel: 'M4,21 V4 h9 v17 M2.5,21 h12 M6,7 h5 v4 h-5 Z M13,12 h3 v5.5 q0,2 2,2 q2,0 2,-2 V9 l-3,-3',
+  coolant: 'M12,3 v11 M12,4 h4 M12,8 h4 M12,14.5 a2,2 0 1 0 0.01,0 M2,17 q2.5,-2 4,0 M18,17 q2.5,-2 4,0 M3,21 q3,-2 6,0 t6,0 t6,0',
+  battery: 'M3,8 h18 v11 h-18 Z M6,8 v-3 h3 v3 M15,8 v-3 h3 v3 M6,13 h4 M14,13 h4 M16,11 v4',
+} as const
