@@ -219,7 +219,7 @@ export async function checkSystem(): Promise<SystemCheck[]> {
       why: t('Cu spațiu puțin, bucla șterge des clipurile vechi și salvările pot eșua.'),
       status: t('{0} liber{1}{2}', { 0: formatBytes(free), 1: sd ? t(' pe card') : t(' în telefon'), 2: level === 'ok' ? '' : t(' (minim setat: ') + formatBytes(min) + ')' }),
       level,
-      hint: level === 'ok' ? undefined : t('Clipuri → ștergerea clipurilor vechi, sau Setări → Stocare → card SD'),
+      hint: level === 'ok' ? undefined : t('Clipuri → ștergerea clipurilor vechi, sau Setări → Filmare: avansat → card SD'),
       fix: level !== 'ok' && isAndroid ? () => openAndroid('storage') : undefined,
     })
   } catch {}
@@ -243,7 +243,7 @@ export async function checkSystem(): Promise<SystemCheck[]> {
               ? t('Card detectat, dar nu se poate scrie: {problem}', { problem })
               : t('Card disponibil ({0} liber); clipurile se scriu în telefon', { 0: formatBytes(sd!.freeBytes) }),
           level: chosen ? (sd ? 'ok' : 'bad') : problem ? 'warn' : 'info',
-          hint: chosen ? undefined : sd ? t('Se poate alege în Setări → Stocare') : undefined,
+          hint: chosen ? undefined : sd ? t('Se poate alege în Setări → Filmare: avansat') : undefined,
         })
       }
     } catch {}

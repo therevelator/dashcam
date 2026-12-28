@@ -55,8 +55,14 @@ interface Options {
    * ecranul trebuie să refacă output-ul video. După reconfigurare reluăm singuri.
    */
   onStuck?: (why: string, round: number) => void
-  /** nici refacerile n-au ajutat: înregistrarea s-a oprit */
-  onGaveUp?: (why: string) => void
+  /** mai multe refaceri la rând n-au ajutat; se încearcă mai departe, din ce în ce mai rar */
+  onStillStuck?: (why: string) => void
+  /** camera e oprită cu voia sistemului (aplicația nu e pe ecran): nu e o defecțiune, așteptăm */
+  paused?: boolean
+  /** s-a cerut filmarea, dar de la `since` nu se mai scrie nimic */
+  onGap?: (since: number, why: string) => void
+  /** se scrie din nou; `quiet` = camera fusese oprită cu voia sistemului */
+  onGapEnd?: (since: number, why: string, quiet: boolean) => void
 }
 
 /** CameraX trimite Start după primul cadru; dacă nu vine în atât, recorderul e blocat */
@@ -91,8 +97,12 @@ const HEALTHY_SEGMENT_MS = 10_000
  * trimite imagine la înregistrare, deși ceasul „REC” merge; altfel aflam abia la sfârșitul segmentului.
  */
 const NO_DATA_MS = 15_000
-/** după atâtea refaceri fără niciun segment bun, ne oprim (≈ 2 min de încercări) */
-const MAX_STUCK_ROUNDS = 6
+/** după atâtea refaceri fără niciun segment bun (≈ 2 min) spunem că nu merge; încercările continuă la un minut */
+const TELL_STUCK_ROUNDS = 6
+/** paznicul: cât de des se uită dacă se scrie, cât poate să nu se scrie și cât lasă camera să pornească */
+const GUARD_MS = 2_000
+const SILENT_MS = 10_000
+const NOT_READY_MS = 20_000
 
 const hasNoData = (path: string) => {
   try {
@@ -116,6 +126,8 @@ const isImpactReason = (reason: string) => /^(Impact|Parcare|Parking)/.test(reas
  */
 export function useLoopRecorder(opts: Options) {
   const [isRecording, setIsRecording] = useState(false)
+  /** s-a cerut filmarea, chiar dacă acum camera se reface și nu se scrie nimic */
+  const [wanted, setWanted] = useState(false)
   const [segmentStartedAt, setSegmentStartedAt] = useState(0)
   const [savingUntil, setSavingUntil] = useState(0)
 
@@ -141,6 +153,15 @@ export function useLoopRecorder(opts: Options) {
   const shortRuns = useRef(0)
   /** câte ori am cerut refacerea output-ului pentru segmente scurte (pentru pauza dintre încercări) */
   const stuckRounds = useRef(0)
+  /** paznicul: ultima dată când clipul chiar a crescut, de unde e golul de acum și cât era scris */
+  const wroteAt = useRef(0)
+  /** ultima clipă în care camera era oprită cu voia sistemului */
+  const pausedAt = useRef(0)
+  const gap = useRef<{ since: number; why: string; quiet: boolean } | null>(null)
+  const progress = useRef({ id: 0, sec: -1 })
+  const lastWhy = useRef('')
+  /** următoarea încercare programată (ms); până atunci paznicul nu se bagă */
+  const retryAt = useRef(0)
   /** segmentul oprit de noi (stop / tăiere după eveniment / schimbare de cameră): nu e „scurt” */
   const stoppedByUs = useRef(new Set<number>())
 
@@ -197,10 +218,8 @@ export function useLoopRecorder(opts: Options) {
       enforceLoopLimit(o.maxLoopBytes, previousPath.current ? [previousPath.current] : [])
       if (o.place !== 'parking') enforceParkingLimit()
       const path = newLoopFilePath('mp4', o.fileTag, o.place)
-      const recorder = await o.videoOutput.createRecorder({
-        filePath: path,
-        maxDuration: o.segmentSec,
-      })
+      // și crearea are limită: o promisiune fără răspuns ar ține `starting` pornit și nimic n-ar mai reporni
+      const recorder = await withTimeout(o.videoOutput.createRecorder({ filePath: path, maxDuration: o.segmentSec }), START_TIMEOUT_MS)
       const seg: Segment = {
         id: ++counter.current,
         recorder,
@@ -236,11 +255,14 @@ export function useLoopRecorder(opts: Options) {
       // Android: segmentul alăturat începe de la ultimul cadru-cheie, deci puțin înainte de cerere
       const head = Platform.OS === 'android' ? recorder.recordedDuration * 1000 : 0
       if (head > 0 && head < 5000) seg.startedAt = Date.now() - head
-      if (old) retiring.current = old
+      // cel vechi se putea închide cât pornea ăsta: atunci nu mai e nimic de retras
+      if (old && current.current?.id === old.id) retiring.current = old
       current.current = seg
       debugLog('D', 'filmare', `segment ${seg.id} pornit${old ? ` (suprapus, cu ${Math.round(head)} ms în urmă)` : ''}`, seg.path.split('/').pop())
       setSegmentStartedAt(Date.now())
-      setIsRecording(true)
+      // Android: „REC” apare abia când fișierul chiar crește (vezi check)
+      if (Platform.OS !== 'android') wrote()
+      else for (const ms of [300, 800, 1500, 3000]) setTimeout(() => check(), ms)
       if (Platform.OS === 'android')
         setTimeout(() => {
           if (!want.current || current.current?.id !== seg.id || !hasNoData(seg.recPath)) return
@@ -259,24 +281,21 @@ export function useLoopRecorder(opts: Options) {
     } catch (e) {
       if (handoff) {
         // n-a mers în paralel: lăsăm segmentul vechi să se închidă normal și pornim după el
+        console.warn('Segmentul următor nu a pornit în paralel', e)
         starting.current = false
+        // s-a închis deja, cât așteptam: el nu mai are cum să-l pornească pe următorul
+        if (want.current && !current.current) void startSegment()
         return
       }
       current.current = null
       failures.current++
-      if (isStuckError(e as Error) && o.onStuck) {
-        // recorder nou + reconfigurare; efectul de mai jos repornește când camera e iar gata
-        console.warn('Recorder blocat, refac output-ul video', e)
-        o.onStuck(tr('nu pornește: {0}', { 0: (e as Error).message.split('\n')[0] }), ++stuckRounds.current)
-        if (failures.current < 5) return
-      }
-      if (failures.current >= 5) {
-        want.current = false
-        setIsRecording(false)
-        notify(tr('Înregistrarea nu pornește: {message}', { message: (e as Error).message }), 'error')
-      } else {
-        setTimeout(() => void startSegment(), 800 * failures.current)
-      }
+      lastWhy.current = tr('nu pornește: {0}', { 0: (e as Error).message.split('\n')[0] })
+      if (!want.current) return
+      // recorder nou + reconfigurare; reluăm când camera e iar gata
+      if (isStuckError(e as Error) || failures.current >= 3) {
+        failures.current = 0
+        recoverStuck(lastWhy.current)
+      } else retry(800 * failures.current)
     } finally {
       starting.current = false
     }
@@ -324,27 +343,91 @@ export function useLoopRecorder(opts: Options) {
     [exportClip, startSegment],
   )
 
+  const retry = (ms: number) => {
+    retryAt.current = Date.now() + ms
+    setTimeout(() => {
+      if (want.current && !current.current) void startSegment()
+    }, ms)
+  }
+
   /**
    * Recorder blocat: refacem output-ul (ecranul decide cât de adânc: output nou / sesiune nouă) și
-   * reluăm după o pauză care crește (2, 4, 8 … 60 s), ca să nu ardem camera într-o buclă.
+   * reluăm după o pauză care crește (2, 4, 8 … 60 s), ca să nu ardem camera într-o buclă. Nu renunțăm
+   * niciodată: cât vrei să filmezi, se încearcă mai departe.
    */
   const recoverStuck = (why: string) => {
     const round = ++stuckRounds.current
+    lastWhy.current = why
     console.warn('Recorder blocat:', why)
-    if (round > MAX_STUCK_ROUNDS) {
-      // nici sesiunea nouă n-a ajutat: ne oprim cinstit în loc să pară că filmează
-      want.current = false
-      setIsRecording(false)
-      notify(tr('Înregistrarea s-a oprit: {why}. Apasă REC pentru a reîncerca.', { why }), 'error')
-      optsRef.current.onGaveUp?.(why)
+    // camera secundară nu are voie să tot refacă sesiunea în care cealaltă filmează bine
+    if (!optsRef.current.silent || round <= TELL_STUCK_ROUNDS) optsRef.current.onStuck?.(why, round)
+    if (round === TELL_STUCK_ROUNDS) optsRef.current.onStillStuck?.(why)
+    retry(Math.min(60_000, 2000 * 2 ** Math.min(round - 1, 6)))
+  }
+
+  /** clipul crește: „REC” e adevărat, iar un gol, dacă era, s-a terminat */
+  const wrote = () => {
+    wroteAt.current = Date.now()
+    if (!want.current) return
+    setIsRecording(true)
+    const g = gap.current
+    gap.current = null
+    lastWhy.current = ''
+    if (g) optsRef.current.onGapEnd?.(g.since, g.why, g.quiet)
+  }
+
+  /** Paznicul: nu întreabă recorderul dacă merge, ci se uită dacă în clip mai intră imagine. */
+  const check = () => {
+    const o = optsRef.current
+    if (!want.current || !o.videoOutput) return
+    const now = Date.now()
+    const seg = current.current
+    if (seg) {
+      let sec = -1
+      try {
+        sec = seg.recorder.recordedDuration
+      } catch {}
+      const p = progress.current
+      if ((p.id !== seg.id ? sec > 0 : sec > p.sec) && (Platform.OS !== 'android' || !hasNoData(seg.recPath))) {
+        progress.current = { id: seg.id, sec }
+        return wrote()
+      }
+    }
+    if (o.paused) {
+      pausedAt.current = now
+      if (now - wroteAt.current > SILENT_MS) gap.current ??= { since: wroteAt.current, why: tr('aplicația nu era pe ecran'), quiet: true }
       return
     }
-    optsRef.current.onStuck?.(why, round)
-    const delay = Math.min(60_000, 2000 * 2 ** (round - 1))
-    setTimeout(() => {
-      if (want.current && !current.current) void startSegment()
-    }, delay)
+    // la întoarcerea pe ecran, camera are și ea câteva secunde să pornească
+    const silent = now - Math.max(wroteAt.current, pausedAt.current)
+    if (silent < SILENT_MS) return
+    // un gol început cu aplicația în fundal devine unul adevărat dacă nici acum nu se scrie
+    if (!gap.current || gap.current.quiet) {
+      const why = lastWhy.current || (o.ready ? tr('camera nu trimite imagine la înregistrare') : tr('camera nu răspunde'))
+      gap.current = gap.current ? { since: gap.current.since, why: `${gap.current.why}, ${why}`, quiet: false } : { since: wroteAt.current, why, quiet: false }
+      setIsRecording(false)
+      o.onGap?.(gap.current.since, gap.current.why)
+    }
+    if (starting.current || now < retryAt.current + 1000) return
+    if (seg) {
+      // pornit, dar mut: îl închidem (ce a apucat să scrie rămâne) și luăm un recorder nou
+      current.current = null
+      clearHandoff()
+      stoppedByUs.current.add(seg.id)
+      unmarkActive(seg.path)
+      unmarkActive(seg.recPath)
+      const end = hasNoData(seg.recPath) ? seg.recorder.cancelRecording() : seg.recorder.stopRecording()
+      end.catch(() => {})
+      recoverStuck(tr('camera nu trimite imagine la înregistrare'))
+    } else if (o.ready) void startSegment()
+    else if (silent > NOT_READY_MS) recoverStuck(tr('camera nu răspunde'))
   }
+  const checkRef = useRef(check)
+  checkRef.current = check
+  useEffect(() => {
+    const id = setInterval(() => checkRef.current(), GUARD_MS)
+    return () => clearInterval(id)
+  }, [])
 
   const onError = useCallback(
     (seg: Segment, error: Error) => {
@@ -366,7 +449,7 @@ export function useLoopRecorder(opts: Options) {
           if (failures.current >= 3) {
             failures.current = 0
             recoverStuck(tr('erori de înregistrare la rând: {0}', { 0: error.message.split('\n')[0] }))
-          } else setTimeout(() => void startSegment(), 1000 * failures.current)
+          } else retry(1000 * failures.current)
         } else setIsRecording(false)
       }
     },
@@ -375,7 +458,14 @@ export function useLoopRecorder(opts: Options) {
   )
 
   const start = useCallback(() => {
+    if (!want.current) {
+      wroteAt.current = Date.now()
+      gap.current = null
+      lastWhy.current = ''
+      retryAt.current = 0
+    }
     want.current = true
+    setWanted(true)
     failures.current = 0
     shortRuns.current = 0
     stuckRounds.current = 0
@@ -384,6 +474,10 @@ export function useLoopRecorder(opts: Options) {
 
   const stop = useCallback(() => {
     want.current = false
+    setWanted(false)
+    const g = gap.current
+    gap.current = null
+    if (g) optsRef.current.onGapEnd?.(g.since, g.why, g.quiet)
     clearHandoff()
     retiring.current?.recorder.stopRecording().catch(() => {})
     const seg = current.current
@@ -488,5 +582,5 @@ export function useLoopRecorder(opts: Options) {
     [],
   )
 
-  return { isRecording, segmentStartedAt, savingUntil, start, stop, cut, saveEvent, wantsRecording: want }
+  return { isRecording, wanted, segmentStartedAt, savingUntil, start, stop, cut, saveEvent, wantsRecording: want }
 }

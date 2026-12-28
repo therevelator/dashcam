@@ -7,7 +7,7 @@ import { t, useLang } from '../i18n'
 
 const set = (patch: Partial<PrivacySettings>) => updateSettings((x) => ({ ...x, privacy: { ...x.privacy, ...patch } }))
 
-/** Setări → Stocare: câte zile se păstrează datele. */
+/** Setări → Filmare: avansat: câte zile se păstrează datele. */
 export function RetentionSection() {
   useLang()
   const s = useSettings()

@@ -71,7 +71,7 @@ export interface Mode {
 export interface AppSettings {
   modes: Mode[]
   activeModeId: string
-  /** (vechi) limita unică pentru buclă; acum limita depinde de rezoluție: loopGb4k / loopGb1080 */
+  /** (vechi) limita unică pentru buclă; acum loopGb4k / loopGb1080, mereu egale (o singură setare pe ecran) */
   maxLoopStorageGb: number
   /** limita buclei când filmăm peste 1080p (2K / 4K / 8K), în GB */
   loopGb4k: number
@@ -146,6 +146,8 @@ export interface AppSettings {
   autoNight: boolean
   batterySaver: BatterySaverSettings
   autoRecord: AutoRecordSettings
+  /** scos din priză și la atâtea procente sau mai jos: filmarea se oprește și nu pornește nimic nou (nici traseu Offroad) */
+  minBatteryPct: number
   parking: ParkingSettings
   signs: SignsSettings
   speedMap: SpeedMapSettings
@@ -200,6 +202,8 @@ export interface AppSettings {
   hudPreset: HudPreset
   /** o dată: Live are „Când merge” separat pentru Parcare și condus */
   liveWhenMigrated?: boolean
+  /** o dată: o singură limită pentru buclă, la orice rezoluție */
+  loopOneMigrated?: boolean
 }
 
 /** opțiunile temelor (Setări și Acces rapid); textele se traduc la afișare */
@@ -485,19 +489,10 @@ export interface BatterySaverSettings {
 }
 
 export interface AutoRecordSettings {
-  /** pornește înregistrarea când se pune telefonul la încărcat */
-  onCharger: boolean
-  /** pornește când se conectează Bluetooth-ul mașinii */
-  onBluetooth: boolean
-  /** numele dispozitivului Bluetooth al mașinii ('' = orice dispozitiv audio Bluetooth) */
-  btDevice: string
-  /** oprește înregistrarea când se scoate încărcătorul / se deconectează mașina (nu în parcare) */
-  stopOnDisconnect: boolean
-  /**
-   * oprire grațioasă: câte secunde mai înregistrăm după ce pică alimentarea; dacă revine
-   * în intervalul ăsta (o sughițare de cablu), înregistrarea merge mai departe
-   */
-  graceSec: number
+  /** Auto-record: filmarea pornește singură când mașina pleacă */
+  start: boolean
+  /** Auto-resume: după o oprire, filmarea reia singură la plecare, în cel mult 30 min */
+  resume: boolean
 }
 
 export interface ParkingSettings {
@@ -521,8 +516,6 @@ export interface ParkingSettings {
   liveLink: boolean
   /** butonul Parcare: dacă reiei condusul în atâtea minute, călătoria continuă (oprirea e o pauză) */
   resumeMin: number
-  /** la condus, după atâtea minute pe loc se trece singur pe Parcare; 0 = niciodată */
-  autoMin: number
   /** cât loc au clipurile din parcare; peste, cele mai vechi se șterg singure */
   maxGb: number
   /** migrarea la alertele „inteligente” (presenceSec 5 -> 8) s-a făcut */
@@ -708,7 +701,7 @@ export const defaultSettings = (): AppSettings => ({
   activeModeId: 'zi',
   maxLoopStorageGb: 8,
   loopGb4k: 16,
-  loopGb1080: 8,
+  loopGb1080: 16,
   postEventSec: 15,
   tapToSave: true,
   doubleTapShot: true,
@@ -764,7 +757,8 @@ export const defaultSettings = (): AppSettings => ({
   tripSummary: true,
   autoNight: true,
   batterySaver: { enabled: true, afterSec: 30, brightness: 0.3 },
-  autoRecord: { onCharger: false, onBluetooth: false, btDevice: '', stopOnDisconnect: true, graceSec: 10 },
+  autoRecord: { start: true, resume: true },
+  minBatteryPct: 10,
   parking: {
     detection: true,
     presenceSec: 8,
@@ -776,7 +770,6 @@ export const defaultSettings = (): AppSettings => ({
     quietHours: { enabled: false, from: 23, to: 6 },
     liveLink: false,
     resumeMin: 20,
-    autoMin: 5,
     maxGb: 5,
     alertsV2: true,
   },
@@ -873,6 +866,7 @@ export const defaultSettings = (): AppSettings => ({
   nightSynced: true,
   autoExposureMigrated: true,
   liveWhenMigrated: true,
+  loopOneMigrated: true,
 })
 
 export const activeMode = (s: AppSettings): Mode =>
@@ -937,6 +931,15 @@ function unifyOld(merged: AppSettings, parsed: Partial<AppSettings>) {
   if (merged.surveillance.enabled && old.surveillance?.video === true) merged.live.videoWhileDriving = true
   drop(merged.surveillance, 'video')
   drop(merged.live, 'fps', 'whileDriving')
+  drop(merged.autoRecord, 'onCharger', 'onBluetooth', 'btDevice', 'stopOnDisconnect', 'graceSec')
+  drop(merged.parking, 'autoMin')
+  // o singură limită pentru buclă: rămâne cea a rezoluției la care se filma
+  if (!parsed.loopOneMigrated) {
+    const res = merged.modes.find((m) => !m.isParking)?.videoResolution
+    const gb = res === '1080p' || res === '720p' ? parsed.loopGb1080 ?? 8 : merged.loopGb4k
+    merged.loopGb4k = merged.loopGb1080 = gb
+    merged.loopOneMigrated = true
+  }
   drop(merged, 'photoOverlay', 'tripStats', 'obdHudMax')
 }
 

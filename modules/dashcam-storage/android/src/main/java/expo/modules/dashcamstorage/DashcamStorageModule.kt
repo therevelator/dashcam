@@ -144,7 +144,7 @@ class DashcamStorageModule : Module() {
 
     OnCreate {
       context?.let { installShortcuts(it) }
-      KeepAliveService.onQuit = { sendEvent("onQuickAction", mapOf("action" to "quit")) }
+      KeepAliveService.onQuit = { sendEvent("onQuickAction", mapOf("action" to it)) }
     }
 
     // ---- mersul în fundal (KeepAliveService) ----

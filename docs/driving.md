@@ -6,8 +6,8 @@ Day / Night / Parking plus any modes you create. Each mode has: screen brightnes
 
 - Day and Night share the recording settings (camera, resolution etc.); Night adds +1 EV. Neither changes the screen brightness by default.
 - **Auto night** (`autoNight`): switches Day ↔ Night by the sun position.
-- 🧪 **Nothing starts by itself when the app opens**, neither driving nor Parking: you press Record or P (`resetAtLaunch`). If the app was closed in Parking it opens in a driving mode, not recording. The optional start by charger or car Bluetooth reacts only to a new connection, not to one that already existed.
-- 🧪 Five minutes at 0 km/h while recording switch to Parking, and driving off switches back to Day/Night and records, see [parking.md](parking.md).
+- 🧪 **Opening the app starts nothing**, neither driving nor Parking (`resetAtLaunch`). If the app was closed in Parking it opens in a driving mode, not recording. Recording starts when the car moves (*Auto-record*), see [recording.md](recording.md#starting-resuming-stopping-).
+- 🧪 Five minutes at 0 km/h pause the trip; recording goes on. Driving off continues the trip, or starts a new one after 20 min.
 
 ## Speed limit
 
@@ -53,7 +53,7 @@ Priority order: **accepted sign (yellow temporary signs included) > explicit map
 ## Trips ✅ / 🧪
 
 - 🧪 **Way back and 3D map** in Quick access, in Day and Night: a big see-through blue arrow over the camera picture, towards the road you came on, see [offroad.md](offroad.md#backtrack) and [offroad-map.md](offroad-map.md#3d).
-- 🧪 Offroad sets the normal trip aside. At *Finish* it is closed as of the moment Offroad began; what was measured in between belongs to the track, see [offroad.md](offroad.md). Nothing records again until you start it.
+- 🧪 Offroad sets the normal trip aside. At *Stop* it is closed as of the moment Offroad began; what was measured in between belongs to the track, see [offroad.md](offroad.md). Nothing records again until you start it.
 - A trip starts when you drive and ends after 3 min stopped (5 min to resume; traffic lights and charging do not end it).
 - *Recordings → Trips*: map with event markers, speed/altitude profile, speed bands, departure → arrival addresses, acceleration chart, traffic jams (average under 15 km/h for ≥ 2 min and 150 m, red stripes on the map).
 - Average speed = distance / total duration; *Moving average* separately.

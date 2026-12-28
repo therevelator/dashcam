@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics'
+import { batteryRefuses } from './battery'
 import { Alert } from 'react-native'
 import { Directory, File, Paths } from 'expo-file-system'
 import { beepSequence, softBeep } from '../hooks/useSpeedAlert'
@@ -243,7 +244,7 @@ function flush() {
 
 export function startTrail() {
   loadOffroad()
-  if (trail) return
+  if (trail || batteryRefuses()) return
   trail = { pts: [], meter: new TrailMeter() }
   peaks = { roll: new SteadyPeak(), pitch: new SteadyPeak(), speed: 0 }
   pending = ''

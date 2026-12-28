@@ -21,8 +21,8 @@ export function useBackground(doing: Doing | null, speed: number | null, filming
   useLang()
   const ref = useRef({ doing, filming, busy })
   ref.current = { doing, filming, busy }
-  // iPhone: Parcarea se face cu camera, care în fundal nu merge
-  const want = Platform.OS === 'ios' && doing === 'parking' ? null : doing
+  // iPhone: Parcarea și reluarea filmării au nevoie de cameră, care în fundal nu merge
+  const want = Platform.OS === 'ios' && (doing === 'parking' || doing === 'wait') ? null : doing
   useEffect(() => {
     if (want) keepInBackground(want)
     else releaseBackground(() => ref.current.busy())
@@ -47,7 +47,7 @@ export function useBackground(doing: Doing | null, speed: number | null, filming
     let leftAt = 0
     const sub = AppState.addEventListener('change', (s) => {
       const now = ref.current
-      const go = now.doing === 'parking' ? null : now.doing
+      const go = now.doing === 'parking' || now.doing === 'wait' ? null : now.doing
       if (s === 'active') {
         const away = leftAt ? Date.now() - leftAt : 0
         leftAt = 0

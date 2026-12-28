@@ -28,6 +28,8 @@ def first_run(a):
     a.check(a.settings().get('activeModeId') in ('zi', 'noapte'), 'la deschidere nu e în Parcare')
     lv, pk = a.settings().get('live', {}), a.settings().get('parking', {})
     a.check(not lv.get('enabled') and not lv.get('tunnel') and not pk.get('liveLink'), 'la instalare nouă Live și linkul public sunt oprite')
+    ar = a.settings().get('autoRecord', {}); a.check(ar.get('start') and ar.get('resume'), 'la instalare nouă Auto-record și Auto-resume sunt pornite')
+    a.put(lambda s: None); a.wait('^Pornește$', 40); time.sleep(4)
 
 
 def themes(a):
@@ -67,11 +69,12 @@ def themes(a):
 
 def settings_pages(a):
     a.tap('^Setări$'); a.shot('meniu')
-    pages = ['Video și imagine', 'Impact și salvare', 'Stocare', 'Export și confidențialitate', 'Viteză, limite și semne', 'Jurnal și scor', 'Offroad',
-             'Parcare și pornire automată', 'OBD-II', 'Telegram', 'Live și Supraveghere', 'Ecran și temă', 'Sistem']
+    pages = ['Filmare', 'Impact și salvare', 'Export și confidențialitate', 'Viteză, limite și semne', 'Jurnal și scor', 'Offroad',
+             'Parcare', 'OBD-II', 'Telegram', 'Live și Supraveghere', 'Ecran și temă', 'Sistem', 'Filmare: avansat']
     w, h = a.d.window_size()
     for p in pages:
-        f = a.scroll_to(f'^{re.escape(p)}$', 14)
+        # zona „Parcare” are același nume ca pagina ei: titlul zonei nu se apasă, așa că o caut după descriere
+        f = a.scroll_to('^Detecție, alerte, ore liniștite$' if p == 'Parcare' else f'^{re.escape(p)}$', 14)
         if not a.check(bool(f), f'Setări: găsesc pagina {p}'):
             # pe emulatorul lent o glisare rapidă poate conta ca atingere și deschide altă pagină
             for _ in range(8): sh(f'input swipe {w//2} {int(h*.3)} {w//2} {int(h*.85)} 500')
@@ -138,7 +141,7 @@ def record(a):
     time.sleep(65)
     a.say('buclă', a.clips()); a.check(len(a.clips()) >= 1, 'segmentele se închid și continuă')
     a.gps.kmh = 0; time.sleep(3)
-    a.tap('^Oprește$')
+    a.stop_rec()
     a.check(bool(a.wait('^Pornește$', 12)), 'Oprește oprește înregistrarea'); time.sleep(4); a.shot('rezumat'); a.say(a.texts())
     a.check(bool(a.find(r'\b1(3[0-9]|4[0-2])\b')), 'viteza maximă din rezumat e în jur de 135')
 
@@ -154,7 +157,7 @@ def joints(a):
     a.wait('^Pornește$', 25); time.sleep(5); before = {x[0] for x in a.clips()}
     if not a.tap('^Pornește$'): return
     if not a.wait('^Oprește$', 8): a.tap('^Pornește$')
-    time.sleep(78); a.tap('^Oprește$'); time.sleep(8)
+    time.sleep(78); a.stop_rec(); time.sleep(8)
     names = sorted(x[0] for x in a.clips() if x[0] not in before); a.say('clipuri', names)
     a.say(*['\n  ' + l for l in sh(f'cat {FILES}/debug/*.log').splitlines() if 'segment' in l][-14:])
     os.makedirs('/tmp/clips', exist_ok=True); clips = []
@@ -250,6 +253,55 @@ def background(a):
     a.gps.kmh = 0; a.start(); a.check(bool(a.wait('^Pornește$', 40)), 'după închidere se deschide fără să filmeze'); a.shot('redeschisa')
 
 
+def auto_drive(a):
+    """„Plug in. Drive. Unplug. Done.”: pornește la plecare, nu se oprește la benzinărie, reia singură, bateria, camera căzută"""
+    log = lambda: sh(f'cat {FILES}/debug/*.log')
+    names = lambda: {x[0] for x in a.clips()}
+    size = lambda: sum(x[1] for x in a.clips())
+    grows = lambda s=8: (lambda n: (time.sleep(s), size() > n)[1])(size())
+    trips = lambda: json.loads(sh(f'cat {FILES}/trips.json 2>/dev/null') or '[]')
+    keep = lambda: 'KeepAliveService' in sh(f'dumpsys activity services {PKG}')
+    close = lambda: a.find('^Rezumat călătorie$') and (sh('input tap 540 200'), time.sleep(2))
+    sh(f'pm grant {PKG} android.permission.POST_NOTIFICATIONS'); sh('dumpsys battery reset'); a.gps.kmh = 0
+    a.put(lambda s: (s.update(autoRecord={'start': True, 'resume': True}, minBatteryPct=10), [m.update(segmentSec=20) for m in s['modes']]))
+    a.wait('^Pornește$', 40); time.sleep(12); a.check(not grows(6), 'pe loc nu pornește nimic singur')
+    # Auto-record
+    a.gps.kmh = 50; a.check(bool(a.wait('^Oprește$', 25)) and grows(), 'la plecare filmarea pornește singură'); a.shot('auto-record'); time.sleep(60)
+    # benzinărie: 6 min pe loc, scos din priză, telefonul pe altă aplicație
+    a.gps.kmh = 0; sh('dumpsys battery unplug'); sh('input keyevent 3'); time.sleep(365)
+    a.check(grows(), 'după 6 minute pe loc, scos din priză și din fundal, tot filmează'); a.check(a.settings().get('activeModeId') in ('zi', 'noapte'), 'nu a trecut singură pe Parcare')
+    a.check('călătoria e în pauză, filmarea continuă' in log(), 'călătoria intră în pauză'); a.gps.kmh = 50; time.sleep(15); a.check('călătoria continuă' in log().split('călătoria e în pauză')[-1], 'la plecare călătoria continuă')
+    a.start(); time.sleep(5); sh('dumpsys battery reset')
+    # oprirea se poate anula
+    # emulatorul caută pe ecran mai încet de 5 s: aflăm întâi unde sunt butoanele, apoi atingem din memorie
+    hit = lambda n: n and sh('input swipe {0} {1} {0} {1} 90'.format((n['b'][0] + n['b'][2]) // 2, (n['b'][1] + n['b'][3]) // 2))
+    stop = a.wait('^Oprește$'); hit(stop); more = a.wait('^Continuă filmarea$', 4); hit(more); a.check(bool(more), 'oprirea întreabă'); time.sleep(8); close()
+    if a.find('^Pornește$'): a.tap('^Pornește$'); time.sleep(10)
+    stops = log().count('butonul REC'); hit(stop); time.sleep(1.5); a.shot('oprire-intreaba') if not more else hit(more); time.sleep(9)
+    a.check(log().count('butonul REC') == stops and bool(a.find('^Oprește$')) and grows(), 'oprirea anulată: filmează mai departe, fără întrerupere')
+    a.tap('^Oprește$'); a.check(bool(a.wait('^Pornește$', 15)), 'fără anulare se oprește după 5 s'); time.sleep(20); close()
+    a.check(not grows(), 'oprită din mers rămâne oprită cât merge mașina'); a.check(keep(), 'serviciul așteaptă plecarea')
+    # Auto-resume din fundal
+    a.gps.kmh = 0; sh('input keyevent 3'); time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(2); a.shot('notificare-asteapta'); sh('cmd statusbar collapse'); sh('am start -a android.settings.SETTINGS'); time.sleep(20)
+    a.check(not grows(), 'pe loc nu reia'); n = names(); a.gps.kmh = 50; time.sleep(50); a.check(len(names() - n) >= 2, 'la plecare reia singură, cu altă aplicație pe ecran')
+    a.check('Nu s-a filmat' in log() and 'butonul REC' in log(), 'golul și cine a oprit sunt în jurnal'); a.start(); a.check(bool(a.wait('^Oprește$', 15)), 'la întoarcere se vede că filmează'); a.shot('auto-resume')
+    # serviciul camerei din Android cade: paznicul reface filmarea
+    sh('pkill cameraserver'); time.sleep(75); a.shot('dupa-camera-cazuta'); a.check(grows(10) and bool(a.find('^Oprește$')), 'camera căzută: filmarea se reface singură')
+    a.say(*['\n  ' + l for l in log().splitlines() if re.search('Recorder|Camera|camera|Nu se|filmat|segment', l)][-40:])
+    # baterie sub prag, scos din priză
+    sh('dumpsys battery unplug'); sh('dumpsys battery set level 9'); time.sleep(20); a.shot('baterie-mica')
+    # Android întreabă de economisirea bateriei, peste aplicație
+    if not a.nodes(): a.back(); time.sleep(2)
+    a.check(bool(a.wait('^Pornește$', 10)) and not grows(), 'la 9% scos din priză filmarea se oprește'); close()
+    a.check('baterie 9%' in log(), 'motivul e în jurnal'); time.sleep(25); a.check(not grows(), 'sub prag nu pornește nici în mers')
+    a.tap('^Pornește$'); time.sleep(1); a.shot('baterie-refuz'); a.check(not grows(), 'sub prag nu pornește nici din buton')
+    a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(8); a.shot('baterie-offroad'); a.check('current' not in sh(f'ls {FILES}/offroad 2>/dev/null') and not a.find('^Stop$'), 'sub prag nu pornește traseul Offroad')
+    a.tap('^Ieși din Offroad$', must=False); time.sleep(3); a.back(); time.sleep(2)
+    a.put(lambda s: (s.update(autoRecord={'start': True, 'resume': True}), s['offroad'].update(enabled=False))); a.wait('^Pornește$', 40); time.sleep(5); a.check(not grows(), 'redeschisă sub prag, în mers: nu pornește')
+    sh('dumpsys battery set ac 1'); a.check(bool(a.wait('^Oprește$', 45)) and grows(), 'pusă la încărcat, în mers: pornește')
+    sh('dumpsys battery reset'); a.gps.kmh = 0; a.stop_rec(must=False); time.sleep(8); a.say(trips()[:3])
+
+
 def route_only(a):
     """camera oprită + Record: drumul și parametrii, fără niciun clip; camera oprită și pornită din mers nu rupe drumul"""
     trips = lambda: json.loads(sh(f'cat {FILES}/trips.json 2>/dev/null') or '[]')
@@ -266,7 +318,7 @@ def route_only(a):
     a.check(keep(), 'drumul fără video are serviciul de fundal'); time.sleep(20)
     adb('emu', 'sensor', 'set', 'acceleration', '0:9.81:0'); time.sleep(1); a.shock(); time.sleep(2); a.shot('impact-fara-video')
     sh('input keyevent 3'); time.sleep(40); a.start(); time.sleep(5); a.land(True); time.sleep(3); a.shot('drum-landscape'); a.land(False)
-    a.tap('^Oprește$'); time.sleep(8); close()
+    a.stop_rec(); time.sleep(8); close()
     a.check(len(trips()) == n0 + 1, 'drumul fără video e salvat în Călătorii'); t = last(); a.say(t)
     a.check(t.get('noVideo') is True and t.get('distance', 0) > 650, 'drumul are kilometrii și din fundal și spune că nu are video'); a.check(t.get('impacts', 0) >= 1, 'lovitura e în drum')
     a.check(allclips() == c0, 'niciun clip nou')
@@ -280,12 +332,12 @@ def route_only(a):
     a.tap('^Pornește camera$'); time.sleep(12); a.shot('camera-din-mers'); a.check(cam() and bool(a.wait('^Oprește$', 5)) and len(allclips()) > len(c0), 'camera pornită din mers filmează')
     a.check(len(trips()) == n1, 'drumul nu s-a rupt la pornirea camerei')
     a.tap('^Oprește camera$'); time.sleep(12); a.shot('camera-oprita-din-mers'); a.check(not cam() and bool(a.find('^Oprește$')) and len(trips()) == n1, 'camera oprită din mers lasă drumul să continue')
-    a.tap('^Oprește$'); time.sleep(8); close(); t = last(); a.say(t)
+    a.stop_rec(); time.sleep(8); close(); t = last(); a.say(t)
     a.check(len(trips()) == n1 + 1 and not t.get('noVideo') and bool(t.get('pauses')), 'un singur drum, cu pauza din Parcare și cu video')
     # aplicația ține minte camera oprită, apoi pe cea pornită
     a.stop(); time.sleep(1); a.start(); a.check(bool(a.wait('^Pornește camera$', 30)), 'redeschisă, camera rămâne oprită'); time.sleep(6); a.shot('redeschisa-camera-oprita')
     a.check(not cam() and bool(a.find('^Pornește$')), 'camera chiar e închisă și nimic nu înregistrează'); a.tap('^Pornește$'); time.sleep(5); a.check(bool(a.find('^Oprește$')) and not cam(), 'Record după redeschidere pornește drumul fără video')
-    a.tap('^Oprește$'); time.sleep(6); close(); a.tap('^Pornește camera$'); time.sleep(6); a.check(cam(), 'butonul pornește camera')
+    a.stop_rec(); time.sleep(6); close(); a.tap('^Pornește camera$'); time.sleep(6); a.check(cam(), 'butonul pornește camera')
     a.stop(); time.sleep(1); a.start(); a.check(bool(a.wait('^Oprește camera$', 30)), 'redeschisă, camera rămâne pornită'); time.sleep(5); a.check(cam(), 'camera chiar merge')
     a.gps.kmh = 0
 
@@ -343,7 +395,7 @@ def parking(a):
     a.gps.kmh = 30; time.sleep(12); a.shot('plecare')
     a.check(a.settings().get('activeModeId') in ('zi', 'noapte'), 'la plecare revine pe condus')
     a.check(bool(a.wait('^Oprește$', 12)), 'la plecare filmează'); a.gps.kmh = 0
-    a.tap('^Oprește$', must=False); time.sleep(3)
+    a.stop_rec(must=False); time.sleep(3)
 
 
 def live(a):
@@ -704,7 +756,7 @@ def no_frames(a):
     a.wait('^Pornește$', 25); a.tap('^Pornește$'); time.sleep(40); a.shot('fara-cadre'); a.say(a.texts()); a.say('buclă', a.clips())
     seen = 'Recorder blocat' in open(f'{a.out}/logcat.txt', 'rb').read().decode('utf-8', 'replace')
     a.check(bool(a.clips()) or seen, 'fără imagine de la cameră, aplicația observă și reface camera')
-    a.tap('^Oprește$', must=False); time.sleep(8)
+    a.stop_rec(must=False); time.sleep(8)
 
 
 def camera_off(a):
@@ -812,6 +864,7 @@ SUITES = {
     'camoff': [first_run, camera_off, debug_log],
     'bg': [first_run, background],
     'route': [first_run, route_only],
+    'auto': [first_run, auto_drive],
     'trip': [first_run, killed],
     'old': [first_run, quick, settings_pages, offroad, no_frames],
     'settings': [first_run, quick, settings_pages],

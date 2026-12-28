@@ -1,6 +1,6 @@
 # Privacy, retention and evidence integrity 🧪
 
-How long data is kept is in *Settings → Storage*, what leaves the phone and the fingerprints in *Export and privacy*, what a Live viewer sees in *Live and Monitoring* (`src/components/PrivacySettings.tsx`, `settings.privacy`). Built from the proposal in `privacy-security.md` (PR #6). Not legal advice.
+How long data is kept is in *Settings → Recording: advanced*, what leaves the phone and the fingerprints in *Export and privacy*, what a Live viewer sees in *Live and Monitoring* (`src/components/PrivacySettings.tsx`, `settings.privacy`). Built from the proposal in `privacy-security.md` (PR #6). Not legal advice.
 
 ## Retention 🧪
 

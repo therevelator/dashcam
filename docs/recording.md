@@ -3,16 +3,18 @@
 ## Loop recording ✅
 
 - The camera records continuously in segments (1, 3 or 5 minutes, per mode) into the app's own `Loop` folder (`LOOP_…mp4`, `OffRoad_…mp4` in Offroad mode, `PARCARE_…mp4` in Parking).
-- When the loop goes over its size limit, or free space drops under the minimum (default 2 GB), the oldest segments are deleted. Suggested loop size: 8 GB at 1080p, 16 or 32 GB at 4K.
+- When the loop goes over its size limit, or free space drops under the minimum (default 2 GB), the oldest segments are deleted. The limit is one for all resolutions (*Settings → Recording → Storage limit*, default 16 GB); 32 GB or more is a good choice at 4K.
 - Segments overlap by 1 s, so nothing is lost at the joint. **iPhone**: persistent recorder. **Android** 🧪: one CameraX recording keeps running and its encoded frames are written into two files for that second (`LoopRecording.kt` in the VisionCamera patch). The new file starts from the last key frame, kept in memory; nothing is encoded twice. A segment that ends before the next one is asked for leaves the recording running 1.5 s without a file, so the next one still joins. If the phone was turned since the recording began, the old way applies once: close, then start (the direction is written once per recording).
-- A watchdog detects a stuck recorder (start timeout 8 s, or 3 segments shorter than 3 s in a row, or on Android no data in the file 15 s after the start). It retries with a new video output, then a full camera session reset, with growing pauses (2 → 60 s). After 6 rounds it stops and sends a Telegram alert. 🧪
+- 🧪 **Watchdog on what is really written** (`check()` in `useLoopRecorder.ts`, every 2 s): a recorder that starts but writes nothing for 10 s, one that does not answer at the change of clip, or a camera that is not ready for 20 s counts as *not recording*. *REC* shows only while something is written. It retries with a new video output, then a full camera session reset, with pauses that grow from 2 s to one minute, and **never gives up**. After 6 rounds it says so once, on the screen and on Telegram, and goes on trying.
+- 🧪 **Gaps are named**: a break in the recording goes into the Timeline of the trip as *Not recorded 16:36 – 16:41 (5 min): reason*. Every stop also notes who asked for it: the REC button, the widget, *Stop* in the notification, the app closed from the recent apps list, battery, heat.
+- 🧪 Known limit: phones differ in how a camera fails. The recovery was checked in a simulation of six failures, not on a phone.
 - With another app in front or the screen off, see [Background](#background-).
 
 Code: `src/hooks/useLoopRecorder.ts`, `src/hooks/useCameraEngine.ts`, `src/lib/storage.ts`.
 
 ## Background 🧪
 
-Works while something is being recorded: a drive, Parking or an Offroad track. It starts by itself and ends 15 s after the recording and the trip are over. Nothing starts from the background.
+Works while something is being recorded: a drive, Parking or an Offroad track. It starts by itself and ends 15 s after the recording and the trip are over. After a stop with *Auto-resume* on, Android stays awake for up to 30 min, waiting for the car to leave, with a notification that says so; see [Starting, resuming, stopping](#starting-resuming-stopping-).
 
 | | Android | iPhone |
 |---|---|---|
@@ -20,7 +22,7 @@ Works while something is being recorded: a drive, Parking or an Offroad track. I
 | GPS, speed, trip, map limits | yes | yes, with the blue location mark; stops after 30 min of standing still in the background. On an Offroad track it only becomes rare and approximate, and turns exact again when you move, so the first 150 m or so can be missing |
 | Accelerometer, gyroscope: impacts, braking, turns, potholes | yes | yes, without a clip |
 | OBD over Bluetooth | yes | yes |
-| Parking | yes | no, it needs the camera. A drive in the background does not switch to Parking |
+| Parking | yes | no, it needs the camera. A drive never switches to Parking by itself |
 | Traffic signs | yes, from camera frames; paused where they are read from the preview (Rear + Front, old Android above 1080p) | no |
 | Live video, Auto exposure | paused (they read the preview); exposure keeps its last value | – |
 
@@ -94,17 +96,17 @@ Auto runs while driving until you pick a value yourself. A picked value stays ex
 - **Why it is not faster:** build 144 computed the right value from each image and went there in 0.2 to 0.4 s, assuming how fast the camera follows. On a real phone it jumped between −2 and +2 EV. The checks now drive for 40 s past changing shade, trees and lamps, with cameras up to about 2 s behind.
 - Every visible change goes to the debug log with what was measured (tag `expunere`), together with the reason when there is nothing to measure and what the camera reports back. *Send the log* is the way to see what Auto did on a phone.
 - **Oncoming headlights**, only at night and with a dark sky in the image: when 0.4 % or more of the traffic area is burnt white, the exposure drops 0.7–1.7 EV at the first image (never below −1 EV), so the plate has a chance to be readable. It starts to come back 0.8 s after the lights are gone, slowly, and waits up to 4 s when more cars follow. A light that stays longer than 6 s (lamps, shop windows) only keeps the picture 0.5 EV darker while Auto carries on; high beams on top of it still cut at once. All values go straight to the camera; only the ☀ pill is redrawn (`src/lib/autoExposureState.ts`). How fast the picture follows still depends on the phone's camera.
-- **Your own value**, −2…+2 EV in 1/3 steps: slider in *Settings → Video and image* and under the ☀ pill on the camera screen. The pill turns yellow and shows the value (*☀ +1 EV*); Auto stays off. *Back to Auto* under the slider, or a long press on the pill, starts it again. In portrait the pill is at the top: in the status row (panel and dial themes) or above the zoom column (the others). In landscape it stays next to the zoom.
+- **Your own value**, −2…+2 EV in 1/3 steps: slider in *Settings → Recording: advanced* and under the ☀ pill on the camera screen. The pill turns yellow and shows the value (*☀ +1 EV*); Auto stays off. *Back to Auto* under the slider, or a long press on the pill, starts it again. In portrait the pill is at the top: in the status row (panel and dial themes) or above the zoom column (the others). In landscape it stays next to the zoom.
 - Exposure is in EV on both platforms. On Android, VisionCamera passed the number to CameraX as a raw step index (1/10 to 1/2 EV each) until the fix in `patches/` (`ExposureEv.kt`), so neither Auto nor the slider had a visible effect.
 - HDR video (`hdrVideo`) is experimental, single camera only.
 
 ## Camera off 🧪
 
 - Button with a video camera icon on the camera screen, in every theme, mode and in Offroad. It closes the current clip, then the camera; the same button or the camera button on the map or dashboard turns it back on.
-- **Record with the camera off records the trip without video** 🧪, for a phone in a mount that cannot see the road: route, speed, g-force, pitch and roll, braking, turns, potholes, OBD, map limits, trip report and score. The status shows *TRIP* instead of *REC*. The dashboard has its own *Record the trip* button. Impacts are counted and can send the Telegram text, without a clip; the Save button only says there is no clip. It also goes on in the background, on iPhone too, and the switch to Parking and back works the same.
+- **Record with the camera off records the trip without video** 🧪, for a phone in a mount that cannot see the road: route, speed, g-force, pitch and roll, braking, turns, potholes, OBD, map limits, trip report and score. The status shows *TRIP* instead of *REC*. The dashboard has its own *Record the trip* button. Impacts are counted and can send the Telegram text, without a clip; the Save button only says there is no clip. It also goes on in the background, on iPhone too, and Parking works the same.
 - Turning the camera off while recording keeps the trip going without video; turning it back on resumes the video in the same trip. A trip with no video at all says *Recorded without video* in its summary (`TripSummary.noVideo`).
 - In Offroad the track is always recorded, so Record with the camera off only says so. Turning the camera on in Offroad starts recording at once 🧪.
-- While it is off nothing else starts it (charger, driving off from Parking, cooling down): the charger and driving off start the trip without video. In Parking the accelerometer still sends alerts, without a clip. The Live page gets no video.
+- While it is off nothing else starts it (Auto-record, Auto-resume, driving off from Parking, cooling down): these start the trip without video. In Parking the accelerometer still sends alerts, without a clip. The Live page gets no video.
 - Remembered 🧪: after the app is reopened the camera stays as it was left (`settings.cameraOff.off`, `src/lib/cameraPower.ts`). Nothing starts recording by itself.
 
 **On screen while it is off** (Day, Night, Parking, Offroad), chosen in *Quick access* (first row while the camera is off) or *Settings → Screen and theme*:
@@ -118,13 +120,22 @@ Traffic signs are not read while the camera is off; the limit from the map still
 
 ## Storage
 
-- Internal memory or SD card (*Settings → Storage*). Any non-primary writable volume counts as a card, checked with a real write; *Search the card again* button. The camera screen says *Internal (no SD)* when the card is chosen but missing. 🧪
+- Internal memory or SD card (*Settings → Recording: advanced*). Any non-primary writable volume counts as a card, checked with a real write; *Search the card again* button. The camera screen says *Internal (no SD)* when the card is chosen but missing. 🧪
 
-## Graceful stop and auto start
+## Starting, resuming, stopping 🧪
 
-- 🧪 Recording never starts just because the app was opened.
-- **Auto start** (off unless you turn it on) on charger and/or when the car's Bluetooth connects (pick the car from the list). Stops 20 s after disconnect, never in Parking.
-- **Graceful stop**: when power is lost, it keeps recording 5–30 s (default 10) and closes the segment cleanly. If power comes back in that window, recording continues and the interruption goes into the journal.
+The goal, in the owner's words: *Plug in. Drive. Unplug. Done.* Five settings are on *Settings → Recording* (Auto-record, Auto-resume, quality, clip length, storage limit), plus *Minimum battery*. Everything else runs by itself and can be changed in *Recording: advanced*.
+
+- **Auto-record** (on): recording starts when the car moves, at 10 km/h or more for 3 s. Opening the app does not start it. The app has to be open: Android and iOS do not let a closed app start the camera.
+- **Recording stops only** from *Stop* (REC button, widget, notification, closing the app), at the minimum battery, or at the emergency heat step, which protects the phone. Standing still, unplugging the charger and losing the car's Bluetooth no longer stop it.
+- **Stop can be taken back** for 5 s: a bar says *Recording stops in 5 s*, with *Keep recording* and *Stop now* (`StopUndo.tsx`, `stopAsk.ts`).
+- **Auto-resume** (on): after a stop, recording resumes when the car leaves, within 30 min. Stopped with the finger while driving, it stays stopped until the car has stood still once. On Android also with another app open or the screen off; on iPhone only with the app on screen. After that, or if Android closes the app, it has to be opened again.
+- **Standing still**: after 5 min the trip is paused (the stop stays out of the average) and recording goes on. After `parking.resumeMin` (20 min) that trip is closed and driving off starts a new one.
+- **Leaving** is seen from the GPS speed or, when the speed is missing, from the position moving 150 m away for 10 s.
+- **Minimum battery** (`minBatteryPct`: 5, 10, 15 or 20 %, default 10) counts only while the phone is not charging. Below it recording stops, and neither recording nor an Offroad track starts. An Offroad track already running goes on.
+- After *Stop* in Offroad nothing starts by itself until you press Record.
+
+Code: `src/hooks/useAutoRecord.ts`, `src/hooks/useParkingAuto.ts`, `src/lib/parkingAutoCore.ts`, `src/lib/battery.ts`. Checks: `tools/parking/check_parking.mts`, suite `auto` in `tools/e2e/run.py`.
 
 If the app is killed during a drive (swiped away, dead battery, stopped by the system), the trip is not lost: `src/lib/tripRecovery.ts` writes it to disk every 30 s and the next launch closes it at its last sample and puts it in Trips. Nothing starts by itself. 🧪
 
