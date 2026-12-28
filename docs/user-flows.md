@@ -11,7 +11,7 @@ What to press, in order, for the main things the app does. Names are the ones in
 | [3. Save a clip](#3-save-a-clip-) | [11. Navigate to a place](#11-navigate-to-a-place-) | [15. Watch the car live](#15-watch-the-car-live-) |
 | [4. Park and leave the phone watching](#4-park-and-leave-the-phone-watching-) | [12. Find the way back](#12-find-the-way-back-) | [16. Someone else drives](#16-someone-else-drives-) |
 | [5. Find and send a clip](#5-find-and-send-a-clip-) | | [17. The day report](#17-the-day-report-) |
-| [6. Look at a trip](#6-look-at-a-trip---) | | [18. Start with the car](#18-start-with-the-car-) |
+| [6. Look at a trip](#6-look-at-a-trip---) | | [18. Let it film by itself](#18-let-it-film-by-itself-) |
 | [7. Change what is on screen](#7-change-what-is-on-screen-) | | [19. Report a problem](#19-report-a-problem-) |
 | [8. Drive with the camera off](#8-drive-with-the-camera-off-) | | |
 
@@ -57,11 +57,11 @@ More: [settings.md](settings.md#system-status).
 ## 2. Record a drive ✅
 
 1. Put the phone in its mount, in portrait or landscape.
-2. Press the red **Record** button. The clip loop and the trip start together.
+2. Drive off: recording starts by itself (*Auto-record*) 🧪. Or press the red **Record** button. The clip loop and the trip start together.
 3. Drive. Speed, the speed limit and signs show over the picture; you get beeps over the limit.
-4. Press Record again to stop. The *Trip summary* card appears; *See the full trip* opens the details.
+4. Press Record again to stop; for 5 s you can take it back with *Keep recording* 🧪. The *Trip summary* card appears; *See the full trip* opens the details.
 
-- If you stand still for 5 minutes while recording, the app switches to Parking by itself, and back when you drive off 🧪.
+- Standing still does not stop the recording: after 5 minutes only the trip is paused, and it continues when you drive off 🧪.
 - With another app in front or the screen off, Android keeps filming; iPhone keeps the trip but not the video 🧪.
 - Mode, camera and resolution are in the top bar (tap it first if it is collapsed).
 
@@ -222,13 +222,14 @@ More: [live.md](live.md#supervision-mode-).
 
 More: [driving.md](driving.md#daily-report-).
 
-## 18. Start with the car 🧪
+## 18. Let it film by itself 🧪
 
-1. *Settings → Parking and auto start*: when the charger connects, when the car's Bluetooth connects, or both. Pick the car from the list.
-2. Leave the app open; the camera cannot be started from the background.
-3. When power or Bluetooth goes, the app records a few more seconds and closes the clip.
+1. Open the app when you get in and put the phone on the charger. A closed app cannot start the camera.
+2. Drive. Recording starts when the car moves and goes on at lights, at the petrol station and without the charger.
+3. It stops when you press Stop, or at *Minimum battery* with the phone unplugged. If you drive off within 30 minutes of a stop, it resumes.
+4. *Settings → Recording* has what you may want to change: Auto-record, Auto-resume, quality, clip length, storage limit, minimum battery.
 
-More: [recording.md](recording.md#graceful-stop-and-auto-start).
+More: [recording.md](recording.md#starting-resuming-stopping-).
 
 ## 19. Report a problem 🧪
 
