@@ -731,6 +731,8 @@ export const defaultSettings = (): AppSettings => ({
   highResCodecs: false,
   videoBitrate: 'auto',
   permissionsAsked: false,
+  // scris de la început: altfel o configurare întreruptă ar părea o instalare veche
+  setupDone: false,
   storageLocation: 'internal',
   // pe iOS clipurile stau în aplicație (și în Fișiere → IronGate Drive); galeria e doar la cerere
   copyToGallery: Platform.OS !== 'ios',
