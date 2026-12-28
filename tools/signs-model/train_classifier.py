@@ -86,6 +86,10 @@ def main():
             for _ in range(a.synth_per_class):
                 xs.append(synth.classifier_sample(cid, rnd.choice(bgs), rnd, SIZE))
                 ys.append(cid)
+        for cid in synth.LIMITS:
+            for _ in range(a.synth_loads // 4):
+                xs.append(synth.limit_sample(cid, rnd.choice(bgs), rnd, SIZE))
+                ys.append(cid)
         print(f'sintetice: {len(synth.SYNTH_CLASSES)} clase x {a.synth_per_class}')
     n_classes = N_CLASSES
     extra = []
