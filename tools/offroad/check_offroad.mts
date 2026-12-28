@@ -2,7 +2,7 @@
 // Verifică modul Offroad: întoarcerea pe traseu, obstacolele, înclinarea mașinii, avertizarea și GPX.
 // node --experimental-strip-types tools/offroad/check_offroad.mts
 import {
-  acceptPoint, angDiff, bearing, between, bridge, carTilt, carZero, distM, ObstacleWatch, parseGpx, RestWatch, RouteGuide, SteadyPeak, TiltAlarm, TiltGuard, TimeRing, trailGpx, trailStats, withoutLoops, withZero,
+  acceptPoint, angDiff, bearing, between, bridge, carTilt, carZero, distM, ObstacleWatch, parseGpx, RestWatch, RouteGuide, SteadyPeak, TiltAlarm, TiltGuard, TimeRing, trailGpx, trailStats, wayHome, withoutLoops, withZero,
 } from '../../src/lib/offroadCore.ts'
 import { registerHooks } from 'node:module'
 
@@ -485,6 +485,34 @@ const noise = () => ((dice = (dice * 16807) % 2147483647) / 2147483647 - 0.5) * 
   ok(other.name === 'Creasta & co' && other.segs.length === 2 && other.segs[0][1].alt === 900 && other.segs[0][0].lat === 45.1, 'GPX cu CDATA, ghilimele simple și puncte goale', JSON.stringify(other))
   ok(parseGpx('<gpx><rte><name>R</name><rtept lat="1" lon="2"/><rtept lat="3" lon="4"/></rte></gpx>').segs[0].length === 2, 'GPX cu rută')
   ok(!parseGpx('nu e gpx').segs.length, 'alt fișier: nimic')
+}
+
+// înapoi la început, din orice loc de pe orice fel de traseu
+{
+  /** merge pe drumul primit de la aplicație până la capăt; m făcuți, sau null dacă nu ajunge la început */
+  const home = (pts, x, y) => {
+    const path = wayHome(pts, at(x, y))
+    if (path.length < 2) return null
+    const guide = new RouteGuide(path)
+    guide.join(at(x, y))
+    const total = guide.total - guide.progress
+    for (const p of guide.ahead()) if (guide.update(p).arrived) return total
+    return null
+  }
+  const straight = line([0, 0], [0, 3000])
+  for (const y of [300, 1500, 2700]) near(home(straight, 0, y), y, 5, `traseu drept, de la ${y} m`)
+  near(home(straight, 2000, 1200), 1200, 5, 'de la 2 km distanță: intră în traseu unde e mai aproape')
+  const square = line([0, 0], [0, 500], [500, 500], [500, 0], [0, 0])
+  near(home(square, 500, 300), 1200, 10, 'traseu în cerc, de pe el: înapoi pe unde ai venit')
+  near(home(square, 0, 0), 2000, 10, 'traseu în cerc, de la start: tot cercul invers')
+  near(new RouteGuide(wayHome(square, null)).total, 2000, 10, 'traseu în cerc, fără semnal GPS')
+  const pan = line([0, 0], [0, 500], [500, 500], [500, 1000], [0, 1000], [0, 500], [0, 0])
+  near(home(pan, 500, 800), 1300, 15, 'drum cu buclă la capăt, de pe buclă')
+  near(home(pan, 0, 300), 300, 15, 'drum cu buclă la capăt, de pe drum')
+  const spur = line([0, 0], [0, 1000], [400, 1000], [0, 1000], [0, 2000])
+  near(home(spur, 400, 1000), 1400, 15, 'din fundătura scoasă din traseu')
+  near(home(spur, 0, 2000), 2000, 40, 'de la capăt, fără fundătură')
+  ok(!wayHome(line([0, 0], [0, 40]), at(0, 40)).length, 'sub 80 m nu e drum înapoi')
 }
 
 if (bad) {

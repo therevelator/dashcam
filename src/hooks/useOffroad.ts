@@ -1,5 +1,5 @@
 import { useEffect, useReducer } from 'react'
-import { currentTrail, loadOffroad, offroadGps, onOffroad, trailPaused, watchTilt, wayGps } from '../lib/offroad'
+import { currentTrail, loadOffroad, offroadGps, onOffroad, watchTilt, wayGps } from '../lib/offroad'
 import { offroadTilt, offroadTiltAlert, useSettings } from '../lib/settings'
 import type { GpsFix } from './useLocation'
 
@@ -23,7 +23,7 @@ export function useOffroad(gps: GpsFix | null, altitude: { current: { altitude: 
       return
     }
     loadOffroad()
-    const sync = () => setTracking(!!currentTrail() && !trailPaused())
+    const sync = () => setTracking(!!currentTrail())
     sync()
     return onOffroad(sync)
   }, [o.enabled])

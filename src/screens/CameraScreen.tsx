@@ -77,7 +77,7 @@ import { CERTAIN_H } from '../lib/impactDetector'
 import { useLocation } from '../hooks/useLocation'
 import { useOffroad } from '../hooks/useOffroad'
 import { useOffroadCare } from '../hooks/useOffroadCare'
-import { currentGuide, currentTask, loadOffroad, setOffroad, stopBacktrack, trailPaused } from '../lib/offroad'
+import { currentGuide, currentTask, loadOffroad, setOffroad, stopBacktrack } from '../lib/offroad'
 import { CameraOffDash, CameraOffMap, setOffView, useOffView } from '../components/CameraOff'
 import { debugLog } from '../lib/debugLog'
 import { errorText } from '../lib/share'
@@ -885,9 +885,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     offroadStop.current = false
     setRouteOnly(false)
     if (offroad) {
-      // din buzunar n-are ce filma, iar un traseu lăsat în pauza de tabără așteaptă să îl continui
+      // din buzunar n-are ce filma
       loadOffroad()
-      if (!on && !trailPaused() && !cameraIsOff() && getSettings().offroad.phoneIn === 'mount') all('start')
+      if (!on && !cameraIsOff() && getSettings().offroad.phoneIn === 'mount') all('start')
     } else {
       // nici repornirile care așteaptă (rezoluție la cald, răcire) nu mai au ce porni
       hotSwitch.current = null

@@ -46,7 +46,7 @@ export function keepInBackground(doing: Doing) {
   if (release) clearTimeout(release)
   release = null
   const title = doing === 'drive' ? t('Se înregistrează drumul') : doing === 'parking' ? t('Parcare: supraveghere activă') : t('Offroad: se înregistrează traseul')
-  // traseul Offroad se încheie doar cu Încheie, din aplicație
+  // traseul Offroad se încheie doar cu Stop, din aplicație
   keepAlive.start(title, t('Merge și cu altă aplicație deschisă sau cu ecranul stins. Atinge ca să revii.'), doing === 'offroad' ? null : t('Oprește'))
   set(true)
 }

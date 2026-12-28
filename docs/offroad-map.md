@@ -24,7 +24,7 @@ Opened from the button in the lower left corner of the compass while it shows th
 
 - **Bottom edge**: a compass drawn as a sliding tape, with the heading in the middle, and the way back: an arrow that turns relative to the car, the distance left on the track and *Stop*. When backtrack is off, the same place has *Show the way back*. The blue wedge on the tape is the direction of the way back; it sits at the edge, pointing left or right, when it is outside the tape. Orange = off the track, the arrow points to it.
 - In landscape the two sit side by side and the round buttons stand in a row, to leave room for the map. The car is always drawn above this strip.
-- Rollover and lost GPS warnings show on top of the map. Track, recording and *Finish* are not touched by opening or closing it.
+- Rollover and lost GPS warnings show on top of the map. Track, recording and *Stop* are not touched by opening or closing it.
 - A saved track, or the summary of a finished one, opens without the bottom strip.
 
 ## 3D

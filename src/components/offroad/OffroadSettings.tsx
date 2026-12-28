@@ -22,7 +22,7 @@ export function OffroadSection({ onOpen, onDownloads }: { onOpen?: () => void; /
     <Section title={tr('Offroad')}>
       <ToggleRow
         label={tr('Mod Offroad')}
-        hint={tr('Se pornește și din Acces rapid. E separat de condus: drumul normal intră în pauză, iar traseul se înregistrează aparte, fără semne și limite de viteză. Se termină cu Încheie. Merge și cu altă aplicație deschisă sau cu ecranul stins; pe iPhone fără filmare.')}
+        hint={tr('Se pornește și din Acces rapid. E separat de condus: drumul normal intră în pauză, iar traseul se înregistrează aparte, fără semne și limite de viteză. Se termină cu Stop. Merge și cu altă aplicație deschisă sau cu ecranul stins; pe iPhone fără filmare.')}
         value={o.enabled}
         onChange={(on) => {
           if (!on) return askFinish()

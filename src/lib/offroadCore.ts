@@ -205,6 +205,56 @@ export function withoutLoops(pts: readonly TrailPoint[]): TrailPoint[] {
   return out.map((q) => q.p)
 }
 
+/** nici atât nu e drum înapoi, m */
+const MIN_BACK_M = 80
+const pathLength = (p: readonly LatLon[]) => p.reduce((a, x, i) => (i ? a + distM(p[i - 1], x) : 0), 0)
+
+/** Cel mai apropiat loc de pe traseu; dacă ai trecut de mai multe ori pe acolo, ultima trecere. */
+function lastPass(pts: readonly TrailPoint[], here: LatLon) {
+  const at = pts.slice(1).map((b, k) => {
+    const a = pts[k]
+    const [dx, dy] = toXY(b, a)
+    const [x, y] = toXY(here, a)
+    const l2 = dx * dx + dy * dy
+    const f = l2 > 0 ? Math.max(0, Math.min(1, (x * dx + y * dy) / l2)) : 0
+    return { off: Math.hypot(x - dx * f, y - dy * f), f }
+  })
+  const min = at.reduce((m, x) => Math.min(m, x.off), Infinity)
+  let k = at.length - 1
+  while (k > 0 && at[k].off > min + JOIN_KEEP_M) k--
+  while (k > 0 && at[k - 1].off <= at[k].off) k--
+  const [a, b, f] = [pts[k], pts[k + 1], at[k].f]
+  const p: TrailPoint = { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f, alt: f < 0.5 ? a.alt : b.alt, t: a.t + (b.t - a.t) * f }
+  return { off: at[k].off, path: [...pts.slice(0, k + 1), p] }
+}
+
+/**
+ * Drumul înapoi la începutul traseului, din locul în care ești. De regulă e tot traseul întors, fără bucle; dacă
+ * ești chiar pe o buclă scoasă din el, pleacă de acolo pe unde ai venit. Un traseu care se închide de unde a
+ * început se face invers, cu totul. Gol = prea scurt.
+ */
+export function wayHome(pts: readonly TrailPoint[], here: LatLon | null): TrailPoint[] {
+  if (pts.length < 2) return []
+  const full = withoutLoops(pts).reverse()
+  const long = pathLength(full) >= MIN_BACK_M
+  if (here) {
+    const near = lastPass(pts, here)
+    if (!long || lastPass(full, here).off > Math.max(near.off + JOIN_KEEP_M, OFF_M)) {
+      const back = withoutLoops(near.path).reverse()
+      // sub LOOP_MIN_M un du-te-vino rămâne în traseu: plecarea nu trece încă o dată prin locul în care ești
+      let from = 0
+      for (let i = 1, d = 0; i < back.length && d < 2 * LOOP_MIN_M; i++) {
+        d += distM(back[i - 1], back[i])
+        if (distM(back[i], back[0]) < DENSE_M) from = i
+      }
+      const home = back.slice(from)
+      if (pathLength(home) >= MIN_BACK_M) return home
+    }
+  }
+  if (long) return full
+  return pathLength(pts) >= 4 * MIN_BACK_M ? [...pts].reverse() : []
+}
+
 export interface Guidance {
   /** încotro mergi acum, grade față de nord */
   bearing: number

@@ -36,9 +36,8 @@ import {
   TimeRing,
   trailGpx,
   TrailMeter,
-  trailStats,
   type TrailPoint,
-  withoutLoops,
+  wayHome,
   withZero,
 } from './offroadCore'
 import { getSettings, type OffroadSettings, offroadTilt, offroadTiltAlert, updateSettings } from './settings'
@@ -69,8 +68,6 @@ export interface TrailInfo {
   meters: number
   climb: number
   descent: number
-  /** ms de pauză (tabără) dintre început și sfârșit */
-  pausedMs?: number
   /** traseu adus din alt GPX: numele lui și când a fost adus; orele din el sunt inventate */
   name?: string
   added?: number
@@ -97,7 +94,6 @@ const trailFile = (start: number) => new File(dir, `${start}.csv`)
 const indexFile = () => new File(dir, 'trails.json')
 const obstacleFile = () => new File(dir, 'obstacles.json')
 const placeFile = () => new File(dir, 'places.json')
-const pauseFile = () => new File(dir, 'pause.json')
 /** drumul pe care te întorci acum și cât ai mers din el, ca să țină și după o repornire */
 const wayFile = () => new File(dir, 'way.json')
 const wayAtFile = () => new File(dir, 'way-at.json')
@@ -133,29 +129,18 @@ const parseRows = (s: string): TrailPoint[] => {
 
 // ---------------------------------------------------------------- starea
 
-/** aplicația închisă mai mult de atât: traseul rămas deschis așteaptă în pauză, nu continuă singur */
+/** aplicația închisă mai mult de atât: traseul rămas deschis se salvează cum e, nu continuă singur */
 const RESUME_MS = 6 * 3600_000
-/** și mai mult: a fost uitat, se salvează cum e */
-const FORGOTTEN_MS = 72 * 3600_000
 /** o întoarcere mai veche nu se reia la pornire */
 const WAY_MS = 24 * 3600_000
 /** sub atât nu e un traseu */
 const MIN_TRAIL_M = 50
-/** nici atât nu e drum înapoi */
-const MIN_BACK_M = 80
 
 interface Trail {
   pts: TrailPoint[]
   meter: TrailMeter
 }
 let trail: Trail | null = null
-/** `since` = traseul e în pauză de atunci; `total` = pauzele încheiate; `auto` = aplicația a fost închisă, nu ai apăsat tu */
-interface Pause {
-  since: number | null
-  total: number
-  auto?: boolean
-}
-let pause: Pause = { since: null, total: 0 }
 let places: MyPlace[] = []
 const rest = new RestWatch()
 let saved: TrailInfo[] = []
@@ -171,6 +156,8 @@ type Goal = 'start' | 'end' | PlaceKind
 let way: { goal: Goal; line?: LatLon } | null = null
 /** la prima poziție prindem drumul de aici: câți metri erau deja făcuți; null = prins */
 let joinAt: number | null = null
+/** traseul ales pentru întoarcere înainte să știm unde ești */
+let unplaced: readonly TrailPoint[] | null = null
 let wayFlush = 0
 let inGap = false
 let fix: (GpsFix & { t: number }) | null = null
@@ -207,10 +194,6 @@ export const history = {
 export let peaks = { roll: new SteadyPeak(), pitch: new SteadyPeak(), speed: 0 }
 
 export const currentTrail = () => trail
-/** traseul e în pauza de tabără; null = nu */
-export const trailPaused = () => (trail && pause.since != null ? { since: pause.since, auto: !!pause.auto } : null)
-/** cât a stat traseul de acum în pauză, ms */
-export const trailPausedMs = () => pause.total
 /** de când stă mașina, cu poziții proaspete; null = merge sau nu știm */
 export const restingSince = () => (fix && Date.now() - fix.t < 10_000 ? rest.since : null)
 export const savedTrails = () => saved
@@ -234,11 +217,8 @@ export function loadOffroad() {
     const meter = new TrailMeter()
     pts.forEach((p) => meter.add(p))
     trail = { pts, meter }
-    const p = readJson<Partial<Pause>>(pauseFile(), {})
-    pause = { since: p.since ?? null, total: p.total ?? 0, auto: p.auto }
     const last = pts[pts.length - 1].t
-    if (pause.since != null || Date.now() - last <= RESUME_MS) return
-    if (Date.now() - last <= FORGOTTEN_MS) return setPause({ since: last, total: pause.total, auto: true })
+    if (Date.now() - last <= RESUME_MS) return
     if (stopTrail())
       // la pornire încă nu e niciun ecran care să arate mesajul
       setTimeout(() => notify(tr('Traseul Offroad rămas deschis din {0} s-a încheiat singur. Îl găsești în Trasee.', { 0: new Date(last).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) })), 4000)
@@ -267,38 +247,8 @@ export function startTrail() {
   trail = { pts: [], meter: new TrailMeter() }
   peaks = { roll: new SteadyPeak(), pitch: new SteadyPeak(), speed: 0 }
   pending = ''
-  pause = { since: null, total: 0 }
   rest.reset()
-  drop(currentFile(), pauseFile())
-  if (fix && Date.now() - fix.t < 5000) addPoint(fix)
-  emit()
-}
-
-function setPause(p: Pause) {
-  pause = p
-  try {
-    ensureDir()
-    pauseFile().writeSync(JSON.stringify(p))
-  } catch (e) {
-    console.warn('Pauza traseului nu a putut fi scrisă', e)
-  }
-}
-
-/** Tabără: traseul rămâne deschis oricât, dar nu mai adună nimic; aplicația se poate închide. */
-export function pauseTrail() {
-  if (!trail || pause.since != null) return
-  flush()
-  setPause({ since: Date.now(), total: pause.total })
-  rest.reset()
-  notify(tr('Traseul e în pauză. Poți închide aplicația: când revii, îl continui sau te întorci pe el.'))
-  emit()
-}
-
-export function resumeTrail() {
-  if (!trail || pause.since == null) return
-  const last = trail.pts[trail.pts.length - 1]?.t ?? pause.since
-  setPause({ since: null, total: pause.total + Math.max(0, Date.now() - Math.max(last, pause.since)) })
-  rest.reset()
+  drop(currentFile())
   if (fix && Date.now() - fix.t < 5000) addPoint(fix)
   emit()
 }
@@ -309,8 +259,8 @@ export function stopTrail(): boolean {
   if (!c) return false
   const keep = c.meter.meters >= MIN_TRAIL_M
   try {
-    if (keep) saveTrail(c, pause.total ? { pausedMs: pause.total } : {})
-    drop(currentFile(), pauseFile())
+    if (keep) saveTrail(c, {})
+    drop(currentFile())
   } catch (e) {
     // traseul rămâne deschis, ca să nu se piardă
     notify(tr('Traseul nu a putut fi salvat: {0}', { 0: errorText(e) }), 'error')
@@ -318,7 +268,6 @@ export function stopTrail(): boolean {
   }
   trail = null
   pending = ''
-  pause = { since: null, total: 0 }
   rest.reset()
   emit()
   return keep
@@ -370,7 +319,7 @@ export async function importTrail(): Promise<boolean> {
 }
 
 /** Traseele salvate după cât de aproape trec de tine; citește fișierele pe rând, ca ecranul să nu stea. */
-export async function trailsNear(pos: LatLon | null, max = 40): Promise<{ info: TrailInfo; d: number | null }[]> {
+export async function trailsNear(pos: LatLon | null, max = 100): Promise<{ info: TrailInfo; d: number | null }[]> {
   loadOffroad()
   const out: { info: TrailInfo; d: number | null }[] = []
   for (const info of saved.slice(0, max)) {
@@ -409,7 +358,7 @@ export function deleteTrail(start: number) {
 }
 
 function addPoint(g: GpsFix) {
-  if (!trail || pause.since != null) return
+  if (!trail) return
   const p: TrailPoint = { lat: g.latitude, lon: g.longitude, alt: g.altitude, t: Date.now() }
   if (!acceptPoint(trail.pts[trail.pts.length - 1], p, g.accuracy, g.speed)) return
   trail.pts.push(p)
@@ -445,8 +394,7 @@ export function setOffroad(enabled: boolean) {
   // la ieșire drumul înapoi se oprește; o rută merge mai departe
   if (!enabled && getSettings().offroad.enabled && !task) stopBacktrack()
   if (!enabled) {
-    // în pauza de tabără poți ieși din Offroad: traseul te așteaptă deschis
-    if (!trailPaused()) stopTrail()
+    stopTrail()
     clearAlert('offroad')
   }
   alarm.reset()
@@ -469,12 +417,10 @@ export const closeFinished = () => {
  */
 export function askFinish() {
   if (!trail) return setOffroad(false)
-  const paused = trailPaused()
-  Alert.alert(tr('Închei traseul?'), paused ? tr('Traseul e în pauză. Poți ieși din Offroad și îl găsești tot în pauză când revii.') : tr('Dacă îl închei, totul se oprește și vezi rezumatul; te poți întoarce pe el și după aceea, din Trasee. Pentru o noapte la cort alege Pauză: traseul rămâne deschis.'), [
+  Alert.alert(tr('Oprești traseul?'), tr('Se salvează în Trasee și vezi rezumatul. Te poți întoarce pe el oricând, din orice loc.'), [
     { text: tr('Nu'), style: 'cancel' },
-    paused ? { text: tr('Ieși, rămâne în pauză'), onPress: () => setOffroad(false) } : { text: tr('Pauză'), onPress: pauseTrail },
     {
-      text: tr('Încheie'),
+      text: tr('Stop'),
       onPress: () => {
         const keep = stopTrail()
         // nu s-a putut scrie: mesajul a apărut, iar traseul rămâne deschis
@@ -490,12 +436,13 @@ export function askFinish() {
 
 // ---------------------------------------------------------------- întoarcerea
 
-/** Înapoi pe drumul pe care ai venit: traseul curent sau unul salvat. false = nu ai de unde să te întorci. */
+/** Înapoi la începutul unui traseu, cel de acum sau unul salvat, din orice loc. false = traseul e prea scurt. */
 export function startBacktrack(pts: readonly TrailPoint[] = trail?.pts ?? []): boolean {
-  const path = withoutLoops(pts).reverse()
-  // un traseu care se termină de unde a pornit: fără buclă nu rămâne nimic din el
-  if (path.length < 2 || (trailStats([...path].reverse()).meters < MIN_BACK_M && trailStats(pts).meters > 4 * MIN_BACK_M)) return false
-  return startWay(path, { goal: 'start' })
+  const here = fix && Date.now() - fix.t < 10_000 ? { lat: fix.latitude, lon: fix.longitude } : null
+  if (!startWay(wayHome(pts, here), { goal: 'start' })) return false
+  // fără poziție nu știm încă din ce loc pleci: drumul se alege la prima probă GPS
+  if (!here) unplaced = [...pts]
+  return true
 }
 
 /** Urmează un traseu în sensul în care a fost făcut, cu buclele lui. */
@@ -505,6 +452,7 @@ function startWay(path: readonly (LatLon & { t?: number })[], next: NonNullable<
   if (path.length < 2) return false
   if (task) stopBacktrack()
   way = next
+  unplaced = null
   guide = new RouteGuide(path)
   toldOff = false
   inGap = false
@@ -612,6 +560,7 @@ export function startRoute(pts: readonly LatLon[], next: RouteTask): boolean {
   if (old !== next) old?.onStop()
   task = next
   way = null
+  unplaced = null
   joinAt = null
   drop(wayFile(), wayAtFile())
   guide = new RouteGuide(pts)
@@ -653,6 +602,7 @@ export function stopBacktrack() {
   guide = null
   guidance = null
   way = null
+  unplaced = null
   joinAt = null
   drop(wayFile(), wayAtFile())
   old?.onStop()
@@ -701,6 +651,12 @@ export function warn(text: string, tone: AlertTone, sound: (() => void) | null) 
 
 function followWay(here: LatLon) {
   if (!guide) return
+  if (unplaced) {
+    const home = wayHome(unplaced, here)
+    unplaced = null
+    // pornirea din nou cheamă tot funcția asta, de data asta cu drumul potrivit
+    if (home.length > 1 && startWay(home, { goal: 'start' })) return
+  }
   const joined = joinAt != null
   if (joinAt != null) {
     guide.join(here, joinAt)

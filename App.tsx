@@ -126,8 +126,7 @@ export default function App() {
 
   /** Întoarcerea sau urmarea unui traseu salvat, de oriunde: pe ecranul Offroad, cu busola și harta lui. */
   const drive = (go: (pts: readonly TrailPoint[]) => boolean) => (pts: readonly TrailPoint[]) => {
-    if (pts.length < 2) return notify(tr('Traseul e prea scurt ca să te întorci pe el'), 'error')
-    if (!go(pts)) return notify(tr('Traseul se termină de unde a început: nu ai pe ce să te întorci. Îl poți urma în sensul lui.'), 'error')
+    if (!go(pts)) return notify(tr('Traseul e prea scurt ca să te întorci pe el'), 'error')
     if (!offroad) setOffroad(true)
     closeFinished()
     setScreen('offroad')

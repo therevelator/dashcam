@@ -46,13 +46,11 @@ import {
   obstacleInfo,
   OBSTACLES,
   offroadFix,
-  pauseTrail,
   placeInfo,
   PLACES,
   pointToPlace,
   readTrail,
   restingSince,
-  resumeTrail,
   savedTrails,
   saveZero,
   shareTrail,
@@ -61,7 +59,6 @@ import {
   startTrail,
   stopBacktrack,
   type TiltState,
-  trailPaused,
   type TrailInfo,
   trailsNear,
   watchTilt,
@@ -92,7 +89,7 @@ const STILL_MS = 1.5
 const DRIVING_MS = 3
 /** traseul de acum e abia început: poate vrei să te întorci pe altul */
 const FRESH_TRAIL_M = 500
-/** după atâta stat propunem pauza de tabără */
+/** după atâta stat propunem oprirea traseului */
 const CAMP_MS = 30 * 60_000
 
 /** ce se vede din înclinare: 10 citiri pe secundă, re-randare doar la schimbare de o jumătate de grad */
@@ -161,7 +158,6 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
   const lon = fix?.longitude
   const pos = useMemo<LatLon | null>(() => (lat != null && lon != null ? { lat, lon } : null), [lat, lon])
   const trail = currentTrail()
-  const paused = trailPaused()
   const places = listPlaces()
   /** locul spre care nu știm un drum: alegerea merge la navigație sau în linie dreaptă */
   const [navTo, setNavTo] = useState<(LatLon & { name: string }) | null>(null)
@@ -242,11 +238,8 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
     // traseul abia a început (de dimineață, la cort): drumul înapoi e probabil unul dintre cele salvate
     if (!pts && (trail?.meter.meters ?? 0) < FRESH_TRAIL_M && savedTrails().length) return setSheet('back')
     const from = pts ?? trail?.pts ?? NONE
-    if (startBacktrack(from)) {
-      // din pauză, drumul înapoi se înregistrează și el
-      if (paused) resumeTrail()
-      setSheet(null)
-    } else notify(from.length > 1 ? tr('Traseul se termină de unde a început: nu ai pe ce să te întorci. Îl poți urma în sensul lui.') : tr('Traseul e prea scurt ca să te întorci pe el'), 'error')
+    if (startBacktrack(from)) setSheet(null)
+    else notify(tr('Traseul e prea scurt ca să te întorci pe el'), 'error')
   }
   const follow = (pts: readonly TrailPoint[]) => {
     if (!startFollow(pts)) return notify(tr('Traseul e încă gol'), 'error')
@@ -321,8 +314,8 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
 
   const four = currentFour()
   // un singur mesaj sub busolă: cel mai important
-  const still = trail && !paused && !g ? restingSince() : null
-  const banner: { text: string; color: string; onPress?: () => void; quiet?: boolean; pause?: boolean } | null =
+  const still = trail && !g ? restingSince() : null
+  const banner: { text: string; color: string; onPress?: () => void; quiet?: boolean; stop?: boolean } | null =
     tiltAlert && tilt?.level === 2
       ? { text: tr('PERICOL DE RĂSTURNARE'), color: colors.red, onPress: calm, quiet: true }
       : tilt?.moved
@@ -336,7 +329,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
             : tiltOn && !o.zero && tiltAlert
               ? { text: tr('Pune înclinometrul la zero pe loc drept, ca să pornească avertizarea de răsturnare.'), color: colors.orange, onPress: zero }
               : still != null && now - still > CAMP_MS
-                ? { text: tr('Stai de {0} min. Rămâi aici? Pauza păstrează traseul deschis și cruță bateria.', { 0: Math.round((now - still) / 60_000) }), color: '#37d5ff', onPress: pauseTrail, pause: true }
+                ? { text: tr('Stai de {0} min. Dacă rămâi aici, apasă Stop: te poți întoarce pe traseu oricând, din orice loc.', { 0: Math.round((now - still) / 60_000) }), color: '#37d5ff', onPress: askFinish, stop: true }
                 : null
 
   /** același mesaj, peste harta mare și peste imaginea pe tot ecranul */
@@ -443,19 +436,6 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
 
   const notices = (
     <>
-      {paused && trail && (
-        <View style={[st.banner, { borderColor: '#ff9f1c', gap: 8 }]}>
-          <Text style={[st.bannerText, { color: '#ff9f1c' }]}>
-            {paused.auto ? tr('Aplicația a fost închisă pe traseu, {0}. Traseul te așteaptă în pauză.', { 0: when(paused.since) }) : tr('Traseu în pauză din {0}', { 0: when(paused.since) })}
-          </Text>
-          <Text style={[st.muted, { textAlign: 'center' }]}>{tr('{0} făcuți. Nu se adaugă nimic la traseu și nu se filmează.', { 0: fmtDist(trail.meter.meters) })}</Text>
-          <View style={st.row}>
-            <Btn icon="play" text={tr('Continuă')} color={colors.green} onPress={resumeTrail} />
-            <Btn icon="return-up-back" text={tr('Înapoi pe drum')} color="#37d5ff" onPress={() => goBack(trail.pts)} />
-            <Btn icon="stop" text={tr('Încheie')} color={colors.red} onPress={askFinish} />
-          </View>
-        </View>
-      )}
       {noMap && (
         <Pressable onPress={() => (source ? setMapBroken(false) : setSheet('maps'))} style={[st.banner, { borderColor: colors.orange }]}>
           <Text style={[st.bannerText, { color: colors.orange }]}>{noMap}</Text>
@@ -470,8 +450,8 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           <Text style={[st.bannerText, { color: loud ? '#fff' : banner.color }]}>{banner.text}</Text>
           {banner.onPress && (
             <Pressable hitSlop={8} accessibilityRole="button" onPress={banner.onPress} style={({ pressed }) => [st.bannerBtn, pressed && { opacity: 0.6 }]}>
-              <Ionicons name={banner.pause ? 'pause' : !banner.quiet ? 'locate-outline' : o.tiltSound ? 'volume-mute' : 'eye-off-outline'} size={18} color="#202328" />
-              <Text style={st.bannerBtnText}>{banner.pause ? tr('Pauză') : !banner.quiet ? tr('Pune la zero') : o.tiltSound ? tr('Oprește sunetul') : tr('Oprește ecranul roșu')}</Text>
+              <Ionicons name={banner.stop ? 'stop' : !banner.quiet ? 'locate-outline' : o.tiltSound ? 'volume-mute' : 'eye-off-outline'} size={18} color="#202328" />
+              <Text style={st.bannerBtnText}>{banner.stop ? tr('Stop') : !banner.quiet ? tr('Pune la zero') : o.tiltSound ? tr('Oprește sunetul') : tr('Oprește ecranul roșu')}</Text>
             </Pressable>
           )}
         </View>
@@ -559,7 +539,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
       <Btn icon="warning" text={tr('Obstacol')} color="#ffd23f" big={!low} onPress={() => setSheet('mark')} />
       {low && <Btn icon="search" text={tr('Navigație')} color="#37d5ff" onPress={() => setSheet('nav')} />}
       <Btn icon="return-up-back" text={g ? tr('Oprește') : tr('Întoarcere')} color="#37d5ff" big={!low} onPress={() => (g ? stopBacktrack() : goBack())} />
-      <Btn icon={trail ? 'stop' : 'play'} text={trail ? tr('Încheie') : tr('Traseu')} color={trail ? colors.red : colors.green} big={!low} onPress={() => (trail ? askFinish() : startTrail())} />
+      <Btn icon={trail ? 'stop' : 'play'} text={trail ? tr('Stop') : tr('Traseu')} color={trail ? colors.red : colors.green} big={!low} onPress={() => (trail ? askFinish() : startTrail())} />
       <Btn icon="options" text={tr('Setări')} big={!low} onPress={() => setSheet('config')} />
     </View>
   )
@@ -575,17 +555,11 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
           <Text style={st.btnText}>{tr('Ieși')}</Text>
         </Pressable>
         <Text style={st.title}>{tr('Offroad')}</Text>
-        {trail && !paused && (
+        {trail && (
           <View style={st.rec}>
             <View style={st.recDot} />
             <Text style={st.muted}>{tr('traseu')}</Text>
           </View>
-        )}
-        {trail && (
-          <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel={paused ? tr('Continuă traseul') : tr('Pune traseul în pauză')} onPress={paused ? resumeTrail : pauseTrail} style={({ pressed }) => [st.pause, pressed && { opacity: 0.6 }]}>
-            <Ionicons name={paused ? 'play' : 'pause'} size={16} color={paused ? '#ff9f1c' : colors.text} />
-            <Text style={[st.btnText, paused && { color: '#ff9f1c' }]}>{paused ? tr('Continuă') : tr('Pauză')}</Text>
-          </Pressable>
         )}
       </View>
       {portrait ? (
@@ -728,7 +702,7 @@ export function OffroadScreen({ backRef, onOpenSettings, onOpenObd }: { /** „�
 
       {sheet === 'back' && (
         <Sheet title={tr('Pe ce traseu te întorci?')} onClose={() => setSheet(null)} portrait={portrait} bottom={insets.bottom}>
-          <BackChoice pos={fresh ? pos : null} now={trail && trail.pts.length > 1 ? trail.meter.meters : null} onNow={() => goBack(trail!.pts)} onPick={(x) => goBack(readTrail(x.start))} />
+          <BackChoice pos={fresh ? pos : null} now={trail && trail.pts.length > 1 ? trail.meter.meters : null} onNow={() => goBack(trail!.pts)} onPick={(x) => goBack(readTrail(x.start))} onAll={() => setSheet('trails')} />
         </Sheet>
       )}
 
@@ -848,7 +822,7 @@ const NONE: TrailPoint[] = []
 const when = (t: number) => new Date(t).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit', ...(Date.now() - t > 6 * 86_400_000 && { day: '2-digit', month: 'short' }) })
 
 /** Dimineața la cort: traseele salvate, cel care trece cel mai aproape de tine primul. */
-function BackChoice({ pos, now, onNow, onPick }: { pos: LatLon | null; /** m din traseul de acum; null = gol */ now: number | null; onNow: () => void; onPick: (t: TrailInfo) => void }) {
+function BackChoice({ pos, now, onNow, onPick, onAll }: { onAll: () => void; pos: LatLon | null; /** m din traseul de acum; null = gol */ now: number | null; onNow: () => void; onPick: (t: TrailInfo) => void }) {
   const [list, setList] = useState<{ info: TrailInfo; d: number | null }[] | null>(null)
   // lista nu se reface la fiecare metru, doar când apare semnalul
   const at = useRef(pos)
@@ -874,6 +848,7 @@ function BackChoice({ pos, now, onNow, onPick }: { pos: LatLon | null; /** m din
           onPress={() => onPick(info)}
         />
       ))}
+      {list && savedTrails().length > 15 && <BackRow title={tr('Toate traseele')} text={String(savedTrails().length)} onPress={onAll} />}
       {!ready && <Text style={st.muted}>{tr('Fără semnal GPS încă: traseele sunt după dată, nu după distanță.')}</Text>}
     </View>
   )
@@ -954,7 +929,6 @@ const st = StyleSheet.create({
   exit: { flexDirection: 'row', alignItems: 'center', minHeight: 40, paddingRight: 6 },
   title: { color: colors.text, fontSize: 19, fontWeight: '700' },
   rec: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  pause: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36, marginLeft: 'auto', paddingHorizontal: 12, borderRadius: 18, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   recDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#ff9f1c' },
   scroll: { flex: 1, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   body: { padding: 10, paddingBottom: 16, gap: 12 },

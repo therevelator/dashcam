@@ -90,14 +90,14 @@ export function TrailHistory({ onMap, onBacktrack, onFollow }: { onMap?: (pts: r
           <Total label={tr('Urcare')} value={fmtAlt(climb)} />
         </View>
       )}
-      {!list.length && <Text style={st.muted}>{all.length ? tr('Niciun traseu în perioada asta.') : tr('Niciun traseu încă. Se salvează când apeși Încheie în Offroad.')}</Text>}
+      {!list.length && <Text style={st.muted}>{all.length ? tr('Niciun traseu în perioada asta.') : tr('Niciun traseu încă. Se salvează când apeși Stop în Offroad.')}</Text>}
       {list.map((x) => (
         <View key={x.start} style={st.item}>
           <Pressable style={({ pressed }) => [st.main, pressed && { opacity: 0.6 }]} onPress={() => (x.trail?.added ? onMap?.(readTrail(x.start)) : setReport(x))} accessibilityLabel={x.trail?.added ? tr('Hartă') : tr('Rezumat')}>
             <View style={{ flex: 1 }}>
               <Text style={st.title}>{x.trail?.added ? x.trail.name : new Date(x.start).toLocaleString(locale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</Text>
               <Text style={st.muted}>
-                {fmtDist(x.meters)} · {x.trail?.added ? tr('adus din GPX') : formatDuration(x.end - x.start - (x.trail?.pausedMs ?? 0))}
+                {fmtDist(x.meters)} · {x.trail?.added ? tr('adus din GPX') : formatDuration(x.end - x.start)}
                 {x.trail ? ` · ↗ ${fmtAlt(x.trail.climb)}` : ''}
               </Text>
             </View>

@@ -4,7 +4,7 @@ import { isPlugged } from '../../modules/dashcam-storage/src'
 import { t } from '../i18n'
 import { notify } from '../lib/events'
 import { journalEvent } from '../lib/journal'
-import { currentTrail, restingSince, trailPaused, warn } from '../lib/offroad'
+import { restingSince, warn } from '../lib/offroad'
 import { softBeep } from './useSpeedAlert'
 
 /** atât stă mașina până se oprește filmarea */
@@ -17,7 +17,7 @@ const BATTERY = [0.3, 0.15]
 
 /**
  * Ce uită omul în Offroad: camera care filmează o noapte întreagă un copac și bateria care se termină înainte de
- * drumul înapoi. Filmarea oprită aici repornește singură la plecare; pauza de tabără o oprește de tot.
+ * drumul înapoi. Filmarea oprită aici repornește singură la plecare.
  */
 export function useOffroadCare(o: {
   on: boolean
@@ -58,26 +58,13 @@ export function useOffroadCare(o: {
         n.stop()
       } else if (stopped.current && !n.recording && going >= GO_TICKS) {
         stopped.current = false
-        if (!n.filmable || trailPaused()) return
+        if (!n.filmable) return
         notify(t('Mașina merge: filmarea a repornit'))
         n.start()
       }
     }, 1000)
     return () => clearInterval(id)
   }, [o.on])
-
-  // pauza de tabără oprește și filmarea, continuarea o pornește la loc
-  const was = useRef(false)
-  const paused = o.on && !!trailPaused()
-  useEffect(() => {
-    if (was.current === paused) return
-    was.current = paused
-    const n = ref.current
-    if (!n.on) return
-    stopped.current = false
-    if (paused) n.stop()
-    else if (currentTrail() && n.filmable) n.start()
-  }, [paused])
 
   useEffect(() => {
     if (!o.tracking) return
@@ -93,7 +80,7 @@ export function useOffroadCare(o: {
         const step = BATTERY.filter((x) => level <= x).pop()
         if (step == null || step >= told) return
         told = step
-        warn(t('Baterie {0}%: pune telefonul la încărcat. Dacă rămâi aici, Pauză păstrează traseul și drumul înapoi.', { 0: Math.round(level * 100) }), 'warn', softBeep)
+        warn(t('Baterie {0}%: pune telefonul la încărcat. Dacă rămâi aici, apasă Stop: te poți întoarce pe traseu oricând.', { 0: Math.round(level * 100) }), 'warn', softBeep)
       } catch {}
     }
     void look()

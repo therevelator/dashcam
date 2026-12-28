@@ -1,5 +1,5 @@
 // @ts-nocheck (rulat doar cu Node, nu face parte din aplicație)
-// Verifică ce rămâne din Offroad după ce aplicația e închisă: pauza de tabără, întoarcerea începută, telemetria,
+// Verifică ce rămâne din Offroad după ce aplicația e închisă: traseul oprit seara și întoarcerea de a doua zi, întoarcerea începută, telemetria,
 // drumul legat de acasă. Fiecare pornire a aplicației e un proces nou, cu fișierele rămase de la cel dinainte.
 // node --experimental-transform-types tools/offroad/check_state.mts
 import { execFileSync } from 'node:child_process'
@@ -16,7 +16,7 @@ if (!stage) {
   const dir = mkdtempSync(join(tmpdir(), 'offroad-'))
   const disk = join(dir, 'disk.json')
   let bad = 0
-  for (const chain of [['seara', 'dimineata', 'pepauza', 'dupa'], ['mort', 'mort2'], ['mort', 'uitat'], ['acasa', 'zi']]) {
+  for (const chain of [['seara', 'dimineata', 'peintoarcere', 'dupa'], ['mort', 'mort2'], ['acasa', 'zi']]) {
     writeFileSync(disk, '[]')
     for (const s of chain) {
       const out = execFileSync(process.execPath, ['--no-warnings', '--experimental-transform-types', fileURLToPath(import.meta.url), s, disk], { encoding: 'utf8' })
@@ -73,30 +73,29 @@ const stages = {
     launch()
     enter()
     go([0, 0], [0, 3000], true)
-    off.pauseTrail()
-    go([0, 3000], [200, 3000], true)
-    near(off.currentTrail().meter.meters, 3000, 15, 'în pauză traseul nu crește')
+    ok(off.stopTrail(), 'Stop salvează traseul')
+    off.setOffroad(false)
   },
   dimineata() {
     now = T0 + 20 * H
     launch()
-    ok(getSettings().offroad.enabled && off.trailPaused() && !off.trailPaused().auto, 'după 20 h traseul e tot în pauză')
-    off.setOffroad(false)
-    ok(!!off.currentTrail() && !off.savedTrails().length, 'ieșirea din Offroad îl lasă în pauză')
+    ok(!getSettings().offroad.enabled && !off.currentTrail(), 'dimineața nimic nu e pornit')
+    off.loadOffroad()
+    const pts = off.readTrail(off.savedTrails()[0].start)
+    // aplicația abia deschisă nu știe unde e: drumul se alege la prima poziție, la 1 km de capătul traseului
+    ok(off.startBacktrack(pts), 'întoarcerea pornește pe traseul salvat, înainte de semnalul GPS')
     off.setOffroad(true)
-    ok(off.startBacktrack(), 'întoarcerea pornește')
-    off.resumeTrail()
-    go([0, 3000], [0, 2000], true)
-    near(off.wayLeft(), 2000, 40, 'pe drumul înapoi')
+    off.startTrail()
+    go([0, 2000], [0, 1500], true)
+    near(off.wayLeft(), 1500, 40, 'de la jumătatea lui')
   },
-  pepauza() {
+  peintoarcere() {
     now = T0 + 20 * H + 600_000
     launch()
-    ok(!!off.currentGuide() && !off.trailPaused(), 'repornire în timpul întoarcerii: merge mai departe')
-    go([0, 2000], [0, 500], true)
+    ok(!!off.currentGuide() && !!off.currentTrail(), 'repornire în timpul întoarcerii: merge mai departe')
+    go([0, 1500], [0, 500], true)
     near(off.wayLeft(), 500, 40, 'cu distanța rămasă corectă')
-    const keep = off.stopTrail()
-    ok(keep && off.savedTrails()[0].pausedMs > 19 * H, 'traseul încheiat ține minte pauza', `${(off.savedTrails()[0]?.pausedMs / H).toFixed(1)} h`)
+    ok(off.stopTrail() && off.savedTrails().length === 2, 'și întoarcerea e un traseu salvat')
     off.setOffroad(false)
     ok(!off.currentGuide(), 'ieșirea oprește întoarcerea')
     off.markPlace('car')
@@ -124,15 +123,10 @@ const stages = {
   mort2() {
     now = T0 + 12 * H
     launch()
-    ok(off.trailPaused()?.auto, 'aplicația moartă peste noapte: traseul așteaptă în pauză')
+    ok(!off.currentTrail() && off.savedTrails().length === 1 && !getSettings().offroad.enabled, 'aplicația moartă peste noapte: traseul e salvat')
     const j = journal.listJournals()
     ok(j.length === 1 && j[0].offroad, 'telemetria de dinainte e în istoric', JSON.stringify(j.map((x) => [x.start - T0, x.offroad])))
     ok(!trip.tripActive(), 'niciun drum nu rămâne pornit')
-  },
-  uitat() {
-    now = T0 + 100 * H
-    launch()
-    ok(!off.currentTrail() && off.savedTrails().length === 1 && !getSettings().offroad.enabled, 'uitat 4 zile: se salvează singur')
   },
   acasa() {
     launch()
