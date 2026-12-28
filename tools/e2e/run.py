@@ -105,15 +105,17 @@ def menu_screens(a):
     def look(q):
         a.tap('^Setări$'); a.tap('^Caută în setări$'); time.sleep(1); sh('input text ' + q); time.sleep(2); a.shot('caut-' + q)
     def leave():
+        # camera rămâne montată sub celelalte ecrane: butoanele ei se găsesc și când nu se văd
         for _ in range(5):
-            if a.find('^Acces rapid$'): return
+            if a.find('^Acces rapid$') and not a.find('^(Meniu|Înregistrări|Caută în setări|Navigație)$|Nu e ce căutai'): return
             a.back()
     for q, title in (('clipuri', 'Clipuri'), ('calatorii', 'Călătorii'), ('obd', 'Ecranul OBD'), ('panou', 'Panou de bord'), ('stare', 'Stare sistem'), ('logul', 'Trimite logul')):
         look(q); a.check(bool(a.find(f'^{title}$')), f'căutarea „{q}” găsește {title}'); leave()
     look('clipuri'); a.tap('^Clipuri$'); time.sleep(2); a.shot('caut-deschis'); a.check(not a.find('Nu e ce căutai'), 'rezultatul deschide ecranul'); leave()
     look('navig'); a.tap('^Navigație$'); time.sleep(3); a.shot('meniu-navigatie'); a.check(bool(a.find('^Descarcă$|^Trasee marcate$')), 'Navigația din meniu se deschide pe ecranul camerei'); leave()
-    a.put(lambda s: s['offroad'].update(enabled=True, autoTrack=False)); time.sleep(12); a.tap('^Setări$'); a.scroll_to('^Navigație$', 8); a.tap('^Navigație$'); time.sleep(3)
-    a.shot('meniu-navigatie-offroad'); a.check(bool(a.find('^Descarcă$|^Trasee marcate$')), 'Navigația din meniu se deschide și pe ecranul Offroad')
+    # la deschidere aplicația iese din Offroad, deci se intră din Acces rapid
+    a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(8); a.tap('^Închide$', 3, must=False); a.check(bool(a.find('^Ieși din Offroad$')), 'e pe ecranul Offroad'); a.tap('^Setări$'); a.scroll_to('^Toate setările aplicației$', 10); a.tap('^Toate setările aplicației$'); a.scroll_to('^Navigație$', 8); a.tap('^Navigație$'); time.sleep(3)
+    a.shot('meniu-navigatie-offroad'); a.check(bool(a.find('^Descarcă$|^Trasee marcate$')) and bool(a.find('^Ieși din Offroad$')), 'Navigația din meniu se deschide și pe ecranul Offroad')
     # la deschidere aplicația iese din Parcare, deci se intră din buton
     a.put(lambda s: s['offroad'].update(enabled=False)); a.wait('^Pornește$', 40); time.sleep(4); a.tap('^Parcare$'); time.sleep(4); a.check(a.settings().get('activeModeId') == 'parcare', 'e în Parcare'); a.tap('^Setări$'); a.scroll_to('^Panou de bord$', 8)
     a.shot('meniu-parcare'); a.check(not a.find('^Navigație$'), 'în Parcare meniul nu are Navigație'); a.put(lambda s: s.update(activeModeId='zi')); a.wait('^Pornește$', 40)
@@ -126,9 +128,10 @@ def stop_reason(a):
     a.tap('^Pornește$'); a.wait('^Oprește$', 20); time.sleep(8); a.check(not a.find(pill), 'cât filmează nu e niciun motiv')
     a.stop_rec(); time.sleep(6); a.shot('oprit-de-mine'); a.check(not a.find(pill), 'oprită din buton: doar OPRIT')
     if a.find('^Rezumat călătorie$'): sh('input tap 540 200'); time.sleep(2)
-    sh('dumpsys battery unplug'); sh('dumpsys battery set level 7'); a.check(bool(a.wait('^Baterie mică$', 30)), 'sub prag, scos din priză: „Baterie mică”'); time.sleep(20)
+    sh('dumpsys battery unplug'); sh('dumpsys battery set level 7'); time.sleep(12)
     # „Turn on Extreme Battery Saver?” e al sistemului și acoperă aplicația
-    if not a.nodes(): a.back(); time.sleep(2)
+    if not a.nodes(): a.back()
+    a.check(bool(a.wait('^Baterie mică$', 30)), 'sub prag, scos din priză: „Baterie mică”'); time.sleep(20)
     a.shot('motiv-baterie'); a.check(bool(a.find('^Baterie mică$')), 'rămâne cât ține problema'); a.land(True); a.shot('motiv-baterie-landscape'); a.land(False)
     sh('dumpsys battery reset'); time.sleep(20); a.check(not a.find('^Baterie mică$'), 'pusă la încărcat: motivul dispare')
     # telefonul plin în timpul filmării
