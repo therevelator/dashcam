@@ -2,11 +2,11 @@ import { Ionicons } from '@expo/vector-icons'
 import { type ReactNode, useMemo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { t } from '../../../i18n'
-import { fadersArt, STAR, toggleArt, warnArt } from '../dials/film'
+import { fadersArt, toggleArt, warnArt } from '../dials/film'
 import { Art } from '../dials/SvgArt'
 import { FitBox } from '../layout'
 import type { HudProps } from '../types'
-import { Dot, type Icon, T, Tape } from './parts'
+import { T, Tape } from './parts'
 import type { DeckSize } from './skins'
 
 /** Parcare sau, cât e pornită, Reia condusul; null în Offroad, unde nu se intră în Parcare. */
@@ -97,65 +97,6 @@ export function MachineRail({ p, z }: { p: HudProps; z: DeckSize }) {
       >
         {row ? [...items].reverse() : items}
       </FitBox>
-    </View>
-  )
-}
-
-/** Starship: blocuri colorate cu scris, lipite unul de altul pe toată lungimea consolei. */
-export function StarRail({ p, z }: { p: HudProps; z: DeckSize }) {
-  const { u, rail } = z
-  const row = p.portrait
-  const park = parkOf(p)
-  const { purple, orange, red, text: ink } = STAR
-  const on = p.isRecording
-  const items = [
-    { key: 'set', text: t('Meniu'), icon: 'menu' as Icon, go: p.onSettings, label: t('Setări'), bg: purple },
-    { key: 'quick', text: t('Acces'), icon: 'options-outline' as Icon, go: p.onQuick, label: t('Acces rapid'), bg: purple },
-    { key: 'rec', text: on ? 'Stop' : 'Rec', icon: null, go: p.onRecord, label: on ? t('Oprește') : t('Pornește'), bg: on ? '#ff3f3a' : red },
-    ...(park ? [{ key: 'park', text: park.on ? t('Drum') : t('Parc'), icon: park.on ? ('car-sport' as Icon) : null, go: park.go, label: park.label, bg: park.on ? '#4fdc8a' : orange }] : []),
-    { key: 'photo', text: t('Foto'), icon: 'camera' as Icon, go: p.onPhoto, label: t('Fotografie'), bg: purple },
-    { key: 'power', text: 'Video', icon: (p.cameraOff ? 'videocam-off' : 'videocam') as Icon, go: p.onCameraPower, label: p.cameraOff ? t('Pornește camera') : t('Oprește camera'), bg: p.cameraOff ? '#6c7a94' : purple },
-  ]
-  const list = row ? [...items].reverse() : items
-  const gap = 3 * u
-  const c = 9 * u
-  return (
-    <View style={row ? { height: rail, flexDirection: 'row', gap, paddingHorizontal: 5 * u, paddingVertical: 2 * u } : { width: rail, gap, paddingRight: 3 * u }}>
-      {list.map((b) => (
-        <Pressable
-          key={b.key}
-          onPress={b.go}
-          accessibilityLabel={b.label}
-          accessibilityRole="button"
-          style={({ pressed }) => ({ flex: b.key === 'rec' ? 1.55 : 1, minWidth: 0, minHeight: 0, flexDirection: row ? 'column' : 'row', gap: 2.5 * u, opacity: pressed ? 0.65 : 1 })}
-        >
-          {/* fâșia dinspre imagine: în stânga pe consola verticală, jos pe cea orizontală */}
-          {!row && <View style={{ width: 6 * u, backgroundColor: b.bg }} />}
-          <View
-            style={[
-              { flex: 1, minWidth: 0, minHeight: 0, backgroundColor: b.bg, flexDirection: row ? 'column-reverse' : 'column', alignItems: 'center', justifyContent: row && b.key !== 'rec' ? 'space-between' : 'center', gap: b.key === 'rec' ? 4 * u : 2 * u, padding: row || b.key === 'rec' ? 5 * u : 2 * u, paddingVertical: (row ? 5 : 1) * u },
-              row ? { borderTopLeftRadius: c, borderTopRightRadius: c } : { borderTopRightRadius: c, borderBottomRightRadius: c },
-            ]}
-          >
-            {/* un singur rând; pe consola verticală pictograma stă sub text, altfel cuvintele lungi („ACCES”) nu au loc */}
-            <T size={(b.key === 'rec' ? 14 : row ? 12 : 10.5) * u} color={ink} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ textTransform: 'uppercase', textAlign: 'center', alignSelf: 'stretch' }}>
-              {b.text}
-            </T>
-            {b.key === 'rec' ? (
-              on ? <View style={{ width: 10 * u, height: 10 * u, backgroundColor: ink }} /> : <Dot size={11 * u} color={ink} />
-            ) : b.icon ? (
-              <Ionicons name={b.icon} size={(row ? 20 : 15) * u} color={ink} />
-            ) : (
-              <View style={{ width: 15 * u, height: 15 * u, borderRadius: 3 * u, borderWidth: 1.6 * u, borderColor: ink, alignItems: 'center', justifyContent: 'center' }}>
-                <T size={10 * u} color={ink} weight="800" style={{ lineHeight: 12 * u }}>
-                  P
-                </T>
-              </View>
-            )}
-          </View>
-          {row && <View style={{ height: 5 * u, backgroundColor: b.bg }} />}
-        </Pressable>
-      ))}
     </View>
   )
 }

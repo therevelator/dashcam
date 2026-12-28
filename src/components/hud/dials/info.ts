@@ -127,8 +127,8 @@ export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], tel
   const title = (s: string, on: boolean): Line[] => (on ? [{ segs: [{ k: s, v: '' }], title: true }] : [])
   const { theme } = look
   const rows = car(2)
-  // Time Machine și Starship: poziția e sus, iar precizia GPS stă pe eticheta panoului
-  const film = theme === 'timemachine' || theme === 'starship'
+  // Time Machine: poziția e sus, iar precizia GPS stă pe eticheta panoului
+  const film = theme === 'timemachine'
   const half = Math.ceil(rows.length / 2)
   if (brief) {
     const n = (v: number | undefined) => (v == null ? NA : Math.round(v * (mph ? 2.23694 : 3.6)))
@@ -159,7 +159,7 @@ export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], tel
       ...rows.slice(0, half),
     ],
     [
-      ...title(t('CĂLĂTORIE'), theme === 'military' || theme === 'carbon' || theme === 'retro' || theme === 'starship'),
+      ...title(t('CĂLĂTORIE'), theme === 'military' || theme === 'carbon' || theme === 'retro'),
       { segs: way, lead: true },
       { segs: [{ v: t('Medie {v}', { v: speed(trip?.avgSpeed) }) }] },
       { segs: [{ v: t('Max. {v}', { v: speed(trip?.maxSpeed) }) }] },

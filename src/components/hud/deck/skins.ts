@@ -46,8 +46,6 @@ export interface Skin {
   led?: boolean
   /** etichete mici sub pastile și butoane */
   tags?: boolean
-  /** scris îngust */
-  narrow?: boolean
   /** pictogramă oprită */
   off: string
 }
@@ -174,30 +172,6 @@ export const SKINS: Record<DialTheme, Skin> = {
     tags: true,
     upper: true,
     off: 'rgba(255,255,255,0.4)',
-  },
-  starship: {
-    id: 'starship',
-    accent: '#f8b850',
-    icon: '#10151f',
-    text: '#f4f6fa',
-    muted: 'rgba(200,214,234,0.8)',
-    ok: '#4fdc8a',
-    pillBg: '#1a2840',
-    pillBorder: '#7ba9dc',
-    pillBorderW: 0,
-    recBg: '#ff3f3a',
-    radius: 2,
-    padH: 10,
-    tones: {
-      rec: { bg: '#f4645f', fg: '#10151f' },
-      cam: { bg: '#b99bd3', fg: '#10151f' },
-      map: { bg: '#f29c38', fg: '#10151f' },
-      ev: { bg: '#f8b850', fg: '#10151f' },
-      zoom: { bg: '#f29c38', fg: '#10151f' },
-    },
-    narrow: true,
-    upper: true,
-    off: 'rgba(200,214,234,0.4)',
   },
   classic: {
     id: 'classic',

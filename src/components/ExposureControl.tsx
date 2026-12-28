@@ -176,7 +176,7 @@ export function ExposurePill({ value, onChange, onTouch, auto: showAuto, row }: 
           {row.skin.led ? (
             <LedText text={label} size={(row.short ? 12 : 13) * row.u} color={value != null ? '#ffd60a' : (tone?.fg ?? row.skin.text)} />
           ) : (
-            <T size={(row.short ? 12 : 13) * row.u} color={value != null && !row.skin.narrow ? '#ffd60a' : (tone?.fg ?? row.skin.text)} weight="700" style={row.skin.upper && { textTransform: 'uppercase' }}>
+            <T size={(row.short ? 12 : 13) * row.u} color={value != null ? '#ffd60a' : (tone?.fg ?? row.skin.text)} weight="700" style={row.skin.upper && { textTransform: 'uppercase' }}>
               {label}
             </T>
           )}

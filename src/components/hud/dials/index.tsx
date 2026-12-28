@@ -10,7 +10,7 @@ import { ObdWidgets } from '../../obd/ObdWidgets'
 import { AlertSlot } from '../AlertSlot'
 import { Spark } from '../deck/Spark'
 import { useDeckObd, useLiveTrip, useSmallGauges, useSpeedHistory } from '../deck/data'
-import { Brackets, Dot, HudFont, type Icon, LedText, NARROW, T, Tape } from '../deck/parts'
+import { Brackets, Dot, type Icon, LedText, T, Tape } from '../deck/parts'
 import { Limit, Rail, Rocker } from '../deck/Rail'
 import { deckSize, type Skin, SKINS } from '../deck/skins'
 import { TopBar, useTopBar } from '../deck/TopBar'
@@ -78,7 +78,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   const i = portrait ? { ...p.insets, top: wings?.bottom ?? barTop(p.insets.top) } : p.insets
   const settings = useSettings()
   const skin = SKINS[theme]
-  const look = useMemo(() => ({ ...lookOf(theme), font: skin.narrow ? NARROW : undefined }), [theme, skin])
+  const look = useMemo(() => lookOf(theme), [theme])
   const trip = useLiveTrip()
   const base = deckSize(win.width, win.height)
   const { u, pad, gap } = base
@@ -137,26 +137,23 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
 
   const signs = p.speed != null && (p.signs || (p.speedLimit > 0 ? <Limit value={p.speedLimit} over={p.speedOver} u={u * 0.74} dark={theme === 'neon' || theme === 'classic'} /> : null))
   // casetele cu GPS și ora intră în banda Military doar dacă rămâne loc de pastile pe un rând
-  const tactical = (theme === 'military' || theme === 'starship') && !portrait && win.width - at.rail - i.left > 700 * u
+  const tactical = theme === 'military' && !portrait && win.width - at.rail - i.left > 700 * u
   const hasSide = !!p.zoom || !!signs || tactical
   const status = <Status look={look} skin={skin} p={p} u={u} />
 
   // Neon, Military: bandă în spatele pastilelor; Glass: o singură capsulă
-  const star = theme === 'starship'
-  const banded = theme === 'neon' || theme === 'military' || theme === 'timemachine' || star
-  const strip = theme === 'neon' ? (brief ? 0 : 20 * u) : star ? 13 * u : 0
-  // locul cotului portocaliu din stânga
-  const stub = star ? 37 * u : 0
+  const banded = theme === 'neon' || theme === 'military' || theme === 'timemachine'
+  const strip = theme === 'neon' ? (brief ? 0 : 20 * u) : 0
   const topAt = portrait ? at.rail + gap + 3 * u : i.top + pad
   // în portret intră sub marginea crestată a consolei
   const bandTop = portrait ? at.rail - (theme === 'neon' ? 8 * u : 0) : 0
   const bandH = topAt - bandTop + topH + 6 * u
   const bandW = portrait ? win.width : win.width - at.rail + (theme === 'neon' ? 6 * u : 0)
   const stripW = Math.min(bandW * 0.62, 218 * u)
-  const band = useMemo(() => (banded && topH > 0 ? bandArt(look, bandW, bandH, u, strip ? stripW + 14 * u : 0, i.left + (star ? pad * 0.6 : 0)) : null), [banded, topH, look, bandW, bandH, u, strip, stripW, i.left, star, pad])
+  const band = useMemo(() => (banded && topH > 0 ? bandArt(look, bandW, bandH, u, strip ? stripW + 14 * u : 0, i.left) : null), [banded, topH, look, bandW, bandH, u, strip, stripW, i.left])
   const away = wings ? [...(wings.left?.pills ?? []), ...(wings.right?.pills ?? [])] : undefined
   const top = (
-    <View pointerEvents="box-none" style={{ marginLeft: stub }} onLayout={(e) => setTopH(Math.round(e.nativeEvent.layout.height))}>
+    <View pointerEvents="box-none" onLayout={(e) => setTopH(Math.round(e.nativeEvent.layout.height))}>
       <TopBar p={p} skin={skin} u={u} brief={brief} bar={bar} away={away} />
     </View>
   )
@@ -198,7 +195,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   )
 
   const railView = <Rail p={p} skin={skin} z={{ ...base, u: portrait ? u * BAR : u, rail: Math.round((portrait ? 62 * BAR : 66) * u) }} />
-  const hud = (
+  return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: at.top, width: at.w, height: at.h }}>
         <Art w={at.w} h={at.h} art={dash} />
@@ -227,11 +224,6 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
       {theme === 'neon' && strip > 0 && topH > 0 && (
         <View pointerEvents="none" style={{ position: 'absolute', right: win.width - bandW + (portrait ? pad : 8 * u), top: bandTop + bandH, height: 17 * u, maxWidth: stripW, justifyContent: 'center' }}>
           {status}
-        </View>
-      )}
-      {star && topH > 0 && (
-        <View pointerEvents="none" style={{ position: 'absolute', left: i.left + pad * 0.6, top: bandTop + 5 * u, width: 34 * u, height: 16 * u, alignItems: 'center', justifyContent: 'center' }}>
-          <Clock size={11 * u} color="#10151f" />
         </View>
       )}
       {theme === 'glass' && topH > 0 && (
@@ -303,7 +295,6 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
       </View>
     </View>
   )
-  return <HudFont.Provider value={look.font}>{hud}</HudFont.Provider>
 }
 
 function Dial({ look, r, x, y, d }: { look: Look; r: number; x: number; y: number; d: DialData }) {
@@ -311,7 +302,7 @@ function Dial({ look, r, x, y, d }: { look: Look; r: number; x: number; y: numbe
   const { theme } = look
   // unde mijlocul e ocupat (radarul Carbon, acul Retro) scrisul stă jos, în deschiderea scalei
   const low = theme === 'carbon' ? !!d.force : theme === 'retro' && !d.force
-  const k = theme === 'starship' ? 0.92 : low ? 0.6 : theme === 'military' ? 0.86 : 1
+  const k = low ? 0.6 : theme === 'military' ? 0.86 : 1
   const over = d.bigColor && theme === 'retro' ? '#b3161b' : d.bigColor
   const line = (text: string, size: number, color: string, apart = false) => (
     <T size={r * size} color={color} weight={size > 0.2 ? '800' : '700'} style={{ lineHeight: r * size * 1.14, marginTop: apart ? r * 0.04 : 0 }}>
@@ -384,7 +375,7 @@ function Center({ p, look, at, compass, heading, lat, u }: { p: HudProps; look: 
   )
   const first = [
     tell('tg', 'paper-plane', p.telegramOn ? look.tellInfo : look.tellOff, t('Telegram')),
-    tell('alerts', d?.muted ? 'notifications-off' : 'notifications', d?.muted ? look.warn : look.theme === 'timemachine' || look.theme === 'starship' ? '#f5a13a' : look.tellInfo, t('Alerte'), d?.onToggleAlerts),
+    tell('alerts', d?.muted ? 'notifications-off' : 'notifications', d?.muted ? look.warn : look.theme === 'timemachine' ? '#f5a13a' : look.tellInfo, t('Alerte'), d?.onToggleAlerts),
   ]
   const second = [
     tell('gps', 'navigate', p.gps ? look.tellOk : p.gpsStale ? look.warn : look.tellOff, 'GPS'), // i18n-ignore
@@ -478,13 +469,7 @@ function Center({ p, look, at, compass, heading, lat, u }: { p: HudProps; look: 
         {compass && (
           <FitBox horizontal origin="center" style={{ width: at.w - 2 * u }} contentStyle={{ alignItems: 'center' }}>
             <View style={[{ alignItems: 'center', justifyContent: 'center' }, boxed]}>
-              {/* pe cadranele mici rândul nu are loc de etichetă */}
-              {theme === 'starship' && at.h / 3 >= 31 * u && (
-                <T size={9 * u} color={look.soft} style={{ lineHeight: 10 * u }}>
-                  {t('AZIMUT')}
-                </T>
-              )}
-              <T style={theme === 'starship' && { lineHeight: 21 * u }} size={(boxed ? 15.5 : cells ? 14.5 : theme === 'starship' ? 19 : 17) * u} color={cells ? look.big : look.ink} weight="800">
+              <T size={(boxed ? 15.5 : cells ? 14.5 : 17) * u} color={cells ? look.big : look.ink} weight="800">
                 {text}
               </T>
             </View>
@@ -651,28 +636,12 @@ function DashKeys({ p, at, u }: { p: HudProps; at?: Rect; u: number }) {
   )
 }
 
-function Clock({ size, color }: { size: number; color: string }) {
-  return (
-    <T size={size} color={color} weight="700">
-      {useClock()}
-    </T>
-  )
-}
-
-/** Etichetele scrise pe bord (Time Machine) și pe benzile colorate (Starship). */
+/** Etichetele scrise pe bord (Time Machine). */
 function Labels({ p, look, info, at, mph, u }: { p: HudProps; look: Look; info: Line[][]; at: Plan; mph: boolean; u: number }) {
   const { theme } = look
-  if (theme !== 'timemachine' && theme !== 'starship') return null
+  if (theme !== 'timemachine') return null
   const acc = p.gps?.accuracy
   const names = [p.gps === undefined ? t('Mișcare') : acc != null ? t('GPS ±{m} m', { m: Math.round(acc) }) : 'GPS', t('Călătorie')]
-  if (theme === 'starship')
-    return at.info[0].h > 0 && !!info[0]?.length ? (
-      <View pointerEvents="none" style={{ position: 'absolute', left: at.info[0].x + 5 * u, top: at.info[0].y - 11 * u, height: 9 * u, justifyContent: 'center' }}>
-        <T size={7.4 * u} color="#10151f" weight="700" style={{ lineHeight: 9 * u, includeFontPadding: false }}>
-          {names[0]}
-        </T>
-      </View>
-    ) : null
   // 88 mph, ca în film
   const a = (angle(mph ? MPH : KMH_ALL, mph ? 88 : 141.6) * Math.PI) / 180
   return (
@@ -719,13 +688,6 @@ function Status({ look, skin, p, u }: { look: Look; skin: Skin; p: HudProps; u: 
   const gpsColor = fix ? look.ok : p.gpsStale ? look.warn : look.soft
   const gpsText = fix ? t('GPS OK') : t('FĂRĂ GPS')
   if (theme === 'slate' || theme === 'timemachine' || theme === 'classic') return null
-  if (theme === 'starship')
-    return (
-      <View pointerEvents="none" style={{ height: 34 * u, justifyContent: 'center', alignItems: 'flex-end' }}>
-        <T size={11 * u} color="#9cc6f2" weight="700">{`IRONGATE // ${t('TELEMETRIE')}`}</T>
-        <T size={9 * u} color={gpsColor} weight="700">{gpsText}</T>
-      </View>
-    )
   if (theme === 'neon')
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 * u }}>

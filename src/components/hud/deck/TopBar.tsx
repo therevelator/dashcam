@@ -133,7 +133,7 @@ export function TopBar({ p, skin: base, u, brief, bar, wing, away }: { p: HudPro
           </View>
         ))
       : kids
-  const row = { flexDirection: 'row', flexWrap: 'wrap', alignItems: skin.tags ? 'flex-start' : 'center', gap: (skin.joined ? 4 : skin.narrow ? 3 : wing ? 5 : 7) * u } as const
+  const row = { flexDirection: 'row', flexWrap: 'wrap', alignItems: skin.tags ? 'flex-start' : 'center', gap: (skin.joined ? 4 : wing ? 5 : 7) * u } as const
 
   // expunerea stă aici în ambele orientări, nu agățată lângă coloana de zoom
   const exposure = p.exposure ? <ExposurePill key="ev" {...p.exposure} row={{ skin, u, short: one, ...(wing && { open: bar.ev, onOpen: bar.setEv }) }} /> : null
@@ -141,12 +141,11 @@ export function TopBar({ p, skin: base, u, brief, bar, wing, away }: { p: HudPro
   // pe un singur rând modul apare doar dacă are loc lângă stare; atingerea arată tot
   const state = p.isRecording ? (p.noVideo ? `${t('DRUM')} ${p.elapsed}` : p.elapsed) : t('OPRIT')
   const withMode = `${p.modeName} · ${p.resLabel}`
-  const shortCam = !skin.led && state.length + withMode.length <= (wing ? 13 : skin.narrow ? 19 : 21) ? withMode : p.resLabel
+  const shortCam = !skin.led && state.length + withMode.length <= (wing ? 13 : 21) ? withMode : p.resLabel
 
   const map = p.map && (
     <Pill key="map" skin={skin} u={u} tone={tone?.map} tag={t('Hartă')} onPress={p.map.onToggle} label={t('Harta mică')} border={p.map.on ? skin.accent : undefined}>
       {icon(p.map.on ? 'map' : 'map-outline', tone?.map.fg ?? (p.map.on ? skin.accent : skin.text))}
-      {skin.narrow && !p.portrait && text(t('Hartă'), tone?.map.fg)}
     </Pill>
   )
 

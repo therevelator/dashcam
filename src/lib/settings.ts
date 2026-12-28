@@ -124,7 +124,7 @@ export interface AppSettings {
   /** orientarea ecranului (și a clipurilor): automat după telefon, portret sau landscape blocat */
   orientation: 'auto' | 'portrait' | 'landscape'
   /** tema interfeței de pe ecranul camerei */
-  uiTheme: 'slate' | 'glass' | 'carbon' | 'neon' | 'retro' | 'military' | 'timemachine' | 'starship' | 'classic'
+  uiTheme: 'slate' | 'glass' | 'carbon' | 'neon' | 'retro' | 'military' | 'timemachine' | 'classic'
   /**
    * ce se vede în banda de sus: collapsed (REC, camera și pictograme, restul la
    * atingere) sau permanent (toate butoanele, mereu)
@@ -905,7 +905,7 @@ function withoutOffroadParking(next: AppSettings, prev: AppSettings): AppSetting
   return back ? { ...next, activeModeId: back } : next
 }
 
-const THEMES: readonly string[] = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military', 'timemachine', 'starship', 'classic']
+const THEMES: readonly string[] = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military', 'timemachine', 'classic']
 /** temele scoase trec pe cea mai apropiată dintre cele rămase */
 const OLD_THEMES: Record<string, AppSettings['uiTheme']> = { frost: 'glass', crystal: 'glass', cockpit: 'carbon' }
 

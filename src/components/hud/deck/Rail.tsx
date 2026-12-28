@@ -8,7 +8,7 @@ import type { HudProps } from '../types'
 import { hazardArt } from '../dials/art'
 import { Art } from '../dials/SvgArt'
 import { Brackets, type Icon, T } from './parts'
-import { MachineRail, StarRail } from './FilmRail'
+import { MachineRail } from './FilmRail'
 import type { DeckSize, Skin } from './skins'
 
 /** Semnul cu limita de viteză. */
@@ -90,7 +90,6 @@ function RecordButton({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
 /** Bara de comenzi; fundalul îl desenează tema (railArt). */
 export function Rail(a: { p: HudProps; skin: Skin; z: DeckSize }) {
   if (a.skin.id === 'timemachine') return <MachineRail {...a} />
-  if (a.skin.id === 'starship') return <StarRail {...a} />
   return <PlainRail {...a} />
 }
 
