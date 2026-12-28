@@ -156,7 +156,7 @@ Branch `claude/project-thread-3ilq7f`, waiting for the owner's phone test and hi
 - Turning the camera on in Offroad starts recording.
 - Entering Offroad always sets the phone to *in the mount*, and the screen orientation is held during a track until *Stop*.
 - iPhone: on an Offroad track, standing still in the background makes the location rare instead of stopping it (`BackgroundKeeper.swift`).
-- Checked with simulated tracks and app restarts in Node, and on the Android 14 emulator (run 83): *Stop*, app closed, way back from the middle of the saved track, app closed again during it, screen held in portrait until the phone is set free. The trial build passed for Android; for iPhone GitHub had no free Mac yet, so the Swift change is not compiled. To check on a phone: *Stop* in the evening and the way back the next morning, filming that stops and restarts, battery use, all of it on iPhone.
+- Checked with simulated tracks and app restarts in Node, and on the Android 14 emulator (run 83): *Stop*, app closed, way back from the middle of the saved track, app closed again during it, screen held in portrait until the phone is set free. The trial build passed for Android and iPhone (run 47). To check on a phone: *Stop* in the evening and the way back the next morning, filming that stops and restarts, battery use, all of it on iPhone.
 - On push: move this to *Recent pushes* and update the page on irongate.ie. The same work in MotoDrive comes only after the owner has tested it here.
 
 ## Not tested on a phone
