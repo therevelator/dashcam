@@ -21,6 +21,34 @@ assert.deepEqual(find('zzz'), [])
 assert.deepEqual(find('l'), [])
 const top = find('vf Leaota')[0]
 
+// adrese scrise ca pe plic: numărul casei, prescurtările, sectorul și județul nu au voie să golească lista
+{
+  const rows = [
+    ['Calea Victoriei', 'București', 44.44, 26.09], ['Piața Victoriei', 'București', 44.452, 26.086], ['Calea Victoriei', 'Turda, Cluj', 46.57, 23.78],
+    ['Strada Lipscani', 'București', 44.431, 26.1], ['Bulevardul Unirii', 'București', 44.427, 26.11], ['Drumul Taberei', 'București', 44.42, 26.03], ['Strada Taberei', 'Popești-Leordeni, Ilfov', 44.38, 26.16],
+    ['Strada Republicii', 'Râșnov, Brașov', 45.59, 25.46], ['Strada Republicii', 'Brașov', 45.642, 25.59], ['Strada 13 Decembrie', 'Brașov', 45.66, 25.61],
+    ['Bulevardul 1 Decembrie', 'Oltenița, Călărași', 44.08, 26.63], ['Bulevardul 1 Decembrie 1918', 'București', 44.42, 26.17], ['Strada București', '1 Decembrie, Ilfov', 44.29, 26.06],
+    ['Strada Mihai Eminescu', 'Ploiești, Prahova', 44.94, 26.02], ['Strada Memorandumului', 'Cluj-Napoca, Cluj', 46.769, 23.585],
+  ] as const
+  const data = rows.map(([n, a, lat, lon]) => [nav.foldText(`${n} ${a}`), n, 'street', lat, lon, '', a].join('\t')).join('\n') + '\n'
+  const first = (q: string) => {
+    const [p] = nav.searchPlaces(data, q, { lat: 44.4355, lon: 26.1025 })
+    return p && `${p.name}, ${p.area}`
+  }
+  for (const [q, want] of [
+    ['Calea Victoriei 100', 'Calea Victoriei, București'], ['100 Calea Victoriei', 'Calea Victoriei, București'], ['București, Calea Victoriei nr.100', 'Calea Victoriei, București'], ['Calea Victoriei 5 Turda', 'Calea Victoriei, Turda, Cluj'],
+    ['p-ța Victoriei', 'Piața Victoriei, București'], ['strada Lipscani 12A, sector 3, București', 'Strada Lipscani, București'], ['Strada Lipscani 12-14', 'Strada Lipscani, București'],
+    ['bd. Unirii', 'Bulevardul Unirii, București'], ['B-dul Unirii nr. 10, bl. A3, sc. B, et. 2, ap. 12, București', 'Bulevardul Unirii, București'], ['Dr. Taberei 34', 'Drumul Taberei, București'],
+    ['str. Republicii 15, Brasov', 'Strada Republicii, Brașov'], ['Strada 13 Decembrie 5 Brașov', 'Strada 13 Decembrie, Brașov'], ['Strada 1 Decembrie 1918 nr 10', 'Bulevardul 1 Decembrie 1918, București'],
+    ['Str. Mihai Eminescu nr 5, Ploiești, județul Prahova, România', 'Strada Mihai Eminescu, Ploiești, Prahova'], ['Strada Memorandumului 28, Cluj-Napoca', 'Strada Memorandumului, Cluj-Napoca, Cluj'],
+  ]) assert.equal(first(q), want, q)
+  assert.equal(first('Strada Inexistentă 5'), undefined)
+  const house = (q: string) => nav.ignoredHouse(q, nav.searchPlaces(data, q, null)[0])
+  assert.equal(house('Strada Lipscani 12A, sector 3'), '12a')
+  assert.equal(house('100 Calea Victoriei'), '100')
+  for (const q of ['Strada Lipscani, sector 3', 'Strada 1 Decembrie 1918', 'Strada 13 Decembrie', 'Lipscani']) assert.equal(house(q), null, q)
+}
+
 // ruta citită are lungimea spusă de motor, iar bucata pe jos ajunge la vârf
 const cars = nav.readRoutes(sample.route, 'auto').map((x) => x.leg)
 const [walk] = nav.readRoutes(sample.walk, 'pedestrian').map((x) => x.leg)

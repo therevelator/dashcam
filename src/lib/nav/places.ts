@@ -40,22 +40,25 @@ async function load(): Promise<Texts | null> {
 /** Pregătește textele; ce urmează mai jos le are abia după. */
 export const loadPlaces = () => (loading ??= load().finally(() => (loading = null)))
 
-export async function findPlaces(query: string, from: LatLon | null): Promise<Place[]> {
+/** Textele sau eroare: un fișier care nu se citește nu are voie să se vadă ca „nu am găsit nimic”. */
+async function texts(): Promise<Texts> {
   const t = await loadPlaces()
-  return t ? searchPlaces(t.places, query, from) : []
+  if (!t) throw new Error('places')
+  return t
 }
+
+export const findPlaces = async (query: string, from: LatLon | null): Promise<Place[]> => searchPlaces((await texts()).places, query, from)
 
 /** Locurile la cel mult ~25 km; aruncă eroare dacă fișierul nu se poate citi. */
 export async function placesAround(at: LatLon): Promise<Place[]> {
-  const t = await loadPlaces()
-  if (!t) throw new Error('places')
+  const t = await texts()
   const dLon = 0.23 / Math.cos((at.lat * Math.PI) / 180)
   return t.sights.filter((p) => Math.abs(p.lat - at.lat) < 0.23 && Math.abs(p.lon - at.lon) < dLon)
 }
 
 /** Traseele marcate, cele mai apropiate primele. */
 export async function findTrails(at: LatLon | null, match: (t: Trail) => boolean, limit = 30): Promise<Trail[]> {
-  const list = (await loadPlaces())?.trails.filter(match) ?? []
+  const list = (await texts()).trails.filter(match)
   if (at) {
     const d = new Map(list.map((t) => [t, metres(at, t)]))
     list.sort((a, b) => d.get(a)! - d.get(b)!)
