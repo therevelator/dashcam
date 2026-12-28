@@ -419,11 +419,18 @@ def plates_gone(a):
     a.check('plates-purged' in sh(f'ls {FILES}'), 'curățarea e însemnată ca făcută')
     a.tap('^Setări$'); a.scroll_to('^Export și confidențialitate$', 14); a.tap('^Export și confidențialitate$'); time.sleep(1.5)
     a.check(bool(a.scroll_to('^Blur pe numere în Live și Telegram$', 12)), 'comutatorul de blur a rămas'); a.shot('setari-blur'); a.check(not a.find('Salvează numerele găsite|Caută automat la fiecare clip'), 'setările de citire au dispărut')
-    a.tap('^Blur pe numere în Live și Telegram$'); time.sleep(2); s = a.settings(); a.say('plates', s.get('plates'))
+    def flip():
+        # se apasă comutatorul, nu eticheta: primul Switch de sub începutul rândului
+        y = a.find('^Blur pe numere în Live și Telegram$')['b'][1]
+        b = min((n['b'] for n in a.nodes() if n['cls'].endswith('Switch') and n['b'][3] > y), key=lambda b: b[1])
+        x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 90'); time.sleep(2)
+    flip(); s = a.settings(); a.say('plates', s.get('plates'))
     a.check(s.get('plates') == {'blurOutgoing': False}, 'din setările vechi rămâne doar blurul, iar comutatorul merge')
-    a.check('plates' not in s.get('journal', {}) and 'platesDays' not in s.get('privacy', {}), 'cheile vechi au ieșit din jurnal și retenție'); a.tap('^Blur pe numere în Live și Telegram$')
+    a.check('plates' not in s.get('journal', {}) and 'platesDays' not in s.get('privacy', {}), 'cheile vechi au ieșit din jurnal și retenție'); flip(); a.check(a.settings().get('plates') == {'blurOutgoing': True}, 'blurul se pornește la loc')
     a.back(); a.scroll_to('^Clipuri$'); a.tap('^Clipuri$'); time.sleep(3); a.shot('clipuri')
     # butoanele clipului sunt doar iconițe: textul lor e semnul din fontul Ionicons
+    # detaliile (ⓘ) apar doar la clipurile păstrate, deci îl salvez întâi
+    a.tap(chr(0xf1a9)); time.sleep(8); a.shot('clip-salvat')
     a.tap(chr(0xf399)); time.sleep(3); a.shot('detalii-clip'); seen = []
     w, h = a.d.window_size()
     for _ in range(8):
