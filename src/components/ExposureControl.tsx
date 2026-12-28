@@ -129,7 +129,7 @@ export interface ExposureProps {
   onChange: (v: number | null) => void
   onTouch?: () => void
 }
-export function ExposurePill({ value, onChange, onTouch, auto: showAuto, row }: ExposureProps & { /** în banda de stare, cu înfățișarea pastilelor ei; rigla se deschide pe rândul următor */ row?: { skin: Skin; u: number } }) {
+export function ExposurePill({ value, onChange, onTouch, auto: showAuto, row }: ExposureProps & { /** în banda de stare, cu înfățișarea pastilelor ei; rigla se deschide pe rândul următor */ row?: { skin: Skin; u: number; /** fără cuvântul Auto: „A −0,7” */ short?: boolean } }) {
   useLang()
   const [open, setOpen] = useState(false)
   const now = useAutoEv()
@@ -144,6 +144,7 @@ export function ExposurePill({ value, onChange, onTouch, auto: showAuto, row }: 
     setOpen(false)
   }
   const text = value != null ? `☀ ${evLabel(value)} EV` : auto != null && Math.abs(auto) > 1e-6 ? `${t('☀ Auto')} ${evLabel(auto)}` : t('☀ Auto')
+  const label = !row?.short ? text.replace('☀ ', '') : value != null ? evLabel(value) : auto != null && Math.abs(auto) > 1e-6 ? `A ${evLabel(auto)}` : 'Auto' // i18n-ignore
   const tone = row?.skin.tones?.ev
   const panel = open && (
     <View style={s.panel}>
@@ -164,10 +165,10 @@ export function ExposurePill({ value, onChange, onTouch, auto: showAuto, row }: 
         <Pill skin={row.skin} u={row.u} tone={tone} tag={t('Expunere')} onPress={press} onLongPress={reset}>
           <Ionicons name="sunny" size={15 * row.u} color={tone?.fg ?? '#ffb340'} />
           {row.skin.led ? (
-            <LedText text={text.replace('☀ ', '')} size={13 * row.u} color={value != null ? '#ffd60a' : (tone?.fg ?? row.skin.text)} />
+            <LedText text={label} size={13 * row.u} color={value != null ? '#ffd60a' : (tone?.fg ?? row.skin.text)} />
           ) : (
             <T size={13 * row.u} color={value != null && !row.skin.narrow ? '#ffd60a' : (tone?.fg ?? row.skin.text)} weight="700" style={row.skin.upper && { textTransform: 'uppercase' }}>
-              {text.replace('☀ ', '')}
+              {label}
             </T>
           )}
         </Pill>

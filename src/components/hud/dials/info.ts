@@ -42,12 +42,14 @@ export function useTele() {
 /** cu majuscule, dar unitățile rămân cum se scriu */
 const upper = (s: string) => s.toUpperCase().replace(/KM\/H|\bMPH\b|\bKM\b|\bMI\b|(\d ?)(?:G|M|H)\b/g, (x) => x.toLowerCase())
 
+const caps = (out: Line[][]) => out.map((c) => c.map((l) => (l.car ? l : { ...l, segs: l.segs.map((x) => ({ ...x, k: x.k && x.k !== 'g' ? upper(x.k) : x.k, v: upper(x.v) })) })))
+
 const chunk = <X>(a: readonly X[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, k) => a.slice(k * n, k * n + n))
 
 /**
  * Informațiile de lângă cadrane, ca rânduri de text: două coloane. Ce e ascuns din meniu (forța g, coordonatele, busola, OBD) lipsește și de aici.
  */
-export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], tele: LiveTele | null, { chip, rpm }: { chip: boolean; rpm: boolean }): Line[][] {
+export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], tele: LiveTele | null, { chip, rpm, brief }: { chip: boolean; rpm: boolean; /** telefon în portret: doar trei rânduri pe coloană */ brief: boolean }): Line[][] {
   const sat = useSatellites()
   const trip = useLiveTrip()
   const tilt = useTilt()
@@ -128,6 +130,15 @@ export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], tel
   // Time Machine și Starship: poziția e sus, iar precizia GPS stă pe eticheta panoului
   const film = theme === 'timemachine' || theme === 'starship'
   const half = Math.ceil(rows.length / 2)
+  if (brief) {
+    const n = (v: number | undefined) => (v == null ? NA : Math.round(v * (mph ? 2.23694 : 3.6)))
+    const sky: Seg = sat.supported ? system[0] : { ...system[0], k: 'GPS' } // i18n-ignore
+    const short = [
+      [{ segs: pos, led: film }, { segs: [...alt, sky] }, ...rows.slice(0, 1), { segs: d && !d.impactOn ? [impact] : rpm ? force : lean, onPress: rpm || (d && !d.impactOn) ? p.onSensitivity : undefined }],
+      [{ segs: way }, { segs: [{ v: t('Medie {v}', { v: n(trip?.avgSpeed) }) }, { v: t('Max. {v}', { v: speed(trip?.maxSpeed) }) }] }, ...rows.slice(1, 2), { segs: [{ v: p.storageLabel }] }],
+    ].map(keep)
+    return look.upper ? caps(short) : short
+  }
   // Classic: fereastră mică pe planșă, deci rândurile sunt puse în ordinea importanței; câte încap se vede
   if (theme === 'classic')
     return [
@@ -160,6 +171,6 @@ export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], tel
       { segs: [], spark: true },
     ],
   ].map(keep)
-  if (!look.upper) return out
-  return out.map((c) => c.map((l) => (l.car ? l : { ...l, segs: l.segs.map((x) => ({ ...x, k: x.k && x.k !== 'g' ? upper(x.k) : x.k, v: upper(x.v) })) })))
+  return look.upper ? caps(out) : out
 }
+

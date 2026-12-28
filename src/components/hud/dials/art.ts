@@ -502,14 +502,15 @@ export function plan(
   }
 
   if (portrait) {
-    const low = Math.max(m, i.bottom - 14)
-    const r = triple ? Math.min(92 * u, (width - 2 * g - 20 * u) / 7) : Math.min(s.portrait * u, (width - 2 * g - midOf(0) - (slate ? 12 * u : 0)) / 4)
+    // imaginea camerei are întâietate, deci bordul e scund
+    const low = Math.max(6 * u, i.bottom - 16)
+    const r = triple ? Math.min(92 * u, (width - 2 * g - 20 * u) / 7) : Math.min(s.portrait * u * 0.8, (width - 2 * g - midOf(0) - (slate ? 12 * u : 0)) / 4)
     const midW = midOf(r)
     const at = place(x0 + (width - row(r)) / 2, r)
     const col = (width - (slate ? 0 : g)) / 2
     const y = H - low - text
     // Classic: sub ceasuri rămâne pe planșă un rând cu butoane și text
-    const desk = 68 * u
+    const desk = 53 * u
     const cy = triple ? y - desk - 17 * u - r : y - (text > 0 ? g : 0) - r - (slate && !text ? 4 * u : 0)
     const top = cy - r - (triple ? 21 : 8) * u
     return {
@@ -943,7 +944,7 @@ function brackets({ x, y, w, h }: Rect, a: number, q: number) {
   return `M${n(x)},${n(y + a)} V${n(y + q)} Q${n(x)},${n(y)} ${n(x + q)},${n(y)} H${n(x + a)} M${n(X - a)},${n(y)} H${n(X - q)} Q${n(X)},${n(y)} ${n(X)},${n(y + q)} V${n(y + a)} M${n(X)},${n(Y - a)} V${n(Y - q)} Q${n(X)},${n(Y)} ${n(X - q)},${n(Y)} H${n(X - a)} M${n(x + a)},${n(Y)} H${n(x + q)} Q${n(x)},${n(Y)} ${n(x)},${n(Y - q)} V${n(Y - a)}`
 }
 
-/** Neon și Military: banda din spatele pastilelor de sus. La Neon are decroș în stânga și locul stării în dreapta. */
+/** Neon și Military: banda din spatele pastilelor de sus. La Neon are decroș în stânga și locul stării în dreapta; cu `strip` 0 rămâne dreaptă. */
 export function bandArt(look: Look, w: number, h: number, u: number, strip: number, x0 = 0): Drawing {
   if (look.theme === 'timemachine' || look.theme === 'starship') return bandFilm(look.theme, w, h, u, x0)
   if (look.theme === 'military')
@@ -961,13 +962,14 @@ export function bandArt(look: Look, w: number, h: number, u: number, strip: numb
   const left = 84 * u
   const x = w - strip
   const under = `L${n(x + s)},${n(h + 17 * u)} H${n(w)}`
-  const line = `M0,${n(h + low)} H${n(left)} L${n(left + s)},${n(h)} H${n(x)} ${under}`
+  const flat = strip <= 0
+  const line = flat ? `M0,${n(h)} H${n(w)}` : `M0,${n(h + low)} H${n(left)} L${n(left + s)},${n(h)} H${n(x)} ${under}`
   return {
     shapes: [
       { d: `${line} V0 H0 Z`, fill: '@band' },
       { d: line, stroke: '#4f9fb5', sw: 1, o: 0.8 },
-      ...neonGlow(`M0,${n(h + low)} H${n(left)} L${n(left + s)},${n(h)}`, u),
-      ...[0, 1, 2, 3].map((k) => ({ d: `M${n(left - 32 * u + k * 8 * u)},${n(h + low - 5 * u)} L${n(left - 28 * u + k * 8 * u)},${n(h + low - 10 * u)}`, stroke: k > 1 ? '#ffb02e' : '#35dcf5', sw: 3.4 * u })),
+      ...neonGlow(flat ? `M0,${n(h)} H${n(left)}` : `M0,${n(h + low)} H${n(left)} L${n(left + s)},${n(h)}`, u),
+      ...(flat ? [] : [0, 1, 2, 3]).map((k) => ({ d: `M${n(left - 32 * u + k * 8 * u)},${n(h + low - 5 * u)} L${n(left - 28 * u + k * 8 * u)},${n(h + low - 10 * u)}`, stroke: k > 1 ? '#ffb02e' : '#35dcf5', sw: 3.4 * u })),
     ],
     grads: [
       {

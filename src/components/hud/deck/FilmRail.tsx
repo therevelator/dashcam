@@ -133,12 +133,12 @@ export function StarRail({ p, z }: { p: HudProps; z: DeckSize }) {
           {!row && <View style={{ width: 6 * u, backgroundColor: b.bg }} />}
           <View
             style={[
-              { flex: 1, minWidth: 0, minHeight: 0, backgroundColor: b.bg, flexDirection: row ? 'column-reverse' : b.key === 'rec' ? 'row' : 'column', alignItems: 'center', justifyContent: row && b.key !== 'rec' ? 'space-between' : 'center', gap: b.key === 'rec' ? 4 * u : 2 * u, padding: row || b.key === 'rec' ? 5 * u : 2 * u, paddingVertical: (row ? 5 : 1) * u },
+              { flex: 1, minWidth: 0, minHeight: 0, backgroundColor: b.bg, flexDirection: row ? 'column-reverse' : 'column', alignItems: 'center', justifyContent: row && b.key !== 'rec' ? 'space-between' : 'center', gap: b.key === 'rec' ? 4 * u : 2 * u, padding: row || b.key === 'rec' ? 5 * u : 2 * u, paddingVertical: (row ? 5 : 1) * u },
               row ? { borderTopLeftRadius: c, borderTopRightRadius: c } : { borderTopRightRadius: c, borderBottomRightRadius: c },
             ]}
           >
             {/* un singur rând; pe consola verticală pictograma stă sub text, altfel cuvintele lungi („ACCES”) nu au loc */}
-            <T size={(b.key === 'rec' ? 14 : row ? 11.5 : 10.5) * u} color={ink} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ textTransform: 'uppercase', textAlign: 'center', ...(b.key === 'rec' && !row ? { flexShrink: 1 } : { alignSelf: 'stretch' }) }}>
+            <T size={(b.key === 'rec' ? 14 : row ? 11.5 : 10.5) * u} color={ink} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ textTransform: 'uppercase', textAlign: 'center', alignSelf: 'stretch' }}>
               {b.text}
             </T>
             {b.key === 'rec' ? (

@@ -18,7 +18,7 @@ const OPEN_MS = 7000
  * Banda de sus. Collapsed: REC, camera (mod · obiectiv · rezoluție) și pictogramele de stare; ce nu e în
  * regulă apare singur, cu text. O atingere desface tot, 7 s. Permanent: toate butoanele, ca în schițe.
  */
-export function TopBar({ p, skin, u, tail }: { p: HudProps; skin: Skin; u: number; /** la capătul rândului (bateria, în portret) */ tail?: ReactNode }) {
+export function TopBar({ p, skin: base, u, brief }: { p: HudProps; skin: Skin; u: number; /** în portret: totul pe un rând, cu texte scurte */ brief?: boolean }) {
   useLang()
   const always = useSettings().topBar === 'permanent'
   const obd = useObd()
@@ -30,7 +30,9 @@ export function TopBar({ p, skin, u, tail }: { p: HudProps; skin: Skin; u: numbe
   }, [openAt])
   const full = always || openAt > 0
   const d = p.deck
-  const f = 13 * u
+  const one = !!brief && !full
+  const skin = one ? { ...base, padH: Math.min(8, base.padH ?? 8) } : base
+  const f = (one ? 12 : 13) * u
   // cât e desfăcută de mână, fiecare apăsare o mai ține deschisă
   const keep = (fn: () => void) => () => {
     if (openAt) setOpenAt(Date.now())
@@ -55,7 +57,7 @@ export function TopBar({ p, skin, u, tail }: { p: HudProps; skin: Skin; u: numbe
   const rec = (
     <Pill key="rec" skin={skin} u={u} tone={tone?.rec} tag={t('Stare')} bg={p.isRecording ? skin.recBg : skin.stopBg} border={p.isRecording ? '#ff6b6b' : undefined}>
       <Dot size={8 * u} color={p.isRecording ? '#ffffff' : (tone?.rec.fg ?? skin.stopDot ?? '#9aa4ae')} />
-      {text(p.isRecording ? `${p.noVideo ? t('DRUM') : 'REC'} ${p.elapsed}` : t('OPRIT'), p.isRecording ? '#ffffff' : (tone?.rec.fg ?? skin.stopText))}
+      {text(p.isRecording ? one && !p.noVideo ? p.elapsed : `${p.noVideo ? t('DRUM') : 'REC'} ${p.elapsed}` : t('OPRIT'), p.isRecording ? '#ffffff' : (tone?.rec.fg ?? skin.stopText))}
       {skin.brackets && <Brackets color={skin.brackets} u={u} />}
     </Pill>
   )
@@ -126,7 +128,12 @@ export function TopBar({ p, skin, u, tail }: { p: HudProps; skin: Skin; u: numbe
   const row = { flexDirection: 'row', flexWrap: 'wrap', alignItems: skin.tags ? 'flex-start' : 'center', gap: (skin.joined ? 4 : skin.narrow ? 3 : 7) * u } as const
 
   // expunerea stă aici în ambele orientări, nu agățată lângă coloana de zoom
-  const exposure = p.exposure ? <ExposurePill key="ev" {...p.exposure} row={{ skin, u }} /> : null
+  const exposure = p.exposure ? <ExposurePill key="ev" {...p.exposure} row={{ skin, u, short: one }} /> : null
+
+  // pe un singur rând modul apare doar dacă are loc lângă stare; atingerea arată tot
+  const state = p.isRecording ? (p.noVideo ? `${t('DRUM')} ${p.elapsed}` : p.elapsed) : t('OPRIT')
+  const withMode = `${p.modeName} · ${p.resLabel}`
+  const shortCam = !skin.led && state.length + withMode.length <= (skin.narrow ? 15 : 18) ? withMode : p.resLabel
 
   const map = p.map && (
     <Pill key="map" skin={skin} u={u} tone={tone?.map} tag={t('Hartă')} onPress={p.map.onToggle} label={t('Harta mică')} border={p.map.on ? skin.accent : undefined}>
@@ -135,22 +142,18 @@ export function TopBar({ p, skin, u, tail }: { p: HudProps; skin: Skin; u: numbe
     </Pill>
   )
 
-  // în portret camera, cea mai lată, trece pe rândul al doilea: banda rămâne pe două rânduri
-  const camLast = p.portrait && !!tone
   if (!full)
     return (
       <View pointerEvents="box-none" style={row}>
         {joined([
-          lamp,
+          !one && lamp,
           rec,
-          camLast && map,
-          camLast && exposure,
           <Pill key="cam" skin={skin} u={u} tone={tone?.cam} tag={t('Cameră')} onPress={() => setOpenAt(Date.now())} label={t('Cameră')}>
-            {text(`${p.modeName} · ${p.camLabel} · ${p.resLabel}`, cam)}
-            {chev()}
+            {text(one ? shortCam : `${p.modeName} · ${p.camLabel} · ${p.resLabel}`, cam)}
+            {!one && chev()}
           </Pill>,
-          !camLast && map,
-          !camLast && exposure,
+          map,
+          exposure,
         ])}
         {obdBad && (
           <Pill skin={skin} u={u} border={BAD} onPress={p.onObd}>
@@ -159,7 +162,6 @@ export function TopBar({ p, skin, u, tail }: { p: HudProps; skin: Skin; u: numbe
           </Pill>
         )}
         {events}
-        {tail}
       </View>
     )
   return (
@@ -207,7 +209,6 @@ export function TopBar({ p, skin, u, tail }: { p: HudProps; skin: Skin; u: numbe
           {icon('chevron-up', skin.text)}
         </Pill>
       )}
-      {tail}
     </View>
   )
 }
