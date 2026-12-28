@@ -6,7 +6,9 @@ import { useObd } from '../../../lib/obd/obd'
 import { useSettings } from '../../../lib/settings'
 import { ExposurePill } from '../../ExposureControl'
 import type { HudProps } from '../types'
-import { Brackets, Dot, type Icon, Pill, T } from './parts'
+import { lampArt } from '../dials/film'
+import { Art } from '../dials/SvgArt'
+import { Brackets, Dot, type Icon, LedText, Pill, T } from './parts'
 import type { Skin } from './skins'
 
 const BAD = '#ffb340'
@@ -40,20 +42,28 @@ export function TopBar({ p, skin, u, tail }: { p: HudProps; skin: Skin; u: numbe
   const obdText = obd.dtcs.length ? `OBD ⚠ ${obd.dtcs.length}` : 'OBD' // i18n-ignore
   const obdBad = obdLinked && obd.dtcs.length > 0
   const gpsBad = !p.gps && !!p.gpsStale
-  const text = (s: string, color = skin.text) => (
+  const tone = skin.tones
+  const cam = tone?.cam.fg
+  const text = (s: string, color = skin.text) => skin.led ? <LedText text={s} size={f} color={color} /> : (
     <T size={f} color={color} weight="700" style={skin.upper && { textTransform: 'uppercase', letterSpacing: 0.4 * u }}>
       {s}
     </T>
   )
   const icon = (name: Icon, color: string, size = 15) => <Ionicons name={name} size={size * u} color={color} />
-  const chev = (name: Icon = 'chevron-down') => icon(name, skin.muted, 12)
+  const chev = (name: Icon = 'chevron-down') => icon(name, cam ?? skin.muted, 12)
 
   const rec = (
-    <Pill key="rec" skin={skin} u={u} bg={p.isRecording ? skin.recBg : skin.stopBg} border={p.isRecording ? '#ff6b6b' : undefined}>
-      <Dot size={8 * u} color={p.isRecording ? '#ffffff' : (skin.stopDot ?? '#9aa4ae')} />
-      {text(p.isRecording ? `${p.noVideo ? t('DRUM') : 'REC'} ${p.elapsed}` : t('OPRIT'), p.isRecording ? '#ffffff' : skin.stopText)}
+    <Pill key="rec" skin={skin} u={u} tone={tone?.rec} tag={t('Stare')} bg={p.isRecording ? skin.recBg : skin.stopBg} border={p.isRecording ? '#ff6b6b' : undefined}>
+      <Dot size={8 * u} color={p.isRecording ? '#ffffff' : (tone?.rec.fg ?? skin.stopDot ?? '#9aa4ae')} />
+      {text(p.isRecording ? `${p.noVideo ? t('DRUM') : 'REC'} ${p.elapsed}` : t('OPRIT'), p.isRecording ? '#ffffff' : (tone?.rec.fg ?? skin.stopText))}
       {skin.brackets && <Brackets color={skin.brackets} u={u} />}
     </Pill>
+  )
+  // Time Machine: becul roșu, aprins cât filmează
+  const lamp = skin.led && (
+    <View key="lamp" pointerEvents="none" style={{ width: 28 * u, height: 34 * u, justifyContent: 'center' }}>
+      <Art w={28 * u} h={28 * u} art={lampArt(28 * u, p.isRecording)} />
+    </View>
   )
   // apar singure, în orice variantă: salvarea, parcarea, supravegherea și ce nu e în regulă
   const events = (
@@ -113,28 +123,34 @@ export function TopBar({ p, skin, u, tail }: { p: HudProps; skin: Skin; u: numbe
           </View>
         ))
       : kids
-  const row = { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: (skin.joined ? 4 : 7) * u } as const
+  const row = { flexDirection: 'row', flexWrap: 'wrap', alignItems: skin.tags ? 'flex-start' : 'center', gap: (skin.joined ? 4 : skin.narrow ? 3 : 7) * u } as const
 
   // expunerea stă aici în ambele orientări, nu agățată lângă coloana de zoom
   const exposure = p.exposure ? <ExposurePill key="ev" {...p.exposure} row={{ skin, u }} /> : null
 
   const map = p.map && (
-    <Pill key="map" skin={skin} u={u} onPress={p.map.onToggle} label={t('Harta mică')} border={p.map.on ? skin.accent : undefined}>
-      {icon(p.map.on ? 'map' : 'map-outline', p.map.on ? skin.accent : skin.text)}
+    <Pill key="map" skin={skin} u={u} tone={tone?.map} tag={t('Hartă')} onPress={p.map.onToggle} label={t('Harta mică')} border={p.map.on ? skin.accent : undefined}>
+      {icon(p.map.on ? 'map' : 'map-outline', tone?.map.fg ?? (p.map.on ? skin.accent : skin.text))}
+      {skin.narrow && !p.portrait && text(t('Hartă'), tone?.map.fg)}
     </Pill>
   )
 
+  // în portret camera, cea mai lată, trece pe rândul al doilea: banda rămâne pe două rânduri
+  const camLast = p.portrait && !!tone
   if (!full)
     return (
       <View pointerEvents="box-none" style={row}>
         {joined([
+          lamp,
           rec,
-          <Pill key="cam" skin={skin} u={u} onPress={() => setOpenAt(Date.now())} label={t('Cameră')}>
-            {text(`${p.modeName} · ${p.camLabel} · ${p.resLabel}`)}
+          camLast && map,
+          camLast && exposure,
+          <Pill key="cam" skin={skin} u={u} tone={tone?.cam} tag={t('Cameră')} onPress={() => setOpenAt(Date.now())} label={t('Cameră')}>
+            {text(`${p.modeName} · ${p.camLabel} · ${p.resLabel}`, cam)}
             {chev()}
           </Pill>,
-          map,
-          exposure,
+          !camLast && map,
+          !camLast && exposure,
         ])}
         {obdBad && (
           <Pill skin={skin} u={u} border={BAD} onPress={p.onObd}>
@@ -149,17 +165,18 @@ export function TopBar({ p, skin, u, tail }: { p: HudProps; skin: Skin; u: numbe
   return (
     <View pointerEvents="box-none" style={row}>
       {joined([
+        lamp,
         rec,
-        <Pill key="mode" skin={skin} u={u} onPress={keep(p.onMode)}>
-          {text(p.modeName)}
+        <Pill key="mode" skin={skin} u={u} tone={tone?.cam} tag={t('Mod')} onPress={keep(p.onMode)}>
+          {text(p.modeName, cam)}
           {chev()}
         </Pill>,
-        <Pill key="cam" skin={skin} u={u} onPress={keep(p.onCamera)}>
-          {text(p.camLabel)}
+        <Pill key="cam" skin={skin} u={u} tone={tone?.cam} tag={t('Cameră')} onPress={keep(p.onCamera)}>
+          {text(p.camLabel, cam)}
           {chev('sync')}
         </Pill>,
-        <Pill key="res" skin={skin} u={u} onPress={keep(p.onRes)}>
-          {text(p.resLabel)}
+        <Pill key="res" skin={skin} u={u} tone={tone?.cam} tag={t('Rezoluție')} onPress={keep(p.onRes)}>
+          {text(p.resLabel, cam)}
           {chev()}
         </Pill>,
         map,

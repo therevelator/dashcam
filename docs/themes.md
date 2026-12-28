@@ -10,8 +10,11 @@
 | **Neon** 🧪 | Dark blue see-through display with cyan lines, amber marks and a status strip (GPS, REC, time) |
 | **Retro** 🧪 | Wood, British green and gold, cream dials with a long needle, the time above the buttons |
 | **Military** 🧪 | Olive metal, screws, buttons in boxes, hazard stripes around Record, MGRS position; GPS and time boxes where there is room |
+| **Time Machine** 🧪 | Scratched metal with screws, LED displays with segment digits, label tapes, a hazard plate around Record, an 88 mph mark on the speed scale |
+| **Starship** 🧪 | Dark blue frame with purple, orange, red and blue blocks, buttons as coloured blocks with text, narrow system font |
+| **Classic** 🧪 | Black dashboard of a 1980s car: air vent, two dials with red needles in one hood, trip counter window, rocker switches |
 
-All six were redrawn from the owner's pictures on 2026-12-28.
+All nine were drawn from the owner's pictures on 2026-12-28. Time Machine and Starship are neutral names on purpose: the films and series they remind of are trademarks, so their names must not appear in the app, the store or on the site.
 
 **Portrait and landscape are the same theme.** Same material, colours, dials, button order, status pills and values in both; only the place on the screen changes (the bar at the top in portrait is the rail on the right in landscape). A drawing or a colour must not depend on orientation. After any theme change, compare the two side by side: the `themes` suite of *Emulator Android* takes both pictures and checks that both have the same buttons.
 
@@ -19,13 +22,14 @@ The older looks (Drive, Cluster, HUD, Cockpit, Frost, Crystal and the first Glas
 
 Status notes (why signs are not running, *n watching Live*) are drawn by the HUD among its own pills, in every theme (`notes` in `HudProps`), so they never cover a button. The paused sign reading in Parking shows no note. Start-up warnings (space, battery) sit in the middle of the screen and close on tap.
 
-## One layout, six looks 🧪
+## One layout, nine looks 🧪
 
-`src/components/hud/dials/` has the layout and the drawings, `src/components/hud/deck/` the parts around them (status pills, button bar, colours in `skins.ts`). `art.ts` has no React: `plan()` computes every position from the screen size and safe areas, `dialFace()` / `dialLive()` / `roseArt()` / `dashArt()` / `bandArt()` / `railArt()` return plain SVG shapes that `SvgArt.tsx` draws. No images. Sizes come from `deckSize()`: one unit scaled by the short side of the screen, so phones, foldables and tablets share the same code. Glass is a see-through gradient, not a real blur of the camera picture.
+`src/components/hud/dials/` has the layout and the drawings, `src/components/hud/deck/` the parts around them (status pills, button bar, colours in `skins.ts`). `art.ts` has no React: `plan()` computes every position from the screen size and safe areas, `dialFace()` / `dialLive()` / `roseArt()` / `dashArt()` / `bandArt()` / `railArt()` return plain SVG shapes that `SvgArt.tsx` draws; `film.ts` holds the panels of Time Machine, Starship and Classic, `segments.ts` the LED letters (14 segments, no diacritics; a text it cannot write falls back to the normal font), `deck/FilmRail.tsx` the buttons of the first two. No images. Sizes come from `deckSize()`: one unit scaled by the short side of the screen, so phones, foldables and tablets share the same code. Glass is a see-through gradient, not a real blur of the camera picture.
 
 - **Left dial**: speed, with the limit marked on the scale. Speed hidden in the menu: compass. Retro shows the speed with the needle and as a small number under it.
-- **Right dial**: engine rpm and coolant while OBD sends data, otherwise g-force. G-force hidden: altitude. The dot shows the direction of the force on the axes of the car, once they are learned (Slate and Retro have a needle instead). In Carbon the dot is to scale and the red circle is the auto-save threshold.
+- **Right dial**: engine rpm and coolant while OBD sends data, otherwise g-force. G-force hidden: altitude. The dot shows the direction of the force on the axes of the car, once they are learned (Slate, Retro and Classic have a needle instead). In Carbon the dot is to scale and the red circle is the auto-save threshold; in Classic the red zone starts at it. Bars under the number in Time Machine rise with the force.
 - **Compass** between the dials (after them in Slate), with Telegram, alerts (tap = mute), GPS, microphone (tap = on / off) and OBD while the car answers (tap = OBD screen).
+- **Arrows** between the dials in Time Machine and Classic light up in a turn, from the sideways g-force; they are not the car's turn signals. The small gauge in Classic is the phone battery.
 - **Text lines** (`info.ts`): two columns, beside the dials in landscape and under them in portrait. Left: position, satellites, tilt, auto-save, impact. Right: distance and time, average and peak speed, storage, speed history. OBD values add lines. Nothing is clipped: lines that do not fit are scaled down together by `FitBox`.
 - **Satellites**: used / in view, Android only (`GnssStatus`). iOS does not expose the count, so iPhone shows signal quality from the GPS accuracy. The bars in Carbon are GPS accuracy too, not mobile signal.
 - **MGRS** (Military): `src/lib/mgrs.ts`, 1 m, from the GPS position.

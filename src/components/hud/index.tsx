@@ -25,6 +25,9 @@ export const UI_THEMES: { value: UiTheme; label: string }[] = [
   { value: 'neon', label: 'Neon' },
   { value: 'retro', label: 'Retro' },
   { value: 'military', label: 'Military' },
+  { value: 'timemachine', label: 'Time Machine' },
+  { value: 'starship', label: 'Starship' },
+  { value: 'classic', label: 'Classic' },
 ]
 
 /**

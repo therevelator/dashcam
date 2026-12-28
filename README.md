@@ -60,7 +60,7 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 
 ### Screen and settings ([settings](docs/settings.md), [themes](docs/themes.md), [tablet](docs/tablet.md))
 
-- 🧪 Six themes: Slate (default), Glass, Carbon, Neon, Retro, Military; ✅ or text only.
+- 🧪 Nine themes: Slate (default), Glass, Carbon, Neon, Retro, Military, Time Machine, Starship, Classic; ✅ or text only.
 - 🧪 **Quick access** for what changes during a drive, with *Save clip* and *OBD screen* as big green tiles.
 - 🧪 Settings on 13 pages, one *Downloads* list. ✅ Searchable menu, English and Romanian, *System status* with *Fix* buttons. 🧪 Tablet layout.
 

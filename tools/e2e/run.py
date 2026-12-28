@@ -3,7 +3,7 @@ import io, json, math, os, re, subprocess, sys, time
 from PIL import Image
 from driver import App, FILES, PKG, adb, part, sh
 
-THEMES = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military']
+THEMES = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military', 'timemachine', 'starship', 'classic']
 
 
 def first_run(a):

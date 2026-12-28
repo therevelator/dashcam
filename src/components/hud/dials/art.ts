@@ -1,36 +1,14 @@
+import { bandFilm, dashFilm, isFilm, railFilm } from './film'
+import { at, circle, type Drawing, type Grad, type Label, n, rad, type Rect, rrect, screws, type Shape } from './shapes'
+
+export type { Drawing, Label, Rect } from './shapes'
+
 /**
- * Desenul temelor (Slate, Glass, Carbon, Neon, Retro, Military): culori, așezare și forme, fără React.
+ * Desenul temelor (Slate, Glass, Carbon, Neon, Retro, Military; Time Machine, Starship și Classic au bordul în film.ts): culori, așezare și forme, fără React.
  * Fiecare funcție întoarce o listă de forme SVG simple (căi, culori, degradeuri), iar SvgArt.tsx le pune
  * pe ecran. Totul se calculează din mărimea ecranului, fără imagini.
  */
-export type DialTheme = 'slate' | 'glass' | 'carbon' | 'neon' | 'retro' | 'military'
-
-/** `fill` / `stroke` care încep cu @ trimit la un degradeu din `grads` */
-export interface Shape {
-  d: string
-  fill?: string
-  stroke?: string
-  sw?: number
-  dash?: string
-  /** opacitate */
-  o?: number
-}
-export interface Grad {
-  id: string
-  /** v = de sus în jos, h = de la stânga la dreapta, r = din centru */
-  kind: 'v' | 'h' | 'r'
-  stops: readonly (readonly [number, string, number?])[]
-}
-export interface Label {
-  x: number
-  y: number
-  size: number
-  text: string
-}
-export interface Drawing {
-  shapes: Shape[]
-  grads: Grad[]
-}
+export type DialTheme = 'slate' | 'glass' | 'carbon' | 'neon' | 'retro' | 'military' | 'timemachine' | 'starship' | 'classic'
 
 export interface Look {
   theme: DialTheme
@@ -65,6 +43,16 @@ export interface Look {
   note: string
   /** rândurile de text cu majuscule */
   upper?: boolean
+  /** cadranul forței g și coloana din dreapta, dacă au altă culoare */
+  big2?: string
+  tick2?: string
+  ink2?: string
+  /** titlul din panou */
+  title?: string
+  /** cifre și litere din segmente, ca pe un afișaj cu leduri */
+  led?: boolean
+  /** scris îngust */
+  font?: string
 }
 
 const DARK = {
@@ -114,6 +102,125 @@ export function lookOf(theme: DialTheme): Look {
       big: '#ecd27e',
       note: '#c9c6ab',
       upper: true,
+    }
+  if (theme === 'timemachine')
+    return {
+      ...DARK,
+      theme,
+      ink: '#f1e9df',
+      soft: '#b9a79c',
+      hot: '#ffb03a',
+      unit: '#67dcf2',
+      ok: '#58ec84',
+      tellOk: '#6cc3ee',
+      tellInfo: '#6cc3ee',
+      tellMic: '#6cc3ee',
+      tellOff: '#5c6060',
+      needle: '#f0dcbc',
+      arc: '#67dcf2',
+      arc2: '#58ec84',
+      tick: '#e9f1f3',
+      face: [
+        [0, '#12242d'],
+        [0.7, '#0a151b'],
+        [1, '#05090c'],
+      ],
+      face2: [
+        [0, '#0f3a24'],
+        [0.7, '#092315'],
+        [1, '#041009'],
+      ],
+      hub: [
+        [0, '#000000', 0],
+        [1, '#000000', 0],
+      ],
+      hubEdge: 'none',
+      bezel: [
+        [0, '#eceeed'],
+        [0.35, '#8b8f8e'],
+        [0.6, '#c3c6c5'],
+        [1, '#4c5050'],
+      ],
+      impact: '#ff5f52',
+      big: '#67dcf2',
+      note: '#a9f0bf',
+      upper: true,
+      big2: '#58ec84',
+      tick2: '#58ec84',
+      ink2: '#6df295',
+      led: true,
+    }
+  if (theme === 'classic')
+    return {
+      ...DARK,
+      theme,
+      ink: '#eceae4',
+      soft: '#a8a7a2',
+      hot: '#ffb24a',
+      unit: '#eceae4',
+      ok: '#6fd685',
+      tellOk: '#5fdc7c',
+      tellInfo: '#dcdad4',
+      tellMic: '#ffab3d',
+      tellOff: '#54565a',
+      needle: '#ff4a2b',
+      arc: '#ff4a2b',
+      arc2: '#ff4a2b',
+      tick: '#eceae4',
+      face: [
+        [0, '#232527'],
+        [0.7, '#18191b'],
+        [1, '#0e0f10'],
+      ],
+      hub: [
+        [0, '#4a4c4f'],
+        [1, '#17181a'],
+      ],
+      hubEdge: '#0b0b0c',
+      bezel: [
+        [0, '#3b3d40'],
+        [1, '#1a1b1d'],
+      ],
+      impact: '#ff7a5c',
+      big: '#eceae4',
+      note: '#c9c7c1',
+    }
+  if (theme === 'starship')
+    return {
+      ...DARK,
+      theme,
+      ink: '#f4f6fa',
+      soft: '#b4c0d2',
+      hot: '#ffb04a',
+      unit: '#f4f6fa',
+      ok: '#4fdc8a',
+      tellOk: '#4fdc8a',
+      tellInfo: '#7db4ea',
+      tellMic: '#f5a13a',
+      tellOff: '#53617a',
+      needle: '#ff5a55',
+      arc: '#7db4ea',
+      arc2: '#f5a13a',
+      tick: '#e6edf6',
+      face: [
+        [0, '#121e31'],
+        [1, '#0a1220'],
+      ],
+      hub: [
+        [0, '#000000', 0],
+        [1, '#000000', 0],
+      ],
+      hubEdge: 'none',
+      bezel: [
+        [0, '#86aede'],
+        [1, '#5a82b4'],
+      ],
+      impact: '#ff6a63',
+      big: '#ffffff',
+      note: '#f5a13a',
+      upper: true,
+      tick2: '#7db4ea',
+      title: '#f5a13a',
     }
   if (theme === 'glass')
     return {
@@ -297,13 +404,6 @@ export function lookOf(theme: DialTheme): Look {
 
 // ───────────────────────────── așezarea ─────────────────────────────
 
-export interface Rect {
-  x: number
-  y: number
-  w: number
-  h: number
-}
-
 /** Locul fiecărei părți, în coordonatele ecranului (y al bordului pornește de la `top`). */
 export interface Plan {
   portrait: boolean
@@ -341,6 +441,17 @@ const SIZES: Record<DialTheme, { portrait: number; land: number; mid: number; ga
   neon: { portrait: 60, land: 50, mid: 90, gap: 12 },
   retro: { portrait: 63, land: 57, mid: 84, gap: 9 },
   military: { portrait: 60, land: 54, mid: 84, gap: 12 },
+  timemachine: { portrait: 61, land: 56, mid: 88, gap: 9 },
+  starship: { portrait: 60, land: 55, mid: 80, gap: 13 },
+  classic: { portrait: 62, land: 56, mid: 80, gap: 9 },
+}
+
+/** locul etichetei de deasupra panourilor cu text și al benzii colorate de lângă ele, în unități */
+const FRAME: Partial<Record<DialTheme, { cap: number; side: number }>> = {
+  timemachine: { cap: 14, side: 0 },
+  starship: { cap: 11, side: 13 },
+  // grila de aerisire
+  classic: { cap: 12, side: 0 },
 }
 
 const textH = (lines: number, u: number) => (lines > 0 ? lines * LINE * u + 13 * u : 0)
@@ -359,7 +470,13 @@ export function plan(
   const g = s.gap * u
   const m = 9 * u
   const midW = s.mid * u
-  const text = textH(Math.max(0, ...lines), u)
+  const frame = FRAME[theme]
+  const cap = (frame?.cap ?? 0) * u
+  const side = (frame?.side ?? 0) * u
+  const rows = textH(Math.max(0, ...lines), u)
+  const text = rows > 0 ? rows + cap : 0
+  /** panoul cu text, fără etichetă și fără banda de pe marginea dinspre exterior */
+  const pane = (q: Rect, right: boolean): Rect => (q.h > 0 ? { x: right ? q.x : q.x + side, y: q.y + cap, w: q.w - side, h: q.h - cap } : q)
   const rail = portrait ? i.top + Math.round(66 * u) : Math.round(70 * u) + i.right
   const x0 = i.left + m
   const width = (portrait ? W - i.right : W - rail) - m - x0
@@ -390,8 +507,8 @@ export function plan(
       edge: cy - r * 0.86,
       mid: { x: at.midX, y: cy - r * 0.86, w: midW, h: r * 1.72 },
       info: [
-        { x: x0, y, w: col, h: text },
-        { x: x0 + width - col, y, w: col, h: text },
+        pane({ x: x0, y, w: col, h: text }, false),
+        pane({ x: x0 + width - col, y, w: col, h: text }, true),
       ],
       panel: { x: x0, y: cy - r * 0.86, w: width, h: H - low - (cy - r * 0.86) },
       rail,
@@ -425,8 +542,8 @@ export function plan(
     edge: y - 5 * u,
     mid: { x: at.midX, y, w: midW, h: box },
     info: [
-      { x: start, y, w: col, h: box },
-      { x: start + col + 2 * g + row(r), y, w: col, h: box },
+      pane({ x: start, y, w: col, h: box }, false),
+      pane({ x: start + col + 2 * g + row(r), y, w: col, h: box }, true),
     ],
     panel: { x: start, y, w: 2 * col + 2 * g + row(r), h: box },
     rail,
@@ -434,17 +551,6 @@ export function plan(
     railTop: theme === 'glass' || theme === 'carbon' ? chip : 0,
     railHead: theme === 'glass' || theme === 'carbon' || theme === 'retro' ? chip : 0,
   }
-}
-
-// ───────────────────────────── forme de bază ─────────────────────────────
-
-const n = (v: number) => Math.round(v * 100) / 100
-const rad = (a: number) => (a * Math.PI) / 180
-const at = (c: number, r: number, a: number) => [n(c + r * Math.cos(rad(a))), n(c + r * Math.sin(rad(a)))] as const
-const circle = (x: number, y: number, r: number) => `M${n(x - r)},${n(y)} a${n(r)},${n(r)} 0 1 1 ${n(2 * r)},0 a${n(r)},${n(r)} 0 1 1 ${n(-2 * r)},0 Z`
-const rrect = ({ x, y, w, h }: Rect, r: number) => {
-  const q = Math.max(0, Math.min(r, w / 2, h / 2))
-  return `M${n(x + q)},${n(y)} H${n(x + w - q)} Q${n(x + w)},${n(y)} ${n(x + w)},${n(y + q)} V${n(y + h - q)} Q${n(x + w)},${n(y + h)} ${n(x + w - q)},${n(y + h)} H${n(x + q)} Q${n(x)},${n(y + h)} ${n(x)},${n(y + h - q)} V${n(y + q)} Q${n(x)},${n(y)} ${n(x + q)},${n(y)} Z`
 }
 
 // ───────────────────────────── ceasul ─────────────────────────────
@@ -466,12 +572,19 @@ export interface Scale {
   text?: (v: number) => string
 }
 
-const angle = (s: Scale, v: number) => A0 + (A1 - A0) * Math.max(0, Math.min(1, v / s.max))
+export const angle = (s: Scale, v: number) => A0 + (A1 - A0) * Math.max(0, Math.min(1, v / s.max))
 const arc = (c: number, r: number, a: number, b: number) => {
   const p = at(c, r, a)
   const q = at(c, r, b)
   return `M${p[0]},${p[1]} A${n(r)},${n(r)} 0 ${b - a > 180 ? 1 : 0} 1 ${q[0]},${q[1]}`
 }
+
+/** inelul din Starship: de la, până la, stins, aprins (părți din scală) */
+const RING = [
+  [0, 0.45, '#5f92c4', '#8cc4f6'],
+  [0.45, 0.72, '#d9862c', '#ffae48'],
+  [0.72, 1, '#b8404a', '#ff5f58'],
+] as const
 
 /** latura pătratului în care se desenează un ceas cu raza `r` */
 export const dialBox = (r: number) => 2.28 * r
@@ -485,8 +598,27 @@ export function dialFace(look: Look, r: number, s: Scale, cross = false): Drawin
   const retro = theme === 'retro'
   const neon = theme === 'neon'
   const fine = theme === 'glass' || neon
+  const time = theme === 'timemachine'
+  const star = theme === 'starship'
+  const classic = theme === 'classic'
+  const tick = (cross && look.tick2) || look.tick
   const shapes: Shape[] = []
-  if (military) {
+  if (classic) {
+    shapes.push({ d: circle(c, c, r), fill: '@face', stroke: '@bezel', sw: r * 0.05 })
+    // ferestrele kilometrajului, deasupra și dedesubtul acului
+    if (!cross) shapes.push({ d: `${rrect({ x: c - r * 0.3, y: c - r * 0.42, w: r * 0.6, h: r * 0.2 }, r * 0.03)} ${rrect({ x: c - r * 0.27, y: c + r * 0.28, w: r * 0.54, h: r * 0.3 }, r * 0.03)}`, fill: '#08090a', stroke: '#4d4f52', sw: 1 })
+  } else if (time) {
+    // ramă cromată, groasă
+    shapes.push(
+      { d: circle(c, c + r * 0.03, r * 1.06), fill: '#000', o: 0.4 },
+      { d: circle(c, c, r * 1.03), fill: '@bezel', stroke: '#2b2e2e', sw: 1 },
+      { d: circle(c, c, r * 0.94), fill: '@face', stroke: '#1a1c1c', sw: r * 0.035 },
+    )
+  } else if (star) {
+    shapes.push({ d: circle(c, c, r * 0.99), fill: '@face', stroke: '@bezel', sw: r * 0.035 })
+    // inelul de segmente: albastru, portocaliu, roșu stins; partea vie îl aprinde
+    if (!cross) for (const [a, b, color] of RING) shapes.push({ d: arc(c, r * 0.88, A0 + (A1 - A0) * a, A0 + (A1 - A0) * b), stroke: color, sw: r * 0.1, dash: `${n(r * 0.17)} ${n(r * 0.02)}`, o: 0.42 })
+  } else if (military) {
     // inel de metal prins în patru șuruburi
     const ears = [45, 135, 225, 315].map((a) => at(c, r * 1.0, a))
     shapes.push(
@@ -512,24 +644,33 @@ export function dialFace(look: Look, r: number, s: Scale, cross = false): Drawin
     )
   }
   if (cross) {
-    const grid = military ? '#6cc47a' : look.tick
+    const grid = military ? '#6cc47a' : tick
     const line = (a: number, from: number, to: number) => `M${at(c, r * from, a)} L${at(c, r * to, a)} `
+    if (star) {
+      shapes.push(
+        { d: [0, 90, 180, 270].map((a) => line(a, 0.5, 0.95)).join(''), stroke: '#f5a13a', sw: Math.max(1.2, r * 0.025) },
+        { d: `${circle(c, c, r * 0.5)} ${circle(c, c, r * 0.76)}`, stroke: grid, sw: 0.9, o: 0.5 },
+        { d: [0, 90, 180, 270].flatMap((a) => [-9, 9].map((k) => line(a + k, 0.7, 0.82))).join(''), stroke: grid, sw: 1, o: 0.8 },
+        { d: [45, 135, 225, 315].map((a) => line(a, 0.84, 0.92)).join(''), stroke: grid, sw: 1.4 },
+      )
+    }
     const edge = carbon ? 0.72 : retro || military ? 0.82 : neon ? 0.98 : 0.9
-    shapes.push(
-      { d: line(0, 0, edge) + line(90, 0, edge) + line(180, 0, edge) + line(270, 0, edge), stroke: grid, sw: 0.9, o: military ? 0.85 : fine ? 0.5 : retro ? 0.4 : 0.26 },
-      { d: `${circle(c, c, r * 0.42)} ${circle(c, c, r * 0.7)}`, stroke: grid, sw: 0.9, o: military ? 0.3 : fine ? 0.42 : retro ? 0.35 : 0.2 },
+    if (!star && !classic) shapes.push(
+      { d: line(0, time ? 0.5 : 0, edge) + line(90, time ? 0.5 : 0, edge) + line(180, time ? 0.5 : 0, edge) + line(270, time ? 0.5 : 0, edge), stroke: grid, sw: 0.9, o: military ? 0.85 : fine ? 0.5 : retro ? 0.4 : 0.26 },
+      { d: time ? circle(c, c, r * 0.74) : `${circle(c, c, r * 0.42)} ${circle(c, c, r * 0.7)}`, stroke: grid, sw: 0.9, o: military ? 0.3 : fine ? 0.42 : retro ? 0.35 : 0.2 },
     )
     if (fine) shapes.push({ d: [45, 135, 225, 315].map((a) => line(a, 0.6, 0.8)).join(''), stroke: grid, sw: 0.9, o: 0.5 })
   }
-  if (s.red != null) shapes.push({ d: arc(c, r * 0.86, angle(s, s.red), A1), stroke: '#ff4639', sw: r * 0.045, o: 0.95 })
+  if (s.red != null && !star) shapes.push({ d: arc(c, r * 0.86, angle(s, s.red), A1), stroke: '#ff4639', sw: r * 0.045, o: 0.95 })
   // radarul Neon n-are scală, doar cercuri
-  const bare = neon && cross
+  const bare = (neon || star) && cross
   // gradațiile: pe trei culori la Carbon, altfel albe
-  const tone = (f: number) => (neon ? (s.zones && f > 0.8 ? '#ff4b56' : look.tick) : !carbon ? look.tick : !s.zones || f <= 0.7 ? (cross ? look.tick : look.arc) : f <= 0.85 ? '#ffa630' : '#ff4b3e')
+  const tone = (f: number) =>
+    time && !cross ? (!s.zones || f <= 0.6 ? tick : f <= 0.72 ? '#ffa630' : '#ff5348') : cross && look.tick2 ? tick : (neon ? (s.zones && f > 0.8 ? '#ff4b56' : look.tick) : !carbon ? look.tick : !s.zones || f <= 0.7 ? (cross ? look.tick : look.arc) : f <= 0.85 ? '#ffa630' : '#ff4b3e')
   const big = new Map<string, string>()
   const small = new Map<string, string>()
   const labels: Label[] = []
-  const [out, long, short] = military ? [0.84, 0.74, 0.79] : theme === 'glass' ? [0.92, 0.82, 0.86] : carbon ? [0.92, 0.79, 0.85] : retro ? [0.87, 0.76, 0.81] : [0.92, 0.82, 0.86]
+  const [out, long, short] = military ? [0.84, 0.74, 0.79] : theme === 'glass' ? [0.92, 0.82, 0.86] : carbon ? [0.92, 0.79, 0.85] : time ? [0.89, 0.78, 0.83] : star ? [0.93, 0.83, 0.88] : retro ? [0.87, 0.76, 0.81] : classic ? [0.94, 0.8, 0.87] : [0.92, 0.82, 0.86]
   const count = Math.round((s.max / s.step) * 4)
   for (let k = 0; !bare && k <= count; k++) {
     const v = (k * s.step) / 4
@@ -540,7 +681,7 @@ export function dialFace(look: Look, r: number, s: Scale, cross = false): Drawin
     set.set(color, `${set.get(color) ?? ''}M${at(c, r * out, a)} L${at(c, r * (major ? long : short), a)} `)
     // Glass e fără cifre pe margine
     if (major && theme !== 'glass' && (k / 4) % (s.every ?? 1) === 0) {
-      const t = at(c, r * (retro || military ? 0.6 : 0.66), a)
+      const t = at(c, r * (retro || military ? 0.6 : classic ? 0.65 : time ? (cross ? 0.7 : 0.63) : star ? 0.68 : 0.66), a)
       labels.push({ x: t[0], y: t[1], size: r * 0.14, text: s.text ? s.text(v) : String(v) })
     }
   }
@@ -571,7 +712,28 @@ export function dialLive(look: Look, r: number, s: Scale, value: number | null, 
   const retro = theme === 'retro'
   const reach = 0.72
   // cadranul Retro cu ac din centru; cel al forței are scrisul în mijloc, deci acul e scurt
-  const whole = retro && !force && value != null
+  if (theme === 'starship' && !force && value != null) {
+    const f = Math.max(0, Math.min(1, value / s.max))
+    for (const [a, b, , lit] of RING) if (f > a) shapes.push({ d: arc(c, r * 0.88, A0 + (A1 - A0) * a, A0 + (A1 - A0) * Math.min(b, f)), stroke: lit, sw: r * 0.1, dash: `${n(r * 0.17)} ${n(r * 0.02)}` })
+  }
+  // Time Machine: coloanele de sub cifre se aprind cu forța
+  if (theme === 'timemachine' && force) {
+    const f = Math.max(0, Math.min(1, (value ?? 0) / s.max))
+    const bars = 13
+    let on = ''
+    let off = ''
+    for (let k = 0; k < bars; k++) {
+      const x = c + (k - (bars - 1) / 2) * r * 0.075
+      const top = 0.06 + 0.17 * (1 - Math.abs(k - (bars - 1) / 2) / (bars / 2))
+      const d = `M${n(x)},${n(c + r * 0.72)} V${n(c + r * (0.72 - top))} `
+      if (Math.abs(k - (bars - 1) / 2) / (bars / 2) < 0.08 + f) on += d
+      else off += d
+    }
+    shapes.push({ d: off, stroke: look.arc2, sw: r * 0.05, o: 0.28 }, { d: on, stroke: look.arc2, sw: r * 0.05 })
+  }
+  const whole = ((retro && !force) || theme === 'classic') && value != null
+  // Classic: zona roșie începe de la pragul de salvare automată
+  if (theme === 'classic' && force && force.limit < s.max) shapes.push({ d: arc(c, r * 0.87, angle(s, force.limit), A1), stroke: '#e23a26', sw: r * 0.1 })
   // Carbon: cercul roșu e pragul de la care se salvează singur clipul
   if (force && theme === 'carbon' && force.limit > 0 && force.limit <= s.max) {
     const d = circle(c, c, r * reach * (force.limit / s.max))
@@ -593,7 +755,7 @@ export function dialLive(look: Look, r: number, s: Scale, value: number | null, 
       shapes.push({ d: circle(p[0], p[1], r * 0.075), fill: '#ffffff', stroke: '#e3241b', sw: r * 0.04 })
     }
     // pe radarul Carbon forța se vede din punct, fără ac
-    if (!(force && (theme === 'carbon' || theme === 'neon' || theme === 'military'))) {
+    if (!(force && (theme === 'carbon' || theme === 'neon' || theme === 'military' || look.tick2))) {
       const [from, to] = theme === 'glass' ? [0.68, 0.9] : theme === 'carbon' ? [0.52, 0.86] : whole ? [-0.2, 0.84] : theme === 'military' ? [0.52, 0.8] : [0.5, 0.86]
       const tip = at(c, r * to, a)
       const b = at(c, r * from, a)
@@ -608,7 +770,7 @@ export function dialLive(look: Look, r: number, s: Scale, value: number | null, 
   // Slate și Retro au ac pentru forță, deci fără punct
   const size = Math.hypot(force?.x ?? 0, force?.y ?? 0)
   const carbon = theme === 'carbon'
-  if (!retro && theme !== 'slate' && force?.x != null && force.y != null && (carbon || size > 0.04)) {
+  if (!retro && theme !== 'slate' && theme !== 'classic' && force?.x != null && force.y != null && (carbon || size > 0.04)) {
     // Carbon: la scară, din centru. Celelalte au numărul în mijloc: punctul pornește de lângă el
     const part = Math.min(1, size / s.max)
     const far = r * (carbon ? reach * part : 0.44 + 0.4 * part)
@@ -658,19 +820,6 @@ function bumps(w: number, h: number, y: number, xs: readonly number[], cy: numbe
   }
   d += corner > 0 ? ` L${n(w - corner)},${n(y)} Q${n(w)},${n(y)} ${n(w)},${n(y + corner)}` : ` L${n(w)},${n(y)}`
   return close ? `${d} V${n(h)} H0 Z` : d
-}
-
-function screws(at0: readonly (readonly [number, number])[], r: number): Shape[] {
-  let head = ''
-  let slot = ''
-  for (const [x, y] of at0) {
-    head += `${circle(x, y, r)} `
-    slot += `M${n(x - r * 0.5)},${n(y - r * 0.5)} L${n(x + r * 0.5)},${n(y + r * 0.5)} M${n(x + r * 0.5)},${n(y - r * 0.5)} L${n(x - r * 0.5)},${n(y + r * 0.5)} `
-  }
-  return [
-    { d: head, fill: '#777b68', stroke: '#1c1f16', sw: 1 },
-    { d: slot, stroke: '#1c1f16', sw: r * 0.32 },
-  ]
 }
 
 /** țesătura de carbon: diagonale întrerupte, decalate */
@@ -729,7 +878,8 @@ function brackets({ x, y, w, h }: Rect, a: number, q: number) {
 }
 
 /** Neon și Military: banda din spatele pastilelor de sus. La Neon are decroș în stânga și locul stării în dreapta. */
-export function bandArt(look: Look, w: number, h: number, u: number, strip: number): Drawing {
+export function bandArt(look: Look, w: number, h: number, u: number, strip: number, x0 = 0): Drawing {
+  if (look.theme === 'timemachine' || look.theme === 'starship') return bandFilm(look.theme, w, h, u, x0)
   if (look.theme === 'military')
     return {
       shapes: [
@@ -776,6 +926,8 @@ export function dashArt(look: Look, p: Plan, u: number): Drawing {
   const xs = [p.cx1, p.cx2]
   const mid = move(p.mid)
   const info = p.info.map(move).filter((q) => q.h > 0 && q.w > 0)
+
+  if (isFilm(look.theme)) return dashFilm(look.theme, { w, h, r, cy, y, xs, mid, info, portrait: p.portrait, base: (R) => bumps(w, h, y, xs, cy, R, 0) }, u)
 
   const glassy = (id: string, top: number, low: number): Grad => ({
     id,
@@ -993,6 +1145,8 @@ export function railArt(look: Look, portrait: boolean, w: number, h: number, u: 
   const shade = (stops: Grad['stops']): Grad[] => [
     { id: 'rail', kind: portrait ? 'v' : 'h', stops: portrait ? stops : [...stops].reverse().map(([o, c, a]) => [1 - o, c, a] as const) },
   ]
+
+  if (isFilm(look.theme)) return railFilm(look.theme, long, deep, at2, u, shade)
 
   if (look.theme === 'glass') {
     // capsulă liberă, cu imaginea în jurul ei

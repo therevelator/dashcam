@@ -8,6 +8,7 @@ import type { HudProps } from '../types'
 import { hazardArt } from '../dials/art'
 import { Art } from '../dials/SvgArt'
 import { Brackets, type Icon, T } from './parts'
+import { MachineRail, StarRail } from './FilmRail'
 import type { DeckSize, Skin } from './skins'
 
 /** Semnul cu limita de viteză. */
@@ -22,12 +23,22 @@ export function Limit({ value, over, u, dark }: { value: number; over: boolean; 
   )
 }
 
+/** Classic: clapeta butonului, cu jumătatea de sus mai luminată. */
+function Rocker({ u }: { u: number }) {
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: -1 }]}>
+      <View style={{ flex: 1, margin: 2 * u, borderRadius: 4 * u, backgroundColor: '#3a3d41', borderTopWidth: 1, borderColor: '#73777c' }} />
+      <View style={{ flex: 1.1, margin: 2 * u, marginTop: -u, borderRadius: 4 * u, backgroundColor: '#2a2c2f' }} />
+    </View>
+  )
+}
+
 /** Butonul de înregistrare: pătrat = filmează (atingerea oprește), cerc = oprit. */
 function RecordButton({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
   const on = p.isRecording
   const { id } = skin
   // discul plin cu scris pe el: „REC” cu semnul lângă, sau (Retro) doar cuvântul
-  const disc = id === 'carbon' || id === 'neon' ? '#f2304a' : id === 'retro' ? '#a3201f' : id === 'military' ? '#d3281f' : null
+  const disc = id === 'carbon' || id === 'neon' ? '#f2304a' : id === 'retro' ? '#a3201f' : id === 'military' ? '#d3281f' : id === 'classic' ? '#b8261d' : null
   const red = id === 'carbon' ? '#f2302f' : disc
   const size = disc ? 7 * u : (on ? 23 : 46) * u
   const plate = p.portrait ? { w: 74 * u, h: 62 * u } : { w: 62 * u, h: 78 * u }
@@ -41,7 +52,7 @@ function RecordButton({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
         </View>
       )}
       {/* lumina din jurul butonului */}
-      {id !== 'military' && id !== 'retro' && (
+      {id !== 'military' && id !== 'retro' && id !== 'classic' && (
         <View pointerEvents="none" style={{ position: 'absolute', width: 63 * u, height: 63 * u, borderRadius: 32 * u, backgroundColor: 'rgba(255,59,59,0.22)' }} />
       )}
       {cross && cross.map((c, k) => <View key={k} pointerEvents="none" style={[{ position: 'absolute', backgroundColor: '#ff5468' }, c as object]} />)}
@@ -58,9 +69,9 @@ function RecordButton({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
           gap: 4 * u,
           alignItems: 'center',
           justifyContent: 'center',
-          borderWidth: (id === 'retro' || id === 'military' ? 4 : 2.4) * u,
-          borderColor: id === 'retro' ? '#c9ae74' : id === 'military' ? '#23261c' : '#ff4a4a',
-          backgroundColor: id === 'retro' || id === 'military' ? '#4a1512' : disc ? '#14181b' : 'rgba(40,14,16,0.85)',
+          borderWidth: (id === 'retro' || id === 'military' || id === 'classic' ? 4 : 2.4) * u,
+          borderColor: id === 'retro' ? '#c9ae74' : id === 'military' ? '#23261c' : id === 'classic' ? '#c4c3bd' : '#ff4a4a',
+          backgroundColor: id === 'retro' || id === 'military' || id === 'classic' ? '#4a1512' : disc ? '#14181b' : 'rgba(40,14,16,0.85)',
           opacity: pressed ? 0.7 : 1,
         })}
       >
@@ -77,10 +88,16 @@ function RecordButton({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
 }
 
 /** Bara de comenzi; fundalul îl desenează tema (railArt). */
-export function Rail({ p, skin, z }: { p: HudProps; skin: Skin; z: DeckSize }) {
+export function Rail(a: { p: HudProps; skin: Skin; z: DeckSize }) {
+  if (a.skin.id === 'timemachine') return <MachineRail {...a} />
+  if (a.skin.id === 'starship') return <StarRail {...a} />
+  return <PlainRail {...a} />
+}
+
+function PlainRail({ p, skin, z }: { p: HudProps; skin: Skin; z: DeckSize }) {
   const { u, rail } = z
   const box = skin.box && { ...skin.box, borderWidth: 1.4 * u, borderRadius: 7 * u }
-  const deco = box && <Brackets color={skin.muted} u={u * 0.8} out={-4} />
+  const deco = skin.id === 'classic' ? <Rocker u={u} /> : box && <Brackets color={skin.muted} u={u * 0.8} out={-4} />
   const btn = (key: string, icon: Icon, onPress: () => void, label: string, color = skin.icon) => (
     <Pressable
       key={key}

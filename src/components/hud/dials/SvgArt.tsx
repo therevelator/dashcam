@@ -3,8 +3,20 @@ import { StyleSheet, View } from 'react-native'
 import Svg, { Defs, G, LinearGradient, Path, RadialGradient, Stop, Text as SvgText } from 'react-native-svg'
 import { dialBox, dialFace, dialLive, type Drawing, type Force, type Label, type Look, type Scale } from './art'
 
+/** Text din segmente (segments.ts), cu o lumină slabă în jur. */
+export const Led = memo(function Led({ seg, h, color, label }: { seg: { d: string; w: number; sw: number }; h: number; color: string; label: string }) {
+  return (
+    <View accessible accessibilityLabel={label}>
+      <Svg width={seg.w} height={h} pointerEvents="none">
+        <Path d={seg.d} fill="none" stroke={color} strokeWidth={seg.sw * 2.1} opacity={0.22} />
+        <Path d={seg.d} fill="none" stroke={color} strokeWidth={seg.sw} />
+      </Svg>
+    </View>
+  )
+})
+
 /** Pune pe ecran un desen din art.ts. */
-export const Art = memo(function Art({ w, h, art, labels, ink }: { w: number; h: number; art: Drawing; labels?: Label[]; ink?: string }) {
+export const Art = memo(function Art({ w, h, art, labels, ink, font }: { w: number; h: number; art: Drawing; labels?: Label[]; ink?: string; font?: string }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '')
   if (w <= 0 || h <= 0) return null
   const paint = (c?: string) => (!c ? 'none' : c.startsWith('@') ? `url(#${id}${c.slice(1)})` : c)
@@ -29,7 +41,7 @@ export const Art = memo(function Art({ w, h, art, labels, ink }: { w: number; h:
           s.d ? <Path key={k} d={s.d} fill={paint(s.fill)} stroke={paint(s.stroke)} strokeWidth={s.sw ?? 1} strokeDasharray={s.dash} opacity={s.o ?? 1} /> : null,
         )}
         {labels?.map((l) => (
-          <SvgText key={l.text} x={l.x} y={l.y + l.size * 0.36} fontSize={l.size} fontWeight="600" fill={ink} textAnchor="middle">
+          <SvgText key={l.text} x={l.x} y={l.y + l.size * 0.36} fontSize={l.size} fontWeight="600" fontFamily={font} fill={ink} textAnchor="middle">
             {l.text}
           </SvgText>
         ))}
@@ -46,7 +58,7 @@ export function DialArt({ look, r, scale, value, color, limit, force }: { look: 
   const live = useMemo(() => dialLive(look, r, scale, value, color, limit, force), [look, r, scale, value, color, limit, force?.x, force?.y, force?.limit])
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Art w={s} h={s} art={face} labels={face.labels} ink={look.tick} />
+      <Art w={s} h={s} art={face} labels={face.labels} ink={(cross && look.tick2) || look.tick} font={look.font} />
       <View style={StyleSheet.absoluteFill}>
         <Art w={s} h={s} art={live} />
       </View>

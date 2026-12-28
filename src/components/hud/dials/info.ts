@@ -22,6 +22,8 @@ export interface Line {
   car?: boolean
   /** titlul panoului */
   title?: boolean
+  /** cu leduri, unde tema le are */
+  led?: boolean
   /** rând mai mare: distanța */
   lead?: boolean
 }
@@ -123,14 +125,15 @@ export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], tel
   const title = (s: string, on: boolean): Line[] => (on ? [{ segs: [{ k: s, v: '' }], title: true }] : [])
   const { theme } = look
   const rows = car(2)
+  // Time Machine și Starship: poziția e sus, iar precizia GPS stă pe eticheta panoului
+  const film = theme === 'timemachine' || theme === 'starship'
   const half = Math.ceil(rows.length / 2)
   const out = [
     [
       ...title(theme === 'military' ? t('TELEMETRIE TACTICĂ') : t('GPS ȘI MIȘCARE'), theme === 'military' || theme === 'carbon'),
-      { segs: [...fix, ...alt] },
-      { segs: pos },
+      ...(film ? [{ segs: pos, led: true }, { segs: [...alt, system[0]] }] : [{ segs: [...fix, ...alt] }, { segs: pos }]),
       ...(theme === 'military' && g ? [{ segs: [{ k: 'MGRS', v: mgrs(g.latitude, g.longitude) ?? NA }] }] : []), // i18n-ignore
-      { segs: [system[0]] },
+      ...(film ? [] : [{ segs: [system[0]] }]),
       { segs: lean },
       // cât cadranul din dreapta arată turația, forța g trece în text
       ...(rpm ? [{ segs: force, onPress: p.onSensitivity }] : []),
@@ -139,12 +142,12 @@ export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], tel
       ...rows.slice(0, half),
     ],
     [
-      ...title(t('CĂLĂTORIE'), theme === 'military' || theme === 'carbon' || theme === 'retro'),
+      ...title(t('CĂLĂTORIE'), theme === 'military' || theme === 'carbon' || theme === 'retro' || theme === 'starship'),
       { segs: way, lead: true },
       { segs: [{ v: t('Medie {v}', { v: speed(trip?.avgSpeed) }) }] },
       { segs: [{ v: t('Max. {v}', { v: speed(trip?.maxSpeed) }) }] },
       // punctul de pe cadran arată axele; în text doar unde nu e punct sau cât se învață
-      ...(rpm || !tele?.learned || theme === 'slate' || theme === 'retro' ? [{ segs: axes }] : []),
+      ...(rpm || !tele?.learned || theme === 'slate' || theme === 'retro' || theme === 'classic' ? [{ segs: axes }] : []),
       { segs: [{ v: p.storageLabel }, ...(chip ? [] : phone)] },
       { segs: extra },
       ...rows.slice(half),

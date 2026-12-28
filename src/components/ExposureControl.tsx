@@ -4,7 +4,7 @@ import { PanResponder, Pressable, StyleSheet, Text, View, type LayoutChangeEvent
 import { EV_STEPS, evLabel } from '../lib/exposure'
 import { useAutoEv } from '../lib/autoExposureState'
 import { t, useLang } from '../i18n'
-import { Pill, T } from './hud/deck/parts'
+import { LedText, Pill, T } from './hud/deck/parts'
 import type { Skin } from './hud/deck/skins'
 
 const CENTER = EV_STEPS.indexOf(0)
@@ -144,6 +144,7 @@ export function ExposurePill({ value, onChange, onTouch, auto: showAuto, row }: 
     setOpen(false)
   }
   const text = value != null ? `☀ ${evLabel(value)} EV` : auto != null && Math.abs(auto) > 1e-6 ? `${t('☀ Auto')} ${evLabel(auto)}` : t('☀ Auto')
+  const tone = row?.skin.tones?.ev
   const panel = open && (
     <View style={s.panel}>
       <EvSlider
@@ -160,11 +161,15 @@ export function ExposurePill({ value, onChange, onTouch, auto: showAuto, row }: 
   if (row)
     return (
       <>
-        <Pill skin={row.skin} u={row.u} onPress={press} onLongPress={reset}>
-          <Ionicons name="sunny" size={15 * row.u} color="#ffb340" />
-          <T size={13 * row.u} color={value != null ? '#ffd60a' : row.skin.text} weight="700" style={row.skin.upper && { textTransform: 'uppercase' }}>
-            {text.replace('☀ ', '')}
-          </T>
+        <Pill skin={row.skin} u={row.u} tone={tone} tag={t('Expunere')} onPress={press} onLongPress={reset}>
+          <Ionicons name="sunny" size={15 * row.u} color={tone?.fg ?? '#ffb340'} />
+          {row.skin.led ? (
+            <LedText text={text.replace('☀ ', '')} size={13 * row.u} color={value != null ? '#ffd60a' : (tone?.fg ?? row.skin.text)} />
+          ) : (
+            <T size={13 * row.u} color={value != null && !row.skin.narrow ? '#ffd60a' : (tone?.fg ?? row.skin.text)} weight="700" style={row.skin.upper && { textTransform: 'uppercase' }}>
+              {text.replace('☀ ', '')}
+            </T>
+          )}
         </Pill>
         {panel && (
           <View pointerEvents="box-none" style={{ width: '100%' }}>

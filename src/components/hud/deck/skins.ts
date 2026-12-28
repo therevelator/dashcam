@@ -1,6 +1,13 @@
 import { TABLET_MIN } from '../../../lib/screenLayout'
 import type { DialTheme } from '../dials/art'
 
+/** fundalul, scrisul și marginea unei pastile anume */
+export interface Tone {
+  bg: string
+  fg: string
+  border?: string
+}
+
 export interface Skin {
   id: DialTheme
   accent: string
@@ -31,6 +38,14 @@ export interface Skin {
   joined?: boolean
   /** scris cu majuscule */
   upper?: boolean
+  /** pastilele cu culoarea lor: starea, camera, harta, expunerea, zoom-ul */
+  tones?: Record<'rec' | 'cam' | 'map' | 'ev' | 'zoom', Tone>
+  /** scris din segmente (leduri) */
+  led?: boolean
+  /** etichete mici sub pastile și butoane */
+  tags?: boolean
+  /** scris îngust */
+  narrow?: boolean
   /** pictogramă oprită */
   off: string
 }
@@ -132,6 +147,74 @@ export const SKINS: Record<DialTheme, Skin> = {
     box: { backgroundColor: '#262a20', borderColor: '#7d816c' },
     upper: true,
     off: 'rgba(207,205,180,0.4)',
+  },
+  timemachine: {
+    id: 'timemachine',
+    accent: '#ffa92e',
+    icon: '#24282a',
+    text: '#eef1f0',
+    muted: 'rgba(190,226,240,0.8)',
+    ok: '#58ec84',
+    pillBg: '#141717',
+    pillBorder: '#3b3f3e',
+    pillBorderW: 2,
+    recBg: '#c4211b',
+    radius: 5,
+    padH: 9,
+    tones: {
+      rec: { bg: '#2b0b0a', fg: '#ff5a4c' },
+      cam: { bg: '#0a1a24', fg: '#8fdcf8' },
+      map: { bg: '#2a1a05', fg: '#ffb440' },
+      ev: { bg: '#07200f', fg: '#58ec84' },
+      zoom: { bg: '#2a1a05', fg: '#ffb440' },
+    },
+    led: true,
+    tags: true,
+    upper: true,
+    off: 'rgba(255,255,255,0.4)',
+  },
+  starship: {
+    id: 'starship',
+    accent: '#f8b850',
+    icon: '#10151f',
+    text: '#f4f6fa',
+    muted: 'rgba(200,214,234,0.8)',
+    ok: '#4fdc8a',
+    pillBg: '#1a2840',
+    pillBorder: '#7ba9dc',
+    pillBorderW: 0,
+    recBg: '#ff3f3a',
+    radius: 2,
+    padH: 10,
+    tones: {
+      rec: { bg: '#f4645f', fg: '#10151f' },
+      cam: { bg: '#b99bd3', fg: '#10151f' },
+      map: { bg: '#f29c38', fg: '#10151f' },
+      ev: { bg: '#f8b850', fg: '#10151f' },
+      zoom: { bg: '#f29c38', fg: '#10151f' },
+    },
+    narrow: true,
+    upper: true,
+    off: 'rgba(200,214,234,0.4)',
+  },
+  classic: {
+    id: 'classic',
+    accent: '#ffab3d',
+    icon: '#e4e2dc',
+    text: '#eceae4',
+    muted: 'rgba(214,212,206,0.76)',
+    ok: '#6fd685',
+    pillBg: 'rgba(14,15,17,0.95)',
+    pillBorder: '#55585c',
+    pillBorderW: 1.6,
+    recBg: 'rgba(196,32,26,0.97)',
+    radius: 5,
+    padH: 10,
+    stopDot: '#ff5148',
+    stopText: '#ff6a5c',
+    box: { backgroundColor: '#1d1f22', borderColor: '#0b0c0d' },
+    upper: true,
+    off: 'rgba(214,212,206,0.4)',
   },
 }
 
