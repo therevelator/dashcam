@@ -510,17 +510,15 @@ function Quad({ p, look, at, text, lat }: { p: HudProps; look: Look; at: Rect; t
           </View>
         )
       })}
-      <View pointerEvents="none" style={{ position: 'absolute', left: r * 0.56, right: r * 0.56, top: r * 0.7, height: r * 0.6, alignItems: 'center', justifyContent: 'center' }}>
+      <View pointerEvents="none" style={{ position: 'absolute', left: r * 0.5, right: r * 0.5, top: r * 0.7, height: r * 0.6, alignItems: 'center', justifyContent: 'center' }}>
         <View style={{ flexDirection: 'row', gap: r * 0.1 }}>
           {arrow(-1)}
           {arrow(1)}
         </View>
         {text && (
-          <FitBox horizontal origin="center" style={{ width: r * 0.76 }} contentStyle={{ alignItems: 'center' }}>
-            <T size={r * 0.2} color={look.ink} weight="800" style={{ lineHeight: r * 0.26 }}>
-              {text}
-            </T>
-          </FitBox>
+          <T size={r * 0.18} color={look.ink} weight="800" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ width: r * 0.86, textAlign: 'center', lineHeight: r * 0.26 }}>
+            {text}
+          </T>
         )}
       </View>
     </Pressable>
