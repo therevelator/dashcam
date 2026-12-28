@@ -24,7 +24,7 @@ export function Limit({ value, over, u, dark }: { value: number; over: boolean; 
 }
 
 /** Classic: clapeta butonului, cu jumătatea de sus mai luminată. */
-function Rocker({ u }: { u: number }) {
+export function Rocker({ u }: { u: number }) {
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: -1 }]}>
       <View style={{ flex: 1, margin: 2 * u, borderRadius: 4 * u, backgroundColor: '#3a3d41', borderTopWidth: 1, borderColor: '#73777c' }} />

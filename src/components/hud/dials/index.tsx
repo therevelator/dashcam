@@ -11,14 +11,14 @@ import { AlertSlot } from '../AlertSlot'
 import { Spark } from '../deck/Spark'
 import { useDeckObd, useLiveTrip, useSmallGauges, useSpeedHistory } from '../deck/data'
 import { Brackets, Dot, HudFont, type Icon, LedText, NARROW, T, Tape } from '../deck/parts'
-import { Limit, Rail } from '../deck/Rail'
+import { Limit, Rail, Rocker } from '../deck/Rail'
 import { deckSize, type Skin, SKINS } from '../deck/skins'
 import { TopBar } from '../deck/TopBar'
 import { FitBox } from '../layout'
 import { gText, type HudProps, miniMapSize, NA } from '../types'
 import { ALERT_MAX_W } from '../zones'
 import { Art, DialArt } from './SvgArt'
-import { CAR_ICONS, quadArt } from './film'
+import { CAR_ICONS, dashParts, quadArt } from './film'
 import { angle, bandArt, dashArt, dialBox, type DialTheme, type Force, LINE, type Look, lookOf, plan, type Plan, railArt, type Rect, roseArt, type Scale } from './art'
 import { dec, headingOf, type Line, useInfo, useTele, windOf } from './info'
 
@@ -193,6 +193,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
       <Dial look={look} r={at.r} x={theme === 'classic' ? at.cx2 : at.cx1} y={at.cy} d={left} />
       <Dial look={look} r={at.r} x={theme === 'classic' ? at.cx1 : at.cx2} y={at.cy} d={right} />
       {theme === 'classic' && <Lamps p={p} at={at} u={u} />}
+      {theme === 'classic' && <DashKeys p={p} at={at.info[0]} u={u} />}
       {theme === 'classic' ? (
         <Quad p={p} look={look} at={at.mid} text={compassOn && h != null ? `${h}° ${windOf(h)}` : null} lat={tele?.learned ? tele.lat : 0} />
       ) : (
@@ -562,6 +563,30 @@ function Lamps({ p, at, u }: { p: HudProps; at: Plan; u: number }) {
       {bulb((at.cx1 + at.cx2) / 2, p.isRecording ? '#e8301f' : null, 'videocam', t('Înregistrare'))}
       {bulb((at.cx2 + at.mid.x + at.r) / 2, faults ? '#e8301f' : null, 'alert', t('Probleme motor'))}
     </>
+  )
+}
+
+/** Classic: clapetele de pe planșă, unde e loc: harta mică, alertele și microfonul. */
+function DashKeys({ p, at, u }: { p: HudProps; at?: Rect; u: number }) {
+  const parts = at && at.h > 0 ? dashParts(at, u) : null
+  if (!parts) return null
+  const { keys } = parts
+  const d = p.deck
+  const list: { icon: Icon; on: boolean; label: string; go?: () => void }[] = [
+    { icon: 'map', on: !!p.map?.on, label: t('Harta mică'), go: p.map?.onToggle },
+    { icon: d?.muted ? 'notifications-off' : 'notifications', on: !!d && !d.muted, label: t('Alerte'), go: d?.onToggleAlerts },
+    { icon: d?.micOn ? 'mic' : 'mic-off', on: !!d?.micOn, label: t('Microfon'), go: d?.onMic }, // i18n-ignore
+  ]
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: keys.x, top: keys.y, width: keys.w, height: keys.h, flexDirection: 'row', gap: 4 * u }}>
+      {list.map((k) => (
+        <Pressable key={k.label} onPress={k.go} disabled={!k.go} hitSlop={{ top: 6 * u, bottom: 8 * u }} accessibilityRole="button" accessibilityLabel={k.label} style={({ pressed }) => ({ flex: 1, borderRadius: 4 * u, borderWidth: 1.4 * u, borderColor: '#050506', backgroundColor: '#1d1f22', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 5 * u, opacity: pressed ? 0.65 : 1 })}>
+          <Rocker u={u} />
+          <View style={{ position: 'absolute', top: 6 * u, width: 9 * u, height: 3 * u, borderRadius: u, backgroundColor: k.on ? '#ffab3d' : '#0c0d0e' }} />
+          <Ionicons name={k.icon} size={15 * u} color={k.on ? '#f2f0ea' : '#8a8d90'} />
+        </Pressable>
+      ))}
+    </View>
   )
 }
 

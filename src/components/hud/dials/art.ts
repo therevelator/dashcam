@@ -420,7 +420,7 @@ export interface Plan {
   edge: number
   /** între ceasuri: martorii și busola */
   mid: Rect
-  /** textele: una (portret) sau două zone (stânga, dreapta); Classic nu are */
+  /** textele: una (portret) sau două zone (stânga, dreapta); Classic are aici panoul cu butoane */
   info: Rect[]
   /** Slate: panoul mare din spatele cadranelor și al textelor */
   panel?: Rect
@@ -488,15 +488,22 @@ export function plan(
       ? { cx1: x + r, cx2: x + 3 * r + g, midX: x + 4 * r + 2 * g }
       : { cx1: x + r, cx2: x + 3 * r + 2 * g + midOf(r), midX: x + 2 * r + g }
 
+  /** Classic: ceasurile stau în stânga, ca în fața șoferului; în dreapta lor, panoul cu butoane al planșei */
+  const beside = (cx1: number, r: number, cy: number): Rect[] => {
+    const x = cx1 - r + row(r) + 24 * u
+    const w = x0 + width - x
+    return [{ x, y: cy - r * 0.12, w, h: w > 0 ? r * 0.8 : 0 }]
+  }
+
   if (portrait) {
     const low = Math.max(m, i.bottom - 14)
-    const r = Math.min(s.portrait * u, triple ? (width - 2 * g - 6 * u) / 6 : (width - 2 * g - midOf(0) - (slate ? 12 * u : 0)) / 4)
+    const r = Math.min(s.portrait * u, triple ? (width - 2 * g - 22 * u) / 6 : (width - 2 * g - midOf(0) - (slate ? 12 * u : 0)) / 4)
     const midW = midOf(r)
-    const at = place(x0 + (width - row(r)) / 2, r)
+    const at = place(triple ? x0 + 11 * u : x0 + (width - row(r)) / 2, r)
     const col = (width - (slate ? 0 : g)) / 2
     const y = H - low - text
     const cy = y - (text > 0 ? g : 0) - r - (slate && !text ? 4 * u : 0)
-    const top = cy - r - 8 * u
+    const top = cy - r - (triple ? 21 : 8) * u
     return {
       portrait,
       w: W,
@@ -508,7 +515,7 @@ export function plan(
       cy,
       edge: cy - r * (triple ? 0.45 : 0.86),
       mid: triple ? { x: at.midX, y: cy - r, w: midW, h: 2 * r } : { x: at.midX, y: cy - r * 0.86, w: midW, h: r * 1.72 },
-      info: [
+      info: triple ? beside(at.cx1, r, cy) : [
         pane({ x: x0, y, w: col, h: text }, false),
         pane({ x: x0 + width - col, y, w: col, h: text }, true),
       ],
@@ -526,9 +533,9 @@ export function plan(
   // pe tablete textul rămâne lângă cadrane, nu se întinde până în margine
   const col = Math.min(270 * u, (width - row(r) - 2 * g) / 2)
   const start = x0 + (width - row(r) - 2 * g - 2 * col) / 2
-  const at = place(start + col + g, r)
+  const at = place(triple ? x0 + 20 * u : start + col + g, r)
   const cy = H - low - r
-  const top = cy - r - 8 * u
+  const top = cy - r - (triple ? 21 : 8) * u
   const y = cy - box / 2
   // locul pastilei cu bateria sau cu ceasul, deasupra butoanelor
   const chip = Math.max(8 * u, i.top) + 40 * u
@@ -545,9 +552,9 @@ export function plan(
     // Classic: planșa e joasă, doar carcasa cadranelor urcă peste imagine
     edge: triple ? cy - r * 0.45 : y - 5 * u,
     mid: triple ? { x: at.midX, y: cy - r, w: midW, h: 2 * r } : { x: at.midX, y, w: midW, h: box },
-    info: [
-      pane({ x: start, y, w: col, h: triple ? 0 : box }, false),
-      pane({ x: start + col + 2 * g + row(r), y, w: col, h: triple ? 0 : box }, true),
+    info: triple ? beside(at.cx1, r, cy) : [
+      pane({ x: start, y, w: col, h: box }, false),
+      pane({ x: start + col + 2 * g + row(r), y, w: col, h: box }, true),
     ],
     panel: { x: start, y, w: 2 * col + 2 * g + row(r), h: box },
     rail,

@@ -136,23 +136,72 @@ export function dashFilm(theme: FilmTheme, p: Desk, u: number): Drawing {
     // lamelele grilei de aerisire
     let fins = ''
     for (let x = 10 * u; x < w - 10 * u; x += 3.6 * u) fins += `M${n(x)},${n(slot + 1.5 * u)} V${n(slot + 7.5 * u)} `
-    // carcasa: ramă de plastic transparent, cu partea de sus întunecată
-    const hood = (m: number): Rect => ({ x: x1 - r - m, y: cy - r - m, w: mid.x + mid.w - x1 + r + 2 * m, h: 2 * r + 2 * m })
+    const a = x1 - r
+    const b = mid.x + mid.w
+    // gura carcasei: lată sus, puțin îngustată jos, ca la bordul adevărat
+    const mouth = (m: number) => {
+      const [t0, l, q, k] = [cy - r - m, cy + r + m, 13 * u, 7 * u]
+      return `M${n(a - m + q)},${n(t0)} H${n(b + m - q)} Q${n(b + m)},${n(t0)} ${n(b + m)},${n(t0 + q)} L${n(b + m - k)},${n(l - q)} Q${n(b + m - k)},${n(l)} ${n(b + m - k - q)},${n(l)} H${n(a - m + k + q)} Q${n(a - m + k)},${n(l)} ${n(a - m + k)},${n(l - q)} L${n(a - m)},${n(t0 + q)} Q${n(a - m)},${n(t0)} ${n(a - m + q)},${n(t0)} Z`
+    }
+    // cozorocul de vinil: umeri rotunjiți, coboară pe lângă ceasuri până în planșă
+    const t0 = cy - r - 19 * u
+    const brow = `C${n(a - 17 * u)},${n(t0 + 9 * u)} ${n(a - 8 * u)},${n(t0 + 1.5 * u)} ${n(a + 16 * u)},${n(t0 + u)} Q${n((a + b) / 2)},${n(t0 - 1.5 * u)} ${n(b - 16 * u)},${n(t0 + u)} C${n(b + 8 * u)},${n(t0 + 1.5 * u)} ${n(b + 17 * u)},${n(t0 + 9 * u)} ${n(b + 20 * u)},${n(cy + r * 0.1)}`
+    const cowl = `M${n(a - 12 * u)},${n(h)} L${n(a - 20 * u)},${n(cy + r * 0.1)} ${brow} L${n(b + 12 * u)},${n(h)} Z`
+    const [side] = info
+    const parts = side ? dashParts(side, u) : null
+    const shapes: Shape[] = [
+      { d: `M0,${n(y + 10 * u)} Q0,${n(y)} ${n(12 * u)},${n(y)} H${n(w - 12 * u)} Q${n(w)},${n(y)} ${n(w)},${n(y + 10 * u)} V${n(h)} H0 Z`, fill: '@vinyl' },
+      { d: `M${n(12 * u)},${n(y + 1)} H${n(w - 12 * u)}`, stroke: '#8b9097', sw: 1.2, o: 0.7 },
+      { d: rrect({ x: 7 * u, y: slot, w: w - 14 * u, h: 9 * u }, 2 * u), fill: '#0c0d0e' },
+      { d: fins, stroke: '#6b7076', sw: 1.5 * u },
+    ]
+    if (parts) {
+      const { panel, heater, glove } = parts
+      shapes.push({ d: rrect(panel, 3 * u), fill: '#17181a', stroke: '#08090a', sw: 3 * u }, { d: rrect(panel, 3 * u), stroke: '#c9c8c2', sw: 1.2 * u })
+      if (heater) {
+        // încălzirea: două glisoare și pana albastru spre roșu
+        const { x, y: v, w: k, h: t } = heater
+        const row = (f: number) => v + t * f
+        const knob = (f: number, g: number): Shape[] => [
+          { d: rrect({ x: x + k * f - 3.5 * u, y: row(g) - 5 * u, w: 7 * u, h: 10 * u }, 1.5 * u), fill: '#2b2d30', stroke: '#090a0b', sw: 1 },
+          { d: `M${n(x + k * f)},${n(row(g) - 3.5 * u)} V${n(row(g) + 3.5 * u)}`, stroke: '#d9d7d0', sw: 1.1 * u },
+        ]
+        shapes.push(
+          { d: rrect(heater, 3 * u), fill: '#0f1011', stroke: '#3a3c3f', sw: 1 },
+          { d: `M${n(x + 8 * u)},${n(row(0.24))} H${n(x + k - 8 * u)} M${n(x + 8 * u)},${n(row(0.76))} H${n(x + k - 8 * u)}`, stroke: '#000000', sw: 3 * u },
+          { d: `M${n(x + 8 * u)},${n(row(0.42))} L${n(x + k * 0.5)},${n(row(0.48))} V${n(row(0.52))} L${n(x + 8 * u)},${n(row(0.58))} Z`, fill: '#2f7fd6' },
+          { d: `M${n(x + k - 8 * u)},${n(row(0.42))} L${n(x + k * 0.5)},${n(row(0.48))} V${n(row(0.52))} L${n(x + k - 8 * u)},${n(row(0.58))} Z`, fill: '#d6392b' },
+          ...knob(0.2, 0.24),
+          ...knob(0.34, 0.76),
+        )
+      }
+      if (glove) {
+        const c = glove.x + glove.w / 2
+        const v = glove.y + glove.h * 0.4
+        shapes.push(
+          { d: rrect(glove, 4 * u), fill: '@glove', stroke: '#08090a', sw: 2 * u },
+          { d: `M${n(glove.x + 4 * u)},${n(glove.y + 1.6 * u)} H${n(glove.x + glove.w - 4 * u)}`, stroke: '#7d8288', sw: 1, o: 0.6 },
+          { d: rrect({ x: c - 13 * u, y: v - 8 * u, w: 26 * u, h: 16 * u }, 3 * u), fill: '#121315', stroke: '#45484c', sw: 1 },
+          { d: circle(c, v, 5 * u), fill: '#a9adb0', stroke: '#2a2c2f', sw: 1 },
+          { d: `M${n(c)},${n(v - 2.4 * u)} V${n(v + 2.4 * u)}`, stroke: '#1c1d1f', sw: 1.4 * u },
+        )
+      }
+    }
+    shapes.push(
+      { d: cowl, fill: '@cowl', stroke: '#0b0c0d', sw: 1.2 * u },
+      { d: `M${n(a - 20 * u)},${n(cy + r * 0.1)} ${brow}`, stroke: '#aab0b7', sw: 1.1 * u, o: 0.55 },
+      // cusătura și umbra de sub cozoroc
+      { d: `M${n(a + 14 * u)},${n(t0 + 6 * u)} H${n(b - 14 * u)}`, stroke: '#1a1b1d', sw: 0.9 * u, dash: `${n(3 * u)} ${n(2.2 * u)}`, o: 0.6 },
+      { d: mouth(7 * u), fill: '#090a0b', stroke: '#050506', sw: 2 * u },
+      { d: mouth(5 * u), stroke: '#c3c8ca', sw: 1.2 * u, o: 0.45 },
+      { d: mouth(3.4 * u), fill: '@cluster' },
+    )
     return {
-      shapes: [
-        { d: `M0,${n(y + 10 * u)} Q0,${n(y)} ${n(12 * u)},${n(y)} H${n(w - 12 * u)} Q${n(w)},${n(y)} ${n(w)},${n(y + 10 * u)} V${n(h)} H0 Z`, fill: '@vinyl' },
-        { d: `M${n(12 * u)},${n(y + 1)} H${n(w - 12 * u)}`, stroke: '#7b7f85', sw: 1.2, o: 0.7 },
-        { d: rrect({ x: 7 * u, y: slot, w: w - 14 * u, h: 9 * u }, 2 * u), fill: '#0c0d0e' },
-        { d: fins, stroke: '#5b5f64', sw: 1.5 * u },
-        // ornamentul cromat de pe planșă
-        { d: `M0,${n(cy + r * 0.62)} H${n(w)}`, stroke: '#08090a', sw: 3 * u },
-        { d: `M0,${n(cy + r * 0.62)} H${n(w)}`, stroke: '#c4c3bd', sw: 1.2 * u, o: 0.8 },
-        { d: rrect(hood(7 * u), 20 * u), fill: '#101112', stroke: '#08090a', sw: 1.4 * u },
-        { d: rrect(hood(5 * u), 18 * u), stroke: '#c3c8ca', sw: 1.6 * u, o: 0.6 },
-        { d: rrect(hood(2.6 * u), 16 * u), fill: '@cluster', stroke: '#8b9093', sw: 0.8 },
-      ],
+      shapes,
       grads: [
         { id: 'vinyl', kind: 'v', stops: [[0, '#4a4e54'], [0.3, '#303338'], [1, '#17181b']] },
+        { id: 'cowl', kind: 'v', stops: [[0, '#747a82'], [0.1, '#50555b'], [0.3, '#2f3236'], [1, '#1b1c1f']] },
+        { id: 'glove', kind: 'v', stops: [[0, '#3a3e43'], [1, '#222427']] },
         { id: 'cluster', kind: 'v', stops: [[0, '#141517'], [0.3, '#1e2022'], [1, '#292b2e']] },
       ],
     }
@@ -313,6 +362,22 @@ export function warnArt(s: number, u: number): Drawing {
     ],
     grads: [],
   }
+}
+
+/**
+ * Classic: ce intră în planșa din dreapta ceasurilor, după cât loc e: panoul cromat cu trei clapete (butoane
+ * adevărate), glisoarele încălzirii și torpedoul (desen). null = nu încape nici panoul.
+ */
+export function dashParts(q: Rect, u: number): { panel: Rect; keys: Rect; heater?: Rect; glove?: Rect } | null {
+  const pad = 5 * u
+  const keys: Rect = { x: q.x + pad, y: q.y + pad, w: 102 * u, h: q.h - 2 * pad }
+  const least = keys.w + 2 * pad
+  if (q.w < least) return null
+  const heater = q.w >= least + 78 * u ? { x: q.x + least, y: keys.y, w: Math.min(120 * u, q.w - least - pad), h: keys.h } : undefined
+  const panel: Rect = { ...q, w: least + (heater ? heater.w + pad : 0) }
+  const rest = q.w - panel.w - 8 * u
+  const glove = rest >= 60 * u ? { x: panel.x + panel.w + 8 * u, y: q.y - 1 * u, w: rest, h: q.h * 1.3 } : undefined
+  return { panel, keys, heater, glove }
 }
 
 /** Un indicator mic: valoarea 0–1 și zonele roșii de la capete (părți din scală). */
