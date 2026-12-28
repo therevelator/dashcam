@@ -9,7 +9,7 @@ export interface Tone {
 }
 
 export interface Skin {
-  id: DialTheme
+  id: DialTheme | 'avionics'
   accent: string
   /** treapta aleasă de zoom, dacă accentul nu se vede pe butoanele închise */
   zoom?: string
@@ -46,11 +46,13 @@ export interface Skin {
   led?: boolean
   /** etichete mici sub pastile și butoane */
   tags?: boolean
+  /** patru șuruburi în colțurile pastilei */
+  screws?: boolean
   /** pictogramă oprită */
   off: string
 }
 
-export const SKINS: Record<DialTheme, Skin> = {
+export const SKINS: Record<DialTheme | 'avionics', Skin> = {
   slate: {
     id: 'slate',
     accent: '#ffb340',
@@ -191,6 +193,30 @@ export const SKINS: Record<DialTheme, Skin> = {
     box: { backgroundColor: '#1d1f22', borderColor: '#0b0c0d' },
     upper: true,
     off: 'rgba(214,212,206,0.4)',
+  },
+  avionics: {
+    id: 'avionics',
+    accent: '#ffb03a',
+    icon: '#e9e2c8',
+    text: '#efe9d3',
+    muted: 'rgba(222,216,190,0.78)',
+    ok: '#86d68c',
+    pillBg: '#5d6252',
+    pillBorder: '#23261e',
+    pillBorderW: 1.6,
+    recBg: '#b3241b',
+    radius: 4,
+    padH: 11,
+    tones: {
+      rec: { bg: '#3a1512', fg: '#ff6a5c' },
+      cam: { bg: '#5d6252', fg: '#efe9d3' },
+      map: { bg: '#3a3d35', fg: '#efe9d3' },
+      ev: { bg: '#3a3d35', fg: '#efe9d3' },
+      zoom: { bg: '#1a1c16', fg: '#ffa436' },
+    },
+    screws: true,
+    upper: true,
+    off: 'rgba(222,216,190,0.4)',
   },
 }
 

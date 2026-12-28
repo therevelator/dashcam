@@ -88,6 +88,20 @@ export interface HudProps {
   map?: HudMap | null
   /** datele brute pentru temele cu panouri jos și cu ceasuri, care își desenează singure butoanele */
   deck?: DeckData
+  /** obiectivul de pe ecran, pentru overlay-ul așezat pe imagine; null = nu știm încă */
+  optics?: Optics | null
+}
+
+/** Cum se vede drumul pe ecran: din astea iese câte puncte are un grad. */
+export interface Optics {
+  /** latura lungă împărțită la cea scurtă, la imaginea filmată */
+  aspect: number
+  /** zoom-ul afișat („0,5×”, „1×”) */
+  zoom: number
+  /** obiectiv ales separat, nu prin zoom */
+  lens?: string
+  /** privește drumul, nu în mașină */
+  road: boolean
 }
 
 export interface HudMap {
@@ -102,6 +116,12 @@ export interface HudMap {
 export interface DeckData {
   /** direcția (grade), altitudinea (m) și panta (%); null = nu știm */
   heading: number | null
+  /** direcția: din GPS în mers, din magnetometru pe loc */
+  headingSrc?: 'gps' | 'mag' | null
+  /** viteza GPS, m/s */
+  speedMs?: number | null
+  /** limita drumului sau alerta fixă, în unitatea afișată; 0 = fără. Spre deosebire de speedLimit, rămâne și când se vede semnul. */
+  limit?: number
   altitude: number | null
   grade: number | null
   micOn: boolean

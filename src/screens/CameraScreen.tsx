@@ -2606,6 +2606,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         view: (width: number, height: number) => (showMini ? <MiniSlot screen="road" width={width} height={height} /> : null),
         moved: miniMoved,
       }
+  // limita din cadranele temei Avionics: aceeași cifră, și când se vede deja ca semn
+  const limitKmh = settings.showSpeed ? shownLimit || settings.speedAlertKmh : 0
+  const shownDeckLimit = Math.round(settings.speedUnit === 'kmh' ? limitKmh : limitKmh / 1.609)
   const engineAlert = engineOn ? (
     <EngineAlert inline portrait={portrait} onOpen={onOpenObd ? () => (touch(), onOpenObd()) : undefined} onTouch={touch} />
   ) : null
@@ -2844,6 +2847,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           onPark: offroad ? undefined : () => (touch(), goParking()),
           onResume: () => (touch(), resumeDriving()),
           onToggleAlerts: () => (touch(), toggleAlerts()),
+          headingSrc: orient.headingSrc,
+          speedMs: speed,
+          limit: shownDeckLimit,
+        }}
+        optics={{
+          aspect: Math.max(videoTarget.width, videoTarget.height) / Math.min(videoTarget.width, videoTarget.height),
+          zoom: zoom * (zoomRange?.scale ?? 1),
+          lens: device.type,
+          road: device.position !== 'front',
         }}
         engineAlert={engineAlert}
       />

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps, ReactNode } from 'react'
-import { Pressable, Text, type TextProps, View } from 'react-native'
+import { Pressable, StyleSheet, Text, type TextProps, View } from 'react-native'
 import { Led } from '../dials/SvgArt'
 import { segments } from '../dials/segments'
 import type { Skin, Tone } from './skins'
@@ -81,6 +81,7 @@ export function Pill({
         opacity: pressed ? 0.7 : 1,
       })}
     >
+      {skin.screws && !skin.joined && <Screws u={u} />}
       {children}
     </Pressable>
   )
@@ -89,6 +90,19 @@ export function Pill({
     <View pointerEvents="box-none" style={{ alignItems: 'center', gap: 2 * u }}>
       {pill}
       <Tape text={tag} u={u} />
+    </View>
+  )
+}
+
+/** Șuruburile din colțurile unei plăcuțe (Avionics). */
+function Screws({ u }: { u: number }) {
+  const s = 3 * u
+  const o = 1.4 * u
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {[{ left: o, top: o }, { right: o, top: o }, { left: o, bottom: o }, { right: o, bottom: o }].map((at, k) => (
+        <View key={k} style={[{ position: 'absolute', width: s, height: s, borderRadius: s / 2, backgroundColor: '#a7aa98', borderWidth: 0.5, borderColor: '#1c1e17' }, at]} />
+      ))}
     </View>
   )
 }

@@ -12,8 +12,9 @@
 | **Military** 🧪 | Olive metal, screws, buttons in boxes, hazard stripes around Record, MGRS position; GPS and time boxes where there is room |
 | **Time Machine** 🧪 | Scratched metal with screws, LED displays with segment digits, label tapes, a hazard plate around Record, an 88 mph mark on the speed scale |
 | **Classic** 🧪 | Black dashboard of a 1980s car: air vent, a cluster with three dials (rev counter, speedometer, four small gauges), warning lights, a rounded vinyl cowl, chrome trim, rocker switches, a text window |
+| **Avionics** 🧪 | Cockpit of an old aircraft: olive metal with screws, metal keys, a hazard plate around Record, three analogue dials (g-force, ground speed, artificial horizon), three toggle switches, an amber display and a green head-up overlay on the picture |
 
-All eight were drawn from the owner's pictures on 2026-12-28. A ninth, Starship, was removed the same day at the owner's request; whoever had it gets Slate. Time Machine is a neutral name on purpose: the film it reminds of is a trademark, so its name must not appear in the app, the store or on the site.
+All nine were drawn from the owner's pictures on 2026-12-28. Another one, Starship, was removed the same day at the owner's request; whoever had it gets Slate. Time Machine is a neutral name on purpose: the film it reminds of is a trademark, so its name must not appear in the app, the store or on the site.
 
 **Portrait and landscape are the same theme.** Same material, colours, dials, button order and status pills in both; only the place on the screen changes (the bar at the top in portrait is the rail on the right in landscape), and portrait shows less text. A drawing or a colour must not depend on orientation. In portrait, on phones and tablets, the camera picture comes first (`brief` in `dials/index.tsx`): buttons as large as in landscape (`BAR`); short pills (elapsed time, resolution with the mode when it fits, map, `A −0.6`), dials 20% smaller, boxes of three rows (four with OBD), no titles, no lens name, no clock and battery cells. Tapping the camera pill still opens everything; landscape keeps the full text. The strip beside the camera cutout is not left empty: the pills stand there, around the cutout, and the buttons follow right below (`dials/wings.ts`). Two on each side of an iPhone island or a centred camera, all four on one side of a corner camera, one on each side of a wide iPhone notch with the other two below the bar. The cutout comes from Android (`cutouts` in the native module) or, on iPhone, from the height of the safe edge (`iphoneHole`). Without a cutout the pills are a row below the buttons. What a tap opens (camera options, exposure scale) and warnings (no GPS, engine fault) always appear below the bar. In both orientations the speed limit and the last sign stand under the zoom pill, one below the other, so any number of signs leaves the pills where they are. After any theme change, compare the two side by side: the `themes` suite of *Emulator Android* takes both pictures and checks that both have the same buttons.
 
@@ -22,6 +23,8 @@ The older looks (Drive, Cluster, HUD, Cockpit, Frost, Crystal and the first Glas
 Status notes (why it says *STOPPED* although nobody stopped it 🧪: *Low battery*, *No space*, *Camera not responding*; why signs are not running, *n watching Live*) are drawn by the HUD among its own pills, in every theme (`notes` in `HudProps`), so they never cover a button. The paused sign reading in Parking shows no note. Start-up warnings (space, battery) sit in the middle of the screen and close on tap.
 
 ## One layout, eight looks 🧪
+
+Avionics has its own layout, described [below](#avionics-).
 
 `src/components/hud/dials/` has the layout and the drawings, `src/components/hud/deck/` the parts around them (status pills, button bar, colours in `skins.ts`). `art.ts` has no React: `plan()` computes every position from the screen size and safe areas, `dialFace()` / `dialLive()` / `roseArt()` / `dashArt()` / `bandArt()` / `railArt()` return plain SVG shapes that `SvgArt.tsx` draws; `film.ts` holds the panels of Time Machine and Classic, `segments.ts` the LED letters (14 segments, no diacritics; a text it cannot write falls back to the normal font), `deck/FilmRail.tsx` the buttons of the first two. No images. Sizes come from `deckSize()`: one unit scaled by the short side of the screen, so phones, foldables and tablets share the same code. Glass is a see-through gradient, not a real blur of the camera picture.
 
@@ -37,6 +40,27 @@ Status notes (why it says *STOPPED* although nobody stopped it 🧪: *Low batter
 - **Status pills**: *Collapsed* (default) or *Permanent*, right under the theme choice in Settings and in Quick access. Problems (no GPS, OBD codes) stay visible in both. The map button shows or hides the [small map](offroad-map.md#small-map-over-the-camera).
 - **Buttons**: at the top in portrait, on the right in landscape. The same buttons in the same order in every theme, Record and Park included. No save button and no OBD screen button: both are big green tiles at the start of *Quick access* (the clip is also saved by a triple tap on the picture).
 - **Zoom** is a pill with the current value; tapped, it opens the steps and closes after 4 s. Capped at 3x everywhere (`MAX_ZOOM`), or lower if the camera stops earlier.
+
+## Avionics 🧪
+
+`src/components/hud/avionics/`: `plan.ts` places everything (metal, keys, dials, glass, overlay), `core.ts` has the maths of the overlay, `art.ts` the drawings, `HeadUp.tsx` the overlay, `index.tsx` the panel. The first three have no React; `tools/hud/check_avionics.mts` checks them in Node on 16 screens (nothing overlaps, keys are at least 44 dp, signs of pitch and roll, the ladder agrees with the peak names of Offroad).
+
+**The panel** uses the same values and functions as the other themes. Left dial: g-force and its maximum, red from the auto-save threshold (tap = sensitivity); rpm and coolant while OBD answers; altitude when g-force is hidden. Middle: GPS speed, with the limit marked. Right: artificial horizon, from the car's tilt once its level is saved and its axis learned, otherwise the phone's, with the heading and the four small gauges of Classic. Tabs, lamps and switches are the ones of Classic. The line under the amber display says what is really wrong: no GPS or camera off.
+
+**The overlay** (*Settings → Screen and theme → Green HUD overlay*, also in Quick access: Off, Subtle, Normal, Bright; `avionicsHud`) is conformal, like in an aircraft: its centre is the optical axis of the camera and one degree on the ladder is one degree in the picture.
+
+| Symbol | Meaning | Source |
+|---|---|---|
+| Horizon line and ladder | Pitch in 5° steps; solid above the horizon, dashed below, tips pointing to it | Accelerometer + gyroscope (`attitude.ts`), 20 times a second |
+| Scale above the ring, triangle | Bank angle; the triangle points to the sky | Same |
+| `—\/\/—` | Where the nose of the car points | Saved level + learned forward axis; missing without them |
+| Circle with wings and fin | Flight path vector: where the car is really going | Forward axis, and the slope from the barometer (or the car's pitch); only above 9 km/h |
+| Left tape, *GS* | Ground speed; red from the limit up | GPS |
+| Right tape, *ALT* | Altitude in metres | GPS + barometer |
+| Top tape, *TRK* / *HDG* | Track while driving, heading when stopped | GPS course / magnetometer |
+| *G* | Load factor: 1.0 at rest, as in an aircraft (the dial shows the deviation, like the other themes) | Accelerometer |
+
+Missing data is shown as dashes or a flag (*NO GPS*, *NO HORIZON*), never as 0. The overlay is hidden with the camera off, and the horizon with the cabin camera. No background is drawn, only lines with a thin dark outline. Limits: the field of view is taken as 66° at 1x, so the ladder can be a little off in scale on some phones, more with stabilisation; the horizon itself does not depend on it at the centre. The compass is not used for the flight path: next to the metal of a car it is wrong by tens of degrees. Left out of the owner's picture because the app has nothing to show there: the square target box; the negative speeds.
 
 ## Responsive layout 🧪 on iPhone
 

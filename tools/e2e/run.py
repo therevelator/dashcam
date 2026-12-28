@@ -3,7 +3,7 @@ import io, json, math, os, re, subprocess, sys, time
 from PIL import Image
 from driver import App, FILES, PKG, adb, part, sh
 
-THEMES = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military', 'timemachine', 'classic']
+THEMES = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military', 'timemachine', 'classic', 'avionics']
 
 
 def first_run(a):
@@ -52,10 +52,20 @@ def themes(a):
         a.land(False)
         for need in ('^Pornește$', '^Setări$', '^Acces rapid$', '^Fotografie$'):
             a.check(bool(a.find(need)), f'{th} portret: buton {need}')
+    # overlay-ul verde: pornit din fabrică, se oprește din setări și rămâne oprit după repornire
+    for v, want in (('normal', True), ('off', False), ('bright', True)):
+        a.put(lambda s: s.update(uiTheme='avionics', avionicsHud=v)); a.wait('^Pornește$', 20); time.sleep(4)
+        a.check(bool(a.find('^Overlay HUD$')) == want, f'avionics: overlay {v}')
+        a.shot(f'avionics-overlay-{v}')
+    # din Acces rapid, cu degetul
+    a.tap('^Acces rapid$'); time.sleep(1)
+    a.scroll_to('^Discret$'); a.shot('avionics-acces-rapid'); a.tap('^Discret$'); time.sleep(2)
+    a.check(a.settings().get('avionicsHud') == 'dim', 'avionics: luminozitatea overlay-ului se schimbă din Acces rapid')
+    a.back(); time.sleep(1); a.shot('avionics-overlay-discret')
     # cameră decupată în ecran: pastilele stau pe lângă ea, butoanele dedesubt
     for cut in ('hole', 'corner'):
         sh(f'cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation.{cut}'); time.sleep(4)
-        for th in ('slate', 'glass', 'military'):
+        for th in ('slate', 'glass', 'military', 'avionics'):
             a.put(lambda s: s.update(uiTheme=th)); a.wait('^Pornește$', 20); time.sleep(4)
             a.shot(f'decupaj-{cut}-{th}')
             for need in ('^Pornește$', '^Cameră$', '^Harta mică$'):

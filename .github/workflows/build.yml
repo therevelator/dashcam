@@ -28,6 +28,7 @@ jobs:
       - name: Teste HUD (zone, coada de alerte), impact, secrete
         run: |
           node --experimental-strip-types tools/hud/check_hud.mts
+          node --experimental-strip-types tools/hud/check_avionics.mts
           node --experimental-strip-types tools/layout/check_layout.mts
           node --experimental-strip-types tools/impact/check_impact.mts
           node --experimental-strip-types tools/impact/check_potholes.mts

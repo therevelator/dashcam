@@ -39,6 +39,7 @@ import {
   type Mode,
   DECK_OBD_OPTIONS,
   type GaugeTheme,
+  AVIONICS_HUD_OPTIONS,
   TOP_BAR_OPTIONS,
   type SensorSettings,
   type TelegramEvent,
@@ -560,6 +561,15 @@ function ScreenSection() {
         options={UI_THEMES}
         onChange={(uiTheme) => updateSettings((x) => ({ ...x, uiTheme }))}
       />
+      {s.uiTheme === 'avionics' && !s.hudTextOnly && (
+        <ChoiceRow
+          label={tr('Overlay HUD verde')}
+          hint={tr('Orizontul și scara de tangaj, viteza, altitudinea și direcția, desenate peste imagine ca într-un avion. Fundalul rămâne transparent; alegi doar cât de tare se văd liniile.')}
+          value={s.avionicsHud}
+          options={AVIONICS_HUD_OPTIONS.map((o) => ({ value: o.value, label: tr(o.label) }))}
+          onChange={(avionicsHud) => updateSettings((x) => ({ ...x, avionicsHud }))}
+        />
+      )}
       <ChoiceRow
         label={tr('Cât se vede pe ecranul camerei')}
         hint={tr('Puțin: viteza, limita și zoom-ul · Tot: și forța g, coordonatele, busola · Doar text: fără panouri și cadrane · Ales de mine: pornești tu fiecare valoare. Puțin și Tot sunt HUD-urile Drive și Telemetry din Acces rapid.')}

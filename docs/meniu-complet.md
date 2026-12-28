@@ -442,7 +442,8 @@ Cod: `src/screens/ObdScreen.tsx`.
 
 | Setare | Ce face | Opțiuni | Implicit | Cheie |
 |---|---|---|---|---|
-| Temă | Aspectul ecranului principal | Slate, Glass, Carbon, Neon, Retro, Military, Time Machine, Classic | Slate | `uiTheme` |
+| Temă | Aspectul ecranului principal | Slate, Glass, Carbon, Neon, Retro, Military, Time Machine, Classic, Avionics | Slate | `uiTheme` |
+| Overlay HUD verde | Liniile verzi de peste imagine: orizont, tangaj, viteză, altitudine, direcție. Apare doar cu tema Avionics | Oprit, Discret, Normal, Puternic | Normal | `avionicsHud` |
 | Cât se vede pe ecranul camerei | | Puțin, Tot, Doar text, Ales de mine | Tot | `hudPreset`, `hudTextOnly` |
 | Viteza GPS, Coordonate GPS, Accelerometru (g), Busolă, Butoane de zoom | Cinci comutatoare, doar la „Ales de mine” | | toate da | `showSpeed`, `showGps`, `showGForce`, `sensors.compass`, `zoomButtons` |
 | Banda de sus | Mereu desfăcută, sau restrânsă până o atingi | Permanent, Collapsed | Collapsed | `topBar` |
@@ -620,6 +621,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 | Ecran aprins | comutator | mereu | 6.1 |
 | HUD: Drive, Telemetry, Custom | alegere | mereu | 6.1, cu alte nume |
 | Temă | alegere | mereu | 6.1 |
+| Overlay HUD verde | alegere | cu tema Avionics | 6.1 |
 | Banda de sus | alegere | mereu | 6.1 |
 | Zona de jos cu OBD conectat | alegere | cu OBD pornit | 5.1 |
 | Afișaj HUD: Normal, Doar text | alegere | mereu | 6.1 |
@@ -628,7 +630,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 
 ## 5. Ecranul principal
 
-**Bara de butoane** (`src/components/hud/deck/Rail.tsx`; tema Time Machine are varianta ei, `FilmRail.tsx`)
+**Bara de butoane** (`src/components/hud/deck/Rail.tsx`; tema Time Machine are varianta ei, `FilmRail.tsx`, iar Avionics are tastele în `hud/avionics/index.tsx`, cu aceleași funcții)
 
 | Buton | Ce face |
 |---|---|
