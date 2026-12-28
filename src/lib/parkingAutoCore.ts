@@ -152,15 +152,19 @@ export class AutoDrive {
   private plugged: boolean | null = null
   private askedAt = -Infinity
   private blocked = false
+  /** abia oprită: cât se închide clipul încă „se filmează”, dar nu e o pornire nouă */
+  private closing = false
 
   /** oprită cu totul (Finish din Offroad, „Oprește” a doua oară): nu pornește nimic până nu pornești tu */
   block() {
     this.blocked = true
+    this.closing = true
   }
 
   /** `byUser`: oprită din mers cu degetul, nu repornește până nu stă mașina o dată */
   stopped(now: number, byUser: boolean) {
     this.stop = { at: now, rested: !byUser }
+    this.closing = true
     this.still = this.moving = null
     this.askedAt = -Infinity
   }
@@ -169,11 +173,13 @@ export class AutoDrive {
     const flip = t.plugged != null && this.plugged != null && t.plugged !== this.plugged
     if (t.plugged != null) this.plugged = t.plugged
     if (t.recording) {
+      if (this.closing) return null
       this.blocked = false
       this.stop = null
       this.still = this.moving = null
       return null
     }
+    this.closing = false
     const kmh = t.accuracy != null && t.accuracy > ACCURACY_M ? null : t.kmh
     this.still = kmh != null && kmh < STILL_KMH ? this.still ?? t.now : null
     this.moving = kmh != null && kmh >= LEAVE_KMH ? this.moving ?? t.now : null
