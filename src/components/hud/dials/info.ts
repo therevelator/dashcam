@@ -132,7 +132,7 @@ export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], tel
   if (theme === 'classic')
     return [
       [{ segs: pos }, { segs: [...alt, system[0]] }, ...rows.slice(0, half), { segs: lean }, { segs: [{ v: p.sensitivityLabel }], onPress: p.onSensitivity }, { segs: [impact] }, { segs: [...fix, ...(rpm ? force : [])] }],
-      [{ segs: way }, { segs: [{ v: t('Medie {v}', { v: speed(trip?.avgSpeed) }) }] }, ...rows.slice(half), { segs: [{ v: t('Max. {v}', { v: speed(trip?.maxSpeed) }) }] }, { segs: [{ v: p.storageLabel }, ...phone] }, { segs: extra }],
+      [{ segs: way }, { segs: [{ v: t('Medie {v}', { v: speed(trip?.avgSpeed) }) }] }, ...rows.slice(half), { segs: [{ v: t('Max. {v}', { v: speed(trip?.maxSpeed) }) }] }, { segs: [{ v: p.storageLabel }] }, { segs: [...extra, ...phone] }],
     ].map(keep)
   const out = [
     [

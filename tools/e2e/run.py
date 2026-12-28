@@ -476,7 +476,7 @@ def mini_map(a):
     a.check(not a.find('^Înapoi la mașină$'), 'cu două degete harta rămâne pe mașină')
     a.two_fingers(0.40, 0.55); time.sleep(4); a.shot('fara-cer'); two = tilt(); a.say('înclinare', two)
     a.check(None not in (one, two) and two < one - 5, 'mai jos: se vede tot mai de sus')
-    a.two_fingers(0.66, 0.38); time.sleep(4); a.shot('cer-la-loc'); up = tilt(); a.say('înclinare', up); a.check(None not in (up, two) and up > max(two + 5, 60), 'în sus trece de 60 de grade, cerul se întoarce')
+    a.two_fingers(0.62, 0.34); time.sleep(4); a.shot('cer-la-loc'); up = tilt(); a.say('înclinare', up); a.check(None not in (up, two) and up > max(two + 5, 60), 'în sus trece de 60 de grade, cerul se întoarce')
     a.two_fingers(0.40, 0.50); time.sleep(4); last = tilt()
     a.put(lambda s: None); a.wait('^Oprește camera$|^Pornește camera$', 25); time.sleep(4)
     if a.find('^Oprește camera$'): a.tap('^Oprește camera$')
