@@ -22,6 +22,7 @@ The repository is **public**. Never write keys, tokens, passwords, Live links, e
 - **The owner does the phone testing.** Say when something is ready and what was not tested. Never report a feature as working on a phone unless the owner confirmed it.
 - **Reply in Romanian.** Commit messages and code comments are mostly Romanian; `docs/` is in English.
 - When a feature changes, update its page in `docs/`, with ✅ / 🧪 / 🚧 as explained in [docs/README.md](docs/README.md). If what the user presses changes, update [docs/user-flows.md](docs/user-flows.md) and the feature and flow tables in [README.md](README.md) too (the Romanian summary there included). Use the names on screen, from `src/i18n/en.ts`.
+- When a setting or a menu page is added, moved or removed, also correct [docs/meniu-complet.md](docs/meniu-complet.md), the full list of the menu (in Romanian).
 
 - **The public page follows the app:** every app change also updates the dashcam page on irongate.ie, including its settings guide. The site is not in this repository; pass on what changed and which settings were added, removed or renamed.
 
