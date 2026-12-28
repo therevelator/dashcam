@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { topCutouts } from '../../../../modules/dashcam-storage/src'
 import { useTopHole } from '../../../hooks/useTopHole'
 import { t, useLang } from '../../../i18n'
 import { attitudeUp, currentTilt, watchAttitude } from '../../../lib/attitude'
@@ -64,10 +65,12 @@ export function AvionicsHud({ alertsOn, ...p }: HudProps & { alertsOn?: boolean 
   const settings = useSettings()
   const base = deckSize(W, H)
   const { u, pad, gap } = base
-  const i = p.insets
   const bar = useTopBar()
-  const hole = useTopHole(W, H, portrait ? i.top : 0)
-  const wings = wingsOf(hole, W, i.top, u)
+  const hole = useTopHole(W, H, portrait ? p.insets.top : 0)
+  const wings = wingsOf(hole, W, p.insets.top, u)
+  // bara de stare a telefonului e ascunsă: fără decupaj, placa începe chiar din marginea ecranului, altfel imediat sub el
+  const clear = useMemo(() => (Platform.OS === 'android' ? topCutouts().length === 0 : p.insets.top < 44), [p.insets.top])
+  const i = !portrait || wings ? p.insets : { ...p.insets, top: hole ? Math.min(p.insets.top, hole.y + hole.h) : clear ? 0 : p.insets.top }
   const park = parkOf(p)
   const wingAt = wings ? `${wings.cy}|${wings.bottom}` : ''
   const c = useMemo(
