@@ -77,7 +77,7 @@ export function Pill({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6 * u,
-        height: 34 * u,
+        height: (skin.pillH ?? 34) * u,
         paddingHorizontal: (bare ? 8 : (skin.padH ?? 12)) * u,
         borderRadius: (skin.radius ?? 17) * u,
         backgroundColor: bare ? undefined : (bg ?? tone?.bg ?? skin.pillBg),

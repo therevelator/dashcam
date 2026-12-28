@@ -102,12 +102,12 @@ function PlainRail({ p, skin, z }: { p: HudProps; skin: Skin; z: DeckSize }) {
     <Pressable
       key={key}
       onPress={onPress}
-      hitSlop={5}
+      hitSlop={p.portrait ? 8 : 5}
       accessibilityLabel={label}
       accessibilityRole="button"
       style={({ pressed }) => [{ width: 40 * u, height: 40 * u, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 }, box]}
     >
-      <Ionicons name={icon} size={24 * u} color={color} />
+      <Ionicons name={icon} size={(p.portrait ? 27 : 24) * u} color={color} />
       {deco}
       {key === 'set' && skin.brackets && <Brackets color={skin.pillBorder} u={u} out={-2} />}
     </Pressable>

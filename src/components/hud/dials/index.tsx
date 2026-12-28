@@ -20,7 +20,7 @@ import { ALERT_MAX_W } from '../zones'
 import { Art, DialArt } from './SvgArt'
 import { CAR_ICONS, dashParts, QUAD_ICONS, quadArt, tabArt } from './film'
 import { edgeAt } from './shapes'
-import { angle, bandArt, dashArt, dialBox, type DialTheme, type Force, LINE, type Look, lookOf, plan, type Plan, railArt, type Rect, roseArt, type Scale } from './art'
+import { angle, BAR, bandArt, barTop, dashArt, dialBox, type DialTheme, type Force, LINE, type Look, lookOf, plan, type Plan, railArt, type Rect, roseArt, type Scale } from './art'
 import { dec, headingOf, type Line, useInfo, useTele, windOf } from './info'
 
 const NO_LINES: Line[][] = [[], []]
@@ -69,7 +69,8 @@ interface DialData {
 export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme; alertsOn?: boolean }) {
   useLang()
   const win = useWindowDimensions()
-  const { insets: i, portrait } = p
+  const { portrait } = p
+  const i = portrait ? { ...p.insets, top: barTop(p.insets.top) } : p.insets
   const settings = useSettings()
   const skin = SKINS[theme]
   const look = useMemo(() => ({ ...lookOf(theme), font: skin.narrow ? NARROW : undefined }), [theme, skin])
@@ -132,20 +133,8 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   const signs = p.speed != null && (p.signs || (p.speedLimit > 0 ? <Limit value={p.speedLimit} over={p.speedOver} u={u * 0.74} dark={theme === 'neon' || theme === 'classic'} /> : null))
   // casetele cu GPS și ora intră în banda Military doar dacă rămâne loc de pastile pe un rând
   const tactical = (theme === 'military' || theme === 'starship') && !portrait && win.width - at.rail - i.left > 700 * u
-  const hasSide = !!p.zoom || (!portrait && !!signs) || tactical
+  const hasSide = !!p.zoom || !!signs || tactical
   const status = <Status look={look} skin={skin} p={p} u={u} />
-  const side = hasSide && (
-    <FitBox
-      style={{ alignItems: 'flex-end' }}
-      contentStyle={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 * u }}
-      origin="top right"
-      onWidth={setSideW}
-    >
-      {!portrait && signs}
-      {p.zoom}
-      {tactical && status}
-    </FitBox>
-  )
 
   // Neon, Military: bandă în spatele pastilelor; Glass: o singură capsulă
   const star = theme === 'starship'
@@ -164,6 +153,20 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
     <View pointerEvents="box-none" style={{ marginLeft: stub }} onLayout={(e) => setTopH(Math.round(e.nativeEvent.layout.height))}>
       <TopBar p={p} skin={skin} u={u} brief={brief} />
     </View>
+  )
+  // semnele stau sub zoom, unul sub altul: oricâte ar fi, pastilele își păstrează lățimea și rândul;
+  // în landscape coboară sub banda temei
+  const drop = banded && !portrait ? Math.max(0, topH - 34 * u) + 6 * u + strip : 0
+  const side = hasSide && (
+    <FitBox style={{ alignItems: 'flex-end' }} contentStyle={{ alignItems: 'flex-end', gap: 8 * u }} origin="top right" onWidth={setSideW}>
+      {(!!p.zoom || tactical) && (
+        <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 * u }}>
+          {p.zoom}
+          {tactical && status}
+        </View>
+      )}
+      {!!signs && <View pointerEvents="none" style={{ marginTop: drop }}>{signs}</View>}
+    </FitBox>
   )
   const freeW = mid.w - (portrait && hasSide ? sideW + pad : 0)
   const alertW = Math.min(ALERT_MAX_W * (base.tablet ? u : 1), freeW)
@@ -188,7 +191,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
     </View>
   )
 
-  const railView = <Rail p={p} skin={skin} z={{ ...base, rail: Math.round((portrait ? 62 : 66) * u) }} />
+  const railView = <Rail p={p} skin={skin} z={{ ...base, u: portrait ? u * BAR : u, rail: Math.round((portrait ? 62 * BAR : 66) * u) }} />
   const hud = (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: at.top, width: at.w, height: at.h }}>
@@ -267,12 +270,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
       >
         {portrait ? (
           <>
-            <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 * u }}>
-              <View pointerEvents="box-none" style={{ flex: 1, minWidth: 0 }}>
-                {top}
-              </View>
-              {signs}
-            </View>
+            {top}
             {middle}
           </>
         ) : (

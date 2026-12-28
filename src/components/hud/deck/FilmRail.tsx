@@ -30,7 +30,7 @@ export function MachineRail({ p, z }: { p: HudProps; z: DeckSize }) {
   const btn = (key: string, onPress: () => void, label: string, kid: ReactNode, tag?: string) => (
     <Pressable key={key} onPress={onPress} hitSlop={4} accessibilityLabel={label} accessibilityRole="button" style={({ pressed }) => ({ alignItems: 'center', gap: 2 * u, opacity: pressed ? 0.65 : 1 })}>
       {kid}
-      {!!tag && <Tape text={tag} u={u} size={7} />}
+      {!!tag && <Tape text={tag} u={u} size={row ? 8.4 : 7} />}
     </Pressable>
   )
   const items = [
@@ -138,7 +138,7 @@ export function StarRail({ p, z }: { p: HudProps; z: DeckSize }) {
             ]}
           >
             {/* un singur rând; pe consola verticală pictograma stă sub text, altfel cuvintele lungi („ACCES”) nu au loc */}
-            <T size={(b.key === 'rec' ? 14 : row ? 11.5 : 10.5) * u} color={ink} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ textTransform: 'uppercase', textAlign: 'center', alignSelf: 'stretch' }}>
+            <T size={(b.key === 'rec' ? 14 : row ? 13 : 10.5) * u} color={ink} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ textTransform: 'uppercase', textAlign: 'center', alignSelf: 'stretch' }}>
               {b.text}
             </T>
             {b.key === 'rec' ? (

@@ -24,6 +24,8 @@ export interface Skin {
   recBg: string
   /** spațiul din marginile pastilelor, în unități */
   padH?: number
+  /** înălțimea pastilei; lipsă = 34 */
+  pillH?: number
   /** rotunjirea pastilelor, în unități (implicit capsulă) */
   radius?: number
   /** pastila de stare cât nu înregistrează */

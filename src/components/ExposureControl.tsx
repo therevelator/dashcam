@@ -165,9 +165,9 @@ export function ExposurePill({ value, onChange, onTouch, auto: showAuto, row }: 
         <Pill skin={row.skin} u={row.u} tone={tone} tag={t('Expunere')} onPress={press} onLongPress={reset}>
           <Ionicons name="sunny" size={15 * row.u} color={tone?.fg ?? '#ffb340'} />
           {row.skin.led ? (
-            <LedText text={label} size={13 * row.u} color={value != null ? '#ffd60a' : (tone?.fg ?? row.skin.text)} />
+            <LedText text={label} size={(row.short ? 12 : 13) * row.u} color={value != null ? '#ffd60a' : (tone?.fg ?? row.skin.text)} />
           ) : (
-            <T size={13 * row.u} color={value != null && !row.skin.narrow ? '#ffd60a' : (tone?.fg ?? row.skin.text)} weight="700" style={row.skin.upper && { textTransform: 'uppercase' }}>
+            <T size={(row.short ? 12 : 13) * row.u} color={value != null && !row.skin.narrow ? '#ffd60a' : (tone?.fg ?? row.skin.text)} weight="700" style={row.skin.upper && { textTransform: 'uppercase' }}>
               {label}
             </T>
           )}

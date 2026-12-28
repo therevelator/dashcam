@@ -458,6 +458,10 @@ const textH = (lines: number, u: number) => (lines > 0 ? lines * LINE * u + 13 *
 /** Classic: cu cât e carcasa mai lată sus decât ceasurile, pe fiecare parte (din rază) */
 export const WING = 0.5
 
+/** În portret bara cu butoane e mai joasă și urcă puțin spre decupajul camerei, care se termină înaintea marginii sigure. */
+export const BAR = 0.8
+export const barTop = (top: number) => (top >= 44 ? top - 8 : top)
+
 export function plan(
   theme: DialTheme,
   portrait: boolean,
@@ -480,7 +484,7 @@ export function plan(
   const text = rows > 0 ? rows + cap : 0
   /** panoul cu text, fără etichetă și fără banda de pe marginea dinspre exterior */
   const pane = (q: Rect, right: boolean): Rect => (q.h > 0 ? { x: right ? q.x : q.x + side, y: q.y + cap, w: q.w - side, h: q.h - cap } : q)
-  const rail = portrait ? i.top + Math.round(66 * u) : Math.round(70 * u) + i.right
+  const rail = portrait ? i.top + Math.round(66 * BAR * u) : Math.round(70 * u) + i.right
   const x0 = i.left + m
   const width = (portrait ? W - i.right : W - rail) - m - x0
   // Slate are cadranele lipite și busola după ele; celelalte au busola între cadrane
@@ -1219,9 +1223,9 @@ export function railArt(look: Look, portrait: boolean, w: number, h: number, u: 
   if (look.theme === 'glass') {
     // capsulă liberă, cu imaginea în jurul ei
     const pad = 8 * u
-    const deepness = 50 * u
+    const deepness = 50 * u * (portrait ? BAR : 1)
     const q: Rect = portrait
-      ? { x: safe.left + pad, y: safe.top + 7 * u, w: w - safe.left - safe.right - 2 * pad, h: deepness }
+      ? { x: safe.left + pad, y: safe.top + 31 * BAR * u - deepness / 2, w: w - safe.left - safe.right - 2 * pad, h: deepness }
       : { x: 10 * u, y: 0, w: deepness, h: h - Math.max(pad, safe.bottom - 10) }
     return {
       shapes: [

@@ -31,7 +31,7 @@ export function TopBar({ p, skin: base, u, brief }: { p: HudProps; skin: Skin; u
   const full = always || openAt > 0
   const d = p.deck
   const one = !!brief && !full
-  const skin = one ? { ...base, padH: Math.min(8, base.padH ?? 8) } : base
+  const skin = one ? { ...base, pillH: 30, padH: Math.min(8, base.padH ?? 8) } : base
   const f = (one ? 12 : 13) * u
   // cât e desfăcută de mână, fiecare apăsare o mai ține deschisă
   const keep = (fn: () => void) => () => {
@@ -133,7 +133,7 @@ export function TopBar({ p, skin: base, u, brief }: { p: HudProps; skin: Skin; u
   // pe un singur rând modul apare doar dacă are loc lângă stare; atingerea arată tot
   const state = p.isRecording ? (p.noVideo ? `${t('DRUM')} ${p.elapsed}` : p.elapsed) : t('OPRIT')
   const withMode = `${p.modeName} · ${p.resLabel}`
-  const shortCam = !skin.led && state.length + withMode.length <= (skin.narrow ? 15 : 18) ? withMode : p.resLabel
+  const shortCam = !skin.led && state.length + withMode.length <= (skin.narrow ? 19 : 21) ? withMode : p.resLabel
 
   const map = p.map && (
     <Pill key="map" skin={skin} u={u} tone={tone?.map} tag={t('Hartă')} onPress={p.map.onToggle} label={t('Harta mică')} border={p.map.on ? skin.accent : undefined}>
