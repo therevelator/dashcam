@@ -114,7 +114,8 @@ jobs:
 
   ios:
     needs: typecheck
-    runs-on: macos-latest
+    # Intel: la Mac-urile arm64 (macos-latest) GitHub nu mai are destule mașini și anulează jobul după 15 min la coadă
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
