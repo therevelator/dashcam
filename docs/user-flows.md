@@ -46,14 +46,20 @@ flowchart LR
   OFF -->|Stop| SUM[Track summary]
 ```
 
-## 1. First start ✅
+## 1. First start 🧪
 
-1. Choose the language (English is preselected) and tap *Continue*.
-2. Allow camera, microphone and location; on Android also the gallery and notifications.
-3. *System status* opens once. Tap *Fix* next to anything that is not green (battery optimization, GPS, space), then *Continue*.
-4. The camera screen opens. **Nothing records until you press Record.**
+1. Choose the language (the phone's own is preselected) and tap *Continue*.
+2. Say which phone it is: *My everyday phone* or *An old phone, left in the car*. Each has its own steps and starting values.
+3. Tap *Allow*. Only the camera is required.
+4. Left in the car only: where to put the phone.
+5. *Fix* what can stop recording (battery optimization, GPS, space), then *Next*.
+6. Choose sound (off until you turn it on), when to switch to Parking, and the space for recordings.
+7. Left in the car only: connect Telegram, or *Skip*.
+8. *Record the test*: ten seconds, then the clip plays. *Looks good, done* opens the camera screen.
 
-More: [settings.md](settings.md#system-status).
+Leaving halfway is fine, it continues from the same step. Everything chosen here is also in *Settings*; *Settings → System → Run setup again* repeats it. **Recording starts when you drive off or press Record.**
+
+More: [settings.md](settings.md#phone-role-and-setup-).
 
 ## 2. Record a drive ✅
 
@@ -83,7 +89,7 @@ More: [recording.md](recording.md#saving-clips-).
 
 ## 4. Park and leave the phone watching 🧪
 
-1. Press **P**, next to Record. The drive stops recording and the trip is paused.
+1. Press **P**, next to Record, or just leave the car: after 10 minutes standing still it switches by itself, if the app is on screen or the phone is plugged in (*Settings → Parking → Switches to Parking by itself*: 5, 10, 15 min or off). The drive stops recording and the trip is paused.
 2. Leave the phone in its mount, on a power bank or the car's USB. On iPhone keep the app on screen.
 3. The app records only when something happens. Alerts go to Telegram if it is [set up](#14-telegram-alerts---).
 4. When you come back, press **Resume driving** (the same button, green), or just drive off. Within 20 minutes it is the same trip, later a new one.
@@ -226,8 +232,8 @@ More: [driving.md](driving.md#daily-report-).
 
 ## 18. Let it film by itself 🧪
 
-1. Open the app when you get in and put the phone on the charger. A closed app cannot start the camera.
-2. Drive. Recording starts when the car moves and goes on at lights, at the petrol station and without the charger.
+1. Open the app when you get in and put the phone on the charger. A closed app cannot start the camera. On Android, a phone left in the car can open the app by itself on the charger (*Settings → System → Opens by itself on the charger*).
+2. Drive. Recording starts when the car moves and goes on at lights, at the petrol station and without the charger, until it switches to Parking (flow 4).
 3. It stops when you press Stop, or at *Minimum battery* with the phone unplugged. If you drive off within 30 minutes of a stop, it resumes.
 4. *Settings → Recording* has what you may want to change: Auto-record, Auto-resume, quality, clip length, storage limit, minimum battery.
 

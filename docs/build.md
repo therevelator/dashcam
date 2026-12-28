@@ -22,10 +22,12 @@ On every push to `main`:
 | Job | Output |
 |---|---|
 | `typecheck` | TypeScript + i18n check (warning only) |
-| `android` | `IronGateDrive.apk`: release, signed with the Expo debug key, installs directly |
+| `android` | `IronGateDrive.apk`: release, installs directly; signed with the Expo debug key, or with your own key if the secrets below exist |
 | `android-test` | `IronGateDrive-test.apk` with developer mode, artifact only (14 days) |
 | `ios` | `IronGateDrive-unsigned.ipa` |
 | `release` | GitHub release `build-N` with the APK and IPA |
+
+**Own signing key.** The debug key is public, so anyone can sign an update of the app. With the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`, the job signs the APK again with that key. Create it once with `keytool -genkeypair -v -keystore release.jks -alias app -keyalg RSA -keysize 4096 -validity 10000`, keep a copy outside GitHub, never in the repository. Android refuses an update signed with another key: the old version has to be uninstalled first, which **deletes its clips and settings**. So do it before giving the app to other people. Never run on CI yet.
 
 Concurrency cancels an older run on the same branch, so a manual run gets cancelled by a later push. Wait for the push run instead.
 
