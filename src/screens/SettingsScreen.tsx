@@ -1186,7 +1186,7 @@ function SpeedSection({ onDownloads }: { onDownloads: () => void }) {
       />
       <ToggleRow
         label={tr('Folosește limita din hartă')}
-        hint={tr('Limita drumului pe care mergi, după GPS, din OpenStreetMap: nu depinde de cameră, deci funcționează și noaptea, pe orice versiune de Android. Unde harta nu are limita pusă, se folosește cea legală (localitate 50, drum național 90, drum european / expres 100, autostradă 130), afișată cu „~”. Ordinea: limita pusă în hartă, apoi semnul citit de cameră, apoi limita estimată.')}
+        hint={tr('Limita drumului pe care mergi, după GPS, din OpenStreetMap: nu depinde de cameră, deci funcționează și noaptea, pe orice versiune de Android. Unde harta nu are limita pusă, se folosește cea legală (localitate 50, drum național 90, drum european / expres 100, autostradă 130), afișată cu „~”. Ordinea: semnul citit de cameră, apoi limita pusă în hartă, apoi limita estimată.')}
         value={m.enabled}
         onChange={(enabled) => {
           set({ enabled })
@@ -1873,7 +1873,7 @@ function TelegramSection() {
 
 const TELEGRAM_EVENTS: [TelegramEvent, string, string?][] = [
   ['parking', N_('Mașina lovită în Parcare'), N_('Mesaj cu locul, apoi clipul scurt.')],
-  ['recStopped', N_('Înregistrarea s-a oprit'), N_('Oprire automată (Bluetooth / alimentare), supraîncălzire, recorder blocat.')],
+  ['recStopped', N_('Înregistrarea s-a oprit'), N_('Baterie sub minimul ales, supraîncălzire, cameră blocată.')],
   ['thermal', N_('Telefonul se supraîncălzește'), N_('La nivelul „critic” (implicit 52 °C), înainte de oprire.')],
   ['power', N_('Alimentarea s-a întrerupt / a revenit'), N_('Telefonul este permanent în priză (modulul de parcare): primești o alertă dacă funcționează pe baterie mai mult de 1 minut.')],
   ['battery', N_('Baterie descărcată'), N_('Sub 20% și sub 10%, doar când nu e în priză.')],
