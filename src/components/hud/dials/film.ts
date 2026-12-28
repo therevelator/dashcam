@@ -138,15 +138,26 @@ export function dashFilm(theme: FilmTheme, p: Desk, u: number): Drawing {
     for (let x = 10 * u; x < w - 10 * u; x += 3.6 * u) fins += `M${n(x)},${n(slot + 1.5 * u)} V${n(slot + 7.5 * u)} `
     const a = x1 - r
     const b = mid.x + mid.w
-    // gura carcasei: lată sus, puțin îngustată jos, ca la bordul adevărat
+    // gura carcasei: lată sus, cu colțurile de sus mult rotunjite, puțin îngustată jos
+    const big = r * 0.62
     const mouth = (m: number) => {
-      const [t0, l, q, k] = [cy - r - m, cy + r + m, 13 * u, 7 * u]
-      return `M${n(a - m + q)},${n(t0)} H${n(b + m - q)} Q${n(b + m)},${n(t0)} ${n(b + m)},${n(t0 + q)} L${n(b + m - k)},${n(l - q)} Q${n(b + m - k)},${n(l)} ${n(b + m - k - q)},${n(l)} H${n(a - m + k + q)} Q${n(a - m + k)},${n(l)} ${n(a - m + k)},${n(l - q)} L${n(a - m)},${n(t0 + q)} Q${n(a - m)},${n(t0)} ${n(a - m + q)},${n(t0)} Z`
+      const [t0, l, q, k, c] = [cy - r - m, cy + r + m, 13 * u, 7 * u, big + m]
+      return `M${n(a - m + c)},${n(t0)} H${n(b + m - c)} C${n(b + m - c * 0.42)},${n(t0)} ${n(b + m)},${n(t0 + c * 0.42)} ${n(b + m)},${n(t0 + c)} L${n(b + m - k)},${n(l - q)} Q${n(b + m - k)},${n(l)} ${n(b + m - k - q)},${n(l)} H${n(a - m + k + q)} Q${n(a - m + k)},${n(l)} ${n(a - m + k)},${n(l - q)} L${n(a - m)},${n(t0 + c)} C${n(a - m)},${n(t0 + c * 0.42)} ${n(a - m + c * 0.42)},${n(t0)} ${n(a - m + c)},${n(t0)} Z`
     }
-    // cozorocul de vinil: umeri rotunjiți, coboară pe lângă ceasuri până în planșă
-    const t0 = cy - r - 19 * u
-    const brow = `C${n(a - 17 * u)},${n(t0 + 9 * u)} ${n(a - 8 * u)},${n(t0 + 1.5 * u)} ${n(a + 16 * u)},${n(t0 + u)} Q${n((a + b) / 2)},${n(t0 - 1.5 * u)} ${n(b - 16 * u)},${n(t0 + u)} C${n(b + 8 * u)},${n(t0 + 1.5 * u)} ${n(b + 17 * u)},${n(t0 + 9 * u)} ${n(b + 20 * u)},${n(cy + r * 0.1)}`
-    const cowl = `M${n(a - 12 * u)},${n(h)} L${n(a - 20 * u)},${n(cy + r * 0.1)} ${brow} L${n(b + 12 * u)},${n(h)} Z`
+    // cozorocul de vinil: umeri mari, rotunzi, bombat la mijloc, coboară pe lângă ceasuri până în planșă
+    const t0 = cy - r - 18 * u
+    const out = p.portrait ? 13 * u : 19 * u
+    const c = big + out + 6 * u
+    const waist = cy + r * 0.3
+    const arch = (d: number) => {
+      const [l, m, v, q] = [a - out + d, b + out - d, t0 + d, c - d]
+      return { from: `${n(l)},${n(v + q)}`, d: `C${n(l)},${n(v + q * 0.4)} ${n(l + q * 0.42)},${n(v + u)} ${n(l + q * 1.1)},${n(v)} Q${n((l + m) / 2)},${n(v - 4 * u)} ${n(m - q * 1.1)},${n(v)} C${n(m - q * 0.42)},${n(v + u)} ${n(m)},${n(v + q * 0.4)} ${n(m)},${n(v + q)}` }
+    }
+    const brow = arch(0)
+    const seam = arch(5.5 * u)
+    // în portret planșa continuă sub ceasuri, deci cozorocul se închide acolo
+    const foot = p.portrait ? cy + r + 11 * u : h
+    const cowl = `M${n(a - out + 7 * u)},${n(foot)} L${n(a - out)},${n(waist)} L${brow.from} ${brow.d} L${n(b + out)},${n(waist)} L${n(b + out - 7 * u)},${n(foot)} Z`
     const [side] = info
     const parts = side ? dashParts(side, u) : null
     const shapes: Shape[] = [
@@ -156,25 +167,10 @@ export function dashFilm(theme: FilmTheme, p: Desk, u: number): Drawing {
       { d: fins, stroke: '#6b7076', sw: 1.5 * u },
     ]
     if (parts) {
-      const { panel, heater, glove } = parts
+      const { panel, text, glove } = parts
       shapes.push({ d: rrect(panel, 3 * u), fill: '#17181a', stroke: '#08090a', sw: 3 * u }, { d: rrect(panel, 3 * u), stroke: '#c9c8c2', sw: 1.2 * u })
-      if (heater) {
-        // încălzirea: două glisoare și pana albastru spre roșu
-        const { x, y: v, w: k, h: t } = heater
-        const row = (f: number) => v + t * f
-        const knob = (f: number, g: number): Shape[] => [
-          { d: rrect({ x: x + k * f - 3.5 * u, y: row(g) - 5 * u, w: 7 * u, h: 10 * u }, 1.5 * u), fill: '#2b2d30', stroke: '#090a0b', sw: 1 },
-          { d: `M${n(x + k * f)},${n(row(g) - 3.5 * u)} V${n(row(g) + 3.5 * u)}`, stroke: '#d9d7d0', sw: 1.1 * u },
-        ]
-        shapes.push(
-          { d: rrect(heater, 3 * u), fill: '#0f1011', stroke: '#3a3c3f', sw: 1 },
-          { d: `M${n(x + 8 * u)},${n(row(0.24))} H${n(x + k - 8 * u)} M${n(x + 8 * u)},${n(row(0.76))} H${n(x + k - 8 * u)}`, stroke: '#000000', sw: 3 * u },
-          { d: `M${n(x + 8 * u)},${n(row(0.42))} L${n(x + k * 0.5)},${n(row(0.48))} V${n(row(0.52))} L${n(x + 8 * u)},${n(row(0.58))} Z`, fill: '#2f7fd6' },
-          { d: `M${n(x + k - 8 * u)},${n(row(0.42))} L${n(x + k * 0.5)},${n(row(0.48))} V${n(row(0.52))} L${n(x + k - 8 * u)},${n(row(0.58))} Z`, fill: '#d6392b' },
-          ...knob(0.2, 0.24),
-          ...knob(0.34, 0.76),
-        )
-      }
+      // fereastra cu texte, ca afișajul unui radio
+      if (text) shapes.push({ d: rrect(text, 3 * u), fill: '#0b0c0d', stroke: '#3a3c3f', sw: 1 })
       if (glove) {
         const c = glove.x + glove.w / 2
         const v = glove.y + glove.h * 0.4
@@ -189,9 +185,9 @@ export function dashFilm(theme: FilmTheme, p: Desk, u: number): Drawing {
     }
     shapes.push(
       { d: cowl, fill: '@cowl', stroke: '#0b0c0d', sw: 1.2 * u },
-      { d: `M${n(a - 20 * u)},${n(cy + r * 0.1)} ${brow}`, stroke: '#aab0b7', sw: 1.1 * u, o: 0.55 },
+      { d: `M${brow.from} ${brow.d}`, stroke: '#aab0b7', sw: 1.1 * u, o: 0.55 },
       // cusătura și umbra de sub cozoroc
-      { d: `M${n(a + 14 * u)},${n(t0 + 6 * u)} H${n(b - 14 * u)}`, stroke: '#1a1b1d', sw: 0.9 * u, dash: `${n(3 * u)} ${n(2.2 * u)}`, o: 0.6 },
+      { d: `M${seam.from} ${seam.d}`, stroke: '#1a1b1d', sw: 0.9 * u, dash: `${n(3 * u)} ${n(2.2 * u)}`, o: 0.6 },
       { d: mouth(7 * u), fill: '#090a0b', stroke: '#050506', sw: 2 * u },
       { d: mouth(5 * u), stroke: '#c3c8ca', sw: 1.2 * u, o: 0.45 },
       { d: mouth(3.4 * u), fill: '@cluster' },
@@ -365,19 +361,22 @@ export function warnArt(s: number, u: number): Drawing {
 }
 
 /**
- * Classic: ce intră în planșa din dreapta ceasurilor, după cât loc e: panoul cromat cu trei clapete (butoane
- * adevărate), glisoarele încălzirii și torpedoul (desen). null = nu încape nici panoul.
+ * Classic: ce intră pe planșă lângă ceasuri (în portret, sub ele), după cât loc e: panoul cromat cu trei clapete
+ * (butoane adevărate) și fereastra cu texte, apoi torpedoul (desen). null = nu încape nici panoul.
  */
-export function dashParts(q: Rect, u: number): { panel: Rect; keys: Rect; heater?: Rect; glove?: Rect } | null {
-  const pad = 5 * u
-  const keys: Rect = { x: q.x + pad, y: q.y + pad, w: 102 * u, h: q.h - 2 * pad }
+export function dashParts(q: Rect, u: number): { panel: Rect; keys: Rect; text?: Rect; glove?: Rect } | null {
+  const pad = 4.5 * u
+  const keys: Rect = { x: q.x + pad, y: q.y + pad, w: (q.w < 380 * u ? 90 : 102) * u, h: q.h - 2 * pad }
   const least = keys.w + 2 * pad
   if (q.w < least) return null
-  const heater = q.w >= least + 78 * u ? { x: q.x + least, y: keys.y, w: Math.min(120 * u, q.w - least - pad), h: keys.h } : undefined
-  const panel: Rect = { ...q, w: least + (heater ? heater.w + pad : 0) }
-  const rest = q.w - panel.w - 8 * u
-  const glove = rest >= 60 * u ? { x: panel.x + panel.w + 8 * u, y: q.y - 1 * u, w: rest, h: q.h * 1.3 } : undefined
-  return { panel, keys, heater, glove }
+  const room = q.w - least - pad
+  // pe ecrane late rămâne loc și de torpedou
+  const wide = room >= 310 * u
+  const text = room >= 90 * u ? { x: q.x + least, y: keys.y, w: wide ? Math.min(320 * u, Math.max(242 * u, room * 0.62)) : room, h: keys.h } : undefined
+  const panel: Rect = { ...q, w: text ? least + text.w + pad : least }
+  const rest = q.w - panel.w - 7 * u
+  const glove = rest >= 52 * u ? { x: panel.x + panel.w + 7 * u, y: q.y - 1 * u, w: rest, h: q.h + 2 * u } : undefined
+  return { panel, keys, text, glove }
 }
 
 /** Un indicator mic: valoarea 0–1 și zonele roșii de la capete (părți din scală). */

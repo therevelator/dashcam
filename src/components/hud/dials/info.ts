@@ -128,6 +128,12 @@ export function useInfo(p: HudProps, look: Look, obd: readonly ObdHudItem[], tel
   // Time Machine și Starship: poziția e sus, iar precizia GPS stă pe eticheta panoului
   const film = theme === 'timemachine' || theme === 'starship'
   const half = Math.ceil(rows.length / 2)
+  // Classic: fereastră mică pe planșă, deci rândurile sunt puse în ordinea importanței; câte încap se vede
+  if (theme === 'classic')
+    return [
+      [{ segs: pos }, { segs: [...alt, system[0]] }, ...rows.slice(0, half), { segs: lean }, { segs: [{ v: p.sensitivityLabel }], onPress: p.onSensitivity }, { segs: [impact] }, { segs: [...fix, ...(rpm ? force : [])] }],
+      [{ segs: way }, { segs: [{ v: t('Medie {v}', { v: speed(trip?.avgSpeed) }) }] }, ...rows.slice(half), { segs: [{ v: t('Max. {v}', { v: speed(trip?.maxSpeed) }) }] }, { segs: [{ v: p.storageLabel }, ...phone] }, { segs: extra }],
+    ].map(keep)
   const out = [
     [
       ...title(theme === 'military' ? t('TELEMETRIE TACTICĂ') : t('GPS ȘI MIȘCARE'), theme === 'military' || theme === 'carbon'),

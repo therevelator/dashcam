@@ -23,6 +23,7 @@ import { angle, bandArt, dashArt, dialBox, type DialTheme, type Force, LINE, typ
 import { dec, headingOf, type Line, useInfo, useTele, windOf } from './info'
 
 const NO_LINES: Line[][] = [[], []]
+const NO_HISTORY: readonly number[] = []
 const NONE: readonly ObdHudItem[] = []
 
 // scalele sunt constante: fața ceasului nu se redesenează la fiecare valoare
@@ -83,7 +84,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
 
   const compassOn = settings.sensors.compass
   const lines = useInfo(p, look, cells, tele, { chip: theme === 'glass' || theme === 'carbon', rpm: rpm != null })
-  // bordul Classic e doar cu ace și martori: textele n-au loc pe el
+  // Classic nu are coloane de text lângă cadrane, ci o fereastră pe planșă (DashText)
   const info = theme === 'classic' ? NO_LINES : lines
 
   const speed = p.speed != null && p.speed !== NA ? Number(p.speed) : null
@@ -194,6 +195,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
       <Dial look={look} r={at.r} x={theme === 'classic' ? at.cx1 : at.cx2} y={at.cy} d={right} />
       {theme === 'classic' && <Lamps p={p} at={at} u={u} />}
       {theme === 'classic' && <DashKeys p={p} at={at.info[0]} u={u} />}
+      {theme === 'classic' && <DashText lines={lines} look={look} at={at.info[0]} u={u} />}
       {theme === 'classic' ? (
         <Quad p={p} look={look} at={at.mid} text={compassOn && h != null ? `${h}° ${windOf(h)}` : null} lat={tele?.learned ? tele.lat : 0} />
       ) : (
@@ -562,6 +564,25 @@ function Lamps({ p, at, u }: { p: HudProps; at: Plan; u: number }) {
       ])}
       {bulb((at.cx1 + at.cx2) / 2, p.isRecording ? '#e8301f' : null, 'videocam', t('Înregistrare'))}
       {bulb((at.cx2 + at.mid.x + at.r) / 2, faults ? '#e8301f' : null, 'alert', t('Probleme motor'))}
+    </>
+  )
+}
+
+/** Classic: textele din celelalte teme, în fereastra de pe planșă: o coloană sau două, câte rânduri încap lizibil. */
+function DashText({ lines, look, at, u }: { lines: Line[][]; look: Look; at?: Rect; u: number }) {
+  const q = at && at.h > 0 ? dashParts(at, u)?.text : undefined
+  if (!q) return null
+  const rows = Math.max(1, Math.floor((q.h - 4 * u) / (LINE * 0.8 * u)))
+  const [a, b] = lines
+  const two = q.w >= 200 * u
+  const cols = two ? [a.slice(0, rows), b.slice(0, rows)] : [a.flatMap((l, k) => [l, ...(b[k] ? [b[k]] : [])]).slice(0, rows)]
+  // coloana cu poziția are rânduri mai lungi
+  const first = two ? q.w * 0.56 : q.w
+  return (
+    <>
+      {cols.map((c, k) => (
+        <InfoBox key={k} at={{ x: q.x + (k ? first - 5 * u : 0) - 3 * u, y: q.y - 3 * u, w: (k ? q.w - first + 5 * u : first) + 6 * u, h: q.h + 6 * u }} lines={c} look={look} u={u} history={NO_HISTORY} />
+      ))}
     </>
   )
 }

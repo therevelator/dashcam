@@ -469,7 +469,7 @@ export function plan(
   const m = 9 * u
   // Classic: trei cadrane la fel de mari, vitezometrul în mijloc
   const triple = theme === 'classic'
-  const landR = Math.min(s.land * u, H * (triple ? 0.19 : 0.17))
+  const landR0 = Math.min(s.land * u, H * (triple ? 0.19 : 0.17))
   const frame = FRAME[theme]
   const cap = (frame?.cap ?? 0) * u
   const side = (frame?.side ?? 0) * u
@@ -488,21 +488,26 @@ export function plan(
       ? { cx1: x + r, cx2: x + 3 * r + g, midX: x + 4 * r + 2 * g }
       : { cx1: x + r, cx2: x + 3 * r + 2 * g + midOf(r), midX: x + 2 * r + g }
 
-  /** Classic: ceasurile stau în stânga, ca în fața șoferului; în dreapta lor, panoul cu butoane al planșei */
+  // Classic: ceasurile stau în stânga, ca în fața șoferului, pe cel mult jumătate din planșă; restul e pentru butoane, text și torpedou
+  const landR = triple ? Math.min(landR0, Math.max(48 * u, (width * 0.48 - 2 * g - 40 * u) / 6)) : landR0
+  const edgeOf = (cy: number, r: number) => cy - r * (triple ? 0.55 : 0.86)
   const beside = (cx1: number, r: number, cy: number): Rect[] => {
     const x = cx1 - r + row(r) + 24 * u
     const w = x0 + width - x
-    return [{ x, y: cy - r * 0.12, w, h: w > 0 ? r * 0.8 : 0 }]
+    const y = edgeOf(cy, r) + 16 * u
+    return [{ x, y, w, h: w > 0 ? cy + r + 5 * u - y : 0 }]
   }
 
   if (portrait) {
     const low = Math.max(m, i.bottom - 14)
-    const r = Math.min(s.portrait * u, triple ? (width - 2 * g - 22 * u) / 6 : (width - 2 * g - midOf(0) - (slate ? 12 * u : 0)) / 4)
+    const r = triple ? Math.min(92 * u, (width - 2 * g - 26 * u) / 6) : Math.min(s.portrait * u, (width - 2 * g - midOf(0) - (slate ? 12 * u : 0)) / 4)
     const midW = midOf(r)
-    const at = place(triple ? x0 + 11 * u : x0 + (width - row(r)) / 2, r)
+    const at = place(x0 + (width - row(r)) / 2, r)
     const col = (width - (slate ? 0 : g)) / 2
     const y = H - low - text
-    const cy = y - (text > 0 ? g : 0) - r - (slate && !text ? 4 * u : 0)
+    // Classic: sub ceasuri rămâne pe planșă un rând cu butoane și text
+    const desk = 68 * u
+    const cy = triple ? y - desk - 17 * u - r : y - (text > 0 ? g : 0) - r - (slate && !text ? 4 * u : 0)
     const top = cy - r - (triple ? 21 : 8) * u
     return {
       portrait,
@@ -513,9 +518,9 @@ export function plan(
       cx1: at.cx1,
       cx2: at.cx2,
       cy,
-      edge: cy - r * (triple ? 0.45 : 0.86),
+      edge: edgeOf(cy, r),
       mid: triple ? { x: at.midX, y: cy - r, w: midW, h: 2 * r } : { x: at.midX, y: cy - r * 0.86, w: midW, h: r * 1.72 },
-      info: triple ? beside(at.cx1, r, cy) : [
+      info: triple ? [{ x: x0, y: y - desk, w: width, h: desk }] : [
         pane({ x: x0, y, w: col, h: text }, false),
         pane({ x: x0 + width - col, y, w: col, h: text }, true),
       ],
@@ -550,7 +555,7 @@ export function plan(
     cx2: at.cx2,
     cy,
     // Classic: planșa e joasă, doar carcasa cadranelor urcă peste imagine
-    edge: triple ? cy - r * 0.45 : y - 5 * u,
+    edge: triple ? edgeOf(cy, r) : y - 5 * u,
     mid: triple ? { x: at.midX, y: cy - r, w: midW, h: 2 * r } : { x: at.midX, y, w: midW, h: box },
     info: triple ? beside(at.cx1, r, cy) : [
       pane({ x: start, y, w: col, h: box }, false),
