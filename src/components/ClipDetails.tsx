@@ -1,14 +1,12 @@
 import { File, Paths } from 'expo-file-system'
 import { shareFile } from '../lib/share'
-import { useMemo, useState } from 'react'
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { useMemo } from 'react'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { scanPlatesAvailable } from '../../modules/dashcam-storage/src'
 import { clipStats } from '../lib/clipinfo'
 import { notify } from '../lib/events'
-import { updateSettings, useSettings } from '../lib/settings'
-import { findPlates } from '../lib/stamp'
-import { type ClipTrack, trackInfo, updateTrack, type TrackInfo } from '../lib/track'
+import { useSettings } from '../lib/settings'
+import { type ClipTrack, trackInfo, type TrackInfo } from '../lib/track'
 import { clipCsv } from '../lib/tripReport'
 import type { Journal } from '../lib/journal'
 import { AccelChart } from './AccelChart'
@@ -42,17 +40,17 @@ function whyNoData(info: TrackInfo): string {
       return (
         t('Lângă clip nu există fișierul cu date ({file}). Se întâmplă la clipurile înregistrate ', { file }) +
         t('înainte de funcție, la cele oprite brusc (aplicația închisă sau omorâtă în timpul înregistrării) ') +
-        t('sau când scrierea a eșuat. Numerele pot fi căutate oricum, mai jos.')
+        t('sau când scrierea a eșuat.')
       )
     case 'corrupt':
       return (
         t('Fișierul cu date ({file}, {0} B) e stricat: {1}. ', { file, 0: info.size ?? 0, 1: info.detail ?? t('nu se poate citi') }) +
-        t('Probabil aplicația s-a oprit în timp ce îl scria. La căutarea numerelor, fișierul va fi refăcut (fără GPS).')
+        t('Probabil aplicația s-a oprit în timp ce îl scria.')
       )
     case 'error':
       return t('Fișierul cu date nu poate fi citit ({file}): {0}.', { file, 0: info.detail ?? t('eroare necunoscută') })
     default:
-      return t('Clipul nu are date GPS / senzori salvate; aici apar doar numerele găsite în el.')
+      return t('Clipul nu are date GPS / senzori salvate.')
   }
 }
 
@@ -63,53 +61,19 @@ const fmtIn = (ms: number) => {
 
 /**
  * Datele clipului, fără să-l deschidem: din fișierul de traseu salvat lângă el (JSON).
- * Distanță, viteze, altitudine, pantă, forță g, timp peste limită, semnele văzute și,
- * dacă e pornit din Setări, numerele de înmatriculare găsite în clip.
+ * Distanță, viteze, altitudine, pantă, forță g, timp peste limită și semnele văzute.
  */
 export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void }) {
   const { tablet } = useScreenLayout()
   useLang()
   const insets = useSafeAreaInsets()
   const settings = useSettings()
-  const [rev, setRev] = useState(0)
-  const [scanning, setScanning] = useState<number | null>(null)
-  const [scanError, setScanError] = useState<string | null>(null)
-  const info = useMemo(() => trackInfo(uri), [uri, rev])
+  const info = useMemo(() => trackInfo(uri), [uri])
   const track = info.track
-  // fișierul „gol” (creat doar pentru numere) nu are statistici de arătat
+  // fișierul „gol” (creat fără trasee, de versiunile vechi) nu are statistici de arătat
   const st = useMemo(() => (track && !track.bare ? clipStats(track) : null), [track])
-  const plates = useMemo(() => (track?.plates ?? []).map(([ms, text]) => ({ ms, text })), [track])
-  const ocr = scanPlatesAvailable()
   const mph = settings.speedUnit === 'mph'
   const spd = (v: number) => `${Math.round(mph ? v * 2.23694 : v * 3.6)} ${mph ? 'mph' : 'km/h'}`
-
-  const scan = async () => {
-    setScanning(0)
-    setScanError(null)
-    try {
-      const n = await findPlates(uri, (p) => setScanning(p))
-      notify(n ? t('Am găsit {n} {0}', { n, 0: n === 1 ? t('număr') : t('numere') }) : t('Nu s-au găsit numere lizibile'), 'save')
-    } catch (e) {
-      const msg = (e as Error).message || String(e)
-      setScanError(msg)
-      notify(t('Căutarea numerelor a eșuat: {msg}', { msg }), 'error')
-    } finally {
-      setScanning(null)
-      setRev((r) => r + 1)
-    }
-  }
-  const clearPlates = () =>
-    Alert.alert(t('Ștergi numerele salvate pentru acest clip?'), undefined, [
-      { text: t('Nu'), style: 'cancel' },
-      {
-        text: t('Șterge'),
-        style: 'destructive',
-        onPress: () => {
-          updateTrack(uri, { plates: undefined })
-          setRev((r) => r + 1)
-        },
-      },
-    ])
 
   return (
     <View style={[styles.fill, { paddingTop: insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -195,61 +159,9 @@ export function ClipDetails({ uri, onClose }: { uri: string; onClose: () => void
           </View>
         )}
 
-        <Text style={styles.section}>{t('Numere de înmatriculare')}</Text>
-        {!settings.plates.save ? (
-          <>
-            <Text style={styles.muted}>
-              {t('Citirea numerelor e oprită (Setări → Export și confidențialitate → „Salvează numerele găsite”). Numerele rămân doar pe telefon, lângă clip.')}
-            </Text>
-            <View style={styles.actions}>
-              <Pressable
-                style={styles.btn}
-                onPress={() => updateSettings((x) => ({ ...x, plates: { ...x.plates, save: true } }))}
-              >
-                <Text style={styles.btnText}>{t('Pornește citirea numerelor')}</Text>
-              </Pressable>
-            </View>
-          </>
-        ) : !ocr ? (
-          <Text style={styles.muted}>
-            {t('Recunoașterea textului lipsește din această versiune (modulul nativ nu include scanPlates), deci numerele nu pot fi citite.')}
-          </Text>
-        ) : (
-          <>
-            <Text style={styles.muted}>{t('Salvate doar pe telefon, lângă clip. Nu pleacă nicăieri.')}</Text>
-            {plates.map((p, i) => (
-              <Text key={`${p.ms}_${i}`} style={styles.row}>
-                {fmtIn(p.ms)}  ·  {track && !track.bare ? `${fmtClock(track.start + p.ms)}  ·  ` : ''}
-                <Text style={styles.plate}>{p.text}</Text>
-              </Text>
-            ))}
-            {!track?.plates && scanning == null && (
-              <Text style={[styles.muted, { marginTop: 6 }]}>{t('Numerele nu au fost încă căutate în acest clip.')}</Text>
-            )}
-            {!!track?.plates && !plates.length && (
-              <Text style={[styles.muted, { marginTop: 6 }]}>
-                {t('Nu s-au găsit numere lizibile (prea departe, neclare din cauza mișcării sau noaptea, fără lumină suficientă).')}
-              </Text>
-            )}
-            {!!scanError && <Text style={[styles.muted, { color: colors.accent, marginTop: 6 }]}>{t('Eroare:')}{' '}{scanError}</Text>}
-            <View style={styles.actions}>
-              <Pressable style={styles.btn} disabled={scanning != null} onPress={() => void scan()}>
-                <Text style={styles.btnText}>
-                  {scanning != null ? t('Căutare… {0}%', { 0: Math.round(scanning * 100) }) : track?.plates ? t('Caută din nou') : t('Caută numere în clip')}
-                </Text>
-              </Pressable>
-              {!!track?.plates && (
-                <Pressable style={styles.btn} onPress={clearPlates}>
-                  <Text style={[styles.btnText, { color: colors.accent }]}>{t('Șterge numerele')}</Text>
-                </Pressable>
-              )}
-            </View>
-          </>
-        )}
         {st && (
           <Text style={[styles.muted, { marginTop: 18 }]}>
-            {t('Datele complete (secundă cu secundă) intră în Pachetul de probă: traseu.gpx, date.csv, semne.csv')}
-            {settings.plates.save ? t(', numere.csv') : ''}.
+            {t('Datele complete (secundă cu secundă) intră în Pachetul de probă: traseu.gpx, date.csv, semne.csv')}.
           </Text>
         )}
       </ScrollView>
@@ -344,7 +256,6 @@ const styles = StyleSheet.create({
   statLabel: { color: colors.muted, fontSize: 12 },
   section: { color: colors.text, fontSize: 15, fontWeight: '700', marginTop: 20, marginBottom: 6 },
   row: { color: colors.text, fontSize: 14, paddingVertical: 3, fontVariant: ['tabular-nums'] },
-  plate: { fontWeight: '800', letterSpacing: 1 },
   muted: { color: colors.muted, fontSize: 12 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 10 },
   btn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.chip },

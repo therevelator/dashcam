@@ -79,7 +79,7 @@ export default function App() {
 
   useEffect(() => {
     ensureDirs()
-    // datele vechi (telemetrie brută, numere citite, copii Drive) se curăță după setările de retenție
+    // datele vechi (telemetrie brută) se curăță după setările de retenție
     startRetention()
     void logPreviousExit()
     if (!langChosen) return

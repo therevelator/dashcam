@@ -304,29 +304,6 @@ class DashcamStorageModule : Module() {
       }
     }
 
-    AsyncFunction("scanPlates") { input: String, jobId: String, promise: Promise ->
-      val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
-      jobs[jobId] = { cancelled.set(true) }
-      Thread({
-        try {
-          var last = -1.0
-          val found = PlateScanner.scan(input, { cancelled.get() }) { p ->
-            if (p - last >= 0.02 || p >= 1.0) {
-              last = p
-              progress(jobId, p)
-            }
-          }
-          promise.resolve(found)
-        } catch (e: InterruptedException) {
-          promise.reject("ERR_CANCELLED", L.tr("Anulat", "Cancelled"), e)
-        } catch (e: Throwable) {
-          promise.reject("ERR_SCAN", e.message ?: L.tr("Căutarea numerelor a eșuat", "Plate search failed"), e)
-        } finally {
-          jobs.remove(jobId)
-        }
-      }, "plate-scan").start()
-    }
-
     /** Copie fără sunet, imaginea neatinsă (vezi VideoMute). */
     AsyncFunction("muteVideo") { input: String, output: String, promise: Promise ->
       Thread({

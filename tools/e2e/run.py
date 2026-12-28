@@ -403,6 +403,39 @@ def killed(a):
     a.check('trip-open.json' not in sh(f'ls {FILES}'), 'copia de siguranță e ștearsă')
 
 
+def plates_gone(a):
+    """citirea numerelor a fost scoasă: ce au salvat versiunile vechi dispare, restul traseului rămâne; blurul merge"""
+    a.gps.kmh = 48; a.put(lambda s: [m.update(segmentSec=60) for m in s['modes']]); a.wait('^Pornește$', 40); time.sleep(5)
+    a.tap('^Pornește$'); a.check(bool(a.wait('^Oprește$', 12)), 'înregistrarea pornește'); time.sleep(20); a.gps.kmh = 0; a.stop_rec(); a.wait('^Pornește$', 15); time.sleep(6)
+    a.stop(); name = next((n for n, _ in a.ls('loop') if n.endswith('.json')), None)
+    if not a.check(bool(name), 'clipul are fișier de traseu'): return
+    path = f'{FILES}/loop/{name}'; before = json.loads(sh(f'cat {path}')); own = sh(f'stat -c %U:%G {path}').strip()
+    open('/tmp/t.json', 'w').write(json.dumps({**before, 'plates': [[1000, 'B123ABC']]}, separators=(',', ':'))); adb('push', '/tmp/t.json', path); sh(f'chown {own} {path}; chmod 600 {path}; restorecon {path}; rm -f {FILES}/plates-purged')
+    a.check('B123ABC' in sh(f'cat {path}'), 'traseul vechi are un număr salvat')
+    def old(s):
+        s['plates'] = {'save': True, 'autoOnSave': True, 'blurOutgoing': True}; s['journal']['plates'] = True; s['privacy']['platesDays'] = 0
+    a.put(old); a.check(bool(a.wait('^Pornește$', 40)), 'aplicația pornește cu setările vechi'); time.sleep(35)
+    after = json.loads(sh(f'cat {path}')); a.check('plates' not in after, 'numărul vechi e șters din traseu'); a.check(after == before, 'restul traseului e neatins')
+    a.check('plates-purged' in sh(f'ls {FILES}'), 'curățarea e însemnată ca făcută')
+    a.tap('^Setări$'); a.scroll_to('^Export și confidențialitate$', 14); a.tap('^Export și confidențialitate$'); time.sleep(1.5)
+    a.check(bool(a.scroll_to('^Blur pe numere în Live și Telegram$', 12)), 'comutatorul de blur a rămas'); a.shot('setari-blur'); a.check(not a.find('Salvează numerele găsite|Caută automat la fiecare clip'), 'setările de citire au dispărut')
+    a.tap('^Blur pe numere în Live și Telegram$'); time.sleep(2); s = a.settings(); a.say('plates', s.get('plates'))
+    a.check(s.get('plates') == {'blurOutgoing': False}, 'din setările vechi rămâne doar blurul, iar comutatorul merge')
+    a.check('plates' not in s.get('journal', {}) and 'platesDays' not in s.get('privacy', {}), 'cheile vechi au ieșit din jurnal și retenție'); a.tap('^Blur pe numere în Live și Telegram$')
+    a.back(); a.scroll_to('^Clipuri$'); a.tap('^Clipuri$'); time.sleep(3); a.shot('clipuri')
+    # butoanele clipului sunt doar iconițe: textul lor e semnul din fontul Ionicons
+    a.tap(chr(0xf399)); time.sleep(3); a.shot('detalii-clip'); seen = []
+    w, h = a.d.window_size()
+    for _ in range(8):
+        t = a.texts(); seen += t; sh(f'input swipe {w//2} {int(h*.8)} {w//2} {int(h*.25)} 400'); time.sleep(0.8)
+        if a.texts() == t: break
+    a.shot('detalii-clip-jos'); a.check('Detalii clip' in seen and 'Semne de circulație' in seen, 'detaliile clipului se deschid, cu semnele')
+    a.check(not any(re.search('înmatriculare|numere', x, re.I) for x in seen), 'detaliile clipului nu mai vorbesc de numere')
+    a.back(); time.sleep(1); a.tap(chr(0xf575)); time.sleep(2); a.shot('trimite'); a.tap('^Blur numere$'); time.sleep(3); a.shot('blur-merge')
+    done = a.wait('Nu s-au găsit numere|Finalizat|Exportul nu a mers', 400); a.shot('blur-gata'); a.say('blur', done and (done['text'] or done['desc']))
+    a.check(bool(done) and 'nu a mers' not in (done['text'] or done['desc']), 'exportul cu blur se termină')
+
+
 def clips_screen(a):
     a.put(lambda s: None); a.wait('^Pornește$', 25)
     a.tap('^Setări$')
@@ -909,6 +942,7 @@ SUITES = {
     'route': [first_run, route_only],
     'auto': [first_run, auto_drive],
     'trip': [first_run, killed],
+    'plates': [first_run, plates_gone],
     'old': [first_run, quick, settings_pages, offroad, no_frames],
     'settings': [first_run, quick, settings_pages, menu_screens, stop_reason],
     'themes': [first_run, themes],

@@ -1013,9 +1013,6 @@ function TripsSection() {
           <>
             <ToggleRow label={tr('Traseul complet')} hint={tr('Punctele GPS (1/s), pentru hartă și GPX.')} value={j.route} onChange={(route) => setJ({ route })} />
             <ToggleRow label={tr('Temperatură și baterie')} value={j.temps} onChange={(temps) => setJ({ temps })} />
-            {s.plates.save && (
-              <ToggleRow label={tr('Numere de înmatriculare')} hint={tr('Din clipurile drumului, doar local.')} value={j.plates} onChange={(plates) => setJ({ plates })} />
-            )}
           </>
         )}
         <ToggleRow
@@ -1131,20 +1128,6 @@ function PlatesSection() {
         value={p.blurOutgoing !== false}
         onChange={(blurOutgoing) => set({ blurOutgoing })}
       />
-      <ToggleRow
-        label={tr('Salvează numerele găsite')}
-        hint={tr('Numerele din clip sunt citite local (OCR) și salvate lângă clip, cu momentul apariției. Rămân doar pe telefon și se văd la ⓘ lângă clip și în pachetul de probă. Sunt date personale: folosește-le doar pentru incidente.')}
-        value={p.save}
-        onChange={(save) => set({ save, autoOnSave: save ? p.autoOnSave : false })}
-      />
-      {p.save && (
-        <ToggleRow
-          label={tr('Caută automat la fiecare clip salvat')}
-          hint={tr('Altfel, folosește „Caută numere” din detaliile clipului. Căutarea automată durează aproximativ cât clipul și consumă baterie.')}
-          value={p.autoOnSave}
-          onChange={(autoOnSave) => set({ autoOnSave })}
-        />
-      )}
     </Section>
   )
 }

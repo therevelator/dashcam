@@ -3,7 +3,7 @@ import * as Location from 'expo-location'
 import { hideVins } from './obd/elm'
 import { debugLog } from './debugLog'
 import { getSettings } from './settings'
-import { gMax, gPeaks, lastSample, readTrack, samplesBetween, signsIn } from './track'
+import { gMax, gPeaks, lastSample, samplesBetween, signsIn } from './track'
 import { type TeleTuple, teleBetween } from './telemetry'
 import type { TripSummary } from './trip'
 import { carTiltSince } from './offroad'
@@ -707,15 +707,4 @@ function prune() {
   if (!days) return
   const limit = Date.now() - days * 86_400_000
   for (const j of listJournals()) if (j.start < limit) deleteJournal(j.id)
-}
-
-/** Numerele găsite în clipurile drumului (citite din traseul fiecărui clip, cât timp clipul există). */
-export function journalPlates(j: Journal): { t: number; plate: string; clip: string }[] {
-  if (!getSettings().journal.plates) return []
-  const out: { t: number; plate: string; clip: string }[] = []
-  for (const c of j.clips) {
-    const tr = readTrack(c.path)
-    for (const [dt, plate] of tr?.plates ?? []) out.push({ t: tr!.start + dt, plate, clip: c.path })
-  }
-  return out.sort((a, b) => a.t - b.t)
 }

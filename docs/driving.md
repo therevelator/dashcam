@@ -65,7 +65,7 @@ Priority order: **accepted sign (yellow temporary signs included) > explicit map
 
 ## Journal
 
-Every trip, everything except video: events with time to the second and place, stops with duration and Google Maps link, signs, Stop/Yield checks, temperatures, battery, power, plates, clips, OBD values. Exports: see Trips. Stored in `Documents/journal/`.
+Every trip, everything except video: events with time to the second and place, stops with duration and Google Maps link, signs, Stop/Yield checks, temperatures, battery, power, clips, OBD values. Exports: see Trips. Stored in `Documents/journal/`.
 
 ## Driver score
 

@@ -124,7 +124,6 @@ interface NativeModule {
   concurrentCameraInfo?(): { api: number; feature: boolean; sets: string[] } | null
   playAlarm?(count: number, toneMs: number, gapMs: number, maxVolume: boolean): boolean
   getThermal?(): { batteryTempC: number | null; status: number | null; headroom?: number | null }
-  scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
   muteVideo?(input: string, output: string): Promise<string>
   evidenceKey?(): Promise<EvidenceKey>
   evidenceSign?(text: string): Promise<string>
@@ -455,14 +454,6 @@ export function concurrentStreamLimit(cameraId: string): { width: number; height
   } catch {
     return null
   }
-}
-
-export const scanPlatesAvailable = () => !!native?.scanPlates
-
-/** Numerele de înmatriculare din clip, cu momentul apariției (ms de la începutul clipului). */
-export function scanPlates(input: string, jobId: string): Promise<{ ms: number; text: string }[]> {
-  if (!native?.scanPlates) return Promise.reject(new Error(t('Modulul nativ lipsește')))
-  return native.scanPlates(input, jobId)
 }
 
 /**

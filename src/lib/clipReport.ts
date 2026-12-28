@@ -11,7 +11,7 @@ import { locale, t as tr } from '../i18n'
 
 /**
  * Raportul PDF din pachetul de probă: tot ce știm despre clip (loc, viteze, forța g, evenimente,
- * semne, numere, OBD) plus fișierele din arhivă cu amprentele lor. Doar HTML-ul; PDF-ul îl face
+ * semne, OBD) plus fișierele din arhivă cu amprentele lor. Doar HTML-ul; PDF-ul îl face
  * expo-print, din export.ts.
  */
 export interface ReportFile {
@@ -69,7 +69,7 @@ export function clipReportHtml(o: ClipReportInput): string {
   // cel mult o coloană pe probă, ca graficele clipurilor scurte să nu aibă goluri
   const bars = (v: [number, number][], span: number) => cols(v, span, Math.max(1, Math.min(120, Math.ceil(v.length / 2))))
   const samples = track ? cleanRoute(track.samples) : []
-  // `bare` = fișier făcut după, doar pentru numere: durata nu e cunoscută
+  // `bare` = fișier făcut după, fără date: durata nu e cunoscută
   if (track && track.end > track.start) {
     const span = track.end - track.start
     const st = clipStats({ ...track, samples })
@@ -153,10 +153,6 @@ export function clipReportHtml(o: ClipReportInput): string {
       section(tr('Poziție și viteză'), table([tr('Ora'), tr('Viteză'), tr('Forța g'), tr('Loc')], rows)),
     )
   } else body.push(`<p>${tr('Clipul nu are traseu GPS salvat.')}</p>`)
-
-  // numerele se pot căuta și după, în clipuri fără alte date
-  if (track?.plates?.length)
-    body.push(section(tr('Numere citite'), table([], track.plates.map(([ms, p]) => `<tr><td>${time(track.start + ms)}</td><td><b>${esc(p)}</b></td></tr>`))))
 
   const files = o.files.map((f) => {
     const state =

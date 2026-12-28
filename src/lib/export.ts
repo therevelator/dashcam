@@ -544,8 +544,6 @@ export function buildEvidence(
       if (track.g?.length) text(tr('forta_g.csv'), gCsv(track))
       if (track.signs?.length)
         text(tr('semne.csv'), [tr('timp_utc;secunda_in_clip;semn'), ...track.signs.map(([ms, l]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${tr(l)}`)].join('\n') + '\n')
-      if (track.plates?.length)
-        text(tr('numere.csv'), [tr('timp_utc;secunda_in_clip;numar'), ...track.plates.map(([ms, p]) => `${iso(track.start + ms)};${(ms / 1000).toFixed(1)};${p}`)].join('\n') + '\n')
       text(tr('traseu.json'), JSON.stringify(track))
       // răspunsurile OBD brute din intervalul clipului (doar cât mai sunt în memorie: ~30–60 min)
       const obdRows = track.end > track.start ? obdRowsBetween(track.start, track.end) : []
@@ -587,7 +585,6 @@ export function buildEvidence(
         journalHtml(trip.journal, mph, {
           tiles: withMap ? tiles : null,
           terrain: withMap ? terrain : null,
-          plates: (track?.plates ?? []).map(([ms, plate]) => ({ t: track!.start + ms, plate })),
           clipExists,
           clip: { trip: trip.trip },
         })

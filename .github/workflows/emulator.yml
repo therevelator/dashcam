@@ -76,6 +76,7 @@ jobs:
           - { api: 34, suite: camoff, gpu: swangle_indirect }
           - { api: 34, suite: way, gpu: swangle_indirect }
           - { api: 34, suite: camp }
+          - { api: 34, suite: plates }
           - { api: 34, suite: flow }
           - { api: 34, suite: slope }
           - { api: 34, suite: expo }

@@ -276,12 +276,8 @@ export interface OverlaySettings {
   obd?: boolean
 }
 
-/** Numerele de înmatriculare găsite în clipuri, salvate doar pe telefon, lângă clip. */
+/** Numerele de înmatriculare ale altora: doar ascunse, nu se citesc și nu se salvează. */
 export interface PlatesSettings {
-  /** se pot căuta și salva (din detaliile clipului) */
-  save: boolean
-  /** caută automat în fiecare clip salvat / de impact (durează, consumă baterie) */
-  autoOnSave: boolean
   /** numerele altora pixelate în ce pleacă singur din telefon: cadrele Live și clipurile trimise pe Telegram */
   blurOutgoing: boolean
 }
@@ -391,8 +387,6 @@ export interface JournalSettings {
   route: boolean
   /** temperaturi și baterie pe parcurs */
   temps: boolean
-  /** numerele de înmatriculare găsite în clipurile drumului */
-  plates: boolean
   /** câte zile păstrăm jurnalele; 0 = pentru totdeauna */
   keepDays: number
 }
@@ -401,8 +395,6 @@ export interface JournalSettings {
 export interface PrivacySettings {
   /** după câte zile telemetria brută (forța g pe axe, valorile OBD pe secundă) se scoate din traseele clipurilor; 0 = niciodată */
   rawTelemetryDays: number
-  /** după câte zile numerele de înmatriculare citite se șterg din trasee; 0 = niciodată */
-  platesDays: number
   /** lanțul de amprente SHA-256 la fiecare segment (pentru pachetul de probă) */
   integrity: boolean
   /** clipurile trimise din aplicație pleacă fără sunet (pachetul de probă păstrează originalul) */
@@ -791,7 +783,7 @@ export const defaultSettings = (): AppSettings => ({
     obd: true,
   },
   overlayPhotos: false,
-  plates: { save: false, autoOnSave: false, blurOutgoing: true },
+  plates: { blurOutgoing: true },
   thermal: {
     enabled: true,
     pauseSigns: true,
@@ -801,8 +793,8 @@ export const defaultSettings = (): AppSettings => ({
     warmC: 45,
     earlyWarning: true,
   },
-  journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
-  privacy: { rawTelemetryDays: 30, platesDays: 7, integrity: true, muteExports: false, liveObd: true, liveTelemetry: true },
+  journal: { enabled: true, route: true, temps: true, keepDays: 90 },
+  privacy: { rawTelemetryDays: 30, integrity: true, muteExports: false, liveObd: true, liveTelemetry: true },
   // la o instalare nouă nu pleacă nimic din telefon până nu cere omul (vezi liveAsk)
   live: { enabled: false, videoWhileDriving: true, port: 8080, key: '', telegramLocation: true, tunnel: false },
   surveillance: {
@@ -940,6 +932,10 @@ function unifyOld(merged: AppSettings, parsed: Partial<AppSettings>) {
     merged.loopGb4k = merged.loopGb1080 = gb
     merged.loopOneMigrated = true
   }
+  // citirea numerelor de înmatriculare a fost scoasă; din plates rămâne doar blurul
+  drop(merged.plates, 'save', 'autoOnSave')
+  drop(merged.journal, 'plates')
+  drop(merged.privacy, 'platesDays')
   drop(merged, 'photoOverlay', 'tripStats', 'obdHudMax')
 }
 
