@@ -3,7 +3,8 @@ import { Platform } from 'react-native'
 import type { CameraVideoOutput, Recorder } from 'react-native-vision-camera'
 import { debugLog } from '../lib/debugLog'
 import { notify } from '../lib/events'
-import { adoptRecording, type ClipPlace, enforceLoopLimit, enforceParkingLimit, isParkingName, keepFile, markActive, newLoopFilePath, unmarkActive } from '../lib/storage'
+import { adoptRecording, type ClipPlace, enforceLoopLimit, enforceParkingLimit, finishProtected, isParkingName, keepFile, markActive, newLoopFilePath, noSpace, unmarkActive } from '../lib/storage'
+import { claimClip, isProtected, protectClip, releaseClip, unprotectClip } from '../lib/protect'
 import { writeTrack } from '../lib/track'
 import { devSegmentClosed } from '../lib/devMetrics'
 import { frameStats } from '../../modules/dashcam-storage/src'
@@ -118,6 +119,17 @@ const isStuckError = (e: Error) => /START_TIMEOUT|already|in progress/i.test(e.m
 const isParkingReason = (reason: string) => /^(Parcare|Parking)/.test(reason)
 /** motive care duc clipul în Impact; restul (salvare manuală, frânare bruscă) merg în Salvate */
 const isImpactReason = (reason: string) => /^(Impact|Parcare|Parking)/.test(reason)
+/** cât de des se verifică, în timpul unui segment, dacă altceva a umplut telefonul */
+const SPACE_MS = 30_000
+
+/** clipul e de păstrat: scris pe disc acum, ca o închidere bruscă să nu-l lase în buclă */
+function guard(path: string, reason: string, label?: string) {
+  const parked = isParkingName(path.split('/').pop() ?? '')
+  // ultimul clip de pe drum nu e un eveniment din parcare: rămâne în buclă
+  if (!parked && isParkingReason(reason)) return
+  const impact = isImpactReason(reason)
+  protectClip(path, { impact, prefix: impact && !parked ? 'IMPACT' : undefined, label: label ?? (/_FATA\.(mp4|mov)$/i.test(path) ? tr('FAȚĂ') : undefined) })
+}
 
 /**
  * Înregistrare în buclă: segmente de `segmentSec` secunde, fiecare într-un fișier separat.
@@ -160,6 +172,7 @@ export function useLoopRecorder(opts: Options) {
   const gap = useRef<{ since: number; why: string; quiet: boolean } | null>(null)
   const progress = useRef({ id: 0, sec: -1 })
   const lastWhy = useRef('')
+  const spaceAt = useRef(0)
   /** următoarea încercare programată (ms); până atunci paznicul nu se bagă */
   const retryAt = useRef(0)
   /** segmentul oprit de noi (stop / tăiere după eveniment / schimbare de cameră): nu e „scurt” */
@@ -177,11 +190,14 @@ export function useLoopRecorder(opts: Options) {
       // segmentul n-a apucat să scrie nimic (ex. camera din față a pornit și s-a oprit imediat)
       console.warn('Clipul nu există, nu se poate salva:', path)
       if (previousPath.current && toPath(previousPath.current) === path) previousPath.current = null
+      unprotectClip(path)
       return
     }
     const parked = isParkingName(path.split('/').pop() ?? '')
     // ultimul clip de pe drum nu e un eveniment din parcare: rămâne în buclă
     if (!parked && isParkingReason(reason)) return
+    // îl mută deja reîncercarea (finishProtected)
+    if (!claimClip(path)) return
     try {
       // întâi amprenta din lanț (clipul original), apoi mutarea / ștampila
       await whenHashed(path)
@@ -196,7 +212,10 @@ export function useLoopRecorder(opts: Options) {
       optsRef.current.onClipKept?.(kept.path, reason, isEventClip)
     } catch (e) {
       exported.current.delete(path)
-      notify(tr('Salvarea clipului a eșuat: {message}', { message: (e as Error).message }), 'error')
+      // rămâne pe lista clipurilor de păstrat: nu se șterge și se încearcă din nou la următorul segment
+      notify(tr('Clipul nu s-a putut muta la păstrare ({message}). Nu se șterge; încerc din nou.', { message: (e as Error).message }), 'error')
+    } finally {
+      releaseClip(path)
     }
   }, [])
 
@@ -230,6 +249,8 @@ export function useLoopRecorder(opts: Options) {
       }
       markActive(seg.path)
       markActive(seg.recPath)
+      if (seg.locked) guard(seg.path, lastReason.current, o.label)
+      if (!o.silent) void finishProtected()
       try {
         await withTimeout(
           recorder.startRecording(
@@ -310,7 +331,7 @@ export function useLoopRecorder(opts: Options) {
       writeTrack(path, seg.startedAt, Date.now())
       devSegmentClosed(path, seg.startedAt, frameStats)
       previousPath.current = path
-      if (seg.locked) void exportClip(path, seg.id === eventSegId.current)
+      if (seg.locked || isProtected(path)) void exportClip(path, seg.id === eventSegId.current)
       const ranMs = Date.now() - seg.startedAt
       debugLog('D', 'filmare', `segment ${seg.id} închis după ${Math.round(ranMs / 1000)} s`, path.split('/').pop())
       const ours = stoppedByUs.current.delete(seg.id)
@@ -382,6 +403,14 @@ export function useLoopRecorder(opts: Options) {
     if (!want.current || !o.videoOutput) return
     const now = Date.now()
     const seg = current.current
+    // altă aplicație a umplut telefonul în mijlocul segmentului: facem loc acum, nu la următorul
+    if (!o.silent && now - spaceAt.current > SPACE_MS) {
+      spaceAt.current = now
+      if (noSpace()) {
+        if (o.place === 'parking') enforceParkingLimit()
+        enforceLoopLimit(o.maxLoopBytes, previousPath.current ? [previousPath.current] : [])
+      }
+    }
     if (seg) {
       let sec = -1
       try {
@@ -520,15 +549,24 @@ export function useLoopRecorder(opts: Options) {
       if (!pendingImpact || isImpactReason(reason)) lastReason.current = reason
       // în fereastra de suprapunere, segmentul anterior încă scrie: îl marcăm și se salvează când se închide
       const old = retiring.current
-      if (old) old.locked = true
+      const why = lastReason.current
+      const label = optsRef.current.label
+      if (old) {
+        old.locked = true
+        guard(old.path, why, label)
+      }
       const prev = old ? null : previousPath.current
-      if (prev) void exportClip(prev, !seg)
+      if (prev) {
+        guard(prev, why, label)
+        void exportClip(prev, !seg)
+      }
       if (!seg) {
         if (optsRef.current.silent) return
         notify(prev ? tr('{reason}: ultimul clip a fost salvat', { reason }) : tr('Înregistrarea e oprită: nu există clip de salvat'), prev ? 'save' : 'error')
         return
       }
       seg.locked = true
+      guard(seg.path, why, label)
       eventSegId.current = seg.id
       lockUntil.current = Date.now() + postEventSec * 1000
       setSavingUntil(lockUntil.current)

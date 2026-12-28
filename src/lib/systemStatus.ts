@@ -5,7 +5,8 @@ import { Linking, PermissionsAndroid, Platform } from 'react-native'
 import { VisionCamera } from 'react-native-vision-camera'
 import { openSystemSetting, systemStatus } from '../../modules/dashcam-storage/src'
 import { getSettings } from './settings'
-import { formatBytes, sdProblem, sdVolume } from './storage'
+import { cutRun, exitText } from './lastRun'
+import { formatBytes, keptTooMuch, sdProblem, sdVolume } from './storage'
 import { t } from '../i18n'
 
 /**
@@ -94,19 +95,20 @@ export async function checkSystem(): Promise<SystemCheck[]> {
   try {
     const p = await Location.getForegroundPermissionsAsync()
     const granted = p.granted
+    const rough = p.ios?.accuracy === 'reduced' || p.android?.accuracy === 'coarse'
     out.push({
       id: 'location',
       title: t('Locație'),
       why: t('Viteza, traseul călătoriei, limitele de viteză și ștampila de pe video.'),
       status: granted
-        ? Platform.OS === 'ios' && p.ios?.accuracy === 'reduced'
+        ? rough
           ? t('Permisă, dar cu locație aproximativă: viteza și traseul nu sunt exacte')
           : t('Acces permis')
         : t('Acces refuzat'),
-      level: granted ? (p.ios?.accuracy === 'reduced' ? 'warn' : 'ok') : 'bad',
-      hint: Platform.OS === 'ios' && granted && p.ios?.accuracy === 'reduced' ? t('Setări → IronGate Drive → Localizare → Locație precisă') : undefined,
+      level: granted ? (rough ? 'warn' : 'ok') : 'bad',
+      hint: !granted || !rough ? undefined : isAndroid ? t('Informații aplicație → Permisiuni → Locație → Folosește locația exactă') : t('Setări → IronGate Drive → Localizare → Locație precisă'),
       fix:
-        granted && p.ios?.accuracy !== 'reduced'
+        granted && !rough
           ? undefined
           : p.canAskAgain && !granted
             ? () => Location.requestForegroundPermissionsAsync().catch(() => null)
@@ -179,9 +181,10 @@ export async function checkSystem(): Promise<SystemCheck[]> {
     out.push({
       id: 'overlay',
       title: t('Afișare peste alte aplicații'),
-      why: t('Permite aplicației să revină singură în prim-plan (pornire automată, widget) și ajută la stabilitatea înregistrării continue în fundal.'),
+      why: t('Lasă aplicația să se deschidă singură la încărcător sau după repornirea telefonului (Setări → Sistem).'),
       status: ok ? t('Permisă') : t('Nepermisă'),
-      level: ok ? 'ok' : 'warn',
+      // fără deschiderea la încărcător nimeni n-are nevoie de ea
+      level: ok ? 'ok' : s.autoOpen ? 'warn' : 'info',
       fix: ok ? undefined : () => openAndroid('overlay'),
     })
   }
@@ -223,6 +226,32 @@ export async function checkSystem(): Promise<SystemCheck[]> {
       fix: level !== 'ok' && isAndroid ? () => openAndroid('storage') : undefined,
     })
   } catch {}
+
+  // ---- clipurile care nu se șterg singure ----
+  try {
+    const kept = keptTooMuch()
+    if (kept)
+      out.push({
+        id: 'kept',
+        title: t('Impact și Salvate'),
+        why: t('Nu se șterg niciodată singure, iar bucla rămâne cu tot mai puțin loc.'),
+        status: t('Ocupă {0}, peste jumătate din loc', { 0: formatBytes(kept) }),
+        level: 'warn',
+        hint: t('Clipuri → Impact și Salvate: șterge ce nu îți mai trebuie'),
+      })
+  } catch {}
+
+  // ---- ultima întrerupere ----
+  const cut = cutRun()
+  if (cut)
+    out.push({
+      id: 'cut',
+      title: t('Ultima întrerupere'),
+      why: t('Aplicația s-a închis cât lucra, nu ai oprit-o tu.'),
+      status: `${new Date(cut.at).toLocaleString()}: ${exitText(cut.cause)}`,
+      level: 'warn',
+      fix: isAndroid && cut.cause === 'killed' ? () => openAndroid('battery') : undefined,
+    })
 
   // ---- Android: card SD (doar dacă există sau e ales) ----
   if (isAndroid) {

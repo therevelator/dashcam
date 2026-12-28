@@ -1,6 +1,7 @@
 import { File, Paths } from 'expo-file-system'
 import { t as tr } from '../i18n'
 import { journalEnd, journalRestore, journalSnapshot } from './journal'
+import { cutRun, exitText } from './lastRun'
 import { scoreJournal } from './score'
 import { restoreSamples, samplesSince, type TrackSample } from './track'
 import { endTrip, setTripScore, tripActive, tripRestore, tripSnapshot } from './trip'
@@ -86,7 +87,7 @@ function recover(offroad: boolean) {
     tripRestore(trip)
     if (journal) journalRestore(journal)
     const s = endTrip(end)
-    const j = journalEnd(s, tr('aplicația a fost închisă în timpul drumului'), end)
+    const j = journalEnd(s, tr('aplicația s-a închis în timpul drumului: {why}', { why: exitText(cutRun()?.cause ?? 'unknown') }), end)
     if (s && j && !s.offroad) setTripScore(s, scoreJournal(j).total)
   } catch (e) {
     console.warn('Drumul rămas deschis nu s-a putut citi', e)

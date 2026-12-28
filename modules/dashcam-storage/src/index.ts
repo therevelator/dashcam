@@ -92,6 +92,7 @@ interface NativeModule {
   frameStats?(input: string): Promise<FrameStats>
   debugNativeLog?(maxLines: number, level: string): Promise<string>
   exitReasons?(): string[]
+  setAutoOpen?(on: boolean): void
   videoThumbnail?(input: string, output: string, atMs: number): boolean
   isPlugged?(): boolean | null
   systemStatus?(): NativeSystemStatus | null
@@ -508,6 +509,8 @@ export interface NativeSystemStatus {
   canDrawOverlays: boolean | null
   /** GPS-ul (furnizorul gps) e pornit */
   gpsEnabled: boolean | null
+  /** de când e pornit telefonul, ms */
+  uptimeMs?: number
 }
 
 export type SystemSettingKind = 'battery' | 'overlay' | 'powerSave' | 'location' | 'notifications' | 'storage' | 'app'
@@ -746,6 +749,15 @@ export function getSecureValue(key: string): string | null {
 /** ultimele rânduri din jurnalul sistemului, doar ale aplicației noastre; '' = nu se poate citi */
 export function nativeDebugLog(maxLines: number, level: 'D' | 'W'): Promise<string> {
   return Promise.resolve(native?.debugNativeLog?.(maxLines, level) ?? '').catch(() => '')
+}
+
+/** Android: la încărcător sau după repornire, aplicația se deschide singură (cere „Afișare peste alte aplicații”) */
+export function setAutoOpen(on: boolean) {
+  try {
+    native?.setAutoOpen?.(on)
+  } catch (e) {
+    console.warn('Deschiderea la încărcător', e)
+  }
 }
 
 /** de ce s-a închis aplicația ultimele dăți (Android 11+) */

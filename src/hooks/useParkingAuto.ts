@@ -15,9 +15,9 @@ const kmhOf = (g: GpsFix | null) => (g?.speed != null && g.speed >= 0 ? g.speed 
 const BREAK_MS = 5 * 60_000
 
 /**
- * Mașina oprită cu filmarea pornită și plecarea din Parcare. Filmarea nu se oprește niciodată de aici:
- * la benzinărie merge mai departe, doar călătoria intră în pauză, iar după `parking.resumeMin` se încheie.
- * În Parcare se intră doar din buton; la plecare se trece singur pe condus.
+ * Mașina oprită cu filmarea pornită și plecarea din Parcare. Cât nu e Parcare, filmarea continuă:
+ * călătoria intră în pauză după 5 min, iar după `parking.resumeMin` se încheie. După `parking.autoMin` pe loc
+ * se trece pe Parcare (dacă `canPark`); la plecare se trece singur pe condus.
  */
 export function useParkingAuto(o: {
   gps: GpsFix | null
@@ -26,6 +26,10 @@ export function useParkingAuto(o: {
   driving: boolean
   /** mașina stă de la `since` și nu mai pleacă: călătoria se încheie; false = a plecat din nou */
   onLongStop: (since: number | false) => void
+  /** telefonul e în suport (pe ecran sau în priză), nu în buzunarul cuiva */
+  canPark: () => boolean
+  /** mașina stă de la `since` destul cât să trecem pe Parcare */
+  onPark: (since: number) => void
   /** modul din care s-a intrat în Parcare */
   driveModeRef: { current: string }
 }) {
@@ -40,6 +44,7 @@ export function useParkingAuto(o: {
     let last: GpsFix | null = null
     let kmh: number | null = null
     let long = false
+    let asked = false
     const id = setInterval(() => {
       const now = Date.now()
       const g = ref.current.gps
@@ -52,7 +57,15 @@ export function useParkingAuto(o: {
           journalEvent('halt', t('Mașina a plecat; călătoria continuă'))
         }
         if (long) ref.current.onLongStop(false)
-        long = false
+        long = asked = false
+        return
+      }
+      const auto = getSettings().parking.autoMin
+      if (auto && !asked && now - since >= auto * 60_000 && ref.current.canPark()) {
+        asked = true
+        journalEvent('halt', t('Mașina stă de {0} min: trecere pe Parcare', { 0: auto }))
+        notify(t('Mașina stă de {0} min: trecere pe Parcare', { 0: auto }))
+        ref.current.onPark(since)
         return
       }
       if (long) return

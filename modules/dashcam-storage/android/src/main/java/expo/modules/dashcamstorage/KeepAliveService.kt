@@ -92,6 +92,7 @@ class KeepAliveService : Service() {
 
   /** aplicația ștearsă din lista de aplicații recente = închisă: clipul și călătoria se încheie, apoi ne oprim */
   override fun onTaskRemoved(rootIntent: Intent?) {
+    AutoOpen.closedByUser(this)
     onQuit?.invoke("closed")
     main.postDelayed(closing, 20_000)
   }
