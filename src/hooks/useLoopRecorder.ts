@@ -155,6 +155,8 @@ export function useLoopRecorder(opts: Options) {
   const stuckRounds = useRef(0)
   /** paznicul: ultima dată când clipul chiar a crescut, de unde e golul de acum și cât era scris */
   const wroteAt = useRef(0)
+  /** ultima clipă în care camera era oprită cu voia sistemului */
+  const pausedAt = useRef(0)
   const gap = useRef<{ since: number; why: string; quiet: boolean } | null>(null)
   const progress = useRef({ id: 0, sec: -1 })
   const lastWhy = useRef('')
@@ -370,6 +372,7 @@ export function useLoopRecorder(opts: Options) {
     setIsRecording(true)
     const g = gap.current
     gap.current = null
+    lastWhy.current = ''
     if (g) optsRef.current.onGapEnd?.(g.since, g.why, g.quiet)
   }
 
@@ -390,14 +393,18 @@ export function useLoopRecorder(opts: Options) {
         return wrote()
       }
     }
-    const silent = now - wroteAt.current
     if (o.paused) {
-      if (silent > SILENT_MS) gap.current ??= { since: wroteAt.current, why: tr('aplicația nu era pe ecran'), quiet: true }
+      pausedAt.current = now
+      if (now - wroteAt.current > SILENT_MS) gap.current ??= { since: wroteAt.current, why: tr('aplicația nu era pe ecran'), quiet: true }
       return
     }
+    // la întoarcerea pe ecran, camera are și ea câteva secunde să pornească
+    const silent = now - Math.max(wroteAt.current, pausedAt.current)
     if (silent < SILENT_MS) return
-    if (!gap.current) {
-      gap.current = { since: wroteAt.current, why: lastWhy.current || (o.ready ? tr('camera nu trimite imagine la înregistrare') : tr('camera nu răspunde')), quiet: false }
+    // un gol început cu aplicația în fundal devine unul adevărat dacă nici acum nu se scrie
+    if (!gap.current || gap.current.quiet) {
+      const why = lastWhy.current || (o.ready ? tr('camera nu trimite imagine la înregistrare') : tr('camera nu răspunde'))
+      gap.current = gap.current ? { since: gap.current.since, why: `${gap.current.why}, ${why}`, quiet: false } : { since: wroteAt.current, why, quiet: false }
       setIsRecording(false)
       o.onGap?.(gap.current.since, gap.current.why)
     }

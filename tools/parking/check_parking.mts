@@ -72,9 +72,31 @@ assert.equal(drive([[5, null, true], [5, null, false], [10, 40]], { stop: 'user'
 const w = new AutoDrive()
 w.stopped(0, true)
 const tick = (now: number, recording: boolean, kmh = 50) => w.feed({ now, kmh, accuracy: 10, plugged: true, recording, autoRecord: true, autoResume: true })
+tick(500, false)
 assert.equal([tick(1000, true), tick(2000, false), tick(5000, false), tick(6000, false), tick(24_000, false), tick(25_500, false)].join(), ',,record,,,record', 'cere o dată, apoi abia după 20 s')
 w.block()
 assert.equal([tick(60_000, false), tick(64_000, false)].join(), ',', 'după Finish din Offroad nu pornește nimic')
+
+// după Oprește, camera mai raportează o clipă că filmează, cât se închide clipul: nu e o pornire nouă
+const v = new AutoDrive()
+const tock = (now: number, recording: boolean, kmh = 50) => v.feed({ now, kmh, accuracy: 10, plugged: true, recording, autoRecord: true, autoResume: true })
+const span = (from: number, to: number, recording: boolean, kmh?: number) => {
+  for (let s = from; s < to; s++) {
+    const r = tock(s * 1000, recording, kmh)
+    if (r) return `${r} ${s}`
+  }
+  return null
+}
+span(0, 60, true)
+v.stopped(60_000, true)
+assert.equal(span(60, 62, true) ?? span(62, 600, false), null, 'oprită din mers: clipul care se închide nu o repornește')
+assert.equal(span(600, 660, false, 0) ?? span(660, 670, false), 'resume 663', 'apoi stă și pleacă: reia')
+span(670, 700, true)
+v.block()
+assert.equal(span(700, 702, true) ?? span(702, 720, false, 0) ?? span(720, 800, false), null, 'Finish din Offroad: nici clipul care se închide nu o repornește')
+span(800, 810, false, 0)
+span(810, 820, true)
+assert.equal(span(820, 830, false), 'record 823', 'pornită de tine după Finish: regulile obișnuite')
 
 assert.deepEqual([batteryTooLow(0.1, false, 10), batteryTooLow(0.11, false, 10), batteryTooLow(0.05, true, 10), batteryTooLow(-1, false, 10)], [true, false, false, false], 'pragul bateriei')
 console.log('OK parcare și pornire automată')

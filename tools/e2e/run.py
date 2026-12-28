@@ -313,7 +313,12 @@ def auto_drive(a):
     a.check('călătoria e în pauză, filmarea continuă' in log(), 'călătoria intră în pauză'); a.gps.kmh = 50; time.sleep(15); a.check('călătoria continuă' in log().split('călătoria e în pauză')[-1], 'la plecare călătoria continuă')
     a.start(); time.sleep(5); sh('dumpsys battery reset')
     # oprirea se poate anula
-    a.tap('^Oprește$'); a.shot('oprire-intreaba'); a.tap('^Continuă filmarea$'); time.sleep(7); a.check(bool(a.find('^Oprește$')) and grows(), 'oprirea anulată: filmează mai departe')
+    # emulatorul caută pe ecran mai încet de 5 s: aflăm întâi unde sunt butoanele, apoi atingem din memorie
+    hit = lambda n: n and sh('input swipe {0} {1} {0} {1} 90'.format((n['b'][0] + n['b'][2]) // 2, (n['b'][1] + n['b'][3]) // 2))
+    stop = a.wait('^Oprește$'); hit(stop); more = a.wait('^Continuă filmarea$', 4); hit(more); a.check(bool(more), 'oprirea întreabă'); time.sleep(8); close()
+    if a.find('^Pornește$'): a.tap('^Pornește$'); time.sleep(10)
+    stops = log().count('butonul REC'); hit(stop); time.sleep(1.5); a.shot('oprire-intreaba') if not more else hit(more); time.sleep(9)
+    a.check(log().count('butonul REC') == stops and bool(a.find('^Oprește$')) and grows(), 'oprirea anulată: filmează mai departe, fără întrerupere')
     a.tap('^Oprește$'); a.check(bool(a.wait('^Pornește$', 15)), 'fără anulare se oprește după 5 s'); time.sleep(20); close()
     a.check(not grows(), 'oprită din mers rămâne oprită cât merge mașina'); a.check(keep(), 'serviciul așteaptă plecarea')
     # Auto-resume din fundal
@@ -324,7 +329,10 @@ def auto_drive(a):
     sh('pkill cameraserver'); time.sleep(75); a.shot('dupa-camera-cazuta'); a.check(grows(10) and bool(a.find('^Oprește$')), 'camera căzută: filmarea se reface singură')
     a.say(*['\n  ' + l for l in log().splitlines() if re.search('Recorder|Camera|camera|Nu se|filmat|segment', l)][-40:])
     # baterie sub prag, scos din priză
-    sh('dumpsys battery unplug'); sh('dumpsys battery set level 9'); time.sleep(25); a.shot('baterie-mica'); a.check(bool(a.wait('^Pornește$', 10)) and not grows(), 'la 9% scos din priză filmarea se oprește'); close()
+    sh('dumpsys battery unplug'); sh('dumpsys battery set level 9'); time.sleep(20); a.shot('baterie-mica')
+    # Android întreabă de economisirea bateriei, peste aplicație
+    if not a.nodes(): a.back(); time.sleep(2)
+    a.check(bool(a.wait('^Pornește$', 10)) and not grows(), 'la 9% scos din priză filmarea se oprește'); close()
     a.check('baterie 9%' in log(), 'motivul e în jurnal'); time.sleep(25); a.check(not grows(), 'sub prag nu pornește nici în mers')
     a.tap('^Pornește$'); time.sleep(1); a.shot('baterie-refuz'); a.check(not grows(), 'sub prag nu pornește nici din buton')
     a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(8); a.shot('baterie-offroad'); a.check('current' not in sh(f'ls {FILES}/offroad 2>/dev/null') and not a.find('^Încheie$'), 'sub prag nu pornește traseul Offroad')

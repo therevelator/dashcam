@@ -19,7 +19,8 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 - 🧪 **Auto exposure** measured on the road, or your own value; zoom up to 3x; photos at full resolution.
 - 🧪 **Background**: Android keeps filming with another app open or the screen off; iPhone keeps the trip, not the video.
 - 🧪 **Camera off**: map, sensor dashboard or OBD dashboard instead of the picture; Record then keeps the trip without video.
-- 🧪 **Care for the phone**: heat protection in steps, clean stop when power is lost, start with the charger or the car's Bluetooth, SD card, recovery of a trip after a crash.
+- 🧪 **Care for the phone**: heat protection in steps, SD card, recovery of a trip after a crash.
+- 🧪 **Films by itself**: starts when the car moves, goes on while you stand, resumes after a stop, recovers when the camera gets stuck, and stops at the battery level you choose.
 
 ### Driving ([docs](docs/driving.md))
 
@@ -42,7 +43,7 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 ### Parking ([docs](docs/parking.md))
 
 - ✅ / 🧪 Person (iPhone) or motion (Android) detection, tilt and hit detection, with a clip of what happened.
-- 🧪 Alerts filtered against false alarms; the **P** button, or by itself after 5 minutes standing; the trip continues if you are back within 20 minutes.
+- 🧪 Alerts filtered against false alarms; the **P** button; the trip continues if you are back within 20 minutes.
 - 🧪 Parking clips have their own space and clean up by themselves.
 
 ### Car and sensors
@@ -71,7 +72,7 @@ The short version. Every step, with the exact names on screen, is in [docs/user-
 | I want to | Steps |
 |---|---|
 | [Start for the first time](docs/user-flows.md#1-first-start-) | language → permissions → *System status*, *Fix* what is not green → camera |
-| [Record a drive](docs/user-flows.md#2-record-a-drive-) | **Record** → drive → Record again → *Trip summary* |
+| [Record a drive](docs/user-flows.md#2-record-a-drive-) | Open the app → drive (starts by itself 🧪, or press **Record**) → Record again → *Trip summary* |
 | [Save a clip](docs/user-flows.md#3-save-a-clip-) | triple tap, or *Quick access → Save clip* |
 | [Leave the phone watching the parked car](docs/user-flows.md#4-park-and-leave-the-phone-watching-) | **P** → leave → alert on Telegram → **Resume driving**, or just drive off |
 | [Send a clip](docs/user-flows.md#5-find-and-send-a-clip-) | *Menu → Clips* → share → overlay, blur or evidence pack |
@@ -123,7 +124,7 @@ IronGate Drive e o aplicație de dashcam pentru Android și iPhone. Interfața e
 
 | Vreau să | Pași |
 |---|---|
-| Înregistrez un drum | **Record** → conduc → Record din nou → rezumatul călătoriei |
+| Înregistrez un drum | deschid aplicația → conduc (pornește singură 🧪, sau apăs **Record**) → Record din nou → rezumatul călătoriei |
 | Salvez un clip | triplu tap pe imagine sau *Acces rapid → Salvează clipul* |
 | Las telefonul de pază în parcare | **P** → plec → alertă pe Telegram → **Reia condusul** sau pornesc pur și simplu |
 | Trimit un clip | *Meniu → Clipuri* → partajare → overlay, blur sau pachet de probe |
