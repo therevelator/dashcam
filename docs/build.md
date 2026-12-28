@@ -24,7 +24,7 @@ On every push to `main`:
 | `typecheck` | TypeScript + i18n check (warning only) |
 | `android` | `IronGateDrive.apk`: release, signed with the Expo debug key, installs directly |
 | `android-test` | `IronGateDrive-test.apk` with developer mode, artifact only (14 days) |
-| `ios` | `IronGateDrive-unsigned.ipa` (built on an Intel Mac runner, `macos-26-intel`: GitHub cancels jobs that wait 15 min for its scarce arm64 Macs) |
+| `ios` | `IronGateDrive-unsigned.ipa` |
 | `release` | GitHub release `build-N` with the APK and IPA |
 
 Concurrency cancels an older run on the same branch, so a manual run gets cancelled by a later push. Wait for the push run instead.
