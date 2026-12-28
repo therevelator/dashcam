@@ -8,6 +8,7 @@ import { BackHandler, Linking, Modal, PermissionsAndroid, Platform, Pressable, S
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera'
 import { colors } from './src/components/ui'
+import { StopUndo } from './src/components/StopUndo'
 import { Toasts } from './src/components/Toasts'
 import { CameraScreen } from './src/screens/CameraScreen'
 import { ClipsScreen, type ClipsTab, isTripsTab } from './src/screens/ClipsScreen'
@@ -255,6 +256,7 @@ export default function App() {
         <Modal visible={!!finished} animationType="slide" supportedOrientations={ALL_ORIENTATIONS} onRequestClose={closeFinished}>
           {finished && <TrailReport fresh start={finished.start} end={finished.end} onClose={closeFinished} />}
         </Modal>
+        <StopUndo />
         <Toasts />
       </View>
     </SafeAreaProvider>

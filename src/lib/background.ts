@@ -11,7 +11,8 @@ import { debugLog } from './debugLog'
  */
 export const CAMERA_IN_BACKGROUND = Platform.OS === 'android'
 
-export type Doing = 'drive' | 'parking' | 'offroad'
+/** `wait` = filmarea s-a oprit și așteptăm plecarea (Auto-resume): doar GPS-ul, fără cameră */
+export type Doing = 'drive' | 'parking' | 'offroad' | 'wait'
 
 /** după oprire: clipul se închide, călătoria se încheie și pleacă pe Telegram */
 const RELEASE_MS = 15_000
@@ -45,9 +46,11 @@ let release: ReturnType<typeof setTimeout> | null = null
 export function keepInBackground(doing: Doing) {
   if (release) clearTimeout(release)
   release = null
-  const title = doing === 'drive' ? t('Se înregistrează drumul') : doing === 'parking' ? t('Parcare: supraveghere activă') : t('Offroad: se înregistrează traseul')
+  const title =
+    doing === 'drive' ? t('Se înregistrează drumul') : doing === 'parking' ? t('Parcare: supraveghere activă') : doing === 'wait' ? t('Filmarea e oprită') : t('Offroad: se înregistrează traseul')
+  const text = doing === 'wait' ? t('Reia singură când pleacă mașina, în cel mult 30 de minute.') : t('Merge și cu altă aplicație deschisă sau cu ecranul stins. Atinge ca să revii.')
   // traseul Offroad se încheie doar cu Încheie, din aplicație
-  keepAlive.start(title, t('Merge și cu altă aplicație deschisă sau cu ecranul stins. Atinge ca să revii.'), doing === 'offroad' ? null : t('Oprește'))
+  keepAlive.start(title, text, doing === 'offroad' ? null : t('Oprește'))
   set(true)
 }
 
