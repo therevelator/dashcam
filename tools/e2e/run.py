@@ -902,6 +902,38 @@ def exposure(a):
     a.put(lambda s: (s.update(activeModeId='zi'), s['exposureCtl'].update(comp=None)))
 
 
+
+def signs(a):
+    """semnele pe bune: modelul publicat se descarcă, rulează pe camera emulatorului și citește semnul din poza de test"""
+    log = lambda: (time.sleep(3), sh(f'cat {FILES}/debug/*.log'))[1]
+    moved = lambda: log().count('se analizează imaginea de pe ecran')
+    off = lambda: 'Semnele s-au oprit' in log()
+    # fără internet: prima descărcare pică, iar când revine netul o reia singură aplicația, fără nicio atingere
+    sh('cmd connectivity airplane-mode enable'); time.sleep(5)
+    a.put(lambda s: s['signs'].update(enabled=True)); a.wait('^Pornește$', 40)
+    a.check(bool(a.wait('^Semne: descărcarea a eșuat$', 120)), 'fără internet scrie pe ecran că descărcarea a eșuat'); a.shot('fara-internet')
+    sh('cmd connectivity airplane-mode disable'); t0 = time.time()
+    ok = a.wait('^Semne active$', 800)
+    a.say('după', round(time.time() - t0), 's', a.texts()); a.shot('semne-active')
+    a.check(bool(ok), 'modelul se descarcă singur după ce revine internetul, iar pastila arată Semne active')
+    if not ok:
+        a.start(); a.stop(); a.start(); a.wait('^Semne active$', 180)
+    # telefonul chiar analizează, din cadrele camerei
+    n0 = moved(); a.say('treceri pe imaginea de pe ecran', n0, 'oprite de aplicație', off())
+    a.check(n0 == 0, 'semnele citesc cadrele camerei, nu imaginea de pe ecran')
+    # în fundal și înapoi, de trei ori: camera nu trebuie declarată moartă la revenire
+    for s in (15, 40, 75):
+        sh('input keyevent 3'); time.sleep(s); a.start(); time.sleep(16)
+        n = moved(); a.check(n == n0, f'după {s} s în fundal rămâne pe cadrele camerei'); n0 = n
+        a.check(bool(a.wait('^Semne active$', 25)), f'după {s} s în fundal semnele merg din nou'); a.shot(f'inapoi-{s}')
+    a.say('oprite de aplicație', off(), *['\n  ' + l for l in log().splitlines() if 'emn' in l][-25:])
+    # modelul citește trecerea de pietoni din poza de test
+    a.tap('^Setări$'); a.scroll_to('^Viteză, limite și semne$', 14); a.tap('^Viteză, limite și semne$')
+    a.check(bool(a.scroll_to('^Testează modelul$', 14)), 'Setări: butonul Testează modelul'); a.tap('^Testează modelul$')
+    r = a.wait('^Autotest: ', 120); a.say([t for t in a.texts() if 'odel' in t or 'Autotest' in t]); a.shot('autotest')
+    a.check(bool(r) and bool(a.find('^Autotest: OK$')), 'modelul descărcat citește semnul din poza de test')
+
+
 SUITES = {
     'expo': [first_run, exposure],
     'camoff': [first_run, camera_off, debug_log],
@@ -923,6 +955,7 @@ SUITES = {
     'nav': [first_run, navigate],
     'mini': [first_run, mini_map],
     'sights': [first_run, sights],
+    'signs': [first_run, signs],
 }
 if __name__ == '__main__':
     suite, apk, out = sys.argv[1:4]

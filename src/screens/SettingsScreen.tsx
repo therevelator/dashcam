@@ -1387,7 +1387,15 @@ function SignsModelDownload() {
       <Row label={tr('Modelul de semne')} hint={`${tr('Pentru recunoașterea semnelor de circulație.')} ${statusText}`} />
       <View style={styles.modeActions}>
         {status.state === 'ready' ? (
-          <TextButton title={tr('Șterge modelul')} danger onPress={deleteSignsModel} />
+          <TextButton
+            title={tr('Șterge modelul')}
+            danger
+            onPress={() => {
+              // cu semnele pornite, aplicația l-ar descărca singură la loc
+              updateSettings((x) => ({ ...x, signs: { ...x.signs, enabled: false } }))
+              deleteSignsModel()
+            }}
+          />
         ) : (
           <TextButton title={status.state === 'downloading' ? tr('Se descarcă…') : tr('Descarcă modelul')} onPress={() => void downloadSignsModel()} />
         )}

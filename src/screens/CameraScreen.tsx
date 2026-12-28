@@ -450,7 +450,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const limitKnown = useRef(true)
   const judgeRef = useRef(0)
   limitRef.current = signs.active ? signs.limit?.limit ?? 0 : 0
-  // la pornire (și la revenirea în aplicație): a apărut un model mai nou? Cel vechi merge până vine tot
+  // la pornire, la revenirea în aplicație și cât stă deschisă: a apărut un model mai nou, sau a picat
+  // prima descărcare? checkSignsModel știe singur când e prea devreme să întrebe din nou
   useEffect(() => {
     const check = () => {
       if (SIGNS_SUPPORTED && settings.signs.enabled) checkSignsModel()
@@ -460,7 +461,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') check()
     })
-    return () => sub.remove()
+    const timer = setInterval(check, 60_000)
+    return () => {
+      clearInterval(timer)
+      sub.remove()
+    }
   }, [settings.signs.enabled])
   // indicatorul de stare al semnelor: rulează sau de ce nu rulează (null = oprite din Setări)
   const signsStatus: SignStatus | null = (() => {
@@ -2511,11 +2516,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
 
   // stările stau printre pastilele HUD-ului, care se așază singure: puse separat peste ecran acopereau butoane
   const notes: HudNote[] = []
-  if (signsStatus && (signsDiag || signsStatus.tone !== 'ok'))
+  // și când merg: fără semne pe drum nu se vedea nicăieri că rulează
+  if (signsStatus)
     notes.push({
       key: 'signs',
       color: signsStatus.tone === 'ok' ? '#2ee66b' : signsStatus.tone === 'warn' ? '#ffb020' : '#ff4040',
-      text: signsStatus.text,
+      text: signsStatus.tone === 'ok' && !signsDiag ? tr('Semne active') : signsStatus.text,
       onPress: () => {
         touch()
         updateSettings((x) => ({ ...x, signs: { ...x.signs, debug: !x.signs.debug } }))
