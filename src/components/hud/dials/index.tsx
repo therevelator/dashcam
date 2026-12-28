@@ -474,7 +474,7 @@ function Center({ p, look, at, compass, heading, lat, u }: { p: HudProps; look: 
     <View pointerEvents="box-none" style={[place, { alignItems: 'center' }]}>
       {row(first, 'a')}
       <View pointerEvents="none" style={{ height: '33.3%', width: '100%', alignItems: 'center', justifyContent: 'center' }}>
-        {theme === 'glass' && <View style={{ position: 'absolute', left: 10 * u, right: 10 * u, top: 0, bottom: 0, borderTopWidth: 1, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.28)' }} />}
+        {(theme === 'glass' || (theme === 'slate' && p.portrait)) && <View style={{ position: 'absolute', left: 10 * u, right: 10 * u, top: 0, bottom: 0, borderTopWidth: 1, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.28)' }} />}
         {compass && (
           <FitBox horizontal origin="center" style={{ width: at.w - 2 * u }} contentStyle={{ alignItems: 'center' }}>
             <View style={[{ alignItems: 'center', justifyContent: 'center' }, boxed]}>

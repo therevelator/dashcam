@@ -488,11 +488,11 @@ export function plan(
   const rail = portrait ? i.top + Math.round(66 * BAR * u) : Math.round(70 * u) + i.right
   const x0 = i.left + m
   const width = (portrait ? W - i.right : W - rail) - m - x0
-  // Slate are cadranele lipite și busola după ele; celelalte au busola între cadrane
+  // Slate în landscape are cadranele lipite și busola după ele; în rest busola stă între cadrane
   const midOf = (r: number) => (triple ? 2 * r : s.mid * u)
   const row = (r: number) => 4 * r + 2 * g + midOf(r)
   const place = (x: number, r: number) =>
-    slate || triple
+    (slate && !portrait) || triple
       ? { cx1: x + r, cx2: x + 3 * r + g, midX: x + 4 * r + 2 * g }
       : { cx1: x + r, cx2: x + 3 * r + 2 * g + midOf(r), midX: x + 2 * r + g }
 
