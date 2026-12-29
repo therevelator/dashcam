@@ -1,8 +1,6 @@
 import { File, FileMode } from 'expo-file-system'
 import { PMTiles, type RangeResponse, type Source } from 'pmtiles'
-import type { RoadInfo } from '../offroad4x4'
-import { savedMapUrl } from './offline'
-import { roadsUnder, TILE_Z, tilePos, type TileRoad } from './roadMatch'
+import { TILE_Z, type TileRoad } from './roadMatch'
 import { tileRoads } from './roadTile'
 import { ONLINE_JSON } from './zones'
 
@@ -101,20 +99,3 @@ export function roadTile(own: string | null, x: number, y: number, then?: () => 
 
 /** harta descărcată ca fișier, din adresa dată motorului hărții */
 export const ownFile = (url: string | null | undefined) => (url?.startsWith('pmtiles://file:') ? url.replace(/^pmtiles:\/\//, '') : null)
-
-/**
- * Drumurile de sub mașină din harta României descărcată. null = nu avem hartă sau nu e niciun drum aici;
- * undefined = placa se citește acum, întreabă din nou.
- */
-export function roadAt(lat: number, lon: number, heading: number | null): RoadInfo[] | null | undefined {
-  const own = ownFile(savedMapUrl())
-  if (!own) {
-    close()
-    return null
-  }
-  const p = tilePos(lat, lon)
-  const roads = roadTile(own, Math.floor(p.x), Math.floor(p.y))
-  if (!roads) return undefined
-  const r = roadsUnder(roads, lat, lon, heading)
-  return r.length ? r : null
-}

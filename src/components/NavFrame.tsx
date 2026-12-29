@@ -9,20 +9,15 @@ import { useSettings } from '../lib/settings'
 import { Ionicons, Text } from './scaled'
 import { colors } from './ui'
 
-export type NavTarget = 'camera' | 'drive' | 'obd' | 'offroad' | 'trips' | 'clips' | 'settings'
+export type NavTarget = 'camera' | 'drive' | 'obd' | 'trips' | 'clips' | 'settings'
 type Icon = ComponentProps<typeof Icons>['name']
 
 function useNavItems(at: NavTarget): [NavTarget, Icon, string][] {
   useLang()
   const s = useSettings()
   return [
-    // Offroad e altă zonă: cât e pornit, ține locul camerei și al panoului de bord
-    ...((s.offroad.enabled
-      ? [['offroad', 'compass-outline', tr('Offroad')]]
-      : [
-          ['camera', 'videocam-outline', tr('Cameră')],
-          ['drive', 'speedometer-outline', tr('Condus')],
-        ]) as [NavTarget, Icon, string][]),
+    ['camera', 'videocam-outline', tr('Cameră')],
+    ['drive', 'speedometer-outline', tr('Condus')],
     ...(s.obd.enabled || at === 'obd' ? ([['obd', 'pulse-outline', 'OBD']] as [NavTarget, Icon, string][]) : []),
     ['trips', 'map-outline', tr('Călătorii')],
     ['clips', 'film-outline', tr('Clipuri')],

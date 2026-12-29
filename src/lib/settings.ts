@@ -1,7 +1,5 @@
-import type { CarColor } from './offroadCar'
 import type { Role, RoleValues } from './role'
 import type { MiniMapPos } from './miniPlace'
-import type { TileId, TileMode } from './offroadTiles'
 import type { ObdKey } from './obd/pids'
 import { File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
@@ -149,7 +147,7 @@ export interface AppSettings {
   autoNight: boolean
   batterySaver: BatterySaverSettings
   autoRecord: AutoRecordSettings
-  /** scos din priză și la atâtea procente sau mai jos: filmarea se oprește și nu pornește nimic nou (nici traseu Offroad) */
+  /** scos din priză și la atâtea procente sau mai jos: filmarea se oprește și nu pornește nimic nou */
   minBatteryPct: number
   parking: ParkingSettings
   signs: SignsSettings
@@ -162,9 +160,10 @@ export interface AppSettings {
   journal: JournalSettings
   privacy: PrivacySettings
   sensors: SensorSettings
-  offroad: OffroadSettings
-  /** navigația: indicații cu voce, locurile arătate peste imaginea camerei */
-  nav: { voice: boolean; sights: boolean }
+  /** harta, mare și mică */
+  map: MapSettings
+  /** navigația: indicații cu voce */
+  nav: { voice: boolean }
   exposureCtl: ExposureSettings
   live: LiveSettings
   /** Mod Supraveghere (mașina dată altcuiva): Live + alerte Telegram și la condus, cu semn pe ecran */
@@ -349,58 +348,19 @@ export interface SensorSettings {
 }
 
 
-/** cum e ținut ecranul cât merge traseul; numele din ScreenOrientation.OrientationLock */
-export type HeldScreen = 'PORTRAIT_UP' | 'PORTRAIT_DOWN' | 'LANDSCAPE_LEFT' | 'LANDSCAPE_RIGHT'
-
-/** Modul Offroad: busolă mare, înclinare, traseu cu întoarcere, obstacole marcate */
-export interface OffroadSettings {
-  enabled: boolean
-  /** mount = în suport; free = în buzunar, pe scaun, în mână: înclinarea și busola telefonului nu spun nimic despre mașină */
-  phoneIn: 'mount' | 'free'
-  /** ecranul blocat de la pornirea traseului până la Stop, ca ruliul și tangajul să nu sară; ținut minte și după o repornire */
-  held: HeldScreen | null
-  /** mașina ta: desenul de pe înclinometre (src/lib/offroadCar.ts) și tracțiunea; null = nespus, nu ghicim din model */
-  vehicle: { id: string | null; /** marca și modelul scrise de om, când nu sunt în listă; `id` e atunci o formă generală */ name?: string; color: CarColor; drive: 'fwd' | 'rwd' | '4x4' | null }
-  /** ce se vede pe ecranul Offroad */
-  show: { tilt: boolean; altitude: boolean; speed: boolean; distance: boolean; climb: boolean; obd: boolean }
-  /** ce ai ales pentru fiecare valoare; lipsă = alegerea noastră (src/lib/offroadTiles.ts) */
-  tiles: Partial<Record<TileId, TileMode>>
-  car: Partial<Record<ObdKey, TileMode>>
-  /** ce e în mijlocul busolei: camera live sau harta */
-  center: 'camera' | 'trail'
+export interface MapSettings {
   /** culorile hărții; auto = zi / noapte după soare, iar noaptea după tema aplicației */
-  mapTheme: 'auto' | 'day' | 'night' | 'hud'
+  theme: 'auto' | 'day' | 'night' | 'hud'
   /** harta mare: înclinată, cu relief; false = văzută de sus */
-  map3d: boolean
+  view3d: boolean
   /** cum ai lăsat harta urmărită din mers; null = alegerea noastră */
-  mapView: { zoom: number | null; zoom3d: number | null; /** înclinarea 3D, grade */ tilt: number | null; /** nordul în sus */ north: boolean }
-  /** cât timp arată graficele, minute */
-  chartMin: number
-  /** la deschiderea ecranului Offroad traseul începe singur */
-  autoTrack: boolean
-  obstacleAlerts: boolean
-  /** de la câți metri anunță un obstacol */
-  obstacleM: number
-  /** ecranul roșu care pulsează la înclinare mare */
-  tiltAlerts: boolean
-  /** alarma cu sunet; oprită până o pornește omul */
-  tiltSound: boolean
-  /** grade de la care pornesc amândouă; portocaliu vine de la 70% din ele */
-  rollLimit: number
-  pitchLimit: number
-  /** „4x4 recomandat” pe pante prea mari pentru o singură punte motoare */
-  fourByFour: boolean
-  /** poziția telefonului cu mașina pe loc drept; null = nepusă, avertizarea de răsturnare stă oprită */
-  zero: { up: [number, number, number]; fwd: [number, number, number] } | null
-  /** toate pozițiile puse la zero (portret, landscape…), cea mai nouă prima; gol la cine a pus zero înainte să existe lista */
-  zeros: { up: [number, number, number]; fwd: [number, number, number] }[]
+  zoom: number | null
+  zoom3d: number | null
+  /** înclinarea 3D, grade */
+  tilt: number | null
+  /** nordul în sus */
+  north: boolean
 }
-
-/** Înclinarea mașinii se poate citi doar cu telefonul fix în suport */
-export const offroadTilt = (o: OffroadSettings) => o.phoneIn === 'mount' && o.show.tilt
-
-/** Alertele de înclinare: doar cu telefonul în suport și cu măcar una din ele pornită */
-export const offroadTiltAlert = (o: OffroadSettings) => offroadTilt(o) && (o.tiltAlerts || o.tiltSound)
 
 /** Jurnalul de călătorie: tot ce știm despre un drum, în afară de video. */
 export interface JournalSettings {
@@ -573,14 +533,14 @@ export type TelegramEvent =
 
 /** Adaptorul OBD-II (ELM327) și profilurile mașinilor. */
 /** Valorile panoului de senzori care apare cu camera oprită, în ordinea de pe ecran. */
-export type DashTile = 'speed' | 'compass' | 'altitude' | 'slope' | 'gforce' | 'tilt' | 'trip' | 'average' | 'gps' | 'phone' | 'storage' | 'clock'
+export type DashTile = 'speed' | 'compass' | 'altitude' | 'slope' | 'gforce' | 'trip' | 'average' | 'gps' | 'phone' | 'storage' | 'clock'
 
 export type CameraOffView = 'map' | 'dash' | 'obd'
 
 export interface CameraOffSettings {
   /** camera oprită din butonul ei; rămâne așa și după redeschiderea aplicației */
   off: boolean
-  /** harta offroad (dacă nu are de unde veni, tot panoul), panoul cu senzori sau bordul OBD (fără mașină conectată: harta) */
+  /** harta (dacă nu are de unde veni, tot panoul), panoul cu senzori sau bordul OBD (fără mașină conectată: harta) */
   view: CameraOffView
   /** ce s-a pornit / oprit de mână; restul rămân ca la început */
   tiles: Partial<Record<DashTile, boolean>>
@@ -852,8 +812,8 @@ export const defaultSettings = (): AppSettings => ({
     telemetry: true,
     horizon: 'auto',
   },
-  nav: { voice: true, sights: true },
-  offroad: { enabled: false, phoneIn: 'mount', held: null, vehicle: { id: null, color: 'silver', drive: null }, show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, mapView: { zoom: null, zoom3d: null, tilt: null, north: false }, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, tiltSound: false, rollLimit: 30, pitchLimit: 35, fourByFour: true, zero: null, zeros: [] },
+  nav: { voice: true },
+  map: { theme: 'auto', view3d: true, zoom: null, zoom3d: null, tilt: null, north: false },
   devOverlay: true,
   obd: {
     enabled: false,
@@ -912,24 +872,18 @@ function readParsed(): Partial<AppSettings> | null {
   return null
 }
 
-/**
- * Din Offroad nu se intră în Parcare, oricine ar cere-o. O schimbare de mod se anulează; dacă Offroad a
- * pornit din Parcare, se trece pe un mod de condus.
- */
-function withoutOffroadParking(next: AppSettings, prev: AppSettings): AppSettings {
-  const parking = (id: string) => !!next.modes.find((m) => m.id === id)?.isParking
-  if (!next.offroad.enabled || !parking(next.activeModeId)) return next
-  const back = parking(prev.activeModeId) ? next.modes.find((m) => !m.isParking)?.id : prev.activeModeId
-  // fără niciun mod de condus nu avem unde trece
-  return back ? { ...next, activeModeId: back } : next
-}
-
 const THEMES: readonly string[] = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military', 'timemachine', 'classic', 'avionics']
 /** temele scoase trec pe cea mai apropiată dintre cele rămase */
 const OLD_THEMES: Record<string, AppSettings['uiTheme']> = { frost: 'glass', crystal: 'glass', cockpit: 'carbon' }
 
 /** cum pornea Live până la build 135 */
 const LIVE_BEFORE = { enabled: true, tunnel: true }
+
+/** Până la build 158 setările hărții stăteau la modul Offroad. */
+function oldMap(parsed: Partial<AppSettings>): Partial<MapSettings> {
+  const o = (parsed as { offroad?: { mapTheme?: MapSettings['theme']; map3d?: boolean; mapView?: Partial<MapSettings> } }).offroad
+  return { ...o?.mapView, ...(o?.mapTheme != null && { theme: o.mapTheme }), ...(o?.map3d != null && { view3d: o.map3d }) }
+}
 
 /** Setările unite sau scoase: valoarea veche trece în cea rămasă, apoi dispare din fișier. */
 function unifyOld(merged: AppSettings, parsed: Partial<AppSettings>) {
@@ -966,6 +920,12 @@ function unifyOld(merged: AppSettings, parsed: Partial<AppSettings>) {
   drop(merged.journal, 'plates')
   drop(merged.privacy, 'platesDays')
   drop(merged, 'photoOverlay', 'tripStats', 'obdHudMax')
+  // modul Offroad e acum altă aplicație, IronGate Overland; din setările lui rămân cele ale hărții (oldMap)
+  drop(merged, 'offroad')
+  drop(merged.nav, 'sights')
+  drop(merged.cameraOff.tiles, 'tilt')
+  if (!merged.miniMapPos?.road) delete merged.miniMapPos
+  else drop(merged.miniMapPos, 'offroad')
 }
 
 function load(): AppSettings {
@@ -1000,11 +960,8 @@ function load(): AppSettings {
     merged.privacy = { ...d.privacy, ...(parsed.privacy ?? {}) }
     delete (merged.privacy as { driveDays?: unknown }).driveDays
     merged.sensors = { ...d.sensors, ...(parsed.sensors ?? {}) }
-    merged.offroad = { ...d.offroad, ...(parsed.offroad ?? {}) }
     merged.nav = { ...d.nav, ...(parsed.nav ?? {}) }
-    merged.offroad.vehicle = { ...d.offroad.vehicle, ...(parsed.offroad?.vehicle ?? {}) }
-    merged.offroad.mapView = { ...d.offroad.mapView, ...(parsed.offroad?.mapView ?? {}) }
-    merged.offroad.show = { ...d.offroad.show, ...(parsed.offroad?.show ?? {}) }
+    merged.map = { ...d.map, ...oldMap(parsed), ...(parsed.map ?? {}) }
     merged.exposureCtl = { ...d.exposureCtl, ...(parsed.exposureCtl ?? {}) }
     // cine folosea deja aplicația rămâne cu Live pornit, cum era înainte să devină oprit din start
     merged.live = { ...d.live, ...LIVE_BEFORE, ...(parsed.live ?? {}) }
@@ -1084,7 +1041,7 @@ function load(): AppSettings {
       merged.exposureCtl = { ...merged.exposureCtl, comp: null }
       merged.autoExposureMigrated = true
     }
-    return withoutOffroadParking(merged, merged)
+    return merged
   } catch {
     return defaultSettings()
   }
@@ -1140,7 +1097,7 @@ export function getSettings(): AppSettings {
 
 export function updateSettings(fn: (s: AppSettings) => AppSettings) {
   const prev = state
-  let next = withoutOffroadParking(fn(state), prev)
+  let next = fn(state)
   // un toggle din preset schimbat de mână (presetul în sine neschimbat) => Custom
   if (next.hudPreset !== 'custom' && next.hudPreset === prev.hudPreset && !matchesPreset(next, next.hudPreset)) {
     next = { ...next, hudPreset: 'custom' }
@@ -1154,6 +1111,12 @@ export function updateSettings(fn: (s: AppSettings) => AppSettings) {
     console.warn('Setările nu au putut fi salvate', e)
   }
   listeners.forEach((l) => l())
+}
+
+/** La deschiderea aplicației: nimic nu pornește singur, deci Parcarea lasă locul modului de condus. */
+export function leaveParking() {
+  const drive = state.modes.find((m) => !m.isParking)
+  if (drive && state.modes.find((m) => m.id === state.activeModeId)?.isParking) updateSettings((x) => ({ ...x, activeModeId: drive.id }))
 }
 
 export function updateMode(id: string, patch: Partial<Mode>) {

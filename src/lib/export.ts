@@ -31,7 +31,6 @@ import {
 } from '../../modules/dashcam-storage/src'
 import { debugLog } from './debugLog'
 import { getSettings } from './settings'
-import { terrainImage } from './offroadReport'
 import { clipDurationSec, listImpactClips, listLoopClips, listSavedClips, toPath, toUri } from './storage'
 import { gradesOf } from './overlay'
 import { SIGNS } from './signs'
@@ -579,19 +578,17 @@ export function buildEvidence(
     // „Detalii călătorie” doar pentru bucata din clip (`bare` = nu știm intervalul clipului)
     const trip = track && track.end > track.start ? await tripSlice(track, [uri, pairUri].filter((u) => u != null).map(nameOf)) : null
     const tiles = trip ? await routeTiles(trip.journal) : null
-    const terrain = trip ? await terrainImage(trip.journal) : null
     if (trip) {
       const html = (withMap: boolean) =>
         journalHtml(trip.journal, mph, {
           tiles: withMap ? tiles : null,
-          terrain: withMap ? terrain : null,
           clipExists,
           clip: { trip: trip.trip },
         })
       try {
         // harta cu străzi cere mai multă memorie: dacă nu merge cu ea, măcar fără
         await pdf(tr('detalii_calatorie.pdf'), html(true)).catch((e) => {
-          if (!tiles && !terrain) throw e
+          if (!tiles) throw e
           return pdf(tr('detalii_calatorie.pdf'), html(false))
         })
       } catch (e) {

@@ -4,7 +4,7 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { t as tr } from '../../i18n'
 import { colors } from '../ui'
 
-/** Foaia de jos a ecranului Offroad. Nu e Modal, ca să se rotească odată cu ecranul. */
+/** Foaia de jos a hărții și a navigației. Nu e Modal, ca să se rotească odată cu ecranul. */
 export function Sheet({ title, onClose, portrait, bottom, children }: { title: string; onClose: () => void; portrait: boolean; bottom: number; children: ReactNode }) {
   // foaia stă lipită de marginea de jos: cu tastatura deschisă urcă deasupra ei
   const [keys, setKeys] = useState(0)

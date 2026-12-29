@@ -134,8 +134,7 @@ export interface DeckData {
   muted: boolean
   agitated: boolean
   surveillance: boolean
-  /** lipsește în Offroad: de acolo nu se intră în Parcare */
-  onPark?: () => void
+  onPark: () => void
   onResume: () => void
   onToggleAlerts: () => void
 }

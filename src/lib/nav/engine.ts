@@ -40,13 +40,12 @@ async function ready() {
   return navNative
 }
 
-/** Offroad = forestierele sunt la fel de bune ca drumurile. Pe jos intră și potecile grele (SAC 3), cu avertizare. */
-const options = (mode: Mode, offroad: boolean) =>
-  mode === 'pedestrian' ? { max_hiking_difficulty: 3, use_tracks: 1 } : offroad ? { use_tracks: 1, service_penalty: 0 } : {}
+/** Pe jos intră și potecile grele (SAC 3), cu avertizare. */
+const options = (mode: Mode) => (mode === 'pedestrian' ? { max_hiking_difficulty: 3, use_tracks: 1 } : {})
 
-async function routes(from: LatLon, to: LatLon, mode: Mode, offroad: boolean, alternates: number, heading: number | null): Promise<Leg[]> {
+async function routes(from: LatLon, to: LatLon, mode: Mode, alternates: number, heading: number | null): Promise<Leg[]> {
   const n = await ready()
-  const costing_options = { [mode]: options(mode, offroad) }
+  const costing_options = { [mode]: options(mode) }
   const start = { lat: from.lat, lon: from.lon, ...(mode === 'auto' && heading != null && { heading: Math.round(heading), heading_tolerance: 60 }) }
   const found = readRoutes(
     await n.route(JSON.stringify({ locations: [start, { lat: to.lat, lon: to.lon }], costing: mode, costing_options, alternates, units: 'kilometers', language: lang() === 'ro' ? 'ro-RO' : 'en-US' })),
@@ -77,9 +76,9 @@ const none = (e: unknown): Leg[] => {
 const FOOT_KM = 40
 
 /** Toate variantele până la un loc: cu mașina, cu mașina și apoi pe jos, doar pe jos. */
-export async function findPlans(from: LatLon, to: LatLon, offroad: boolean, heading: number | null): Promise<Plan[]> {
+export async function findPlans(from: LatLon, to: LatLon, heading: number | null): Promise<Plan[]> {
   const t0 = Date.now()
-  const cars = await routes(from, to, 'auto', offroad, 2, heading).catch(none)
+  const cars = await routes(from, to, 'auto', 2, heading).catch(none)
   const out: Plan[] = []
   for (const [i, car] of cars.entries()) {
     const end = car.pts[car.pts.length - 1]
@@ -88,12 +87,12 @@ export async function findPlans(from: LatLon, to: LatLon, offroad: boolean, head
       out.push({ id: `car${i}`, kind: 'car', legs: [car], gap })
       continue
     }
-    const [walk] = await routes(end, to, 'pedestrian', offroad, 0, null).catch(none)
+    const [walk] = await routes(end, to, 'pedestrian', 0, null).catch(none)
     if (walk) out.push({ id: `carfoot${i}`, kind: 'carfoot', legs: [car, walk], gap: metres(walk.pts[walk.pts.length - 1], to) })
     else out.push({ id: `car${i}`, kind: 'car', legs: [car], gap })
   }
   if (metres(from, to) < FOOT_KM * 1000) {
-    const [foot] = await routes(from, to, 'pedestrian', offroad, 0, null).catch(none)
+    const [foot] = await routes(from, to, 'pedestrian', 0, null).catch(none)
     if (foot) out.push({ id: 'foot', kind: 'foot', legs: [foot], gap: metres(foot.pts[foot.pts.length - 1], to) })
   }
   debugLog('I', 'navigație', `${out.length} variante în ${Date.now() - t0} ms`)
@@ -101,4 +100,4 @@ export async function findPlans(from: LatLon, to: LatLon, offroad: boolean, head
 }
 
 /** Drumul de acum până la capătul aceleiași bucăți, după ce ai ieșit de pe rută. */
-export const reroute = (from: LatLon, to: LatLon, mode: Mode, offroad: boolean, heading: number | null) => routes(from, to, mode, offroad, 0, heading).then((l) => l[0])
+export const reroute = (from: LatLon, to: LatLon, mode: Mode, heading: number | null) => routes(from, to, mode, 0, heading).then((l) => l[0])

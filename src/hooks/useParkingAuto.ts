@@ -22,7 +22,7 @@ const BREAK_MS = 5 * 60_000
 export function useParkingAuto(o: {
   gps: GpsFix | null
   parking: boolean
-  /** se înregistrează un drum (nu Offroad, nu Parcare) */
+  /** se înregistrează un drum (nu Parcare) */
   driving: boolean
   /** mașina stă de la `since` și nu mai pleacă: călătoria se încheie; false = a plecat din nou */
   onLongStop: (since: number | false) => void

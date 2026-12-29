@@ -75,7 +75,7 @@ export class Glide {
 }
 
 /** distanța camerei până la mașină, în înălțimi de hartă (câmpul vizual din MapLibre) */
-export const EYE = 1.5
+const EYE = 1.5
 const deg = (r: number) => (r * 180) / Math.PI
 
 /** Înclinarea la care orizontul cade la `sky` din înălțime, cu mașina la `car` (0 = sus, 1 = jos). */

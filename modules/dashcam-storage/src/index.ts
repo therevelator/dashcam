@@ -331,16 +331,6 @@ export const keepAlive = {
       native?.keepAliveStop?.()
     } catch {}
   },
-  /** iPhone: pe loc de mult, urmărire rară până pleacă mașina. false = versiunea asta nu știe */
-  rest(): boolean {
-    try {
-      if (!native?.keepAliveRest) return false
-      native.keepAliveRest()
-      return true
-    } catch {
-      return false
-    }
-  },
   running(): boolean {
     try {
       return native?.keepAliveRunning?.() ?? false

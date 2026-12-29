@@ -5,8 +5,6 @@ import { ExportSheet, type ExportTarget } from '../components/ExportSheet'
 import { RouteMap } from '../components/RouteMap'
 import { ClipDetails } from '../components/ClipDetails'
 import { DriverScoreView, JournalList } from '../components/Journal'
-import { TrailHistory } from '../components/offroad/History'
-import type { TrailPoint } from '../lib/offroadCore'
 import { Player } from '../components/Player'
 import { PotholeMap } from '../components/PotholeMap'
 import { colors, Header } from '../components/ui'
@@ -21,7 +19,6 @@ import {
   deleteLoopClip,
   formatBytes,
   formatDuration,
-  isOffroadName,
   isParkingName,
   isProcessing,
   keepFile,
@@ -40,12 +37,11 @@ import { ALL_ORIENTATIONS } from '../lib/orientations'
 import { Ionicons, Text } from '../components/scaled'
 import { useScreenLayout } from '../hooks/useScreenLayout'
 
-export type ClipsTab = 'impact' | 'saved' | 'loop' | 'offroad' | 'parking' | 'journal' | 'score' | 'potholes'
+export type ClipsTab = 'impact' | 'saved' | 'loop' | 'parking' | 'journal' | 'score' | 'potholes'
 const TAB_LABELS: Record<ClipsTab, string> = {
   impact: N_('Impact'),
   saved: N_('Salvate'),
   loop: N_('Toate'),
-  offroad: N_('Offroad'),
   parking: N_('Parcare'),
   journal: N_('Călătorii'),
   score: N_('Scor șofer'),
@@ -55,7 +51,7 @@ const TAB_LABELS: Record<ClipsTab, string> = {
 /** Două secțiuni: drumurile și fișierele filmate. */
 const SECTIONS = [
   { title: N_('Călătorii'), tabs: ['journal', 'score', 'potholes'] },
-  { title: N_('Clipuri'), tabs: ['loop', 'saved', 'impact', 'parking', 'offroad'] },
+  { title: N_('Clipuri'), tabs: ['loop', 'saved', 'impact', 'parking'] },
 ] as const satisfies readonly { title: string; tabs: readonly ClipsTab[] }[]
 export const isTripsTab = (tab?: ClipsTab) => (SECTIONS[0].tabs as readonly ClipsTab[]).includes(tab as ClipsTab)
 /** în secțiunea Călătorii, tabul jurnalului se cheamă „Drumuri”, ca să nu repete numele secțiunii */
@@ -63,9 +59,9 @@ const tabLabel = (tab: ClipsTab) => (tab === 'journal' ? N_('Drumuri') : TAB_LAB
 
 /** Unde stă fișierul: în buclă, în Salvate sau în Impact. Lista „Toate” le arată pe toate, fără copii. */
 type ClipKind = 'loop' | 'saved' | 'impact'
-/** Clipurile filmate în Offroad și în Parcare au tabul lor, oriunde ar fi fișierul; „Toate” le arată și pe ele. */
-type ListTab = ClipKind | 'offroad' | 'parking'
-const placeOf = (name: string) => (isOffroadName(name) ? 'offroad' : isParkingName(name) ? 'parking' : 'road')
+/** Clipurile filmate în Parcare au tabul lor, oriunde ar fi fișierul; „Toate” le arată și pe ele. */
+type ListTab = ClipKind | 'parking'
+const placeOf = (name: string) => (isParkingName(name) ? 'parking' : 'road')
 type ClipItem = SavedClip & { kind: ClipKind; at: number }
 
 /** Ordine cronologică după ora filmării (din nume), cele mai noi primele. */
@@ -89,8 +85,6 @@ export function ClipsScreen({
   initialTab,
   openTrip,
   onTab,
-  onBacktrack,
-  onFollow,
 }: {
   onBack: () => void
   initialTab?: ClipsTab
@@ -98,9 +92,6 @@ export function ClipsScreen({
   openTrip?: number
   /** tabul ales, ca bara de navigare a tabletei să arate Călătorii sau Clipuri */
   onTab?: (tab: ClipsTab) => void
-  /** pornește întoarcerea sau urmarea unui traseu, pe ecranul Offroad */
-  onBacktrack?: (pts: readonly TrailPoint[]) => void
-  onFollow?: (pts: readonly TrailPoint[]) => void
 }) {
   useLang()
   const insets = useSafeAreaInsets()
@@ -115,8 +106,6 @@ export function ClipsScreen({
   const section = isTripsTab(tab) ? SECTIONS[0] : SECTIONS[1]
   const { split, landscape } = useScreenLayout()
   const cols = split && landscape ? 2 : 1
-  /** Offroad e altă zonă: traseele ei stau aici, nu la Călătorii */
-  const [offroadPart, setOffroadPart] = useState<'trails' | 'clips'>('trails')
   const [loop, setLoop] = useState<ClipItem[]>([])
   const [saved, setSaved] = useState<ClipItem[] | null>(null)
   const [impact, setImpact] = useState<ClipItem[]>([])
@@ -143,11 +132,11 @@ export function ClipsScreen({
       }),
     [refresh],
   )
-  // „Toate” = tot ce s-a filmat; Salvate și Impact sunt doar de la condus, Parcare și Offroad au filtrul lor
+  // „Toate” = tot ce s-a filmat; Salvate și Impact sunt doar de la condus, Parcare are filtrul ei
   const lists = useMemo<Record<ListTab, ClipItem[]>>(() => {
     const all = [...loop, ...(saved ?? []), ...impact].sort((a, b) => b.at - a.at)
     const road = (xs: ClipItem[], place = 'road') => xs.filter((c) => placeOf(c.name) === place)
-    return { loop: all, saved: road(saved ?? []), impact: road(impact), offroad: road(all, 'offroad'), parking: road(all, 'parking') }
+    return { loop: all, saved: road(saved ?? []), impact: road(impact), parking: road(all, 'parking') }
   }, [loop, saved, impact])
 
   useEffect(() => {
@@ -185,25 +174,12 @@ export function ClipsScreen({
           </Pressable>
         ))}
       </ScrollView>
-      {tab === 'offroad' && (
-        <View style={[styles.tabs, styles.parts]}>
-          {(['trails', 'clips'] as const).map((x) => (
-            <Pressable key={x} onPress={() => setOffroadPart(x)} accessibilityRole="button" style={[styles.tab, { flex: 1, alignItems: 'center' }, offroadPart === x && styles.tabOn]}>
-              <Text style={[styles.tabText, offroadPart === x && styles.tabTextOn]}>{x === 'trails' ? tr('Trasee') : tr('Clipuri')}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
       {tab === 'potholes' ? (
         <PotholeMap />
       ) : tab === 'journal' ? (
         <JournalList onPlay={setPlaying} openStart={openTrip} />
       ) : tab === 'score' ? (
         <DriverScoreView onPlay={setPlaying} />
-      ) : tab === 'offroad' && offroadPart === 'trails' ? (
-        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 8 }}>
-          <TrailHistory onBacktrack={onBacktrack} onFollow={onFollow} />
-        </ScrollView>
       ) : saved == null ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.text} />
       ) : (
@@ -281,8 +257,8 @@ function ClipList({
   useLang()
   const { k } = useScreenLayout()
   const { maxGb } = useSettings().parking
-  // ștergerea atinge doar ce se vede în tab: clipurile din Offroad și din Parcare nu dispar cu bucla, nici invers
-  const inTab = (name: string) => placeOf(name) === (tab === 'offroad' || tab === 'parking' ? tab : 'road')
+  // ștergerea atinge doar ce se vede în tab: clipurile din Parcare nu dispar cu bucla, nici invers
+  const inTab = (name: string) => placeOf(name) === (tab === 'parking' ? tab : 'road')
   /** ce atinge „Șterge tot” aici: în Toate, doar clipurile de la condus */
   const mineItems = data.filter((c) => inTab(c.name))
   const loopItems = mineItems.filter((c) => c.kind === 'loop')
@@ -393,9 +369,7 @@ function ClipList({
     const n = { n: loopItems.length, b: formatBytes(totalBytes(loopItems)), length: mineItems.length, 0: formatBytes(totalBytes(mineItems)) }
     Alert.alert(
       tr('Ce ștergi?'),
-      tab === 'offroad'
-        ? tr('Doar cele nesalvate: {n} clipuri, {b}. Tot: {length} fișiere offroad, {0}, cu tot cu cele salvate și de impact. Clipul care se înregistrează acum rămâne.', n)
-        : tr('Doar cele de la condus; Parcare și Offroad se șterg din filtrele lor. Doar nesalvate: {n} clipuri, {b}. Tot: {length} fișiere, {0}, cu tot cu Salvate și Impact. Clipul care se înregistrează acum rămâne.', n),
+      tr('Doar cele de la condus; Parcare se șterge din filtrul ei. Doar nesalvate: {n} clipuri, {b}. Tot: {length} fișiere, {0}, cu tot cu Salvate și Impact. Clipul care se înregistrează acum rămâne.', n),
       [
         { text: tr('Nu'), style: 'cancel' },
         ...(loopItems.length ? [{ text: tr('Doar nesalvate'), style: 'destructive' as const, onPress: () => wipe(() => clearLoopClips(inTab)) }] : []),
@@ -449,9 +423,7 @@ function ClipList({
         <Text style={styles.empty}>
           {tab === 'loop'
             ? tr('Niciun clip încă. Aici apare tot ce filmezi.')
-            : tab === 'offroad'
-              ? tr('Niciun clip din Offroad. Aici apar toate clipurile filmate cu modul Offroad pornit, cu OffRoad în nume.')
-              : tab === 'parking'
+            : tab === 'parking'
                 ? tr('Niciun clip din parcare. Aici apar clipurile filmate în modul Parcare. Când nu mai încap, cele mai vechi se șterg singure.')
                 : tab === 'impact'
                   ? tr('Niciun clip de impact. Aici apar clipurile de la impact. Sunt protejate și nu se șterg automat.')
@@ -473,7 +445,7 @@ function ClipList({
                 {data.length}{' '}{tr('fișiere ·')}{' '}{formatBytes(totalBytes(data))}
               </Text>
               {tab === 'parking' && <Text style={styles.itemHint}>{tr('Cele mai vechi se șterg singure când nu mai încap în {gb} GB. Cele cu verde, păstrate de tine, rămân.', { gb: maxGb })}</Text>}
-              {(tab === 'loop' || tab === 'offroad') && (
+              {tab === 'loop' && (
                 <View style={styles.legend}>
                   <View style={[styles.legendBox, styles.itemSaved]} />
                   <Text style={styles.legendText}>{tr('Salvate')}</Text>
@@ -586,7 +558,6 @@ const styles = StyleSheet.create({
   filterBar: { flexGrow: 0, flexShrink: 0 },
   filters: { gap: 8, paddingHorizontal: 16, paddingTop: 12 },
   filter: { backgroundColor: colors.card },
-  parts: { marginHorizontal: 16, marginTop: 12 },
   tab: { minHeight: 32, paddingVertical: 4, paddingHorizontal: 12, borderRadius: 8, justifyContent: 'center' },
   tabOn: { backgroundColor: colors.text },
   tabTextOn: { color: colors.header, fontWeight: '700' },

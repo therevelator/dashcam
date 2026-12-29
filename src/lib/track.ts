@@ -99,7 +99,6 @@ export function samplesSince(t: number): TrackSample[] {
 }
 /** probele unui drum neîncheiat, puse la loc la pornire (înaintea celor noi) */
 export function restoreSamples(s: TrackSample[]) {
-  // două drumuri neîncheiate se pun pe rând: cel normal, apoi traseul Offroad de după el
   if (s.length && (!buffer.length || s[0].t > buffer[buffer.length - 1].t)) for (const x of s.slice(-MAX_SAMPLES)) buffer.push(x)
 }
 

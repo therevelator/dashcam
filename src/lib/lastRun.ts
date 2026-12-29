@@ -8,7 +8,7 @@ import { type ExitCause, exitCause } from './exitCause'
  * Semnul de viață: cât aplicația filmează sau păzește, scrie la 30 s ce face. O oprire normală îl șterge;
  * dacă la pornire încă e acolo, a fost întreruptă, iar Android spune de obicei și de ce.
  */
-export type Work = 'drive' | 'parking' | 'offroad'
+export type Work = 'drive' | 'parking'
 export interface CutRun {
   work: Work
   /** ultimul semn de viață */

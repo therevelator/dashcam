@@ -9,14 +9,14 @@
  * Excepție: flash-ul semnelor detectate (SignBadge) are stratul lui, deasupra a tot.
  */
 
-export type AlertKind = 'thermal_critical' | 'engine_stop' | 'offroad' | 'impact' | 'thermal_warn' | 'engine_warn' | 'signs' | 'parking' | 'gps' | 'info'
+export type AlertKind = 'thermal_critical' | 'engine_stop' | 'nav' | 'impact' | 'thermal_warn' | 'engine_warn' | 'signs' | 'parking' | 'gps' | 'info'
 
 export const PRIORITY: Record<AlertKind, number> = {
   thermal_critical: 100,
   engine_stop: 90,
-  // înclinare periculoasă, obstacol în față (modul Offroad)
-  offroad: 85,
   impact: 80,
+  // sosirea și ieșirea de pe ruta navigației
+  nav: 70,
   thermal_warn: 60,
   engine_warn: 50,
   // semnele s-au oprit singure (telefonul nu ține pasul)
@@ -30,7 +30,7 @@ export const PRIORITY: Record<AlertKind, number> = {
 export const TTL: Record<AlertKind, number | null> = {
   thermal_critical: null,
   engine_stop: null,
-  offroad: 5_000,
+  nav: 5_000,
   impact: 10_000,
   thermal_warn: 8_000,
   engine_warn: 8_000,

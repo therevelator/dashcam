@@ -61,7 +61,7 @@ export function useAutoRecord(o: {
   gps: GpsFix | null
   /** se filmează sau s-a cerut filmarea */
   recording: boolean
-  /** acum are voie să pornească singură (nu în Parcare, în Offroad sau cu camera oprită din buton) */
+  /** acum are voie să pornească singură (nu în Parcare sau cu camera oprită din buton) */
   allowed: boolean
   start: (why: 'record' | 'resume') => void
 }) {

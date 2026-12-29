@@ -1,6 +1,6 @@
 // @ts-nocheck (rulat doar cu Node, nu face parte din aplicație)
-// Harta offroad: stilul e valid pentru MapLibre, iar calculele de zonă și zoom sunt corecte.
-// node --experimental-strip-types tools/offroad/check_map.mts
+// Harta: stilul e valid pentru MapLibre, iar calculele de zonă și zoom sunt corecte.
+// node --experimental-strip-types tools/map/check_map.mts
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec'
@@ -39,7 +39,7 @@ assert.ok(tileCount([25, 45, 25.89, 45.63], 6, 14) <= 3000)
 assert.ok(tileCount([25, 45, 27.5, 46.8], 6, 14) > 3000)
 assert.deepEqual(boxOf([{ lat: 1, lon: 2 }, { lat: 3, lon: -4 }]), [-4, 1, 2, 3])
 assert.equal(boxOf([]), null)
-console.log('harta offroad: OK')
+console.log('harta: OK')
 
 // Mersul fluent: 20 m/s spre nord, o poziție pe secundă (cu întârzieri de până la 0,15 s), camera mutată liniar.
 {

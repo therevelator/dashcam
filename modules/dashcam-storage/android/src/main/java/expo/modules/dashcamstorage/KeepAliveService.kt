@@ -28,7 +28,7 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Cât filmăm, în Parcare, pe un traseu Offroad sau cât așteptăm plecarea după o oprire, aplicația merge și cu altă aplicație în față sau cu
+ * Cât filmăm, în Parcare sau cât așteptăm plecarea după o oprire, aplicația merge și cu altă aplicație în față sau cu
  * ecranul stins. Pornește doar cu aplicația pe ecran: Android nu dă camera unui serviciu pornit din fundal.
  *
  * Android oprește patru lucruri când aplicația iese de pe ecran; le ținem pe toate:
@@ -129,7 +129,7 @@ class KeepAliveService : Service() {
 
     private var title = "IronGate Drive"
     private var text = ""
-    /** null = fără buton (traseul Offroad se încheie doar din aplicație) */
+    /** null = fără buton */
     private var stopLabel: String? = null
 
     /** "quit" = „Oprește” din notificare, "closed" = aplicația închisă din lista de recente */

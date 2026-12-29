@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics'
 import { type ComponentRef, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Animated, type GestureResponderEvent, StyleSheet, useWindowDimensions, View, type ViewProps } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { fromSpot, keepInside, type MiniScreen, overlaps, type Rect, toSpot } from '../../lib/miniPlace'
+import { fromSpot, keepInside, overlaps, type Rect, toSpot } from '../../lib/miniPlace'
 import { updateSettings, useSettings } from '../../lib/settings'
 
 /** dreptunghiuri din fereastră, măsurate de componenta care le ocupă; `who` = cine l-a pus ultimul */
@@ -27,7 +27,7 @@ function rectStore() {
   }
 }
 type RectStore = ReturnType<typeof rectStore>
-const slots: Record<MiniScreen, RectStore> = { road: rectStore(), offroad: rectStore() }
+const slot = rectStore()
 const alertArea = rectStore()
 
 function Measured({ store, onLayout, ...p }: ViewProps & { store: RectStore }) {
@@ -41,15 +41,15 @@ function Measured({ store, onLayout, ...p }: ViewProps & { store: RectStore }) {
 }
 
 /** Locul gol pe care tema îl lasă hărții mici; harta o desenează MiniFloat, deasupra. */
-export const MiniSlot = ({ screen, width, height }: { screen: MiniScreen; width: number; height: number }) => (
-  <Measured store={slots[screen]} pointerEvents="none" style={{ width, height }} />
+export const MiniSlot = ({ width, height }: { width: number; height: number }) => (
+  <Measured store={slot} pointerEvents="none" style={{ width, height }} />
 )
 
 /** Alerta de pe ecran: harta mutată peste ea se ascunde cât timp alerta e vizibilă. */
 export const AlertArea = (p: ViewProps) => <Measured store={alertArea} {...p} />
 
 /** harta mică a fost mutată de pe locul temei, în orientarea asta */
-export const useMiniMoved = (screen: MiniScreen, portrait: boolean) => !!useSettings().miniMapPos?.[screen]?.[portrait ? 'portrait' : 'landscape']
+export const useMiniMoved = (portrait: boolean) => !!useSettings().miniMapPos?.road?.[portrait ? 'portrait' : 'landscape']
 
 const HOLD_MS = 320
 const SLOP = 6
@@ -69,12 +69,12 @@ export interface MiniTouch {
  * Harta mică peste tot ecranul: pe locul lăsat de temă sau acolo unde a fost dusă. Ții apăsat pe ea, se
  * ridică și merge după deget. E mereu aceeași hartă în arbore, deci mutarea nu o încarcă din nou.
  */
-export function MiniFloat({ screen, portrait, onPress, children }: { screen: MiniScreen; portrait: boolean; onPress: () => void; children: (width: number, height: number, touch: MiniTouch) => ReactNode }) {
+export function MiniFloat({ portrait, onPress, children }: { portrait: boolean; onPress: () => void; children: (width: number, height: number, touch: MiniTouch) => ReactNode }) {
   const win = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const key = portrait ? 'portrait' : 'landscape'
-  const spot = useSettings().miniMapPos?.[screen]?.[key]
-  const slot = useSyncExternalStore(slots[screen].subscribe, slots[screen].get)
+  const spot = useSettings().miniMapPos?.road?.[key]
+  const free = useSyncExternalStore(slot.subscribe, slot.get)
   const alert = useSyncExternalStore(alertArea.subscribe, alertArea.get)
 
   const root = useRef<ComponentRef<typeof View>>(null)
@@ -85,7 +85,7 @@ export function MiniFloat({ screen, portrait, onPress, children }: { screen: Min
     w: Math.max(1, box.w - insets.left - insets.right - 2 * EDGE),
     h: Math.max(1, box.h - insets.top - insets.bottom - 2 * EDGE),
   }
-  const rect = spot ? fromSpot(spot, area) : slot && { ...slot, x: slot.x - box.x, y: slot.y - box.y }
+  const rect = spot ? fromSpot(spot, area) : free && { ...free, x: free.x - box.x, y: free.y - box.y }
 
   // în repaus locul stă în left/top, nu în animație: altfel Pressable-ul își măsoară zona în locul vechi
   const shift = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current
@@ -153,7 +153,7 @@ export function MiniFloat({ screen, portrait, onPress, children }: { screen: Min
       return
     }
     const next = toSpot(d.at, area)
-    updateSettings((s) => ({ ...s, miniMapPos: { ...s.miniMapPos, [screen]: { ...s.miniMapPos?.[screen], [key]: next } } }))
+    updateSettings((s) => ({ ...s, miniMapPos: { ...s.miniMapPos, road: { ...s.miniMapPos?.road, [key]: next } } }))
   }
   const hidden = !up && !!spot && !!alert && overlaps(rect, { ...alert, x: alert.x - box.x, y: alert.y - box.y })
   return (

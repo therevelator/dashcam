@@ -160,7 +160,7 @@ export function useObdScreen() {
   }, [])
 }
 
-/** valorile cerute de ecranele deschise (Offroad, panoul cu camera oprită), pe lângă cele alese pentru cameră */
+/** valorile cerute de ecranele deschise (panoul cu camera oprită), pe lângă cele alese pentru cameră */
 const extraKeys = new Set<{ keys: readonly ObdKey[] }>()
 /** Citește des valorile date cât timp componenta e montată; null = nimic în plus. */
 export function useObdKeys(keys: readonly ObdKey[] | null) {

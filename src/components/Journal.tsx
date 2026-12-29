@@ -26,7 +26,6 @@ import { toPath, toUri } from '../lib/storage-paths'
 import { type ClipTrack, trackPathFor } from '../lib/track'
 import { formatDuration, listTrips, tripAvg, tripPausesText, tripScore, type TripSummary } from '../lib/trip'
 import { journalCsv, journalHtml, routeTiles } from '../lib/tripReport'
-import { climbText, journalSummary, moments, terrainImage, terrainStats } from '../lib/offroadReport'
 import { cleanRoute, findJams, type Jam } from '../lib/routeStats'
 import { JAM_COLOR, jamKmhLabel, jamText, mapLegendItems, MARK, POTHOLE_COLOR, routeProfile } from '../lib/tripView'
 import { potholeLevel, POTHOLE_LABELS, potholesBetween } from '../lib/potholes'
@@ -35,7 +34,6 @@ import { AttitudeSection } from './AttitudeSection'
 import { TripObdSection } from './obd/TripObd'
 import { DayReportBar } from './DayReport'
 import { GForceSection } from './GForce'
-import { TripFigures, TripTerrain } from './offroad/TripSummary'
 import { type MapMarker, type MapSegment, RouteMap } from './RouteMap'
 import { BigNum, colors } from './ui'
 import { locale, t as tr, useLang } from '../i18n'
@@ -87,7 +85,7 @@ const SEV_COLOR = [colors.muted, '#f9a825', colors.accent]
 /** O călătorie din listă: cu jurnal complet sau doar rezumatul din trips.json (jurnal oprit / drum vechi). */
 export type TripItem = JournalIndexItem & { summaryOnly?: TripSummary }
 
-/** Drumurile normale. Cele din Offroad au istoricul lor (offroad/History). */
+/** Drumurile. Cele vechi din modul Offroad, scos din aplicație, nu se amestecă aici. */
 export function allTrips(): TripItem[] {
   const js: TripItem[] = listJournalsFull().filter((x) => !x.offroad)
   // rezumatele fără jurnal: journalStart pornește cu câteva ms înaintea rezumatului
@@ -344,10 +342,9 @@ export function JournalDetail({
   }, [id])
   const markers = useMemo(() => (j ? journalMarkers(j, settings.speedUnit === 'mph') : []), [j, settings.speedUnit])
   const prof = useMemo(() => (j ? routeProfile(j) : null), [j])
-  const jams = useMemo(() => (j?.route && !j.offroad ? findJams(j.route) : []), [j])
+  const jams = useMemo(() => (j?.route ? findJams(j.route) : []), [j])
   const jamSegs = useMemo(() => jamSegments(jams, j?.start ?? 0, settings.speedUnit === 'mph'), [jams, j, settings.speedUnit])
-  const score = useMemo(() => (j && !j.offroad ? scoreJournal(j) : null), [j])
-  const terrain = useMemo(() => (j?.offroad ? journalSummary(j) : null), [j])
+  const score = useMemo(() => (j ? scoreJournal(j) : null), [j])
   const harsh = useMemo(() => harshTotals(j?.summary, harshCounts(j?.tele, j?.route)), [j])
   // același obiect între randări, ca harta să nu se refacă
   const track = useMemo<ClipTrack | null>(
@@ -391,9 +388,7 @@ export function JournalDetail({
       },
     ])
 
-  const mapPart = terrain ? (
-    <TripTerrain s={terrain} />
-  ) : (
+  const mapPart = (
     <>
       {track && (
         <>
@@ -438,9 +433,7 @@ export function JournalDetail({
               label={tr('Accelerări / viraje')}
               value={`${harsh.accels ?? '—'} / ${harsh.turns ?? '—'}`}
             />
-            {!j.offroad && (
-              <Stat label={tr('Peste limită')} value={s.overLimitMs ? `${journalDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)}` : '—'} />
-            )}
+            <Stat label={tr('Peste limită')} value={s.overLimitMs ? `${journalDuration(s.overLimitMs)}, max +${Math.round(s.maxOverKmh ?? 0)}` : '—'} />
             <Stat label={tr('Urcare / coborâre')} value={s.climb == null ? '—' : `${Math.round(s.climb)} / ${Math.round(s.descent ?? 0)} m`} />
             {!!s.pauses?.length && (
               <Stat label={tr('Pauze')} value={`${s.pauses.length}× · ${formatDuration(s.pauses.reduce((a, p) => a + p.end - p.start, 0))}`} />
@@ -452,13 +445,12 @@ export function JournalDetail({
         {jams.length > 0 && (
           <Stat label={tr('În aglomerat')} value={`${formatDuration(jams.reduce((a, x) => a + x.to - x.from, 0))} · ${jams.length}×`} />
         )}
-        {!j.offroad && <Stat label={tr('Semne văzute')} value={`${j.signs.length}`} />}
+        <Stat label={tr('Semne văzute')} value={`${j.signs.length}`} />
         {tMax != null && <Stat label={tr('Temperatură')} value={`${tMin!.toFixed(0)}–${tMax.toFixed(0)} °C`} />}
         {batt.length > 0 && <Stat label={tr('Baterie')} value={`${batt[0][3]}% → ${batt[batt.length - 1][3]}%`} />}
         {j.longestStintMs > 0 && <Stat label={tr('Cel mai lung fără pauză')} value={formatDuration(j.longestStintMs)} />}
         {j.nightMs > 0 && <Stat label={tr('Condus noaptea')} value={formatDuration(j.nightMs)} />}
       </View>
-      {terrain && <TripFigures s={terrain} />}
     </>
   )
   const speedPart = (
@@ -485,7 +477,7 @@ export function JournalDetail({
           </View>
         </>
       )}
-      {!terrain?.high && prof && prof.alt.length > 1 && (
+      {prof && prof.alt.length > 1 && (
         <>
           <Text style={styles.section}>{tr('Altitudine')}</Text>
           <Profile values={prof.alt} base={Math.min(...prof.alt)} color={() => '#5c8ddb'} unit="m" />
@@ -543,7 +535,7 @@ export function JournalDetail({
 
       {j.tele && j.tele.length > 1 && <GForceSection j={j} />}
 
-      <AttitudeSection tele={j.tele} start={j.start} end={j.end} carFrom={j.offroad?.tiltFrom} />
+      <AttitudeSection tele={j.tele} start={j.start} end={j.end} />
 
       <TripObdSection log={j.obd} span={j.end - j.start} />
     </>
@@ -648,7 +640,7 @@ export function JournalDetail({
 
   return (
     <View style={[styles.fill, { paddingTop: embedded ? 0 : insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
-      {!embedded && <Head title={j.offroad ? tr('Rezumat Offroad') : tr('Detalii călătorie')} onClose={onClose} />}
+      {!embedded && <Head title={tr('Detalii călătorie')} onClose={onClose} />}
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }}>
         <Text style={styles.h1}>{dateLong(j.start)}</Text>
         <Text style={styles.sub}>
@@ -1218,17 +1210,9 @@ export function journalText(j: Journal, mph: boolean): string {
     if (s.climb != null) out.push(tr('Urcare: {0} m · Coborâre: {1} m', { 0: Math.round(s.climb ?? 0), 1: Math.round(s.descent ?? 0) }))
     if (s.pauses?.length) out.push(tripPausesText(s))
   }
-  const terrain = j.offroad ? journalSummary(j) : null
-  if (terrain) {
-    for (const [label, value] of terrainStats(terrain)) out.push(`${label}: ${value}`)
-    for (const m of moments(terrain)) out.push(`${clock(m.at.t)}  ${m.label}: ${m.value}  ${gmaps(m.at.lat, m.at.lon)}`)
-    for (const c of terrain.climbs) out.push(`${clock(c.t)}  ${climbText(c)}  ${gmaps(c.lat, c.lon)}`)
-  }
-  if (!j.offroad) {
-    const sc = scoreJournal(j)
-    out.push(tr('Scor șofer: {total}/100 ({0})', { total: sc.total, 0: scoreWord(sc.total) }))
-    for (const c of sc.components) out.push(`  ${c.label}: ${c.score ?? tr('nemăsurat')}${c.why.length ? ` — ${c.why.join('; ')}` : ''}`)
-  }
+  const sc = scoreJournal(j)
+  out.push(tr('Scor șofer: {total}/100 ({0})', { total: sc.total, 0: scoreWord(sc.total) }))
+  for (const c of sc.components) out.push(`  ${c.label}: ${c.score ?? tr('nemăsurat')}${c.why.length ? ` — ${c.why.join('; ')}` : ''}`)
   if (j.gMax) out.push(tr('Forță g maximă: {0} g', { 0: j.gMax.toFixed(2) }))
   if (j.events.length) out.push('', tr('CRONOLOGIE'))
   for (const e of j.events)
@@ -1239,7 +1223,7 @@ export function journalText(j: Journal, mph: boolean): string {
     for (const h of j.halts)
       out.push(`${clock(h.start)} – ${clock(h.end)}  ${journalDuration(h.end - h.start)}  ${gmaps(h.lat, h.lon)}`)
   }
-  const jams = j.route && !j.offroad ? findJams(j.route) : []
+  const jams = j.route ? findJams(j.route) : []
   if (jams.length) {
     out.push('')
     out.push(tr('PORȚIUNI AGLOMERATE'))
@@ -1306,7 +1290,6 @@ const fileExists = (path: string) => {
 async function journalPdf(j: Journal, mph: boolean): Promise<File> {
   const html = journalHtml(j, mph, {
     tiles: await routeTiles(j),
-    terrain: await terrainImage(j),
     clipExists: fileExists,
   })
   const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 })

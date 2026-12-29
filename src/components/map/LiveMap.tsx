@@ -1,18 +1,16 @@
 import { Camera, type CameraRef, GeoJSONSource, Layer, Map, type MapRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native'
-import { memo, type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { memo, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { type GestureResponderEvent, type NativeSyntheticEvent, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import type { ExpressionSpecification } from '@maplibre/maplibre-gl-style-spec'
 import { useSnappedLine, useSnappedPos } from '../../hooks/useRoadSnap'
-import type { MapView3D } from '../nav/Sights'
 import { mapAssets } from '../../lib/map/assets'
 import { type Box, type LatLon, zoomFor } from '../../lib/map/geo'
-import { EYE, Glide, horizonAt, pitchFor } from '../../lib/map/glide'
+import { Glide, horizonAt, pitchFor } from '../../lib/map/glide'
 import { type MapSource, useRelief } from '../../lib/map/source'
 import { mapStyle, type MapTheme, PALETTES } from '../../lib/map/style'
-import { currentTask } from '../../lib/offroad'
-import { isGap, type TrailPoint } from '../../lib/offroadCore'
-import { type OffroadSettings, updateSettings, useSettings } from '../../lib/settings'
+import { isGap, type TrailPoint } from '../../lib/nav/guideCore'
+import { type MapSettings, updateSettings, useSettings } from '../../lib/settings'
 
 const TRAIL = '#ff7a00'
 const ROUTE = '#12a5e8'
@@ -27,14 +25,14 @@ const ZOOM_3D = 17
 const TILT_MIN = 10
 const TILT_MAX = 80
 
-const keepView = (patch: Partial<OffroadSettings['mapView']>) =>
-  updateSettings((x) => ({ ...x, offroad: { ...x.offroad, mapView: { ...x.offroad.mapView, ...patch } } }))
+const keepView = (patch: Partial<MapSettings>) =>
+  updateSettings((x) => ({ ...x, map: { ...x.map, ...patch } }))
 
-export interface MapObstacle extends LatLon {
+export interface MapMark extends LatLon {
   id: string
   color: string
 }
-export interface OffroadMapRef {
+export interface LiveMapRef {
   zoomBy: (d: number) => void
   fit: (box: Box) => void
   /** ce se vede acum pe ecran */
@@ -65,10 +63,10 @@ function parts(pts: readonly TrailPoint[], road: readonly Row[], from: number, t
 }
 
 /**
- * Harta offroad: un stil, o cameră și ce știe modul Offroad (traseu, întoarcere, obstacole, mașina).
- * Nu descarcă și nu alege nimic singură: primește sursa. Folosită pe tot ecranul și în busolă.
+ * Harta: un stil, o cameră, drumul făcut, ruta și mașina. Nu descarcă și nu alege nimic singură: primește sursa.
+ * Folosită pe tot ecranul, în locul camerei oprite, în harta mică și la alegerea rutei.
  */
-export const OffroadMap = memo(function OffroadMap({
+export const LiveMap = memo(function LiveMap({
   source,
   theme,
   pos: gps,
@@ -81,7 +79,7 @@ export const OffroadMap = memo(function OffroadMap({
   pad = 80,
   below = 0,
   route = null,
-  obstacles = CLEAR,
+  marks: spots = CLEAR,
   feet = false,
   compact = false,
   tilted = false,
@@ -89,7 +87,6 @@ export const OffroadMap = memo(function OffroadMap({
   onPan,
   onCenter,
   onError,
-  over,
   ref,
 }: {
   source: MapSource
@@ -103,16 +100,17 @@ export const OffroadMap = memo(function OffroadMap({
   /** raza din jurul mașinii, m. Lipsește = zoomul îl alege omul, cu degetele */
   meters?: number
   trail?: readonly TrailPoint[]
-  /** traseul în bucăți colorate (pantă, viteză…); ia locul liniei portocalii */
+  /** linii colorate (rutele de ales); iau locul liniei portocalii */
   painted?: readonly { color: string; line: [number, number][] }[]
   /** marginea liberă din jurul lui `start`, în puncte */
   pad?: number
-  /** cât acoperă de jos busola-bandă, în puncte: mașina stă deasupra ei */
+  /** cât acoperă de jos panourile, în puncte: mașina stă deasupra ei */
   below?: number
   route?: readonly LatLon[] | null
-  obstacles?: readonly MapObstacle[]
+  /** locuri însemnate cu un punct */
+  marks?: readonly MapMark[]
   feet?: boolean
-  /** în busolă: fără gesturi, iar cercul e tăiat de cine o pune acolo */
+  /** harta mică: fără gesturi */
   compact?: boolean
   /** 3D: privită din spatele mașinii, cu relief */
   tilted?: boolean
@@ -122,9 +120,7 @@ export const OffroadMap = memo(function OffroadMap({
   onPan?: () => void
   onCenter?: (p: LatLon) => void
   onError?: () => void
-  /** ce se pune peste harta 3D cât urmează mașina, după orizontul ei */
-  over?: (view: MapView3D) => ReactNode
-  ref?: Ref<OffroadMapRef>
+  ref?: Ref<LiveMapRef>
 }) {
   const pos = useSnappedPos(source, gps, heading)
   const [assets, setAssets] = useState<string | null>(null)
@@ -134,7 +130,7 @@ export const OffroadMap = memo(function OffroadMap({
   const camera = useRef<CameraRef>(null)
   /** degetul e pe hartă: camera nu o trage înapoi */
   const touching = useRef(false)
-  const saved = useSettings().offroad.mapView
+  const saved = useSettings().map
   /** apropierea lăsată data trecută, pentru 2D sau 3D */
   const kept = tilted ? saved.zoom3d : saved.zoom
   const zoom = useRef(kept ?? (tilted ? ZOOM_3D : ZOOM))
@@ -157,7 +153,7 @@ export const OffroadMap = memo(function OffroadMap({
 
   const { schema, url, tiles } = source
   const heights = useRelief()
-  // busola și harta din colț sunt mici: umbrele nu s-ar vedea, dar ar costa
+  // harta din colț e mică: umbrele nu s-ar vedea, dar ar costa
   const relief = compact ? null : heights
   const style = useMemo(() => (assets ? mapStyle({ schema, url, tiles, theme, assets, feet, relief, raised: tilted }) : null), [assets, schema, url, tiles, theme, feet, relief, tilted])
   // pe tot ecranul mașina stă jos, ca să se vadă drumul din față
@@ -349,16 +345,10 @@ export const OffroadMap = memo(function OffroadMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [painted, inked, inked.length],
   )
-  // drumul navigației e deja pe drumurile hărții; cel înapoi e făcut din puncte măsurate
-  const walked = route && !currentTask() ? route : NONE
-  const wayRoad = useSnappedLine(source, walked)
-  const back = useMemo(
-    () => line(route ? [route.flatMap((p, i) => (i ? wayRoad[i] : wayRoad[i]?.slice(-1)) ?? [[p.lon, p.lat]])] : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [route, wayRoad, wayRoad.length],
-  )
+  // ruta vine din aceleași drumuri ca harta: nu mai trebuie potrivită pe ele
+  const way = useMemo(() => line(route ? [route.map((p): [number, number] => [p.lon, p.lat])] : []), [route])
   const first = trail[0]
-  const marks = useMemo(() => collection([...(first ? [point(first, { color: '#24a854' })] : []), ...obstacles.map((o) => point(o, { color: o.color }))]), [first, obstacles])
+  const marks = useMemo(() => collection([...(first ? [point(first, { color: '#24a854' })] : []), ...spots.map((o) => point(o, { color: o.color }))]), [first, spots])
   // pe mașină, săgeata stă fixă pe ecran și în modul cu nordul în sus: pusă pe hartă ar sări la fiecare poziție GPS
   const arrow = follow
   const me = useMemo(() => collection(pos && !arrow ? [point(pos, { heading: heading ?? 0, icon: heading == null ? 'dot' : 'me' })] : []), [pos, heading, arrow])
@@ -401,7 +391,7 @@ export const OffroadMap = memo(function OffroadMap({
           <Layer id="painted-case" type="line" layout={ROUND} paint={{ 'line-color': '#fff', 'line-width': 8 }} />
           <Layer id="painted" type="line" layout={ROUND} paint={{ 'line-color': ['get', 'color'], 'line-width': 5 }} />
         </GeoJSONSource>
-        <GeoJSONSource id="route" data={back}>
+        <GeoJSONSource id="route" data={way}>
           <Layer id="route-case" type="line" layout={ROUND} paint={{ 'line-color': ROUTE, 'line-width': WAY_WIDTH, 'line-opacity': 0.3 }} />
           <Layer id="route" type="line" layout={ROUND} paint={{ 'line-color': ROUTE, 'line-width': compact ? 4 : 5, 'line-opacity': 0.75 }} />
         </GeoJSONSource>
@@ -417,7 +407,6 @@ export const OffroadMap = memo(function OffroadMap({
         </GeoJSONSource>
       </Map>
       {horizon > 0 && <Sky theme={theme} horizon={horizon} tall={tall} />}
-      {tilted && follow && size.w > 0 && over?.({ horizon, pitch: real ?? pitch, focal: EYE * tall, bearing: headingUp ? heading : 0, w: size.w })}
       {/* cât harta urmează mașina, săgeata stă pe loc și drumul curge pe sub ea */}
       {arrow && pos && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', paddingTop: lookAhead, paddingBottom: below }]}>
@@ -455,5 +444,5 @@ const Sky = memo(function Sky({ theme, horizon, tall }: { theme: MapTheme; horiz
 
 const NONE: readonly TrailPoint[] = []
 const WAY_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 9, 15, 16, 18, 26]
-const CLEAR: MapObstacle[] = []
+const CLEAR: MapMark[] = []
 const ROUND = { 'line-cap': 'round', 'line-join': 'round' } as const

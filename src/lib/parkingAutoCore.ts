@@ -155,7 +155,7 @@ export class AutoDrive {
   /** abia oprită: cât se închide clipul încă „se filmează”, dar nu e o pornire nouă */
   private closing = false
 
-  /** oprită cu totul (Finish din Offroad, „Oprește” a doua oară): nu pornește nimic până nu pornești tu */
+  /** oprită cu totul („Oprește” a doua oară): nu pornește nimic până nu pornești tu */
   block() {
     this.blocked = true
     this.closing = true

@@ -1,5 +1,5 @@
 // Semnele de pe hartă (izvor, refugiu, vârf, vad, săgeata mașinii…) într-o singură imagine.
-// node tools/offroad/sprite.mjs     cere Playwright cu Chromium; scrie assets/map/sprite.png și src/lib/map/sprite.json
+// node tools/map/sprite.mjs     cere Playwright cu Chromium; scrie assets/map/sprite.png și src/lib/map/sprite.json
 import { createRequire } from 'node:module'
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

@@ -5,7 +5,6 @@ import { t as tr, useLang } from '../i18n'
 import { type AppSettings, applyHudPreset, AVIONICS_HUD_OPTIONS, DECK_OBD_OPTIONS, TOP_BAR_OPTIONS, updateSettings, useSettings } from '../lib/settings'
 import { SIGNS_SUPPORTED } from '../lib/device'
 import { useObdLinked } from '../lib/obd/obd'
-import { notify } from '../lib/events'
 import { downloadSignsModel, useSignsModelStatus } from '../lib/signs'
 import { setSignsAutoOff, useSignsAutoOff } from '../hooks/useSignsLoad'
 import { OFF_VIEWS, setOffView } from './CameraOff'
@@ -31,12 +30,9 @@ export function QuickPanel({
   onOpenMenu,
   onOpenDashboard,
   onOpenObd,
-  onOpenOffroad,
   cameraOff,
   onMap,
   onNav,
-  wayOn,
-  onWay,
 }: {
   portrait: boolean
   insets: EdgeInsets
@@ -48,16 +44,12 @@ export function QuickPanel({
   onOpenMenu: () => void
   onOpenDashboard?: () => void
   onOpenObd?: () => void
-  onOpenOffroad?: () => void
   /** camera e oprită: aici se alege ce ia locul imaginii */
   cameraOff?: boolean
   /** harta mare; lipsește în Parcare */
   onMap?: () => void
-  /** drumul înapoi e pornit */
   /** căutarea unui loc și navigația */
   onNav?: () => void
-  wayOn?: boolean
-  onWay?: () => void
 }) {
   const { tablet, k } = useScreenLayout()
   // „înapoi” închide panoul, nu aplicația
@@ -72,9 +64,8 @@ export function QuickPanel({
   const linked = useObdLinked() && obd
   const signsModel = useSignsModelStatus()
   const signsAutoOff = useSignsAutoOff()
-  const signsOn = s.signs.enabled && !signsAutoOff && !s.offroad.enabled
+  const signsOn = s.signs.enabled && !signsAutoOff
   const toggleSigns = () => {
-    if (s.offroad.enabled) return notify(tr('În modul Offroad semnele sunt oprite'))
     // oprite de aplicație: apăsarea le repornește, setarea era deja pornită
     setSignsAutoOff(false)
     set((x) => ({ ...x, signs: { ...x.signs, enabled: !signsOn } }))
@@ -147,12 +138,10 @@ export function QuickPanel({
               {s.cameraOff.view === 'obd' && !linked && <Text style={st.note}>{tr('Mașina nu e conectată prin OBD: până atunci se vede harta.')}</Text>}
             </View>
           )}
-          {(onOpenOffroad || onMap) && (
+          {onMap && (
             <View style={[st.links, { marginTop: 6, marginBottom: 6 }]}>
-              {onOpenOffroad && <Link icon="compass-outline" label={tr('Mod Offroad')} onPress={onOpenOffroad} />}
               {onNav && <Link icon="navigate-outline" label={tr('Navigație')} onPress={onNav} />}
-              {onWay && <Link icon="return-up-back" label={wayOn ? tr('Oprește drumul înapoi') : tr('Arată drumul înapoi')} onPress={onWay} />}
-              {onMap && <Link icon="map-outline" label={tr('Harta 3D')} onPress={onMap} />}
+              <Link icon="map-outline" label={tr('Harta 3D')} onPress={onMap} />
             </View>
           )}
           <View style={st.grid}>

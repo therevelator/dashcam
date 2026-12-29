@@ -118,9 +118,6 @@ export function stamp(d = new Date()) {
 
 export { toPath, toUri }
 
-const OFFROAD = 'OffRoad_'
-/** Filmat în modul Offroad? O spune numele: așa rămâne și după salvare sau mutare pe card. */
-export const isOffroadName = (name: string) => name.startsWith(OFFROAD)
 
 const PHOTO = 'FOTO_' // i18n-ignore: prefix de fișier
 const PARKING = 'PARCARE_' // i18n-ignore: prefix de fișier
@@ -128,11 +125,11 @@ const PARKING = 'PARCARE_' // i18n-ignore: prefix de fișier
 export const isParkingName = (name: string) => name.startsWith(PARKING)
 
 /** unde s-a filmat clipul; fără = pe drum */
-export type ClipPlace = 'offroad' | 'parking'
+export type ClipPlace = 'parking'
 
 export function newLoopFilePath(ext: string, tag?: string, place?: ClipPlace) {
   ensureDirs()
-  return toPath(new File(currentLoopDir(), `${place === 'offroad' ? OFFROAD : place === 'parking' ? PARKING : 'LOOP_'}${stamp()}${tag ? `_${tag}` : ''}.${ext}`).uri)
+  return toPath(new File(currentLoopDir(), `${place === 'parking' ? PARKING : 'LOOP_'}${stamp()}${tag ? `_${tag}` : ''}.${ext}`).uri)
 }
 
 /**
@@ -342,8 +339,6 @@ export interface KeepOptions {
   label?: string
   /** prefixul din numele fișierului pentru clipurile blocate: IMPACT_… (cele din parcare au PARCARE_… de la înregistrare) */
   prefix?: 'IMPACT'
-  /** poză făcută în modul Offroad: primește numele OffRoad_… (clipurile îl au de la înregistrare) */
-  offroad?: boolean
 }
 
 /** Mută un fișier într-un folder; între volume (intern <-> card) cade pe copiere + ștergere. */
@@ -398,25 +393,18 @@ export async function keepFile(pathOrUri: string, opts: KeepOptions = {}): Promi
   let path = toPath(src.uri)
   if (!path.startsWith(toPath(destDir.uri))) {
     let track = new File(toUri(trackPathFor(path)))
-    if (opts.offroad && !isOffroadName(src.name)) {
-      try {
-        src.rename(`${OFFROAD}${stamp()}${/\.\w+$/.exec(src.name)?.[0] ?? ''}`)
-      } catch (e) {
-        console.warn('Redenumirea a eșuat', e)
-      }
-    }
     // pozele ies din cameră cu nume de fișier temporar
-    else if (/^VisionCamera_.*\.jpe?g$/i.test(src.name)) {
+    if (/^VisionCamera_.*\.jpe?g$/i.test(src.name)) {
       try {
         src.rename(`${PHOTO}${stamp()}.jpg`)
       } catch (e) {
         console.warn('Redenumirea a eșuat', e)
       }
     }
-    if (opts.prefix && /^(LOOP_|OffRoad_\d)/.test(src.name)) {
-      // numele spune de ce e blocat: IMPACT_20261207_…mp4, OffRoad_IMPACT_20261207_…mp4
+    if (opts.prefix && /^LOOP_/.test(src.name)) {
+      // numele spune de ce e blocat: IMPACT_20261207_…mp4
       try {
-        const base = isOffroadName(src.name) ? src.name.replace(OFFROAD, `${OFFROAD}${opts.prefix}_`) : src.name.replace(/^LOOP_/, `${opts.prefix}_`)
+        const base = src.name.replace(/^LOOP_/, `${opts.prefix}_`)
         const hadTrack = track.exists
         src.rename(base)
         if (hadTrack) {

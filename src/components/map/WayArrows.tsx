@@ -1,13 +1,12 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native'
+import { Animated, Easing, StyleSheet, View } from 'react-native'
 import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg'
-import { currentGuide, currentTask, fmtDist, offroadFix } from '../../lib/offroad'
-import { angDiff, type Guidance, type NextTurn } from '../../lib/offroadCore'
-import { aheadArrow, chevrons, TURN_ICON, turnScene, UTURN_ICON } from '../../lib/wayShape'
+import { currentGuide, currentTask, guideFix } from '../../lib/nav/guide'
+import { angDiff, type Guidance, type NextTurn } from '../../lib/nav/guideCore'
+import { aheadArrow, chevrons, TURN_ICON, turnScene, UTURN_ICON } from '../../lib/nav/wayShape'
 
 /** la ce distanță pe drum stă fiecare treaptă a săgeții de mers înainte, m */
 const FAR = [7, 10.5, 15, 21, 29, 40, 55]
-const NEAR = [7, 11, 17, 26, 38]
 /** drumul e în lateral / în spate, grade */
 const ASIDE = 55
 const BEHIND = 130
@@ -21,8 +20,8 @@ const AHEAD_M = [40, 250] as const
 function turnNow(turn: number, guidance: Guidance): NextTurn | null {
   if (Math.abs(turn) > ASIDE) return { m: 0, deg: turn }
   // pe o rută virajul îl știe motorul de rute, nu forma drumului: o curbă nu e un viraj
-  const next = guidance.offRoute ? null : currentTask() ? currentTask()!.turn() : currentGuide()?.guide.nextTurn(AHEAD_M[1])
-  const near = Math.max(AHEAD_M[0], Math.min(AHEAD_M[1], (offroadFix()?.speed ?? 0) * AHEAD_S))
+  const next = guidance.offRoute ? null : currentTask()?.turn()
+  const near = Math.max(AHEAD_M[0], Math.min(AHEAD_M[1], (guideFix()?.speed ?? 0) * AHEAD_S))
   return next && next.m <= near ? next : null
 }
 
@@ -35,7 +34,7 @@ interface Paint {
   glow: string
 }
 const BLUE: Paint = { tones: [[10, 58, 150], [28, 122, 240], [200, 243, 255]], front: ['#8ce2ff', '#3aa8ff', '#1573f4'], edge: '#d8f6ff', glow: '#1d8dff' }
-/** în afara traseului */
+/** în afara rutei */
 const ORANGE: Paint = { tones: [[120, 48, 0], [232, 122, 0], [255, 236, 190]], front: ['#ffd27a', '#ffa21f', '#f07800'], edge: '#fff0d8', glow: '#ff9500' }
 
 const shade = (t: Paint['tones'], tone: number) => {
@@ -64,17 +63,17 @@ const GLASS = 0.5
  * cu drumul puțin într-o parte, o săgeată dreaptă care arată spre el. Niciodată două feluri deodată (cerut așa).
  * Nu e lipită de asfalt, deci nu cere calibrarea camerei.
  */
-export const WayArrows = memo(function WayArrows({ width, height, heading, guidance, compact = false, label = false, floor, roof }: { width: number; height: number; heading: number | null; guidance: Guidance | null; /** în busolă */ compact?: boolean; /** distanța, deasupra săgeții curbate */ label?: boolean; /** între ce înălțimi e loc, vezi wayShape */ floor?: number; roof?: number }) {
+export const WayArrows = memo(function WayArrows({ width, height, heading, guidance, floor, roof }: { width: number; height: number; heading: number | null; guidance: Guidance | null; /** între ce înălțimi e loc, vezi wayShape */ floor?: number; roof?: number }) {
   // drumul din față se schimbă odată cu poziția, adică la fiecare `guidance` nou
-  const steps = useMemo(() => (guidance && !guidance.offRoute ? (currentGuide()?.guide.sample(compact ? NEAR : FAR) ?? []) : []), [guidance, compact])
+  const steps = useMemo(() => (guidance && !guidance.offRoute ? (currentGuide()?.guide.sample(FAR) ?? []) : []), [guidance])
   const turn = heading != null && guidance ? angDiff(heading, guidance.bearing) : 0
   const next = useMemo(() => (guidance ? turnNow(turn, guidance) : null), [guidance, turn])
   if (heading == null || !guidance || width < 40 || height < 40) return null
   const paint = guidance.offRoute ? ORANGE : BLUE
-  const scene = next && turnScene(width, height, next.deg, next.m, compact, floor, roof)
+  const scene = next && turnScene(width, height, next.deg, next.m, floor, roof)
   const row = scene || Math.abs(turn) > STRAIGHT ? [] : chevrons(width, height, heading, steps, floor)
   // drumul iese repede din imagine: o treaptă rămasă singură n-ar spune încotro
-  const arrows = scene ? [scene.arrow] : row.length > 1 ? row : [aheadArrow(width, height, turn, compact, floor, roof)]
+  const arrows = scene ? [scene] : row.length > 1 ? row : [aheadArrow(width, height, turn, floor, roof)]
   const big = arrows[arrows.length - 1].size
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -116,12 +115,6 @@ export const WayArrows = memo(function WayArrows({ width, height, heading, guida
           ))}
         </Svg>
       </Hover>
-      {label && scene && next && next.m >= 15 && (
-        <View style={[st.sign, { left: scene.label.x - 70, top: scene.label.y - 50, borderColor: paint.front[2] }]}>
-          <TurnIcon deg={next.deg} size={20} color="#fff" />
-          <Text maxFontSizeMultiplier={1.1} style={st.signText}>{fmtDist(Math.round(next.m / 10) * 10)}</Text>
-        </View>
-      )}
     </View>
   )
 })
@@ -134,8 +127,3 @@ export function TurnIcon({ deg, size, color }: { deg: number; size: number; colo
     </Svg>
   )
 }
-
-const st = StyleSheet.create({
-  sign: { position: 'absolute', width: 140, height: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 8, borderWidth: 1.5, backgroundColor: 'rgba(20,60,90,0.62)' },
-  signText: { color: '#fff', fontSize: 20, fontWeight: '800', fontVariant: ['tabular-nums'] },
-})

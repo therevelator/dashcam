@@ -21,7 +21,7 @@ import type { Vec } from '../../../lib/vehicleFrame'
 
 const RAD = Math.PI / 180
 
-/** jumătatea unghiului camerei principale pe latura lungă a imaginii, la 1x: ca la vârfurile din Offroad (66°) */
+/** jumătatea unghiului camerei principale pe latura lungă a imaginii, la 1x (66°) */
 const HALF_TAN = Math.tan(33 * RAD)
 
 /** Câte puncte de ecran are distanța focală: un unghi `a` față de axa camerei stă la focal·tan(a) de centru. */

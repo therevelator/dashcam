@@ -13,7 +13,7 @@ import {
   TTL,
   visible,
 } from '../../lib/hudAlerts'
-import { AlertArea } from '../offroad/MiniFloat'
+import { AlertArea } from '../map/MiniFloat'
 import { Z } from './zones'
 
 /**

@@ -1,8 +1,7 @@
 import { Accelerometer } from 'expo-sensors'
 import { useEffect } from 'react'
 import { Platform } from 'react-native'
-import { watchAttitude } from '../lib/attitude'
-import { teleTilt } from '../lib/offroad'
+import { currentTilt, watchAttitude } from '../lib/attitude'
 import { emitLive, pushTele, vehicleFrame } from '../lib/telemetry'
 import { pushG } from '../lib/track'
 
@@ -56,7 +55,7 @@ export function useGLog(recording: boolean, telemetry = true, live = false) {
           pk = { lon: 0, lat: 0, vert: 0, horiz: 0 }
           pkN = 0
           const now = Date.now()
-          if (recording) pushTele(now, v, teleTilt())
+          if (recording) pushTele(now, v, currentTilt())
           emitLive({ ...v, learned: !!vehicleFrame.forward })
         }, TELE_MS)
       : null

@@ -11,9 +11,8 @@ export interface Rect {
   w: number
   h: number
 }
-/** ecranul pe care stă harta mică: camera sau camera pe tot ecranul din Offroad, fiecare cu locul ei */
-export type MiniScreen = 'road' | 'offroad'
-export type MiniMapPos = Partial<Record<MiniScreen, { portrait?: MiniSpot; landscape?: MiniSpot }>>
+/** locul hărții mici, separat pentru portret și landscape */
+export type MiniMapPos = { road?: { portrait?: MiniSpot; landscape?: MiniSpot } }
 
 /** aduce harta cu totul în zona permisă, micșorată dacă nu încape */
 export function keepInside(r: Rect, area: Rect): Rect {

@@ -1,4 +1,4 @@
-import type { WayStep } from './offroadCore.ts'
+import type { WayStep } from './guideCore.ts'
 
 /**
  * Săgețile de pe imaginea camerei: corpuri pline, cu grosime și muchii, care plutesc deasupra umbrei lor.
@@ -18,11 +18,6 @@ export interface Solid {
   shadow: string[]
   /** cât e de mare pe ecran, pentru grosimea liniilor */
   size: number
-}
-export interface TurnScene {
-  arrow: Solid
-  /** mijlocul de deasupra săgeții, pentru distanță */
-  label: { x: number; y: number }
 }
 
 const RAD = Math.PI / 180
@@ -230,16 +225,15 @@ function spot(h: number, size: number, floor: number, roof: number, want: number
 }
 
 /** Virajul care urmează. `deg` plus = dreapta; peste 130° e o întoarcere. `m` = cât mai e: aproape, săgeata crește. */
-export function turnScene(w: number, h: number, deg: number, m: number, compact = false, floor = 1, roof = 0.44): TurnScene {
+export function turnScene(w: number, h: number, deg: number, m: number, floor = 1, roof = 0.44): Solid {
   const dir = deg < 0 ? -1 : 1
-  const size = Math.min(Math.min(w, h * 0.95) * (compact ? 0.46 : 0.28 + 0.1 * (1 - Math.min(1, m / 150))), h * (floor - roof))
-  const x = w / 2
-  const y = compact ? h * 0.46 : spot(h, size, floor, roof, h * 0.5)
-  return { arrow: floating(Math.abs(deg) > 130 ? UTURN_SHAPE : TURN_SHAPE, x, y, size, { dir, yaw: dir * -26 }), label: { x, y: y - size * 0.56 } }
+  const size = Math.min(Math.min(w, h * 0.95) * (0.28 + 0.1 * (1 - Math.min(1, m / 150))), h * (floor - roof))
+  const y = spot(h, size, floor, roof, h * 0.5)
+  return floating(Math.abs(deg) > 130 ? UTURN_SHAPE : TURN_SHAPE, w / 2, y, size, { dir, yaw: dir * -26 })
 }
 
 /** Drumul e puțin într-o parte sau nu se vede în imagine: săgeata, aplecată înainte, arată încotro e drumul, ca un ac de busolă. */
-export function aheadArrow(w: number, h: number, deg: number, compact = false, floor = 1, roof = 0.44): Solid {
-  const size = Math.min(Math.min(w, h * 0.95) * (compact ? 0.42 : 0.34), h * (floor - roof))
-  return floating(AHEAD_SHAPE, w / 2, compact ? h * 0.47 : spot(h, size, floor, roof, h * 0.5), size, { lean: 48, yaw: deg, thick: 0.22 })
+export function aheadArrow(w: number, h: number, deg: number, floor = 1, roof = 0.44): Solid {
+  const size = Math.min(Math.min(w, h * 0.95) * 0.34, h * (floor - roof))
+  return floating(AHEAD_SHAPE, w / 2, spot(h, size, floor, roof, h * 0.5), size, { lean: 48, yaw: deg, thick: 0.22 })
 }

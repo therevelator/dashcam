@@ -9,11 +9,10 @@ import type { HudProps } from '../types'
 import { T, Tape } from './parts'
 import type { DeckSize } from './skins'
 
-/** Parcare sau, cât e pornită, Reia condusul; null în Offroad, unde nu se intră în Parcare. */
+/** Parcare sau, cât e pornită, Reia condusul (null fără deck). */
 export function parkOf(p: HudProps) {
   const d = p.deck
-  const go = d?.parking ? d.onResume : d?.onPark
-  return d && go ? { on: d.parking, go, label: d.parking ? t('Reia condusul') : t('Parcare') } : null
+  return d ? { on: d.parking, go: d.parking ? d.onResume : d.onPark, label: d.parking ? t('Reia condusul') : t('Parcare') } : null
 }
 
 /** Time Machine: buton de tablă, glisoare, butonul roșu cu dungi, P luminat și comutatorul camerei. */

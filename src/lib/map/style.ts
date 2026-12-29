@@ -1,7 +1,7 @@
 import type { FilterSpecification, LayerSpecification, StyleSpecification } from '@maplibre/maplibre-react-native'
 
 /**
- * Stilul hărții offroad, pentru mers: drumurile de pământ se văd mai tare decât străzile.
+ * Stilul hărții, pentru mers: drumurile de pământ se văd mai tare decât străzile.
  * Același stil peste două feluri de date: fișierul nostru (tools/offroad-map, cu grade și curbe de
  * nivel) și OpenFreeMap, online. Fără importuri la rulare, ca să poată fi verificat în Node.
  */
@@ -316,7 +316,7 @@ export function mapStyle({ schema, theme, url, tiles, assets, feet = false, reli
 
   return {
     version: 8,
-    name: `IronGate Offroad ${theme}`,
+    name: `IronGate ${theme}`,
     glyphs: `${assets}/{fontstack}/{range}.pbf`,
     sprite: `${assets}/sprite`,
     sources: {

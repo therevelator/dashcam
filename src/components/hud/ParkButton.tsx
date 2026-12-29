@@ -17,17 +17,15 @@ interface Look {
 
 /**
  * Butonul Parcare, lângă Record, desenat ca celelalte butoane ale temei: oprește filmarea de drum și
- * pornește supravegherea. În Parcare același buton, verde, reia condusul. În Offroad lipsește: de
- * acolo nu se intră în Parcare.
+ * pornește supravegherea. În Parcare același buton, verde, reia condusul.
  */
 function ParkButton({ p, size, color, box, deco }: Look & { p: HudProps }) {
   const d = p.deck
-  const go = d?.parking ? d.onResume : d?.onPark
-  if (!d || !go) return null
+  if (!d) return null
   const sign = Math.round(size * (box ? 0.54 : 0.6))
   return (
     <Pressable
-      onPress={go}
+      onPress={d.parking ? d.onResume : d.onPark}
       hitSlop={5}
       accessibilityRole="button"
       accessibilityLabel={d.parking ? t('Reia condusul') : t('Parcare')}
@@ -55,7 +53,7 @@ function ParkButton({ p, size, color, box, deco }: Look & { p: HudProps }) {
 /** Record și Parcare: în bara orizontală unul lângă altul, ca restul butoanelor; în cea verticală Parcare e dedesubt. */
 export function RecordPark({ p, row, gap = 6, children, ...look }: Look & { p: HudProps; row: boolean; gap?: number; children: ReactNode }) {
   const d = p.deck
-  if (!d || !(d.parking || d.onPark)) return children
+  if (!d) return children
   const park = <ParkButton p={p} {...look} />
   if (row)
     return (

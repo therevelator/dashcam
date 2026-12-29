@@ -76,18 +76,15 @@ jobs:
             - { api: 34, suite: auto }
             - { api: 34, suite: guard }
             - { api: 34, suite: spare }
-            - { api: 34, suite: offroad }
             # Android 7 (api 24) lipsește: emulatorul lui se blochează la pornire pe GitHub (încercat de 3 ori)
             # alt motor grafic: pe swiftshader numele străzilor de pe hartă nu se desenează
             - { api: 34, suite: camoff, gpu: swangle_indirect }
-            - { api: 34, suite: way, gpu: swangle_indirect }
-            - { api: 34, suite: camp }
+            - { api: 34, suite: map, gpu: swangle_indirect }
             - { api: 34, suite: flow }
-            - { api: 34, suite: slope }
+            - { api: 34, suite: snap, gpu: swangle_indirect }
             - { api: 34, suite: expo }
             - { api: 34, suite: nav, gpu: swangle_indirect }
             - { api: 34, suite: mini, gpu: swangle_indirect }
-            - { api: 34, suite: sights }
             - { api: 34, suite: plates }
             - { api: 34, suite: signs }
         run: |

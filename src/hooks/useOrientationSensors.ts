@@ -19,7 +19,7 @@ export interface OrientationState {
 }
 
 const UI_MS = 1000
-/** busola mare din Offroad se rotește odată cu mașina */
+/** busola de pe hartă se rotește odată cu mașina */
 const FAST_MS = 200
 /** peste viteza asta direcția GPS e bună și calibrează busola */
 const GPS_HEADING_SPEED = 4

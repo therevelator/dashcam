@@ -50,9 +50,9 @@ export interface TripSummary {
   descent?: number
   /** OBD-II (doar ce a raportat mașina): combustibil consumat (L), turație și temperaturi maxime */
   obd?: TripObd
-  /** opririle în Parcare reluate la timp (restaurant, benzinărie) și traseele Offroad: nu intră în viteza medie */
+  /** opririle în Parcare reluate la timp (restaurant, benzinărie): nu intră în viteza medie */
   pauses?: TripPause[]
-  /** drum cu modul Offroad pornit: are rezumatul lui, fără scor de condus și fără limite */
+  /** doar la drumurile vechi, din modul Offroad scos din aplicație: nu se amestecă în Călătorii și scor */
   offroad?: true
   /** înregistrat tot timpul cu camera oprită: nu are niciun clip */
   noVideo?: true
@@ -63,8 +63,6 @@ export interface TripPause {
   end: number
   lat?: number
   lon?: number
-  /** în pauza asta s-a mers pe un traseu Offroad, care are rezumatul lui */
-  offroad?: true
 }
 
 export interface TripObd {
@@ -136,8 +134,6 @@ type Running = TripSummary & {
   drivingSince: number
 }
 let cur: Running | null = null
-/** drumul normal, ținut deoparte cât e pornit Offroad */
-let aside: Running | null = null
 
 const hav = (lat1: number, lon1: number, lat2: number, lon2: number) => {
   const R = 6371000
@@ -152,7 +148,7 @@ export function tripActive() {
   return !!cur
 }
 
-export function startTrip(offroad = false, video = true) {
+export function startTrip(video = true) {
   if (cur) return
   const now = Date.now()
   cur = {
@@ -179,8 +175,7 @@ export function startTrip(offroad = false, video = true) {
     judge: newSpeedJudge(),
     harsh: [],
     drivingSince: now,
-    ...(offroad && { offroad }),
-    ...(!offroad && !video && { noVideo: true as const }),
+    ...(!video && { noVideo: true as const }),
   }
 }
 
@@ -219,22 +214,6 @@ export function resumeTrip() {
   cur.lastLat = cur.lastLon = cur.lastT = cur.lastSpd = cur.lastHdg = undefined
   cur.altWin = []
   cur.altRef = undefined
-}
-
-/** Începe Offroad: drumul normal intră în pauză și face loc traseului. */
-export function setTripAside() {
-  if (!cur) return
-  pauseTrip()
-  aside = cur
-  cur = null
-}
-
-/** S-a terminat Offroad: drumul normal e iar cel curent, tot în pauză, ca să fie încheiat la momentul ei. */
-export function takeTripBack(): boolean {
-  if (cur || !aside) return false
-  cur = aside
-  aside = null
-  return true
 }
 
 /** momentul în care a început pauza în curs, sau null */
@@ -380,7 +359,7 @@ export function tripEvent(kind: 'impact' | 'brake' | 'accel' | 'turn' | 'pothole
   else cur.potholes = (cur.potholes ?? 0) + 1
 }
 
-/** Drumul în curs, normal sau Offroad, pentru copia de siguranță (lib/tripRecovery.ts); null = niciunul. */
+/** Drumul în curs, pentru copia de siguranță (lib/tripRecovery.ts); null = niciunul. */
 export const tripSnapshot = () => cur
 /** Pune la loc un drum rămas neîncheiat când aplicația a fost închisă, ca să poată fi salvat. */
 export function tripRestore(t: NonNullable<ReturnType<typeof tripSnapshot>>) {
@@ -435,7 +414,6 @@ export function endTrip(endAt?: number): TripSummary | null {
     descent: c.descent,
     obd: c.obd,
     pauses: c.pauses?.length ? c.pauses : undefined,
-    offroad: c.offroad,
     noVideo: c.noVideo,
   }
   if (s.end - s.start < 60_000 || (s.distance < 300 && s.impacts + s.brakes === 0)) return null
@@ -489,9 +467,7 @@ export function tripTelegramText(t: TripSummary, mph: boolean) {
     t.brakes ? `${t.brakes} ${t.brakes === 1 ? tr('frânare bruscă') : tr('frânări bruște')}` : '',
   ].filter(Boolean)
   return [
-    t.offroad
-      ? tr('🏁 IronGate Drive: drum offroad încheiat ({0} – {1})', { 0: hm(t.start), 1: hm(t.end) })
-      : tr('🏁 IronGate Drive: călătorie încheiată ({0} – {1})', { 0: hm(t.start), 1: hm(t.end) }),
+    tr('🏁 IronGate Drive: călătorie încheiată ({0} – {1})', { 0: hm(t.start), 1: hm(t.end) }),
     tr('Distanță: {dist} · Durată: {0}', { dist, 0: formatDuration(t.end - t.start) }),
     ...(t.pauses?.length ? [tripPausesText(t)] : []),
     tr('Viteză medie: {0} · maximă: {1}', { 0: spd(tripAvg(t)), 1: spd(t.maxSpeed) }),
@@ -539,7 +515,7 @@ export function tripExtraLines(t: TripSummary, mph: boolean): string[] {
     )
   const potholes = tripPotholes(t)
   if (potholes) out.push(tr('Gropi: {potholes}', { potholes }))
-  if (!t.offroad && t.overLimitMs != null) {
+  if (t.overLimitMs != null) {
     const over = Math.round(t.overLimitMs / 1000)
     out.push(
       over > 0
@@ -548,7 +524,7 @@ export function tripExtraLines(t: TripSummary, mph: boolean): string[] {
     )
   }
   if (t.climb != null) out.push(tr('Urcare: {0} m · Coborâre: {1} m', { 0: Math.round(t.climb), 1: Math.round(t.descent ?? 0) }))
-  const score = !t.offroad ? tripScore(t) : null
+  const score = tripScore(t)
   if (score != null) out.push(tr('Scor de condus: {0}/100', { 0: score }))
   out.push(...tripObdLines(t))
   return out

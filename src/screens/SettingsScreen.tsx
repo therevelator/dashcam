@@ -21,7 +21,6 @@ import { num } from '../i18n/hud'
 import { useDualPair } from '../hooks/useDualCamera'
 import { IMPACT_THRESHOLDS } from '../hooks/useImpact'
 import { BRAKE_THRESHOLDS } from '../hooks/useHardBrake'
-import { notify } from '../lib/events'
 import {
   DUAL_KEY,
   listCameraOptions,
@@ -56,9 +55,8 @@ import { clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueS
 import { queueDailySummary } from '../hooks/useTelegramWatch'
 import { ObdSection } from '../components/ObdSettings'
 import { SurveillanceSection } from '../components/SurveillanceSettings'
-import { OffroadSection } from '../components/offroad/OffroadSettings'
 import { IntegritySection, LivePrivacyRows, OutgoingSection, RetentionSection } from '../components/PrivacySettings'
-import { MapDownloads } from '../components/offroad/MapDownloads'
+import { MapDownloads } from '../components/map/MapDownloads'
 import { Paths } from 'expo-file-system'
 import { setSignsAutoOff } from '../hooks/useSignsLoad'
 import { askWhoSees } from '../lib/liveAsk'
@@ -104,7 +102,6 @@ export type SettingsNav = {
   onOpenDrive?: () => void
   /** căutarea de adrese și trasee, pe ecranul principal */
   onOpenNav?: () => void
-  onOpenOffroad?: () => void
   onOpenClips?: (tab: ClipsTab) => void
   /** App întreabă meniul la „înapoi” (butonul de sistem): true = l-a consumat meniul */
   backRef?: { current: (() => boolean) | null }
@@ -117,7 +114,7 @@ let lastPage: string | null = null
  * Meniul (hamburger) cu toate setările, pe zone și pagini. Portret: lista, apoi pagina cu „înapoi”.
  * Landscape și tabletă: lista în stânga, pagina în dreapta. Căutarea filtrează rândurile din toate paginile.
  */
-export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, onOpenNav, onOpenOffroad, onOpenClips, backRef }: SettingsNav) {
+export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, onOpenNav, onOpenClips, backRef }: SettingsNav) {
   useLang()
   const insets = useSafeAreaInsets()
   const { tablet, landscape, contentW } = useScreenLayout()
@@ -146,7 +143,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       title: N_('Înregistrări'),
       pages: [
         { id: 'c-trips', title: N_('Călătorii'), icon: 'map-outline', hint: N_('Jurnalul drumurilor, scorul și gropile'), go: clips('journal') },
-        { id: 'c-clips', title: N_('Clipuri'), icon: 'film-outline', hint: N_('Toate, Salvate, Impact, Parcare, Offroad'), go: clips('loop') },
+        { id: 'c-clips', title: N_('Clipuri'), icon: 'film-outline', hint: N_('Toate, Salvate, Impact, Parcare'), go: clips('loop') },
       ],
     },
     {
@@ -164,7 +161,6 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
         // ca în Acces rapid: în Parcare ecranul camerei nu are navigație
         ...(onOpenNav && !parking ? [{ id: 'nav', title: N_('Navigație'), icon: 'navigate-outline' as IconName, hint: N_('Caută o adresă sau un traseu marcat, fără internet'), go: onOpenNav }] : []),
         { id: 'trips', title: N_('Jurnal și scor'), icon: 'book-outline', hint: N_('Rezumat, frânare, gropi, oboseală, ce se notează'), render: () => <TripsSection /> },
-        { id: 'offroad', title: N_('Offroad'), icon: 'compass-outline', hint: N_('Harta offline, telefonul în suport, avertizări, ce se vede pe ecran'), render: () => <OffroadSection onOpen={onOpenOffroad} onDownloads={toDownloads} /> },
         ...(onOpenDrive ? [{ id: 'dash', title: N_('Panou de bord'), icon: 'speedometer-outline' as IconName, hint: N_('Călătoria live, viteza, forța g, pe tot ecranul'), go: onOpenDrive }] : []),
       ],
     },
@@ -423,7 +419,7 @@ function FilmingSection() {
       />
       <ChoiceRow
         label={tr('Baterie minimă')}
-        hint={tr('Filmarea merge până apeși Oprește sau până scade bateria la atât, cu telefonul scos din priză. Sub prag nu pornește nici filmarea, nici un traseu Offroad.')}
+        hint={tr('Filmarea merge până apeși Oprește sau până scade bateria la atât, cu telefonul scos din priză. Sub prag filmarea nu pornește.')}
         value={s.minBatteryPct}
         options={[5, 10, 15, 20].map((v) => ({ value: v, label: `${v}%` }))}
         onChange={(minBatteryPct) => updateSettings((x) => ({ ...x, minBatteryPct }))}
@@ -440,7 +436,7 @@ function ModesSection() {
     <Section title={tr('Moduri')}>
       {s.modes.map((m) => (
         <View key={m.id}>
-          <Pressable style={styles.modeRow} onPress={() => (m.isParking && s.offroad.enabled ? noOffroadParking() : updateSettings((x) => ({ ...x, activeModeId: m.id })))}>
+          <Pressable style={styles.modeRow} onPress={() => (updateSettings((x) => ({ ...x, activeModeId: m.id })))}>
             <View style={[styles.radio, s.activeModeId === m.id && styles.radioOn]} />
             <Text style={styles.modeName}>{tr(m.name)}</Text>
             <View style={{ flex: 1 }} />
@@ -662,7 +658,7 @@ function CameraOffSection() {
       <Section title={tr('Când camera e oprită')}>
         <ChoiceRow
           label={tr('Pe ecran, în locul imaginii')}
-          hint={tr('Fără hartă descărcată și fără internet, apare singur panoul. În Offroad harta stă în busolă, iar panoul se deschide peste ea. Ecranul OBD apare cât mașina e conectată, altfel harta. Se alege și din Acces rapid.')}
+          hint={tr('Fără hartă descărcată și fără internet, apare singur panoul. Ecranul OBD apare cât mașina e conectată, altfel harta. Se alege și din Acces rapid.')}
           value={c.view}
           options={OFF_VIEWS.map((o) => ({ value: o.value, label: tr(o.label) }))}
           onChange={(view) => set({ view })}
@@ -679,7 +675,6 @@ function CameraOffSection() {
           <ToggleRow
             key={x.id}
             label={tr(x.label)}
-            hint={x.offroad ? tr('Doar în Offroad, cu telefonul în suport') : undefined}
             value={dashTileOn(c.tiles, x.id)}
             onChange={(v) => set({ tiles: { ...c.tiles, [x.id]: v } })}
           />
@@ -1403,7 +1398,7 @@ function DownloadsSection() {
   useLang()
   return (
     <Section title={tr('Descărcări')}>
-      <Row label={tr('Hărți pentru Offroad și navigație')} hint={tr('Harta României e pentru Offroad, relieful pentru harta 3D, iar navigația dă rutele, căutarea și numele vârfurilor de munte.')} />
+      <Row label={tr('Hărți și navigație')} hint={tr('Harta României merge fără internet, relieful e pentru harta 3D, iar navigația dă rutele și căutarea.')} />
       <Unsearchable>
         <View style={{ padding: 16 }}>
           <MapDownloads />
@@ -1604,8 +1599,6 @@ function LiveSection() {
     </Section>
   )
 }
-
-const noOffroadParking = () => notify(tr('Din Offroad nu se intră în Parcare. Oprește întâi modul Offroad.'))
 
 /**
  * Ecranul în timpul călătoriei (modurile de condus): aprins tot drumul, sau se stinge / scade

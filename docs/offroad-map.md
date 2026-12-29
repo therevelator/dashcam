@@ -58,7 +58,7 @@ A phone's GPS is a few metres off, and the map draws the middle of the road, not
 
 ## Movement
 
-GPS gives one position per second. `src/lib/map/glide.ts` continues with the speed between the last two positions, so the camera moves without stops between them; the car is drawn at most 2.5 s ahead of the last position, then the map waits for the signal. The orange track still ends at the last real position. Checked by simulation in `tools/offroad/check_map.mts`.
+GPS gives one position per second. `src/lib/map/glide.ts` continues with the speed between the last two positions, so the camera moves without stops between them; the car is drawn at most 2.5 s ahead of the last position, then the map waits for the signal. The orange track still ends at the last real position. Checked by simulation in `tools/map/check_map.mts`.
 
 ## Colours
 
@@ -87,4 +87,4 @@ GPS gives one position per second. `src/lib/map/glide.ts` continues with the spe
 
 On the Android emulator, street names and icons are drawn only with `-gpu swangle_indirect` (suites `map` and `camoff`); with `swiftshader_indirect` names are missing and icons are white squares. The emulator does that, not the style.
 
-Checks: `node --experimental-strip-types tools/offroad/check_map.mts`. A branch that changes `package.json` or `app.json` is compiled by `.github/workflows/native-check.yml`, without a release.
+Checks: `node --experimental-strip-types tools/map/check_map.mts`. A branch that changes `package.json` or `app.json` is compiled by `.github/workflows/native-check.yml`, without a release.

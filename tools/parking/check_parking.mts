@@ -75,7 +75,7 @@ const tick = (now: number, recording: boolean, kmh = 50) => w.feed({ now, kmh, a
 tick(500, false)
 assert.equal([tick(1000, true), tick(2000, false), tick(5000, false), tick(6000, false), tick(24_000, false), tick(25_500, false)].join(), ',,record,,,record', 'cere o dată, apoi abia după 20 s')
 w.block()
-assert.equal([tick(60_000, false), tick(64_000, false)].join(), ',', 'după Finish din Offroad nu pornește nimic')
+assert.equal([tick(60_000, false), tick(64_000, false)].join(), ',', 'oprit cu totul: nu pornește nimic')
 
 // după Oprește, camera mai raportează o clipă că filmează, cât se închide clipul: nu e o pornire nouă
 const v = new AutoDrive()
@@ -93,7 +93,7 @@ assert.equal(span(60, 62, true) ?? span(62, 600, false), null, 'oprită din mers
 assert.equal(span(600, 660, false, 0) ?? span(660, 670, false), 'resume 663', 'apoi stă și pleacă: reia')
 span(670, 700, true)
 v.block()
-assert.equal(span(700, 702, true) ?? span(702, 720, false, 0) ?? span(720, 800, false), null, 'Finish din Offroad: nici clipul care se închide nu o repornește')
+assert.equal(span(700, 702, true) ?? span(702, 720, false, 0) ?? span(720, 800, false), null, 'oprit cu totul: nici clipul care se închide nu o repornește')
 span(800, 810, false, 0)
 span(810, 820, true)
 assert.equal(span(820, 830, false), 'record 823', 'pornită de tine după Finish: regulile obișnuite')

@@ -114,55 +114,6 @@ assert.equal(nav.turnDeg(15), -90)
 assert.equal(nav.turnDeg(10), 90)
 assert.equal(nav.turnDeg(26), null)
 
-// locurile peste imagine: telefon în landscape, cu camera la orizont, spre est
-const places = sample.places.split('\n').filter(Boolean).map(nav.readPlace)
-const sights = nav.sightsAround(places, from, 700)
-const peak = sights.find((s) => s.p.ele === 2133)!
-near(peak.bearing, 103, 3, 'direcția vârfului')
-near(peak.up, 6.5, 0.6, 'înălțimea vârfului')
-assert(!sights.some((s) => s.p.kind === 'street'))
-for (const [w, h, up] of [[900, 400, [1, 0, 0]], [900, 400, [-1, 0, 0]], [400, 900, [0, 1, 0]]] as const) {
-  const p = nav.projector(up, 90, w, h, 66)!
-  const [mid, right, high] = [p(90, 0)!, p(100, 0)!, p(90, 10)!]
-  near(mid.x, w / 2, 0.01, 'mijloc x')
-  near(mid.y, h / 2, 0.01, 'mijloc y')
-  assert(right.x > mid.x + 50 && Math.abs(right.y - mid.y) < 0.01, 'estul e la dreapta')
-  assert(high.y < mid.y - 50 && Math.abs(high.x - mid.x) < 0.01, 'sus e sus')
-  assert.equal(p(270, 0), null)
-}
-assert.equal(nav.projector([0, 0, 1], 90, 400, 900, 66), null, 'telefon culcat')
-const tags = nav.placeTags(sights, nav.projector([1, 0, 0], 100, 900, 400, 66)!, { x: 0, y: 0, w: 900, h: 400 }, { w: 132, h: 38 })
-assert(tags.some((t) => t.s === peak))
-for (const a of tags) for (const b of tags) assert(a === b || Math.abs(a.left - b.left) >= 132 || Math.abs(a.top - b.top) >= 38, 'etichete suprapuse')
-
-for (const t of tags) assert(t.top >= 0, 'în imagine')
-// telefonul în picioare, ridicat cu 12° spre vârfuri: orizontul coboară sub locul etichetelor, dar vârful rămâne arătat
-{
-  const room = { x: 6, y: 98, w: 388, h: 360 }
-  const lift = (12 * Math.PI) / 180
-  const up = [0, Math.cos(lift), -Math.sin(lift)] as const
-  const high = nav.placeTags(sights, nav.projector(up, peak.bearing, 400, 800, 66)!, room, { w: 132, h: 38 })
-  const t = high.find((x) => x.s === peak)
-  assert(t && t.y > room.y + 0.7 * room.h, 'vârful se vede și cu telefonul ridicat')
-  for (const x of high) assert(x.top >= room.y && x.top + 38 <= room.y + room.h + 0.01, 'eticheta stă în locul ei')
-}
-// harta 3D: vârful spre care privește harta stă la mijloc, cel din dreapta la dreapta, toate pe orizont, fără suprapuneri
-for (const below of [true, false]) {
-  const view = { bearing: peak.bearing, pitch: 74, focal: 1.5 * 395, w: 624, horizon: 180 }
-  const box = { w: 132, h: 38 }
-  const h = nav.horizonTags(sights, view, { left: 6, right: 6 }, box, below)
-  near(h.find((t) => t.s === peak)!.x, 312, 0.01, 'vârful din față, la mijloc')
-  assert(h.every((t) => t.y === 180 && (below ? t.top > 180 : t.top + 38 < 180) && t.left >= 6 && t.left + 132 <= 618))
-  for (const a of h) for (const b of h) assert(a === b || Math.abs(a.left - b.left) >= 132 || Math.abs(a.top - b.top) >= 38, 'etichete suprapuse la orizont')
-  const turned = nav.horizonTags(sights, { ...view, bearing: peak.bearing - 10 }, { left: 6, right: 6 }, box, below).find((t) => t.s === peak)!
-  assert(turned.x > 400, 'harta întoarsă la stânga mută vârful la dreapta')
-}
-// de ce nu se vede nimic, în ordinea în care se rezolvă
-const fine = { engine: true, file: true, cameraOff: false, front: false, pos: true, heading: true, broken: false, loaded: true, around: 3, upright: true, shown: 2 }
-assert.equal(nav.sightsWhy(fine), null)
-for (const [patch, why] of [[{ file: false, pos: false }, 'file'], [{ engine: false, file: false }, 'build'], [{ cameraOff: true }, 'camera'], [{ front: true }, 'front'], [{ pos: false, heading: false }, 'gps'], [{ heading: false }, 'heading'], [{ broken: true, loaded: false }, 'broken'], [{ loaded: false }, 'loading'], [{ around: 0, shown: 0 }, 'none'], [{ upright: false, shown: 0 }, 'tilt'], [{ shown: 0 }, 'view']] as const)
-  assert.equal(nav.sightsWhy({ ...fine, ...patch }), why)
-
 // traseele marcate
 const trails = sample.trails.map(nav.readTrail)
 for (const t of trails) {

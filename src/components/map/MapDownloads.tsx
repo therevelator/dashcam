@@ -79,7 +79,7 @@ export function MapDownloads({ visible }: { /** zona de pe ecran, dacă e deschi
         m={map}
         start={downloadOfflineMap}
         pause={pauseOfflineMap}
-        remove={() => ask(tr('Ștergi harta României?'), tr('Fără ea, ecranul Offroad are hartă doar cu internet.'), tr('Șterge'), deleteOfflineMap, true)}
+        remove={() => ask(tr('Ștergi harta României?'), tr('Fără ea, harta merge doar cu internet.'), tr('Șterge'), deleteOfflineMap, true)}
         about={tr('Forestiere cu gradul lor, poteci, izvoare, refugii, vaduri și curbe de nivel. Merge fără semnal. Ține aplicația deschisă cât se descarcă.')}
       />
       <FileCard
@@ -129,7 +129,7 @@ export function NavDownload() {
       m={nav}
       start={downloadOfflineNav}
       pause={pauseOfflineNav}
-      remove={() => ask(tr('Ștergi fișierul de navigație?'), tr('Fără el nu merg căutarea, rutele și locurile de pe imaginea camerei.'), tr('Șterge'), deleteOfflineNav, true)}
+      remove={() => ask(tr('Ștergi fișierul de navigație?'), tr('Fără el nu merg căutarea și rutele.'), tr('Șterge'), deleteOfflineNav, true)}
       about={tr('Rute cu mașina și pe jos, trasee marcate, vârfuri, lacuri, refugii și străzi. Merge fără semnal. Se adaugă la harta de mai sus.')}
     />
   )

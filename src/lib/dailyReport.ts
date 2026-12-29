@@ -60,7 +60,7 @@ const baseName = (p: string) => p.split('/').pop() ?? p
 export function collectDay(d: Date): DayData {
   const [from, to] = dayRange(d)
   const journals = listJournals()
-    .filter((x) => x.start >= from && x.start < to)
+    .filter((x) => !x.offroad && x.start >= from && x.start < to)
     .map((x) => readJournal(x.id))
     .filter((j): j is Journal => !!j)
     .sort((a, b) => a.start - b.start)
@@ -200,7 +200,7 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
   const { from, to, journals, clips } = data
 
   // cifrele zilei: din rezumatele de călătorie (există și fără jurnal), ca mesajul text
-  const trips = listTrips().filter((t) => t.start >= from && t.start < to)
+  const trips = listTrips().filter((t) => !t.offroad && t.start >= from && t.start < to)
   const km = trips.reduce((a, t) => a + t.distance, 0)
   const moving = trips.reduce((a, t) => a + t.movingMs, 0)
   const total = trips.reduce((a, t) => a + (t.end - t.start), 0)
@@ -210,7 +210,7 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
   const avg = total ? tripAvg({ distance: km, start: 0, end: total }) : 0
 
   // scorul zilei: media scorurilor de drum, ponderată cu distanța
-  const scored = journals.filter((j) => !j.offroad).map((j) => ({ sc: scoreJournal(j).total, w: Math.max(100, j.summary?.distance ?? 0) }))
+  const scored = journals.map((j) => ({ sc: scoreJournal(j).total, w: Math.max(100, j.summary?.distance ?? 0) }))
   const score = scored.length ? Math.round(scored.reduce((a, x) => a + x.sc * x.w, 0) / scored.reduce((a, x) => a + x.w, 0)) : null
 
   const potholes = potholesIn(listPotholes(), from, to - 1)
@@ -234,9 +234,9 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
 
   const tripRows = journals
     .map((j) => {
-      const sc = j.offroad ? null : scoreJournal(j).total
+      const sc = scoreJournal(j).total
       const route = j.places?.from || j.places?.to ? `${j.places?.from ?? '?'} → ${j.places?.to ?? '?'}` : ''
-      return `<tr><td>${hm(j.start)}–${hm(j.end)}</td><td>${esc(route)}</td><td>${dist(j.summary?.distance ?? 0)}</td><td>${formatDuration(j.end - j.start)}</td><td>${sc == null ? 'Offroad' : `<b style="color:${sc >= 85 ? '#2e7d32' : sc >= 70 ? '#b08800' : '#c62828'}">${sc}</b>`}</td></tr>`
+      return `<tr><td>${hm(j.start)}–${hm(j.end)}</td><td>${esc(route)}</td><td>${dist(j.summary?.distance ?? 0)}</td><td>${formatDuration(j.end - j.start)}</td><td><b style="color:${sc >= 85 ? '#2e7d32' : sc >= 70 ? '#b08800' : '#c62828'}">${sc}</b></td></tr>`
     })
     .join('')
 

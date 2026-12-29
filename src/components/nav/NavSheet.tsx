@@ -11,12 +11,12 @@ import { blaze, foldText, metres, NEAR_M, type Place, type Plan, planM, planSecs
 import { findPlans, navSupported } from '../../lib/nav/engine'
 import { navigating, startNav, stopNav } from '../../lib/nav/nav'
 import { findPlaces, findTrails, type HouseAnswer, loadPlaces } from '../../lib/nav/places'
-import { fmtAlt, fmtDist } from '../../lib/offroad'
+import { fmtAlt, fmtDist } from '../../lib/nav/guide'
 import { updateSettings, useSettings } from '../../lib/settings'
 import { errorText } from '../../lib/share'
-import { OffroadMap } from '../offroad/OffroadMap'
-import { Sheet } from '../offroad/Sheet'
-import { NavDownload } from '../offroad/MapDownloads'
+import { LiveMap } from '../map/LiveMap'
+import { NavDownload } from '../map/MapDownloads'
+import { Sheet } from '../map/Sheet'
 import { colors, TextButton, ToggleRow } from '../ui'
 import { kindIcon, kindName } from './kinds'
 
@@ -33,11 +33,11 @@ const FOOT = '#24a854'
  * Unde mergem: caută un loc sau un trasee marcat, alege drumul, pornește. Înainte de plecare spune dacă se ajunge cu
  * mașina, pe jos, sau cu mașina până la un punct și apoi pe jos.
  */
-export function NavSheet({ pos, heading, portrait, bottom, to: first = null, onClose }: { pos: LatLon | null; heading: number | null; portrait: boolean; bottom: number; /** ales deja, ex. cortul */ to?: (LatLon & { name: string }) | null; onClose: () => void }) {
+export function NavSheet({ pos, heading, portrait, bottom, onClose }: { pos: LatLon | null; heading: number | null; portrait: boolean; bottom: number; onClose: () => void }) {
   useLang()
   const file = useOfflineNav().file
   const s = useSettings()
-  const [to, setTo] = useState<Target | null>(first)
+  const [to, setTo] = useState<Target | null>(null)
   const on = navigating()
   // Înapoi: de la alegerea drumului la căutare, apoi închide
   const back = useRef(() => {})
@@ -242,7 +242,6 @@ function Plans({ to, pos, heading, onBack, onStart }: { to: Target; pos: LatLon 
   const [plans, setPlans] = useState<Plan[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tries, setTries] = useState(0)
-  const offroad = useSettings().offroad.enabled
   const from = useRef(pos)
   from.current = pos
   const dir = useRef(heading)
@@ -261,14 +260,14 @@ function Plans({ to, pos, heading, onBack, onStart }: { to: Target; pos: LatLon 
     setPlans(null)
     setPick(0)
     setError(null)
-    findPlans(from.current!, to, offroad, null).then(
+    findPlans(from.current!, to, null).then(
       (p) => live && setPlans(rankPlans(p)),
       (e) => live && setError(errorText(e)),
     )
     return () => {
       live = false
     }
-  }, [ready, to, offroad, tries])
+  }, [ready, to, tries])
 
   return (
     <View style={{ gap: 10 }}>
@@ -318,7 +317,7 @@ function Preview({ to, plan }: { to: Target; plan: Plan | undefined }) {
   if (!source || broken || (!plan && !to.trail)) return null
   return (
     <View style={st.map} pointerEvents="none">
-      <OffroadMap compact key={`${plan?.id}`} source={source} theme={s.offroad.mapTheme === 'auto' ? 'day' : s.offroad.mapTheme} pos={null} heading={null} follow={false} headingUp={false} painted={painted} obstacles={marks} feet={s.speedUnit === 'mph'} start={box} pad={28} onError={() => setBroken(true)} />
+      <LiveMap compact key={`${plan?.id}`} source={source} theme={s.map.theme === 'auto' ? 'day' : s.map.theme} pos={null} heading={null} follow={false} headingUp={false} painted={painted} marks={marks} feet={s.speedUnit === 'mph'} start={box} pad={28} onError={() => setBroken(true)} />
       <Text style={st.credit}>{source.credit}</Text>
     </View>
   )

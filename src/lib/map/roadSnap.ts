@@ -1,10 +1,10 @@
-import { angDiff, type LatLon } from '../offroadCore'
+import { angDiff, type LatLon } from '../nav/guideCore'
 import { TILE_Z, tileM, tilePos, type TileRoad } from './roadMatch'
 
 /**
  * Traseul desenat pe drumul din hartă, nu lângă el: GPS-ul telefonului greșește câțiva metri, iar harta desenează
  * mijlocul drumului, nu banda ta. Schimbă doar desenul; traseul salvat, distanțele și GPX-ul rămân cele măsurate.
- * Fără dependențe de React Native: se verifică în Node (tools/offroad/check_offroad.mts).
+ * Fără dependențe de React Native: se verifică în Node (tools/map/check_guide.mts).
  */
 
 /** mai departe de atât de un drum nu ești pe el: linia rămâne unde a măsurat GPS-ul, m */

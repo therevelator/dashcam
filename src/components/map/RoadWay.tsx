@@ -2,40 +2,31 @@ import { Ionicons } from '@expo/vector-icons'
 import { memo, useEffect, useMemo, useRef } from 'react'
 import { BackHandler, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import Svg, { Path } from 'react-native-svg'
 import type { GpsFix } from '../../hooks/useLocation'
 import { useMapTheme } from '../../hooks/useMapTheme'
-import { useOffroadState } from '../../hooks/useOffroad'
+import { useGuideState } from '../../hooks/useGuide'
 import { t as tr, useLang } from '../../i18n'
-import { notify } from '../../lib/events'
-import { currentGuide, currentTask, currentTrail, fmtDist, startBacktrack, stopBacktrack, wayGoal, wayLeft, wayText } from '../../lib/offroad'
-import { angDiff } from '../../lib/offroadCore'
+import { currentGuide, fmtDist, stopRoute, wayGoal, wayLeft, wayText } from '../../lib/nav/guide'
 import { useSteadySource } from '../../lib/map/source'
-import { getSettings, useSettings } from '../../lib/settings'
-import { tripTrack, wholeWay } from '../../lib/wayBack'
+import { useSettings } from '../../lib/settings'
+import { tripTrack } from '../../lib/tripTrack'
 import { NavSheet } from '../nav/NavSheet'
 import { colors } from '../ui'
+import { MapPanel, useMapLook } from './look'
+import { WayIcon } from './MapDock'
 import { MapScreen } from './MapScreen'
 import type { MiniTouch } from './MiniFloat'
 import { MiniMap } from './MiniMap'
-import { TurnIcon, WayArrows } from './WayArrows'
-
-/** drumul pe care ai venit: traseul Offroad sau călătoria */
-const track = () => (getSettings().offroad.enabled ? currentTrail()?.pts : null) ?? tripTrack()
-
-/** Pornește întoarcerea pe drumul pe care ai venit. */
-export function startWayBack() {
-  if (!startBacktrack(getSettings().offroad.enabled ? track() : wholeWay())) return notify(tr('Nu am un drum înregistrat pe care să te întorci. Se ține minte de când pornești înregistrarea.'), 'error')
-  notify(tr('Te întorci pe drumul pe care ai venit. Atenție la sensurile unice.'))
-}
+import { WayArrows } from './WayArrows'
 
 /**
- * Drumul înapoi și harta mare, pe ecranul camerei (Zi, Noapte): aceleași săgeți și aceeași hartă ca în
- * Offroad. Nu pornește nimic singur.
+ * Navigația și harta mare, pe ecranul camerei (Zi, Noapte): săgețile de peste imagine, rândul cu ce urmează,
+ * căutarea și harta pe tot ecranul. Nu pornește nimic singur.
  */
 export function RoadWay({ gps, heading, altitude, arrows, mapOpen, onMap, navOpen, onNav }: { /** căutarea și alegerea drumului */ navOpen: boolean; onNav: (open: boolean) => void; /** null = fără semnal */ gps: GpsFix | null; heading: number | null; altitude: number | null; /** imaginea camerei se vede */ arrows: boolean; mapOpen: boolean; onMap: (open: boolean) => void }) {
   useLang()
-  useOffroadState()
+  useGuideState()
+  const look = useMapLook()
   const win = useWindowDimensions()
   const portrait = win.height > win.width
   const g = currentGuide()
@@ -53,33 +44,23 @@ export function RoadWay({ gps, heading, altitude, arrows, mapOpen, onMap, navOpe
       </>
     )
   if (!g || navOpen) return search || null
-  const turn = guidance && heading != null ? angDiff(heading, guidance.bearing) : null
-  const next = guidance && !guidance.offRoute ? (currentTask() ? currentTask()!.turn() : g.guide.nextTurn()) : null
-  const color = guidance?.offRoute ? colors.orange : '#37d5ff'
+  const color = guidance?.offRoute ? colors.orange : look.fg
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {arrows && <WayArrows width={win.width} height={win.height} heading={heading} guidance={guidance} floor={0.66} roof={portrait ? 0.4 : 0.41} />}
       {/* cu camera oprită, locul e ocupat de butoanele hărții: stă sub ele */}
-      <View style={[st.chip, { top: win.height * (portrait ? 0.3 : 0.27) + (arrows ? 0 : 76) }]}>
+      <MapPanel look={look} style={[st.chip, { top: win.height * (portrait ? 0.3 : 0.27) + (arrows ? 0 : 76) }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={tr('Harta pe tot ecranul')} onPress={() => onMap(true)} style={({ pressed }) => [st.main, pressed && { opacity: 0.6 }]}>
-          {next && turn != null && Math.abs(turn) < 55 ? (
-            <TurnIcon deg={next.deg} size={28} color={color} />
-          ) : turn != null ? (
-            <Svg width={30} height={30} viewBox="0 0 44 44" style={{ transform: [{ rotate: `${Math.round(turn)}deg` }] }}>
-              <Path d="M22,3L38,39L22,31L6,39Z" fill={color} />
-            </Svg>
-          ) : (
-            <Ionicons name={currentTask() ? 'navigate' : 'return-up-back'} size={24} color={color} />
-          )}
+          <WayIcon heading={heading} live={!!gps} size={30} />
           <View style={{ flexShrink: 1 }}>
-            <Text numberOfLines={2} maxFontSizeMultiplier={1.2} style={[st.next, guidance?.offRoute && { color }]}>{guidance ? wayText(heading) : tr('aștept semnalul GPS')}</Text>
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={st.muted}>{fmtDist(wayLeft())} {wayGoal()}</Text>
+            <Text numberOfLines={2} maxFontSizeMultiplier={1.2} style={[st.next, { color }]}>{guidance ? wayText(heading) : tr('aștept semnalul GPS')}</Text>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[st.muted, { color: look.muted }]}>{fmtDist(wayLeft())} {wayGoal()}</Text>
           </View>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={currentTask() ? tr('Oprește navigația') : tr('Oprește întoarcerea')} hitSlop={8} onPress={stopBacktrack} style={({ pressed }) => [st.stop, pressed && { opacity: 0.6 }]}>
-          <Ionicons name="close" size={22} color={colors.text} />
+        <Pressable accessibilityRole="button" accessibilityLabel={tr('Oprește navigația')} hitSlop={8} onPress={stopRoute} style={({ pressed }) => [st.stop, pressed && { opacity: 0.6 }]}>
+          <Ionicons name="close" size={22} color={look.fg} />
         </Pressable>
-      </View>
+      </MapPanel>
     </View>
   )
 }
@@ -97,11 +78,11 @@ function useLastPlace(gps: GpsFix | null) {
 
 /** Harta mică de pe ecranul camerei; locul și mărimea le alege tema. */
 export const RoadMini = memo(function RoadMini({ gps, heading, width, height, touch }: { gps: GpsFix | null; heading: number | null; width: number; height: number; touch: MiniTouch }) {
-  useOffroadState()
+  useGuideState()
   const { theme, pos } = useLastPlace(gps)
   const source = useSteadySource(pos)
   const feet = useSettings().speedUnit === 'mph'
-  return <MiniMap width={width} height={height} source={source} theme={theme} pos={pos} heading={heading} trail={track()} route={currentGuide()?.guide.pts ?? null} feet={feet} touch={touch} />
+  return <MiniMap width={width} height={height} source={source} theme={theme} pos={pos} heading={heading} trail={tripTrack()} route={currentGuide()?.guide.pts ?? null} feet={feet} touch={touch} />
 })
 
 /** harta mare, montată doar cât e deschisă */
@@ -113,7 +94,6 @@ function RoadMap({ gps, heading, altitude, portrait, onNav, onClose }: { onNav: 
     const sub = BackHandler.addEventListener('hardwareBackPress', () => (close.current(), true))
     return () => sub.remove()
   }, [])
-  const g = currentGuide()
   return (
     <MapScreen
       theme={theme}
@@ -121,22 +101,20 @@ function RoadMap({ gps, heading, altitude, portrait, onNav, onClose }: { onNav: 
       heading={heading}
       altitude={altitude}
       speed={gps?.speed ?? null}
-      trail={track()}
-      route={g?.guide.pts ?? null}
-      obstacles={NONE}
+      trail={tripTrack()}
+      route={currentGuide()?.guide.pts ?? null}
       portrait={portrait}
-      way={{ back: g ? { guidance: gps ? g.guidance : null, total: g.guide.total } : null, onStart: startWayBack, onStop: stopBacktrack, onNav }}
-      onCamera={onClose}
+      live={!!gps}
+      onNav={onNav}
       onClose={onClose}
     />
   )
 }
-const NONE: never[] = []
 
 const st = StyleSheet.create({
-  chip: { position: 'absolute', alignSelf: 'center', maxWidth: 300, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 26, paddingLeft: 12, paddingRight: 4, backgroundColor: 'rgba(10,14,20,0.78)', borderWidth: 1, borderColor: 'rgba(120,220,255,0.45)' },
+  chip: { position: 'absolute', alignSelf: 'center', maxWidth: 300, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 12, paddingRight: 4 },
   main: { flexShrink: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
-  next: { color: '#bfefff', fontSize: 15, fontWeight: '800' },
-  muted: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  next: { fontSize: 15, fontWeight: '800' },
+  muted: { fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
   stop: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 })

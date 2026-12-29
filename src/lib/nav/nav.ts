@@ -3,15 +3,15 @@ import { lang, t as tr } from '../../i18n'
 import { softBeep } from '../../hooks/useSpeedAlert'
 import { debugLog } from '../debugLog'
 import type { LatLon } from '../map/geo'
-import { currentGuide, fmtDist, offroadFix, startRoute, stopBacktrack, type RouteTask, warn } from '../offroad'
-import type { Guidance } from '../offroadCore'
 import { getSettings } from '../settings'
 import { type Leg, NEAR_M, type Plan, Prompter, turnDeg } from './core'
 import { reroute } from './engine'
+import { currentGuide, fmtDist, guideFix, type RouteTask, startRoute, stopRoute, warn } from './guide'
+import type { Guidance } from './guideCore'
 
 /**
  * Navigația pornită: pe ce bucată ești (mașină, apoi pe jos), ce urmează, vocea și recalcularea. Săgețile, linia
- * de pe hartă și panourile sunt cele de la întoarcere: src/lib/offroad.ts, startRoute().
+ * de pe hartă și panourile citesc src/lib/nav/guide.ts, pornit de startRoute().
  */
 interface Active {
   name: string
@@ -79,7 +79,7 @@ const task: RouteTask = {
 function begin(first: string | null) {
   if (!on) return
   const leg = on.legs[on.i]
-  if (!startRoute(leg.pts, task)) return stopBacktrack()
+  if (!startRoute(leg.pts, task)) return stopRoute()
   const g = currentGuide()!.guide
   // sosirea o spune onFix: la capătul drumului de mașină motorul ar zice „ai ajuns”, deși mai e poteca
   const list = leg.maneuvers.filter((x) => x.type < 4 || x.type > 6)
@@ -90,12 +90,12 @@ function begin(first: string | null) {
 
 export function startNav(name: string, plan: Plan) {
   // o rută nouă peste cea dinainte: întâi se încheie cea veche
-  if (on) stopBacktrack()
+  if (on) stopRoute()
   on = { name, legs: [...plan.legs], i: 0, prompter: new Prompter([], [], 'auto'), off: 0, asked: 0, busy: false, gap: plan.gap }
   debugLog('I', 'navigație', 'pornită', plan.kind, plan.legs.map((l) => `${l.mode} ${Math.round(l.m)} m`).join(', '))
   begin(plan.legs[0].maneuvers[0]?.say ?? null)
 }
-export const stopNav = stopBacktrack
+export const stopNav = stopRoute
 
 function onFix(here: LatLon, g: Guidance, speed: number | null) {
   if (!on) return
@@ -113,7 +113,7 @@ function onFix(here: LatLon, g: Guidance, speed: number | null) {
     warn(text, 'ok', softBeep)
     // vocea se aude până la capăt: oprirea navigației ar tăia-o
     on = null
-    return stopBacktrack()
+    return stopRoute()
   }
   if (g.offRoute) {
     on.off++
@@ -131,9 +131,9 @@ async function again(here: LatLon, leg: Leg) {
   mine.busy = true
   mine.asked = Date.now()
   try {
-    const f = offroadFix()
+    const f = guideFix()
     const heading = f && (f.speed ?? 0) > 2 ? f.heading : null
-    const next = await reroute(here, leg.pts[leg.pts.length - 1], leg.mode, getSettings().offroad.enabled, heading)
+    const next = await reroute(here, leg.pts[leg.pts.length - 1], leg.mode, heading)
     if (on !== mine || !next) return
     debugLog('I', 'navigație', 'alt drum', `${Math.round(next.m)} m`)
     mine.legs[mine.i] = next

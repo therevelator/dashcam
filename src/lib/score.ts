@@ -160,7 +160,7 @@ export function scoreJournal(j: Journal): DriverScore {
   }
 }
 
-/** Scorul unui drum fără jurnal: aceleași reguli, din cifrele rezumatului. null = drum Offroad. */
+/** Scorul unui drum fără jurnal: aceleași reguli, din cifrele rezumatului. null = drum vechi, din modul Offroad scos. */
 export const scoreSummary = (t: TripSummary): number | null => (t.offroad ? null : scoreJournal(summaryJournal(t)).total)
 
 /** Un drum din care s-a păstrat doar rezumatul, ca jurnal gol: aceleași rapoarte, fără ce nu se știe. */

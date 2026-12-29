@@ -5,7 +5,32 @@ import { attitudeOk, bankAngle, carTilt, ease, focalOf, ladderY, noseOf, onGlass
 import { cockpit, HEAD_H, hudOf } from '../../src/components/hud/avionics/plan.ts'
 import { iphoneHole, wingsOf } from '../../src/components/hud/dials/wings.ts'
 import { tilt } from '../../src/lib/attitudeCore.ts'
-import { projector } from '../../src/lib/nav/core.ts'
+
+const RAD = Math.PI / 180
+
+// de la direcție și înălțime la punctul de pe ecran, socotit altfel decât în temă: `up` = verticala în axele telefonului
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+function projector(up, heading, w, h, fov) {
+  const f = [0, 0, -1]
+  const k = dot(f, up)
+  const flat = Math.hypot(f[0] - k * up[0], f[1] - k * up[1], f[2] - k * up[2])
+  // telefon culcat: nu se știe încotro e „înainte”
+  if (flat < 0.35) return null
+  const n = [(f[0] - k * up[0]) / flat, (f[1] - k * up[1]) / flat, (f[2] - k * up[2]) / flat]
+  const e = [n[1] * up[2] - n[2] * up[1], n[2] * up[0] - n[0] * up[2], n[0] * up[1] - n[1] * up[0]]
+  const focal = Math.max(w, h) / 2 / Math.tan((fov * RAD) / 2)
+  // ecranul s-a rotit după gravitație: în landscape sus e spre una din laturile lungi
+  const side = w > h ? (up[0] > 0 ? 1 : -1) : up[1] >= 0 ? 0 : 2
+  return (bearing, elev) => {
+    const a = (bearing - heading) * RAD
+    const [ca, sa, ce, se] = [Math.cos(a), Math.sin(a), Math.cos(elev * RAD), Math.sin(elev * RAD)]
+    const v = [0, 1, 2].map((i) => ce * (ca * n[i] + sa * e[i]) + se * up[i])
+    if (v[2] > -0.15) return null
+    const [px, py] = [v[0] / -v[2], v[1] / -v[2]]
+    const [x, y] = side === 0 ? [px, py] : side === 2 ? [-px, -py] : side === 1 ? [-py, px] : [py, -px]
+    return { x: w / 2 + x * focal, y: h / 2 - y * focal }
+  }
+}
 
 let bad = 0
 const check = (ok, what) => {
@@ -13,7 +38,6 @@ const check = (ok, what) => {
   console.log(ok ? 'ok ' : 'RĂU', what)
 }
 const near = (a, b, e = 0.5) => Math.abs(a - b) <= e
-const RAD = Math.PI / 180
 
 /** verticala văzută de telefon: în `base` (0 portret, ±90 landscape), camera la `pitch`, telefonul rotit cu `roll` spre dreapta */
 const upOf = (base, pitch, roll) => {
@@ -119,7 +143,7 @@ for (const [name, w, h, i] of screens)
     const parts = [c.cluster, c.keys, c.screen, ...Object.values(c.cells)]
     const inside = parts.every((q) => q.w > 20 && q.h > 20 && q.x >= i.left - 0.5 && q.x + q.w <= w - i.right + 0.5 && q.y >= -0.5 && q.y + q.h <= h + 0.5)
     const clear = parts.every((a, k) => parts.every((b, n) => n <= k || apart(a, b)))
-    check(inside && clear, `${name}: panourile stau pe ecran, fără suprapuneri${park ? '' : ' (Offroad)'}`)
+    check(inside && clear, `${name}: panourile stau pe ecran, fără suprapuneri${park ? '' : ' (fără butonul P)'}`)
     check(Object.values(c.cells).every((q) => Math.min(q.w, q.h) >= 44), `${name}: butoane de cel puțin 44 dp`)
     const g = hudOf(c, { width: w, height: h }, u)
     const box = 46 * u

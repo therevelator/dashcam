@@ -8,33 +8,34 @@ import Svg, { Circle, Path } from 'react-native-svg'
 import { getThermal } from '../../modules/dashcam-storage/src'
 import { useGForce } from '../hooks/useGForce'
 import type { GpsFix } from '../hooks/useLocation'
+import { useGuideState } from '../hooks/useGuide'
 import { useMapTheme } from '../hooks/useMapTheme'
-import { useOffroadState } from '../hooks/useOffroad'
 import { locale, N_, t as tr, useLang, windName } from '../i18n'
 import { num } from '../i18n/hud'
 import { useMapBroken, useSteadySource } from '../lib/map/source'
 import { PALETTES } from '../lib/map/style'
 import { getObd, useObdHudItems, useObdKeys, useObdLinked } from '../lib/obd/obd'
 import { metricLabel, type ObdKey, PID_BY_KEY } from '../lib/obd/pids'
-import { currentCarTilt, currentGuide, watchTilt } from '../lib/offroad'
-import { type CameraOffSettings, type CameraOffView, type DashTile, offroadTilt, updateSettings, useSettings } from '../lib/settings'
+import { currentGuide } from '../lib/nav/guide'
+import { type CameraOffSettings, type CameraOffView, type DashTile, updateSettings, useSettings } from '../lib/settings'
 import { formatDuration, liveTrip } from '../lib/trip'
 import { ArcGauge, themeOf } from './obd/Gauges'
 import { DragGrid, DragSide } from './DragTiles'
 import { AlertSlot } from './hud/AlertSlot'
 import { SKINS } from './hud/deck/skins'
-import { OffroadMap, type OffroadMapRef } from './offroad/OffroadMap'
+import { LiveMap, type LiveMapRef } from './map/LiveMap'
+import { MapButton, useMapLook } from './map/look'
+import { toggle3d } from './map/MapScreen'
 
 type Icon = ComponentProps<typeof Ionicons>['name']
 
 /** Valorile panoului, în ordinea de pe ecran. `on` = pornită de la început. */
-export const DASH_TILES: { id: DashTile; label: string; icon: Icon; on: boolean; offroad?: boolean }[] = [
+export const DASH_TILES: { id: DashTile; label: string; icon: Icon; on: boolean }[] = [
   { id: 'speed', label: N_('Viteză'), icon: 'speedometer-outline', on: true },
   { id: 'compass', label: N_('Direcție'), icon: 'compass-outline', on: true },
   { id: 'altitude', label: N_('Altitudine'), icon: 'triangle-outline', on: true },
   { id: 'slope', label: N_('Panta drumului'), icon: 'trending-up-outline', on: true },
   { id: 'gforce', label: N_('Forța g'), icon: 'pulse-outline', on: true },
-  { id: 'tilt', label: N_('Înclinarea mașinii'), icon: 'car-outline', on: true, offroad: true },
   { id: 'trip', label: N_('Călătoria curentă'), icon: 'navigate-outline', on: true },
   { id: 'average', label: N_('Medie și maximă'), icon: 'stats-chart-outline', on: true },
   { id: 'gps', label: N_('Precizie GPS'), icon: 'locate-outline', on: true },
@@ -65,7 +66,7 @@ export const dashItemLabel = (x: DashItem) => {
   return def ? metricLabel(def) : x.slice(4)
 }
 
-/** Noua ordine a celor de pe ecran; cele ascunse acum (înclinarea, în afara Offroad) își țin locul. */
+/** Noua ordine a celor de pe ecran; cele ascunse acum își țin locul. */
 export function placeShown(all: readonly DashItem[], shown: readonly DashItem[]): DashItem[] {
   let i = 0
   return all.map((x) => (shown.includes(x) ? shown[i++] : x))
@@ -101,13 +102,14 @@ const NONE: readonly ObdKey[] = []
 const CAR_HERO: readonly ObdKey[] = ['rpm', 'speed']
 
 /**
- * Harta offroad în locul imaginii, sub interfața camerei: urmează mașina, se mută și se apropie cu degetele.
+ * Harta în locul imaginii, sub interfața camerei: urmează mașina, se mută și se apropie cu degetele.
  * Când nu are de unde veni, anunță prin onMissing, iar ecranul camerei trece pe panoul cu senzori.
  */
-export function CameraOffMap({ gps, heading, hidden, onMissing, onPower }: { gps: GpsFix | null; heading: number | null; /** panoul stă deasupra: harta doar mai încearcă */ hidden: boolean; onMissing: (missing: boolean) => void; onPower: () => void }) {
+export function CameraOffMap({ gps, heading, hidden, onMissing, onPower, onNav }: { gps: GpsFix | null; heading: number | null; /** panoul stă deasupra: harta doar mai încearcă */ hidden: boolean; onMissing: (missing: boolean) => void; onPower: () => void; /** căutarea și alegerea drumului */ onNav: () => void }) {
   useLang()
-  // drumul înapoi pornește și se oprește din altă parte
-  useOffroadState()
+  // ruta pornește și se oprește din altă parte
+  useGuideState()
+  const look = useMapLook()
   const win = useWindowDimensions()
   const s = useSettings()
   const lat = gps?.latitude
@@ -120,13 +122,13 @@ export function CameraOffMap({ gps, heading, hidden, onMissing, onPower }: { gps
   const [broken, setBroken] = useMapBroken(source, true)
   const missing = !source || broken
   useEffect(() => onMissing(missing), [missing, onMissing])
-  const map = useRef<OffroadMapRef>(null)
+  const map = useRef<LiveMapRef>(null)
   const [follow, setFollow] = useState(true)
   if (hidden || missing) return <View style={[StyleSheet.absoluteFill, { backgroundColor: PALETTES[theme].land }]} />
   const portrait = win.height > win.width
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: PALETTES[theme].land }]}>
-      <OffroadMap
+      <LiveMap
         ref={map}
         source={source}
         theme={theme}
@@ -135,7 +137,7 @@ export function CameraOffMap({ gps, heading, hidden, onMissing, onPower }: { gps
         follow={follow}
         headingUp={follow}
         feet={s.speedUnit === 'mph'}
-        tilted={s.offroad.map3d}
+        tilted={s.map.view3d}
         route={currentGuide()?.guide.pts ?? null}
         // panourile de jos ale temelor: mașina rămâne deasupra lor
         below={Math.round(win.height * (portrait ? 0.26 : 0.2))}
@@ -144,14 +146,11 @@ export function CameraOffMap({ gps, heading, hidden, onMissing, onPower }: { gps
       />
       {/* în mijloc, sus: singurul loc liber în toate temele */}
       <View pointerEvents="box-none" style={[st.mapBar, { top: Math.round(win.height * (portrait ? 0.3 : 0.27)) }]}>
-        <Round icon="videocam" label={tr('Pornește camera')} color="#ff6b6b" onPress={onPower} />
-        <Round icon="speedometer-outline" label={tr('Panou cu senzori')} onPress={() => setOffView('dash')} />
-        <Round
-          text={s.offroad.map3d ? '2D' : '3D'}
-          label={s.offroad.map3d ? tr('Harta plată') : tr('Harta 3D')}
-          onPress={() => updateSettings((x) => ({ ...x, offroad: { ...x.offroad, map3d: !x.offroad.map3d } }))}
-        />
-        {!follow && <Round icon="locate" label={tr('Înapoi la mașină')} color="#4aa8ff" onPress={() => setFollow(true)} />}
+        <MapButton look={look} size={46} icon="videocam" label={tr('Pornește camera')} color="#ff6b6b" onPress={onPower} />
+        <MapButton look={look} size={46} on icon="navigate" label={tr('Navigație')} onPress={onNav} />
+        <MapButton look={look} size={46} icon="speedometer-outline" label={tr('Panou cu senzori')} onPress={() => setOffView('dash')} />
+        <MapButton look={look} size={46} text={s.map.view3d ? '2D' : '3D'} label={s.map.view3d ? tr('Harta plată') : tr('Harta 3D')} onPress={toggle3d} />
+        {!follow && <MapButton look={look} size={46} on icon="locate" label={tr('Înapoi la mașină')} onPress={() => setFollow(true)} />}
       </View>
       {/* sub bordul temei; se citește pe harta mare */}
       <Text pointerEvents="none" numberOfLines={1} style={[st.credit, { color: PALETTES[theme].roadText }]}>
@@ -162,7 +161,7 @@ export function CameraOffMap({ gps, heading, hidden, onMissing, onPower }: { gps
 }
 
 /**
- * Panoul cu senzori, pe tot ecranul, cât camera e oprită (Zi, Noapte, Parcare, Offroad). Arată doar ce s-a ales în
+ * Panoul cu senzori, pe tot ecranul, cât camera e oprită (Zi, Noapte, Parcare). Arată doar ce s-a ales în
  * setări; o valoare pe care telefonul nu o are rămâne „—”. OBD-ul apare doar dacă e pornit.
  */
 export function CameraOffDash({
@@ -175,7 +174,6 @@ export function CameraOffDash({
   limit = 0,
   status,
   note,
-  alert,
   engine,
   alerts,
   extra,
@@ -201,15 +199,13 @@ export function CameraOffDash({
   status?: string
   /** de ce se vede panoul, deși s-a cerut harta */
   note?: string | null
-  /** pericolul din Offroad, care nu are voie să rămână ascuns sub panou */
-  alert?: { text: string; color: string; strong: boolean } | null
   engine?: ReactNode
   /** alertele de drum ale camerei (limită, gropi, motor) */
   alerts?: boolean
   /** butoane în plus lângă cele ale panoului */
   extra?: { icon: Icon; label: string; onPress: () => void }[]
   onPower: () => void
-  /** înregistrarea drumului fără video; lipsește în Offroad, unde traseul merge oricum */
+  /** înregistrarea drumului fără video */
   onRecord?: () => void
   /** de când se înregistrează drumul; null = nu se înregistrează */
   since?: number | null
@@ -226,7 +222,6 @@ export function CameraOffDash({
   const conf = s.cameraOff
   const linked = useObdLinked()
   const accent = SKINS[s.uiTheme].zoom ?? SKINS[s.uiTheme].accent
-  const tiltOn = s.offroad.enabled && offroadTilt(s.offroad)
   const on = (id: DashTile) => dashTileOn(conf.tiles, id)
 
   const w = win.width - insets.left - insets.right - 2 * PAD
@@ -238,7 +233,7 @@ export function CameraOffDash({
   useObdKeys(obdKeys)
   const pids = car ? getObd().supported : []
   const items = dashOrder(conf, s.obd.enabled).filter((x) => {
-    if (!car) return x !== 'tilt' || tiltOn
+    if (!car) return true
     if (!x.startsWith('obd:')) return false
     const key = x.slice(4) as ObdKey
     // doar ce are mașina asta; turația și viteza sunt deja pe cadrane
@@ -248,7 +243,7 @@ export function CameraOffDash({
   const hero = car || on('speed')
   // până la prima mutare spunem că se poate
   const hint = !conf.order.length && !conf.speedEnd && n > 1
-  const [bodyH, setBodyH] = useState(h - HEAD - GAP - (note || alert ? NOTE : 0) - (hint ? NOTE : 0))
+  const [bodyH, setBodyH] = useState(h - HEAD - GAP - (note ? NOTE : 0) - (hint ? NOTE : 0))
   const heroW = portrait || !n ? w : Math.round(w * 0.34)
   const heroH = !hero ? 0 : !portrait || !n ? bodyH : Math.round(Math.min(h * 0.26, 300))
   const gridW = portrait || !hero ? w : w - heroW - GAP
@@ -280,8 +275,6 @@ export function CameraOffDash({
         return <Tile {...base} value={grade != null ? `${grade > 0 ? '+' : ''}${Math.round(grade)}` : '—'} unit="%" sub={grade == null ? tr('apare din mers') : Math.abs(grade) < 1 ? tr('drept') : grade > 0 ? tr('urcare') : tr('coborâre')} />
       case 'gforce':
         return <GTile {...base} />
-      case 'tilt':
-        return <TiltTile {...base} />
       case 'gps':
         return <Tile {...base} value={gps?.accuracy != null ? `±${Math.round(gps.accuracy)}` : '—'} unit="m" sub={gps ? `${gps.latitude.toFixed(4)}, ${gps.longitude.toFixed(4)}` : tr('Fără GPS')} />
       default:
@@ -327,12 +320,7 @@ export function CameraOffDash({
         {onQuick && <Round icon="options-outline" label={tr('Acces rapid')} onPress={onQuick} />}
         <Round icon="menu" label={tr('Setări')} onPress={onMenu} />
       </View>
-      {alert && (
-        <View accessibilityRole="alert" style={[st.alert, { borderColor: alert.color }, alert.strong && { backgroundColor: alert.color }]}>
-          <Text style={{ color: alert.strong ? '#fff' : alert.color, fontSize: 16, fontWeight: '800', textAlign: 'center' }}>{alert.text}</Text>
-        </View>
-      )}
-      {!!note && !alert && <Text style={[st.sub, { textAlign: 'center' }]}>{note}</Text>}
+      {!!note && <Text style={[st.sub, { textAlign: 'center' }]}>{note}</Text>}
       <View style={{ flex: 1 }} onLayout={(e) => setBodyH(e.nativeEvent.layout.height)}>
         {n > 0 ? (
           <View style={{ position: 'absolute', width: gridW, height: gridH, left: !portrait && hero && !conf.speedEnd ? heroW + GAP : 0, top: portrait && hero && !conf.speedEnd ? heroH + GAP : 0 }}>
@@ -473,23 +461,6 @@ function GTile(p: TileBox) {
   return <Tile {...p} value={g ? num(g.g, 2) : '—'} unit="g" sub={g ? tr('max {g} g în 5 s', { g: num(g.peak, 2) }) : undefined} bar={g ? { at: g.g, color: g.g > 0.6 ? '#ff5a4f' : g.g > 0.35 ? '#ffb020' : p.accent } : undefined} />
 }
 
-function TiltTile(p: TileBox) {
-  const [t, setT] = useState<ReturnType<typeof currentCarTilt>>(null)
-  useEffect(() => {
-    const unwatch = watchTilt()
-    const id = setInterval(() => {
-      const x = currentCarTilt()
-      setT((old) => (old && x && Math.round(old.roll) === Math.round(x.roll) && Math.round(old.pitch) === Math.round(x.pitch) && old.level === x.level && old.moved === x.moved ? old : x))
-    }, 200)
-    return () => {
-      clearInterval(id)
-      unwatch()
-    }
-  }, [])
-  const ok = t && !t.moved
-  return <Tile {...p} value={ok ? `${Math.abs(Math.round(t.roll))}°` : '—'} sub={ok ? tr('lateral · {n}° față', { n: Math.round(t.pitch) }) : tr('cere punerea la zero')} color={ok && t.level === 2 ? '#ff5a4f' : ok && t.level === 1 ? '#ffb020' : undefined} />
-}
-
 /** călătoria, telefonul, spațiul și ora: o dată la 2 secunde */
 function SlowTile({ id, mph, ...p }: TileBox & { id: DashTile; mph: boolean }) {
   const [, tick] = useState(0)
@@ -554,10 +525,10 @@ function Needle({ deg, size, color }: { deg: number | null; size: number; color:
   )
 }
 
-function Round({ icon, text, label, color = '#fff', onPress }: { icon?: Icon; /** în locul pictogramei */ text?: string; label: string; color?: string; onPress: () => void }) {
+function Round({ icon, label, color = '#fff', onPress }: { icon: Icon; label: string; color?: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={onPress} style={({ pressed }) => [st.round, pressed && { opacity: 0.6 }]}>
-      {icon ? <Ionicons name={icon} size={22} color={color} /> : <Text maxFontSizeMultiplier={1} style={{ color, fontSize: 15, fontWeight: '800' }}>{text}</Text>}
+      <Ionicons name={icon} size={22} color={color} />
     </Pressable>
   )
 }
@@ -565,13 +536,12 @@ function Round({ icon, text, label, color = '#fff', onPress }: { icon?: Icon; /*
 const MUTED = 'rgba(255,255,255,0.62)'
 const st = StyleSheet.create({
   route: { height: 44, paddingHorizontal: 18, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.25)', backgroundColor: BG },
-  mapBar: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', gap: 10 },
+  mapBar: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', gap: 8 },
   credit: { position: 'absolute', bottom: 0, alignSelf: 'center', fontSize: 7, opacity: 0.35 },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: BG, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
   head: { height: HEAD, flexDirection: 'row', alignItems: 'center', gap: 6 },
   power: { flexShrink: 1, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, backgroundColor: '#1c1214', borderWidth: 1, borderColor: 'rgba(255,107,107,0.5)' },
   powerText: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  alert: { borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: BG },
   tile: { backgroundColor: '#12161c', borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
   label: { color: MUTED, fontSize: 12, fontWeight: '600' },
   sub: { color: MUTED, fontSize: 12, fontWeight: '500', fontVariant: ['tabular-nums'] },
