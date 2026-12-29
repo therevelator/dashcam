@@ -351,8 +351,6 @@ tr.s1 td{background:#fff8e1}tr.s2 td{background:#ffebee}a{color:#1565c0}
 export interface JournalReportOptions {
   /** harta de sub traseu (`loadMapTiles`) */
   tiles?: MapTiles | null
-  /** numerele de înmatriculare citite, doar dacă omul le păstrează */
-  plates?: readonly { t: number; plate: string }[]
   /** clipul mai există pe telefon? (lipsește = nu scriem nimic) */
   clipExists?: (path: string) => boolean
   /** harta cu curbe de nivel a unui drum offroad (`terrainImage`) */
@@ -509,7 +507,6 @@ export function journalHtml(j: Journal, mph: boolean, o: JournalReportOptions = 
     (c) =>
       `<tr><td>${clock(c.t)}</td><td>${esc(tr(c.sign))}${esc(tr(': minim'))} ${c.minKmh} km/h</td><td style="color:${c.ok ? '#2e7d32' : '#c62828'}">${esc(c.ok ? tr('✓ respectat') : tr('✗ nerespectat'))}</td></tr>`,
   )
-  const plates = (o.plates ?? []).map((p) => `<tr><td>${clock(p.t)}</td><td><b>${esc(p.plate)}</b></td></tr>`)
   // o probă pe minut: la drumuri lungi, una din cinci, ca pe ecran
   const temps = (degrees.length || batt.length ? (j.temps ?? []) : [])
     .filter((_, i, a) => short || i % 5 === 0 || i === a.length - 1)
@@ -555,7 +552,6 @@ ${section(tr('Gropi'), table(holeRows, [tr('Ora'), tr('Mărime'), tr('Șoc'), tr
 ${section(`${tr('Cronologie')} (${j.events.length})`, table(events))}
 ${section(tr('Opriri'), table(halts))}
 ${section(tr('Stop și Cedează'), table(checks))}
-${section(tr('Numere de înmatriculare'), table(plates))}
 ${section(tr('Temperatură și baterie'), table(temps))}
 ${section(tr('Clipuri păstrate'), table(clips))}
 <p class="muted">${tr('Generat de IronGate Drive')} · ${esc(new Date().toLocaleString(locale()))}</p>

@@ -23,7 +23,7 @@ What changes during a drive, without opening the menu. Everything is saved and i
 | Recordings | *Trips*, *Clips* | links to the [Recordings screen](recording.md#saving-clips-); back returns to the menu |
 | Recording | *Recording* 🧪 | Auto-record, Auto-resume, quality, clip length, storage limit, minimum battery. Nothing else is needed for filming |
 | | *Impact and saving* | impact sensitivity (driving, Parking), accident detection, double / triple tap, seconds after the event |
-| | *Export and privacy* | overlay for clips and photos, plates and blur, sound, clip fingerprints |
+| | *Export and privacy* | overlay for clips and photos, plate blur, sound, clip fingerprints |
 | At the wheel | *Speed, limits and signs* | alerts off, speed beep, one tolerance for map and signs, map limit, sign recognition |
 | | *Log and score* | trip log, trip summary, braking, acceleration, potholes, barometer, fatigue, car axis under *Advanced* |
 | | *Navigation* 🧪 | link to the place and trail search, on the camera or Offroad screen; not shown in Parking |

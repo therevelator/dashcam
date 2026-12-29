@@ -1,11 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system'
-import {
-  onExportProgress,
-  scanPlates,
-  scanPlatesAvailable,
-  stampAvailable,
-  stampVideo,
-} from '../../modules/dashcam-storage/src'
+import { stampAvailable, stampVideo } from '../../modules/dashcam-storage/src'
 import { notify } from './events'
 import { overlayOptions } from './overlay'
 import { getSettings, type OverlaySettings } from './settings'
@@ -88,42 +82,8 @@ async function stampClip(path: string, label: string): Promise<boolean> {
   }
 }
 
-// după salvare (în coada din storage): overlay-ul la salvare, apoi numerele, fiecare dacă e pornit
+// după salvare (în coada din storage): overlay-ul la salvare, dacă e pornit
 registerStamper(async (path, label) => {
   if (getSettings().stampVideo) await stampClip(path, label)
-  await autoScanPlates(path)
   return true
 })
-
-// ---- numerele de înmatriculare: căutate în clip și salvate lângă el (doar pe telefon) ----
-
-let scanCounter = 0
-
-/** Caută numerele în clip și le scrie în fișierul de traseu. Întoarce câte numere diferite a găsit. */
-export async function findPlates(uri: string, onProgress?: (p: number) => void, jobId = `scan_${Date.now()}_${++scanCounter}`) {
-  if (!scanPlatesAvailable()) throw new Error(t('Recunoașterea textului lipsește din aplicație'))
-  const off = onProgress ? onExportProgress(jobId, onProgress) : () => {}
-  try {
-    const found = await scanPlates(toPath(uri), jobId)
-    const plates = found.map((p) => [Math.round(p.ms), p.text] as [number, string])
-    if (!updateTrack(uri, { plates })) {
-      throw new Error(
-        new File(toUri(uri)).exists ? t('numerele nu au putut fi salvate lângă clip') : t('clipul a fost șters între timp (bucla?)'),
-      )
-    }
-    return new Set(plates.map((p) => p[1])).size
-  } finally {
-    off()
-  }
-}
-
-/** La salvare, dacă e pornit din Setări: caută numerele automat (după overlay, în aceeași coadă). */
-export async function autoScanPlates(path: string) {
-  const p = getSettings().plates
-  if (!p?.save || !p.autoOnSave || !scanPlatesAvailable()) return
-  try {
-    await findPlates(path)
-  } catch (e) {
-    console.warn('Căutarea numerelor a eșuat', e)
-  }
-}

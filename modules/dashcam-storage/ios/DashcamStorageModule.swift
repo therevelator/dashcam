@@ -278,12 +278,6 @@ public class DashcamStorageModule: Module {
       return ["status": map[ProcessInfo.processInfo.thermalState] ?? 0]
     }
 
-    AsyncFunction("scanPlates") { (input: String, jobId: String, promise: Promise) in
-      PlateScan.run(input: input, jobId: jobId, onProgress: { [weak self] p in
-        self?.sendEvent("onExportProgress", ["jobId": jobId, "progress": min(1, max(0, p))])
-      }, promise: promise)
-    }
-
     AsyncFunction("muteVideo") { (input: String, output: String, promise: Promise) in
       VideoMute.run(input: input, output: output) { err in
         if let err { promise.reject("ERR_MUTE", err.localizedDescription) } else { promise.resolve(output) }

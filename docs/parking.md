@@ -52,6 +52,6 @@ Code: `src/components/hud/ParkButton.tsx`, `goParking` in `src/screens/CameraScr
 
 ## Limitations
 
-- Traffic signs and plate OCR are off in Parking.
+- Traffic signs are off in Parking.
 - Android 9 and older with detection: max 1080p.
 - iPhone: locked screen or another app = no surveillance (a Telegram message says so).

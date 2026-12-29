@@ -149,8 +149,6 @@ Conținutul lor e în capitolul 6. „Înapoi” revine în meniu.
 | Setare | Ce face | Implicit | Cheie |
 |---|---|---|---|
 | Blur pe numere în Live și Telegram | Ascunde numerele din ce pleacă de pe telefon | da | `plates.blurOutgoing` |
-| Salvează numerele găsite | Ține textul numerelor lângă clip, doar pe telefon | nu | `plates.save` |
-| Caută automat la fiecare clip salvat | Doar dacă salvarea numerelor e pornită | nu | `plates.autoOnSave` |
 
 **Ce iese de pe telefon**
 
@@ -205,7 +203,6 @@ Deschide căutarea de navigație pe ecranul principal, sau pe ecranul Offroad da
 | Scrie jurnalul fiecărui drum | Comutatorul principal | da | `journal.enabled` |
 | Traseul complet | Doar cu jurnalul pornit | da | `journal.route` |
 | Temperatură și baterie | Doar cu jurnalul pornit | da | `journal.temps` |
-| Numere de înmatriculare | Doar dacă se salvează numerele (2.3) | da | `journal.plates` |
 | Rezumat la final de călătorie | Cardul de la sfârșitul drumului | da | `tripSummary` |
 
 **Ce intră în scor și în jurnal**
@@ -588,7 +585,6 @@ Ultimele trei secțiuni sunt despre stocare.
 |---|---|---|---|---|
 | Jurnalele de călătorie | Doar dacă jurnalul e pornit | 30, 90 de zile, 1 an, Mereu | 90 | `journal.keepDays` |
 | Telemetria brută a clipurilor | Datele de senzori de lângă clip | 7, 30, 90 de zile, Mereu | 30 | `privacy.rawTelemetryDays` |
-| Numerele de înmatriculare citite | Doar dacă se salvează numerele | 1, 7, 30 de zile, Mereu | 7 | `privacy.platesDays` |
 | Curăță acum | Buton: aplică termenele pe loc | | | |
 
 #### 6.4 Stare sistem ↗

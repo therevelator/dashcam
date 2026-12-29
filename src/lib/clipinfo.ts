@@ -26,7 +26,6 @@ export interface ClipStats {
   overLimitSec: number
   maxOverKmh: number
   signs: { ms: number; label: string }[]
-  plates: { ms: number; text: string }[]
 }
 
 const NO_ALT = -9999
@@ -122,6 +121,5 @@ export function clipStats(t: ClipTrack): ClipStats {
     overLimitSec,
     maxOverKmh,
     signs: signs.filter((x) => x.ms >= 0),
-    plates: (t.plates ?? []).map(([ms, text]) => ({ ms, text })),
   }
 }

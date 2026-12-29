@@ -13,7 +13,6 @@ import {
   type JournalEvent,
   type JournalIndexItem,
   type JournalKind,
-  journalPlates,
   fillPlaces,
   listJournals,
   listJournalsFull,
@@ -350,7 +349,6 @@ export function JournalDetail({
   const score = useMemo(() => (j && !j.offroad ? scoreJournal(j) : null), [j])
   const terrain = useMemo(() => (j?.offroad ? journalSummary(j) : null), [j])
   const harsh = useMemo(() => harshTotals(j?.summary, harshCounts(j?.tele, j?.route)), [j])
-  const plates = useMemo(() => (j ? journalPlates(j) : []), [j])
   // același obiect între randări, ca harta să nu se refacă
   const track = useMemo<ClipTrack | null>(
     () => {
@@ -599,21 +597,6 @@ export function JournalDetail({
               <Text style={{ color: c.ok ? colors.ok : colors.accent }}>{c.ok ? tr('✓ respectat') : tr('✗ nerespectat')}</Text>
             </Text>
           ))}
-        </>
-      )}
-
-      {settings.plates.save && settings.journal.plates && (
-        <>
-          <Text style={styles.section}>{tr('Numere de înmatriculare')}</Text>
-          {plates.length ? (
-            plates.map((p, i) => (
-              <Text key={i} style={styles.row}>
-                <Text style={styles.time}>{clock(p.t)}</Text>  <Text style={styles.plate}>{p.plate}</Text>
-              </Text>
-            ))
-          ) : (
-            <Text style={styles.muted}>{tr('Niciun număr găsit în clipurile drumului (se caută din detaliile clipului).')}</Text>
-          )}
         </>
       )}
 
@@ -1268,12 +1251,6 @@ export function journalText(j: Journal, mph: boolean): string {
     out.push(tr('SEMNE'))
     for (const [t, l] of j.signs) out.push(`${clock(t)}  ${tr(l)}`)
   }
-  const plates = journalPlates(j)
-  if (plates.length) {
-    out.push('')
-    out.push(tr('NUMERE DE ÎNMATRICULARE'))
-    for (const p of plates) out.push(`${clock(p.t)}  ${p.plate}`)
-  }
   if (j.temps?.length) {
     out.push('')
     out.push(tr('TEMPERATURĂ ȘI BATERIE'))
@@ -1330,8 +1307,6 @@ async function journalPdf(j: Journal, mph: boolean): Promise<File> {
   const html = journalHtml(j, mph, {
     tiles: await routeTiles(j),
     terrain: await terrainImage(j),
-    // aceeași regulă ca pe ecran
-    plates: getSettings().plates.save ? journalPlates(j) : [],
     clipExists: fileExists,
   })
   const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 })
@@ -1347,7 +1322,7 @@ function journalFile(j: Journal, kind: 'txt' | 'gpx' | 'json' | 'csv', mph: bool
     txt: () => journalText(j, mph),
     gpx: () => journalGpx(j),
     csv: () => journalCsv(j),
-    json: () => JSON.stringify({ ...j, plates: journalPlates(j) }, null, 1),
+    json: () => JSON.stringify(j, null, 1),
   }[kind]()
   f.writeSync(body)
   return f
@@ -1445,7 +1420,6 @@ const styles = StyleSheet.create({
   evText: { color: colors.text, fontSize: 14, flexShrink: 1 },
   hl: { backgroundColor: 'rgba(255,59,48,0.18)' },
   link: { color: '#64a8ff', fontSize: 12, marginTop: 2 },
-  plate: { fontWeight: '800', letterSpacing: 1 },
   muted: { color: colors.muted, fontSize: 12 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16 },
   btn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.chip },

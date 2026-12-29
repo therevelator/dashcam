@@ -549,8 +549,8 @@ function ClearButton({ label, onPress }: { label: string; onPress: () => void })
 }
 
 /**
- * Detaliile clipului (viteze, altitudine, semne, numere). Butonul apare la orice clip: dacă lipsesc
- * datele, ecranul spune de ce și tot poți căuta numerele.
+ * Detaliile clipului (viteze, altitudine, semne). Butonul apare la orice clip: dacă lipsesc
+ * datele, ecranul spune de ce.
  */
 function DetailsButton({ uri, onOpen }: { uri: string; onOpen: (uri: string) => void }) {
   return (
