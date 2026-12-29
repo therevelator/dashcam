@@ -68,8 +68,9 @@ jobs:
           printf '%s\n' \
             'Model de semne antrenat pe poze reale, cu clasă separată pentru sfârșitul limitei de viteză.' \
             'Date: Panoramax (FR: Etalab 2.0; DE, NL, BE și cadrele de drum: CC BY-SA 4.0 sau Etalab 2.0, autorii în tools/signs-model/frames-panoramax.json.gz), „Traffic Signs Detection Europe” (radu-oprea-r4xnm, Roboflow Universe, CC BY 4.0), GTSDB, GTSRB.' > note.md
+          # ținta e main: pe un commit cu alt workflow decât main, GitHub refuză (403); commitul antrenării e în signs-model.json
           # ciornă până urcă toate fișierele: telefoanele nu văd un model pe jumătate
-          gh release create "$TAG" --draft --prerelease --latest=false --target "$(jq -r .commit out/signs-model.json)" \
+          gh release create "$TAG" --draft --prerelease --latest=false --target main \
             --title 'Model semne de circulație v6 (poze reale)' --notes-file note.md \
             out/sign-detector.tflite out/sign-classifier.tflite out/signs-model.json out/evaluation-real.json
           gh release edit "$TAG" --draft=false
