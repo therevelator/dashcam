@@ -114,7 +114,7 @@ def menu_screens(a):
     look('clipuri'); a.tap('^Clipuri$'); time.sleep(2); a.shot('caut-deschis'); a.check(not a.find('Nu e ce căutai'), 'rezultatul deschide ecranul'); leave()
     look('navig'); a.tap('^Navigație$'); time.sleep(3); a.shot('meniu-navigatie'); a.check(bool(a.find('^Descarcă$|^Trasee marcate$')), 'Navigația din meniu se deschide pe ecranul camerei'); leave()
     # la deschidere aplicația iese din Offroad, deci se intră din Acces rapid
-    a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(8); a.tap('^Închide$', 3, must=False); a.check(bool(a.find('^Ieși din Offroad$')), 'e pe ecranul Offroad'); a.tap('^Setări$'); a.scroll_to('^Toate setările aplicației$', 10); a.tap('^Toate setările aplicației$'); a.scroll_to('^Navigație$', 8); a.tap('^Navigație$'); time.sleep(3)
+    a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(8); a.tap('^Închide$', 3, must=False); a.check(bool(a.find('^Ieși din Offroad$')), 'e pe ecranul Offroad'); a.tap('^Setări$'); a.scroll_to('^Toate setările aplicației$', 30); a.tap('^Toate setările aplicației$'); a.scroll_to('^Navigație$', 8); a.tap('^Navigație$'); time.sleep(3)
     a.shot('meniu-navigatie-offroad'); a.check(bool(a.find('^Descarcă$|^Trasee marcate$')) and bool(a.find('^Ieși din Offroad$')), 'Navigația din meniu se deschide și pe ecranul Offroad')
     # la deschidere aplicația iese din Parcare, deci se intră din buton
     a.put(lambda s: s['offroad'].update(enabled=False)); a.wait('^Pornește$', 40); time.sleep(4); a.tap('^Parcare$'); time.sleep(4); a.check(a.settings().get('activeModeId') == 'parcare', 'e în Parcare'); a.tap('^Setări$'); a.scroll_to('^Panou de bord$', 8)
@@ -406,7 +406,8 @@ def killed(a):
 def plates_gone(a):
     """citirea numerelor a fost scoasă: ce au salvat versiunile vechi dispare, restul traseului rămâne; blurul merge"""
     a.gps.kmh = 48; a.put(lambda s: [m.update(segmentSec=60) for m in s['modes']]); a.wait('^Pornește$', 40); time.sleep(5)
-    a.tap('^Pornește$'); a.check(bool(a.wait('^Oprește$', 12)), 'înregistrarea pornește'); time.sleep(20); a.gps.kmh = 0; a.stop_rec(); a.wait('^Pornește$', 15); time.sleep(6)
+    a.tap('^Fotografie$'); time.sleep(5); a.check(any(n.endswith('.jpg') for n, _ in a.ls('saved')), 'poza de probă e salvată')
+    a.tap('^Pornește$'); a.check(bool(a.wait('^Oprește$', 12)), 'înregistrarea pornește'); time.sleep(10); a.gps.kmh = 0; a.stop_rec(); a.wait('^Pornește$', 15); time.sleep(6)
     a.stop(); name = next((n for n, _ in a.ls('loop') if n.endswith('.json')), None)
     if not a.check(bool(name), 'clipul are fișier de traseu'): return
     path = f'{FILES}/loop/{name}'; before = json.loads(sh(f'cat {path}')); own = sh(f'stat -c %U:%G {path}').strip()
@@ -438,9 +439,19 @@ def plates_gone(a):
         if a.texts() == t: break
     a.shot('detalii-clip-jos'); a.check('Detalii clip' in seen and 'Semne de circulație' in seen, 'detaliile clipului se deschid, cu semnele')
     a.check(not any(re.search('înmatriculare|numere', x, re.I) for x in seen), 'detaliile clipului nu mai vorbesc de numere')
-    a.back(); time.sleep(1); a.tap(chr(0xf575)); time.sleep(2); a.shot('trimite'); a.tap('^Blur numere$'); time.sleep(3); a.shot('blur-merge')
-    done = a.wait('Nu s-au găsit numere|Finalizat|Exportul nu a mers', 400); a.shot('blur-gata'); a.say('blur', done and (done['text'] or done['desc']))
-    a.check(bool(done) and 'nu a mers' not in (done['text'] or done['desc']), 'exportul cu blur se termină')
+    a.back(); time.sleep(1)
+    def blur(pick, what, sec):
+        # clipul e primul în listă, poza (făcută înaintea lui) ultima
+        b = pick([n['b'] for n in a.nodes() if n['text'] == chr(0xf575)], key=lambda b: b[1]); x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+        sh(f'input swipe {x} {y} {x} {y} 90'); time.sleep(2); a.shot('trimite-' + what); a.tap('^Blur numere$'); time.sleep(3); a.shot('blur-merge-' + what)
+        n = a.wait('Nu s-au găsit numere|^Finalizat|Exportul nu a mers', sec); a.shot('blur-gata-' + what); a.say('blur', what, n and (n['text'] or n['desc']))
+        return n and (n['text'] or n['desc'])
+    # fără placă video, detectorul de pe emulator are nevoie de vreo 45 s pentru o secundă de clip
+    got = blur(min, 'clip', 1200); a.check(bool(got) and 'nu a mers' not in got, 'exportul unui clip cu blur se termină')
+    if not got: a.tap('^Anulează$', must=False)
+    time.sleep(4); a.back()
+    if not a.find('^Blur numere$|' + chr(0xf575)): a.start(); time.sleep(4)
+    got = blur(max, 'poza', 120); a.check(bool(got) and 'nu a mers' not in got, 'exportul unei poze cu blur se termină')
 
 
 def clips_screen(a):
