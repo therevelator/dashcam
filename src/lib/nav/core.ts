@@ -315,7 +315,7 @@ export function askedHouse(query: string, found: Place | undefined): string | nu
 }
 
 /** sectoarele sunt același oraș */
-const townOf = (p: Place) => (p.area.endsWith('București') ? 'București' : p.area)
+const townOf = (p: Place) => (p.area.endsWith('București') ? 'București' : p.area) // i18n-ignore: cum scrie în fișier
 /** un număr vecin mai departe de atât nu mai ajută */
 const NEAR_HOUSE = 10
 
