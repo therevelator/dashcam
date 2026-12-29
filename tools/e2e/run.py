@@ -444,7 +444,8 @@ def plates_gone(a):
         # clipul e primul în listă, poza (făcută înaintea lui) ultima
         b = pick([n['b'] for n in a.nodes() if n['text'] == chr(0xf575)], key=lambda b: b[1]); x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
         sh(f'input swipe {x} {y} {x} {y} 90'); time.sleep(2); a.shot('trimite-' + what); a.tap('^Blur numere$'); time.sleep(3); a.shot('blur-merge-' + what)
-        n = a.wait('Nu s-au găsit numere|^Finalizat|Exportul nu a mers', sec); a.shot('blur-gata-' + what); a.say('blur', what, n and (n['text'] or n['desc']))
+        # mesajul poate sta sub foaia de partajare a telefonului, care se deschide doar după un blur reușit
+        n = a.wait('Nu s-au găsit numere|^Finalizat|Exportul nu a mers|^Sharing ', sec); a.shot('blur-gata-' + what); a.say('blur', what, n and (n['text'] or n['desc']))
         return n and (n['text'] or n['desc'])
     # fără placă video, detectorul de pe emulator are nevoie de vreo 45 s pentru o secundă de clip
     got = blur(min, 'clip', 1200); a.check(bool(got) and 'nu a mers' not in got, 'exportul unui clip cu blur se termină')
