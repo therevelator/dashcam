@@ -314,30 +314,31 @@ export function askedHouse(query: string, found: Place | undefined): string | nu
   return words.find((w, i) => HOUSE.test(w) && !YEAR.test(w) && w.length < 6 && !/^sector/.test(words[i - 1] ?? '') && !name.includes(w)) ?? null
 }
 
-/** bucățile aceleiași străzi stau la cel mult atât una de alta */
-const SAME_STREET_M = 15_000
+/** sectoarele sunt același oraș */
+const townOf = (p: Place) => (p.area.endsWith('București') ? 'București' : p.area)
 /** un număr vecin mai departe de atât nu mai ajută */
 const NEAR_HOUSE = 10
 
 /**
  * Casa cerută, pe străzile găsite. `rows` = străzile și numerele lor („16B,12,-340;”, 1e-5 grade față de stradă).
- * Întoarce toate potrivirile exacte, în ordinea străzilor, sau cel mai apropiat număr de pe prima stradă.
+ * `exact` și `near` sunt din orașul primei străzi; `away` = același număr pe strada cu același nume din alt oraș.
  */
-export function findHouse(rows: { p: Place; list: string }[], asked: string): { exact: Place[]; near: Place | null } {
+export function findHouse(rows: { p: Place; list: string }[], asked: string): { exact: Place[]; near: Place | null; away: Place[] } {
   const want = asked.toUpperCase()
   const n = parseInt(want, 10)
   const exact: Place[] = []
+  const away: Place[] = []
   let near: Place | null = null
   let best = Infinity
   for (const { p, list } of rows) {
-    const sameTown = metres(rows[0].p, p) < SAME_STREET_M
+    const sameTown = townOf(rows[0].p) === townOf(p)
     for (const h of list.split(';')) {
       const [no, dLat, dLon] = h.split(',')
       const d = Math.abs(parseInt(no, 10) - n)
       if (!(d <= NEAR_HOUSE)) continue
       const place = (): Place => ({ kind: 'house', name: `${p.name} ${no}`, lat: p.lat + +dLat / 1e5, lon: p.lon + +dLon / 1e5, ele: null, area: p.area })
       if (no === want) {
-        exact.push(place())
+        ;(sameTown ? exact : away).push(place())
         continue
       }
       // de cealaltă parte a străzii numerele pot fi decalate
@@ -348,7 +349,7 @@ export function findHouse(rows: { p: Place; list: string }[], asked: string): { 
       }
     }
   }
-  return { exact, near }
+  return { exact, near, away }
 }
 
 /**

@@ -196,7 +196,8 @@ def nearest(x, y):
 
 def where(x, y, street=False):
     county, commune = inside(1, x, y), inside(0, x, y)
-    urban = any(commune.endswith(n) for k, n, *_ in cities if n)
+    # în București „satul cel mai apropiat” ar fi din Ilfov; sectorul e cel bun
+    urban = county == "București" or any(commune.endswith(n) for k, n, *_ in cities if n)
     local = commune if urban or not street else nearest(x, y) or commune
     return ", ".join(dict.fromkeys(a for a in (local, county) if a))
 

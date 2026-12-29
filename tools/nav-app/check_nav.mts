@@ -57,8 +57,11 @@ const top = find('vf Leaota')[0]
   near(at16.exact[0].lon, 26.0902, 1e-9, 'longitudinea casei')
   assert.equal(nav.findHouse(rows2, '16b').near!.name, 'Calea Victoriei 16')
   assert.equal(nav.findHouse(rows2, '17').near!.name, 'Calea Victoriei 15', 'aceeași parte a străzii')
-  assert.equal(nav.findHouse(rows2, '7').exact[0].area, 'Turda, Cluj')
-  assert.deepEqual(nav.findHouse(rows2, '200'), { exact: [], near: null })
+  assert.equal(nav.findHouse(rows2, '7').away[0].area, 'Turda, Cluj')
+  assert.deepEqual(nav.findHouse(rows2, '200'), { exact: [], near: null, away: [] })
+  // casa din alt oraș nu trece înaintea celei vecine din orașul cerut
+  assert.equal(nav.findHouse(rows2, '18').near!.name, 'Calea Victoriei 16')
+  assert.equal(nav.findHouse(rows2, '18').exact.length, 0)
   assert.equal(house('Bulevardul Timisoara 7 C'), '7c')
   assert.equal(house('100 Calea Victoriei'), '100')
   for (const q of ['Strada Lipscani, sector 3', 'Strada 1 Decembrie 1918', 'Strada 13 Decembrie', 'Lipscani']) assert.equal(house(q), null, q)
