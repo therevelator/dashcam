@@ -262,37 +262,36 @@ function Gauge({ r, x, y, scale, value, color, limit, red, jet, onPress, label, 
 }
 
 /** un rând de text centrat pe cadran, la înălțimea `f` (raze față de centru); prea lung = se micșorează */
-function Row({ r, f, w = 1, box, children }: { r: number; f: number; w?: number; box?: boolean; children: ReactNode }) {
+function Row({ r, f, w = 1, box, size, color = PAINT.cream, children }: { r: number; f: number; w?: number; box?: boolean; size: number; color?: string; children: string }) {
   const c = dialBox(r) / 2
   const h = r * 0.25
+  // Pe Android un text măsurat într-o cutie îngustă trece pe rândul doi în loc să se micșoreze: mărimea se alege
+  // din numărul de litere (cam 0,66 din mărime fiecare), iar rândul are loc și pe lângă cutie.
+  const font = r * Math.min(size, (w - (box ? 0.06 : 0)) / (0.66 * children.length))
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: c - (r * w) / 2, width: r * w, top: c + r * f - h / 2, height: h, justifyContent: 'center', ...(box && { borderRadius: r * 0.05, borderWidth: Math.max(0.7, r * 0.012), borderColor: '#6b6d64', backgroundColor: '#0d0e0c' }) }}>
-      <FitBox horizontal origin="center" style={{ alignItems: 'center' }} contentStyle={{ paddingHorizontal: box ? r * 0.04 : 0 }}>
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: c + r * f - h / 2, height: h, alignItems: 'center', justifyContent: 'center' }}>
+      {box && <View style={{ position: 'absolute', left: c - (r * w) / 2, width: r * w, top: 0, bottom: 0, borderRadius: r * 0.05, borderWidth: Math.max(0.7, r * 0.012), borderColor: '#6b6d64', backgroundColor: '#0d0e0c' }} />}
+      <T size={font} color={color} weight="700" style={{ lineHeight: font * 1.2 }}>
         {children}
-      </FitBox>
+      </T>
     </View>
   )
 }
-const Txt = ({ r, size, color = PAINT.cream, children }: { r: number; size: number; color?: string; children: string }) => (
-  <T size={r * size} color={color} weight="700" style={{ lineHeight: r * size * 1.2 }}>
-    {children}
-  </T>
-)
 
 /** Stânga: forța g cu maximul ei; cât vin date OBD, turația; cu forța g ascunsă din meniu, altitudinea. */
 function FirstDial({ p, r, x, y, rpm, coolant }: { p: HudProps; r: number; x: number; y: number; rpm: number | null; coolant?: ObdHudItem }) {
   if (rpm != null)
     return (
       <Gauge r={r} x={x} y={y} scale={RPM} value={rpm / 1000} color={PAINT.orange} red={6} onPress={p.onObd} label={t('Turație')}>
-        <Row r={r} f={-0.35} w={0.6}>
-          <Txt r={r} size={0.2}>{obdFmt('rpm', rpm)}</Txt>
+        <Row r={r} f={-0.35} w={0.6} size={0.2}>
+          {obdFmt('rpm', rpm)}
         </Row>
-        <Row r={r} f={-0.19} w={0.56}>
-          <Txt r={r} size={0.11}>RPM ×1000</Txt>
+        <Row r={r} f={-0.19} w={0.56} size={0.11}>
+          RPM ×1000
         </Row>
         {coolant && (
-          <Row r={r} f={0.32} w={0.66} box>
-            <Txt r={r} size={0.15}>{`${coolant.text} ${coolant.unit}`}</Txt>
+          <Row r={r} f={0.32} w={0.66} box size={0.15}>
+            {`${coolant.text} ${coolant.unit}`}
           </Row>
         )}
       </Gauge>
@@ -301,11 +300,11 @@ function FirstDial({ p, r, x, y, rpm, coolant }: { p: HudProps; r: number; x: nu
     const alt = p.deck?.altitude ?? null
     return (
       <Gauge r={r} x={x} y={y} scale={ALTITUDE} value={alt == null ? null : Math.max(0, alt)} color={PAINT.orange} jet label={t('Altitudine')}>
-        <Row r={r} f={-0.36} w={0.84}>
-          <Txt r={r} size={0.22}>{alt == null ? NA : String(Math.round(alt))}</Txt>
+        <Row r={r} f={-0.36} w={0.84} size={0.22}>
+          {alt == null ? NA : String(Math.round(alt))}
         </Row>
-        <Row r={r} f={-0.18} w={0.8}>
-          <Txt r={r} size={0.12}>ALT m</Txt>
+        <Row r={r} f={-0.18} w={0.8} size={0.12}>
+          ALT m
         </Row>
       </Gauge>
     )
@@ -313,14 +312,14 @@ function FirstDial({ p, r, x, y, rpm, coolant }: { p: HudProps; r: number; x: nu
   const scale = p.gThreshold > 1.5 ? G_HIGH : G_LOW
   return (
     <Gauge r={r} x={x} y={y} scale={scale} value={p.gforce?.g ?? null} color={PAINT.orange} red={p.gThreshold > 0 ? p.gThreshold : undefined} jet onPress={p.onSensitivity} label={t('Forța g')}>
-      <Row r={r} f={-0.38} w={0.6}>
-        <Txt r={r} size={0.18}>{`${gOf(p.gforce?.g)} g`}</Txt>
+      <Row r={r} f={-0.38} w={0.6} size={0.18}>
+        {`${gOf(p.gforce?.g)} g`}
       </Row>
-      <Row r={r} f={-0.19} w={0.62}>
-        <Txt r={r} size={0.11}>G-FORCE</Txt>
+      <Row r={r} f={-0.19} w={0.62} size={0.11}>
+        G-FORCE
       </Row>
-      <Row r={r} f={0.29} w={0.66} box>
-        <Txt r={r} size={0.13}>{`MAX ${gOf(p.gforce?.peak)}`}</Txt>
+      <Row r={r} f={0.29} w={0.66} box size={0.13}>
+        {`MAX ${gOf(p.gforce?.peak)}`}
       </Row>
     </Gauge>
   )
@@ -332,8 +331,8 @@ function SpeedDial({ p, r, x, y, compass }: { p: HudProps; r: number; x: number;
     const h = compass ? headingOf(p) : null
     return (
       <Gauge r={r} x={x} y={y} scale={HEADING} value={h} color={PAINT.cream} label={t('Busolă')}>
-        <Row r={r} f={0.34} w={0.76} box>
-          <Txt r={r} size={0.18}>{h == null ? NA : `${h}° ${windOf(h)}`}</Txt>
+        <Row r={r} f={0.34} w={0.76} box size={0.18}>
+          {h == null ? NA : `${h}° ${windOf(h)}`}
         </Row>
       </Gauge>
     )
@@ -342,14 +341,14 @@ function SpeedDial({ p, r, x, y, compass }: { p: HudProps; r: number; x: number;
   const limit = p.deck?.limit ?? p.speedLimit
   return (
     <Gauge r={r} x={x} y={y} scale={p.speedUnit === 'mph' ? MPH : KMH} value={v} color={PAINT.cream} limit={limit}>
-      <Row r={r} f={-0.29} w={0.76}>
-        <Txt r={r} size={0.12}>{t('VITEZĂ SOL')}</Txt>
+      <Row r={r} f={-0.29} w={0.76} size={0.12}>
+        {t('VITEZĂ SOL')}
       </Row>
-      <Row r={r} f={0.33} w={0.56} box>
-        <Txt r={r} size={0.23} color={p.speedColor ?? '#ffffff'}>{p.speed}</Txt>
+      <Row r={r} f={0.33} w={0.56} box size={0.23} color={p.speedColor ?? '#ffffff'}>
+        {p.speed}
       </Row>
-      <Row r={r} f={0.55} w={0.6}>
-        <Txt r={r} size={0.14}>{p.speedUnit}</Txt>
+      <Row r={r} f={0.55} w={0.6} size={0.14}>
+        {p.speedUnit}
       </Row>
     </Gauge>
   )
@@ -424,11 +423,11 @@ function Attitude({ p, r, x, y, compass }: { p: HudProps; r: number; x: number; 
           </View>
         )
       })}
-      <Row r={r} f={0.5} w={0.6}>
-        <Txt r={r} size={0.11}>{t('ÎNCLINARE')}</Txt>
+      <Row r={r} f={0.5} w={0.6} size={0.11}>
+        {t('ÎNCLINARE')}
       </Row>
-      <Row r={r} f={0.28} w={0.8} box>
-        <Txt r={r} size={0.17} color={lean ? '#ffffff' : LOOK.warn}>{lean ? (compass ? (h == null ? NA : `${h}° ${windOf(h)}`) : t('ÎNCLINARE')) : t('FĂRĂ ORIZONT')}</Txt>
+      <Row r={r} f={0.28} w={0.8} box size={0.17} color={lean ? '#ffffff' : LOOK.warn}>
+        {lean ? (compass ? (h == null ? NA : `${h}° ${windOf(h)}`) : t('ÎNCLINARE')) : t('FĂRĂ ORIZONT')}
       </Row>
     </Pressable>
   )
