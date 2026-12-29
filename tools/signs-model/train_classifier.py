@@ -9,6 +9,7 @@ GTSRB: GTSRB/Final_Training/Images/000NN/*.ppm cu GT-000NN.csv
 import argparse
 import csv
 import random
+import time
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +20,23 @@ import synth
 SIZE = 32
 N_CLASSES = synth.N_CLASSES
 BACKGROUND = synth.BACKGROUND
+
+
+END_LIMIT = 'regulatory--end-of-maximum-speed-limit'
+TOWN_CLASSES = {52, 53}
+# seturile reale nu spun câte tone scrie pe semn: toate devin „Masă maximă”, fără o cifră care poate fi greșită
+WEIGHTS = {65, 'regulatory--weight-limit', 'regulatory--weight-limit-7.5t'}
+
+
+def real_counts(root: Path) -> dict:
+    import mtsd_classes as mc
+
+    out: dict = {}
+    for d in (root / 'crops').iterdir():
+        c = mc.mapped_class(d.name)
+        if c is not None:
+            out[c] = out.get(c, 0) + sum(1 for _ in d.glob('*.png'))
+    return out
 
 
 def load_gtsrb(root: Path, rnd: random.Random):
@@ -63,11 +81,15 @@ def main():
     ap.add_argument('gtsrb', type=Path, help='GTSRB/Final_Training/Images')
     ap.add_argument('background', type=Path, help='decupajele de fundal din prepare_gtsdb.py')
     ap.add_argument('out', type=Path)
+    ap.add_argument('--width', type=int, nargs=3, default=(32, 64, 128), help='filtrele celor trei straturi')
     ap.add_argument('--epochs', type=int, default=20)
+    ap.add_argument('--hours', type=float, help='limită de timp: după ea se termină epoca începută și rămâne cel mai bun model')
     ap.add_argument('--synth-bg', type=Path, help='poze de drum (GTSDB) pentru fundalul semnelor sintetice')
     ap.add_argument('--synth-per-class', type=int, default=1500)
     ap.add_argument('--synth-loads', type=int, default=3000, help='semne sintetice de tonaj / înălțime / lățime, pe fiecare')
     ap.add_argument('--mtsd', type=Path, help='decupajele MTSD (prepare_mtsd.py: <out>/crops/<etichetă>/)')
+    ap.add_argument('--real', type=Path, help='decupaje reale Panoramax (prepare_panoramax.py: <out>/crops/<etichetă>/)')
+    ap.add_argument('--real-enough', type=int, default=300, help='cu atâtea decupaje reale, clasa nu mai primește semne desenate')
     ap.add_argument('--mtsd-min', type=int, default=60, help='minim de decupaje ca o etichetă nouă să devină clasă')
     ap.add_argument('--mtsd-max-new', type=int, default=250)
     ap.add_argument('--yellow', type=float, default=0.25, help='ce parte din limite și avertizări primește o copie pe galben')
@@ -81,26 +103,40 @@ def main():
         xs.append(np.asarray(Image.open(p).convert('RGB').resize((SIZE, SIZE)), dtype=np.uint8))
         ys.append(BACKGROUND)
     if a.synth_bg:
+        # numele de localități de la noi sunt pe alt fel de tablă decât în Franța sau Belgia: rămân și desenate
+        real = real_counts(a.real) if a.real else {}
+        drawn = [c for c in synth.SYNTH_CLASSES if c in TOWN_CLASSES or real.get(c, 0) < a.real_enough]
         bgs = [Image.open(p).convert('RGB') for p in sorted(a.synth_bg.glob('*.jpg')) if not p.name.startswith('syn_')]
-        for cid in synth.SYNTH_CLASSES:
+        for cid in drawn:
             for _ in range(a.synth_per_class):
                 xs.append(synth.classifier_sample(cid, rnd.choice(bgs), rnd, SIZE))
                 ys.append(cid)
-        print(f'sintetice: {len(synth.SYNTH_CLASSES)} clase x {a.synth_per_class}')
+        # limitele desenate au stricat v5: cu poze reale nu mai e nevoie de ele
+        for cid in () if a.real else synth.LIMITS:
+            for _ in range(a.synth_loads // 4):
+                xs.append(synth.limit_sample(cid, rnd.choice(bgs), rnd, SIZE))
+                ys.append(cid)
+        print(f'sintetice: {len(drawn)} clase {drawn} x {a.synth_per_class}')
     n_classes = N_CLASSES
     extra = []
     loads = {}
-    if a.synth_bg:
+    if a.synth_bg and not a.real:
         # tonaj, înălțime, lățime: clase noi, ca să nu mai iasă limite de viteză
         loads = {b: [synth.load_sample(b, rnd.choice(bgs), rnd, SIZE) for _ in range(a.synth_loads)] for b in synth.LOADS}
-    if a.mtsd:
+    if a.mtsd or a.real:
         import mtsd_classes as mc
 
         # etichetele MTSD grupate pe eticheta de bază (variantele grafice --gN = același semn)
         groups: dict = {}
-        for d in sorted((a.mtsd / 'crops').iterdir()):
-            files = sorted(d.glob('*.png'))
-            groups.setdefault(mc.base(d.name), []).extend(files)
+        for root in (a.mtsd, a.real):
+            for d in sorted((root / 'crops').iterdir()) if root else []:
+                b = mc.base(d.name)
+                if a.real and (b in WEIGHTS or mc.mapped_class(b) in WEIGHTS):
+                    b = 'regulatory--weight-limit'
+                groups.setdefault(b, []).extend(sorted(d.glob('*.png')))
+        for p in groups.pop('background', []):
+            xs.append(np.asarray(Image.open(p).convert('RGB'), dtype=np.uint8))
+            ys.append(BACKGROUND)
         new = []
         mapped_n = 0
         for b, files in groups.items():
@@ -139,6 +175,10 @@ def main():
                 e['label'] = f"{k} ({seen[k]})"
             else:
                 seen[k] = 1
+        if a.real:
+            # „Sfârșit limită 80” din GTSRB intră la „Sfârșit limită”: pe ecran nu mai apare o cifră greșită
+            end = N_CLASSES + next(i for i, e in enumerate(extra) if e['mtsd'] == END_LIMIT)
+            ys = [end if c == 6 else c for c in ys]
         n_classes = N_CLASSES + len(extra)
         print(f'MTSD: {mapped_n} poze reale pe clasele existente, {len(extra)} clase noi')
     # copii galbene ale pozelor reale și sintetice (GTSRB nu are niciun semn temporar)
@@ -152,10 +192,24 @@ def main():
 
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / 'classes-extra.json').write_text(_json.dumps(extra, ensure_ascii=False))
-    x = np.stack(xs).astype(np.float32) / 255.0
+    start = time.time()
+
+    class TimeLimit(tf.keras.callbacks.Callback):
+        def on_epoch_end(self, epoch, logs=None):
+            if a.hours and (time.time() - start) / 3600 * (epoch + 2) / (epoch + 1) > a.hours:
+                self.model.stop_training = True
+
+    x = np.stack(xs)  # octeți: în float32 n-ar mai încăpea în memorie
+    xs.clear()
     y = np.array(ys, dtype=np.int64)
     idx = np.random.default_rng(3).permutation(len(x))
     x, y = x[idx], y[idx]
+
+    def batches(a_, b_, train):
+        d = tf.data.Dataset.from_tensor_slices((a_, b_))
+        d = d.shuffle(20000, seed=4) if train else d
+        return d.batch(128).map(lambda p, q: (tf.cast(p, tf.float32) / 255.0, q), tf.data.AUTOTUNE).prefetch(tf.data.AUTOTUNE)
+
     n_val = max(1, len(x) // 10)
     print(f'clasificator: {len(x)} exemple, {int((y == BACKGROUND).sum())} de fundal')
 
@@ -169,7 +223,7 @@ def main():
     L = tf.keras.layers
     inp = L.Input((SIZE, SIZE, 3))
     t = aug(inp)
-    for f in (32, 64, 128):
+    for f in a.width:
         t = L.Conv2D(f, 3, padding='same', activation='relu')(t)
         t = L.BatchNormalization()(t)
         t = L.Conv2D(f, 3, padding='same', activation='relu')(t)
@@ -182,16 +236,20 @@ def main():
     model = tf.keras.Model(inp, out)
     model.compile(optimizer='adam', loss='sparse_categorical_crossentropy', metrics=['accuracy'])
     model.fit(
-        x[n_val:], y[n_val:],
-        validation_data=(x[:n_val], y[:n_val]),
+        batches(x[n_val:], y[n_val:], True),
+        validation_data=batches(x[:n_val], y[:n_val], False),
         epochs=a.epochs,
-        batch_size=128,
-        callbacks=[tf.keras.callbacks.EarlyStopping(patience=4, restore_best_weights=True)],
+        callbacks=[
+            TimeLimit(),
+            # la final pași mici: fără ei scorurile sar de la o epocă la alta
+            tf.keras.callbacks.ReduceLROnPlateau(monitor='val_loss', factor=0.3, patience=1, min_lr=2e-5),
+            tf.keras.callbacks.EarlyStopping(patience=4, restore_best_weights=True),
+        ],
         verbose=2,
     )
-    _, acc = model.evaluate(x[:n_val], y[:n_val], verbose=0)
+    _, acc = model.evaluate(batches(x[:n_val], y[:n_val], False), verbose=0)
     print(f'clasificator acuratețe validare={acc:.4f}')
-    pred = model.predict(x[:n_val], verbose=0).argmax(1)
+    pred = model.predict(batches(x[:n_val], y[:n_val], False), verbose=0).argmax(1)
     yv = y[:n_val]
     real = yv < BACKGROUND
     syn = (yv > BACKGROUND) & (yv < N_CLASSES)

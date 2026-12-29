@@ -55,6 +55,9 @@ LOADS = {
     'regulatory--height-limit': 'h',
     'regulatory--width-limit': 'w',
 }
+# Limitele de viteză se desenează la fel, fără unitate. Altfel modelul ține minte fontul, nu litera: după
+# prima antrenare cu tonaje, limitele desenate se citeau mai slab (66% față de 72%).
+LIMITS = {0: 20, 1: 30, 2: 50, 3: 60, 4: 70, 5: 80, 7: 100, 8: 120, 44: 40, 45: 90, 46: 130, 54: 10, 55: 110}
 _FONTS = [
     '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
     '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
@@ -66,7 +69,7 @@ _FONTS = [
 
 def load_icon(label: str, rnd: random.Random, fonts=None, value: str | None = None) -> Image.Image:
     """Un semn de tonaj / înălțime / lățime la 256 px, cu valoare, font și scriere aleatoare."""
-    kind = LOADS[label]
+    kind = LOADS.get(label, 'v')
     if value is None:
         if kind == 't':
             # 3,5 și 7,5 au clasele lor
@@ -75,7 +78,7 @@ def load_icon(label: str, rnd: random.Random, fonts=None, value: str | None = No
             value = rnd.choice(['2', '3', '4', '5'] + [f'{a},{b}' for a in (1, 2, 3, 4, 5) for b in range(1, 10)])
         else:
             value = rnd.choice(['2', '3'] + [f'{a},{b}' for a in (1, 2, 3) for b in range(1, 10)])
-    unit = 't' if kind == 't' else 'm'
+    unit = {'t': 't', 'v': ''}.get(kind, 'm')
     have = [f for f in (fonts or _FONTS) if Path(f).exists()]
     path = rnd.choice(have)
     S = 256
@@ -88,9 +91,9 @@ def load_icon(label: str, rnd: random.Random, fonts=None, value: str | None = No
     black = (20, 20, 20, 255)
     c = S / 2
     room = (S - 2 * ring) * (0.92 if kind != 'w' else 0.7)
-    size = rnd.randint(74, 122)
+    size = rnd.randint(74, 122) if unit else rnd.randint(100, 165)
     small = rnd.uniform(0.55, 1.0)  # unitatea e des mai mică decât cifra
-    gap = rnd.choice([0, 0, 0.12, 0.25])
+    gap = rnd.choice([0, 0, 0.12, 0.25]) if unit else 0
     while True:
         f, u = ImageFont.truetype(path, size), ImageFont.truetype(path, max(10, int(size * small)))
         wv, wu = f.getlength(value), u.getlength(unit)
@@ -171,6 +174,10 @@ def classifier_sample(cid: int, bg: Image.Image, rnd: random.Random, size: int =
 
 def load_sample(label: str, bg: Image.Image, rnd: random.Random, size: int = 32, fonts=None, value=None) -> np.ndarray:
     return on_background(fit_patch(load_icon(label, rnd, fonts, value), rnd.randint(18, 110), rnd), bg, rnd, size)
+
+
+def limit_sample(cid: int, bg: Image.Image, rnd: random.Random, size: int = 32) -> np.ndarray:
+    return load_sample('', bg, rnd, size, value=str(LIMITS[cid]))
 
 
 def on_background(patch: Image.Image, bg: Image.Image, rnd: random.Random, size: int) -> np.ndarray:

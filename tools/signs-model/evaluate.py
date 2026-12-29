@@ -6,6 +6,7 @@ ajungă pe telefoane.
 """
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -18,16 +19,20 @@ DET, CLS, BACKGROUND, MIN_PX = 0.35, 0.75, 43, 24
 
 
 def load(path: Path):
-    import tensorflow as tf
+    try:
+        from ai_edge_litert.interpreter import Interpreter
+    except ImportError:
+        import tensorflow as tf
 
-    it = tf.lite.Interpreter(str(path), num_threads=4)
+        Interpreter = tf.lite.Interpreter
+    it = Interpreter(str(path), num_threads=4)
     it.allocate_tensors()
     i, o = it.get_input_details()[0], it.get_output_details()[0]
 
     def run(x):
         it.set_tensor(i['index'], x)
         it.invoke()
-        return it.get_tensor(o['index'])[0]
+        return it.get_tensor(o['index'])[0].copy()
 
     return run, i['shape']
 
@@ -73,6 +78,7 @@ def score(folder: Path, val, images: Path):
     meta = json.loads((folder / 'signs-model.json').read_text())
     # clasele 74+ după eticheta lor, ca să comparăm modele cu liste diferite
     extra = {74 + i: e['mtsd'] for i, e in enumerate(meta.get('extra', []))}
+    wrong = Counter()
     st = dict(real=0, found=0, right=0, limits=0, limits_right=0, false=0)
     for v in val:
         img = Image.open(images / v['image']).convert('RGB')
@@ -98,11 +104,14 @@ def score(folder: Path, val, images: Path):
             got = reads[hit][1] if ok else None
             right = got is not None and (got == want if want is not None else mc.base(extra.get(got, '?')) == label)
             st['right'] += int(right)
+            if ok and not right:
+                wrong[name, 'nimic' if got is None else extra.get(got, str(got))] += 1
             if name.startswith('forb_speed_over_'):
                 st['limits'] += 1
                 st['limits_right'] += int(right)
         # semne „inventate”: citite cu încredere unde setul nu are nimic
         st['false'] += sum(1 for r, (b, i) in enumerate(reads) if r not in used and i is not None and min(b[2] - b[0], b[3] - b[1]) >= MIN_PX)
+    print(folder, 'găsite, dar citite altfel:', wrong.most_common(40))
     st = {k: int(x) for k, x in st.items()}
     return st
 
