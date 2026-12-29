@@ -46,6 +46,8 @@ const EN = new Map()
 // vocabularul românesc = cuvintele din cheile en.ts care nu apar și în traducerile englezești
 const words = (s) => (s.toLowerCase().match(/[a-zăâîșțş]{2,}/g) || [])
 const EN_WORDS = new Set([...EN.values()].flatMap((v) => (v ? words(v) : [])))
+// „case” din stilul hărții e cuvânt de cod, nu casele din „numere de case”
+EN_WORDS.add('case')
 const RO_VOCAB = new Set([...EN.keys()].flatMap(words).filter((w) => w.length >= 3 && !EN_WORDS.has(w)))
 const looksRo = (s) => {
   if (RO_CHARS.test(s)) return true
