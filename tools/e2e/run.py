@@ -685,6 +685,8 @@ def navigate(a):
     def write(q):
         n = a.wait('^Caută', 5) or field(); sh(f"input tap {(n['b'][0] + n['b'][2]) // 2} {(n['b'][1] + n['b'][3]) // 2}"); time.sleep(2)
         sh('input text ' + q.replace(' ', '%s')); time.sleep(3)
+        # pe un emulator lent literele vin pe rând; căutarea contează abia pe textul întreg
+        a.wait('^' + re.escape(q) + '$', 60); time.sleep(4)
     a.tap('^Acces rapid$'); a.scroll_to('^Navigație$', 6); a.tap('^Navigație$'); time.sleep(3); a.shot('fara-fisier'); a.say(a.texts())
     a.tap('^Descarcă$'); time.sleep(5); a.shot('descarcare')
     if not a.check(bool(a.wait('^Trasee marcate$', 400)), 'fișierul de navigație se descarcă'): a.say(a.texts()); return
