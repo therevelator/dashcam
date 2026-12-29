@@ -156,10 +156,9 @@ def menu_screens(a):
     look('navig'); a.tap('^Navigație$'); time.sleep(3); a.shot('meniu-navigatie'); a.check(bool(a.find('^Descarcă$|^Trasee marcate$')), 'Navigația din meniu se deschide pe ecranul camerei'); leave()
     # la deschidere aplicația iese din Offroad, deci se intră din Acces rapid
     a.tap('^Acces rapid$'); a.tap('Mod Offroad'); time.sleep(8); a.tap('^Închide$', 3, must=False); a.check(bool(a.find('^Ieși din Offroad$')), 'e pe ecranul Offroad'); a.tap('^Setări$'); a.wait('^Setări Offroad$', 10)
-    # pe emulatorul lent o tragere mișcă puțin lista: se notează unde a ajuns, ca să se vadă dacă sare înapoi
-    for _ in range(8):
-        if a.scroll_to('^Toate setările aplicației$', 10): break
-        a.say('  lista:', a.texts()[-8:])
+    # pe emulatorul lent o tragere mișcă puțin lista, iar ultimul buton rămâne sub limita din scroll_to
+    for _ in range(25):
+        if a.find('^Toate setările aplicației$') or a.scroll_to('^Toate setările aplicației$', 4): break
     a.tap('^Toate setările aplicației$'); a.scroll_to('^Navigație$', 8); a.tap('^Navigație$'); time.sleep(3)
     a.shot('meniu-navigatie-offroad'); a.check(bool(a.find('^Descarcă$|^Trasee marcate$')) and bool(a.find('^Ieși din Offroad$')), 'Navigația din meniu se deschide și pe ecranul Offroad')
     # la deschidere aplicația iese din Parcare, deci se intră din buton
