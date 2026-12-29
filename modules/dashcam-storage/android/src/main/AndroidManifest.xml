@@ -19,7 +19,20 @@
   <!-- Stare sistem: dialogul direct de excludere din optimizarea bateriei și afișarea peste alte aplicații -->
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+  <!-- telefonul lăsat în mașină: aplicația se deschide la încărcător sau după repornire (AutoOpen.kt) -->
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <application>
+    <service
+      android:name="expo.modules.dashcamstorage.AutoOpenJob"
+      android:exported="false"
+      android:permission="android.permission.BIND_JOB_SERVICE" />
+    <receiver
+      android:name="expo.modules.dashcamstorage.AutoOpenBoot"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+      </intent-filter>
+    </receiver>
     <!-- partajarea clipurilor (și de pe cardul SD), vezi DashcamShareProvider.kt -->
     <provider
       android:name="expo.modules.dashcamstorage.DashcamShareProvider"

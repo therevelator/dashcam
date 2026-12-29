@@ -10,7 +10,7 @@ import { T, Tape } from './parts'
 import type { DeckSize } from './skins'
 
 /** Parcare sau, cât e pornită, Reia condusul; null în Offroad, unde nu se intră în Parcare. */
-function parkOf(p: HudProps) {
+export function parkOf(p: HudProps) {
   const d = p.deck
   const go = d?.parking ? d.onResume : d?.onPark
   return d && go ? { on: d.parking, go, label: d.parking ? t('Reia condusul') : t('Parcare') } : null

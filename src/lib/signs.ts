@@ -329,10 +329,18 @@ export function signsModelSize(): number {
 
 /**
  * La pornirea aplicației: dacă e publicat un model mai nou decât cel de pe telefon, îl ia în fundal.
- * Cel vechi merge până vine tot cel nou. Fără model pe telefon nu face nimic (se ia din Setări).
+ * Cel vechi merge până vine tot cel nou. Fără model pe telefon (prima descărcare a picat, de obicei
+ * fără internet) îl ia de la capăt. Se cheamă doar cu semnele pornite.
  */
 export const checkSignsModel = modelCheck(async () => {
-  if (status.state !== 'ready' || status.updating) return
+  // o descărcare e deja pe drum: ne uităm din nou peste câteva minute dacă a ieșit
+  // i18n-ignore: nu ajunge pe ecran
+  if (status.state === 'downloading') throw new Error('se descarcă')
+  if (status.state !== 'ready') {
+    if (!(await downloadSignsModel())) throw new Error(t('descărcare eșuată'))
+    return
+  }
+  if (status.updating) return
   const have = status.version
   const newest = await newestModelVersion(have, (v) => `${releaseUrl(v)}/signs-model.json`)
   if (newest <= have) return

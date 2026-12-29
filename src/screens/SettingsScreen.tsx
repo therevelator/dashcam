@@ -12,6 +12,7 @@ import { selfTestSigns } from '../hooks/useSignRecognizer'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCameraDevices } from 'react-native-vision-camera'
 import { ChoiceRow, colors, FieldRow, fold, Header, Row, SearchScope, Section, TextButton, ToggleRow, Unsearchable } from '../components/ui'
+import { RoleRows } from './SetupScreen'
 import type { ClipsTab } from './ClipsScreen'
 import { GAUGE_THEMES } from '../components/obd/Gauges'
 import { EvSlider } from '../components/ExposureControl'
@@ -39,6 +40,7 @@ import {
   type Mode,
   DECK_OBD_OPTIONS,
   type GaugeTheme,
+  AVIONICS_HUD_OPTIONS,
   TOP_BAR_OPTIONS,
   type SensorSettings,
   type TelegramEvent,
@@ -169,7 +171,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
     {
       title: N_('Parcare'),
       pages: [
-        { id: 'parking', title: N_('Parcare'), icon: 'shield-checkmark-outline', hint: N_('Detecție, alerte, ore liniștite'), render: () => <ParkingSection /> },
+        { id: 'parking', title: N_('Parcare'), icon: 'shield-checkmark-outline', hint: N_('Pornire automată, detecție, alerte, ore liniștite'), render: () => <ParkingSection /> },
       ],
     },
     {
@@ -185,7 +187,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       title: N_('Aplicație'),
       pages: [
         { id: 'screen', title: N_('Ecran și temă'), icon: 'color-palette-outline', hint: N_('Temă, cât se vede, orientare, luminozitate, camera oprită'), render: () => (<><ScreenSection /><BatterySection /><CameraOffSection /></>) },
-        { id: 'system', title: N_('Sistem'), icon: 'settings-outline', hint: N_('Limbă, unități, descărcări, căldură, camere, versiune'), render: () => (<><LanguageSection /><DownloadsSection /><ThermalSection /><OldAndroidSection /><CameraInfo /><PhoneSensorsSection /><AboutSection />{DEV_TOOLS && <DevSection />}</>) },
+        { id: 'system', title: N_('Sistem'), icon: 'settings-outline', hint: N_('Limbă, rolul telefonului, unități, descărcări, căldură, camere, versiune'), render: () => (<><LanguageSection /><Section title={tr('Telefonul ăsta')}><RoleRows /></Section><DownloadsSection /><ThermalSection /><OldAndroidSection /><CameraInfo /><PhoneSensorsSection /><AboutSection />{DEV_TOOLS && <DevSection />}</>) },
         { id: 'advanced', title: N_('Filmare: avansat'), icon: 'options-outline', hint: N_('Merg singure; aici le schimbi: moduri, cameră, expunere, card SD, câte zile se păstrează'), render: () => (<><ModesSection /><RecordingSection /><ExposureSection /><MountSection /><VideoAdvancedSection /><LoopSection /><StorageSection /><RetentionSection /></>) },
         {
           id: 'status',
@@ -560,6 +562,15 @@ function ScreenSection() {
         options={UI_THEMES}
         onChange={(uiTheme) => updateSettings((x) => ({ ...x, uiTheme }))}
       />
+      {s.uiTheme === 'avionics' && !s.hudTextOnly && (
+        <ChoiceRow
+          label={tr('Overlay HUD verde')}
+          hint={tr('Orizontul și scara de tangaj, viteza, altitudinea și direcția, desenate peste imagine ca într-un avion. Fundalul rămâne transparent; alegi doar cât de tare se văd liniile.')}
+          value={s.avionicsHud}
+          options={AVIONICS_HUD_OPTIONS.map((o) => ({ value: o.value, label: tr(o.label) }))}
+          onChange={(avionicsHud) => updateSettings((x) => ({ ...x, avionicsHud }))}
+        />
+      )}
       <ChoiceRow
         label={tr('Cât se vede pe ecranul camerei')}
         hint={tr('Puțin: viteza, limita și zoom-ul · Tot: și forța g, coordonatele, busola · Doar text: fără panouri și cadrane · Ales de mine: pornești tu fiecare valoare. Puțin și Tot sunt HUD-urile Drive și Telemetry din Acces rapid.')}
@@ -1370,7 +1381,15 @@ function SignsModelDownload() {
       <Row label={tr('Modelul de semne')} hint={`${tr('Pentru recunoașterea semnelor de circulație.')} ${statusText}`} />
       <View style={styles.modeActions}>
         {status.state === 'ready' ? (
-          <TextButton title={tr('Șterge modelul')} danger onPress={deleteSignsModel} />
+          <TextButton
+            title={tr('Șterge modelul')}
+            danger
+            onPress={() => {
+              // cu semnele pornite, aplicația l-ar descărca singură la loc
+              updateSettings((x) => ({ ...x, signs: { ...x.signs, enabled: false } }))
+              deleteSignsModel()
+            }}
+          />
         ) : (
           <TextButton title={status.state === 'downloading' ? tr('Se descarcă…') : tr('Descarcă modelul')} onPress={() => void downloadSignsModel()} />
         )}
@@ -1403,9 +1422,12 @@ function ParkingSection() {
   const set = (patch: Partial<typeof p>) => updateSettings((x) => ({ ...x, parking: { ...x.parking, ...patch } }))
   return (
     <Section title={tr('Parcare')}>
-      <Row
-        label={tr('Pornește din butonul Parcare')}
-        hint={tr('Cât se filmează la condus, mașina oprită nu trece singură pe Parcare: filmarea continuă. Când mașina pleacă din Parcare, se filmează din nou la condus.')}
+      <ChoiceRow
+        label={tr('Trece singură pe Parcare')}
+        hint={tr('Cât se filmează la condus, dacă mașina stă pe loc atât. Doar cu aplicația pe ecran sau cu telefonul la încărcat: altfel poate e în buzunarul tău, iar filmarea continuă. Când mașina pleacă, se filmează din nou la condus. Oprită: doar din butonul Parcare.')}
+        value={p.autoMin}
+        options={([0, 5, 10, 15] as const).map((v) => ({ value: v, label: v ? tr('{v} min', { v }) : tr('Oprită') }))}
+        onChange={(autoMin) => set({ autoMin })}
       />
       <ChoiceRow
         label={tr('Butonul Parcare: drumul continuă dacă reiei în')}
@@ -1692,7 +1714,8 @@ function StorageSection() {
   )
 }
 
-function TelegramSection() {
+/** legarea botului; o folosește și configurarea de la prima pornire */
+export function TelegramConnect() {
   useLang()
   const s = useSettings()
   const t = s.telegram
@@ -1724,7 +1747,6 @@ function TelegramSection() {
     }
   }
   return (
-    <>
       <Section title={tr('Conectare')}>
         <ToggleRow
           label={tr('Trimite alerte pe Telegram')}
@@ -1795,6 +1817,18 @@ function TelegramSection() {
         )}
         <TelegramQueueRow />
       </Section>
+  )
+}
+
+function TelegramSection() {
+  useLang()
+  const s = useSettings()
+  const t = s.telegram
+  const set = (patch: Partial<typeof t>) => updateSettings((x) => ({ ...x, telegram: { ...x.telegram, ...patch } }))
+  const say = (msg: string) => Alert.alert('Telegram', msg)
+  return (
+    <>
+      <TelegramConnect />
       <Section title={tr('Ce mesaje pleacă')}>
         <Row label={tr('Când')} hint={tr('Alertele pleacă doar în Parcare sau cu Supravegherea pornită. La condus pleacă numai un accident probabil, rezumatul călătoriei și al zilei; restul rămâne în Jurnal.')} />
         <ToggleRow label={tr('Trimite și clipul')} hint={tr('Maxim 50 MB pe clip (limita Telegram); peste, trimite doar mesajul. Trimite o copie de 15 s la 720p în jurul evenimentului (clipul întreg rămâne pe telefon).')} value={t.sendVideo} onChange={(sendVideo) => set({ sendVideo })} />

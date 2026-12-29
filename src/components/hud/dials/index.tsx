@@ -753,7 +753,7 @@ function Status({ look, skin, p, u }: { look: Look; skin: Skin; p: HudProps; u: 
 }
 
 /** Rândurile cu valori. Toate au aceeași mărime; dacă unul nu încape, se micșorează împreună, fără tăieturi. */
-function InfoBox({ at, lines, look, ink = look.ink, u, history }: { at: Rect; lines: Line[]; look: Look; ink?: string; u: number; history: readonly number[] }) {
+export function InfoBox({ at, lines, look, ink = look.ink, u, history }: { at: Rect; lines: Line[]; look: Look; ink?: string; u: number; history: readonly number[] }) {
   if (!lines.length || at.w <= 0) return null
   const padH = 10 * u
   const w = at.w - 2 * padH

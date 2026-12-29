@@ -3,9 +3,11 @@ import { Album, Asset, getPermissionsAsync, requestPermissionsAsync } from 'expo
 import { Platform } from 'react-native'
 
 import { getVolumes, type StorageVolume } from '../../modules/dashcam-storage/src'
+import { claimClip, clipKey, dropOldProtected, isProtected, protectedClips, releaseClip, unprotectClip } from './protect'
 import { getSettings } from './settings'
 import { toPath, toUri } from './storage-paths'
-import { trackPathFor } from './track'
+import { whenHashed } from './integrity'
+import { startFromName, trackPathFor, writeTrack } from './track'
 import { t as tr } from '../i18n'
 
 /** Clipurile din buclă stau în folderul aplicației; doar cele salvate ajung în galerie. */
@@ -185,6 +187,38 @@ export function listLoopClips(): LoopClip[] {
   return out.sort((a, b) => b.modified - a.modified)
 }
 
+/** Clipul stă pe volumul pe care se scrie acum (telefon sau card)? Doar ștergerea lui face loc acolo. */
+function onCurrentVolume(uri: string): boolean {
+  const sd = sdVolume()
+  const onSd = !!sd && [sd.path, sd.savedPath, sd.impactPath].some((d) => !!d && toPath(uri).startsWith(`${toPath(toUri(d)).replace(/\/$/, '')}/`))
+  return onSd === (getSettings().storageLocation === 'sd' && !!sd)
+}
+
+const minFreeBytes = () => Math.max(0.5, getSettings().minFreeGb || 0) * 1024 ** 3
+
+/**
+ * Șterge din `clips` (cele mai vechi primele) până intră sub `maxBytes` și rămâne liber minimul din Setări.
+ * Limita adună telefonul și cardul; spațiul liber contează doar pe volumul pe care se scrie, deci pentru el
+ * se șterge numai de acolo.
+ */
+function trim(clips: { uri: string; name: string; size: number }[], maxBytes: number, keep: (path: string) => boolean) {
+  const minFree = minFreeBytes()
+  let total = clips.reduce((s, c) => s + c.size, 0)
+  let free = currentFreeBytes()
+  for (const c of clips) {
+    if (total <= maxBytes && free >= minFree) break
+    const here = onCurrentVolume(c.uri)
+    if (keep(toPath(c.uri)) || (total <= maxBytes && !here)) continue
+    try {
+      deleteWithTrack(c.uri)
+      total -= c.size
+      if (here) free += c.size
+    } catch (e) {
+      console.warn('Ștergerea a eșuat', c.name, e)
+    }
+  }
+}
+
 /**
  * Șterge cele mai vechi clipuri din buclă până intrăm sub limită și
  * păstrăm măcar 1 GB liber pe volumul curent. `protect` = căi care nu se ating.
@@ -192,21 +226,7 @@ export function listLoopClips(): LoopClip[] {
 export function enforceLoopLimit(maxBytes: number, protect: string[] = []) {
   const keep = new Set([...protect.map(toPath), ...activeFiles])
   // cele din parcare au limita lor
-  const clips = listLoopClips().filter((c) => !isParkingName(c.name)).reverse() // cele mai vechi primele
-  let total = clips.reduce((s, c) => s + c.size, 0)
-  let freed = 0
-  const minFree = Math.max(0.5, getSettings().minFreeGb || 0) * 1024 ** 3
-  for (const c of clips) {
-    if (total <= maxBytes && currentFreeBytes() + freed >= minFree) break
-    if (keep.has(toPath(c.uri))) continue
-    try {
-      deleteWithTrack(c.uri)
-      total -= c.size
-      freed += c.size
-    } catch (e) {
-      console.warn('Ștergerea a eșuat', c.name, e)
-    }
-  }
+  trim(listLoopClips().filter((c) => !isParkingName(c.name)).reverse(), maxBytes, (p) => keep.has(p) || isProtected(p))
 }
 
 /**
@@ -217,23 +237,20 @@ export function enforceParkingLimit() {
   const clips = [...listLoopClips(), ...listImpactClips()]
     .filter((c) => isParkingName(c.name))
     .sort((a, b) => recordedAt(a.name, a.modified) - recordedAt(b.name, b.modified))
-  const s = getSettings()
-  const maxBytes = s.parking.maxGb * 1024 ** 3
-  const minFree = Math.max(0.5, s.minFreeGb || 0) * 1024 ** 3
-  let total = clips.reduce((a, c) => a + c.size, 0)
-  let freed = 0
-  for (const c of clips.slice(0, -1)) {
-    if (total <= maxBytes && currentFreeBytes() + freed >= minFree) break
-    const path = toPath(c.uri)
-    if (activeFiles.has(path) || processing.has(path)) continue
-    try {
-      deleteWithTrack(c.uri)
-      total -= c.size
-      freed += c.size
-    } catch (e) {
-      console.warn('Ștergerea a eșuat', c.name, e)
-    }
-  }
+  const newest = clips.length ? toPath(clips[clips.length - 1].uri) : ''
+  trim(clips, getSettings().parking.maxGb * 1024 ** 3, (p) => p === newest || activeFiles.has(p) || processing.has(p) || isProtected(p))
+}
+
+/** Cât ocupă ce nu se șterge singur (Salvate și Impact, fără Parcare) pe volumul pe care se scrie. */
+export function keptBytes(): number {
+  return [...listSavedClips(), ...listImpactClips()].filter((c) => !isParkingName(c.name) && onCurrentVolume(c.uri)).reduce((s, c) => s + c.size, 0)
+}
+
+/** Clipurile păstrate au luat mai mult de jumătate din locul de filmat: câți octeți, altfel null. */
+export function keptTooMuch(): number | null {
+  const kept = keptBytes()
+  const loop = listLoopClips().filter((c) => onCurrentVolume(c.uri)).reduce((s, c) => s + c.size, 0)
+  return kept > 1024 ** 3 && kept > loop + currentFreeBytes() ? kept : null
 }
 
 /** Șterge clipul și fișierul lui de traseu (.json), dacă există. */
@@ -335,12 +352,36 @@ async function moveInto(src: File, destDir: Directory): Promise<string> {
     await src.move(destDir)
     return toPath(src.uri)
   } catch {
-    await src.copy(destDir)
-    const path = toPath(new File(destDir, src.name).uri)
+    const copy = new File(destDir, src.name)
+    try {
+      await src.copy(destDir)
+      if ((copy.size ?? 0) < (src.size ?? 0)) throw new Error(tr('copia clipului e incompletă'))
+    } catch (e) {
+      // o copie tăiată (card plin, scos) nu are voie să treacă drept clipul adevărat
+      try {
+        if (src.exists && copy.exists) copy.delete()
+      } catch {}
+      throw e
+    }
+    const path = toPath(copy.uri)
     try {
       src.delete()
     } catch {}
     return path
+  }
+}
+
+/** Mută în folderul ales; dacă acolo nu încape sau cardul nu mai răspunde, în cel de pe volumul unde e deja. */
+async function moveKeeping(src: File, impact: boolean): Promise<{ path: string; dir: Directory }> {
+  const want = impact ? currentImpactDir() : currentSavedDir()
+  try {
+    return { path: await moveInto(src, want), dir: want }
+  } catch (e) {
+    const sd = sdVolume()
+    const onSd = !!sd && toPath(src.uri).startsWith(`${toPath(toUri(sd.path)).replace(/\/$/, '')}/`)
+    const home = onSd ? new Directory(toUri((impact && sd.impactPath) || sd.savedPath)) : impact ? internalImpactDir : internalSavedDir
+    if (home.uri === want.uri) throw e
+    return { path: await moveInto(src, home), dir: home }
   }
 }
 
@@ -386,15 +427,66 @@ export async function keepFile(pathOrUri: string, opts: KeepOptions = {}): Promi
         console.warn('Redenumirea a eșuat', e)
       }
     }
-    path = await moveInto(src, destDir)
+    const kept = await moveKeeping(src, !!opts.impact)
+    path = kept.path
     if (track.exists) {
       try {
-        await moveInto(track, destDir)
+        await moveInto(track, kept.dir)
       } catch {}
     }
   }
+  unprotectClip(path)
   postProcess(path, opts.label ?? '')
   return { path }
+}
+
+/** clipurile din buclă rămase fără fișierul de traseu: aplicația a murit cât se filma în ele */
+export function healTracks(since: number) {
+  for (const c of listLoopClips()) {
+    const start = startFromName(c.name)
+    if (start == null || start < since || activeFiles.has(toPath(c.uri))) continue
+    try {
+      if (!c.size || new File(toUri(trackPathFor(toPath(c.uri)))).exists) continue
+      writeTrack(toPath(c.uri), start, Math.max(start, c.modified))
+    } catch (e) {
+      console.warn('Traseul nu s-a putut reface', c.name, e)
+    }
+  }
+}
+
+let finishing = false
+/**
+ * Duce la loc clipurile de păstrat rămase în buclă: după o închidere bruscă sau după o mutare care n-a mers.
+ * Întoarce câte a pus la adăpost acum.
+ */
+export async function finishProtected(): Promise<number> {
+  if (finishing || !protectedClips().length) return 0
+  finishing = true
+  let n = 0
+  try {
+    dropOldProtected()
+    for (const p of [...protectedClips()]) {
+      const clip = listLoopClips().find((c) => clipKey(c.name) === p.key)
+      if (!clip) {
+        // deja mutat; altfel cardul poate lipsi, mai căutăm
+        if ([...listImpactClips(), ...listSavedClips()].some((c) => clipKey(c.name) === p.key)) unprotectClip(p.key)
+        continue
+      }
+      if (activeFiles.has(toPath(clip.uri)) || !clip.size || !claimClip(p.key)) continue
+      try {
+        await whenHashed(toPath(clip.uri))
+        await keepFile(clip.uri, { impact: p.impact, label: p.label, prefix: p.prefix })
+        n++
+      } catch (e) {
+        console.warn('Clipul de păstrat nu s-a putut muta încă', clip.name, e)
+      } finally {
+        releaseClip(p.key)
+      }
+    }
+  } finally {
+    finishing = false
+  }
+  return n
 }
 
 /** Mută un clip deja salvat în Impact (sau înapoi), ca să-l blochezi manual. */
@@ -466,7 +558,9 @@ function postProcess(path: string, label: string) {
     }
     if (getSettings().copyToGallery && (await hasGalleryPermission())) {
       try {
-        await copyToGallery(path)
+        // dublura din galerie nu are voie să ia ultimul loc de filmat
+        if (Paths.availableDiskSpace - (new File(toUri(path)).size ?? 0) > minFreeBytes()) await copyToGallery(path)
+        else console.warn('Fără copie în galerie: spațiu puțin')
       } catch (e) {
         console.warn('Copia în galerie a eșuat', e)
       }
@@ -523,12 +617,6 @@ export const clearSavedClips = (only: (name: string) => boolean = () => true) =>
 export const listImpactClips = () => listMedia(allImpactDirs())
 /** „Șterge tot” din Impact: doar la cererea omului, după dublă confirmare. */
 export const clearImpactClips = (only: (name: string) => boolean = () => true) => clearKept(listImpactClips().filter((c) => only(c.name)))
-
-/** Ora de start din numele fișierului (LOOP_AAAALLZZ_HHMMSS, IMPACT_…), sau null. */
-function startFromName(name: string): number | null {
-  const m = /(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/.exec(name)
-  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : null
-}
 
 /** Când s-a filmat. Data modificării nu e bună la clipurile salvate: ștampila și mutarea pe card o schimbă. */
 export const recordedAt = (name: string, modifiedMs: number): number => startFromName(name) ?? modifiedMs

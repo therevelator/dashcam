@@ -2,7 +2,7 @@ import { type ComponentProps, useEffect } from 'react'
 import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import type { EdgeInsets } from 'react-native-safe-area-context'
 import { t as tr, useLang } from '../i18n'
-import { type AppSettings, applyHudPreset, DECK_OBD_OPTIONS, TOP_BAR_OPTIONS, updateSettings, useSettings } from '../lib/settings'
+import { type AppSettings, applyHudPreset, AVIONICS_HUD_OPTIONS, DECK_OBD_OPTIONS, TOP_BAR_OPTIONS, updateSettings, useSettings } from '../lib/settings'
 import { SIGNS_SUPPORTED } from '../lib/device'
 import { useObdLinked } from '../lib/obd/obd'
 import { notify } from '../lib/events'
@@ -182,6 +182,14 @@ export function QuickPanel({
             options={UI_THEMES}
             onChange={(uiTheme) => set((x) => ({ ...x, uiTheme }))}
           />
+          {deck && s.uiTheme === 'avionics' && (
+            <Chips
+              label={tr('Overlay HUD verde')}
+              value={s.avionicsHud}
+              options={AVIONICS_HUD_OPTIONS.map((o) => ({ value: o.value, label: tr(o.label) }))}
+              onChange={(avionicsHud) => set((x) => ({ ...x, avionicsHud }))}
+            />
+          )}
           {deck && (
             <Chips
               label={tr('Banda de sus')}

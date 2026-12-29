@@ -28,12 +28,12 @@ What changes during a drive, without opening the menu. Everything is saved and i
 | | *Log and score* | trip log, trip summary, braking, acceleration, potholes, barometer, fatigue, car axis under *Advanced* |
 | | *Navigation* 🧪 | link to the place and trail search, on the camera or Offroad screen; not shown in Parking |
 | | *Offroad*, *Dashboard* | Offroad options; link to the dashboard |
-| Parking | *Parking* | detection, alerts, quiet hours |
+| Parking | *Parking* | switching by itself after standing still, detection, alerts, quiet hours |
 | Connections | *OBD-II*, *OBD screen* | adapter, errors, values on the camera screen; link to the OBD screen |
 | | *Telegram* | connecting the bot, which messages go out |
 | | *Live and Monitoring* | when Live runs, who can watch, what they see, someone else driving |
 | App | *Screen and theme* | theme, how much shows, top bar, orientation, brightness, camera off |
-| | *System* | language, units, *Downloads*, heat, cameras, sensors, about |
+| | *System* | language, phone role and setup 🧪, units, *Downloads*, heat, cameras, sensors, about |
 | | *System status*, *Send log* | links |
 | | *Recording: advanced* 🧪 | modes, automatic night mode, bitrate, stabilization, photos, exposure, horizon level, parking clips, minimum free space, SD card, gallery, how long data is kept, *Advanced* |
 
@@ -48,11 +48,28 @@ What changes during a drive, without opening the menu. Everything is saved and i
 
 ## Language
 
-English by default. On first start a language screen (English preselected); later *Settings → System → Language*. Romanian and English. Details for developers: [build.md](build.md#translations).
+English by default. On first start a language screen (the phone's language preselected); later *Settings → System → Language*. Romanian and English. Details for developers: [build.md](build.md#translations).
+
+## Phone role and setup 🧪
+
+The first start asks which phone it is (`src/screens/SetupScreen.tsx`, values in `src/lib/role.ts`). The role only sets starting values; every setting stays in the menu.
+
+| | Everyday phone | Left in the car |
+|---|---|---|
+| Quality, clip length | 1080p, 3 min | same |
+| Storage limit | a quarter of the free space, 8–32 GB | half of it, 8–128 GB |
+| Minimum battery | 20 % | 10 % |
+| Gallery copy (Android) | on | off |
+| Opens by itself on the charger (Android) | off | on |
+| Extra steps | | where to put it, Telegram |
+
+- *Settings → System → This phone*: change the role, *Go back to the previous settings* (the values before the last change), *Run setup again*. Existing installs skip the setup and keep their values.
+- **Test recording**: ten real seconds through the normal recorder (`src/lib/probe.ts`), no trip and no alert.
+- **Opens by itself on the charger** (`AutoOpen.kt`): when power arrives, or after the phone restarts plugged in. Needs *Display over other apps* and no screen lock. It only opens the app; Auto-record starts filming when the car moves. If the app was killed, the system decides when to run the job, usually soon after charging starts. Closed from recents, it stays closed for two hours. After *Force stop* Android runs nothing until the app is opened by hand.
 
 ## System status
 
-*Settings → System status*: checklist with a *Fix* button for each item: camera, microphone (only if a mode records sound), location (+ precise on iPhone), GPS on, battery optimization and Samsung "Restricted", power saving, display over other apps, notifications (Android 13+), space, SD card. Shown once after the first-start permissions (and once after an update). Red items also appear in the startup check.
+*Settings → System status*: checklist with a *Fix* button for each item: camera, microphone (only if a mode records sound), location (+ precise), GPS on, battery optimization and Samsung "Restricted", power saving, display over other apps, notifications (Android 13+), space, Impact and Saved over half of the space, the last interruption, SD card. The setup shows what is not green; existing installs saw it once. Red items also appear in the startup check.
 
 ## Widget and shortcuts
 

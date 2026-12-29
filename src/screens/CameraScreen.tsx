@@ -56,6 +56,8 @@ import {
   tripTelegramText,
   type TripSummary,
 } from '../lib/trip'
+import { probing, setProbeCamera } from '../lib/probe'
+import { markIdle, markWorking } from '../lib/lastRun'
 import { dropOpenTrip, saveOpenTrip } from '../lib/tripRecovery'
 import { QuickActions } from '../components/QuickActions'
 import { QuickPanel } from '../components/QuickPanel'
@@ -111,7 +113,7 @@ import { DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { TurnTracker } from '../lib/signFilter'
 import { checkPlatesModel } from '../lib/platesModel'
 import { checkSignsModel, limitClassOf, SIGNS } from '../lib/signs'
-import { captureScreen, getThermal, onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
+import { captureScreen, getThermal, isPlugged, onQuickAction, setWidgetRecording, takePendingAction } from '../../modules/dashcam-storage/src'
 import { File, Paths } from 'expo-file-system'
 import { lastSample, pushSample } from '../lib/track'
 import { scoreJournal } from '../lib/score'
@@ -193,6 +195,10 @@ const INCIDENT_TELEGRAM_SEC = 15
 /** la intrarea în Parcare așteptăm atât linkul public Live (tunelul) înainte de primul mesaj */
 const PARK_LINK_WAIT_MS = 40_000
 const NO_SPACE = N_('Nu se filmează: telefonul nu mai are spațiu liber. Șterge din Clipuri sau din telefon.')
+const cameraTaken = (e: string) => /already in use|max.*cameras?.*use/i.test(e)
+/** erorile camerei, pe înțeles; restul rămân cum le spune sistemul */
+const cameraWhy = (e: string) =>
+  cameraTaken(e) ? tr('altă aplicație folosește camera') : /camera is disabled/i.test(e) ? tr('camera e blocată din setările telefonului') : e.split('\n')[0]
 const clockHM = (t: number) => {
   const d = new Date(t)
   return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':')
@@ -450,7 +456,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const limitKnown = useRef(true)
   const judgeRef = useRef(0)
   limitRef.current = signs.active ? signs.limit?.limit ?? 0 : 0
-  // la pornire (și la revenirea în aplicație): a apărut un model mai nou? Cel vechi merge până vine tot
+  // la pornire, la revenirea în aplicație și cât stă deschisă: a apărut un model mai nou, sau a picat
+  // prima descărcare? checkSignsModel știe singur când e prea devreme să întrebe din nou
   useEffect(() => {
     const check = () => {
       if (SIGNS_SUPPORTED && settings.signs.enabled) checkSignsModel()
@@ -460,7 +467,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') check()
     })
-    return () => sub.remove()
+    const timer = setInterval(check, 60_000)
+    return () => {
+      clearInterval(timer)
+      sub.remove()
+    }
   }, [settings.signs.enabled])
   // indicatorul de stare al semnelor: rulează sau de ce nu rulează (null = oprite din Setări)
   const signsStatus: SignStatus | null = (() => {
@@ -640,9 +651,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         // modul dual n-a pornit deloc: trecem pe camera din spate în loc să rămânem cu ecran negru
         setDualFailed(true)
         notify(tr('Telefonul nu poate folosi camera din față și din spate simultan. Se folosește doar camera din spate.'), 'error')
-      } else notify(tr('Cameră: {0}', { 0: e.message.split('\n')[0] }), 'error')
+      } else {
+        setCamTaken(cameraTaken(e.message))
+        notify(tr('Cameră: {0}', { 0: cameraWhy(e.message) }), 'error')
+      }
     },
-    onReset: (why) => journalEvent('stop', tr('Camera se reia de la zero: {why}', { why }), 1),
+    onReset: (why) => journalEvent('stop', tr('Camera se reia de la zero: {why}', { why: cameraWhy(why) }), 1),
     // iPhone: față + spate cerut, dar încă nu știm dacă merge -> nu pornim întâi o sesiune simplă
     // pe care s-o aruncăm imediat (comenzile în zbor ajungeau pe sesiunea eliberată = crash)
     hold: Platform.OS === 'ios' && mode.cameraKey === DUAL_KEY && detectedPair === undefined,
@@ -835,6 +849,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   }, [])
   // s-a cerut filmarea, dar nu se scrie nimic: se aude și se vede, nu mai pare că filmează
   /** cât ține golul: de ce nu se filmează, deși s-a cerut (pastila de lângă „OPRIT”) */
+  /** altă aplicație ține camera */
+  const [camTaken, setCamTaken] = useState(false)
   const [gapWhy, setGapWhy] = useState<string | null>(null)
   const onGap = useCallback((since: number, why: string) => {
     setGapWhy(why)
@@ -844,6 +860,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   }, [])
   const onGapEnd = useCallback((since: number, why: string, quiet: boolean) => {
     setGapWhy(null)
+    setCamTaken(false)
     // iPhone: ieșirea din aplicație are deja rândurile ei în jurnal (useBackground)
     if (quiet && !CAMERA_IN_BACKGROUND) return
     logGap(since, why)
@@ -1488,6 +1505,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       if (tripActive()) close(tr('mașina stă de {0} min', { 0: Math.round((Date.now() - longStop) / 60_000) }), longStop)
       return
     }
+    // zece secunde de probă nu sunt un drum
+    if (probing()) return
     // traseul Offroad ține până la Finish, chiar dacă oprești filmarea
     if (offroad ? tracking || loop.isRecording : (loop.isRecording && loop.wanted && !parking) || routeOpen) {
       stopBy.current = null
@@ -1923,7 +1942,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     const was = wasRecording.current
     wasRecording.current = loop.isRecording
     // în Offroad oprești și pornești filmarea când vrei, iar la Finish se oprește singură
-    if (!was || loop.isRecording || parking || stopReason.current || offroad || cameraIsOff()) return
+    if (!was || loop.isRecording || parking || stopReason.current || offroad || cameraIsOff() || probing()) return
     if (offroadStop.current) {
       offroadStop.current = false
       return
@@ -1963,7 +1982,29 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   }, [driveRec])
 
   // ---- mașina oprită (călătoria în pauză, filmarea continuă); din Parcare înapoi la condus când pleacă ----
-  useParkingAuto({ gps, parking, driving: (driveRec || loop.wanted) && !parking && !offroad, onLongStop: setLongStop, driveModeRef: lastDriveMode })
+  useParkingAuto({ gps, parking, driving: (driveRec || loop.wanted) && !parking && !offroad, onLongStop: setLongStop, canPark: () => appActiveRef.current || isPlugged() === true, onPark: goParking, driveModeRef: lastDriveMode })
+
+  // ---- proba de filmare din configurare ----
+  const probeCam = useRef({ ready, recording: loop.isRecording, start: startAll, stop: stopAll })
+  probeCam.current = { ready, recording: loop.isRecording, start: startAll, stop: stopAll }
+  useEffect(() => {
+    setProbeCamera({
+      ready: () => probeCam.current.ready,
+      recording: () => probeCam.current.recording,
+      start: () => probeCam.current.start(),
+      stop: () => probeCam.current.stop(),
+    })
+    return () => setProbeCamera(null)
+  }, [])
+
+  // ---- semnul de viață: dacă aplicația moare cât lucrează, la pornire spunem când și de ce ----
+  const working = offroad ? (tracking || loop.isRecording ? 'offroad' : null) : parking ? 'parking' : driveRec || loop.wanted ? 'drive' : null
+  useEffect(() => {
+    if (!working) return markIdle()
+    markWorking(working)
+    const id = setInterval(() => markWorking(working), 30_000)
+    return () => clearInterval(id)
+  }, [working])
 
   // ---- mersul în fundal: cât filmăm, așteptăm plecarea, în Parcare sau pe un traseu Offroad ----
   // „cerută” și nu doar „se scrie”: cât se reface camera, serviciul trebuie să rămână
@@ -2511,11 +2552,12 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
 
   // stările stau printre pastilele HUD-ului, care se așază singure: puse separat peste ecran acopereau butoane
   const notes: HudNote[] = []
-  if (signsStatus && (signsDiag || signsStatus.tone !== 'ok'))
+  // și când merg: fără semne pe drum nu se vedea nicăieri că rulează
+  if (signsStatus)
     notes.push({
       key: 'signs',
       color: signsStatus.tone === 'ok' ? '#2ee66b' : signsStatus.tone === 'warn' ? '#ffb020' : '#ff4040',
-      text: signsStatus.text,
+      text: signsStatus.tone === 'ok' && !signsDiag ? tr('Semne active') : signsStatus.text,
       onPress: () => {
         touch()
         updateSettings((x) => ({ ...x, signs: { ...x.signs, debug: !x.signs.debug } }))
@@ -2528,6 +2570,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       ? { text: tr('Baterie mică'), more: batteryRefuses }
       : gapWhy == null
         ? null
+        : camTaken && !full
+          ? { text: tr('Cameră ocupată'), more: () => notify(tr('Altă aplicație folosește camera. Închide-o; filmarea reia singură.'), 'error') }
         : full
           ? { text: tr('Fără spațiu'), more: () => notify(tr(NO_SPACE), 'error') }
           : { text: tr('Camera nu răspunde'), more: () => notify(tr('Nu se filmează: {why}. Camera se reface singură.', { why: gapWhy }), 'error') }
@@ -2606,6 +2650,9 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
         view: (width: number, height: number) => (showMini ? <MiniSlot screen="road" width={width} height={height} /> : null),
         moved: miniMoved,
       }
+  // limita din cadranele temei Avionics: aceeași cifră, și când se vede deja ca semn
+  const limitKmh = settings.showSpeed ? shownLimit || settings.speedAlertKmh : 0
+  const shownDeckLimit = Math.round(settings.speedUnit === 'kmh' ? limitKmh : limitKmh / 1.609)
   const engineAlert = engineOn ? (
     <EngineAlert inline portrait={portrait} onOpen={onOpenObd ? () => (touch(), onOpenObd()) : undefined} onTouch={touch} />
   ) : null
@@ -2844,6 +2891,15 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           onPark: offroad ? undefined : () => (touch(), goParking()),
           onResume: () => (touch(), resumeDriving()),
           onToggleAlerts: () => (touch(), toggleAlerts()),
+          headingSrc: orient.headingSrc,
+          speedMs: speed,
+          limit: shownDeckLimit,
+        }}
+        optics={{
+          aspect: Math.max(videoTarget.width, videoTarget.height) / Math.min(videoTarget.width, videoTarget.height),
+          zoom: zoom * (zoomRange?.scale ?? 1),
+          lens: device.type,
+          road: device.position !== 'front',
         }}
         engineAlert={engineAlert}
       />

@@ -19,6 +19,8 @@ export interface MapVersion {
   /** la fișierul de rute: unde încep textele și cât țin, octeți */
   places?: [number, number]
   trails?: [number, number]
+  /** numerele de casă; lipsesc într-un fișier mai vechi */
+  houses?: [number, number]
 }
 interface Saved {
   /** harta bună de pe telefon */

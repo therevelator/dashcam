@@ -147,6 +147,21 @@ class DashcamStorageModule : Module() {
       KeepAliveService.onQuit = { sendEvent("onQuickAction", mapOf("action" to it)) }
     }
 
+    // ---- deschiderea la încărcător, pe telefonul lăsat în mașină (AutoOpen) ----
+    OnActivityEntersForeground { context?.let { AutoOpen.shown(it) } }
+    OnActivityEntersBackground { AutoOpen.onTop = false }
+    OnActivityDestroys {
+      AutoOpen.hasScreen = false
+      AutoOpen.onTop = false
+    }
+    Function("setAutoOpen") { on: Boolean ->
+      context?.let {
+        // JavaScript-ul o cheamă doar cu aplicația pe ecran
+        if (appContext.currentActivity != null) AutoOpen.shown(it)
+        AutoOpen.set(it, on)
+      }
+    }
+
     // ---- mersul în fundal (KeepAliveService) ----
     Function("keepAliveStart") { title: String, text: String, stopLabel: String? ->
       (appContext.reactContext as? com.facebook.react.bridge.ReactContext)?.let { KeepAliveService.start(it, title, text, stopLabel) }

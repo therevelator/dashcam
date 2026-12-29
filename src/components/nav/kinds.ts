@@ -6,7 +6,7 @@ import type { PlaceKind } from '../../lib/nav/core'
 type Icon = ComponentProps<typeof Ionicons>['name']
 const ICONS: Record<PlaceKind, Icon> = {
   city: 'business', town: 'business-outline', village: 'home', hamlet: 'home-outline', peak: 'triangle', hill: 'triangle-outline', pass: 'git-merge-outline', lake: 'water', refuge: 'bonfire', hut: 'bed',
-  waterfall: 'rainy', cave: 'ellipse', castle: 'flag', monastery: 'flower-outline', view: 'eye', camp: 'bonfire-outline', spring: 'water-outline', fuel: 'speedometer-outline', hospital: 'medkit', street: 'navigate-outline',
+  waterfall: 'rainy', cave: 'ellipse', castle: 'flag', monastery: 'flower-outline', view: 'eye', camp: 'bonfire-outline', spring: 'water-outline', fuel: 'speedometer-outline', hospital: 'medkit', street: 'navigate-outline', house: 'location',
 }
 export const kindIcon = (k: PlaceKind) => ICONS[k]
 
@@ -32,5 +32,6 @@ export function kindName(k: PlaceKind): string {
     case 'fuel': return tr('Benzinărie')
     case 'hospital': return tr('Spital')
     case 'street': return tr('Stradă')
+    case 'house': return tr('Adresă')
   }
 }

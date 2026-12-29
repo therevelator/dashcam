@@ -7,6 +7,7 @@ Iese cu eroare dacă modelul nou confundă peste 5% sau citește limitele mai sl
 import json
 import random
 import sys
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -15,7 +16,7 @@ from PIL import Image
 import synth
 from evaluate import CLS, load
 
-SPEED = {0, 1, 2, 3, 4, 5, 7, 8, 44, 45, 46, 54, 55}
+SPEED = set(synth.LIMITS)
 VALUES = {
     'regulatory--weight-limit': ['5', '10', '16', '20', '30'],
     'regulatory--height-limit': ['2,5', '3,5', '4', '4,2'],
@@ -39,9 +40,14 @@ def main():
         for _, im in loads:
             p = read(im)
             wrong += int(p.argmax()) in speed and p.max() >= CLS
+        got: dict = {}
         for c, im in limits:
             p = read(im)
-            right += int(p.argmax()) == c and p.max() >= CLS
+            i = int(p.argmax())
+            right += i == c and p.max() >= CLS
+            what = 'nesigur' if p.max() < CLS else synth.LIMITS.get(i) or (extra[i - 74]['mtsd'] if i >= 74 else i)
+            got.setdefault(synth.LIMITS[c], Counter())[what] += 1
+        print(name, {k: v.most_common(3) for k, v in got.items()})
         res[name] = {'drept limită de viteză': round(wrong / len(loads), 4), 'limite citite bine': round(right / len(limits), 4)}
     print(json.dumps(res, ensure_ascii=False, indent=1))
     n, v = res['nou'], res['vechi']

@@ -6,7 +6,7 @@ import * as MediaLibrary from 'expo-media-library'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BackHandler, Linking, Modal, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera'
+import { useCameraPermission, useMicrophonePermission, VisionCamera } from 'react-native-vision-camera'
 import { colors } from './src/components/ui'
 import { StopUndo } from './src/components/StopUndo'
 import { Toasts } from './src/components/Toasts'
@@ -14,6 +14,7 @@ import { CameraScreen } from './src/screens/CameraScreen'
 import { ClipsScreen, type ClipsTab, isTripsTab } from './src/screens/ClipsScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
 import { SystemStatusScreen } from './src/screens/SystemStatusScreen'
+import { SetupScreen, setupNeedsCamera } from './src/screens/SetupScreen'
 import { LanguageScreen } from './src/screens/LanguageScreen'
 import { DriveScreen } from './src/screens/DriveScreen'
 import { NavFrame, type NavTarget } from './src/components/NavFrame'
@@ -27,13 +28,14 @@ import { notify } from './src/lib/events'
 import { ALL_ORIENTATIONS, autoLock } from './src/lib/orientations'
 import { useOffroadState } from './src/hooks/useOffroad'
 import { TrailReport } from './src/components/offroad/TrailReport'
-import { ensureDirs } from './src/lib/storage'
+import { ensureDirs, finishProtected, healTracks } from './src/lib/storage'
+import { cutRun } from './src/lib/lastRun'
 import { recoverOpenTrip } from './src/lib/tripRecovery'
 import { debugLog } from './src/lib/debugLog'
 import { logPreviousExit } from './src/lib/debugLogSend'
 import { startRetention } from './src/lib/retention'
 import { lang, t as tr, useLang } from './src/i18n'
-import { setNativeLanguage } from './modules/dashcam-storage/src'
+import { setAutoOpen, setNativeLanguage } from './modules/dashcam-storage/src'
 // înregistrează ștampila video (re-encodarea după salvare)
 import './src/lib/stamp'
 
@@ -41,6 +43,8 @@ type Screen = 'camera' | 'settings' | 'clips' | 'drive' | 'obd' | 'offroad' | 's
 
 // o dată, înainte de primul ecran: nimic nu pornește singur la deschidere
 resetAtLaunch()
+// ce făcea aplicația când a fost întreruptă: citit înainte să scrie ecranul camerei un semn nou
+cutRun()
 // drumul rămas neîncheiat (aplicație închisă, baterie moartă) ajunge în Călătorii
 recoverOpenTrip()
 
@@ -49,6 +53,8 @@ export default function App() {
   const camera = useCameraPermission()
   const mic = useMicrophonePermission()
   const [asked, setAsked] = useState(false)
+  // în configurare permisiunea se cere pe altă cale, iar starea din hook rămâne cea veche
+  const camOk = camera.hasPermission || VisionCamera.cameraPermissionStatus === 'authorized'
   const offroad = useSettings().offroad.enabled
   /** Offroad e altă zonă: cât e pornit, ecranul lui ține locul camerei și al panoului de bord */
   const home: Screen = offroad ? 'offroad' : 'camera'
@@ -72,6 +78,11 @@ export default function App() {
   const menuBack = useRef<(() => boolean) | null>(null)
   /** la fel, pe ecranul Offroad: închide foaia / harta, apoi întreabă dacă închei traseul */
   const offroadBack = useRef<(() => boolean) | null>(null)
+  /** configurarea de la prima pornire (sau reluată din Setări): stă peste tot, iar camera pornește sub ea abia la probă */
+  const { setupDone, setupStep, autoOpen } = useSettings()
+  const camMounted = useRef(!!setupDone)
+  if (setupDone || setupNeedsCamera(setupStep)) camMounted.current = true
+  useEffect(() => setAutoOpen(!!autoOpen), [autoOpen])
   /** Stare sistem deschisă automat (prima pornire): „Continuă” duce la cameră, nu înapoi în Setări */
   const [statusFirstRun, setStatusFirstRun] = useState(false)
   /** limba se alege o dată, la prima pornire (înaintea permisiunilor), apoi din Setări → Sistem */
@@ -79,10 +90,14 @@ export default function App() {
 
   useEffect(() => {
     ensureDirs()
+    // clipurile rămase în buclă după o închidere bruscă: întâi traseul, cât probele sunt încă în memorie, apoi la păstrare
+    const cut = cutRun()
+    if (cut) healTracks(cut.at - 12 * 3600_000)
+    void finishProtected().then((n) => n && notify(n === 1 ? tr('Am pus la păstrare clipul rămas de data trecută') : tr('Am pus la păstrare {n} clipuri rămase de data trecută', { n }), 'save'))
     // datele vechi (telemetrie brută) se curăță după setările de retenție
     startRetention()
     void logPreviousExit()
-    if (!langChosen) return
+    if (!langChosen || !setupDone) return
     ;(async () => {
       // Toate permisiunile se cer o singură dată, la prima pornire, una după alta (pe Android
       // dialogurile suprapuse se pot pierde). După asta aplicația nu mai cere nimic.
@@ -105,7 +120,7 @@ export default function App() {
       setAsked(true)
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [langChosen])
+  }, [langChosen, setupDone])
 
   // orientarea aleasă în setări; clipurile o urmează, pentru că output-urile camerei folosesc orientarea interfeței
   const orientation = useSettings().orientation
@@ -147,6 +162,8 @@ export default function App() {
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      // configurarea are butonul ei de înapoi
+      if (!getSettings().setupDone) return false
       if (screen === 'status' && !statusFirstRun) {
         setScreen('settings')
         return true
@@ -186,7 +203,7 @@ export default function App() {
       {/* bara de sistem: transparentă cu iconițe deschise (fără fâșia gri peste conținut), ascunsă pe cameră */}
       <NavigationBar style="dark" hidden={screen === 'camera'} />
       <View style={styles.fill}>
-        {!camera.hasPermission ? (
+        {!camMounted.current ? null : !camOk ? (
           <View style={styles.center}>
             <Text style={styles.title}>{tr('IronGate Drive are nevoie de cameră')}</Text>
             <Text style={styles.text}>{tr('Fără acces la cameră nu am ce înregistra.')}</Text>
@@ -274,6 +291,14 @@ export default function App() {
         <Modal visible={!!finished} animationType="slide" supportedOrientations={ALL_ORIENTATIONS} onRequestClose={closeFinished}>
           {finished && <TrailReport fresh start={finished.start} end={finished.end} onClose={closeFinished} onBack={drive(startBacktrack)} />}
         </Modal>
+        {!setupDone && (
+          <SetupScreen
+            onDone={() => {
+              setScreen(home)
+              setAsked(true)
+            }}
+          />
+        )}
         <StopUndo />
         <Toasts />
       </View>

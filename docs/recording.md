@@ -121,13 +121,16 @@ Traffic signs are not read while the camera is off; the limit from the map still
 ## Storage
 
 - Internal memory or SD card (*Settings → Recording: advanced*). Any non-primary writable volume counts as a card, checked with a real write; *Search the card again* button. The camera screen says *Internal (no SD)* when the card is chosen but missing. 🧪
+- **Cleaning** 🧪: the size limits add up phone and card, oldest first. The minimum free space counts only on the volume being recorded to, and only clips on that volume are deleted for it. Checked at every new segment, and every 30 s when almost nothing is free.
+- **Impact and Saved are never deleted by the app.** When they take more than half of the space (over 1 GB), the start warning and *System status* say so. The gallery copy is skipped when it would leave less than the minimum free space.
+- **Kept clips survive a crash** 🧪: the moment something is worth keeping, the clip is written to `protected.json` (`src/lib/protect.ts`) and the cleaning leaves it alone. If the app dies or the move fails, it is moved to Impact or Saved at the next start or segment. If the chosen volume is full, it stays in the Impact folder of the volume it is on. Check: `tools/storage/check_storage.mts`, suite `guard`.
 
 ## Starting, resuming, stopping 🧪
 
 The goal, in the owner's words: *Plug in. Drive. Unplug. Done.* Five settings are on *Settings → Recording* (Auto-record, Auto-resume, quality, clip length, storage limit), plus *Minimum battery*. Everything else runs by itself and can be changed in *Recording: advanced*.
 
 - **Auto-record** (on): recording starts when the car moves, at 10 km/h or more for 3 s. Opening the app does not start it. The app has to be open: Android and iOS do not let a closed app start the camera.
-- **Recording stops only** from *Stop* (REC button, widget, notification, closing the app), at the minimum battery, or at the emergency heat step, which protects the phone. Standing still, unplugging the charger and losing the car's Bluetooth no longer stop it.
+- **Recording stops only** from *Stop* (REC button, widget, notification, closing the app), at the minimum battery, or at the emergency heat step, which protects the phone. Unplugging the charger and losing the car's Bluetooth do not stop it. Standing still does only by [switching to Parking](parking.md#park-button-).
 - **Stop can be taken back** for 5 s: a bar says *Recording stops in 5 s*, with *Keep recording* and *Stop now* (`StopUndo.tsx`, `stopAsk.ts`).
 - **Auto-resume** (on): after a stop, recording resumes when the car leaves, within 30 min. Stopped with the finger while driving, it stays stopped until the car has stood still once. On Android also with another app open or the screen off; on iPhone only with the app on screen. After that, or if Android closes the app, it has to be opened again.
 - **Standing still**: after 5 min the trip is paused (the stop stays out of the average) and recording goes on. After `parking.resumeMin` (20 min) that trip is closed and driving off starts a new one.
@@ -138,6 +141,8 @@ The goal, in the owner's words: *Plug in. Drive. Unplug. Done.* Five settings ar
 Code: `src/hooks/useAutoRecord.ts`, `src/hooks/useParkingAuto.ts`, `src/lib/parkingAutoCore.ts`, `src/lib/battery.ts`. Checks: `tools/parking/check_parking.mts`, suite `auto` in `tools/e2e/run.py`.
 
 If the app is killed during a drive (swiped away, dead battery, stopped by the system), the trip is not lost: `src/lib/tripRecovery.ts` writes it to disk every 30 s and the next launch closes it at its last sample and puts it in Trips. Nothing starts by itself. 🧪
+
+**Why it was cut off** 🧪: while it records or guards, the app writes a sign of life every 30 s (`working.json`, `src/lib/lastRun.ts`). If it is still there at the next start, the start warning, *System status* and the trip say when and why: phone turned off or restarted, out of memory, an error of the app, closed by the phone, closed by the user, permission changed, updated. The reason comes from Android 11+ (`ApplicationExitInfo`) and the phone's boot time (`exitCause.ts`); without proof it says *we don't know why*. iPhone gives no reason. While recording is wanted but the camera belongs to another app, the pill says *Camera in use*.
 
 ## Thermal protection 🧪
 

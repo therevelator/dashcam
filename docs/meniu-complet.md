@@ -62,7 +62,7 @@ LA VOLAN
   Offroad                         Mașina ta · Harta · Telefonul și avertizările · Ce se vede pe ecran
   Panou de bord ↗
 PARCARE
-  Parcare                         detecție, alerte, ore liniștite
+  Parcare                         pornire automată, detecție, alerte, ore liniștite
 CONEXIUNI
   OBD-II                          Adaptor · Mașina · Erori · Pe ecranul camerei
   Ecranul OBD ↗
@@ -70,7 +70,7 @@ CONEXIUNI
   Live și Supraveghere            Live · Supraveghere
 APLICAȚIE
   Ecran și temă                   Temă și ecran · Luminozitate și baterie · Când camera e oprită
-  Sistem                          Limbă și unități · Descărcări · Protecție termică · Informații · Despre
+  Sistem                          Limbă și unități · Telefonul ăsta · Descărcări · Protecție termică · Informații · Despre
   Filmare: avansat                Moduri · Calitate · Expunere · Telefonul în suport · Avansat ·
                                   Cât loc ocupă · Unde se scriu clipurile · Câte zile se păstrează
   Stare sistem ↗
@@ -301,7 +301,7 @@ Cod: `src/screens/DriveScreen.tsx`. Ecran de citit, fără setări proprii:
 
 | Setare | Ce face | Opțiuni | Implicit | Cheie |
 |---|---|---|---|---|
-| Pornește din butonul Parcare | Text: cât se filmează la condus, mașina oprită nu trece singură pe Parcare. Când pleacă din Parcare, se filmează din nou la condus | | | |
+| Trece singură pe Parcare | După cât timp pe loc, cât se filmează la condus. Doar cu aplicația pe ecran sau cu telefonul la încărcat. La plecare filmează din nou la condus | Oprită, 5, 10, 15 min | 10 min | `parking.autoMin` |
 | Butonul Parcare: drumul continuă dacă reiei în | Până când o pauză rămâne parte din același drum | 10, 20, 30, 45, 60 min | 20 min | `parking.resumeMin` |
 | Detecție persoană (iPhone) / mișcare (Android) | Filmează când apare ceva | | da | `parking.detection` |
 | Alertă când cineva stă lângă mașină de cel puțin | | 5, 8, 15, 30 s | 8 s | `parking.presenceSec` |
@@ -439,7 +439,8 @@ Cod: `src/screens/ObdScreen.tsx`.
 
 | Setare | Ce face | Opțiuni | Implicit | Cheie |
 |---|---|---|---|---|
-| Temă | Aspectul ecranului principal | Slate, Glass, Carbon, Neon, Retro, Military, Time Machine, Classic | Slate | `uiTheme` |
+| Temă | Aspectul ecranului principal | Slate, Glass, Carbon, Neon, Retro, Military, Time Machine, Classic, Avionics | Slate | `uiTheme` |
+| Overlay HUD verde | Liniile verzi de peste imagine: orizont, tangaj, viteză, altitudine, direcție. Apare doar cu tema Avionics | Oprit, Discret, Normal, Puternic | Normal | `avionicsHud` |
 | Cât se vede pe ecranul camerei | | Puțin, Tot, Doar text, Ales de mine | Tot | `hudPreset`, `hudTextOnly` |
 | Viteza GPS, Coordonate GPS, Accelerometru (g), Busolă, Butoane de zoom | Cinci comutatoare, doar la „Ales de mine” | | toate da | `showSpeed`, `showGps`, `showGForce`, `sensors.compass`, `zoomButtons` |
 | Banda de sus | Mereu desfăcută, sau restrânsă până o atingi | Permanent, Collapsed | Collapsed | `topBar` |
@@ -475,6 +476,15 @@ Cod: `src/screens/ObdScreen.tsx`.
 | Limbă | English, Română | engleză |
 | Unități | km/h, mph | km/h (`speedUnit`) |
 
+**Telefonul ăsta** (`src/screens/SetupScreen.tsx`, `src/lib/role.ts`)
+
+| Setare | Ce face | Opțiuni | Implicit | Cheie |
+|---|---|---|---|---|
+| Rolul telefonului | Pune deodată rezoluția, durata clipului, limita de stocare, bateria minimă, copia în galerie și deschiderea la încărcător | Telefonul meu de zi cu zi; Un telefon vechi, lăsat în mașină | se alege la prima pornire | `role` |
+| Revino la setările dinainte | Buton, doar după o schimbare de rol | | | `roleBefore` |
+| Se deschide singură la încărcător | Doar Android; cere „Afișare peste alte aplicații” | | da la telefonul din mașină | `autoOpen` |
+| Reia configurarea de la început | Buton: pașii de la prima pornire | | | `setupDone`, `setupStep` |
+
 **Descărcări** (`src/components/offroad/MapDownloads.tsx`)
 
 | Ce se descarcă | Comenzi | La ce folosește |
@@ -484,7 +494,7 @@ Cod: `src/screens/ObdScreen.tsx`.
 | Navigație România | la fel | Rute, căutare, vârfuri peste cameră |
 | Zone din alte țări | Descarcă zona de pe ecran, Șterge | Harta în afara României |
 | Harta limitelor | Descarcă, Actualizează, Șterge | Limita de viteză |
-| Modelul de semne | Descarcă, Șterge | Recunoașterea semnelor |
+| Modelul de semne | Descarcă, Șterge (oprește și recunoașterea). Dacă descărcarea pică, se reia singură cât sunt pornite semnele | Recunoașterea semnelor |
 
 **Protecție termică**
 
@@ -589,7 +599,7 @@ Ultimele trei secțiuni sunt despre stocare.
 
 #### 6.4 Stare sistem ↗
 
-Cod: `src/screens/SystemStatusScreen.tsx`, `src/lib/systemStatus.ts`. Verifică Camera, Microfonul, Locația, GPS-ul, Optimizarea bateriei, Economisirea de energie, Afișarea peste alte aplicații, Notificările, Spațiul liber și Cardul SD. Fiecare problemă are butonul „Rezolvă”. În meniu, intrarea își schimbă culoarea și textul când ceva nu e în regulă.
+Cod: `src/screens/SystemStatusScreen.tsx`, `src/lib/systemStatus.ts`. Verifică Camera, Microfonul, Locația, GPS-ul, Optimizarea bateriei, Economisirea de energie, Afișarea peste alte aplicații, Notificările, Spațiul liber, cât ocupă Impact și Salvate, Ultima întrerupere și Cardul SD. Fiecare problemă are butonul „Rezolvă”. În meniu, intrarea își schimbă culoarea și textul când ceva nu e în regulă.
 
 #### 6.5 Trimite logul
 
@@ -616,6 +626,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 | Ecran aprins | comutator | mereu | 6.1 |
 | HUD: Drive, Telemetry, Custom | alegere | mereu | 6.1, cu alte nume |
 | Temă | alegere | mereu | 6.1 |
+| Overlay HUD verde | alegere | cu tema Avionics | 6.1 |
 | Banda de sus | alegere | mereu | 6.1 |
 | Zona de jos cu OBD conectat | alegere | cu OBD pornit | 5.1 |
 | Afișaj HUD: Normal, Doar text | alegere | mereu | 6.1 |
@@ -624,7 +635,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 
 ## 5. Ecranul principal
 
-**Bara de butoane** (`src/components/hud/deck/Rail.tsx`; tema Time Machine are varianta ei, `FilmRail.tsx`)
+**Bara de butoane** (`src/components/hud/deck/Rail.tsx`; tema Time Machine are varianta ei, `FilmRail.tsx`, iar Avionics are tastele în `hud/avionics/index.tsx`, cu aceleași funcții)
 
 | Buton | Ce face |
 |---|---|
@@ -648,7 +659,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 | OBD | Deschide Ecranul OBD |
 | Spațiu, Telegram | Doar afișare |
 
-**Mesaje care apar singure:** motivul lângă „OPRIT” (baterie mică, fără spațiu, camera nu răspunde), se salvează, starea parcării, Reia condusul, Supraveghere, condus mai agitat, fără GPS, starea semnelor (atingerea pornește diagnosticul), câți se uită pe Live, probleme OBD.
+**Mesaje care apar singure:** motivul lângă „OPRIT” (baterie mică, fără spațiu, camera nu răspunde), se salvează, starea parcării, Reia condusul, Supraveghere, condus mai agitat, fără GPS, „Semne active” sau de ce nu merg semnele (atingerea pornește diagnosticul), câți se uită pe Live, probleme OBD.
 
 **Gesturi și elemente de pe imagine**
 

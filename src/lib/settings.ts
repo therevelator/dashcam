@@ -1,4 +1,5 @@
 import type { CarColor } from './offroadCar'
+import type { Role, RoleValues } from './role'
 import type { MiniMapPos } from './miniPlace'
 import type { TileId, TileMode } from './offroadTiles'
 import type { ObdKey } from './obd/pids'
@@ -124,7 +125,9 @@ export interface AppSettings {
   /** orientarea ecranului (și a clipurilor): automat după telefon, portret sau landscape blocat */
   orientation: 'auto' | 'portrait' | 'landscape'
   /** tema interfeței de pe ecranul camerei */
-  uiTheme: 'slate' | 'glass' | 'carbon' | 'neon' | 'retro' | 'military' | 'timemachine' | 'classic'
+  uiTheme: 'slate' | 'glass' | 'carbon' | 'neon' | 'retro' | 'military' | 'timemachine' | 'classic' | 'avionics'
+  /** tema Avionics: overlay-ul verde de peste imagine, oprit sau cât de tare se vede */
+  avionicsHud: 'off' | 'dim' | 'normal' | 'bright'
   /**
    * ce se vede în banda de sus: collapsed (REC, camera și pictograme, restul la
    * atingere) sau permanent (toate butoanele, mereu)
@@ -202,9 +205,28 @@ export interface AppSettings {
   hudPreset: HudPreset
   /** o dată: Live are „Când merge” separat pentru Parcare și condus */
   liveWhenMigrated?: boolean
+  /** telefonul de zi cu zi sau unul lăsat în mașină (vezi role.ts); lipsă = nealeasă */
+  role?: Role
+  /** valorile de dinainte de ultima alegere a rolului, pentru „Revino la setările dinainte” */
+  roleBefore?: { role?: Role; values: RoleValues }
+  /** Android: aplicația se deschide singură la încărcător sau după repornirea telefonului */
+  autoOpen?: boolean
+  /** configurarea de la prima pornire: terminată, și pasul la care a rămas */
+  setupDone?: boolean
+  setupStep?: string
+  /** sunetul a fost întrebat la configurare */
+  setupSound?: boolean
   /** o dată: o singură limită pentru buclă, la orice rezoluție */
   loopOneMigrated?: boolean
 }
+
+/** overlay-ul verde din tema Avionics */
+export const AVIONICS_HUD_OPTIONS: { value: AppSettings['avionicsHud']; label: string }[] = [
+  { value: 'off', label: 'Oprit' }, // i18n-ignore: tradus la afișare
+  { value: 'dim', label: 'Discret' }, // i18n-ignore: tradus la afișare
+  { value: 'normal', label: 'Normal' },
+  { value: 'bright', label: 'Puternic' }, // i18n-ignore: tradus la afișare
+]
 
 /** opțiunile temelor (Setări și Acces rapid); textele se traduc la afișare */
 export const TOP_BAR_OPTIONS: { value: AppSettings['topBar']; label: string }[] = [
@@ -508,6 +530,8 @@ export interface ParkingSettings {
   liveLink: boolean
   /** butonul Parcare: dacă reiei condusul în atâtea minute, călătoria continuă (oprirea e o pauză) */
   resumeMin: number
+  /** după atâtea minute pe loc trece singură pe Parcare; 0 = doar din buton */
+  autoMin: 0 | 5 | 10 | 15
   /** cât loc au clipurile din parcare; peste, cele mai vechi se șterg singure */
   maxGb: number
   /** migrarea la alertele „inteligente” (presenceSec 5 -> 8) s-a făcut */
@@ -709,11 +733,14 @@ export const defaultSettings = (): AppSettings => ({
   highResCodecs: false,
   videoBitrate: 'auto',
   permissionsAsked: false,
+  // scris de la început: altfel o configurare întreruptă ar părea o instalare veche
+  setupDone: false,
   storageLocation: 'internal',
   // pe iOS clipurile stau în aplicație (și în Fișiere → IronGate Drive); galeria e doar la cerere
   copyToGallery: Platform.OS !== 'ios',
   orientation: 'auto',
   uiTheme: 'slate',
+  avionicsHud: 'normal',
   topBar: 'collapsed',
   // instalare nouă: tot ce au panourile de jos (presetul Telemetry)
   hudPreset: 'telemetry',
@@ -762,6 +789,7 @@ export const defaultSettings = (): AppSettings => ({
     quietHours: { enabled: false, from: 23, to: 6 },
     liveLink: false,
     resumeMin: 20,
+    autoMin: 10,
     maxGb: 5,
     alertsV2: true,
   },
@@ -896,7 +924,7 @@ function withoutOffroadParking(next: AppSettings, prev: AppSettings): AppSetting
   return back ? { ...next, activeModeId: back } : next
 }
 
-const THEMES: readonly string[] = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military', 'timemachine', 'classic']
+const THEMES: readonly string[] = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military', 'timemachine', 'classic', 'avionics']
 /** temele scoase trec pe cea mai apropiată dintre cele rămase */
 const OLD_THEMES: Record<string, AppSettings['uiTheme']> = { frost: 'glass', crystal: 'glass', cockpit: 'carbon' }
 
@@ -924,7 +952,8 @@ function unifyOld(merged: AppSettings, parsed: Partial<AppSettings>) {
   drop(merged.surveillance, 'video')
   drop(merged.live, 'fps', 'whileDriving')
   drop(merged.autoRecord, 'onCharger', 'onBluetooth', 'btDevice', 'stopOnDisconnect', 'graceSec')
-  drop(merged.parking, 'autoMin')
+  // versiunile vechi aveau alte valori (2, 3, 20 min)
+  if (![0, 5, 10, 15].includes(merged.parking.autoMin)) merged.parking.autoMin = 10
   // o singură limită pentru buclă: rămâne cea a rezoluției la care se filma
   if (!parsed.loopOneMigrated) {
     const res = merged.modes.find((m) => !m.isParking)?.videoResolution
@@ -983,6 +1012,10 @@ function load(): AppSettings {
     for (const k of ['relayUrl', 'relayId', 'relaySecret', 'relayVersion']) delete (merged.live as unknown as Record<string, unknown>)[k]
     merged.surveillance = { ...d.surveillance, ...(parsed.surveillance ?? {}) }
     unifyOld(merged, parsed)
+    // cine folosea deja aplicația nu trece prin configurare; o găsește în Setări → Sistem
+    merged.setupDone = parsed.setupDone ?? !!(parsed.permissionsAsked || parsed.systemStatusSeen)
+    // sunetul ales de el rămâne cum e și dacă reia configurarea
+    merged.setupSound = parsed.setupSound ?? merged.setupDone
     merged.zoom = { ...(parsed.zoom ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
     // landscape-ul fix implicit bloca rotirea pe telefoanele noi (Note 8, Moto G04): trecem pe automat, o dată

@@ -12,11 +12,11 @@ import { MachineRail } from './FilmRail'
 import type { DeckSize, Skin } from './skins'
 
 /** Semnul cu limita de viteză. */
-export function Limit({ value, over, u, dark }: { value: number; over: boolean; u: number; dark?: boolean }) {
+export function Limit({ value, over, u, dark, face }: { value: number; over: boolean; u: number; dark?: boolean; /** fundalul semnului, când tema are altul */ face?: string }) {
   const d = 46 * u
   return (
-    <View style={{ width: d, height: d, borderRadius: d / 2, borderWidth: 5.5 * u, borderColor: '#e3241b', backgroundColor: over ? '#e3241b' : dark ? '#0b202c' : '#fff', alignItems: 'center', justifyContent: 'center' }}>
-      <T size={(value >= 100 ? 14 : 18) * u} color={over || dark ? '#fff' : '#111'} weight="800">
+    <View style={{ width: d, height: d, borderRadius: d / 2, borderWidth: 5.5 * u, borderColor: '#e3241b', backgroundColor: over ? '#e3241b' : (face ?? (dark ? '#0b202c' : '#fff')), alignItems: 'center', justifyContent: 'center' }}>
+      <T size={(value >= 100 ? 14 : 18) * u} color={over || (dark && !face) ? '#fff' : '#111'} weight="800">
         {value}
       </T>
     </View>

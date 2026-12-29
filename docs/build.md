@@ -22,10 +22,12 @@ On every push to `main`:
 | Job | Output |
 |---|---|
 | `typecheck` | TypeScript + i18n check (warning only) |
-| `android` | `IronGateDrive.apk`: release, signed with the Expo debug key, installs directly |
+| `android` | `IronGateDrive.apk`: release, installs directly; signed with the Expo debug key, or with your own key if the secrets below exist |
 | `android-test` | `IronGateDrive-test.apk` with developer mode, artifact only (14 days) |
 | `ios` | `IronGateDrive-unsigned.ipa` |
 | `release` | GitHub release `build-N` with the APK and IPA |
+
+**Own signing key.** The debug key is public, so anyone can sign an update of the app. With the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`, the job signs the APK again with that key. Create it once with `keytool -genkeypair -v -keystore release.jks -alias app -keyalg RSA -keysize 4096 -validity 10000`, keep a copy outside GitHub, never in the repository. Android refuses an update signed with another key: the old version has to be uninstalled first, which **deletes its clips and settings**. So do it before giving the app to other people. Never run on CI yet.
 
 Concurrency cancels an older run on the same branch, so a manual run gets cancelled by a later push. Wait for the push run instead.
 
@@ -42,7 +44,7 @@ They run separately and publish releases that the app downloads at runtime (noth
 |---|---|---|
 | `signs-model.yml` | `signs-model-v1`, `signs-model-v2` | traffic signs (GTSRB + synthetic) |
 | `signs-model-mtsd.yml` (manual, secret `MTSD_URLS`) | `signs-model-v3` | 212 classes incl. Mapillary |
-| `signs-model-europe.yml` (manual) | `signs-model-v5` | Classes of v4 (81, the one in use) plus weight, height and width. New classifier with the detector of v4, unless `detector` is ticked. Without `publish` the result stays as an artifact of the run |
+| `signs-model-europe.yml` (manual) | `signs-model-v6` | Real photos (Panoramax, Roboflow Europe, GTSRB, GTSDB): new classifier and detector (YOLOX Nano or YOLOv8n, whichever reads more signs on road frames). The result stays as an artifact of the run; `from_run` publishes a run that passed. `classifier_run` + `detector_run` repeat only the check |
 | `plates-model.yml` | `plates-model-v1`, `plates-model-v2` | plate blur detector |
 | `speed-map.yml` (monthly) | `speed-map-ro-v1` | offline speed limits |
 
