@@ -3,7 +3,8 @@ import * as Print from 'expo-print'
 import { videoThumbnail, zipFiles } from '../../modules/dashcam-storage/src'
 import { type Journal, type JournalEvent, listJournals, readJournal } from './journal'
 import { listPotholes, POTHOLE_LABELS, potholeLevel, potholesIn } from './potholes'
-import { cleanRoute, findJams } from './routeStats'
+import { cleanRoute } from './routeStats'
+import { tripJams } from './tripView'
 import { scoreJournal, scoreWord } from './score'
 import { getSettings } from './settings'
 import { isVideoName, withoutSound } from './export'
@@ -139,7 +140,7 @@ function dayMapSvg(js: Journal[], potholes: { lat: number; lon: number; g: numbe
   const jams: string[] = []
   for (const j of js) {
     const r = j.route ?? []
-    for (const jam of findJams(r)) {
+    for (const jam of tripJams({ ...j, route: r })) {
       const seg = r.filter((p) => p[0] >= jam.from && p[0] <= jam.to)
       for (let i = 1; i < seg.length; i++)
         jams.push(`<line x1="${X(seg[i - 1][2])}" y1="${Y(seg[i - 1][1])}" x2="${X(seg[i][2])}" y2="${Y(seg[i][1])}" stroke="#8e0000"/>`)
@@ -214,7 +215,7 @@ export async function buildDayReport(d = new Date()): Promise<DayReport> {
   const score = scored.length ? Math.round(scored.reduce((a, x) => a + x.sc * x.w, 0) / scored.reduce((a, x) => a + x.w, 0)) : null
 
   const potholes = potholesIn(listPotholes(), from, to - 1)
-  const jams = journals.flatMap((j) => findJams(j.route ?? []).map((x) => ({ ...x, t0: j.start + x.from, t1: j.start + x.to })))
+  const jams = journals.flatMap((j) => tripJams(j).map((x) => ({ ...x, t0: j.start + x.from, t1: j.start + x.to })))
   const jamMs = jams.reduce((a, x) => a + (x.t1 - x.t0), 0)
 
   const stat = (label: string, value: string) => `<div class="st"><b>${esc(value)}</b><span>${esc(label)}</span></div>`

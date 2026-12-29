@@ -1,5 +1,5 @@
 import { type Journal, journalDuration, type JournalKind } from './journal'
-import type { Jam } from './routeStats'
+import { findJams, type Jam } from './routeStats'
 import { formatDuration } from './trip'
 import { decSep, N_, t as tr } from '../i18n'
 
@@ -20,6 +20,13 @@ export const MARK: Partial<Record<JournalKind, [string, string]>> = {
 
 export const JAM_COLOR = '#ff3b30'
 export const jamKmhLabel = (mph: boolean) => (mph ? tr('9 mph') : '15 km/h')
+
+/** Porțiunile aglomerate ale drumului, fără pauzele din Parcare. Pe un drum forestier mersul încet nu e aglomerație. */
+export const tripJams = (j: Pick<Journal, 'start' | 'route' | 'offroad'> & { summary?: Journal['summary'] }): Jam[] =>
+  j.offroad ? [] : findJams(j.route ?? [], (j.summary?.pauses ?? []).map((p) => ({ from: p.start - j.start, to: p.end - j.start })))
+
+/** Semnele văzute; „—” cu camera oprită tot drumul: nu s-a căutat, deci 0 ar fi o măsurătoare falsă. */
+export const signsSeen = (j: Pick<Journal, 'signs' | 'summary'>) => (j.summary?.noVideo && !j.signs.length ? '—' : String(j.signs.length))
 
 /** „7 min · 0,9 km · medie 6 km/h · 5 min pe loc” */
 export function jamText(x: Jam, mph: boolean) {

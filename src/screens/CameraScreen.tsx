@@ -1613,7 +1613,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       parkAlertAt.current = Date.now()
       sendAlert(what, { silent: d.silent, note: d.note })
     } else if (fresh || d.level >= 2) {
-      journalEvent('impact', tr('{what} · fără alertă: {0}', { what, 0: kind !== 'impact' ? tr('doar la atingerea mașinii') : (d.why ?? tr('alertele de parcare sunt oprite')) }), d.level >= 2 ? 2 : 1)
+      // doar lovitura e impact: înclinarea și zdruncinătura apăreau pe hartă și în scor ca șocuri
+      journalEvent(kind === 'impact' ? 'impact' : 'info', tr('{what} · fără alertă: {0}', { what, 0: kind !== 'impact' ? tr('doar la atingerea mașinii') : (d.why ?? tr('alertele de parcare sunt oprite')) }), d.level >= 2 ? 2 : 1)
     }
     // Clipul se blochează doar la lovitură. Restul (om lângă mașină, înclinare, zdruncinătură, ca
     // atunci când urci și pleci) se filmează în Clipuri → Parcare, dar nu se salvează ca impact.
@@ -1647,7 +1648,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       const p = getSettings().parking
       const text = parkPolicy.current.summary(Date.now(), { cooldownMin: p.alertCooldownMin, alertFar: p.alertFar, quietHours: p.quietHours })
       if (!text) return
-      journalEvent('impact', tr('Parcare: {text}', { text }), 1)
+      journalEvent('info', tr('Parcare: {text}', { text }), 1)
       void whereNow().then((g) =>
         alertAsync(tr('🅿️ Parcare: rezumat\n{text}{0}', { text, 0: liveLine() }), undefined, {
           event: 'parking',
