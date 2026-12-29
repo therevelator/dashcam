@@ -28,7 +28,12 @@ def setup(a, spare=False):
     a.check(not any(m['recordAudio'] for m in a.settings()['modes']), 'sunetul pornește oprit și se întreabă'); a.scroll_to('^Mai departe$'); a.tap('^Mai departe$', 2)
     if spare:
         a.check(bool(a.wait('^Alerte pe telefonul tău$', 10)), 'telefonul din mașină are pasul cu alertele'); a.shot('setup-telegram'); a.scroll_to('^Sari peste$'); a.tap('^Sari peste$', 2)
-    a.check(bool(a.wait('^Filmează proba$', 15)), 'configurarea: proba'); time.sleep(6); a.tap('^Filmează proba$', 1); time.sleep(4); a.shot('setup-proba-merge')
+    a.check(bool(a.wait('^Filmează proba$', 15)), 'configurarea: proba'); time.sleep(6); a.tap('^Filmează proba$', 40); time.sleep(4); a.shot('setup-proba-merge')
+    if int(sh('getprop ro.build.version.sdk')) < 30:
+        # codorul video al emulatorului vechi nu dă imagine: proba spune că n-a mers, iar omul poate termina fără ea
+        a.wait('^Termină fără probă$', 5); time.sleep(75); a.shot('setup-proba-fara-imagine'); a.say(a.texts())
+        a.scroll_to('^(Termină fără probă|Se vede bine, gata)$'); a.tap('^(Termină fără probă|Se vede bine, gata)$', 3); time.sleep(3)
+        a.check(a.settings().get('setupDone') and a.settings().get('role') == 'main', 'configurarea se termină și fără probă'); a.stop(); sh(f'rm -f {FILES}/loop/*'); a.start(); return
     a.check(bool(a.wait('^Se vede bine, gata$', 70)), 'proba de 10 secunde a filmat și se vede'); time.sleep(3); a.shot('setup-proba'); a.say('probă', a.clips()); a.say(a.texts())
     a.check(any(x[1] > 100_000 for x in a.clips()), 'clipul probei e în buclă'); a.scroll_to('^Se vede bine, gata$'); a.tap('^Se vede bine, gata$', 3)
     s = a.settings(); day = next(m for m in s['modes'] if m['id'] == 'zi')

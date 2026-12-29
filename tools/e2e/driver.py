@@ -1,5 +1,5 @@
 """Unelte pentru testele pe emulator: atingeri după text, GPS și senzori simulați, poze, jurnal."""
-import io, json, os, re, subprocess, threading, time, math, traceback
+import io, json, os, re, signal, subprocess, threading, time, math, traceback
 import uiautomator2 as u2
 from PIL import Image
 
@@ -55,7 +55,8 @@ class App:
             time.sleep(5)
         print('încărcare la pornire', sh('cat /proc/loadavg'))
         sh('logcat -G 16M; logcat -c')
-        self.lc = subprocess.Popen(['adb', 'logcat', '-v', 'time'], stdout=open(f'{out}/logcat.txt', 'wb'))
+        # legătura adb poate cădea la rotirea ecranului: jurnalul se reia, altfel nu se vede ce a urmat
+        self.lc = subprocess.Popen(['sh', '-c', 'exec 2>&1; adb logcat -v time; while sleep 2; do echo "--- jurnal reluat"; adb wait-for-device; adb logcat -v time -T 200; done'], stdout=open(f'{out}/logcat.txt', 'wb'), start_new_session=True)
         if int(sh('getprop ro.build.version.sdk')) < 26:
             self.d = OldDevice()
         else:
@@ -221,9 +222,14 @@ class App:
         return self.check(bool(self.pid()), f'aplicația e pornită ({where})')
 
     def settings(self):
+        x = sh(f'cat {FILES}/settings.json')
+        if 'denied' in x:
+            # adb repornit își pierde drepturile, iar testele de după ar pica toate fără vina aplicației
+            self.say('adb a repornit fără drepturi, le cer din nou', sh('uptime').strip()); adb('root'); time.sleep(3); adb('wait-for-device'); x = sh(f'cat {FILES}/settings.json')
         try:
-            return json.loads(sh(f'cat {FILES}/settings.json'))
+            return json.loads(x)
         except Exception:
+            self.say('setările nu se pot citi:', x[:200])
             return {}
 
     def put(self, fn):
@@ -260,7 +266,7 @@ class App:
     def end(self):
         self.gps.stop()
         lc = open(f'{self.out}/logcat.txt', 'rb').read().decode('utf-8', 'replace').splitlines()
-        self.lc.terminate()
+        os.killpg(self.lc.pid, signal.SIGTERM)
         bad = [l for l in lc if re.search(r'FATAL EXCEPTION|ANR in com\.dashcam|Fatal signal|E/ReactNativeJS|W/ReactNativeJS|SoLoader.*Exception', l)]
         open(f'{self.out}/errors.txt', 'w').write('\n'.join(bad))
         if any('DeadSystemException' in l for l in lc):
