@@ -9,7 +9,7 @@ The button bar has the menu (☰), *Quick access*, Record with the **P** button 
 What changes during a drive, without opening the menu. Everything is saved and is also in Settings.
 
 - **Save clip** and **OBD screen** (with OBD on) are big green tiles at the start, because they are actions, not switches. *Save clip* closes the panel and is missing while the camera is off.
-- Links: *Offroad mode*, *Navigation*, *Show the way back*, *3D map* (the last three not in Parking), *Dashboard*, *All settings*.
+- Links: *Navigation*, *3D map* (neither in Parking), *Dashboard*, *All settings*.
 - Switches: microphone, alerts, signs, OBD widgets, speed, g-force, coordinates, compass, zoom buttons, screen on.
 - Choices: what is on screen while the camera is off, HUD preset, theme, top bar, bottom area with OBD, text-only HUD, orientation.
 
@@ -26,8 +26,8 @@ What changes during a drive, without opening the menu. Everything is saved and i
 | | *Export and privacy* | overlay for clips and photos, plate blur, sound, clip fingerprints |
 | At the wheel | *Speed, limits and signs* | alerts off, speed beep, one tolerance for map and signs, map limit, sign recognition |
 | | *Log and score* | trip log, trip summary, braking, acceleration, potholes, barometer, fatigue, car axis under *Advanced* |
-| | *Navigation* 🧪 | link to the place and trail search, on the camera or Offroad screen; not shown in Parking |
-| | *Offroad*, *Dashboard* | Offroad options; link to the dashboard |
+| | *Navigation* 🧪 | link to the place and trail search, on the camera screen; not shown in Parking |
+| | *Dashboard* | link to the dashboard |
 | Parking | *Parking* | switching by itself after standing still, detection, alerts, quiet hours |
 | Connections | *OBD-II*, *OBD screen* | adapter, errors, values on the camera screen; link to the OBD screen |
 | | *Telegram* | connecting the bot, which messages go out |
@@ -38,7 +38,7 @@ What changes during a drive, without opening the menu. Everything is saved and i
 | | *Recording: advanced* 🧪 | modes, automatic night mode, bitrate, stabilization, photos, exposure, horizon level, parking clips, minimum free space, SD card, gallery, how long data is kept, *Advanced* |
 
 - **How much shows on the camera screen**: *Little* (Drive HUD preset), *Everything* (Telemetry preset, compass on), *Text only*, or *My choice*, which opens one switch per value.
-- **Downloads** (*System*): the maps for Offroad and navigation, the speed limit map and the sign model, each with its size and what it is for. The other pages link here.
+- **Downloads** (*System*): the Romania map, its 3D terrain, navigation, areas of other countries, the speed limit map and the sign model, each with its size and what it is for. The other pages link here.
 - Settings from older versions are carried over once at start (`unifyOld` in `src/lib/settings.ts`).
 - **Search** at the top: rows built with the `ui.tsx` components (`Row`, `ToggleRow`, `ChoiceRow`, `FieldRow`, `TextButton`) hide themselves when they do not match; empty sections disappear. Entries that open another screen (*Clips*, *Trips*, *Navigation*, *OBD screen*, *Dashboard*, *System status*, *Send log*) are matched by name and description and listed first. 🧪
 - **Modes** are Day, Night and Parking. Modes made by hand (*+ New mode*, *Duplicate*) are gone; saved ones are dropped at the first start and an active one becomes Day, or Parking if it was a parking mode.

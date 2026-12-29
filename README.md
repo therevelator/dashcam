@@ -30,16 +30,14 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 - ✅ / 🧪 **Trips**: route, speeds, stops, traffic, events; export as PDF, ZIP, GPX, CSV, JSON or text.
 - 🧪 **Driver score** with every deduction explained, **pothole map**, fatigue reminder, **day report** as PDF.
 
-### Maps, navigation and offroad 🧪 ([offroad](docs/offroad.md), [map](docs/offroad-map.md), [navigation](docs/navigation.md))
+### Maps and navigation 🧪 ([map](docs/map.md), [navigation](docs/navigation.md))
 
-- **Offroad mode**: camera or map inside a large compass, inclinometer, rollover warning, obstacles, *4x4 recommended* on steep roads, track history with contour map and GPX.
-- **Your car** drawn on the inclinometers, chosen by make and model (183 models) or typed by hand.
-- **Peaks and landmarks** named over the Offroad camera and on the horizon of the 3D map.
-- **Offline topographic map** of Romania with track grades and contour lines, in 2D or 3D; areas of other countries.
-- **Offline navigation** in Romania, by car and on foot: search, marked trails, spoken turns.
-- **Way back** along the road you came on, with a large arrow over the camera, in every driving mode, along any recorded track, from any place on it, also days later.
-- **Tent and car** saved as places, follow an older track or an imported GPX.
+- **Full-screen map in the dashcam theme**, 2D or 3D, with a compass strip and a *Navigation* button.
+- **Offline topographic map** of Romania with contour lines and unpaved roads; areas of other countries.
+- **Offline navigation** in Romania, by car and on foot: search, marked trails, spoken turns, arrows over the camera picture.
 - **Small map** over the camera picture; touch and hold it to move it anywhere.
+
+Offroad driving (tracks, way back, inclinometer) is a separate app, [IronGate Overland](https://github.com/therevelator/offroad).
 
 ### Parking ([docs](docs/parking.md))
 
@@ -81,16 +79,12 @@ The short version. Every step, with the exact names on screen, is in [docs/user-
 | [Look at a trip](docs/user-flows.md#6-look-at-a-trip---) | *Menu → Trips* → trip → PDF, ZIP, GPX… |
 | [Change the screen](docs/user-flows.md#7-change-what-is-on-screen-) | *Quick access* → switches, theme; map button for the small map |
 | [Drive without the camera](docs/user-flows.md#8-drive-with-the-camera-off-) | camera button → map, sensors or OBD → Record for the trip only |
-| [Go offroad](docs/user-flows.md#10-offroad-track-) | [download the maps](docs/user-flows.md#9-download-the-maps-) → *Quick access → Offroad mode* → *Set to zero* → drive → *Stop* |
-| [Camp overnight and drive back](docs/user-flows.md#10-offroad-track-) | *Stop* → close the app → in the morning *Offroad → Backtrack* → pick the track → follow the blue arrow |
-| [See the names of the peaks](docs/user-flows.md#10-offroad-track-) | download *Navigation, Romania* → Offroad → mountain button |
-| [Navigate](docs/user-flows.md#11-navigate-to-a-place-) | *Quick access → Navigation* → search → option → *Start navigation* |
-| [Go back the way I came](docs/user-flows.md#12-find-the-way-back-) | *Quick access → Show the way back* → follow the blue arrow |
-| [Connect the car](docs/user-flows.md#13-connect-the-car-over-obd-) | adapter in, ignition on → *Settings → OBD-II* → search → pick |
-| [Get alerts on Telegram](docs/user-flows.md#14-telegram-alerts---) | `@BotFather` token → *Connect* → *Start* in the bot |
-| [Watch from a browser](docs/user-flows.md#15-watch-the-car-live-) | *Settings → Live and Monitoring* → who can watch → *Send link* |
+| [Navigate](docs/user-flows.md#10-navigate-to-a-place-) | [download the file](docs/user-flows.md#9-download-the-maps-) → *Quick access → Navigation* → search → option → *Start navigation* |
+| [Connect the car](docs/user-flows.md#11-connect-the-car-over-obd-) | adapter in, ignition on → *Settings → OBD-II* → search → pick |
+| [Get alerts on Telegram](docs/user-flows.md#12-telegram-alerts---) | `@BotFather` token → *Connect* → *Start* in the bot |
+| [Watch from a browser](docs/user-flows.md#13-watch-the-car-live-) | *Settings → Live and Monitoring* → who can watch → *Send link* |
 
-Also there: [Monitoring](docs/user-flows.md#16-someone-else-drives-), [the day report](docs/user-flows.md#17-the-day-report-), [starting with the car](docs/user-flows.md#18-start-with-the-car-), [reporting a problem](docs/user-flows.md#19-report-a-problem-).
+Also there: [Monitoring](docs/user-flows.md#14-someone-else-drives-), [the day report](docs/user-flows.md#15-the-day-report-), [letting it film by itself](docs/user-flows.md#16-let-it-film-by-itself-), [reporting a problem](docs/user-flows.md#17-report-a-problem-).
 
 ## Build
 
@@ -105,7 +99,7 @@ No `android/` / `ios/` folders in the repo (`npx expo prebuild` generates them).
 
 - On iPhone the camera stops while another app is on screen (iOS rule); GPS, sensors and the trip continue. Android records in the background too.
 - Live video is Android only.
-- The speed limit map, the detailed offroad map and navigation cover Romania only.
+- The speed limit map, the detailed map and navigation cover Romania only.
 - Traffic signs need Android 8 or newer, or an iPhone.
 - Phones differ; what each Android and iOS version can do is in [docs/build.md](docs/build.md#feature-gating-matrix-srclibdevicets).
 
@@ -121,7 +115,7 @@ This is proprietary software, not open source. You may not copy, modify, redistr
 
 IronGate Drive e o aplicație de dashcam pentru Android și iPhone. Interfața e în engleză (implicit) și română.
 
-**Ce știe să facă:** înregistrare în buclă cu detecție de impact, Spate + Față simultan, mod Parcare cu alerte pe Telegram, limite de viteză și semne de circulație, călătorii cu scor și rapoarte PDF, mod Offroad cu înclinometru, mașina ta și numele vârfurilor, hartă și navigație offline pentru România, OBD-II cu alerte de motor, bord cu hartă, senzori sau OBD când camera e oprită, export cu overlay și blur pe numere, pachet de probe semnat și pagină Live în browser.
+**Ce știe să facă:** înregistrare în buclă cu detecție de impact, Spate + Față simultan, mod Parcare cu alerte pe Telegram, limite de viteză și semne de circulație, călătorii cu scor și rapoarte PDF, hartă 2D și 3D în tema aplicației și navigație offline pentru România, OBD-II cu alerte de motor, bord cu hartă, senzori sau OBD când camera e oprită, export cu overlay și blur pe numere, pachet de probe semnat și pagină Live în browser.
 
 **Cum se folosește, pe scurt:**
 
@@ -131,11 +125,7 @@ IronGate Drive e o aplicație de dashcam pentru Android și iPhone. Interfața e
 | Salvez un clip | triplu tap pe imagine sau *Acces rapid → Salvează clipul* |
 | Las telefonul de pază în parcare | **P** (sau singur, după 10 minute pe loc) → plec → alertă pe Telegram → **Reia condusul** sau pornesc pur și simplu |
 | Trimit un clip | *Meniu → Clipuri* → partajare → overlay, blur sau pachet de probe |
-| Merg offroad | descarc hărțile → *Acces rapid → Mod Offroad* → *Pune la zero* → conduc → *Stop* |
-| Dorm la cort și mă întorc | *Stop* → închid aplicația → dimineața *Offroad → Întoarcere* → aleg traseul → urmez săgeata albastră |
-| Văd numele vârfurilor | descarc fișierul *Navigație, România* → Offroad → butonul cu munte |
 | Navighez fără semnal | *Acces rapid → Navigație* → caut → aleg varianta → *Pornește navigația* |
-| Mă întorc pe unde am venit | *Acces rapid → Arată drumul înapoi* → urmez săgeata albastră |
 | Mut harta mică | o țin apăsat și o trag unde vreau |
 
 Toți pașii, pentru toate fluxurile, sunt în [docs/user-flows.md](docs/user-flows.md) (în engleză).

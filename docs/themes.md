@@ -37,13 +37,13 @@ Avionics has its own layout, described [below](#avionics-).
 - **Satellites**: used / in view, Android only (`GnssStatus`). iOS does not expose the count, so iPhone shows signal quality from the GPS accuracy. The bars in Carbon are GPS accuracy too, not mobile signal.
 - **MGRS** (Military): `src/lib/mgrs.ts`, 1 m, from the GPS position.
 - **OBD**: *Settings → OBD-II → On the camera screen*: OBD data or the usual panels, and 4 / 6 / 8 values.
-- **Status pills**: *Collapsed* (default) or *Permanent*, right under the theme choice in Settings and in Quick access. Problems (no GPS, OBD codes) stay visible in both. The map button shows or hides the [small map](offroad-map.md#small-map-over-the-camera).
+- **Status pills**: *Collapsed* (default) or *Permanent*, right under the theme choice in Settings and in Quick access. Problems (no GPS, OBD codes) stay visible in both. The map button shows or hides the [small map](map.md#small-map-over-the-camera).
 - **Buttons**: at the top in portrait, on the right in landscape. The same buttons in the same order in every theme, Record and Park included. No save button and no OBD screen button: both are big green tiles at the start of *Quick access* (the clip is also saved by a triple tap on the picture).
 - **Zoom** is a pill with the current value; tapped, it opens the steps and closes after 4 s. Capped at 3x everywhere (`MAX_ZOOM`), or lower if the camera stops earlier.
 
 ## Avionics 🧪
 
-`src/components/hud/avionics/`: `plan.ts` places everything (metal, keys, dials, glass, overlay), `core.ts` has the maths of the overlay, `art.ts` the drawings, `HeadUp.tsx` the overlay, `index.tsx` the panel. The first three have no React; `tools/hud/check_avionics.mts` checks them in Node on 16 screens (nothing overlaps, keys are at least 44 dp, signs of pitch and roll, the ladder agrees with the peak names of Offroad).
+`src/components/hud/avionics/`: `plan.ts` places everything (metal, keys, dials, glass, overlay), `core.ts` has the maths of the overlay, `art.ts` the drawings, `HeadUp.tsx` the overlay, `index.tsx` the panel. The first three have no React; `tools/hud/check_avionics.mts` checks them in Node on 16 screens (nothing overlaps, keys are at least 44 dp, signs of pitch and roll).
 
 **The metal is cut from the owner's two pictures** (`assets/avionics/`, 1.9 MB): the sheet, screws, keys, Record with its hazard plate, switches, pill frames, the case of the dials, the needle hub and the small jet. `tools/hud/avionics_sprites.py` made them: it removes the texts, icons and needles painted in the pictures, so everything that carries information is drawn live on top (`parts.tsx` places the pieces, `deck/Plate.tsx` stretches the pill frames). `CASE` in `plan.ts` holds the proportions of the case; change it only together with the pictures. Differences from the pictures, on purpose: ground speed instead of airspeed, the g scale ends near 1.6 (or 3.2) because a car never reaches 8, and the glass is a little larger, to show more of the road.
 

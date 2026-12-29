@@ -1,19 +1,19 @@
 # IronGate Drive: meniul complet, cu toate funcțiile
 
-Starea codului: 28 decembrie 2026, cu filmarea care pornește singură și cu noul meniu de Filmare și Navigație. Ultimele schimbări din Offroad sunt adunate în capitolul 10.
+Starea codului: 29 decembrie 2026, după ce partea Offroad a trecut în aplicația ei, IronGate Overland (`therevelator/offroad`).
 
 Documentul descrie ce există acum. Nu conține propuneri de restructurare, doar observații din cod, în capitolul 9.
 
 ## 1. Context pentru cine optimizează
 
-**Ce e aplicația.** Un dashcam pentru Android și iPhone (Expo SDK 58, React Native 0.88, VisionCamera 5). Filmează în buclă și păstrează clipurile la impact sau la cerere. Mai are mod de parcare cu detecție, jurnal de călătorii cu scor, semne de circulație, limite din hartă, date din mașină prin OBD-II, alerte pe Telegram, transmisie Live, mod Offroad și navigație fără internet.
+**Ce e aplicația.** Un dashcam pentru Android și iPhone (Expo SDK 58, React Native 0.88, VisionCamera 5). Filmează în buclă și păstrează clipurile la impact sau la cerere. Mai are mod de parcare cu detecție, jurnal de călătorii cu scor, semne de circulație, limite din hartă, date din mașină prin OBD-II, alerte pe Telegram, transmisie Live, hartă 2D / 3D și navigație fără internet.
 
 **Cum se ajunge la funcții.** Sunt patru intrări:
 
 1. **Ecranul principal** (camera), cu bara de butoane și banda de sus.
 2. **Acces rapid**, panoul deschis din bara de butoane.
-3. **Setări** (butonul ☰), cu 6 zone și 20 de intrări. 13 sunt pagini cu setări, 6 deschid alt ecran, iar una trimite un mail.
-4. **Ecranele proprii** (OBD, Offroad, Clipuri), care au și ele comenzi și setări.
+3. **Setări** (butonul ☰), cu 6 zone și 19 intrări. 12 sunt pagini cu setări, 6 deschid alt ecran, iar una trimite un mail.
+4. **Ecranele proprii** (OBD, harta mare, Clipuri), care au și ele comenzi și setări.
 
 **Cum se poartă meniul Setări.**
 
@@ -50,7 +50,7 @@ Documentul descrie ce există acum. Nu conține propuneri de restructurare, doar
 ```
 ÎNREGISTRĂRI
   Călătorii ↗                     jurnal, scor, gropi
-  Clipuri ↗                       Toate, Salvate, Impact, Parcare, Offroad
+  Clipuri ↗                       Toate, Salvate, Impact, Parcare
 FILMARE
   Filmare                         pornire și reluare automată, calitate, buclă, stocare, baterie
   Impact și salvare               Impact · Salvare
@@ -59,7 +59,6 @@ LA VOLAN
   Viteză, limite și semne         Viteză și limite · Semne de circulație
   Navigație ↗                     (ascunsă în Parcare)
   Jurnal și scor                  Jurnalul · Ce intră în scor · Oboseală · Avansat
-  Offroad                         Mașina ta · Harta · Telefonul și avertizările · Ce se vede pe ecran
   Panou de bord ↗
 PARCARE
   Parcare                         pornire automată, detecție, alerte, ore liniștite
@@ -103,7 +102,7 @@ Conținutul lor e în capitolul 6. „Înapoi” revine în meniu.
 | Calitatea filmării | Rezoluția la condus (Zi și Noapte). Cu două camere, maximum 1080p | 720p, 1080p, 2K, 4K, 8K (doar cele suportate), Maximă nativă | maximă | `modes[].videoResolution` |
 | Durata unui clip din buclă | Clipurile se suprapun cu o secundă | 1, 3, 5 min | 3 min | `modes[].segmentSec` |
 | Limita de stocare | O singură limită, la orice rezoluție. Cele mai vechi clipuri se șterg singure | 8, 16, 32, 64, 128 GB | 16 GB | `loopGb4k` = `loopGb1080` |
-| Baterie minimă | Sub prag, fără încărcător, filmarea se oprește și nu pornește nici filmarea, nici un traseu Offroad | 5, 10, 15, 20% | 10% | `minBatteryPct` |
+| Baterie minimă | Sub prag, fără încărcător, filmarea se oprește și nu pornește | 5, 10, 15, 20% | 10% | `minBatteryPct` |
 
 #### 2.2 Impact și salvare
 
@@ -192,7 +191,7 @@ Conținutul lor e în capitolul 6. „Înapoi” revine în meniu.
 
 #### 3.2 Navigație ↗
 
-Deschide căutarea de navigație pe ecranul principal, sau pe ecranul Offroad dacă modul e pornit. Nu apare în Parcare. Conținutul e în capitolul 7.
+Deschide căutarea de navigație pe ecranul principal. Nu apare în Parcare. Conținutul e în capitolul 7.
 
 #### 3.3 Jurnal și scor
 
@@ -213,7 +212,7 @@ Deschide căutarea de navigație pe ecranul principal, sau pe ecranul Offroad da
 | Accelerări și viraje din senzori | | | da | `sensors.motionEvents` |
 | Harta gropilor | Notează gropile pe hartă | | da | `sensors.potholes` |
 | Sensibilitate gropi | Doar cu harta gropilor pornită | Mică, Medie, Mare | Medie | `sensors.potholeSensitivity` |
-| Altitudine și pantă din barometru | Aceeași setare apare și la Offroad | | da | `sensors.barometer` |
+| Altitudine și pantă din barometru | | | da | `sensors.barometer` |
 
 **Oboseală**
 
@@ -230,63 +229,7 @@ Deschide căutarea de navigație pe ecranul principal, sau pe ecranul Offroad da
 | Telemetrie pe axele mașinii | Desparte frânarea de viraj, oricum ar sta telefonul | da | `sensors.telemetry` |
 | Axa de mers + Reînvață axa de mers | Stare și buton de reluare a calibrării | | |
 
-#### 3.4 Offroad
-
-Cod: `src/components/offroad/OffroadSettings.tsx`, `CarChoice.tsx`, `DataConfig.tsx`. Aceleași opțiuni apar și în foaia „Setări Offroad” de pe ecranul Offroad.
-
-| Setare | Ce face | Implicit | Cheie |
-|---|---|---|---|
-| Mod Offroad | Pornește modul și deschide ecranul lui. La oprire întreabă de încheierea traseului | nu | `offroad.enabled` |
-| Deschide ecranul Offroad | Buton, doar cu modul pornit | | |
-
-**Mașina ta**
-
-| Setare | Opțiuni | Implicit | Cheie |
-|---|---|---|---|
-| Alege marca și modelul / Schimbă mașina | Căutare, marcă, model, sau model scris de mână cu forma aleasă | nimic ales | `offroad.vehicle.id` |
-| Culoarea | Paletă | argintiu | `offroad.vehicle.color` |
-| Tracțiunea | Nu știu, Față, Spate, 4x4 | Nu știu | `offroad.vehicle.drive` |
-| Scoate mașina | Buton | | |
-
-**Harta**
-
-| Setare | Opțiuni | Implicit | Cheie |
-|---|---|---|---|
-| Descarcă harta României | Link spre Sistem → Descărcări | | |
-| Culorile hărții | Automat, Zi, Noapte, Negru | Automat | `offroad.mapTheme` |
-
-**Telefonul și avertizările**
-
-| Setare | Ce face | Opțiuni | Implicit | Cheie |
-|---|---|---|---|---|
-| Unde stă telefonul | În buzunar se opresc ruliul, tangajul și alerta de răsturnare | În suport, În buzunar sau altundeva | În suport | `offroad.phoneIn` |
-| Traseul pornește singur | La deschiderea ecranului Offroad | | da | `offroad.autoTrack` |
-| Anunță obstacolele marcate | Bip și mesaj la apropiere | | da | `offroad.obstacleAlerts` |
-| De la ce distanță | Doar cu anunțul pornit | 50, 100, 200, 300 m | 100 m | `offroad.obstacleM` |
-| Anunță când e recomandat 4x4 | După panta ultimilor 40 m și tipul drumului | | da | `offroad.fourByFour` |
-| Ecran roșu la înclinare | Doar în suport, cu ruliul afișat | | da | `offroad.tiltAlerts` |
-| Alarmă cu sunet la înclinare | Aceeași condiție | | nu | `offroad.tiltSound` |
-| Unghi de alertă în lateral (ruliu) | Aceeași condiție | 15°…45° | 30° | `offroad.rollLimit` |
-| Unghi de alertă la urcare și coborâre (tangaj) | Aceeași condiție | 15°…45° | 35° | `offroad.pitchLimit` |
-
-**Ce se vede pe ecran**
-
-| Setare | Opțiuni | Implicit | Cheie |
-|---|---|---|---|
-| Vârfuri peste imaginea camerei și pe harta 3D | Cere fișierul de navigație | da | `nav.sights` |
-| În mijlocul busolei | Camera, Harta | Camera | `offroad.center` |
-| Cât timp arată graficele | 1, 5, 20 min | 5 min | `offroad.chartMin` |
-| *Senzorii telefonului:* Ruliu și tangaj | | da | `offroad.show.tilt` |
-| Înclinare, ultimul minut | Ascuns, Grafic | Grafic | `offroad.tiles` |
-| Ruliu maxim, Tangaj maxim | Ascuns, Cifră | Cifră | `offroad.tiles` |
-| Barometru | Aceeași setare ca la Jurnal și scor | da | `sensors.barometer` |
-| *GPS:* Altitudine, Viteză | Ascuns, Cifră, Grafic | Grafic | `offroad.tiles` |
-| Urcat, Viteză maximă, Distanță, Durată | Ascuns, Cifră | Cifră | `offroad.tiles` |
-| *Mașina (OBD-II):* Date OBD | | da | `offroad.show.obd` |
-| Fiecare valoare OBD | Ascuns, Cifră, Grafic. Restul sunt sub „Încă N valori…” | lichid de răcire, turație, sarcină | `offroad.car` |
-| Deschide ecranul OBD / Pornește OBD-II | Buton | | |
-
-#### 3.5 Panou de bord ↗
+#### 3.4 Panou de bord ↗
 
 Cod: `src/screens/DriveScreen.tsx`. Ecran de citit, fără setări proprii:
 
@@ -462,7 +405,7 @@ Cod: `src/screens/ObdScreen.tsx`.
 | Setare | Opțiuni | Implicit | Cheie |
 |---|---|---|---|
 | Pe ecran, în locul imaginii | Hartă, Panou cu senzori, Bord OBD | Hartă | `cameraOff.view` |
-| Ce arată panoul cu senzori (pliat) | Viteză, Direcție, Altitudine, Panta drumului, Forța g, Înclinarea mașinii (doar Offroad), Călătoria curentă, Medie și maximă, Precizie GPS, Telefon | toate da | `cameraOff.tiles` |
+| Ce arată panoul cu senzori (pliat) | Viteză, Direcție, Altitudine, Panta drumului, Forța g, Călătoria curentă, Medie și maximă, Precizie GPS, Telefon | toate da | `cameraOff.tiles` |
 | | Spațiu liber, Ora | nu | `cameraOff.tiles` |
 | Ordinea casetelor | Se mută ținând apăsat pe panou; aici e „Ordinea inițială” | | `cameraOff.order` |
 | Valorile mașinii cu camera oprită (pliat, doar cu OBD) | Listă de valori OBD | turație, lichid de răcire, combustibil, sarcină | `cameraOff.obdKeys` |
@@ -485,13 +428,13 @@ Cod: `src/screens/ObdScreen.tsx`.
 | Se deschide singură la încărcător | Doar Android; cere „Afișare peste alte aplicații” | | da la telefonul din mașină | `autoOpen` |
 | Reia configurarea de la început | Buton: pașii de la prima pornire | | | `setupDone`, `setupStep` |
 
-**Descărcări** (`src/components/offroad/MapDownloads.tsx`)
+**Descărcări** (`src/components/map/MapDownloads.tsx`)
 
 | Ce se descarcă | Comenzi | La ce folosește |
 |---|---|---|
-| Harta României | Descarcă, Pauză, Continuă, Actualizează, Șterge | Offroad, harta mică, harta cu camera oprită |
+| Harta României | Descarcă, Pauză, Continuă, Actualizează, Șterge | Harta mare, harta mică, harta cu camera oprită |
 | Relief 3D | la fel | Harta 3D |
-| Navigație România | la fel | Rute, căutare, vârfuri peste cameră |
+| Navigație România | la fel | Rute, căutare |
 | Zone din alte țări | Descarcă zona de pe ecran, Șterge | Harta în afara României |
 | Harta limitelor | Descarcă, Actualizează, Șterge | Limita de viteză |
 | Modelul de semne | Descarcă, Șterge (oprește și recunoașterea). Dacă descărcarea pică, se reia singură cât sunt pornite semnele | Recunoașterea semnelor |
@@ -526,7 +469,7 @@ Ultimele trei secțiuni sunt despre stocare.
 
 | Setare | Ce face | Opțiuni | Implicit | Cheie |
 |---|---|---|---|---|
-| Modul activ | Alege modul de filmare. Parcare e refuzată cât merge Offroad | Zi, Noapte, Parcare | Zi | `activeModeId` |
+| Modul activ | Alege modul de filmare | Zi, Noapte, Parcare | Zi | `activeModeId` |
 | Editează / Închide | Deschide editorul modului (tabelul următor) | | | `modes[]` |
 | Mod noapte automat | Trece singur între Zi și Noapte: după senzorul de lumină și soare pe Android, după apus și răsărit pe iPhone | | da | `autoNight` |
 
@@ -612,9 +555,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 | Element | Tip | Când apare | Aceeași setare și în |
 |---|---|---|---|
 | Hartă, Panou, Bord OBD | alegere | doar cu camera oprită | 6.1 |
-| Mod Offroad | link, îl și pornește | mereu | 3.4 |
 | Navigație | link | nu în Parcare | 3.2 |
-| Arată / Oprește drumul înapoi | acțiune | nu în Parcare | |
 | Harta 3D | link | nu în Parcare | |
 | Salvează clipul | acțiune | cu camera pornită | triplu tap |
 | Ecranul OBD | link | cu OBD pornit | 5.2 |
@@ -631,7 +572,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 | Zona de jos cu OBD conectat | alegere | cu OBD pornit | 5.1 |
 | Afișaj HUD: Normal, Doar text | alegere | mereu | 6.1 |
 | Orientare | alegere | mereu | 6.1 |
-| Panou de bord, Toate setările | linkuri | mereu | 3.5 |
+| Panou de bord, Toate setările | linkuri | mereu | 3.4 |
 
 ## 5. Ecranul principal
 
@@ -642,7 +583,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 | Setări (☰) | Deschide meniul |
 | Acces rapid | Deschide panoul din capitolul 4 |
 | Record | Pornește sau oprește filmarea. La oprire ai 5 secunde să te răzgândești (Continuă filmarea, Oprește acum). Cu camera oprită înregistrează doar drumul |
-| P / Reia condusul | Trece pe Parcare și înapoi. Lipsește în Offroad |
+| P / Reia condusul | Trece pe Parcare și înapoi |
 | Fotografie | Face o poză |
 | Oprește / Pornește camera | Stinge camera, restul funcțiilor merg mai departe |
 
@@ -677,7 +618,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 
 - Widget pe Android: Start / Stop, Salvează.
 - Apăsare lungă pe pictograma aplicației: Start / Stop, Salvează clipul, Mod Parcare.
-- Bara de navigare (`src/components/NavFrame.tsx`): Cameră, Condus sau Offroad, OBD, Călătorii, Clipuri, Setări. Pe telefon apare doar pe Panoul de bord și pe Ecranul OBD, pe tabletă pe aproape toate ecranele.
+- Bara de navigare (`src/components/NavFrame.tsx`): Cameră, Condus, OBD, Călătorii, Clipuri, Setări. Pe telefon apare doar pe Panoul de bord și pe Ecranul OBD, pe tabletă pe aproape toate ecranele.
 
 **La prima pornire:** limba, apoi permisiunile (cameră, microfon, galerie, locație, notificări), apoi Stare sistem o singură dată.
 
@@ -686,7 +627,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 Cod: `src/screens/ClipsScreen.tsx`.
 
 - **Călătorii:** Drumuri (cu detalii, traseu, evenimente, export), Scor șofer, Gropi.
-- **Clipuri:** Toate, Salvate, Impact, Parcare, Offroad (Trasee, Clipuri).
+- **Clipuri:** Toate, Salvate, Impact, Parcare.
 - **Pe fiecare clip:** redare, păstrare, detalii, traseu pe hartă, blocare sau deblocare la impact, trimitere, ștergere.
 - **Pe listă:** ștergerea unei categorii sau a tot, cu confirmare.
 
@@ -700,16 +641,14 @@ Cod: `src/screens/ClipsScreen.tsx`.
 | Fără blur | Trimite la rezoluția originală |
 | Pachet probă (ZIP) | Clip spate și față, traseu, viteză, forța g, raport PDF |
 
-## 7. Ecranul Offroad și navigația
+## 7. Harta mare și navigația
 
-Cod: `src/screens/OffroadScreen.tsx`, `src/components/nav/NavSheet.tsx`, `src/components/offroad/MapScreen.tsx`. Cât e pornit, ține locul ecranului principal.
+Cod: `src/components/map/MapScreen.tsx`, `src/components/map/MapDock.tsx`, `src/components/nav/NavSheet.tsx`. Harta mare se deschide din harta mică, din Acces rapid sau din harta cu camera oprită și păstrează tema aleasă.
 
-- **Sus și în mijloc:** Ieși, busola cu camera sau harta în centru, scara hărții, Navigație, Vârfuri, tot ecranul.
-- **Comenzi:** Alege mașina, Pune la zero, Alarmă, Telefon în suport, Harta pe tot ecranul, Trasee, Obstacole.
-- **Jos:** Obstacol (marchează), Navigație, Întoarcere / Oprește, Traseu / Stop, Setări.
-- **Comenzile camerei:** schimbă camera, poză, înregistrare, Salvează, Microfon, oprește camera, zoom.
+- **Sus:** Înapoi, viteza și altitudinea, Hărți offline (descărcări și „Culorile hărții”: Automat, Zi, Noapte, Negru; `map.theme`, implicit Automat).
+- **Pe margini:** Arată camera, Legenda hărții, 2D / 3D, Apropie, Depărtează, nordul sau direcția de mers în sus, Înapoi la mașină.
+- **Jos:** butonul Navigație sau, cu ruta pornită, ce urmează și Oprește. Dedesubt, busola.
 - **Navigația:** Locuri și Trasee marcate, căutare, rute cu mașina, pe jos sau combinat, Oprește navigația, Indicații cu voce (`nav.voice`, implicit da).
-- **Harta mare:** Hărți offline, culori, Legendă, 2D / 3D, vârfuri, nordul sau direcția de mers în sus, tot traseul, înapoi la mașină, marchează un obstacol.
 
 ## 8. Setări care nu apar în paginile din meniu
 
@@ -720,8 +659,8 @@ Cod: `src/screens/OffroadScreen.tsx`, `src/components/nav/NavSheet.tsx`, `src/co
 | `exportOverlay` | Exportul cu sau fără overlay | doar din foaia „Trimite” |
 | `obd.hudKeys` | Ce valori OBD apar pe cameră | doar de pe Ecranul OBD |
 | `obd.chartMin` | Fereastra graficelor OBD | doar de pe Ecranul OBD |
-| `offroad.map3d`, `offroad.mapView` | Harta 3D, zoom, înclinare, nordul sus | din hărți |
-| `offroad.zero`, `offroad.zeros` | Punerea la zero a înclinometrului | de pe ecranul Offroad |
+| `map.view3d`, `map.zoom`, `map.zoom3d`, `map.tilt`, `map.north` | Harta 3D, zoom, înclinare, nordul sus | din hărți |
+| `map.theme` | Culorile hărții | din harta mare, la Hărți offline |
 | `signs.inStamp` | Rămasă în setări, fără comandă; nu am găsit unde se mai folosește în `src` | nicăieri |
 
 ## 9. Observații din cod, utile la optimizare
@@ -729,43 +668,32 @@ Cod: `src/screens/OffroadScreen.tsx`, `src/components/nav/NavSheet.tsx`, `src/co
 **Același lucru în mai multe locuri**
 
 1. Alertele oprite: Setări, banda de sus și Acces rapid.
-2. Barometrul: Jurnal și scor, apoi iar la Offroad.
-3. Expunerea: „Compensare expunere” pe fiecare mod, plus rigla globală de pe aceeași pagină („Filmare: avansat”) și de pe ecranul principal.
-4. Aspectul și tema indicatoarelor OBD: în Setări și pe Ecranul OBD.
-5. Poziția live pe Telegram: două comutatoare diferite, la Live și la Supraveghere, pe aceeași pagină.
-6. Elementele de overlay: în Setări și în foaia „Trimite”.
-7. „Clipuri trimise fără sunet” în Setări și „Fără sunet” în foaia „Trimite”.
+2. Expunerea: „Compensare expunere” pe fiecare mod, plus rigla globală de pe aceeași pagină („Filmare: avansat”) și de pe ecranul principal.
+3. Aspectul și tema indicatoarelor OBD: în Setări și pe Ecranul OBD.
+4. Poziția live pe Telegram: două comutatoare diferite, la Live și la Supraveghere, pe aceeași pagină.
+5. Elementele de overlay: în Setări și în foaia „Trimite”.
+6. „Clipuri trimise fără sunet” în Setări și „Fără sunet” în foaia „Trimite”.
 
 **Nume diferite pentru același lucru**
 
-8. Ce se vede pe ecran: „Puțin, Tot, Doar text, Ales de mine” în Setări, dar „Drive, Telemetry, Custom” plus un rând separat „Afișaj HUD” în Acces rapid.
-9. „Banda de sus” are valorile „Permanent” și „Collapsed”, amestec de română și engleză.
+7. Ce se vede pe ecran: „Puțin, Tot, Doar text, Ales de mine” în Setări, dar „Drive, Telemetry, Custom” plus un rând separat „Afișaj HUD” în Acces rapid.
+8. „Banda de sus” are valorile „Permanent” și „Collapsed”, amestec de română și engleză.
 
 **Setări care stau departe de funcția lor**
 
-10. Sensibilitatea la impact e pe altă pagină decât editorul modului, deși e o proprietate a modului.
-11. Locul pentru clipurile din parcare e la „Filmare: avansat”, nu la Parcare.
-12. „GPS pierdut / revenit” e un mesaj Telegram, dar se vede doar la Supraveghere.
-13. „Live în Parcare” e o setare de parcare, pusă la Live.
-14. Limita din hartă, semnele, navigația și harta Offroad depind toate de Sistem → Descărcări, aflat în altă zonă.
-15. Valorile OBD de pe ecranul camerei: câte și cum arată se aleg în Setări, dar care anume doar pe Ecranul OBD.
+9. Sensibilitatea la impact e pe altă pagină decât editorul modului, deși e o proprietate a modului.
+10. Locul pentru clipurile din parcare e la „Filmare: avansat”, nu la Parcare.
+11. „GPS pierdut / revenit” e un mesaj Telegram, dar se vede doar la Supraveghere.
+12. „Live în Parcare” e o setare de parcare, pusă la Live.
+13. Limita din hartă, semnele, navigația și harta fără internet depind toate de Sistem → Descărcări, aflat în altă zonă.
+14. Valorile OBD de pe ecranul camerei: câte și cum arată se aleg în Setări, dar care anume doar pe Ecranul OBD.
 
 **Pagini încărcate**
 
-16. „Filmare: avansat” are 8 secțiuni și un editor pentru fiecare din cele 3 moduri. Stă în zona Aplicație, departe de Filmare, iar editorul modului Parcare are rezoluția și lungimea segmentului doar acolo, nu pe pagina Parcare.
-17. „Sistem” adună limba, descărcările, protecția termică, informații despre telefon și versiunea.
-18. „Offroad” e cea mai lungă pagină când toate valorile OBD sunt desfăcute.
-19. „Parcare” are peste 10 rânduri și două texte explicative într-o singură secțiune.
+15. „Filmare: avansat” are 8 secțiuni și un editor pentru fiecare din cele 3 moduri. Stă în zona Aplicație, departe de Filmare, iar editorul modului Parcare are rezoluția și lungimea segmentului doar acolo, nu pe pagina Parcare.
+16. „Sistem” adună limba, descărcările, protecția termică, informații despre telefon și versiunea.
+17. „Parcare” are peste 10 rânduri și două texte explicative într-o singură secțiune.
 
 **Căutarea**
 
-20. Nu găsește hărțile de descărcat, deși de ele depind mai multe funcții.
-
-## 10. Ce s-a schimbat în Offroad (28 decembrie 2026, build 156)
-
-- „Încheie” se numește acum „Stop”.
-- Buton nou **Cort și mașină**: salvezi locul și te duce înapoi la el.
-- Întoarcere pe orice traseu salvat, din orice loc, cu alegerea traseului.
-- Aduci un traseu GPX și îl urmezi, inclusiv din Clipuri → Offroad.
-- La fiecare intrare, telefonul e pus pe „În suport”, iar ecranul nu se mai rotește cât merge traseul.
-- În pagina de setări Offroad n-au apărut rânduri noi, s-au schimbat doar texte.
+18. Nu găsește hărțile de descărcat, deși de ele depind mai multe funcții.

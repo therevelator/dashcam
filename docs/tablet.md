@@ -18,7 +18,6 @@ The app picks the mode by itself, there is no setting. The short side of the win
 
 Two columns need 880 dp of content (Settings: 740), so smaller tablets and an unfolded Fold keep one column in the other screens.
 
-The Offroad screen has its own layout and is not covered here.
 
 ## In the code
 

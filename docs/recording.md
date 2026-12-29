@@ -2,7 +2,7 @@
 
 ## Loop recording ✅
 
-- The camera records continuously in segments (1, 3 or 5 minutes, per mode) into the app's own `Loop` folder (`LOOP_…mp4`, `OffRoad_…mp4` in Offroad mode, `PARCARE_…mp4` in Parking).
+- The camera records continuously in segments (1, 3 or 5 minutes, per mode) into the app's own `Loop` folder (`LOOP_…mp4`, `PARCARE_…mp4` in Parking).
 - When the loop goes over its size limit, or free space drops under the minimum (default 2 GB), the oldest segments are deleted. The limit is one for all resolutions (*Settings → Recording → Storage limit*, default 16 GB); 32 GB or more is a good choice at 4K.
 - Segments overlap by 1 s, so nothing is lost at the joint. **iPhone**: persistent recorder. **Android** 🧪: one CameraX recording keeps running and its encoded frames are written into two files for that second (`LoopRecording.kt` in the VisionCamera patch). The new file starts from the last key frame, kept in memory; nothing is encoded twice. A segment that ends before the next one is asked for leaves the recording running 1.5 s without a file, so the next one still joins. If the phone was turned since the recording began, the old way applies once: close, then start (the direction is written once per recording).
 - 🧪 **Watchdog on what is really written** (`check()` in `useLoopRecorder.ts`, every 2 s): a recorder that starts but writes nothing for 10 s, one that does not answer at the change of clip, or a camera that is not ready for 20 s counts as *not recording*. *REC* shows only while something is written. It retries with a new video output, then a full camera session reset, with pauses that grow from 2 s to one minute, and **never gives up**. After 6 rounds it says so once, on the screen and on Telegram, and goes on trying.
@@ -14,19 +14,19 @@ Code: `src/hooks/useLoopRecorder.ts`, `src/hooks/useCameraEngine.ts`, `src/lib/s
 
 ## Background 🧪
 
-Works while something is being recorded: a drive, Parking or an Offroad track. It starts by itself and ends 15 s after the recording and the trip are over. After a stop with *Auto-resume* on, Android stays awake for up to 30 min, waiting for the car to leave, with a notification that says so; see [Starting, resuming, stopping](#starting-resuming-stopping-).
+Works while something is being recorded: a drive or Parking. It starts by itself and ends 15 s after the recording and the trip are over. After a stop with *Auto-resume* on, Android stays awake for up to 30 min, waiting for the car to leave, with a notification that says so; see [Starting, resuming, stopping](#starting-resuming-stopping-).
 
 | | Android | iPhone |
 |---|---|---|
 | Video and sound | yes | **no**: iOS takes the camera from any app that is not on screen (only video-call apps are exempt, see [Apple's answer](https://developer.apple.com/forums/thread/855269)). The clip closes when you leave and a new one starts when you return, with a message and a journal entry |
-| GPS, speed, trip, map limits | yes | yes, with the blue location mark; stops after 30 min of standing still in the background. On an Offroad track it only becomes rare and approximate, and turns exact again when you move, so the first 150 m or so can be missing |
+| GPS, speed, trip, map limits | yes | yes, with the blue location mark; stops after 30 min of standing still in the background. |
 | Accelerometer, gyroscope: impacts, braking, turns, potholes | yes | yes, without a clip |
 | OBD over Bluetooth | yes | yes |
 | Parking | yes | no, it needs the camera. A drive never switches to Parking by itself |
 | Traffic signs | yes, from camera frames; paused where they are read from the preview (Rear + Front, old Android above 1080p) | no |
 | Live video, Auto exposure | paused (they read the preview); exposure keeps its last value | – |
 
-- **Android**: `KeepAliveService.kt`, a foreground service of type camera, microphone and location. Permanent notification with **Stop** (missing in Offroad, where only *Stop* in the app ends the track). Stop closes the clip and the trip and leaves Parking. Closing the app from the recent apps list does the same. It must start while the app is on screen: Android does not give the camera to a service started from the background.
+- **Android**: `KeepAliveService.kt`, a foreground service of type camera, microphone and location. Permanent notification with **Stop**. Stop closes the clip and the trip and leaves Parking. Closing the app from the recent apps list does the same. It must start while the app is on screen: Android does not give the camera to a service started from the background.
 - The service also keeps JavaScript timers running (a headless task that never ends, registered in `index.ts`), the GPS and sensors of Expo (`patches/expo-location`, `patches/expo-sensors`, both built from source through `expo.autolinking` in `package.json`) and React Native's drawing, which would otherwise pile up until you return.
 - **iPhone**: `BackgroundKeeper.swift` follows the location with the *While using the app* permission, which keeps the whole app awake. Background positions come from there, the ones on screen from `expo-location`. Background modes in `app.json`: `location`, `bluetooth-central`.
 - Phones that kill background apps (Samsung, Oppo, Xiaomi): take the app out of battery optimization in *Settings → System status*.
@@ -35,12 +35,11 @@ Code: `src/lib/background.ts`, `src/hooks/useBackground.ts`. Test: `bg` suite in
 
 ## Saving clips ✅
 
-- **Save clip** tile in *Quick access* (on the full-screen Offroad camera, its own button), **triple tap** on the image, or a real hit from the front, back or side (driving or parked) saves the previous + current segment and keeps recording for 5–60 s after the event (`postEventSec`). Nothing else saves a clip: not potholes, not hard braking, not movement around a parked car.
-- Saved clips go to `Saved`, impacts, parked ones included, to `Impact` (`IMPACT_…`, `OffRoad_IMPACT_…`, `PARCARE_…`). Impact clips are locked: nothing deletes them automatically (parking clips have their own limit, see [parking.md](parking.md#clips-)), and every manual delete asks twice. Any clip can be locked or unlocked with the padlock.
-- **Recordings screen** 🧪 (`ClipsScreen.tsx`) has two sections. *Trips*: drives, driver score, potholes. *Clips*: *All*, *Saved*, *Impact*, *Parking*, *Offroad*.
-- *All* lists every file in chronological order, newest first: saved ones with a green border, impact ones with a red border, Parking and Offroad included. *Saved* and *Impact* show only driving clips, *Parking* and *Offroad* everything filmed in those modes. Nothing is copied; the lists read the same files.
-- **Deleting:** *Delete all* touches only the clips of its own filter (*Impact* asks twice). *Delete…* in *All* touches only driving clips, never Parking or Offroad, and says so; it asks whether to delete the unsaved ones or everything (asks twice), like in *Offroad*. Unsaved offroad clips share the loop's size limit; parking clips do not. The name decides the filter, so it survives moving to the SD card and saving. Clips filmed before this change stay where they were.
-- Turning Offroad on or off cuts the current segment, so a clip is never half road and half offroad.
+- **Save clip** tile in *Quick access*, **triple tap** on the image, or a real hit from the front, back or side (driving or parked) saves the previous + current segment and keeps recording for 5–60 s after the event (`postEventSec`). Nothing else saves a clip: not potholes, not hard braking, not movement around a parked car.
+- Saved clips go to `Saved`, impacts, parked ones included, to `Impact` (`IMPACT_…`, `PARCARE_…`). Impact clips are locked: nothing deletes them automatically (parking clips have their own limit, see [parking.md](parking.md#clips-)), and every manual delete asks twice. Any clip can be locked or unlocked with the padlock.
+- **Recordings screen** 🧪 (`ClipsScreen.tsx`) has two sections. *Trips*: drives, driver score, potholes. *Clips*: *All*, *Saved*, *Impact*, *Parking*.
+- *All* lists every file in chronological order, newest first: saved ones with a green border, impact ones with a red border, Parking included. *Saved* and *Impact* show only driving clips, *Parking* everything filmed there. Nothing is copied; the lists read the same files.
+- **Deleting:** *Delete all* touches only the clips of its own filter (*Impact* asks twice). *Delete…* in *All* touches only driving clips, never Parking, and says so; it asks whether to delete the unsaved ones or everything (asks twice). Parking clips have their own limit. `OffRoad_…` clips from older versions count as driving clips. The name decides the filter, so it survives moving to the SD card and saving. Clips filmed before this change stay where they were.
 - Copy to the phone gallery (album *IronGate Drive*) is optional. On iPhone it is off by default and the Photos permission is only asked when you turn it on. iPhone clips are also visible in *Files → On My iPhone → IronGate Drive*. 🧪 on iPhone
 
 ## Tap gestures ✅
@@ -64,7 +63,7 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 
 ## Photos
 
-- File names start with `FOTO_` and the date; in Offroad with `OffRoad_`.
+- File names start with `FOTO_` and the date.
 - Photo button while recording, at the sensor's maximum resolution (`photoMaxResolution`). In Rear + Front mode, and on Android while sign recognition is running, the photo is a snapshot of the preview, so it is smaller.
 - Each photo gets a `.json` sidecar (location, speed, OBD values) so the overlay can be chosen at export, see [overlay-export.md](overlay-export.md).
 
@@ -102,19 +101,17 @@ Auto runs while driving until you pick a value yourself. A picked value stays ex
 
 ## Camera off 🧪
 
-- Button with a video camera icon on the camera screen, in every theme, mode and in Offroad. It closes the current clip, then the camera; the same button or the camera button on the map or dashboard turns it back on.
+- Button with a video camera icon on the camera screen, in every theme and mode. It closes the current clip, then the camera; the same button or the camera button on the map or dashboard turns it back on.
 - **Record with the camera off records the trip without video** 🧪, for a phone in a mount that cannot see the road: route, speed, g-force, pitch and roll, braking, turns, potholes, OBD, map limits, trip report and score. The status shows *TRIP* instead of *REC*. The dashboard has its own *Record the trip* button. Impacts are counted and can send the Telegram text, without a clip; the Save button only says there is no clip. It also goes on in the background, on iPhone too, and Parking works the same.
 - Turning the camera off while recording keeps the trip going without video; turning it back on resumes the video in the same trip. A trip with no video at all says *Recorded without video* in its summary (`TripSummary.noVideo`).
-- In Offroad the track is always recorded, so Record with the camera off only says so. Turning the camera on in Offroad starts recording at once 🧪.
 - While it is off nothing else starts it (Auto-record, Auto-resume, driving off from Parking, cooling down): these start the trip without video. In Parking the accelerometer still sends alerts, without a clip. The Live page gets no video.
 - Remembered 🧪: after the app is reopened the camera stays as it was left (`settings.cameraOff.off`, `src/lib/cameraPower.ts`). Nothing starts recording by itself.
 
-**On screen while it is off** (Day, Night, Parking, Offroad), chosen in *Quick access* (first row while the camera is off) or *Settings → Screen and theme*:
+**On screen while it is off** (Day, Night, Parking), chosen in *Quick access* (first row while the camera is off) or *Settings → Screen and theme*:
 
-- **Offroad map**, the same one as in [offroad-map.md](offroad-map.md), under the theme's own controls; it follows the car. A 2D / 3D button, and in 3D two fingers change the angle. The map source is written at the very bottom, under the theme's dashboard; it is readable on the full map. With no downloaded map and no internet, the dashboard takes its place and the map returns by itself.
+- **Map**, the same one as in [map.md](map.md), under the theme's own controls; it follows the car. A 2D / 3D button, and in 3D two fingers change the angle. The map source is written at the very bottom, under the theme's dashboard; it is readable on the full map. With no downloaded map and no internet, the dashboard takes its place and the map returns by itself.
 - **OBD dashboard** 🧪, full screen: RPM and the car's own speed on two large gauges (in the OBD gauge theme), then the OBD values chosen in Settings, only those this car reports. It shows while the car is connected; without a connection, or 15 s after it is lost, the map shows and the dashboard returns by itself (`useOffView`).
 - **Sensor dashboard**, full screen: speed with the road's limit, direction, altitude, slope, g-force, trip, average and top speed, GPS accuracy, phone, and optionally free space, time and OBD values. What the phone does not measure is "—". Touch and hold a tile to move it; the others make room, and the list scrolls near the edges. The speed tile goes to the top or bottom, or left or right in landscape. The order is kept (`cameraOff.order`, `speedEnd`; `src/components/DragTiles.tsx`), and *Original order* in Settings resets it. Screen readers get *move* actions.
-- In Offroad the map takes the camera's place in the compass and the dashboard opens over the screen, with tilt.
 
 Traffic signs are not read while the camera is off; the limit from the map still works. A photo in progress is finished before the camera closes (at most 5 s).
 
@@ -135,8 +132,7 @@ The goal, in the owner's words: *Plug in. Drive. Unplug. Done.* Five settings ar
 - **Auto-resume** (on): after a stop, recording resumes when the car leaves, within 30 min. Stopped with the finger while driving, it stays stopped until the car has stood still once. On Android also with another app open or the screen off; on iPhone only with the app on screen. After that, or if Android closes the app, it has to be opened again.
 - **Standing still**: after 5 min the trip is paused (the stop stays out of the average) and recording goes on. After `parking.resumeMin` (20 min) that trip is closed and driving off starts a new one.
 - **Leaving** is seen from the GPS speed or, when the speed is missing, from the position moving 150 m away for 10 s.
-- **Minimum battery** (`minBatteryPct`: 5, 10, 15 or 20 %, default 10) counts only while the phone is not charging. Below it recording stops, and neither recording nor an Offroad track starts. An Offroad track already running goes on.
-- After *Stop* in Offroad nothing starts by itself until you press Record.
+- **Minimum battery** (`minBatteryPct`: 5, 10, 15 or 20 %, default 10) counts only while the phone is not charging. Below it recording stops, and it does not start.
 
 Code: `src/hooks/useAutoRecord.ts`, `src/hooks/useParkingAuto.ts`, `src/lib/parkingAutoCore.ts`, `src/lib/battery.ts`. Checks: `tools/parking/check_parking.mts`, suite `auto` in `tools/e2e/run.py`.
 

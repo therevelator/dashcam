@@ -39,7 +39,7 @@ Priority order: **accepted sign (yellow temporary signs included) > explicit map
   - Model v4 (`signs-model-europe.yml`): trained on Roboflow "Traffic Signs Detection Europe" (CC BY 4.0) + GTSDB / GTSRB, with yellow variants, without Mapillary. A new model is published only if it reads better than v3.
   - False positives: boxes seen side-on (width / height under 0.75, 0.8 for Stop / Yield and minor signs) are ignored, since those signs face a side street or a petrol station exit. Stop, Yield and minor signs (keep left / right, pass either side, two-way traffic, complementary panels) need 3 sightings within 4 s; other non-limit signs at least 2.
   - 🧪 Slow phones (over 0.9 s per analysis, e.g. Android 9, above 15 km/h) or over 10 m driven between two analyses: a sign fits in one frame, so a very clear one in the upper part of the picture needs one sighting less. There the truck filter is weaker.
-  - 🧪 **Signs button** in Quick access: turns recognition on or off while driving (same setting as in *Settings → Speed, limits and signs*; downloads the model if it is missing). In Offroad mode it shows off. On phones that analyse the third camera stream, switching restarts the camera session, so the clip has a short cut.
+  - 🧪 **Signs button** in Quick access: turns recognition on or off while driving (same setting as in *Settings → Speed, limits and signs*; downloads the model if it is missing). On phones that analyse the third camera stream, switching restarts the camera session, so the clip has a short cut.
   - 🧪 **Turns itself off when the phone cannot keep up** (`src/lib/signsLoad.ts`, `useSignsLoad.ts`; check: `tools/signs-model/check_signs_load.mts`). While signs run, Android counts drawn screen frames and time stuck (`UiFrames.kt`). About 10 s of stutter → one analysis per second. Another 10 s → analysis stops for 8 s: if the screen gets clearly smoother, signs are the cause and they turn off with a message on the camera screen and in the Journal; if not, they stay on and the test is not repeated for 10 minutes. Analyses longer than 3 s for 30 s also turn them off; this is the only rule on iPhone. The setting does not change: signs start again at the next app start or from the Quick access button.
 - **Traffic rules per country** (`src/lib/trafficRules.ts`): legal limits for town / outside / expressway / motorway / residential zone; country from reverse geocoding (default RO). Town entry/exit signs change the road type. How long a sign limit holds: see above.
 
@@ -53,8 +53,8 @@ Priority order: **accepted sign (yellow temporary signs included) > explicit map
 
 ## Trips ✅ / 🧪
 
-- 🧪 **Way back and 3D map** in Quick access, in Day and Night: a big see-through blue arrow over the camera picture, towards the road you came on, see [offroad.md](offroad.md#backtrack) and [offroad-map.md](offroad-map.md#3d).
-- 🧪 Offroad sets the normal trip aside. At *Stop* it is closed as of the moment Offroad began; what was measured in between belongs to the track, see [offroad.md](offroad.md). Nothing records again until you start it.
+- 🧪 **Full-screen map** in 2D or 3D, in the theme of the app, with compass and navigation: *Quick access → 3D map* or a tap on the small map, see [map.md](map.md#full-screen).
+- Tracks recorded in the Offroad mode of older versions are not trips: they stay out of *Trips*, the score and the day report.
 - A trip starts when you drive and ends after 3 min stopped (5 min to resume; traffic lights and charging do not end it).
 - *Recordings → Trips*: map with event markers, speed/altitude profile, speed bands, departure → arrival addresses, acceleration chart, traffic jams (average under 15 km/h for ≥ 2 min and 150 m, red stripes on the map).
 - Average speed = distance / total duration; *Moving average* separately.

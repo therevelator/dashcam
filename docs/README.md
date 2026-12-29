@@ -7,9 +7,8 @@ Detailed docs for every feature of the app, one page per topic. The top-level [R
 | [user-flows.md](user-flows.md) | **Start here to use the app**: what to press, step by step, for the main things it does, and a map of the screens |
 | [recording.md](recording.md) | Loop recording, saving clips, gestures, impact detection, cameras, resolution, bitrate, zoom, exposure, storage, thermal protection |
 | [driving.md](driving.md) | Modes (Day/Night/Parking), speed limits (signs + offline map + traffic rules), alerts, fatigue, trips, journal, driver score, potholes, daily report |
-| [offroad.md](offroad.md) | Offroad mode: large compass, inclinometer and rollover warning, backtrack, obstacles, GPX, trip summary with contour map |
-| [offroad-map.md](offroad-map.md) | Offline offroad map: Romania file with track grades and contour lines, online fallback, areas of other countries |
-| [navigation.md](navigation.md) | Offline navigation: search, routes by car and on foot, marked trails, voice, places over the camera picture |
+| [map.md](map.md) | The map: full screen in the dashcam theme, 2D and 3D, small map, Romania file with contour lines, online fallback, areas of other countries |
+| [navigation.md](navigation.md) | Offline navigation: search, routes by car and on foot, marked trails, voice, arrows over the camera picture |
 | [parking.md](parking.md) | Parking mode: detection, smart alert filter, Park button (manual only), parking clips |
 | [obd.md](obd.md) | OBD-II over Bluetooth (classic + BLE), OBD screen, gauges, widgets, engine problem alerts |
 | [telemetry.md](telemetry.md) | g-meter, vehicle axis learning, horizon level, extra sensors, telemetry CSV |
