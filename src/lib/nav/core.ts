@@ -220,7 +220,7 @@ export class Prompter {
 // ---------------------------------------------------------------- locurile
 
 /** tipurile din tools/nav/places.py */
-export type PlaceKind = 'city' | 'town' | 'village' | 'hamlet' | 'peak' | 'hill' | 'pass' | 'lake' | 'refuge' | 'hut' | 'waterfall' | 'cave' | 'castle' | 'monastery' | 'view' | 'camp' | 'spring' | 'fuel' | 'hospital' | 'street'
+export type PlaceKind = 'city' | 'town' | 'village' | 'hamlet' | 'peak' | 'hill' | 'pass' | 'lake' | 'refuge' | 'hut' | 'waterfall' | 'cave' | 'castle' | 'monastery' | 'view' | 'camp' | 'spring' | 'fuel' | 'hospital' | 'street' | 'house'
 export interface Place extends LatLon {
   kind: PlaceKind
   /** gol la un refugiu sau izvor fără nume pe hartă */
@@ -228,11 +228,14 @@ export interface Place extends LatLon {
   /** m, dacă harta spune */
   ele: number | null
   area: string
+  /** la o stradă: unde îi stau numerele în textul lor (octet, lungime) */
+  houses?: [number, number]
 }
 
 export function readPlace(line: string): Place {
-  const [, name, kind, lat, lon, ele, area] = line.split('\t')
-  return { name, kind: kind as PlaceKind, lat: +lat, lon: +lon, ele: ele ? +ele : null, area }
+  const [, name, kind, lat, lon, ele, area, houses] = line.split('\t')
+  const [at, n] = houses ? houses.split(',').map(Number) : []
+  return { name, kind: kind as PlaceKind, lat: +lat, lon: +lon, ele: ele ? +ele : null, area, ...(n > 0 && { houses: [at, n] as [number, number] }) }
 }
 
 export const foldText = (s: string) =>
@@ -303,12 +306,49 @@ function readAddress(query: string): Address {
   return { kinds: kinds ?? (at < 0 ? undefined : ['street']), street: at < 0 ? undefined : STREET[words[at]], words, must: must.length ? must : rest, may: must.length ? may : [] }
 }
 
-/** Numărul scris de om, dacă locul găsit e o stradă fără el în nume: harta nu are numere de case. */
-export function ignoredHouse(query: string, found: Place | undefined): string | null {
+/** Numărul casei scris de om, dacă locul găsit e o stradă fără el în nume. */
+export function askedHouse(query: string, found: Place | undefined): string | null {
   if (found?.kind !== 'street') return null
   const { words } = readAddress(query)
   const name = foldText(found.name).split(' ')
   return words.find((w, i) => HOUSE.test(w) && !YEAR.test(w) && w.length < 6 && !/^sector/.test(words[i - 1] ?? '') && !name.includes(w)) ?? null
+}
+
+/** bucățile aceleiași străzi stau la cel mult atât una de alta */
+const SAME_STREET_M = 15_000
+/** un număr vecin mai departe de atât nu mai ajută */
+const NEAR_HOUSE = 10
+
+/**
+ * Casa cerută, pe străzile găsite. `rows` = străzile și numerele lor („16B,12,-340;”, 1e-5 grade față de stradă).
+ * Întoarce toate potrivirile exacte, în ordinea străzilor, sau cel mai apropiat număr de pe prima stradă.
+ */
+export function findHouse(rows: { p: Place; list: string }[], asked: string): { exact: Place[]; near: Place | null } {
+  const want = asked.toUpperCase()
+  const n = parseInt(want, 10)
+  const exact: Place[] = []
+  let near: Place | null = null
+  let best = Infinity
+  for (const { p, list } of rows) {
+    const sameTown = metres(rows[0].p, p) < SAME_STREET_M
+    for (const h of list.split(';')) {
+      const [no, dLat, dLon] = h.split(',')
+      const d = Math.abs(parseInt(no, 10) - n)
+      if (!(d <= NEAR_HOUSE)) continue
+      const place = (): Place => ({ kind: 'house', name: `${p.name} ${no}`, lat: p.lat + +dLat / 1e5, lon: p.lon + +dLon / 1e5, ele: null, area: p.area })
+      if (no === want) {
+        exact.push(place())
+        continue
+      }
+      // de cealaltă parte a străzii numerele pot fi decalate
+      const score = d * 2 + (d % 2 ? 3 : 0) + (no === String(n) ? 0 : 0.5)
+      if (sameTown && score < best) {
+        best = score
+        near = place()
+      }
+    }
+  }
+  return { exact, near }
 }
 
 /**

@@ -658,7 +658,7 @@ def navigate(a):
     a.say(sh(f'ls -la {FILES}/offroad-map')); a.shot('cautare')
     # o adresă întreagă: numărul casei nu e pe hartă și nu are voie să golească lista
     write('bd Unirii nr 10 Bucuresti'); a.shot('cautare-adresa'); a.say(a.texts())
-    a.check(bool(a.find('Bulevardul Unirii')), 'găsește strada dintr-o adresă cu număr'); a.check(bool(a.find('nu are numere de case')), 'spune că numărul casei nu contează')
+    a.check(bool(a.find('Bulevardul Unirii')), 'găsește strada dintr-o adresă cu număr'); a.check(bool(a.find('Bulevardul Unirii 10|numere de case|nu e pe hartă')), 'găsește numărul casei sau spune că nu îl are')
     sh('input keyevent KEYCODE_MOVE_END ' + 'KEYCODE_DEL ' * 30); time.sleep(2)
     write('vf Leaota'); a.shot('cautare-leaota'); a.say(a.texts())
     a.check(bool(a.find(r'2\.?133')), 'găsește vf. Leaota, 2133 m'); a.land(True); time.sleep(2); a.shot('cautare-landscape'); a.land(False)

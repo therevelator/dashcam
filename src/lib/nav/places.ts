@@ -1,7 +1,7 @@
 import { navNative } from '../../../modules/offline-nav/src'
 import type { LatLon } from '../map/geo'
 import { savedNavFile } from '../map/offline'
-import { metres, type Place, type PlaceKind, readPlace, readTrail, searchPlaces, type Trail } from './core'
+import { askedHouse, findHouse, foldText, metres, type Place, type PlaceKind, readPlace, readTrail, searchPlaces, type Trail } from './core'
 import { navPath } from './engine'
 
 /** Textele din fișierul de rute: se citesc la prima nevoie și rămân în memorie cât e aceeași versiune. */
@@ -47,7 +47,27 @@ async function texts(): Promise<Texts> {
   return t
 }
 
-export const findPlaces = async (query: string, from: LatLon | null): Promise<Place[]> => searchPlaces((await texts()).places, query, from)
+/** cum a mers cu numărul casei: găsit, unul vecin, niciunul pe stradă, sau fișierul e dinainte să aibă numere */
+export interface HouseAnswer {
+  asked: string
+  how: 'exact' | 'near' | 'none' | 'old'
+}
+
+export async function findPlaces(query: string, from: LatLon | null): Promise<{ list: Place[]; house: HouseAnswer | null }> {
+  const list = searchPlaces((await texts()).places, query, from)
+  const asked = askedHouse(query, list[0])
+  if (!asked) return { list, house: null }
+  const file = savedNavFile()
+  const path = navPath()
+  if (!file?.v.houses || !path || !navNative) return { list, house: { asked, how: 'old' } }
+  const start = file.v.houses[0]
+  const name = foldText(list[0].name)
+  const streets = list.filter((p) => p.houses && foldText(p.name) === name).slice(0, 12)
+  const rows = await Promise.all(streets.map(async (p) => ({ p, list: await navNative!.readText(path, start + p.houses![0], p.houses![1]) })))
+  const { exact, near } = findHouse(rows, asked)
+  if (exact.length) return { list: [...exact, ...list], house: { asked, how: 'exact' } }
+  return near ? { list: [near, ...list], house: { asked, how: 'near' } } : { list, house: { asked, how: 'none' } }
+}
 
 /** Locurile la cel mult ~25 km; aruncă eroare dacă fișierul nu se poate citi. */
 export async function placesAround(at: LatLon): Promise<Place[]> {

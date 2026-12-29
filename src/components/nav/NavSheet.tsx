@@ -7,10 +7,10 @@ import { debugLog } from '../../lib/debugLog'
 import { boxOf, type LatLon } from '../../lib/map/geo'
 import { useOfflineNav } from '../../lib/map/offline'
 import { useSteadySource } from '../../lib/map/source'
-import { blaze, foldText, ignoredHouse, metres, NEAR_M, type Place, type Plan, planM, planSecs, rankPlans, type Trail, trailFrom, trailLines } from '../../lib/nav/core'
+import { blaze, foldText, metres, NEAR_M, type Place, type Plan, planM, planSecs, rankPlans, type Trail, trailFrom, trailLines } from '../../lib/nav/core'
 import { findPlans, navSupported } from '../../lib/nav/engine'
 import { navigating, startNav, stopNav } from '../../lib/nav/nav'
-import { findPlaces, findTrails, loadPlaces } from '../../lib/nav/places'
+import { findPlaces, findTrails, type HouseAnswer, loadPlaces } from '../../lib/nav/places'
 import { fmtAlt, fmtDist } from '../../lib/offroad'
 import { updateSettings, useSettings } from '../../lib/settings'
 import { errorText } from '../../lib/share'
@@ -85,6 +85,7 @@ function Search({ pos, onPick }: { pos: LatLon | null; onPick: (t: Target) => vo
   const [query, setQuery] = useState('')
   const [tab, setTab] = useState<'places' | 'trails'>('places')
   const [found, setFound] = useState<Place[]>([])
+  const [answer, setAnswer] = useState<HouseAnswer | null>(null)
   const [routes, setRoutes] = useState<Trail[]>([])
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -105,7 +106,10 @@ function Search({ pos, onPick }: { pos: LatLon | null; onPick: (t: Target) => vo
     const run = async () => {
       if (tab === 'places') {
         const r = await findPlaces(query, at.current)
-        if (live) setFound(r)
+        if (live) {
+          setFound(r.list)
+          setAnswer(r.house)
+        }
       } else {
         const words = foldText(query).split(' ').filter(Boolean)
         const r = await findTrails(at.current, (t) => {
@@ -131,7 +135,7 @@ function Search({ pos, onPick }: { pos: LatLon | null; onPick: (t: Target) => vo
     }
   }, [query, tab, busy])
   const done = !busy && !error && asked === `${tab}:${query}`
-  const house = tab === 'places' && done ? ignoredHouse(query, found[0]) : null
+  const house = tab === 'places' && done ? answer : null
 
   return (
     <View style={{ gap: 8 }}>
@@ -157,7 +161,7 @@ function Search({ pos, onPick }: { pos: LatLon | null; onPick: (t: Target) => vo
           <TextButton title={tr('Încearcă din nou')} onPress={() => setTries(tries + 1)} />
         </>
       )}
-      {house && <Text style={st.muted}>{tr('Harta nu are numere de case, așa că {0} nu a contat. Te duc spre mijlocul străzii; dacă strada apare de mai multe ori, fiecare rând e altă bucată din ea.', { 0: house })}</Text>}
+      {house && house.how !== 'exact' && <Text style={st.muted}>{houseNote(house, found[0]?.name)}</Text>}
       {tab === 'places'
         ? found.map((p, i) => (
             <Row
@@ -183,6 +187,13 @@ function Search({ pos, onPick }: { pos: LatLon | null; onPick: (t: Target) => vo
       {done && tab === 'trails' && !routes.length && <Text style={st.muted}>{tr('Niciun traseu marcat cu numele ăsta pe hartă.')}</Text>}
     </View>
   )
+}
+
+function houseNote({ asked, how }: HouseAnswer, near: string): string {
+  const no = asked.toUpperCase()
+  if (how === 'near') return tr('Numărul {0} nu e pe hartă. Cel mai apropiat trecut pe ea: {1}.', { 0: no, 1: near })
+  const street = tr('Te duc spre mijlocul străzii; dacă strada apare de mai multe ori, fiecare rând e altă bucată din ea.')
+  return `${how === 'old' ? tr('Fișierul de navigație de pe telefon e mai vechi și nu are numere de case. Actualizează-l ca să le ai.') : tr('Numărul {0} nu e pe hartă.', { 0: no })} ${street}`
 }
 
 /** Un traseu marcat: te ducem la capătul lui mai apropiat. */
