@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import type { ComponentProps, ReactNode } from 'react'
 import { Pressable, Text, type TextProps, View } from 'react-native'
 import { Led } from '../dials/SvgArt'
+import { Plate } from './Plate'
 import { segments } from '../dials/segments'
 import type { Skin, Tone } from './skins'
 
@@ -60,6 +61,8 @@ export function Pill({
 }) {
   // în capsula comună pastila nu are fundal al ei; doar cele care atrag atenția și-l păstrează
   const bare = skin.joined && !bg && !border
+  const plate = tone?.plate ?? skin.plate
+  const h = (skin.pillH ?? 34) * u
   const pill = (
     <Pressable
       onPress={onPress}
@@ -72,15 +75,16 @@ export function Pill({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6 * u,
-        height: (skin.pillH ?? 34) * u,
+        height: h,
         paddingHorizontal: (bare ? 8 : (skin.padH ?? 12)) * u,
         borderRadius: (skin.radius ?? 17) * u,
-        backgroundColor: bare ? undefined : (bg ?? tone?.bg ?? skin.pillBg),
-        borderWidth: bare ? 0 : skin.pillBorderW,
+        backgroundColor: bare || plate ? undefined : (bg ?? tone?.bg ?? skin.pillBg),
+        borderWidth: bare || plate ? 0 : skin.pillBorderW,
         borderColor: border ?? tone?.border ?? skin.pillBorder,
         opacity: pressed ? 0.7 : 1,
       })}
     >
+      {plate && <Plate kind={plate} h={h} tint={bg} edge={border} />}
       {children}
     </Pressable>
   )

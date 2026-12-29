@@ -13,9 +13,10 @@ import { SAFE_PAD, TEXT_RAIL, textAlertBox } from './zones'
 import { t, useLang } from '../../i18n'
 import { DialHud } from './dials'
 import type { DialTheme } from './dials/art'
+import { AvionicsHud } from './avionics'
 import { textScale } from './deck/skins'
 
-export type UiTheme = DialTheme
+export type UiTheme = DialTheme | 'avionics'
 export type { HudProps } from './types'
 
 export const UI_THEMES: { value: UiTheme; label: string }[] = [
@@ -27,6 +28,7 @@ export const UI_THEMES: { value: UiTheme; label: string }[] = [
   { value: 'military', label: 'Military' },
   { value: 'timemachine', label: 'Time Machine' },
   { value: 'classic', label: 'Classic' },
+  { value: 'avionics', label: 'Avionics' },
 ]
 
 /**
@@ -51,6 +53,7 @@ export { hudScale, textScale } from './deck/skins'
 export function HudLayer({ theme, alertsOn, ...p }: HudProps & { theme: UiTheme; alertsOn?: boolean }) {
   const textOnly = useSettings().hudTextOnly
   if (textOnly) return <TextHud {...p} alertsOn={alertsOn} />
+  if (theme === 'avionics') return <AvionicsHud {...p} alertsOn={alertsOn} />
   return <DialHud {...p} theme={theme} alertsOn={alertsOn} />
 }
 

@@ -38,7 +38,7 @@ export const Art = memo(function Art({ w, h, art, labels, ink }: { w: number; h:
       </Defs>
       <G>
         {art.shapes.map((s, k) =>
-          s.d ? <Path key={k} d={s.d} fill={paint(s.fill)} stroke={paint(s.stroke)} strokeWidth={s.sw ?? 1} strokeDasharray={s.dash} opacity={s.o ?? 1} /> : null,
+          s.d ? <Path key={k} d={s.d} fill={paint(s.fill)} fillRule={s.rule ? 'evenodd' : undefined} stroke={paint(s.stroke)} strokeWidth={s.sw ?? 1} strokeDasharray={s.dash} opacity={s.o ?? 1} /> : null,
         )}
         {labels?.map((l) => (
           <SvgText key={l.text} x={l.x} y={l.y + l.size * 0.36} fontSize={l.size} fontWeight="600" fill={ink} textAnchor="middle">
