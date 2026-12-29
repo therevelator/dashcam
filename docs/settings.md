@@ -1,5 +1,7 @@
 # Settings and main screen
 
+> **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
+
 ## Main screen
 
 The button bar has the menu (☰), *Quick access*, Record with the **P** button (*Parking* / *Resume driving*) next to it, photo and camera on / off. The top bar has the mode, camera and resolution, the small map, exposure and *Alerts*; tap it when it is collapsed.
@@ -23,7 +25,9 @@ What changes during a drive, without opening the menu. Everything is saved and i
 | Recordings | *Trips*, *Clips* | links to the [Recordings screen](recording.md#saving-clips-); back returns to the menu |
 | Recording | *Recording* 🧪 | Auto-record, Auto-resume, quality, clip length, storage limit, minimum battery. Nothing else is needed for filming |
 | | *Impact and saving* | impact sensitivity (driving, Parking), accident detection, double / triple tap, seconds after the event |
+| | *Storage* 🧪 | internal memory or SD card, space for parking clips, minimum free space, gallery copy, how long data is kept |
 | | *Export and privacy* | overlay for clips and photos, plate blur, sound, clip fingerprints |
+| | *Recording: advanced* 🧪 | modes, automatic night mode, bitrate, stabilization, photos, exposure, horizon level, *Advanced* |
 | At the wheel | *Speed, limits and signs* | alerts off, speed beep, one tolerance for map and signs, map limit, sign recognition |
 | | *Log and score* | trip log, trip summary, braking, acceleration, potholes, barometer, fatigue, car axis under *Advanced* |
 | | *Navigation* 🧪 | link to the place and trail search, on the camera screen; not shown in Parking |
@@ -35,7 +39,6 @@ What changes during a drive, without opening the menu. Everything is saved and i
 | App | *Screen and theme* | theme, how much shows, top bar, orientation, brightness, camera off |
 | | *System* | language, phone role and setup 🧪, units, *Downloads*, heat, cameras, sensors, about |
 | | *System status*, *Send log* | links |
-| | *Recording: advanced* 🧪 | modes, automatic night mode, bitrate, stabilization, photos, exposure, horizon level, parking clips, minimum free space, SD card, gallery, how long data is kept, *Advanced* |
 
 - **How much shows on the camera screen**: *Little* (Drive HUD preset), *Everything* (Telemetry preset, compass on), *Text only*, or *My choice*, which opens one switch per value.
 - **Downloads** (*System*): the Romania map, its 3D terrain, navigation, areas of other countries, the speed limit map and the sign model, each with its size and what it is for. The other pages link here.

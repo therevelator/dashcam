@@ -1,5 +1,7 @@
 # User flows
 
+> **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
+
 What to press, in order, for the main things the app does. Names are the ones in the English app; the Romanian app has the same screens in the same places. How each part works is on its own page.
 
 ✅ / 🧪 as in [docs/README.md](README.md#status-markers).

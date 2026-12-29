@@ -1,5 +1,7 @@
 # Offline navigation 🧪
 
+> **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
+
 Search, routes and turn-by-turn without internet, by car and on foot, in Day and Night. Not tried on a phone.
 
 Opened from *Navigation* on the full-screen map, in *Quick access* and in *Menu → At the wheel*. It needs its own file (about 180 MB, on top of the Romania map), downloaded once from the same screen or from *Downloads*. Romania only.

@@ -1,5 +1,7 @@
 # Driving
 
+> **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
+
 ## Modes ✅
 
 Day / Night / Parking plus any modes you create. Each mode has: screen brightness, black screen after X s, camera, resolution, segment length, sound, exposure, low light boost, impact sensitivity.

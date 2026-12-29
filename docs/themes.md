@@ -1,5 +1,7 @@
 # Themes
 
+> **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
+
 *Settings → Screen and theme*. Orientation: auto (default), portrait or landscape; clips follow the screen orientation. The app starts the way the phone is held. On Android, auto follows the sensor even when the system rotation is locked; on iPhone it covers portrait and both landscapes, and the rotation lock in Control Center wins (`autoLock` in `src/lib/orientations.ts`). 🧪 iPhone rotation not confirmed on a phone.
 
 | Theme | Description |

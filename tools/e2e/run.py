@@ -110,8 +110,8 @@ def themes(a):
 
 def settings_pages(a):
     a.tap('^Setări$'); a.shot('meniu')
-    pages = ['Filmare', 'Impact și salvare', 'Export și confidențialitate', 'Viteză, limite și semne', 'Jurnal și scor',
-             'Parcare', 'OBD-II', 'Telegram', 'Live și Supraveghere', 'Ecran și temă', 'Sistem', 'Filmare: avansat']
+    pages = ['Filmare', 'Impact și salvare', 'Stocare', 'Export și confidențialitate', 'Filmare: avansat', 'Viteză, limite și semne', 'Jurnal și scor',
+             'Parcare', 'OBD-II', 'Telegram', 'Live și Supraveghere', 'Ecran și temă', 'Sistem']
     w, h = a.d.window_size()
     for p in pages:
         # zona „Parcare” are același nume ca pagina ei: titlul zonei nu se apasă, așa că o caut după descriere

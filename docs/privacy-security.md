@@ -1,5 +1,7 @@
 # Privacy & Security
 
+> **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
+
 ## 100% Local Processing
 
 - **Blur**: Plate detection (plates only, no faces) (`plates-model-v2` INT8 YOLOv8n) runs locally via LiteRT (Android) / Core ML (iOS).

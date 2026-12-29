@@ -1,5 +1,7 @@
 # IronGate Drive: meniul complet, cu toate funcțiile
 
+> **Separat pe 29 decembrie 2026**, de la commitul `ea17877`: pagina asta e despre IronGate Drive (DashCam). Tot ce ține de Offroad e în [IronGate Overland](https://github.com/therevelator/offroad). [Ce a rămas unde](../README.md#separation-dashcam--overland).
+
 Starea codului: 29 decembrie 2026, după ce partea Offroad a trecut în aplicația ei, IronGate Overland (`therevelator/offroad`).
 
 Documentul descrie ce există acum. Nu conține propuneri de restructurare, doar observații din cod, în capitolul 9.
@@ -12,7 +14,7 @@ Documentul descrie ce există acum. Nu conține propuneri de restructurare, doar
 
 1. **Ecranul principal** (camera), cu bara de butoane și banda de sus.
 2. **Acces rapid**, panoul deschis din bara de butoane.
-3. **Setări** (butonul ☰), cu 6 zone și 19 intrări. 12 sunt pagini cu setări, 6 deschid alt ecran, iar una trimite un mail.
+3. **Setări** (butonul ☰), cu 6 zone și 20 de intrări. 13 sunt pagini cu setări, 6 deschid alt ecran, iar una trimite un mail.
 4. **Ecranele proprii** (OBD, harta mare, Clipuri), care au și ele comenzi și setări.
 
 **Cum se poartă meniul Setări.**
@@ -42,7 +44,7 @@ Documentul descrie ce există acum. Nu conține propuneri de restructurare, doar
 - Pe ecranul principal stau doar butoanele esențiale. Restul merge în meniu sau în Acces rapid.
 - Un singur loc pentru descărcări: Sistem → Descărcări.
 - Developer mode apare doar în versiunea de test, nu la utilizatorul final.
-- Filmarea merge singură: pe pagina Filmare stau doar cele cinci setări și bateria minimă, restul e la „Filmare: avansat”.
+- Filmarea merge singură: pe pagina Filmare stau doar cele cinci setări și bateria minimă. Unde se scriu clipurile și cât se păstrează sunt pe pagina Stocare, lângă ea (proprietarul a cerut-o înapoi pe 29 decembrie 2026), restul e la „Filmare: avansat”.
 - Codul e comun pentru Android și iPhone.
 
 ## 2. Harta meniului, pe scurt
@@ -54,7 +56,9 @@ Documentul descrie ce există acum. Nu conține propuneri de restructurare, doar
 FILMARE
   Filmare                         pornire și reluare automată, calitate, buclă, stocare, baterie
   Impact și salvare               Impact · Salvare
+  Stocare                         Unde se scriu clipurile · Cât loc ocupă · Câte zile se păstrează
   Export și confidențialitate     Overlay · Numere de înmatriculare · Ce iese de pe telefon · Integritatea clipurilor
+  Filmare: avansat                Moduri · Calitate · Expunere · Telefonul în suport · Avansat
 LA VOLAN
   Viteză, limite și semne         Viteză și limite · Semne de circulație
   Navigație ↗                     (ascunsă în Parcare)
@@ -70,8 +74,6 @@ CONEXIUNI
 APLICAȚIE
   Ecran și temă                   Temă și ecran · Luminozitate și baterie · Când camera e oprită
   Sistem                          Limbă și unități · Telefonul ăsta · Descărcări · Protecție termică · Informații · Despre
-  Filmare: avansat                Moduri · Calitate · Expunere · Telefonul în suport · Avansat ·
-                                  Cât loc ocupă · Unde se scriu clipurile · Câte zile se păstrează
   Stare sistem ↗
   Trimite logul                   (acțiune: mail)
 
@@ -101,7 +103,7 @@ Conținutul lor e în capitolul 6. „Înapoi” revine în meniu.
 | Auto-resume | Reia filmarea la plecare, în cel mult 30 de minute de la oprire. Pe Android merge și cu altă aplicație în față sau cu ecranul stins | | da | `autoRecord.resume` |
 | Calitatea filmării | Rezoluția la condus (Zi și Noapte). Cu două camere, maximum 1080p | 720p, 1080p, 2K, 4K, 8K (doar cele suportate), Maximă nativă | maximă | `modes[].videoResolution` |
 | Durata unui clip din buclă | Clipurile se suprapun cu o secundă | 1, 3, 5 min | 3 min | `modes[].segmentSec` |
-| Limita de stocare | O singură limită, la orice rezoluție. Cele mai vechi clipuri se șterg singure | 8, 16, 32, 64, 128 GB | 16 GB | `loopGb4k` = `loopGb1080` |
+| Limita de stocare | O singură limită, la orice rezoluție. Cele mai vechi clipuri se șterg singure | 4, 8, 16, 32, 64, 128 GB | 16 GB | `loopGb4k` = `loopGb1080` |
 | Baterie minimă | Sub prag, fără încărcător, filmarea se oprește și nu pornește | 5, 10, 15, 20% | 10% | `minBatteryPct` |
 
 #### 2.2 Impact și salvare
@@ -123,7 +125,32 @@ Conținutul lor e în capitolul 6. „Înapoi” revine în meniu.
 | Timp între atingeri | Cât de repede trebuie atins | Rapid 250, Normal 350, Lent 500 ms | Normal | `tapWindowMs` |
 | Durata înregistrării după eveniment | Cât se mai filmează după salvare sau impact | 5, 10, 15, 30, 60 s | 15 s | `postEventSec` |
 
-#### 2.3 Export și confidențialitate
+#### 2.3 Stocare
+
+**Unde se scriu clipurile**
+
+| Setare | Ce face | Opțiuni | Implicit | Cheie |
+|---|---|---|---|---|
+| Memoria folosită | Unde se filmează | Memorie internă, Card SD | internă | `storageLocation` |
+| Caută din nou cardul | Buton, pe Android când nu se vede cardul | | | |
+| Copiază clipurile salvate și în galerie | Copie în galeria telefonului | | da pe Android, nu pe iPhone | `copyToGallery` |
+
+**Cât loc ocupă**
+
+| Setare | Ce face | Opțiuni | Implicit | Cheie |
+|---|---|---|---|---|
+| Loc pentru clipurile din parcare | Plafon separat | 2, 5, 10, 20, 50 GB | 5 GB | `parking.maxGb` |
+| Spațiu liber minim pe telefon / card | Cât rămâne mereu liber | 1, 2, 5, 10, 20 GB | 2 GB | `minFreeGb` |
+
+**Câte zile se păstrează** (`src/components/PrivacySettings.tsx`)
+
+| Setare | Ce face | Opțiuni | Implicit | Cheie |
+|---|---|---|---|---|
+| Jurnalele de călătorie | Doar dacă jurnalul e pornit | 30, 90 de zile, 1 an, Mereu | 90 | `journal.keepDays` |
+| Telemetria brută a clipurilor | Datele de senzori de lângă clip | 7, 30, 90 de zile, Mereu | 30 | `privacy.rawTelemetryDays` |
+| Curăță acum | Buton: aplică termenele pe loc | | | |
+
+#### 2.4 Export și confidențialitate
 
 **Overlay** (ce se scrie peste clip la export). Începe cu textul „Cum funcționează”. Clipul original rămâne curat.
 
@@ -161,6 +188,60 @@ Conținutul lor e în capitolul 6. „Înapoi” revine în meniu.
 | Setare | Ce face | Implicit | Cheie |
 |---|---|---|---|
 | Lanț de amprente SHA-256 | Arată dacă un clip a fost modificat după filmare | da | `privacy.integrity` |
+
+#### 2.5 Filmare: avansat
+
+**Moduri**
+
+| Setare | Ce face | Opțiuni | Implicit | Cheie |
+|---|---|---|---|---|
+| Modul activ | Alege modul de filmare | Zi, Noapte, Parcare | Zi | `activeModeId` |
+| Editează / Închide | Deschide editorul modului (tabelul următor) | | | `modes[]` |
+| Mod noapte automat | Trece singur între Zi și Noapte: după senzorul de lumină și soare pe Android, după apus și răsărit pe iPhone | | da | `autoNight` |
+
+**Editorul unui mod.** Zi și Noapte împart camera, rezoluția, lungimea segmentului, sunetul și sensibilitatea la impact: schimbate într-unul, se schimbă și în celălalt.
+
+| Setare | Ce face | Opțiuni | Zi | Noapte | Parcare | Cheie (în mod) |
+|---|---|---|---|---|---|---|
+| Cameră | Ce cameră filmează | Lista camerelor telefonului, plus „Spate + Față simultan” dacă telefonul poate | spate | spate | spate + față | `cameraKey` |
+| Rezoluție video | Apare doar la Parcare; la condus se alege din 2.1. Cu două camere, maximum 1080p | 720p, 1080p, 2K, 4K, 8K (doar cele suportate), Maximă nativă | maximă | maximă | maximă posibilă | `videoResolution` |
+| Lungime segment | Apare doar la Parcare; la condus se alege din 2.1 | 1, 3, 5 min | 3 | 3 | 5 | `segmentSec` |
+| Luminozitate ecran | Luminozitatea în modul acesta | Sistem, 2, 10, 25, 50, 75, 100% | Sistem | Sistem | 2% | `brightness` |
+| Ecran negru după | Stinge vizual ecranul, filmarea continuă | Niciodată, 5 s, 15 s, 30 s, 1 min, 5 min | Niciodată | 30 s | 5 s | `blackScreenAfterSec` |
+| Compensare expunere | Luminează sau întunecă imaginea modului | −1, −0,5, 0, +0,3, +0,7, +1, +1,5 EV | 0 | +1 | 0 | `exposure` |
+| Low light boost | Mai multă lumină când e întuneric, dacă telefonul poate | | nu | da | nu | `lowLightBoost` |
+| Înregistrează sunet | Microfonul | | da | da | nu | `recordAudio` |
+
+**Calitate**
+
+| Setare | Ce face | Opțiuni | Implicit | Cheie |
+|---|---|---|---|---|
+| Calitate video (bitrate) | Cât de mari și de clare ies fișierele. La 4K, treptele înseamnă aproximativ 12, 22, 35, 55 Mbps; la 1080p, 3, 6, 10, 16 | Auto, Economic, Standard, Ridicat, Maxim | Auto | `videoBitrate` |
+| Stabilizare video | Netezește tremuratul | | da (nu pe Android sub 10) | `sensors.stabilization` |
+| Poze la rezoluția maximă a senzorului | Pozele ies la maximul camerei | | da | `photoMaxResolution` |
+
+**Expunere (cer luminos)**
+
+| Setare | Ce face | Opțiuni | Implicit | Cheie |
+|---|---|---|---|---|
+| Rigla de expunere + „Înapoi la Auto” | Corecție peste orice mod. Aceeași ca pe ecranul principal | −2…+2 EV, pași de 1/3 | Auto | `exposureCtl.comp` |
+| Măsurare pe drum | Măsoară lumina pe drum, nu pe cer | | da | `exposureCtl.roadMetering` |
+| Protecție cer ars | Coboară expunerea când cerul se albește | | da | `exposureCtl.skyGuard` |
+| Expunere după lumină | Folosește senzorul de lumină (doar Android) | | da | `sensors.lightExposure` |
+
+**Telefonul în suport**
+
+| Setare | Ce face | Opțiuni | Implicit | Cheie |
+|---|---|---|---|---|
+| Nivela de orizont | Linia care arată dacă telefonul stă drept | Automat, Mereu, Niciodată | Automat | `sensors.horizon` |
+| Calibrează orizontul acum | Buton: poziția de acum devine „drept” | | | |
+
+**Avansat** (pliat)
+
+| Setare | Ce face | Implicit | Cheie |
+|---|---|---|---|
+| Codecuri de rezoluție mare | Permite rezoluții pe care codecul obișnuit nu le duce (doar Android) | nu | `highResCodecs` |
+| Video HDR (experimental) | Filmează HDR | nu | `exposureCtl.hdrVideo` |
 
 ### ZONA 3: LA VOLAN
 
@@ -354,7 +435,7 @@ Cod: `src/screens/ObdScreen.tsx`.
 | Live la condus (Zi, Noapte) | | nu | `live.enabled` |
 | Și video la condus | Altfel doar harta și viteza | da | `live.videoWhileDriving` |
 | Live de oriunde (tunel) | Merge și din afara rețelei. La prima pornire întreabă cine poate vedea | nu | `live.tunnel` |
-| Poziție live pe Telegram | | da | `live.telegramLocation` |
+| Poziție live pe Telegram | Se oprește cât sunt alertele oprite | da | `live.telegramLocation` |
 | Live: valorile OBD și motorul | | da | `privacy.liveObd` |
 | Live: forța g, înclinarea și călătoria | | da | `privacy.liveTelemetry` |
 | Trimite linkul, Cheie nouă | Cheia nouă anulează linkurile vechi | | `live.key` |
@@ -461,90 +542,11 @@ Cod: `src/screens/ObdScreen.tsx`.
 | Despre | Versiune, sistem, Politica de confidențialitate |
 | Developer mode | Doar în versiunea de test (`devOverlay`) |
 
-#### 6.3 Filmare: avansat
-
-Ultimele trei secțiuni sunt despre stocare.
-
-**Moduri**
-
-| Setare | Ce face | Opțiuni | Implicit | Cheie |
-|---|---|---|---|---|
-| Modul activ | Alege modul de filmare | Zi, Noapte, Parcare | Zi | `activeModeId` |
-| Editează / Închide | Deschide editorul modului (tabelul următor) | | | `modes[]` |
-| Mod noapte automat | Trece singur între Zi și Noapte: după senzorul de lumină și soare pe Android, după apus și răsărit pe iPhone | | da | `autoNight` |
-
-**Editorul unui mod.** Zi și Noapte împart camera, rezoluția, lungimea segmentului, sunetul și sensibilitatea la impact: schimbate într-unul, se schimbă și în celălalt.
-
-| Setare | Ce face | Opțiuni | Zi | Noapte | Parcare | Cheie (în mod) |
-|---|---|---|---|---|---|---|
-| Cameră | Ce cameră filmează | Lista camerelor telefonului, plus „Spate + Față simultan” dacă telefonul poate | spate | spate | spate + față | `cameraKey` |
-| Rezoluție video | Apare doar la Parcare; la condus se alege din 2.1. Cu două camere, maximum 1080p | 720p, 1080p, 2K, 4K, 8K (doar cele suportate), Maximă nativă | maximă | maximă | maximă posibilă | `videoResolution` |
-| Lungime segment | Apare doar la Parcare; la condus se alege din 2.1 | 1, 3, 5 min | 3 | 3 | 5 | `segmentSec` |
-| Luminozitate ecran | Luminozitatea în modul acesta | Sistem, 2, 10, 25, 50, 75, 100% | Sistem | Sistem | 2% | `brightness` |
-| Ecran negru după | Stinge vizual ecranul, filmarea continuă | Niciodată, 5 s, 15 s, 30 s, 1 min, 5 min | Niciodată | 30 s | 5 s | `blackScreenAfterSec` |
-| Compensare expunere | Luminează sau întunecă imaginea modului | −1, −0,5, 0, +0,3, +0,7, +1, +1,5 EV | 0 | +1 | 0 | `exposure` |
-| Low light boost | Mai multă lumină când e întuneric, dacă telefonul poate | | nu | da | nu | `lowLightBoost` |
-| Înregistrează sunet | Microfonul | | da | da | nu | `recordAudio` |
-
-**Calitate**
-
-| Setare | Ce face | Opțiuni | Implicit | Cheie |
-|---|---|---|---|---|
-| Calitate video (bitrate) | Cât de mari și de clare ies fișierele. La 4K, treptele înseamnă aproximativ 12, 22, 35, 55 Mbps; la 1080p, 3, 6, 10, 16 | Auto, Economic, Standard, Ridicat, Maxim | Auto | `videoBitrate` |
-| Stabilizare video | Netezește tremuratul | | da (nu pe Android sub 10) | `sensors.stabilization` |
-| Poze la rezoluția maximă a senzorului | Pozele ies la maximul camerei | | da | `photoMaxResolution` |
-
-**Expunere (cer luminos)**
-
-| Setare | Ce face | Opțiuni | Implicit | Cheie |
-|---|---|---|---|---|
-| Rigla de expunere + „Înapoi la Auto” | Corecție peste orice mod. Aceeași ca pe ecranul principal | −2…+2 EV, pași de 1/3 | Auto | `exposureCtl.comp` |
-| Măsurare pe drum | Măsoară lumina pe drum, nu pe cer | | da | `exposureCtl.roadMetering` |
-| Protecție cer ars | Coboară expunerea când cerul se albește | | da | `exposureCtl.skyGuard` |
-| Expunere după lumină | Folosește senzorul de lumină (doar Android) | | da | `sensors.lightExposure` |
-
-**Telefonul în suport**
-
-| Setare | Ce face | Opțiuni | Implicit | Cheie |
-|---|---|---|---|---|
-| Nivela de orizont | Linia care arată dacă telefonul stă drept | Automat, Mereu, Niciodată | Automat | `sensors.horizon` |
-| Calibrează orizontul acum | Buton: poziția de acum devine „drept” | | | |
-
-**Avansat** (pliat)
-
-| Setare | Ce face | Implicit | Cheie |
-|---|---|---|---|
-| Codecuri de rezoluție mare | Permite rezoluții pe care codecul obișnuit nu le duce (doar Android) | nu | `highResCodecs` |
-| Video HDR (experimental) | Filmează HDR | nu | `exposureCtl.hdrVideo` |
-
-**Cât loc ocupă**
-
-| Setare | Ce face | Opțiuni | Implicit | Cheie |
-|---|---|---|---|---|
-| Loc pentru clipurile din parcare | Plafon separat | 2, 5, 10, 20, 50 GB | 5 GB | `parking.maxGb` |
-| Spațiu liber minim pe telefon / card | Cât rămâne mereu liber | 1, 2, 5, 10, 20 GB | 2 GB | `minFreeGb` |
-
-**Unde se scriu clipurile**
-
-| Setare | Ce face | Opțiuni | Implicit | Cheie |
-|---|---|---|---|---|
-| Memoria folosită | Unde se filmează | Memorie internă, Card SD | internă | `storageLocation` |
-| Caută din nou cardul | Buton, pe Android când nu se vede cardul | | | |
-| Copiază clipurile salvate și în galerie | Copie în galeria telefonului | | da pe Android, nu pe iPhone | `copyToGallery` |
-
-**Câte zile se păstrează** (`src/components/PrivacySettings.tsx`)
-
-| Setare | Ce face | Opțiuni | Implicit | Cheie |
-|---|---|---|---|---|
-| Jurnalele de călătorie | Doar dacă jurnalul e pornit | 30, 90 de zile, 1 an, Mereu | 90 | `journal.keepDays` |
-| Telemetria brută a clipurilor | Datele de senzori de lângă clip | 7, 30, 90 de zile, Mereu | 30 | `privacy.rawTelemetryDays` |
-| Curăță acum | Buton: aplică termenele pe loc | | | |
-
-#### 6.4 Stare sistem ↗
+#### 6.3 Stare sistem ↗
 
 Cod: `src/screens/SystemStatusScreen.tsx`, `src/lib/systemStatus.ts`. Verifică Camera, Microfonul, Locația, GPS-ul, Optimizarea bateriei, Economisirea de energie, Afișarea peste alte aplicații, Notificările, Spațiul liber, cât ocupă Impact și Salvate, Ultima întrerupere și Cardul SD. Fiecare problemă are butonul „Rezolvă”. În meniu, intrarea își schimbă culoarea și textul când ceva nu e în regulă.
 
-#### 6.5 Trimite logul
+#### 6.4 Trimite logul
 
 Acțiune directă: pregătește un mail cu logul ultimelor 7 zile. Cod: `src/lib/debugLogSend.ts`.
 
@@ -559,7 +561,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 | Harta 3D | link | nu în Parcare | |
 | Salvează clipul | acțiune | cu camera pornită | triplu tap |
 | Ecranul OBD | link | cu OBD pornit | 5.2 |
-| Microfon | comutator | mereu | 6.3, editorul modului |
+| Microfon | comutator | mereu | 2.5, editorul modului |
 | Alerte | comutator | mereu | 3.1, banda de sus |
 | Semne | comutator | mereu | 3.1 |
 | Widgeturi OBD | comutator | cu OBD pornit | 5.1 |
@@ -635,7 +637,7 @@ Cod: `src/screens/ClipsScreen.tsx`.
 
 | Opțiune | Ce face |
 |---|---|
-| Cu overlay | Pornit / oprit, plus alegerea elementelor. Sunt aceleași setări ca în 2.3 |
+| Cu overlay | Pornit / oprit, plus alegerea elementelor. Sunt aceleași setări ca în 2.4 |
 | Fără sunet | Doar pentru copia trimisă |
 | Blur numere | Pixelează numerele într-o copie |
 | Fără blur | Trimite la rezoluția originală |
@@ -682,7 +684,7 @@ Cod: `src/components/map/MapScreen.tsx`, `src/components/map/MapDock.tsx`, `src/
 **Setări care stau departe de funcția lor**
 
 9. Sensibilitatea la impact e pe altă pagină decât editorul modului, deși e o proprietate a modului.
-10. Locul pentru clipurile din parcare e la „Filmare: avansat”, nu la Parcare.
+10. Locul pentru clipurile din parcare e la Stocare, nu la Parcare.
 11. „GPS pierdut / revenit” e un mesaj Telegram, dar se vede doar la Supraveghere.
 12. „Live în Parcare” e o setare de parcare, pusă la Live.
 13. Limita din hartă, semnele, navigația și harta fără internet depind toate de Sistem → Descărcări, aflat în altă zonă.
@@ -690,7 +692,7 @@ Cod: `src/components/map/MapScreen.tsx`, `src/components/map/MapDock.tsx`, `src/
 
 **Pagini încărcate**
 
-15. „Filmare: avansat” are 8 secțiuni și un editor pentru fiecare din cele 3 moduri. Stă în zona Aplicație, departe de Filmare, iar editorul modului Parcare are rezoluția și lungimea segmentului doar acolo, nu pe pagina Parcare.
+15. „Filmare: avansat” are 5 secțiuni și un editor pentru fiecare din cele 3 moduri. Editorul modului Parcare are rezoluția și lungimea segmentului doar acolo, nu pe pagina Parcare.
 16. „Sistem” adună limba, descărcările, protecția termică, informații despre telefon și versiunea.
 17. „Parcare” are peste 10 rânduri și două texte explicative într-o singură secțiune.
 

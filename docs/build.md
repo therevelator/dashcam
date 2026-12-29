@@ -1,5 +1,7 @@
 # Build and install
 
+> **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
+
 ## Stack
 
 Expo SDK 58, React Native 0.88, [VisionCamera 5](https://github.com/mrousavy/react-native-vision-camera) (Nitro API), TypeScript. Navigation with plain state (no Expo Router, despite what `AGENTS.md` says). Native code in the local Expo module `modules/dashcam-storage` (Kotlin + Swift).

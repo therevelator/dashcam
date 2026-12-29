@@ -1,5 +1,7 @@
 # Recording
 
+> **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
+
 ## Loop recording ✅
 
 - The camera records continuously in segments (1, 3 or 5 minutes, per mode) into the app's own `Loop` folder (`LOOP_…mp4`, `PARCARE_…mp4` in Parking).
@@ -117,7 +119,7 @@ Traffic signs are not read while the camera is off; the limit from the map still
 
 ## Storage
 
-- Internal memory or SD card (*Settings → Recording: advanced*). Any non-primary writable volume counts as a card, checked with a real write; *Search the card again* button. The camera screen says *Internal (no SD)* when the card is chosen but missing. 🧪
+- Internal memory or SD card (*Settings → Storage*). Any non-primary writable volume counts as a card, checked with a real write; *Search the card again* button. The camera screen says *Internal (no SD)* when the card is chosen but missing. 🧪
 - **Cleaning** 🧪: the size limits add up phone and card, oldest first. The minimum free space counts only on the volume being recorded to, and only clips on that volume are deleted for it. Checked at every new segment, and every 30 s when almost nothing is free.
 - **Impact and Saved are never deleted by the app.** When they take more than half of the space (over 1 GB), the start warning and *System status* say so. The gallery copy is skipped when it would leave less than the minimum free space.
 - **Kept clips survive a crash** 🧪: the moment something is worth keeping, the clip is written to `protected.json` (`src/lib/protect.ts`) and the cleaning leaves it alone. If the app dies or the move fails, it is moved to Impact or Saved at the next start or segment. If the chosen volume is full, it stays in the Impact folder of the volume it is on. Check: `tools/storage/check_storage.mts`, suite `guard`.

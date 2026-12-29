@@ -1,5 +1,7 @@
 # Phone and tablet mode 🧪
 
+> **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
+
 The app picks the mode by itself, there is no setting. The short side of the window decides: from 600 dp up it is a tablet. Rotating keeps the mode; unfolding a Fold or shrinking the window (split screen) switches it on the spot, without losing the open page or trip.
 
 | | Phone | Tablet |

@@ -6,6 +6,7 @@ import { cutRun, exitText } from '../lib/lastRun'
 import { formatBytes, keptTooMuch, sdVolume } from '../lib/storage'
 import { getSettings } from '../lib/settings'
 import { checkSystem } from '../lib/systemStatus'
+import { telegramTokenMissing } from '../lib/telegramQueue'
 import { t } from '../i18n'
 
 /** sub atât spațiu liber (peste minimul setat) avertizăm: abia încap câteva minute la rezoluție mare */
@@ -52,7 +53,7 @@ export function useStartupCheck(): [string[], () => void] {
         }
       } catch {}
       // doar cu alertele Telegram pornite și fără token; oprite din Setări = alegerea utilizatorului, nu avertizăm
-      if (s.telegram.enabled && !s.telegram.token.trim()) {
+      if (telegramTokenMissing()) {
         out.push(t('Telegram: niciun token setat, alertele nu pleacă. Setări → Telegram (token de la @BotFather, /newbot).'))
       }
       // restul verificărilor din Stare sistem (spațiul e deja mai sus); nu la prima pornire, când ecranul se deschide oricum

@@ -1,5 +1,7 @@
 # Map 🧪
 
+> **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
+
 The map of the app: full screen in the dashcam theme, small over the camera picture, and in place of the picture while the camera is off. Drawn by MapLibre Native from one file on the phone, without server or signal. The full-screen map in the theme is new and was seen only in browser pictures, not on a phone.
 
 ## Where the map comes from

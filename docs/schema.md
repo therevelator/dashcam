@@ -1,5 +1,7 @@
 # Data Contract & Schema (v1)
 
+> **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
+
 Authoritative local data contract for telemetry, OBD-II logs, tracks, and evidence manifests (`src/lib/schema.ts`). All files stay 100% on-device.
 
 ## Timestamps & Clock Domains

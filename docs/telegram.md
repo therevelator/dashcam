@@ -1,5 +1,7 @@
 # Telegram alerts (Bring Your Own Bot)
 
+> **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
+
 The car phone talks directly to the official Telegram Bot API (`https://api.telegram.org`) over HTTPS. **Telegram does not need to be installed on the IronGate Drive phone** — it typically runs on the user's second/personal phone. No `tg://` deep links are used.
 
 ## Secure token storage
@@ -17,17 +19,17 @@ The car phone talks directly to the official Telegram Bot API (`https://api.tele
 4. Once connected, the page shows only the state, *Send a test* and *Disconnect*. To send alerts to another chat, such as a group, change *Chat ID* under *Advanced*.
 5. Security note: if a token is ever exposed, use `/revoke` in `@BotFather` and **Disconnect** in IronGate Drive.
 
-With Telegram alerts switched off, the app does not warn about a missing token (at startup, when Parking starts, or in Surveillance settings). The warning shows only when alerts are on and no token is saved. 🧪
+With Telegram alerts switched off, the app does not warn about a missing token (at startup, when Parking starts, or in Surveillance settings). The same with *Alerts* muted. The warning shows only when alerts are on and no token is saved. 🧪
 
 Clips sent to Telegram have other cars' plates pixelated (setting *Blur plates on Live and Telegram*, on by default, 🧪). See [overlay-export.md](overlay-export.md#plate-blur-).
 
 ## When messages are sent
 
-- **Only in Parking** (central gate `telegramAllowed()` in `src/lib/telegramQueue.ts`). Exceptions: the Live link and location at the start of a drive (when Live is on), trip summary, daily summary, the tests in Settings.
+- **Only in Parking** (central gate `telegramAllowed()` in `src/lib/telegramQueue.ts`). Exceptions: the Live link and location at the start of a drive (when Live is on and alerts are not muted), trip summary, daily summary, the tests in Settings.
 - **A probable accident always goes out** 🧪, while driving and with *Alerts off* too, as long as Telegram is connected and on (`force` in `sendAlert`, `CameraScreen.tsx`). Before, the central gate stopped it while driving.
 - A clip saved by hand and hard braking never send anything by themselves.
 - **Supervision mode** ([live.md](live.md#supervision-mode-)): everything is allowed and *Alerts off* does not stop the messages.
-- *Alerts* muted on the main screen = nothing is sent (summaries still go).
+- *Alerts* muted on the main screen = nothing is sent, in Parking or while driving 🧪: no alert, no Live link or location at the start of a drive, no live position on the map (it stops), and alerts still waiting in the queue are dropped with a note in the journal. The missing-token warning does not show either. What still goes: trip and daily summaries, a probable accident, Supervision mode, the tests in Settings.
 
 ## What is sent
 

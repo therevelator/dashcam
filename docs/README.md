@@ -1,5 +1,7 @@
 # IronGate Drive documentation
 
+> **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
+
 Detailed docs for every feature of the app, one page per topic. The top-level [README](../README.md) has the short overview.
 
 | Page | What it covers |

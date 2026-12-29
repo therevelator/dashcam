@@ -151,7 +151,9 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       pages: [
         { id: 'rec', title: N_('Filmare'), icon: 'videocam-outline', hint: N_('Pornire și reluare automată, calitate, buclă, stocare, baterie'), render: () => <FilmingSection /> },
         { id: 'impact', title: N_('Impact și salvare'), icon: 'warning-outline', hint: N_('Sensibilitate, accident, atingeri pe imagine, secundele de după'), render: () => <ImpactSection /> },
+        { id: 'storage', title: N_('Stocare'), icon: 'server-outline', hint: N_('Memorie internă sau card SD, cât loc, câte zile se păstrează, galerie'), render: () => (<><StorageSection /><LoopSection /><RetentionSection /></>) },
         { id: 'export', title: N_('Export și confidențialitate'), icon: 'lock-closed-outline', hint: N_('Overlay, blur pe numere, sunet, amprentele clipurilor'), render: () => (<><OverlaySection /><PlatesSection /><OutgoingSection /><IntegritySection /></>) },
+        { id: 'advanced', title: N_('Filmare: avansat'), icon: 'options-outline', hint: N_('Merg singure; aici le schimbi: moduri, cameră, expunere, stabilizare'), render: () => (<><ModesSection /><RecordingSection /><ExposureSection /><MountSection /><VideoAdvancedSection /></>) },
       ],
     },
     {
@@ -184,7 +186,6 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       pages: [
         { id: 'screen', title: N_('Ecran și temă'), icon: 'color-palette-outline', hint: N_('Temă, cât se vede, orientare, luminozitate, camera oprită'), render: () => (<><ScreenSection /><BatterySection /><CameraOffSection /></>) },
         { id: 'system', title: N_('Sistem'), icon: 'settings-outline', hint: N_('Limbă, rolul telefonului, unități, descărcări, căldură, camere, versiune'), render: () => (<><LanguageSection /><Section title={tr('Telefonul ăsta')}><RoleRows /></Section><DownloadsSection /><ThermalSection /><OldAndroidSection /><CameraInfo /><PhoneSensorsSection /><AboutSection />{DEV_TOOLS && <DevSection />}</>) },
-        { id: 'advanced', title: N_('Filmare: avansat'), icon: 'options-outline', hint: N_('Merg singure; aici le schimbi: moduri, cameră, expunere, card SD, câte zile se păstrează'), render: () => (<><ModesSection /><RecordingSection /><ExposureSection /><MountSection /><VideoAdvancedSection /><LoopSection /><StorageSection /><RetentionSection /></>) },
         {
           id: 'status',
           title: N_('Stare sistem'),
@@ -414,7 +415,7 @@ function FilmingSection() {
         label={tr('Limita de stocare')}
         hint={tr('Folosit acum: {0}. Cele mai vechi clipuri se șterg automat.', { 0: formatBytes(loopUsed) })}
         value={s.loopGb4k}
-        options={Array.from(new Set([8, 16, 32, 64, 128, s.loopGb4k])).sort((x, y) => x - y).map((v) => ({ value: v, label: `${v} GB` }))}
+        options={Array.from(new Set([4, 8, 16, 32, 64, 128, s.loopGb4k])).sort((x, y) => x - y).map((v) => ({ value: v, label: `${v} GB` }))}
         onChange={(v) => updateSettings((x) => ({ ...x, loopGb4k: v, loopGb1080: v }))}
       />
       <ChoiceRow

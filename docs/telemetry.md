@@ -1,5 +1,7 @@
 # Telemetry and g-meter
 
+> **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
+
 ## g-meter ✅ / 🧪
 
 - On the camera screen g-force is part of the theme (panel, dial or text line) and is shown or hidden with one switch, *G-force*. The g-g circle (front/back × lateral) is on the Dashboard and in the trip details. Recorded only while recording.
