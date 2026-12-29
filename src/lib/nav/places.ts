@@ -69,8 +69,6 @@ export async function findPlaces(query: string, from: LatLon | null): Promise<{ 
   if (near) return { list: [near, ...away, ...list], house: { asked, how: 'near' } }
   return { list: [list[0], ...away, ...list.slice(1)], house: { asked, how: 'none' } }
 }
-  return near ? { list: [near, ...list], house: { asked, how: 'near' } } : { list, house: { asked, how: 'none' } }
-}
 
 /** Locurile la cel mult ~25 km; aruncă eroare dacă fișierul nu se poate citi. */
 export async function placesAround(at: LatLon): Promise<Place[]> {
