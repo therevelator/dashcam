@@ -1471,6 +1471,7 @@ export const en: Record<string, string> = {
   'Semne oprite temporar: sistemul raportează supraîncălzire (nivel „sever”). Pornesc singure după răcire.': 'Signs temporarily off: the system reports overheating (“severe” level). They turn back on after cooling down.',
   'Semne: modelul nu pornește ({0})': 'Signs: the model won\'t start ({0})',
   'Semne: se pornește modelul…': 'Signs: starting the model…',
+  'Semne active': 'Signs on',
   'Semne: aștept imagine de la cameră': 'Signs: waiting for an image from the camera',
   'Semne: eroare: {0}': 'Signs: error: {0}',
   ' · se descarcă modelul nou': ' · downloading the new model',

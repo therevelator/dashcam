@@ -484,7 +484,7 @@ Cod: `src/screens/ObdScreen.tsx`.
 | Navigație România | la fel | Rute, căutare, vârfuri peste cameră |
 | Zone din alte țări | Descarcă zona de pe ecran, Șterge | Harta în afara României |
 | Harta limitelor | Descarcă, Actualizează, Șterge | Limita de viteză |
-| Modelul de semne | Descarcă, Șterge | Recunoașterea semnelor |
+| Modelul de semne | Descarcă, Șterge (oprește și recunoașterea). Dacă descărcarea pică, se reia singură cât sunt pornite semnele | Recunoașterea semnelor |
 
 **Protecție termică**
 
@@ -648,7 +648,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 | OBD | Deschide Ecranul OBD |
 | Spațiu, Telegram | Doar afișare |
 
-**Mesaje care apar singure:** motivul lângă „OPRIT” (baterie mică, fără spațiu, camera nu răspunde), se salvează, starea parcării, Reia condusul, Supraveghere, condus mai agitat, fără GPS, starea semnelor (atingerea pornește diagnosticul), câți se uită pe Live, probleme OBD.
+**Mesaje care apar singure:** motivul lângă „OPRIT” (baterie mică, fără spațiu, camera nu răspunde), se salvează, starea parcării, Reia condusul, Supraveghere, condus mai agitat, fără GPS, „Semne active” sau de ce nu merg semnele (atingerea pornește diagnosticul), câți se uită pe Live, probleme OBD.
 
 **Gesturi și elemente de pe imagine**
 

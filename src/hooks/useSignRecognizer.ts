@@ -23,6 +23,7 @@ import {
   useSignsModelStatus,
 } from '../lib/signs'
 import { aliasLimit, fitsMotion, isForeignSign, isUnusedLimit, LEFT_ROAD_DEG, type Motion, sameSighting, type Sighting, type SignGroup } from '../lib/signFilter'
+import { FRAMES_CHECK_MS, FramesWatch } from '../lib/signsWatch'
 import { type SignHit, SignTracks, singleLook, type Tracked } from '../lib/signTrack'
 
 /**
@@ -114,8 +115,6 @@ const SLOW_PACE_MIN_KMH = 15
 const FEW_LOOKS_M = 10
 /** cât de des trimite worklet-ul statistici (diagnostic, indicator) */
 const STATS_MS = 1_000
-/** fără nicio analiză reușită din cadrele camerei atâta timp: trecem pe imaginea preview-ului */
-const FALLBACK_MS = 10_000
 
 export interface RecognizedSign extends SignInfo {
   classId: number
@@ -994,28 +993,28 @@ export function useSignRecognizer(
   // ---- comutarea automată: 10 s cu aplicația în față și nicio analiză reușită din cadrele camerei ----
   useEffect(() => {
     if (!active || src !== 'frames') return
-    let since = Date.now()
+    const watch = new FramesWatch(Date.now())
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') watch.restart(Date.now())
+    })
     const t = setInterval(() => {
-      const now = Date.now()
-      if (AppState.currentState !== 'active' || holdRef.current) {
-        since = now
-        return
-      }
-      // cadrele vin, dar nu se pot citi (eroare la fiecare): trecem după 6 s, nu după 10
-      // (comutarea camerei dă erori ~1–2 s, apoi își revine singură)
-      const failing = errSince.current > 0 && now - errSince.current >= 6000
-      if (!failing && now - Math.max(since, lastOkAt.current) < FALLBACK_MS) return
+      const running = AppState.currentState === 'active' && !holdRef.current
+      const why = watch.step(Date.now(), running, lastOkAt.current, errSince.current)
+      if (!why) return
       setFallback(true)
       journalEvent(
         'sign',
-        failing
+        why === 'failing'
           ? tr('Semne: cadrele camerei nu se pot citi ({0}), se folosește imaginea de previzualizare', { 0: statsRef.current?.lastError ?? '?' })
           : tr('Semne: camera nu furnizează cadre pentru analiză, se folosește imaginea de previzualizare'),
         1,
       )
       notify(tr('Semne: se analizează imaginea de pe ecran (camera nu furnizează cadre separate)'), 'info')
-    }, 2000)
-    return () => clearInterval(t)
+    }, FRAMES_CHECK_MS)
+    return () => {
+      clearInterval(t)
+      sub.remove()
+    }
   }, [active, src])
   useEffect(() => {
     if (!enabled) setFallback(false)
