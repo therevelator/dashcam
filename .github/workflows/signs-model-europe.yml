@@ -1,4 +1,4 @@
-name: Model semne v5 (Europa)
+name: Model semne v6 (poze reale)
 
 # Modelul de semne v6, antrenat pe poze reale: Panoramax (FR, DE, NL, BE), „Traffic Signs Detection
 # Europe” (Roboflow), GTSRB și GTSDB. Semne desenate rămân doar unde nu avem destule poze.
@@ -17,6 +17,10 @@ on:
         description: Antrenează și detectoarele (~5 ore)
         type: boolean
         default: true
+      detector_run:
+        description: Ia detectoarele din rularea asta (id), doar pentru verificare
+        type: string
+        default: ''
       classifier_run:
         description: Ia clasificatorul din rularea asta (id), nu îl mai antrena
         type: string
@@ -187,6 +191,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       CLASSIFIER_RUN: ${{ inputs.classifier_run || github.run_id }}
+      DETECTOR_RUN: ${{ inputs.detector_run || github.run_id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -204,7 +209,7 @@ jobs:
           for k in old yolov8n yolox; do
             mkdir -p "m-$k" && cp art/sign-classifier.tflite signs-model.json "m-$k/"
             if [ $k = old ]; then cp old/sign-detector.tflite m-old/; continue; fi
-            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "detector-$k" -D "d-$k" && cp "d-$k/sign-detector.tflite" "m-$k/" || rm -rf "m-$k"
+            gh run download "$DETECTOR_RUN" -R "$GITHUB_REPOSITORY" -n "detector-$k" -D "d-$k" && cp "d-$k/sign-detector.tflite" "m-$k/" || rm -rf "m-$k"
           done
           ls -la m-*
       - name: Date
