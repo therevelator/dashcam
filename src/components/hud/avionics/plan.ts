@@ -35,6 +35,12 @@ export interface Edges {
   right: number
 }
 
+/** carcasa cadranelor, din poză, în raze de cadran: lățimea, înălțimea, unde stau centrele și distanța dintre ele */
+const CASE = {
+  portrait: { w: 1480 / 190, h: 500 / 190, cy: 267 / 190, k: 436 / 190 },
+  landscape: { w: 1348 / 170, h: 454 / 170, cy: 246 / 170, k: 383.5 / 170 },
+}
+
 /** mărimea celulei butonului REC față de celelalte */
 const REC = 1.42
 
@@ -65,11 +71,12 @@ export function cockpit({ width: W, height: H }: { width: number; height: number
     const keysH = 58 * u
     const y = H - low - keysH
     const wide = W - i.left - i.right
-    const r = Math.min(74 * u, (wide - 36 * u) / 6.5)
-    const w = 6.5 * r + 28 * u
+    const { k, cy: at, w: kW, h: kH } = CASE.portrait
+    const r = Math.min(66 * u, (wide - 24 * u) / kW)
+    const w = kW * r
     const x = i.left + (wide - w) / 2
-    const cy = y - 13 * u - r
-    const cluster = { x, y: cy - r - 13 * u, w, h: 2 * r + 21 * u }
+    const cluster = { x, y: y - 5 * u - kH * r, w, h: kH * r }
+    const cy = cluster.y + at * r
     const c = x + w / 2
     const m = 7 * u
     const kw = 114 * u
@@ -81,7 +88,7 @@ export function cockpit({ width: W, height: H }: { width: number; height: number
       pillsY,
       cluster,
       r,
-      dials: [c - 2.25 * r, c, c + 2.25 * r],
+      dials: [c - k * r, c, c + k * r],
       cy,
       keys: { x: i.left + m, y, w: kw, h: keysH },
       screen: { x: i.left + m + kw + 5 * u, y, w: wide - 2 * m - kw - 5 * u, h: keysH },
@@ -94,13 +101,17 @@ export function cockpit({ width: W, height: H }: { width: number; height: number
   const x = i.left + 8 * u
   const room = W - rail - x
   // jumătate din lățime rămâne pentru comutatoare și afișaj
-  const r = Math.min(66 * u, Math.max(40 * u, H * 0.125), (room - 300 * u) / 6.5)
-  const cy = H - low - 6 * u - r
-  const cluster = { x, y: cy - r - 14 * u, w: 6.5 * r + 28 * u, h: 2 * r + 20 * u }
+  const r = Math.min(66 * u, Math.max(40 * u, H * 0.125), (room - 280 * u) / CASE.landscape.w)
+  const { k, cy: at, w: kW, h: kH } = CASE.landscape
+  // carcasa iese puțin sub marginea de jos, ca în poză; cadranele rămân întregi
+  const cy = H - low - 1.1 * r
+  // ce rămâne liber pe tablete se împarte: carcasa nu stă lipită de margine
+  const spare = W - rail - i.left - kW * r - (114 + 13 + 210) * u
+  const cluster = { x: i.left + Math.max(0, Math.min(60 * u, spare * 0.6)), y: cy - at * r, w: kW * r, h: Math.min(kH * r, H - (cy - at * r)) }
   const c = cluster.x + cluster.w / 2
-  const keysH = Math.min(62 * u, 2 * r)
+  const keysH = Math.min(72 * u, 2 * r)
   const y = H - low - 3 * u - keysH
-  const kx = cluster.x + cluster.w + 9 * u
+  const kx = cluster.x + cluster.w + 4 * u
   const kw = 114 * u
   // pe tablete afișajul nu se întinde cât masa
   const sw = Math.min(340 * u, W - rail - kx - kw - 13 * u)
@@ -112,7 +123,7 @@ export function cockpit({ width: W, height: H }: { width: number; height: number
     pillsY: 0,
     cluster,
     r,
-    dials: [c - 2.25 * r, c, c + 2.25 * r],
+    dials: [c - k * r, c, c + k * r],
     cy,
     keys: { x: kx, y, w: kw, h: keysH },
     screen: { x: kx + kw + 5 * u, y, w: sw, h: keysH },
@@ -145,10 +156,10 @@ export function hudOf(c: Cockpit, { width: W, height: H }: { width: number; heig
   const cx = W / 2
   const cy = H / 2
   const top = c.top + down + 5 * u
-  const low = glass.y + glass.h
+  const low = c.portrait ? Math.min(glass.y + glass.h, cluster.y) : glass.y + glass.h
   const room = Math.min(cx - glass.x, glass.x + glass.w - cx)
   // în landscape carcasa cadranelor urcă peste geam doar în stânga
-  const fit = (bottom: number) => Math.min(room * 0.36, 104 * u, (bottom - cy - 5 * u) / 1.14, (cy - top - HEAD_H * u) / 1.16)
+  const fit = (bottom: number) => Math.min(room * 0.36, 104 * u, (bottom - cy - (c.portrait ? 21 : 5) * u) / 1.14, (cy - top - HEAD_H * u) / 1.16)
   const edge = cluster.x + cluster.w
   const free = fit(low)
   const R = cx - 1.36 * free < edge ? Math.max(fit(Math.min(low, cluster.y)), Math.min(free, (cx - edge) / 1.36)) : free

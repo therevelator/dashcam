@@ -6,7 +6,11 @@ export interface Tone {
   bg: string
   fg: string
   border?: string
+  /** rama din poză, în locul fundalului (Avionics) */
+  plate?: PlateKind
 }
+
+export type PlateKind = 'rec' | 'plate' | 'key'
 
 export interface Skin {
   id: DialTheme | 'avionics'
@@ -46,8 +50,8 @@ export interface Skin {
   led?: boolean
   /** etichete mici sub pastile și butoane */
   tags?: boolean
-  /** patru șuruburi în colțurile pastilei */
-  screws?: boolean
+  /** pastilele au ramă de metal din poze; asta e a celor fără tonul lor */
+  plate?: PlateKind
   /** pictogramă oprită */
   off: string
 }
@@ -206,15 +210,15 @@ export const SKINS: Record<DialTheme | 'avionics', Skin> = {
     pillBorderW: 1.6,
     recBg: '#b3241b',
     radius: 4,
-    padH: 11,
+    padH: 14,
     tones: {
-      rec: { bg: '#3a1512', fg: '#ff6a5c' },
-      cam: { bg: '#5d6252', fg: '#efe9d3' },
-      map: { bg: '#3a3d35', fg: '#efe9d3' },
-      ev: { bg: '#3a3d35', fg: '#efe9d3' },
-      zoom: { bg: '#1a1c16', fg: '#ffa436' },
+      rec: { bg: '#3a1512', fg: '#ff6f5e', plate: 'rec' },
+      cam: { bg: '#5d6252', fg: '#e8dfc4', plate: 'plate' },
+      map: { bg: '#3a3d35', fg: '#e8dfc4', plate: 'key' },
+      ev: { bg: '#3a3d35', fg: '#e8dfc4', plate: 'key' },
+      zoom: { bg: 'rgba(16,18,13,0.72)', fg: '#f0a04a' },
     },
-    screws: true,
+    plate: 'key',
     upper: true,
     off: 'rgba(222,216,190,0.4)',
   },

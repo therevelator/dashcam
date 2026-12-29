@@ -18,7 +18,7 @@ import { HEAD_H, type Hud } from './plan'
  *
  * Scara și benzile sunt desenate o dată și doar mutate / rotite; se redesenează abia când se depărtează de ce e pe ele.
  */
-const GREEN = '#7dff72'
+const GREEN = '#86ee78'
 const RED = '#ff6557'
 const SHADE = '#001a05'
 
@@ -49,13 +49,13 @@ const Ink = memo(function Ink({ w, h, x = 0, y = 0, lines, words, look }: { w: n
   return (
     <Svg width={w} height={h} pointerEvents="none">
       <G x={x} y={y} opacity={look.o}>
-        {lines.map((l, k) => (l.d ? <Path key={`s${k}`} d={l.d} fill="none" stroke={SHADE} strokeOpacity={0.78} strokeWidth={sw * (l.k ?? 1) + 2.2} strokeDasharray={l.dash} strokeLinejoin="round" /> : null))}
+        {lines.map((l, k) => (l.d ? <Path key={`s${k}`} d={l.d} fill="none" stroke={SHADE} strokeOpacity={0.74} strokeWidth={sw * (l.k ?? 1) + 2} strokeDasharray={l.dash} strokeLinejoin="round" /> : null))}
         {lines.map((l, k) => (l.d ? <Path key={k} d={l.d} fill={l.fill ? (l.color ?? GREEN) : 'none'} stroke={l.color ?? GREEN} strokeWidth={sw * (l.k ?? 1)} strokeDasharray={l.dash} strokeLinejoin="round" /> : null))}
         {words?.map((q, k) => {
           const place = { x: q.x, y: q.y + q.size * 0.36, fontSize: q.size, fontWeight: '700', textAnchor: q.anchor ?? 'middle' } as const
           return (
             <G key={k}>
-              <SvgText {...place} fill={SHADE} stroke={SHADE} strokeOpacity={0.78} strokeWidth={2.6}>
+              <SvgText {...place} fill={SHADE} stroke={SHADE} strokeOpacity={0.74} strokeWidth={2.6}>
                 {q.text}
               </SvgText>
               <SvgText {...place} fill={q.color ?? GREEN}>

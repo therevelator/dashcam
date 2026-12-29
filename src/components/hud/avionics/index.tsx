@@ -26,9 +26,10 @@ import { type PillKey, SHORT_PILL, wingsOf } from '../dials/wings'
 import { FitBox } from '../layout'
 import { type HudProps, miniMapSize, NA } from '../types'
 import { ALERT_MAX_W } from '../zones'
-import { adiArt, BALL, BALL_DEG, ballArt, faceArt, flagsArt, GAUGE_ICONS, keyArt, needleArt, PAINT, panelArt, planeArt, recArt, screenBox, toggleArt } from './art'
+import { adiArt, BALL, BALL_DEG, ballArt, faceArt, flagsArt, frameArt, GAUGE_ICONS, needleArt, PAINT, panelArt, planeArt, platesOf, screenBox, screwsOf } from './art'
 import { carTilt } from './core'
 import { HeadUp } from './HeadUp'
+import { Metal, Piece, PIECES } from './parts'
 import { cockpit, hudOf, type RailKey } from './plan'
 import Svg, { Path } from 'react-native-svg'
 
@@ -78,7 +79,8 @@ export function AvionicsHud({ alertsOn, ...p }: HudProps & { alertsOn?: boolean 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tot ce intră în calcul, ca valori simple
     [W, H, i.top, i.bottom, i.left, i.right, u, !!park, wingAt],
   )
-  const panel = useMemo(() => panelArt(c, W, H, u), [c, W, H, u])
+  const [frame, panel, plates, screws] = useMemo(() => [frameArt(c, W, u), panelArt(c, W, H, u), platesOf(c, W, H, u), screwsOf(c, W, u)] as const, [c, W, H, u])
+  const { rec } = c.cells
   const [barH, setBarH] = useState(0)
   const [zoomW, setZoomW] = useState(0)
 
@@ -118,7 +120,7 @@ export function AvionicsHud({ alertsOn, ...p }: HudProps & { alertsOn?: boolean 
     if (mini) hud = hudOf(c, win, u, over, c.cluster.y - gap - mini.height)
   }
 
-  const signs = p.speed != null && (p.signs || (p.speedLimit > 0 ? <Limit value={p.speedLimit} over={p.speedOver} u={u * 0.74} dark /> : null))
+  const signs = p.speed != null && (p.signs || (p.speedLimit > 0 ? <Limit value={p.speedLimit} over={p.speedOver} u={u * 0.74} face="#efe6cd" /> : null))
   const glassW = c.glass.w - 2 * pad
   const alertW = Math.min(ALERT_MAX_W * (base.tablet ? u : 1), glassW - (portrait ? zoomW + pad : 0))
   const compass = settings.sensors.compass
@@ -127,7 +129,18 @@ export function AvionicsHud({ alertsOn, ...p }: HudProps & { alertsOn?: boolean 
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {hud && view !== 'off' && <HeadUp p={p} g={hud} u={u} tele={tele} level={view} W={W} H={H} compass={compass} />}
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <Art w={W} h={H} art={panel} />
+        <Art w={W} h={H} art={frame} />
+        {portrait && rec && <Piece src={PIECES.bracket} x={rec.x + rec.w / 2 - 60 * u} y={c.top - 2 * u} w={120 * u} h={18 * u} />}
+        {plates.map((q, k) => (
+          <Metal key={k} {...q} turn={k + 1} shade={k ? 0 : 0.12} />
+        ))}
+        <View style={StyleSheet.absoluteFill}>
+          <Art w={W} h={H} art={panel} />
+        </View>
+        {screws.map((q, k) => (
+          <Piece key={k} src={PIECES.screws[q.kind]} x={q.x - q.r * 1.1} y={q.y - q.r * 1.1} w={q.r * 2.2} h={q.r * 2.2} />
+        ))}
+        <Piece src={portrait ? PIECES.caseP : PIECES.caseL} x={c.cluster.x} y={c.cluster.y} w={c.cluster.w} h={(c.cluster.w * (portrait ? 500 / 1480 : 454 / 1348))} />
       </View>
 
       {Object.entries(c.cells).map(([k, q]) => q && (
@@ -187,26 +200,26 @@ export function AvionicsHud({ alertsOn, ...p }: HudProps & { alertsOn?: boolean 
 function Key({ k, p, w, h, u, portrait }: { k: RailKey; p: HudProps; w: number; h: number; u: number; portrait: boolean }) {
   const park = parkOf(p)
   const rec = k === 'rec'
-  const s = Math.floor(rec ? Math.min(w - 2 * u, h - 1 * u, 78 * u) : Math.min(w - 7 * u, h - 8 * u, 52 * u))
+  // cu balama, placa roșie e mai înaltă decât lată și urcă puțin peste rost
+  const tall = rec && portrait ? 299 / 260 : 1
+  const s = Math.floor(rec ? Math.min(w - 2 * u, (portrait ? h + 6 * u : h - 4 * u) / tall, 78 * u) : Math.min(w - 8 * u, h - 10 * u, (portrait ? 45 : 50) * u))
   const lit = k === 'park' && !!park?.on
   const pale = portrait && k === 'park'
-  const art = useMemo(() => (rec ? recArt(s, u, p.isRecording, portrait) : keyArt(s, u, pale, lit)), [rec, s, u, p.isRecording, portrait, pale, lit])
+  const src = rec ? PIECES[`rec${portrait ? 'Hinge' : ''}${p.isRecording ? 'On' : ''}`] : lit ? PIECES.keyOn : pale ? PIECES.keyPale : PIECES.key
   const list: Record<RailKey, { label: string; go?: () => void; icon?: Icon }> = {
     set: { label: t('Setări'), go: p.onSettings, icon: 'menu' },
     quick: { label: t('Acces rapid'), go: p.onQuick, icon: 'options-outline' },
     rec: { label: p.isRecording ? t('Oprește') : t('Pornește'), go: p.onRecord },
     park: { label: park?.label ?? '', go: park?.go, icon: park?.on ? 'car-sport' : undefined },
-    photo: { label: t('Fotografie'), go: p.onPhoto, icon: 'camera' },
-    power: { label: p.cameraOff ? t('Pornește camera') : t('Oprește camera'), go: p.onCameraPower, icon: p.cameraOff ? 'videocam-off' : 'videocam' },
+    photo: { label: t('Fotografie'), go: p.onPhoto, icon: portrait ? 'camera-outline' : 'camera' },
+    power: { label: p.cameraOff ? t('Pornește camera') : t('Oprește camera'), go: p.onCameraPower, icon: p.cameraOff ? 'videocam-off' : portrait ? 'videocam-outline' : 'videocam' },
   }
   const { label, go, icon } = list[k]
   const f = s * 0.5
   return (
     <Pressable onPress={go} hitSlop={2} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.95 : 1 }], opacity: pressed ? 0.8 : 1 })}>
-      <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Art w={s} h={s} art={art} />
-        </View>
+      <View style={{ width: s, height: s * tall, marginTop: tall > 1 ? -5 * u : 0, paddingTop: tall > 1 ? s * 0.205 : 0, alignItems: 'center', justifyContent: 'center' }}>
+        <Piece src={src} x={0} y={0} w={s} h={s * tall} />
         {rec ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: s * 0.045 }}>
             <View style={{ width: s * 0.09, height: s * 0.09, borderRadius: p.isRecording ? s * 0.015 : s * 0.05, backgroundColor: p.isRecording ? '#ffffff' : '#ff9c8d' }} />
@@ -231,16 +244,18 @@ function Key({ k, p, w, h, u, portrait }: { k: RailKey; p: HudProps; w: number; 
 /** Un cadran cu ac: scala, titlul de deasupra butucului și ce are dedesubt. */
 function Gauge({ r, x, y, scale, value, color, limit, red, jet, onPress, label, children }: { r: number; x: number; y: number; scale: Scale; value: number | null; color: string; limit?: number; red?: number; jet?: boolean; onPress?: () => void; label?: string; children: ReactNode }) {
   const s = dialBox(r)
-  const face = useMemo(() => faceArt(r, scale, red, jet), [r, scale, red, jet])
+  const face = useMemo(() => faceArt(r, scale, red), [r, scale, red])
   const hand = useMemo(() => needleArt(r, scale, value, color, limit), [r, scale, value, color, limit])
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityLabel={label} accessibilityRole={onPress ? 'button' : undefined} style={{ position: 'absolute', left: x - s / 2, top: y - s / 2, width: s, height: s }}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <Art w={s} h={s} art={face} labels={face.labels} ink={PAINT.cream} />
+        {jet && <Piece src={PIECES.jet} x={s / 2 - r * 0.29} y={s / 2 + r * 0.42} w={r * 0.58} h={r * 0.28} />}
       </View>
       {children}
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <Art w={s} h={s} art={hand} />
+        <Piece src={PIECES.hub} x={s / 2 - r * 0.132} y={s / 2 - r * 0.142} w={r * 0.421} h={r * 0.289} />
       </View>
     </Pressable>
   )
@@ -298,14 +313,14 @@ function FirstDial({ p, r, x, y, rpm, coolant }: { p: HudProps; r: number; x: nu
   const scale = p.gThreshold > 1.5 ? G_HIGH : G_LOW
   return (
     <Gauge r={r} x={x} y={y} scale={scale} value={p.gforce?.g ?? null} color={PAINT.orange} red={p.gThreshold > 0 ? p.gThreshold : undefined} jet onPress={p.onSensitivity} label={t('Forța g')}>
-      <Row r={r} f={-0.35} w={0.6}>
-        <Txt r={r} size={0.2}>{`${gOf(p.gforce?.g)} g`}</Txt>
+      <Row r={r} f={-0.38} w={0.6}>
+        <Txt r={r} size={0.18}>{`${gOf(p.gforce?.g)} g`}</Txt>
       </Row>
       <Row r={r} f={-0.19} w={0.62}>
         <Txt r={r} size={0.11}>G-FORCE</Txt>
       </Row>
-      <Row r={r} f={0.3} w={0.74} box>
-        <Txt r={r} size={0.15}>{`MAX ${gOf(p.gforce?.peak)}`}</Txt>
+      <Row r={r} f={0.29} w={0.66} box>
+        <Txt r={r} size={0.13}>{`MAX ${gOf(p.gforce?.peak)}`}</Txt>
       </Row>
     </Gauge>
   )
@@ -327,7 +342,7 @@ function SpeedDial({ p, r, x, y, compass }: { p: HudProps; r: number; x: number;
   const limit = p.deck?.limit ?? p.speedLimit
   return (
     <Gauge r={r} x={x} y={y} scale={p.speedUnit === 'mph' ? MPH : KMH} value={v} color={PAINT.cream} limit={limit}>
-      <Row r={r} f={-0.25} w={0.76}>
+      <Row r={r} f={-0.29} w={0.76}>
         <Txt r={r} size={0.12}>{t('VITEZĂ SOL')}</Txt>
       </Row>
       <Row r={r} f={0.33} w={0.56} box>
@@ -409,7 +424,10 @@ function Attitude({ p, r, x, y, compass }: { p: HudProps; r: number; x: number; 
           </View>
         )
       })}
-      <Row r={r} f={0.36} w={0.72} box>
+      <Row r={r} f={0.5} w={0.6}>
+        <Txt r={r} size={0.11}>{t('ÎNCLINARE')}</Txt>
+      </Row>
+      <Row r={r} f={0.28} w={0.8} box>
         <Txt r={r} size={0.17} color={lean ? '#ffffff' : LOOK.warn}>{lean ? (compass ? (h == null ? NA : `${h}° ${windOf(h)}`) : t('ÎNCLINARE')) : t('FĂRĂ ORIZONT')}</Txt>
       </Row>
     </Pressable>
@@ -424,7 +442,7 @@ function Lamps({ p, r, dials, y, u }: { p: HudProps; r: number; dials: readonly 
   const faults = linked && obd.dtcs.length > 0
   const lamp = (name: Icon, on: string | null, label: string, onPress?: () => void) => ({ name, on, label, onPress })
   const row = (cx: number, list: ReturnType<typeof lamp>[]) => {
-    const tabs = list.map((l, k) => ({ ...l, a: 90 + ((list.length - 1) / 2 - k) * 23, color: l.on ?? '#34362f' }))
+    const tabs = list.map((l, k) => ({ ...l, a: 90 + ((list.length - 1) / 2 - k) * 23, color: l.on ?? '#2a2b28' }))
     const hit = r * 0.38
     return (
       <View key={cx} pointerEvents="box-none" style={{ position: 'absolute', left: cx - r, top: y - r, width: 2 * r, height: 2 * r }}>
@@ -442,10 +460,12 @@ function Lamps({ p, r, dials, y, u }: { p: HudProps; r: number; dials: readonly 
       </View>
     )
   }
-  const D = r * 0.26
+  const { width: W, height: H } = useWindowDimensions()
+  const D = r * 0.27
+  // stinse, becurile sunt cele din poză; aprinse, se luminează
   const bulb = (x: number, on: string | null, name: Icon, label: string) => (
-    <View key={label} accessible accessibilityLabel={label} style={{ position: 'absolute', left: x - D / 2, top: y - r * 0.82 - D / 2, width: D, height: D, borderRadius: D / 2, borderWidth: D * 0.08, borderColor: on ? '#ffb7a8' : '#191a14', backgroundColor: on ?? '#4a2b20', alignItems: 'center', justifyContent: 'center' }}>
-      <Ionicons name={name} size={D * 0.58} color={on ? '#ffffff' : '#a58f7c'} />
+    <View key={label} accessible accessibilityLabel={label} style={{ position: 'absolute', left: x - D / 2, top: y - r * (H > W ? 0.884 : 0.865) - D / 2, width: D, height: D, borderRadius: D / 2, borderWidth: D * 0.08, borderColor: on ? '#ffb7a8' : 'transparent', backgroundColor: on ?? 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+      {!!on && <Ionicons name={name} size={D * 0.58} color="#ffffff" />}
     </View>
   )
   const [a, b, c] = dials
@@ -470,23 +490,26 @@ function Lamps({ p, r, dials, y, u }: { p: HudProps; r: number; dials: readonly 
 
 /** Comutatoarele: harta mică, alertele și microfonul. */
 function Toggles({ p, at, u }: { p: HudProps; at: { x: number; y: number; w: number; h: number }; u: number }) {
+  const { width: W, height: H } = useWindowDimensions()
   const d = p.deck
-  const w = (at.w - 8 * u) / 3
-  const { h } = at
-  const [up, down] = useMemo(() => [toggleArt(w, h, u, true), toggleArt(w, h, u, false)], [w, h, u])
+  const flat = H > W
+  const w = at.w / 3
+  // în portret, plăcuțe cu led; în landscape, comutatoare cu manetă, ca în poze
+  const ratio = flat ? 112 / 161 : 96 / 206
+  const h = Math.min(at.h - 6 * u, (w - 3 * u) / ratio)
   const list: { icon: Icon; on: boolean; label: string; go?: () => void }[] = [
     { icon: 'map', on: !!p.map?.on, label: t('Harta mică'), go: p.map?.onToggle },
     { icon: d?.muted ? 'notifications-off' : 'notifications', on: !!d && !d.muted, label: t('Alerte'), go: d?.onToggleAlerts },
     { icon: d?.micOn ? 'mic' : 'mic-off', on: !!d?.micOn, label: t('Microfon'), go: d?.onMic }, // i18n-ignore
   ]
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: at.x, top: at.y, width: at.w, height: h, flexDirection: 'row', gap: 4 * u }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: at.x, top: at.y, width: at.w, height: at.h, flexDirection: 'row' }}>
       {list.map((k) => (
-        <Pressable key={k.label} onPress={k.go} disabled={!k.go} hitSlop={{ top: 6 * u, bottom: 8 * u }} accessibilityRole="switch" accessibilityState={{ checked: k.on, disabled: !k.go }} accessibilityLabel={k.label} style={({ pressed }) => ({ width: w, height: h, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 3.5 * u, opacity: pressed ? 0.7 : 1 })}>
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <Art w={w} h={h} art={k.on ? up : down} />
+        <Pressable key={k.label} onPress={k.go} disabled={!k.go} hitSlop={{ top: 6 * u, bottom: 8 * u }} accessibilityRole="switch" accessibilityState={{ checked: k.on, disabled: !k.go }} accessibilityLabel={k.label} style={({ pressed }) => ({ width: w, height: at.h, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+          <View style={{ width: h * ratio, height: h, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: h * (flat ? 0.15 : 0.11) }}>
+            <Piece src={flat ? (k.on ? PIECES.on : PIECES.off) : k.on ? PIECES.up : PIECES.down} x={0} y={0} w={h * ratio} h={h} />
+            <Ionicons name={k.icon} size={h * (flat ? 0.38 : 0.25)} color={k.on ? '#efe7cf' : '#b9b4a0'} />
           </View>
-          <Ionicons name={k.icon} size={Math.min(15 * u, h * 0.27)} color={k.on ? '#fff8e4' : '#23251e'} />
         </Pressable>
       ))}
     </View>
