@@ -8,6 +8,7 @@ import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 
 /**
@@ -35,6 +36,8 @@ object SystemStatus {
       "backgroundRestricted" to if (Build.VERSION.SDK_INT >= 28) am?.isBackgroundRestricted else false,
       "canDrawOverlays" to if (Build.VERSION.SDK_INT >= 23) Settings.canDrawOverlays(ctx) else true,
       "gpsEnabled" to gps,
+      // de când merge telefonul: spune dacă a repornit între timp
+      "uptimeMs" to SystemClock.elapsedRealtime().toDouble(),
     )
   }
 

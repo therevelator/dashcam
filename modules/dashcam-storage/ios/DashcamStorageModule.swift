@@ -135,6 +135,7 @@ public class DashcamStorageModule: Module {
         BackgroundKeeper.shared.start()
       }
     }
+    Function("keepAliveRest") { DispatchQueue.main.async { BackgroundKeeper.shared.rest() } }
     Function("keepAliveStop") { DispatchQueue.main.async { BackgroundKeeper.shared.stop() } }
     Function("keepAliveRunning") { () -> Bool in BackgroundKeeper.shared.running }
 
@@ -275,12 +276,6 @@ public class DashcamStorageModule: Module {
     Function("getThermal") { () -> [String: Int] in
       let map: [ProcessInfo.ThermalState: Int] = [.nominal: 0, .fair: 1, .serious: 3, .critical: 5]
       return ["status": map[ProcessInfo.processInfo.thermalState] ?? 0]
-    }
-
-    AsyncFunction("scanPlates") { (input: String, jobId: String, promise: Promise) in
-      PlateScan.run(input: input, jobId: jobId, onProgress: { [weak self] p in
-        self?.sendEvent("onExportProgress", ["jobId": jobId, "progress": min(1, max(0, p))])
-      }, promise: promise)
     }
 
     AsyncFunction("muteVideo") { (input: String, output: String, promise: Promise) in

@@ -8,15 +8,15 @@ import type { HudProps } from '../types'
 import { hazardArt } from '../dials/art'
 import { Art } from '../dials/SvgArt'
 import { Brackets, type Icon, T } from './parts'
-import { MachineRail, StarRail } from './FilmRail'
+import { MachineRail } from './FilmRail'
 import type { DeckSize, Skin } from './skins'
 
 /** Semnul cu limita de viteză. */
-export function Limit({ value, over, u, dark }: { value: number; over: boolean; u: number; dark?: boolean }) {
+export function Limit({ value, over, u, dark, face }: { value: number; over: boolean; u: number; dark?: boolean; /** fundalul semnului, când tema are altul */ face?: string }) {
   const d = 46 * u
   return (
-    <View style={{ width: d, height: d, borderRadius: d / 2, borderWidth: 5.5 * u, borderColor: '#e3241b', backgroundColor: over ? '#e3241b' : dark ? '#0b202c' : '#fff', alignItems: 'center', justifyContent: 'center' }}>
-      <T size={(value >= 100 ? 14 : 18) * u} color={over || dark ? '#fff' : '#111'} weight="800">
+    <View style={{ width: d, height: d, borderRadius: d / 2, borderWidth: 5.5 * u, borderColor: '#e3241b', backgroundColor: over ? '#e3241b' : (face ?? (dark ? '#0b202c' : '#fff')), alignItems: 'center', justifyContent: 'center' }}>
+      <T size={(value >= 100 ? 14 : 18) * u} color={over || (dark && !face) ? '#fff' : '#111'} weight="800">
         {value}
       </T>
     </View>
@@ -90,7 +90,6 @@ function RecordButton({ p, skin, u }: { p: HudProps; skin: Skin; u: number }) {
 /** Bara de comenzi; fundalul îl desenează tema (railArt). */
 export function Rail(a: { p: HudProps; skin: Skin; z: DeckSize }) {
   if (a.skin.id === 'timemachine') return <MachineRail {...a} />
-  if (a.skin.id === 'starship') return <StarRail {...a} />
   return <PlainRail {...a} />
 }
 
@@ -102,12 +101,12 @@ function PlainRail({ p, skin, z }: { p: HudProps; skin: Skin; z: DeckSize }) {
     <Pressable
       key={key}
       onPress={onPress}
-      hitSlop={5}
+      hitSlop={p.portrait ? 8 : 5}
       accessibilityLabel={label}
       accessibilityRole="button"
       style={({ pressed }) => [{ width: 40 * u, height: 40 * u, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 }, box]}
     >
-      <Ionicons name={icon} size={24 * u} color={color} />
+      <Ionicons name={icon} size={(p.portrait ? 27 : 24) * u} color={color} />
       {deco}
       {key === 'set' && skin.brackets && <Brackets color={skin.pillBorder} u={u} out={-2} />}
     </Pressable>

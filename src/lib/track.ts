@@ -48,13 +48,11 @@ export interface ClipTrack {
   signs?: [number, string][]
   /** valorile OBD-II (cele de pe ecranul principal), câte un rând pe secundă de la start */
   obd?: { keys: ObdKey[]; rows: (number | null)[][] }
-  /** numerele de înmatriculare găsite în clip: [ms de la start, număr] (doar local, opțional) */
-  plates?: [number, string][]
   /** overlay-ul e deja arș în clipul ăsta (ștampila la salvare) */
   stamped?: boolean
   /**
-   * fișier creat după, fără date GPS/senzori (ex. doar pentru numerele găsite într-un clip
-   * care nu avea traseul salvat): start = ora din numele clipului, end = start
+   * fișier creat după, fără date GPS/senzori (de versiunile care căutau numere într-un clip
+   * fără traseul salvat): start = ora din numele clipului, end = start
    */
   bare?: boolean
 }
@@ -101,7 +99,8 @@ export function samplesSince(t: number): TrackSample[] {
 }
 /** probele unui drum neîncheiat, puse la loc la pornire (înaintea celor noi) */
 export function restoreSamples(s: TrackSample[]) {
-  if (!buffer.length) buffer.push(...s.slice(-MAX_SAMPLES))
+  // două drumuri neîncheiate se pun pe rând: cel normal, apoi traseul Offroad de după el
+  if (s.length && (!buffer.length || s[0].t > buffer[buffer.length - 1].t)) for (const x of s.slice(-MAX_SAMPLES)) buffer.push(x)
 }
 
 const MAX_G = 4 * 10 * 3600
@@ -259,6 +258,8 @@ export function trackInfo(clipPathOrUri: string): TrackInfo {
     if (t?.v !== 1 || !Array.isArray(t.samples)) {
       return { track: null, state: 'corrupt', path, size, detail: tr('format necunoscut (v={0})', { 0: String(t?.v) }) }
     }
+    // citirea numerelor de înmatriculare a fost scoasă: ce au salvat versiunile vechi nu mai iese de aici
+    delete (t as { plates?: unknown }).plates
     return { track: t, state: 'ok', path, size }
   } catch (e) {
     return { track: null, state: 'error', path, detail: (e as Error).message }
@@ -281,8 +282,8 @@ export function startFromName(clipPathOrUri: string): number | null {
 export const hasRoute = (t: ClipTrack | null) => !!t && t.samples.length >= 2
 
 /**
- * Completează fișierul de traseu al clipului (ex. numerele găsite, „are overlay”). Dacă clipul
- * n-are fișier (sau e stricat), îl creăm „gol” (bare), ca numerele găsite să nu se piardă.
+ * Completează fișierul de traseu al clipului (ex. „are overlay”). Dacă clipul
+ * n-are fișier (sau e stricat), îl creăm „gol” (bare).
  */
 export function updateTrack(clipPathOrUri: string, patch: Partial<ClipTrack>): boolean {
   try {

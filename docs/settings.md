@@ -21,37 +21,55 @@ What changes during a drive, without opening the menu. Everything is saved and i
 | Zone | Page | What is in it |
 |---|---|---|
 | Recordings | *Trips*, *Clips* | links to the [Recordings screen](recording.md#saving-clips-); back returns to the menu |
-| Recording | *Video and image* | modes, automatic night mode, bitrate, stabilization, photos, exposure, horizon level, *Advanced* |
+| Recording | *Recording* 🧪 | Auto-record, Auto-resume, quality, clip length, storage limit, minimum battery. Nothing else is needed for filming |
 | | *Impact and saving* | impact sensitivity (driving, Parking), accident detection, double / triple tap, seconds after the event |
-| | *Storage* | loop size, parking clips, minimum free space, SD card, gallery, how long data is kept |
-| | *Export and privacy* | overlay for clips and photos, plates and blur, sound, clip fingerprints |
+| | *Export and privacy* | overlay for clips and photos, plate blur, sound, clip fingerprints |
 | At the wheel | *Speed, limits and signs* | alerts off, speed beep, one tolerance for map and signs, map limit, sign recognition |
 | | *Log and score* | trip log, trip summary, braking, acceleration, potholes, barometer, fatigue, car axis under *Advanced* |
+| | *Navigation* 🧪 | link to the place and trail search, on the camera or Offroad screen; not shown in Parking |
 | | *Offroad*, *Dashboard* | Offroad options; link to the dashboard |
-| Parking | *Parking and auto start* | detection, alerts, quiet hours, charger, Bluetooth |
+| Parking | *Parking* | switching by itself after standing still, detection, alerts, quiet hours |
 | Connections | *OBD-II*, *OBD screen* | adapter, errors, values on the camera screen; link to the OBD screen |
 | | *Telegram* | connecting the bot, which messages go out |
 | | *Live and Monitoring* | when Live runs, who can watch, what they see, someone else driving |
 | App | *Screen and theme* | theme, how much shows, top bar, orientation, brightness, camera off |
-| | *System* | language, units, *Downloads*, heat, cameras, sensors, about |
+| | *System* | language, phone role and setup 🧪, units, *Downloads*, heat, cameras, sensors, about |
 | | *System status*, *Send log* | links |
+| | *Recording: advanced* 🧪 | modes, automatic night mode, bitrate, stabilization, photos, exposure, horizon level, parking clips, minimum free space, SD card, gallery, how long data is kept, *Advanced* |
 
 - **How much shows on the camera screen**: *Little* (Drive HUD preset), *Everything* (Telemetry preset, compass on), *Text only*, or *My choice*, which opens one switch per value.
 - **Downloads** (*System*): the maps for Offroad and navigation, the speed limit map and the sign model, each with its size and what it is for. The other pages link here.
 - Settings from older versions are carried over once at start (`unifyOld` in `src/lib/settings.ts`).
-- **Search** at the top: rows built with the `ui.tsx` components (`Row`, `ToggleRow`, `ChoiceRow`, `FieldRow`, `TextButton`) hide themselves when they do not match; empty sections disappear.
+- **Search** at the top: rows built with the `ui.tsx` components (`Row`, `ToggleRow`, `ChoiceRow`, `FieldRow`, `TextButton`) hide themselves when they do not match; empty sections disappear. Entries that open another screen (*Clips*, *Trips*, *Navigation*, *OBD screen*, *Dashboard*, *System status*, *Send log*) are matched by name and description and listed first. 🧪
 - **Modes** are Day, Night and Parking. Modes made by hand (*+ New mode*, *Duplicate*) are gone; saved ones are dropped at the first start and an active one becomes Day, or Parking if it was a parking mode.
-- **Advanced** 🧪 is a folded section at the end of a page: high-resolution codecs (Android) and HDR video in *Video and image*, the diagnostic mode under signs, the car axis in *Log and score*, silent messages and Chat ID in *Telegram*, heat protection steps in *System*. Search finds what is inside (`folded` on `Section` in `ui.tsx`).
+- **Advanced** 🧪 is a folded section at the end of a page: high-resolution codecs (Android) and HDR video in *Recording: advanced*, the diagnostic mode under signs, the car axis in *Log and score*, silent messages and Chat ID in *Telegram*, heat protection steps in *System*. Search finds what is inside (`folded` on `Section` in `ui.tsx`).
 - The layout is configurable and saved: OBD values (how many, style, theme), overlay choices, front camera window position (resettable).
 - `settings.json` is also written to `settings.bak.json`; if the main file is broken, the copy is loaded.
 
 ## Language
 
-English by default. On first start a language screen (English preselected); later *Settings → System → Language*. Romanian and English. Details for developers: [build.md](build.md#translations).
+English by default. On first start a language screen (the phone's language preselected); later *Settings → System → Language*. Romanian and English. Details for developers: [build.md](build.md#translations).
+
+## Phone role and setup 🧪
+
+The first start asks which phone it is (`src/screens/SetupScreen.tsx`, values in `src/lib/role.ts`). The role only sets starting values; every setting stays in the menu.
+
+| | Everyday phone | Left in the car |
+|---|---|---|
+| Quality, clip length | 1080p, 3 min | same |
+| Storage limit | a quarter of the free space, 8–32 GB | half of it, 8–128 GB |
+| Minimum battery | 20 % | 10 % |
+| Gallery copy (Android) | on | off |
+| Opens by itself on the charger (Android) | off | on |
+| Extra steps | | where to put it, Telegram |
+
+- *Settings → System → This phone*: change the role, *Go back to the previous settings* (the values before the last change), *Run setup again*. Existing installs skip the setup and keep their values.
+- **Test recording**: ten real seconds through the normal recorder (`src/lib/probe.ts`), no trip and no alert.
+- **Opens by itself on the charger** (`AutoOpen.kt`): when power arrives, or after the phone restarts plugged in. Needs *Display over other apps* and no screen lock. It only opens the app; Auto-record starts filming when the car moves. If the app was killed, the system decides when to run the job, usually soon after charging starts. Closed from recents, it stays closed for two hours. After *Force stop* Android runs nothing until the app is opened by hand.
 
 ## System status
 
-*Settings → System status*: checklist with a *Fix* button for each item: camera, microphone (only if a mode records sound), location (+ precise on iPhone), GPS on, battery optimization and Samsung "Restricted", power saving, display over other apps, notifications (Android 13+), space, SD card. Shown once after the first-start permissions (and once after an update). Red items also appear in the startup check.
+*Settings → System status*: checklist with a *Fix* button for each item: camera, microphone (only if a mode records sound), location (+ precise), GPS on, battery optimization and Samsung "Restricted", power saving, display over other apps, notifications (Android 13+), space, Impact and Saved over half of the space, the last interruption, SD card. The setup shows what is not green; existing installs saw it once. Red items also appear in the startup check.
 
 ## Widget and shortcuts
 

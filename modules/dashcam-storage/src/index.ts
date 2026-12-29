@@ -77,6 +77,7 @@ interface NativeModule {
   setWidgetRecording(recording: boolean): void
   keepAliveStart?(title: string, text: string, stopLabel: string | null): void
   keepAliveStop?(): void
+  keepAliveRest?(): void
   keepAliveRunning?(): boolean
   takePendingAction(): string | null
   blurVideoSupported?(): boolean
@@ -91,11 +92,13 @@ interface NativeModule {
   frameStats?(input: string): Promise<FrameStats>
   debugNativeLog?(maxLines: number, level: string): Promise<string>
   exitReasons?(): string[]
+  setAutoOpen?(on: boolean): void
   videoThumbnail?(input: string, output: string, atMs: number): boolean
   isPlugged?(): boolean | null
   systemStatus?(): NativeSystemStatus | null
   captureScreen?(output: string, quality: number, cameraImage: string | null): Promise<{ path: string; width: number; height: number }>
   interfaceOrientation?(): Promise<'portrait' | 'portraitUpsideDown' | 'landscapeLeft' | 'landscapeRight' | 'unknown'>
+  cutouts?(): number[][]
   uiFramesWatch?(on: boolean): void
   uiFrames?(): { ms: number; frames: number; stuckMs: number } | null
   previewPixels?(maxSide: number): Promise<{ width: number; height: number; rgba: Uint8Array } | null>
@@ -122,7 +125,6 @@ interface NativeModule {
   concurrentCameraInfo?(): { api: number; feature: boolean; sets: string[] } | null
   playAlarm?(count: number, toneMs: number, gapMs: number, maxVolume: boolean): boolean
   getThermal?(): { batteryTempC: number | null; status: number | null; headroom?: number | null }
-  scanPlates?(input: string, jobId: string): Promise<{ ms: number; text: string }[]>
   muteVideo?(input: string, output: string): Promise<string>
   evidenceKey?(): Promise<EvidenceKey>
   evidenceSign?(text: string): Promise<string>
@@ -329,6 +331,16 @@ export const keepAlive = {
       native?.keepAliveStop?.()
     } catch {}
   },
+  /** iPhone: pe loc de mult, urmărire rară până pleacă mașina. false = versiunea asta nu știe */
+  rest(): boolean {
+    try {
+      if (!native?.keepAliveRest) return false
+      native.keepAliveRest()
+      return true
+    } catch {
+      return false
+    }
+  },
   running(): boolean {
     try {
       return native?.keepAliveRunning?.() ?? false
@@ -445,14 +457,6 @@ export function concurrentStreamLimit(cameraId: string): { width: number; height
   }
 }
 
-export const scanPlatesAvailable = () => !!native?.scanPlates
-
-/** Numerele de înmatriculare din clip, cu momentul apariției (ms de la începutul clipului). */
-export function scanPlates(input: string, jobId: string): Promise<{ ms: number; text: string }[]> {
-  if (!native?.scanPlates) return Promise.reject(new Error(t('Modulul nativ lipsește')))
-  return native.scanPlates(input, jobId)
-}
-
 /**
  * Temperatura bateriei (°C, doar Android) și starea termică a sistemului
  * (0 normal, 1 ușoară, 2 moderată, 3 severă, 4 critică, 5 urgență, 6 oprire; iOS: 0/1/3/4).
@@ -496,6 +500,8 @@ export interface NativeSystemStatus {
   canDrawOverlays: boolean | null
   /** GPS-ul (furnizorul gps) e pornit */
   gpsEnabled: boolean | null
+  /** de când e pornit telefonul, ms */
+  uptimeMs?: number
 }
 
 export type SystemSettingKind = 'battery' | 'overlay' | 'powerSave' | 'location' | 'notifications' | 'storage' | 'app'
@@ -705,6 +711,15 @@ export async function interfaceOrientation() {
   return native.interfaceOrientation()
 }
 
+/** Android: decupajele ecranului, [x, y, lățime, înălțime] în dp; gol dacă nu are sau modulul nu știe. */
+export function topCutouts(): number[][] {
+  try {
+    return native?.cutouts?.() ?? []
+  } catch {
+    return []
+  }
+}
+
 /** Stocare securizată (Android Keystore + AES-GCM / iOS Keychain). */
 export function setSecureValue(key: string, value: string): boolean {
   try {
@@ -725,6 +740,15 @@ export function getSecureValue(key: string): string | null {
 /** ultimele rânduri din jurnalul sistemului, doar ale aplicației noastre; '' = nu se poate citi */
 export function nativeDebugLog(maxLines: number, level: 'D' | 'W'): Promise<string> {
   return Promise.resolve(native?.debugNativeLog?.(maxLines, level) ?? '').catch(() => '')
+}
+
+/** Android: la încărcător sau după repornire, aplicația se deschide singură (cere „Afișare peste alte aplicații”) */
+export function setAutoOpen(on: boolean) {
+  try {
+    native?.setAutoOpen?.(on)
+  } catch (e) {
+    console.warn('Deschiderea la încărcător', e)
+  }
 }
 
 /** de ce s-a închis aplicația ultimele dăți (Android 11+) */

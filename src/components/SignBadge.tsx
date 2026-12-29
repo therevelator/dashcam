@@ -173,10 +173,12 @@ interface ChipsProps {
   size?: number
   /** limita vine din hartă și e dedusă din tipul drumului: un „~” mic lângă semn */
   estimated?: boolean
+  /** unul sub altul, pe marginea ecranului: lățimea rămâne aceeași și cu două semne */
+  column?: boolean
 }
 
 /** Varianta mică, lângă viteză: limita + ultimul semn, după ce au stat câteva secunde mari. */
-export function SignChips({ sign, limit, over, size = 44, estimated }: ChipsProps) {
+export function SignChips({ sign, limit, over, size = 44, estimated, column }: ChipsProps) {
   const other = sign && !sign.limit ? sign : null
   const freshLimit = useFresh(limit)
   const freshOther = useFresh(other)
@@ -184,7 +186,7 @@ export function SignChips({ sign, limit, over, size = 44, estimated }: ChipsProp
   const o = other && !freshOther ? other : null
   if (!l && !o) return null
   return (
-    <View pointerEvents="none" style={styles.chips}>
+    <View pointerEvents="none" style={[styles.chips, column && { flexDirection: 'column' }]}>
       {l ? (
         <View>
           <PopIcon classId={l.classId} size={size} halo={over} pop={false} />

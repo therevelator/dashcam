@@ -19,11 +19,12 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 - 🧪 **Auto exposure** measured on the road, or your own value; zoom up to 3x; photos at full resolution.
 - 🧪 **Background**: Android keeps filming with another app open or the screen off; iPhone keeps the trip, not the video.
 - 🧪 **Camera off**: map, sensor dashboard or OBD dashboard instead of the picture; Record then keeps the trip without video.
-- 🧪 **Care for the phone**: heat protection in steps, clean stop when power is lost, start with the charger or the car's Bluetooth, SD card, recovery of a trip after a crash.
+- 🧪 **Care for the phone**: heat protection in steps, SD card, recovery of a trip after a crash.
+- 🧪 **Films by itself**: starts when the car moves, goes on while you stand, resumes after a stop, recovers when the camera gets stuck, and stops at the battery level you choose.
 
 ### Driving ([docs](docs/driving.md))
 
-- ✅ **Day, Night and Parking modes**, plus your own; Day and Night can switch by themselves.
+- ✅ **Day, Night and Parking modes**; Day and Night can switch by themselves.
 - 🧪 **Speed limit** from signs read by the camera and an offline map of Romania, with a beep and colours over the limit.
 - 🧪 **Traffic signs** recognised on the phone, with a button in *Quick access*; they turn off by themselves if the phone cannot keep up.
 - ✅ / 🧪 **Trips**: route, speeds, stops, traffic, events; export as PDF, ZIP, GPX, CSV, JSON or text.
@@ -36,13 +37,15 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 - **Peaks and landmarks** named over the Offroad camera and on the horizon of the 3D map.
 - **Offline topographic map** of Romania with track grades and contour lines, in 2D or 3D; areas of other countries.
 - **Offline navigation** in Romania, by car and on foot: search, marked trails, spoken turns.
-- **Way back** along the road you came on, with a large arrow over the camera, in every driving mode.
+- **Way back** along the road you came on, with a large arrow over the camera, in every driving mode, along any recorded track, from any place on it, also days later.
+- **Tent and car** saved as places, follow an older track or an imported GPX.
 - **Small map** over the camera picture; touch and hold it to move it anywhere.
 
 ### Parking ([docs](docs/parking.md))
 
 - ✅ / 🧪 Person (iPhone) or motion (Android) detection, tilt and hit detection, with a clip of what happened.
-- 🧪 Alerts filtered against false alarms; the **P** button, or by itself after 5 minutes standing; the trip continues if you are back within 20 minutes.
+- 🧪 Alerts filtered against false alarms; the **P** button; the trip continues if you are back within 20 minutes.
+- 🧪 Switches to Parking by itself after 5, 10 or 15 minutes standing still, back when you drive off.
 - 🧪 Parking clips have their own space and clean up by themselves.
 
 ### Car and sensors
@@ -60,7 +63,7 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 
 ### Screen and settings ([settings](docs/settings.md), [themes](docs/themes.md), [tablet](docs/tablet.md))
 
-- 🧪 Nine themes: Slate (default), Glass, Carbon, Neon, Retro, Military, Time Machine, Starship, Classic; ✅ or text only.
+- 🧪 Nine themes: Slate (default), Glass, Carbon, Neon, Retro, Military, Time Machine, Classic, Avionics (old cockpit, with a green head-up overlay that follows the real horizon); ✅ or text only.
 - 🧪 **Quick access** for what changes during a drive, with *Save clip* and *OBD screen* as big green tiles.
 - 🧪 Settings on 13 pages, one *Downloads* list. ✅ Searchable menu, English and Romanian, *System status* with *Fix* buttons. 🧪 Tablet layout.
 
@@ -70,15 +73,16 @@ The short version. Every step, with the exact names on screen, is in [docs/user-
 
 | I want to | Steps |
 |---|---|
-| [Start for the first time](docs/user-flows.md#1-first-start-) | language → permissions → *System status*, *Fix* what is not green → camera |
-| [Record a drive](docs/user-flows.md#2-record-a-drive-) | **Record** → drive → Record again → *Trip summary* |
+| [Start for the first time](docs/user-flows.md#1-first-start-) | language → which phone it is → permissions → *Fix* what can stop recording → test recording → camera |
+| [Record a drive](docs/user-flows.md#2-record-a-drive-) | Open the app → drive (starts by itself 🧪, or press **Record**) → Record again → *Trip summary* |
 | [Save a clip](docs/user-flows.md#3-save-a-clip-) | triple tap, or *Quick access → Save clip* |
 | [Leave the phone watching the parked car](docs/user-flows.md#4-park-and-leave-the-phone-watching-) | **P** → leave → alert on Telegram → **Resume driving**, or just drive off |
 | [Send a clip](docs/user-flows.md#5-find-and-send-a-clip-) | *Menu → Clips* → share → overlay, blur or evidence pack |
 | [Look at a trip](docs/user-flows.md#6-look-at-a-trip---) | *Menu → Trips* → trip → PDF, ZIP, GPX… |
 | [Change the screen](docs/user-flows.md#7-change-what-is-on-screen-) | *Quick access* → switches, theme; map button for the small map |
 | [Drive without the camera](docs/user-flows.md#8-drive-with-the-camera-off-) | camera button → map, sensors or OBD → Record for the trip only |
-| [Go offroad](docs/user-flows.md#10-offroad-track-) | [download the maps](docs/user-flows.md#9-download-the-maps-) → *Quick access → Offroad mode* → *Set to zero* → drive → *Finish* |
+| [Go offroad](docs/user-flows.md#10-offroad-track-) | [download the maps](docs/user-flows.md#9-download-the-maps-) → *Quick access → Offroad mode* → *Set to zero* → drive → *Stop* |
+| [Camp overnight and drive back](docs/user-flows.md#10-offroad-track-) | *Stop* → close the app → in the morning *Offroad → Backtrack* → pick the track → follow the blue arrow |
 | [See the names of the peaks](docs/user-flows.md#10-offroad-track-) | download *Navigation, Romania* → Offroad → mountain button |
 | [Navigate](docs/user-flows.md#11-navigate-to-a-place-) | *Quick access → Navigation* → search → option → *Start navigation* |
 | [Go back the way I came](docs/user-flows.md#12-find-the-way-back-) | *Quick access → Show the way back* → follow the blue arrow |
@@ -123,11 +127,12 @@ IronGate Drive e o aplicație de dashcam pentru Android și iPhone. Interfața e
 
 | Vreau să | Pași |
 |---|---|
-| Înregistrez un drum | **Record** → conduc → Record din nou → rezumatul călătoriei |
+| Înregistrez un drum | deschid aplicația → conduc (pornește singură 🧪, sau apăs **Record**) → Record din nou → rezumatul călătoriei |
 | Salvez un clip | triplu tap pe imagine sau *Acces rapid → Salvează clipul* |
-| Las telefonul de pază în parcare | **P** → plec → alertă pe Telegram → **Reia condusul** sau pornesc pur și simplu |
+| Las telefonul de pază în parcare | **P** (sau singur, după 10 minute pe loc) → plec → alertă pe Telegram → **Reia condusul** sau pornesc pur și simplu |
 | Trimit un clip | *Meniu → Clipuri* → partajare → overlay, blur sau pachet de probe |
-| Merg offroad | descarc hărțile → *Acces rapid → Mod Offroad* → *Pune la zero* → conduc → *Încheie* |
+| Merg offroad | descarc hărțile → *Acces rapid → Mod Offroad* → *Pune la zero* → conduc → *Stop* |
+| Dorm la cort și mă întorc | *Stop* → închid aplicația → dimineața *Offroad → Întoarcere* → aleg traseul → urmez săgeata albastră |
 | Văd numele vârfurilor | descarc fișierul *Navigație, România* → Offroad → butonul cu munte |
 | Navighez fără semnal | *Acces rapid → Navigație* → caut → aleg varianta → *Pornește navigația* |
 | Mă întorc pe unde am venit | *Acces rapid → Arată drumul înapoi* → urmez săgeata albastră |

@@ -6,8 +6,8 @@ Day / Night / Parking plus any modes you create. Each mode has: screen brightnes
 
 - Day and Night share the recording settings (camera, resolution etc.); Night adds +1 EV. Neither changes the screen brightness by default.
 - **Auto night** (`autoNight`): switches Day ↔ Night by the sun position.
-- 🧪 **Nothing starts by itself when the app opens**, neither driving nor Parking: you press Record or P (`resetAtLaunch`). If the app was closed in Parking it opens in a driving mode, not recording. The optional start by charger or car Bluetooth reacts only to a new connection, not to one that already existed.
-- 🧪 Five minutes at 0 km/h while recording switch to Parking, and driving off switches back to Day/Night and records, see [parking.md](parking.md).
+- 🧪 **Opening the app starts nothing**, neither driving nor Parking (`resetAtLaunch`). If the app was closed in Parking it opens in a driving mode, not recording. Recording starts when the car moves (*Auto-record*), see [recording.md](recording.md#starting-resuming-stopping-).
+- 🧪 Five minutes at 0 km/h pause the trip; recording goes on. Driving off continues the trip, or starts a new one after 20 min.
 
 ## Speed limit
 
@@ -21,7 +21,7 @@ Priority order: **accepted sign (yellow temporary signs included) > explicit map
   - The journal says which limits were ignored and whether they were too low or did not fit the road. Map limits are no longer listed there as signs.
   - Known gap: roadworks on a motorway whose first sign is directly 80 or less show the map limit until the second post.
 - **Offline speed map** 🧪: built from OpenStreetMap by `tools/speed-map/` (workflow `speed-map.yml`, monthly), published in release `speed-map-ro-v1` (Romania, ~18.6 MB). Downloaded automatically on first need. Roads without `maxspeed` get the legal Romanian limit, marked with `~`. *Settings → Speed, limits and signs → Check here* shows the limit at your position. 🧪 Service roads (factory yards, parking lots; often 5 km/h) are not matched above about 40 km/h, so their limit does not reach the road next to them.
-- **Traffic sign recognition** (Android 8+ and iPhone): local model (YOLOv8n detector + classifier, 81 classes, trained on the Europe set). Downloaded from release `signs-model-v4` or newer (falls back to older ones). 🧪 At every app start the app looks for a newer model and gets it in the background (`src/lib/modelUpdates.ts`), see [build.md](build.md#newer-models). Current limit shown as a round sign; last sign next to it. Off in Parking. *Settings → Speed, limits and signs → Test the model* runs a self test. Status pill appears when something is wrong. Worked offline on the test clip; on the phones it has had problems in the past.
+- **Traffic sign recognition** (Android 8+ and iPhone): local model (YOLOv8n detector + classifier, 81 classes, trained on the Europe set). Downloaded from release `signs-model-v4` or newer (falls back to older ones). 🧪 At every app start the app looks for a newer model and gets it in the background (`src/lib/modelUpdates.ts`), see [build.md](build.md#newer-models). Current limit shown as a round sign; last sign next to it. Off in Parking. *Settings → Speed, limits and signs → Test the model* runs a self test. 🧪 A pill says *Signs on* while signs are being analysed, or why they are not (tap it for the diagnostic view). 🧪 If the first download fails, the app tries again by itself every 10 minutes while signs are on; *Delete* the model also turns signs off. 🧪 When the camera gives no frames for 10 s, signs are read from the picture on the screen (`src/lib/signsWatch.ts`; check: `tools/signs-model/check_signs_watch.mts`); time spent in the background no longer counts. Worked offline on the test clip; on the phones it has had problems in the past.
   - Every sign in a frame counts (up to 4 boxes), so a limit on the same pole as a pedestrian crossing is not lost.
   - Yellow / orange (temporary) signs: when a crop is ≥ 12% yellow, it is classified a second time with the yellow turned white, and the better result wins.
   - LED limits and yellow limits that the model reads as "advisory" plates count as normal limits.
@@ -53,7 +53,7 @@ Priority order: **accepted sign (yellow temporary signs included) > explicit map
 ## Trips ✅ / 🧪
 
 - 🧪 **Way back and 3D map** in Quick access, in Day and Night: a big see-through blue arrow over the camera picture, towards the road you came on, see [offroad.md](offroad.md#backtrack) and [offroad-map.md](offroad-map.md#3d).
-- 🧪 Offroad sets the normal trip aside. At *Finish* it is closed as of the moment Offroad began; what was measured in between belongs to the track, see [offroad.md](offroad.md). Nothing records again until you start it.
+- 🧪 Offroad sets the normal trip aside. At *Stop* it is closed as of the moment Offroad began; what was measured in between belongs to the track, see [offroad.md](offroad.md). Nothing records again until you start it.
 - A trip starts when you drive and ends after 3 min stopped (5 min to resume; traffic lights and charging do not end it).
 - *Recordings → Trips*: map with event markers, speed/altitude profile, speed bands, departure → arrival addresses, acceleration chart, traffic jams (average under 15 km/h for ≥ 2 min and 150 m, red stripes on the map).
 - Average speed = distance / total duration; *Moving average* separately.
@@ -65,7 +65,7 @@ Priority order: **accepted sign (yellow temporary signs included) > explicit map
 
 ## Journal
 
-Every trip, everything except video: events with time to the second and place, stops with duration and Google Maps link, signs, Stop/Yield checks, temperatures, battery, power, plates, clips, OBD values. Exports: see Trips. Stored in `Documents/journal/`.
+Every trip, everything except video: events with time to the second and place, stops with duration and Google Maps link, signs, Stop/Yield checks, temperatures, battery, power, clips, OBD values. Exports: see Trips. Stored in `Documents/journal/`.
 
 ## Driver score
 

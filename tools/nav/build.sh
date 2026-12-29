@@ -6,6 +6,6 @@ PBF=$(realpath "$1")
 OUT=$(realpath "$2")
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
-python "$here/places.py" "$PBF" "$work/places.tsv" "$work/trails.tsv" | tee "$OUT/stats.txt"
+python "$here/places.py" "$PBF" "$work/places.tsv" "$work/trails.tsv" "$work/houses.tsv" | tee "$OUT/stats.txt"
 python "$here/graph.py" "$PBF" "$work"
 python "$here/pack.py" "$work" "$OUT" | tee -a "$OUT/stats.txt"

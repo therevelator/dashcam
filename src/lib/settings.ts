@@ -1,4 +1,5 @@
 import type { CarColor } from './offroadCar'
+import type { Role, RoleValues } from './role'
 import type { MiniMapPos } from './miniPlace'
 import type { TileId, TileMode } from './offroadTiles'
 import type { ObdKey } from './obd/pids'
@@ -71,7 +72,7 @@ export interface Mode {
 export interface AppSettings {
   modes: Mode[]
   activeModeId: string
-  /** (vechi) limita unică pentru buclă; acum limita depinde de rezoluție: loopGb4k / loopGb1080 */
+  /** (vechi) limita unică pentru buclă; acum loopGb4k / loopGb1080, mereu egale (o singură setare pe ecran) */
   maxLoopStorageGb: number
   /** limita buclei când filmăm peste 1080p (2K / 4K / 8K), în GB */
   loopGb4k: number
@@ -124,7 +125,9 @@ export interface AppSettings {
   /** orientarea ecranului (și a clipurilor): automat după telefon, portret sau landscape blocat */
   orientation: 'auto' | 'portrait' | 'landscape'
   /** tema interfeței de pe ecranul camerei */
-  uiTheme: 'slate' | 'glass' | 'carbon' | 'neon' | 'retro' | 'military' | 'timemachine' | 'starship' | 'classic'
+  uiTheme: 'slate' | 'glass' | 'carbon' | 'neon' | 'retro' | 'military' | 'timemachine' | 'classic' | 'avionics'
+  /** tema Avionics: overlay-ul verde de peste imagine, oprit sau cât de tare se vede */
+  avionicsHud: 'off' | 'dim' | 'normal' | 'bright'
   /**
    * ce se vede în banda de sus: collapsed (REC, camera și pictograme, restul la
    * atingere) sau permanent (toate butoanele, mereu)
@@ -146,6 +149,8 @@ export interface AppSettings {
   autoNight: boolean
   batterySaver: BatterySaverSettings
   autoRecord: AutoRecordSettings
+  /** scos din priză și la atâtea procente sau mai jos: filmarea se oprește și nu pornește nimic nou (nici traseu Offroad) */
+  minBatteryPct: number
   parking: ParkingSettings
   signs: SignsSettings
   speedMap: SpeedMapSettings
@@ -200,7 +205,28 @@ export interface AppSettings {
   hudPreset: HudPreset
   /** o dată: Live are „Când merge” separat pentru Parcare și condus */
   liveWhenMigrated?: boolean
+  /** telefonul de zi cu zi sau unul lăsat în mașină (vezi role.ts); lipsă = nealeasă */
+  role?: Role
+  /** valorile de dinainte de ultima alegere a rolului, pentru „Revino la setările dinainte” */
+  roleBefore?: { role?: Role; values: RoleValues }
+  /** Android: aplicația se deschide singură la încărcător sau după repornirea telefonului */
+  autoOpen?: boolean
+  /** configurarea de la prima pornire: terminată, și pasul la care a rămas */
+  setupDone?: boolean
+  setupStep?: string
+  /** sunetul a fost întrebat la configurare */
+  setupSound?: boolean
+  /** o dată: o singură limită pentru buclă, la orice rezoluție */
+  loopOneMigrated?: boolean
 }
+
+/** overlay-ul verde din tema Avionics */
+export const AVIONICS_HUD_OPTIONS: { value: AppSettings['avionicsHud']; label: string }[] = [
+  { value: 'off', label: 'Oprit' }, // i18n-ignore: tradus la afișare
+  { value: 'dim', label: 'Discret' }, // i18n-ignore: tradus la afișare
+  { value: 'normal', label: 'Normal' },
+  { value: 'bright', label: 'Puternic' }, // i18n-ignore: tradus la afișare
+]
 
 /** opțiunile temelor (Setări și Acces rapid); textele se traduc la afișare */
 export const TOP_BAR_OPTIONS: { value: AppSettings['topBar']; label: string }[] = [
@@ -272,12 +298,8 @@ export interface OverlaySettings {
   obd?: boolean
 }
 
-/** Numerele de înmatriculare găsite în clipuri, salvate doar pe telefon, lângă clip. */
+/** Numerele de înmatriculare ale altora: doar ascunse, nu se citesc și nu se salvează. */
 export interface PlatesSettings {
-  /** se pot căuta și salva (din detaliile clipului) */
-  save: boolean
-  /** caută automat în fiecare clip salvat / de impact (durează, consumă baterie) */
-  autoOnSave: boolean
   /** numerele altora pixelate în ce pleacă singur din telefon: cadrele Live și clipurile trimise pe Telegram */
   blurOutgoing: boolean
 }
@@ -327,11 +349,16 @@ export interface SensorSettings {
 }
 
 
+/** cum e ținut ecranul cât merge traseul; numele din ScreenOrientation.OrientationLock */
+export type HeldScreen = 'PORTRAIT_UP' | 'PORTRAIT_DOWN' | 'LANDSCAPE_LEFT' | 'LANDSCAPE_RIGHT'
+
 /** Modul Offroad: busolă mare, înclinare, traseu cu întoarcere, obstacole marcate */
 export interface OffroadSettings {
   enabled: boolean
   /** mount = în suport; free = în buzunar, pe scaun, în mână: înclinarea și busola telefonului nu spun nimic despre mașină */
   phoneIn: 'mount' | 'free'
+  /** ecranul blocat de la pornirea traseului până la Stop, ca ruliul și tangajul să nu sară; ținut minte și după o repornire */
+  held: HeldScreen | null
   /** mașina ta: desenul de pe înclinometre (src/lib/offroadCar.ts) și tracțiunea; null = nespus, nu ghicim din model */
   vehicle: { id: string | null; /** marca și modelul scrise de om, când nu sunt în listă; `id` e atunci o formă generală */ name?: string; color: CarColor; drive: 'fwd' | 'rwd' | '4x4' | null }
   /** ce se vede pe ecranul Offroad */
@@ -382,8 +409,6 @@ export interface JournalSettings {
   route: boolean
   /** temperaturi și baterie pe parcurs */
   temps: boolean
-  /** numerele de înmatriculare găsite în clipurile drumului */
-  plates: boolean
   /** câte zile păstrăm jurnalele; 0 = pentru totdeauna */
   keepDays: number
 }
@@ -392,8 +417,6 @@ export interface JournalSettings {
 export interface PrivacySettings {
   /** după câte zile telemetria brută (forța g pe axe, valorile OBD pe secundă) se scoate din traseele clipurilor; 0 = niciodată */
   rawTelemetryDays: number
-  /** după câte zile numerele de înmatriculare citite se șterg din trasee; 0 = niciodată */
-  platesDays: number
   /** lanțul de amprente SHA-256 la fiecare segment (pentru pachetul de probă) */
   integrity: boolean
   /** clipurile trimise din aplicație pleacă fără sunet (pachetul de probă păstrează originalul) */
@@ -480,19 +503,10 @@ export interface BatterySaverSettings {
 }
 
 export interface AutoRecordSettings {
-  /** pornește înregistrarea când se pune telefonul la încărcat */
-  onCharger: boolean
-  /** pornește când se conectează Bluetooth-ul mașinii */
-  onBluetooth: boolean
-  /** numele dispozitivului Bluetooth al mașinii ('' = orice dispozitiv audio Bluetooth) */
-  btDevice: string
-  /** oprește înregistrarea când se scoate încărcătorul / se deconectează mașina (nu în parcare) */
-  stopOnDisconnect: boolean
-  /**
-   * oprire grațioasă: câte secunde mai înregistrăm după ce pică alimentarea; dacă revine
-   * în intervalul ăsta (o sughițare de cablu), înregistrarea merge mai departe
-   */
-  graceSec: number
+  /** Auto-record: filmarea pornește singură când mașina pleacă */
+  start: boolean
+  /** Auto-resume: după o oprire, filmarea reia singură la plecare, în cel mult 30 min */
+  resume: boolean
 }
 
 export interface ParkingSettings {
@@ -516,8 +530,8 @@ export interface ParkingSettings {
   liveLink: boolean
   /** butonul Parcare: dacă reiei condusul în atâtea minute, călătoria continuă (oprirea e o pauză) */
   resumeMin: number
-  /** la condus, după atâtea minute pe loc se trece singur pe Parcare; 0 = niciodată */
-  autoMin: number
+  /** după atâtea minute pe loc trece singură pe Parcare; 0 = doar din buton */
+  autoMin: 0 | 5 | 10 | 15
   /** cât loc au clipurile din parcare; peste, cele mai vechi se șterg singure */
   maxGb: number
   /** migrarea la alertele „inteligente” (presenceSec 5 -> 8) s-a făcut */
@@ -703,7 +717,7 @@ export const defaultSettings = (): AppSettings => ({
   activeModeId: 'zi',
   maxLoopStorageGb: 8,
   loopGb4k: 16,
-  loopGb1080: 8,
+  loopGb1080: 16,
   postEventSec: 15,
   tapToSave: true,
   doubleTapShot: true,
@@ -719,11 +733,14 @@ export const defaultSettings = (): AppSettings => ({
   highResCodecs: false,
   videoBitrate: 'auto',
   permissionsAsked: false,
+  // scris de la început: altfel o configurare întreruptă ar părea o instalare veche
+  setupDone: false,
   storageLocation: 'internal',
   // pe iOS clipurile stau în aplicație (și în Fișiere → IronGate Drive); galeria e doar la cerere
   copyToGallery: Platform.OS !== 'ios',
   orientation: 'auto',
   uiTheme: 'slate',
+  avionicsHud: 'normal',
   topBar: 'collapsed',
   // instalare nouă: tot ce au panourile de jos (presetul Telemetry)
   hudPreset: 'telemetry',
@@ -759,7 +776,8 @@ export const defaultSettings = (): AppSettings => ({
   tripSummary: true,
   autoNight: true,
   batterySaver: { enabled: true, afterSec: 30, brightness: 0.3 },
-  autoRecord: { onCharger: false, onBluetooth: false, btDevice: '', stopOnDisconnect: true, graceSec: 10 },
+  autoRecord: { start: true, resume: true },
+  minBatteryPct: 10,
   parking: {
     detection: true,
     presenceSec: 8,
@@ -771,7 +789,7 @@ export const defaultSettings = (): AppSettings => ({
     quietHours: { enabled: false, from: 23, to: 6 },
     liveLink: false,
     resumeMin: 20,
-    autoMin: 5,
+    autoMin: 10,
     maxGb: 5,
     alertsV2: true,
   },
@@ -793,7 +811,7 @@ export const defaultSettings = (): AppSettings => ({
     obd: true,
   },
   overlayPhotos: false,
-  plates: { save: false, autoOnSave: false, blurOutgoing: true },
+  plates: { blurOutgoing: true },
   thermal: {
     enabled: true,
     pauseSigns: true,
@@ -803,8 +821,8 @@ export const defaultSettings = (): AppSettings => ({
     warmC: 45,
     earlyWarning: true,
   },
-  journal: { enabled: true, route: true, temps: true, plates: true, keepDays: 90 },
-  privacy: { rawTelemetryDays: 30, platesDays: 7, integrity: true, muteExports: false, liveObd: true, liveTelemetry: true },
+  journal: { enabled: true, route: true, temps: true, keepDays: 90 },
+  privacy: { rawTelemetryDays: 30, integrity: true, muteExports: false, liveObd: true, liveTelemetry: true },
   // la o instalare nouă nu pleacă nimic din telefon până nu cere omul (vezi liveAsk)
   live: { enabled: false, videoWhileDriving: true, port: 8080, key: '', telegramLocation: true, tunnel: false },
   surveillance: {
@@ -835,7 +853,7 @@ export const defaultSettings = (): AppSettings => ({
     horizon: 'auto',
   },
   nav: { voice: true, sights: true },
-  offroad: { enabled: false, phoneIn: 'mount', vehicle: { id: null, color: 'silver', drive: null }, show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, mapView: { zoom: null, zoom3d: null, tilt: null, north: false }, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, tiltSound: false, rollLimit: 30, pitchLimit: 35, fourByFour: true, zero: null, zeros: [] },
+  offroad: { enabled: false, phoneIn: 'mount', held: null, vehicle: { id: null, color: 'silver', drive: null }, show: { tilt: true, altitude: true, speed: true, distance: true, climb: true, obd: true }, tiles: {}, car: {}, center: 'camera', mapTheme: 'auto', map3d: true, mapView: { zoom: null, zoom3d: null, tilt: null, north: false }, chartMin: 5, autoTrack: true, obstacleAlerts: true, obstacleM: 100, tiltAlerts: true, tiltSound: false, rollLimit: 30, pitchLimit: 35, fourByFour: true, zero: null, zeros: [] },
   devOverlay: true,
   obd: {
     enabled: false,
@@ -868,6 +886,7 @@ export const defaultSettings = (): AppSettings => ({
   nightSynced: true,
   autoExposureMigrated: true,
   liveWhenMigrated: true,
+  loopOneMigrated: true,
 })
 
 export const activeMode = (s: AppSettings): Mode =>
@@ -905,7 +924,7 @@ function withoutOffroadParking(next: AppSettings, prev: AppSettings): AppSetting
   return back ? { ...next, activeModeId: back } : next
 }
 
-const THEMES: readonly string[] = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military', 'timemachine', 'starship', 'classic']
+const THEMES: readonly string[] = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military', 'timemachine', 'classic', 'avionics']
 /** temele scoase trec pe cea mai apropiată dintre cele rămase */
 const OLD_THEMES: Record<string, AppSettings['uiTheme']> = { frost: 'glass', crystal: 'glass', cockpit: 'carbon' }
 
@@ -932,6 +951,20 @@ function unifyOld(merged: AppSettings, parsed: Partial<AppSettings>) {
   if (merged.surveillance.enabled && old.surveillance?.video === true) merged.live.videoWhileDriving = true
   drop(merged.surveillance, 'video')
   drop(merged.live, 'fps', 'whileDriving')
+  drop(merged.autoRecord, 'onCharger', 'onBluetooth', 'btDevice', 'stopOnDisconnect', 'graceSec')
+  // versiunile vechi aveau alte valori (2, 3, 20 min)
+  if (![0, 5, 10, 15].includes(merged.parking.autoMin)) merged.parking.autoMin = 10
+  // o singură limită pentru buclă: rămâne cea a rezoluției la care se filma
+  if (!parsed.loopOneMigrated) {
+    const res = merged.modes.find((m) => !m.isParking)?.videoResolution
+    const gb = res === '1080p' || res === '720p' ? parsed.loopGb1080 ?? 8 : merged.loopGb4k
+    merged.loopGb4k = merged.loopGb1080 = gb
+    merged.loopOneMigrated = true
+  }
+  // citirea numerelor de înmatriculare a fost scoasă; din plates rămâne doar blurul
+  drop(merged.plates, 'save', 'autoOnSave')
+  drop(merged.journal, 'plates')
+  drop(merged.privacy, 'platesDays')
   drop(merged, 'photoOverlay', 'tripStats', 'obdHudMax')
 }
 
@@ -979,6 +1012,10 @@ function load(): AppSettings {
     for (const k of ['relayUrl', 'relayId', 'relaySecret', 'relayVersion']) delete (merged.live as unknown as Record<string, unknown>)[k]
     merged.surveillance = { ...d.surveillance, ...(parsed.surveillance ?? {}) }
     unifyOld(merged, parsed)
+    // cine folosea deja aplicația nu trece prin configurare; o găsește în Setări → Sistem
+    merged.setupDone = parsed.setupDone ?? !!(parsed.permissionsAsked || parsed.systemStatusSeen)
+    // sunetul ales de el rămâne cum e și dacă reia configurarea
+    merged.setupSound = parsed.setupSound ?? merged.setupDone
     merged.zoom = { ...(parsed.zoom ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
     // landscape-ul fix implicit bloca rotirea pe telefoanele noi (Note 8, Moto G04): trecem pe automat, o dată

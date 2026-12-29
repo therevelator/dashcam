@@ -2,18 +2,20 @@
 
 *Quick access → Offroad mode* or *Settings → Offroad*. Off by default. A separate area of the app: while it is on, its screen takes the place of the camera screen and the dashboard. The track continues with another app open or the screen off 🧪, see [recording.md](recording.md#background-); on iPhone without video.
 
-- **Entering** pauses the normal trip, closes its clip and records the track on its own (recording starts if the phone is in the mount).
-- **Stopping the recording does not end the track.** Only *Finish* does (also reached from *Exit* at the top, the phone's back button and the switch in Settings, always with a question). All recording then stops and the full summary opens. Nothing starts by itself afterwards, not even a drive that was recording before Offroad: that trip is closed at the moment Offroad began.
+- **Entering** pauses the normal trip, closes its clip and records the track on its own (recording starts if the phone is in the mount). Turning the camera on in Offroad also starts recording.
+- **Stopping the recording does not end the track.** Only *Stop* does (also reached from *Exit* at the top, the phone's back button and the switch in Settings, always with a question). All recording then stops and the full summary opens. Nothing starts by itself afterwards, not even a drive that was recording before Offroad: that trip is closed at the moment Offroad began.
 - No traffic signs, speed limits, speed beeps or fatigue alert. Obstacle and rollover warnings, with sound, exist only here.
-- When the app opens, Offroad is off, unless a track younger than 6 h was left unfinished.
+- When the app opens, Offroad is off, unless a track younger than 6 h was left open.
 
-`trip.ts` and `journal.ts` keep the normal trip aside (`setTripAside`, `setJournalAside`) and close it at *Finish*, with the end at the moment it was set aside.
+`trip.ts` and `journal.ts` keep the normal trip aside (`setTripAside`, `setJournalAside`) and close it at *Stop*, with the end at the moment it was set aside.
 
 Code: `src/lib/offroadCore.ts` (calculations, runs in Node), `src/lib/offroad.ts` (state, files, warnings), `src/hooks/useOffroad.ts` (mounted in `CameraScreen`, so it works on every screen), `src/screens/OffroadScreen.tsx`, `src/components/offroad/`.
 
 ## Where the phone is
 
-*Settings → Offroad → Where the phone is*, also the *Phone in mount* button on the Offroad screen, green while it is on. **In the mount** uses everything. **In a pocket or elsewhere** turns off roll, pitch, the rollover warning and the magnetometer, because they describe the phone and not the car; the heading then comes only from GPS above 1 m/s and keeps the last value when stopped. A phone without a magnetometer uses the same GPS heading. Track, backtrack and obstacles work in both.
+*Settings → Offroad → Where the phone is*, also the *Phone in mount* button on the Offroad screen, green while it is on. Every time you enter Offroad it is set to *in the mount*. **In the mount** uses everything. **In a pocket or elsewhere** turns off roll, pitch, the rollover warning and the magnetometer, because they describe the phone and not the car; the heading then comes only from GPS above 1 m/s and keeps the last value when stopped. A phone without a magnetometer uses the same GPS heading. Track, backtrack and obstacles work in both.
+
+**The screen does not rotate while a track is on** (owner's request, 2026-12-28), because roll and pitch depend on how the phone sits. The orientation is held from the moment the level is closed or the car drives off, so there is time to put the phone in the mount; from then until *Stop* it stays the same, also after an app restart (`offroad.held`). With *Phone in mount* off there are no angles to protect, so the screen rotates again; that button is also the way out if it was held in the wrong orientation.
 
 *Settings* in the bottom bar is the only settings entry on the Offroad screen: offline map, phone and warnings, what is on screen, and a link to all app settings. The same list (`OffroadOptions`) is in *Settings → Offroad*, with a link to *System → Downloads* instead of the map list. It shows each data source with its state (phone sensors, GPS, car) and lets you hide each value, show it as a number, or as a number with a chart. The first choice is ours (`src/lib/offroadTiles.ts`); values from OBD beyond the usual ones are in the same list. With OBD-II on, the screen shows car values, the connection state and engine problems; they come over Bluetooth, so they work wherever the phone is.
 
@@ -41,12 +43,28 @@ Chosen from the screen size (tablet = the short side is at least 600 points), in
 
 ## Track
 
-- One point every 5 m or more, accuracy 30 m or better. Written to `Documents/offroad/current.csv` about every 10 s, so closing the app loses only the last seconds. A track left open is resumed for 6 h, then saved.
+- One point every 5 m or more, accuracy 30 m or better. Written to `Documents/offroad/current.csv` about every 10 s, so closing the app loses only the last seconds. The trip values (speed, g-force) have their own safety copy, `offroad-open*`, apart from the one of a normal drive; after a forced close, tilt and OBD values from before it are not recovered.
+- **Standing still:** after 2 minutes within 25 m no more points are added until the car really leaves (40 m away, three positions in a row), so a night of GPS drift does not add kilometres (`RestWatch`).
+- **Filming stops after 10 minutes of standing** and starts again when the car drives off (`useOffroadCare.ts`). The track goes on. After 30 minutes the screen suggests *Stop*.
+- **Gaps:** a stretch that was not recorded (more than 2 minutes and 200 m) is kept as a gap. On the way back a message says that the arrow shows only the direction there.
+- **Battery** without a charger: a message at 30% and at 15%.
+- **Imported GPX:** *Import a GPX track* in the history. It can be followed or driven back like your own, and does not count in the totals.
 - **History:** *Tracks* on the Offroad screen and *Clips → Offroad → Tracks* list the last 30, 60 or 90 days, or all, with totals, summary, GPX and delete; map and backtrack are on the Offroad screen (`src/components/offroad/History.tsx`). Tracks are kept until deleted by hand; deleting one keeps its clips. Offroad trips are no longer listed in *Trips*.
+
+## Stop, and go back later
+
+For a night at the tent nothing has to stay on (owner's choice, 2026-12-28: no pause, only *Stop*). *Stop* saves the track; the app can be closed and the phone switched off.
+
+- Any recorded track can be driven back later, from any place on it or near it, see *Backtrack*.
+- App closed by itself on the track (battery, phone restart): under 6 h the track continues, after that it is saved as it is, with a message.
+
+## Tent and car
+
+*Tent and car* on the Offroad screen: *The tent is here* / *The car is here* saves the place where the phone is now, and it is drawn on the map. *Take me* leads there along your own tracks; if none goes there, it offers the offline navigation or a straight line. Places stay until deleted by hand.
 
 ## Trip summary
 
-Opens at *Finish* and from the history, with everything *Trip details* has (speed, acceleration, g-force, car data from OBD, timeline, clips, PDF and other exports). Without a journal covering the whole track (journal off, track under a minute, app closed on the way) it shows the terrain, the figures and GPX. In place of the street map it has:
+Opens at *Stop* and from the history, with everything *Trip details* has (speed, acceleration, g-force, car data from OBD, timeline, clips, PDF and other exports). Without a journal covering the whole track (journal off, track under a minute, app closed on the way) it shows the terrain, the figures and GPX. In place of the street map it has:
 
 - **Contour map** with the track coloured by grade, altitude, speed or side tilt; tap for the full map. The contours come from the downloaded Romania file; without it the online map has none and the screen says so.
 - **Elevation profile** over distance, coloured by grade. A finger on it moves a marker on the map and shows distance, altitude, grade, speed, tilt and time.
@@ -65,9 +83,17 @@ Code: `src/lib/offroadSummary.ts` (calculations, runs in Node), `src/lib/offroad
 
 ## Backtrack
 
-Follows the recorded track in reverse, for the current track or a saved one. Loops and dead ends you already came back from are skipped, but the way back is always a road you drove. More than 30 m off the track, the arrow points to the nearest part of it and there is one beep. It ends within 20 m of the start.
+Follows the recorded track in reverse, for the current track or a saved one, **also after *Stop***:
 
-Works in **every driving mode**. In Day and Night it is started from *Quick access → Show the way back* and follows the trip being recorded, or the last one if it ended less than 12 h ago (`src/lib/wayBack.ts`); without a recorded trip there is nothing to follow and the app says so. It does not know one-way streets; a message at the start reminds of them. Hidden in Parking. Entering or leaving Offroad stops it.
+- *Go back along this track* in the summary, both right after *Stop* and later from the history or *Clips → Offroad*. It turns Offroad on if needed.
+- *Backtrack* on the Offroad screen: when the current track is shorter than 500 m and there are saved ones, it asks which track, nearest first.
+- **From anywhere:** it starts where you are, not at the end of the track (`wayHome` in `offroadCore.ts`). On a loop or side road you leave it the way you came. Away from the track, the arrow points to its nearest part. Without a GPS signal yet, the way is chosen at the first position.
+- A track that ends where it began: from any place on it, back the way you came; at its start, the whole track in reverse.
+- It continues after the app is closed and reopened, for 24 h. *Follow it* leads along the track in the direction it was driven.
+
+ Loops and dead ends you already came back from are skipped, but the way back is always a road you drove. More than 30 m off the track, the arrow points to the nearest part of it and there is one beep. It ends within 20 m of the start.
+
+Works in **every driving mode**. In Day and Night it is started from *Quick access → Show the way back* and follows the trip being recorded, or the last one if it ended less than 12 h ago, joined with the Offroad tracks and drives before it from the last 48 h when one starts where the other ended (`wholeWay` in `src/lib/wayBack.ts`); without a recorded trip there is nothing to follow and the app says so. It does not know one-way streets; a message at the start reminds of them. Hidden in Parking. Leaving Offroad stops it; entering does not.
 
 ### Blue arrow
 
@@ -122,4 +148,4 @@ Checks: `check_offroad.mts` (simulated drives with noise) and the `slope` emulat
 - The button under the gauges turns the sound on and off. The one on the warning turns off the sound first, then the red screen.
 - *Alerts off* silences the sounds; messages and vibration stay.
 
-Check: `node --experimental-strip-types tools/offroad/check_offroad.mts`.
+Checks: `node --experimental-strip-types tools/offroad/check_offroad.mts` and `node --experimental-transform-types tools/offroad/check_state.mts` (stop, restart, next morning), and the `camp` emulator suite.

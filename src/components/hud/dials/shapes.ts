@@ -9,6 +9,8 @@ export interface Shape {
   dash?: string
   /** opacitate */
   o?: number
+  /** conturul din interior rămâne gol (fill-rule evenodd) */
+  rule?: boolean
 }
 export interface Grad {
   id: string

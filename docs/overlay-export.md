@@ -16,7 +16,7 @@ All exports go through one native pipeline (`ShareFormat.kt` / `VideoStamper.kt`
 
 ## Plate blur 🧪
 
-Plates only (no faces). The local loop recording is never blurred: it is the evidence. Blur applies to what leaves the phone.
+Plates only (no faces). Plates are only hidden: the app does not read, list or save them (reading was removed on 2026-12-28, at the owner's request). The local loop recording is never blurred: it is the evidence. Blur applies to what leaves the phone.
 
 - At export: *Blur plates* / *No blur* (mode **strict**: detector on every frame).
 - Telegram clips (Parking alert 15 s, accident, whole clip) and Live frames: *Settings → Export and privacy → Blur plates on Live and Telegram* (on by default). Telegram uses mode **fast** (detector on every 3rd frame of the 720p copy, same bitrate so it stays under 50 MB). If blurring fails, the alert still goes out, unblurred.
@@ -36,17 +36,13 @@ Plates only (no faces). The local loop recording is never blurred: it is the evi
 
 Not done yet (see the proposal in PR #6): review bar with low-confidence seconds, manual boxes, `anonymisation.json`, a model trained on EU/RO plates.
 
-## Plates in clip details
-
-Optional local OCR, Romanian plate format only (county + 2 digits + 3 letters, B + 2–3 digits + 3 letters), with O/0 I/1 S/5 B/8 correction and voting across frames. Stored only on the phone, next to the clip.
-
 ## Clip details (ⓘ)
 
-Distance, speeds (average over the whole duration and moving average), altitude, climb/descent, max grade, max g, time over the limit, signs seen, plates, acceleration chart, route map coloured by speed (OpenStreetMap, dark map).
+Distance, speeds (average over the whole duration and moving average), altitude, climb/descent, max grade, max g, time over the limit, signs seen, acceleration chart, route map coloured by speed (OpenStreetMap, dark map).
 
 ## Evidence pack
 
-ZIP with the clip(s) (rear + front), a full PDF report (`raport.pdf`), the trip report for the clip's stretch of road (`detalii_calatorie.pdf`), route, `date.csv` (speed / g per second), `semne.csv`, `numere.csv`.
+ZIP with the clip(s) (rear + front), a full PDF report (`raport.pdf`), the trip report for the clip's stretch of road (`detalii_calatorie.pdf`), route, `date.csv` (speed / g per second), `semne.csv`.
 
 🧪 Also `manifest.json` (SHA-256 of every file, whether each clip is unchanged since recording), `lant_amprente.jsonl` (hash chain excerpt) and `VERIFICARE.txt`. Details and the verify script: [privacy.md](privacy.md).
 

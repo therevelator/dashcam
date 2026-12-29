@@ -173,11 +173,15 @@ export function useCameraEngine(o: Options) {
   // ---- refacere completă: sesiune nouă, coadă nouă (o comandă blocată rămâne în urmă) ----
   const resetsAt = useRef<number[]>([])
   const lastReset = useRef(0)
+  const toldAt = useRef(0)
   const hardReset = (why: string) => {
     const now = Date.now()
     if (now - lastReset.current < 4000) return
     resetsAt.current = resetsAt.current.filter((t) => now - t < RESET_WINDOW_MS)
     if (resetsAt.current.length >= MAX_RESETS) {
+      // recorderul mai întreabă la fiecare minut: spunem o dată, iar când trece fereastra încercăm iar
+      if (now - toldAt.current < RESET_WINDOW_MS) return
+      toldAt.current = now
       latest.current.onError(new Error(tr('Camera nu își revine: {why}', { why })), false)
       return
     }

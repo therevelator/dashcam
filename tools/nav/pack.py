@@ -26,7 +26,7 @@ with tarfile.open(dest, "w", format=tarfile.USTAR_FORMAT) as tar:
         tar.addfile(info, io.BytesIO(data))
         return [at, len(data)]
 
-    for name in ("places", "trails"):
+    for name in ("places", "trails", "houses"):
         where[name] = add(f"{name}.tsv", (work / f"{name}.tsv").read_bytes())
     for p in tiles:
         add(f"{p.relative_to(work / 'tiles')}.gz", gzip.compress(p.read_bytes(), 9, mtime=0))

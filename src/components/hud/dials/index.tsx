@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import Svg, { Path } from 'react-native-svg'
 import { useBatteryLevel } from 'expo-battery'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { locale, t, useLang } from '../../../i18n'
 import { type ObdHudItem, obdFmt, obdValue, useObd } from '../../../lib/obd/obd'
 import { useSettings } from '../../../lib/settings'
@@ -10,20 +10,24 @@ import { ObdWidgets } from '../../obd/ObdWidgets'
 import { AlertSlot } from '../AlertSlot'
 import { Spark } from '../deck/Spark'
 import { useDeckObd, useLiveTrip, useSmallGauges, useSpeedHistory } from '../deck/data'
-import { Brackets, Dot, HudFont, type Icon, LedText, NARROW, T, Tape } from '../deck/parts'
+import { Brackets, Dot, type Icon, LedText, T, Tape } from '../deck/parts'
 import { Limit, Rail, Rocker } from '../deck/Rail'
 import { deckSize, type Skin, SKINS } from '../deck/skins'
-import { TopBar } from '../deck/TopBar'
+import { TopBar, useTopBar } from '../deck/TopBar'
+import { useTopHole } from '../../../hooks/useTopHole'
 import { FitBox } from '../layout'
 import { gText, type HudProps, miniMapSize, NA } from '../types'
 import { ALERT_MAX_W } from '../zones'
+import { SHORT_PILL, wingsOf } from './wings'
 import { Art, DialArt } from './SvgArt'
 import { CAR_ICONS, dashParts, QUAD_ICONS, quadArt, tabArt } from './film'
 import { edgeAt } from './shapes'
-import { angle, bandArt, dashArt, dialBox, type DialTheme, type Force, LINE, type Look, lookOf, plan, type Plan, railArt, type Rect, roseArt, type Scale } from './art'
+import { angle, BAR, bandArt, barTop, dashArt, dialBox, type DialTheme, type Force, LINE, type Look, lookOf, plan, type Plan, railArt, type Rect, roseArt, type Scale } from './art'
 import { dec, headingOf, type Line, useInfo, useTele, windOf } from './info'
 
 const NO_LINES: Line[][] = [[], []]
+/** Pe telefon Yoga ține conținutul în lățimea casetei și textul se taie cu „…”; așa se măsoară întreg și se micșorează. */
+const FREE = Platform.OS === 'web' ? null : ({ overflow: 'scroll' } as const)
 const NO_HISTORY: readonly number[] = []
 const NONE: readonly ObdHudItem[] = []
 
@@ -67,13 +71,19 @@ interface DialData {
 export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme; alertsOn?: boolean }) {
   useLang()
   const win = useWindowDimensions()
-  const { insets: i, portrait } = p
+  const { portrait } = p
+  const bar = useTopBar()
+  const hole = useTopHole(win.width, win.height, portrait ? p.insets.top : 0)
+  const wings = wingsOf(hole, win.width, p.insets.top, deckSize(win.width, win.height).u)
+  const i = portrait ? { ...p.insets, top: wings?.bottom ?? barTop(p.insets.top) } : p.insets
   const settings = useSettings()
   const skin = SKINS[theme]
-  const look = useMemo(() => ({ ...lookOf(theme), font: skin.narrow ? NARROW : undefined }), [theme, skin])
+  const look = useMemo(() => lookOf(theme), [theme])
   const trip = useLiveTrip()
   const base = deckSize(win.width, win.height)
   const { u, pad, gap } = base
+  // în portret: o singură bandă de pastile și casete scurte, ca imaginea camerei să aibă loc
+  const brief = portrait
   const [mid, setMid] = useState({ w: 0, h: 0 })
   const [sideW, setSideW] = useState(0)
   const [topH, setTopH] = useState(0)
@@ -86,7 +96,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   const cells = items?.filter((x) => !(rpm != null && x.key === 'rpm') && x !== coolant) ?? NONE
 
   const compassOn = settings.sensors.compass
-  const lines = useInfo(p, look, cells, tele, { chip: theme === 'glass' || theme === 'carbon', rpm: rpm != null })
+  const lines = useInfo(p, look, cells, tele, { chip: theme === 'glass' || theme === 'carbon', rpm: rpm != null, brief })
   // Classic nu are coloane de text lângă cadrane, ci o fereastră pe planșă (DashText)
   const info = theme === 'classic' ? NO_LINES : lines
 
@@ -127,39 +137,39 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
 
   const signs = p.speed != null && (p.signs || (p.speedLimit > 0 ? <Limit value={p.speedLimit} over={p.speedOver} u={u * 0.74} dark={theme === 'neon' || theme === 'classic'} /> : null))
   // casetele cu GPS și ora intră în banda Military doar dacă rămâne loc de pastile pe un rând
-  const tactical = (theme === 'military' || theme === 'starship') && (portrait || win.width - at.rail - i.left > 700 * u)
-  const hasSide = !!p.zoom || (!portrait && (!!signs || tactical))
+  const tactical = theme === 'military' && !portrait && win.width - at.rail - i.left > 700 * u
+  const hasSide = !!p.zoom || !!signs || tactical
   const status = <Status look={look} skin={skin} p={p} u={u} />
-  const side = hasSide && (
-    <FitBox
-      style={{ alignItems: 'flex-end' }}
-      contentStyle={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 * u }}
-      origin="top right"
-      onWidth={setSideW}
-    >
-      {!portrait && signs}
-      {p.zoom}
-      {!portrait && tactical && status}
-    </FitBox>
-  )
 
   // Neon, Military: bandă în spatele pastilelor; Glass: o singură capsulă
-  const star = theme === 'starship'
-  const banded = theme === 'neon' || theme === 'military' || theme === 'timemachine' || star
-  const strip = theme === 'neon' ? 20 * u : star ? 13 * u : 0
-  // locul cotului portocaliu din stânga
-  const stub = star ? 37 * u : 0
+  const banded = theme === 'neon' || theme === 'military' || theme === 'timemachine'
+  const strip = theme === 'neon' ? (brief ? 0 : 20 * u) : 0
   const topAt = portrait ? at.rail + gap + 3 * u : i.top + pad
   // în portret intră sub marginea crestată a consolei
   const bandTop = portrait ? at.rail - (theme === 'neon' ? 8 * u : 0) : 0
   const bandH = topAt - bandTop + topH + 6 * u
   const bandW = portrait ? win.width : win.width - at.rail + (theme === 'neon' ? 6 * u : 0)
   const stripW = Math.min(bandW * 0.62, 218 * u)
-  const band = useMemo(() => (banded && topH > 0 ? bandArt(look, bandW, bandH, u, stripW + 14 * u, i.left + (star ? pad * 0.6 : 0)) : null), [banded, topH, look, bandW, bandH, u, stripW, i.left, star, pad])
+  const band = useMemo(() => (banded && topH > 0 ? bandArt(look, bandW, bandH, u, strip ? stripW + 14 * u : 0, i.left) : null), [banded, topH, look, bandW, bandH, u, strip, stripW, i.left])
+  const away = wings ? [...(wings.left?.pills ?? []), ...(wings.right?.pills ?? [])] : undefined
   const top = (
-    <View pointerEvents="box-none" style={{ marginLeft: stub }} onLayout={(e) => setTopH(Math.round(e.nativeEvent.layout.height))}>
-      <TopBar p={p} skin={skin} u={u} tail={portrait && theme !== 'neon' && !star && !skin.led && theme !== 'classic' ? status : undefined} />
+    <View pointerEvents="box-none" onLayout={(e) => setTopH(Math.round(e.nativeEvent.layout.height))}>
+      <TopBar p={p} skin={skin} u={u} brief={brief} bar={bar} away={away} />
     </View>
+  )
+  // semnele stau sub zoom, unul sub altul: oricâte ar fi, pastilele își păstrează lățimea și rândul;
+  // în landscape coboară sub banda temei
+  const drop = banded && !portrait ? Math.max(0, topH - 34 * u) + 6 * u + strip : 0
+  const side = hasSide && (
+    <FitBox style={{ alignItems: 'flex-end' }} contentStyle={{ alignItems: 'flex-end', gap: 8 * u }} origin="top right" onWidth={setSideW}>
+      {(!!p.zoom || tactical) && (
+        <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 * u }}>
+          {p.zoom}
+          {tactical && status}
+        </View>
+      )}
+      {!!signs && <View pointerEvents="none" style={{ marginTop: drop }}>{signs}</View>}
+    </FitBox>
   )
   const freeW = mid.w - (portrait && hasSide ? sideW + pad : 0)
   const alertW = Math.min(ALERT_MAX_W * (base.tablet ? u : 1), freeW)
@@ -167,7 +177,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
   const middle = (
     <View
       pointerEvents="box-none"
-      style={{ flex: 1, minHeight: 0, flexDirection: 'row', marginTop: banded ? 4 * u + strip : 0 }}
+      style={{ flex: 1, minHeight: 0, flexDirection: 'row', marginTop: banded && topH > 0 ? 4 * u + strip : 0 }}
       onLayout={(e) => setMid({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
       <FitBox style={{ flex: 1, minWidth: 0, marginBottom: mini ? mini.height + gap : 0 }} contentStyle={{ alignItems: 'flex-start' }} origin="top left">
@@ -184,8 +194,8 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
     </View>
   )
 
-  const railView = <Rail p={p} skin={skin} z={{ ...base, rail: Math.round((portrait ? 62 : 66) * u) }} />
-  const hud = (
+  const railView = <Rail p={p} skin={skin} z={{ ...base, u: portrait ? u * BAR : u, rail: Math.round((portrait ? 62 * BAR : 66) * u) }} />
+  return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: at.top, width: at.w, height: at.h }}>
         <Art w={at.w} h={at.h} art={dash} />
@@ -211,14 +221,9 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
           <Art w={bandW} h={bandH + 24 * u} art={band} />
         </View>
       )}
-      {theme === 'neon' && topH > 0 && (
+      {theme === 'neon' && strip > 0 && topH > 0 && (
         <View pointerEvents="none" style={{ position: 'absolute', right: win.width - bandW + (portrait ? pad : 8 * u), top: bandTop + bandH, height: 17 * u, maxWidth: stripW, justifyContent: 'center' }}>
           {status}
-        </View>
-      )}
-      {star && topH > 0 && (
-        <View pointerEvents="none" style={{ position: 'absolute', left: i.left + pad * 0.6, top: bandTop + 5 * u, width: 34 * u, height: 16 * u, alignItems: 'center', justifyContent: 'center' }}>
-          <Clock size={11 * u} color="#10151f" />
         </View>
       )}
       {theme === 'glass' && topH > 0 && (
@@ -233,9 +238,21 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
         <Art w={portrait ? win.width : at.rail} h={portrait ? at.rail : win.height - at.railTop} art={rail} />
       </View>
       {portrait ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: i.left, right: i.right, top: i.top }}>
-          {railView}
-        </View>
+        <>
+          <View pointerEvents="box-none" style={{ position: 'absolute', left: i.left, right: i.right, top: i.top }}>
+            {railView}
+          </View>
+          {/* pastilele stau pe lângă decupajul camerei */}
+          {wings && [wings.left, wings.right].map((w, k) =>
+            w && (
+              <FitBox key={k} horizontal origin={k ? 'right center' : 'left center'} style={{ position: 'absolute', left: w.x, width: w.w, top: wings.cy - (SHORT_PILL * u) / 2, height: SHORT_PILL * u, justifyContent: k ? 'flex-end' : 'flex-start' }}>
+                <View pointerEvents="box-none" style={theme === 'glass' && { borderRadius: 20 * u, backgroundColor: skin.pillBg }}>
+                  <TopBar p={p} skin={skin} u={u} brief bar={bar} wing={w.pills} />
+                </View>
+              </FitBox>
+            ),
+          )}
+        </>
       ) : (
         <>
           {at.railHead > 0 && (
@@ -263,12 +280,7 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
       >
         {portrait ? (
           <>
-            <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 * u }}>
-              <View pointerEvents="box-none" style={{ flex: 1, minWidth: 0 }}>
-                {top}
-              </View>
-              {signs}
-            </View>
+            {top}
             {middle}
           </>
         ) : (
@@ -283,7 +295,6 @@ export function DialHud({ theme, alertsOn, ...p }: HudProps & { theme: DialTheme
       </View>
     </View>
   )
-  return <HudFont.Provider value={look.font}>{hud}</HudFont.Provider>
 }
 
 function Dial({ look, r, x, y, d }: { look: Look; r: number; x: number; y: number; d: DialData }) {
@@ -291,10 +302,10 @@ function Dial({ look, r, x, y, d }: { look: Look; r: number; x: number; y: numbe
   const { theme } = look
   // unde mijlocul e ocupat (radarul Carbon, acul Retro) scrisul stă jos, în deschiderea scalei
   const low = theme === 'carbon' ? !!d.force : theme === 'retro' && !d.force
-  const k = theme === 'starship' ? 0.92 : low ? 0.6 : theme === 'military' ? 0.86 : 1
+  const k = low ? 0.6 : theme === 'military' ? 0.86 : 1
   const over = d.bigColor && theme === 'retro' ? '#b3161b' : d.bigColor
-  const line = (text: string, size: number, color: string) => (
-    <T size={r * size} color={color} weight={size > 0.2 ? '800' : '700'} style={{ lineHeight: r * size * 1.14 }}>
+  const line = (text: string, size: number, color: string, apart = false) => (
+    <T size={r * size} color={color} weight={size > 0.2 ? '800' : '700'} style={{ lineHeight: r * size * 1.14, marginTop: apart ? r * 0.04 : 0 }}>
       {text}
     </T>
   )
@@ -337,10 +348,11 @@ function Dial({ look, r, x, y, d }: { look: Look; r: number; x: number; y: numbe
               ) : (
                 line(d.big, (d.big.length > 3 ? 0.36 : 0.5) * k, over ?? ink)
               )}
-              {!!d.unit && line(d.unit, 0.16, (d.force && look.big2) || look.unit)}
+              {/* forța g: unitatea stă lângă maxim, altfel rândurile se calcă pe cadranele mici */}
+              {!!d.unit && !d.force && !(low && d.note) && line(d.unit, 0.16, look.unit)}
             </>
           )}
-          {!!d.note && line(d.note, 0.135, look.note)}
+          {!!d.note && line(d.force && !low ? `${d.note} ${d.unit}` : low && !d.force ? `${d.unit} · ${d.note}` : d.note, 0.15, look.note, !low)}
         </View>
       </FitBox>
     </Pressable>
@@ -363,7 +375,7 @@ function Center({ p, look, at, compass, heading, lat, u }: { p: HudProps; look: 
   )
   const first = [
     tell('tg', 'paper-plane', p.telegramOn ? look.tellInfo : look.tellOff, t('Telegram')),
-    tell('alerts', d?.muted ? 'notifications-off' : 'notifications', d?.muted ? look.warn : look.theme === 'timemachine' || look.theme === 'starship' ? '#f5a13a' : look.tellInfo, t('Alerte'), d?.onToggleAlerts),
+    tell('alerts', d?.muted ? 'notifications-off' : 'notifications', d?.muted ? look.warn : look.theme === 'timemachine' ? '#f5a13a' : look.tellInfo, t('Alerte'), d?.onToggleAlerts),
   ]
   const second = [
     tell('gps', 'navigate', p.gps ? look.tellOk : p.gpsStale ? look.warn : look.tellOff, 'GPS'), // i18n-ignore
@@ -453,16 +465,11 @@ function Center({ p, look, at, compass, heading, lat, u }: { p: HudProps; look: 
     <View pointerEvents="box-none" style={[place, { alignItems: 'center' }]}>
       {row(first, 'a')}
       <View pointerEvents="none" style={{ height: '33.3%', width: '100%', alignItems: 'center', justifyContent: 'center' }}>
-        {theme === 'glass' && <View style={{ position: 'absolute', left: 10 * u, right: 10 * u, top: 0, bottom: 0, borderTopWidth: 1, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.28)' }} />}
+        {(theme === 'glass' || (theme === 'slate' && p.portrait)) && <View style={{ position: 'absolute', left: 10 * u, right: 10 * u, top: 0, bottom: 0, borderTopWidth: 1, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.28)' }} />}
         {compass && (
           <FitBox horizontal origin="center" style={{ width: at.w - 2 * u }} contentStyle={{ alignItems: 'center' }}>
             <View style={[{ alignItems: 'center', justifyContent: 'center' }, boxed]}>
-              {theme === 'starship' && (
-                <T size={9 * u} color={look.soft} style={{ lineHeight: 10 * u }}>
-                  {t('AZIMUT')}
-                </T>
-              )}
-              <T style={theme === 'starship' && { lineHeight: 21 * u }} size={(boxed ? 15.5 : cells ? 14.5 : theme === 'starship' ? 19 : 17) * u} color={cells ? look.big : look.ink} weight="800">
+              <T size={(boxed ? 15.5 : cells ? 14.5 : 17) * u} color={cells ? look.big : look.ink} weight="800">
                 {text}
               </T>
             </View>
@@ -629,28 +636,12 @@ function DashKeys({ p, at, u }: { p: HudProps; at?: Rect; u: number }) {
   )
 }
 
-function Clock({ size, color }: { size: number; color: string }) {
-  return (
-    <T size={size} color={color} weight="700">
-      {useClock()}
-    </T>
-  )
-}
-
-/** Etichetele scrise pe bord (Time Machine) și pe benzile colorate (Starship). */
+/** Etichetele scrise pe bord (Time Machine). */
 function Labels({ p, look, info, at, mph, u }: { p: HudProps; look: Look; info: Line[][]; at: Plan; mph: boolean; u: number }) {
   const { theme } = look
-  if (theme !== 'timemachine' && theme !== 'starship') return null
+  if (theme !== 'timemachine') return null
   const acc = p.gps?.accuracy
   const names = [p.gps === undefined ? t('Mișcare') : acc != null ? t('GPS ±{m} m', { m: Math.round(acc) }) : 'GPS', t('Călătorie')]
-  if (theme === 'starship')
-    return at.info[0].h > 0 && !!info[0]?.length ? (
-      <View pointerEvents="none" style={{ position: 'absolute', left: at.info[0].x + 5 * u, top: at.info[0].y - 11 * u, height: 9 * u, justifyContent: 'center' }}>
-        <T size={7.4 * u} color="#10151f" weight="700" style={{ lineHeight: 9 * u, includeFontPadding: false }}>
-          {names[0]}
-        </T>
-      </View>
-    ) : null
   // 88 mph, ca în film
   const a = (angle(mph ? MPH : KMH_ALL, mph ? 88 : 141.6) * Math.PI) / 180
   return (
@@ -697,13 +688,6 @@ function Status({ look, skin, p, u }: { look: Look; skin: Skin; p: HudProps; u: 
   const gpsColor = fix ? look.ok : p.gpsStale ? look.warn : look.soft
   const gpsText = fix ? t('GPS OK') : t('FĂRĂ GPS')
   if (theme === 'slate' || theme === 'timemachine' || theme === 'classic') return null
-  if (theme === 'starship')
-    return (
-      <View pointerEvents="none" style={{ height: 34 * u, justifyContent: 'center', alignItems: 'flex-end' }}>
-        <T size={11 * u} color="#9cc6f2" weight="700">{`IRONGATE // ${t('TELEMETRIE')}`}</T>
-        <T size={9 * u} color={gpsColor} weight="700">{gpsText}</T>
-      </View>
-    )
   if (theme === 'neon')
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 * u }}>
@@ -739,7 +723,7 @@ function Status({ look, skin, p, u }: { look: Look; skin: Skin; p: HudProps; u: 
   const shape = { flexDirection: 'row', alignItems: 'center', height: 34 * u, paddingHorizontal: 9 * u, gap: 7 * u } as const
   if (theme === 'retro')
     return (
-      <View pointerEvents="none" style={[shape, { gap: 4 * u }, p.portrait ? { borderRadius: 17 * u, borderWidth: skin.pillBorderW, borderColor: skin.pillBorder, backgroundColor: skin.pillBg } : { paddingHorizontal: 0 }]}>
+      <View pointerEvents="none" style={[shape, { gap: 4 * u, paddingHorizontal: 0 }]}>
         <Ionicons name="stopwatch-outline" size={14 * u} color={skin.icon} />
         <T size={13 * u} color={skin.icon} weight="700">{clock}</T>
       </View>
@@ -748,7 +732,7 @@ function Status({ look, skin, p, u }: { look: Look; skin: Skin; p: HudProps; u: 
   const bars = acc == null ? 0 : acc <= 5 ? 4 : acc <= 10 ? 3 : acc <= 25 ? 2 : 1
   const low = level >= 0 && level < 0.15
   return (
-    <View pointerEvents="none" style={[shape, !(skin.joined && p.portrait) && { borderRadius: (skin.radius ?? 12) * u, borderWidth: 1, borderColor: skin.pillBorder, backgroundColor: skin.pillBg }]}>
+    <View pointerEvents="none" style={[shape, { borderRadius: (skin.radius ?? 12) * u, borderWidth: 1, borderColor: skin.pillBorder, backgroundColor: skin.pillBg }]}>
       <View accessibilityLabel={t('Baterie telefon')} style={{ flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ width: 19 * u, height: 10 * u, borderRadius: 3 * u, borderWidth: 1.2 * u, borderColor: skin.text, padding: 1.2 * u }}>
           {level >= 0 && <View style={{ height: '100%', width: `${Math.max(6, level * 100)}%`, borderRadius: 1.2 * u, backgroundColor: low ? '#ff5a4e' : skin.text }} />}
@@ -769,7 +753,7 @@ function Status({ look, skin, p, u }: { look: Look; skin: Skin; p: HudProps; u: 
 }
 
 /** Rândurile cu valori. Toate au aceeași mărime; dacă unul nu încape, se micșorează împreună, fără tăieturi. */
-function InfoBox({ at, lines, look, ink = look.ink, u, history }: { at: Rect; lines: Line[]; look: Look; ink?: string; u: number; history: readonly number[] }) {
+export function InfoBox({ at, lines, look, ink = look.ink, u, history }: { at: Rect; lines: Line[]; look: Look; ink?: string; u: number; history: readonly number[] }) {
   if (!lines.length || at.w <= 0) return null
   const padH = 10 * u
   const w = at.w - 2 * padH
@@ -778,7 +762,7 @@ function InfoBox({ at, lines, look, ink = look.ink, u, history }: { at: Rect; li
     <FitBox
       both
       origin="left center"
-      style={{ position: 'absolute', left: at.x + padH, top: at.y + 5 * u, width: w, height: at.h - 10 * u, alignItems: 'center' }}
+      style={{ position: 'absolute', left: at.x + padH, top: at.y + 5 * u, width: w, height: at.h - 10 * u, alignItems: 'center', ...FREE }}
       contentStyle={{ alignSelf: 'center', minWidth: w }}
     >
       {lines.map((l, k) => (

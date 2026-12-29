@@ -11,7 +11,7 @@ What to press, in order, for the main things the app does. Names are the ones in
 | [3. Save a clip](#3-save-a-clip-) | [11. Navigate to a place](#11-navigate-to-a-place-) | [15. Watch the car live](#15-watch-the-car-live-) |
 | [4. Park and leave the phone watching](#4-park-and-leave-the-phone-watching-) | [12. Find the way back](#12-find-the-way-back-) | [16. Someone else drives](#16-someone-else-drives-) |
 | [5. Find and send a clip](#5-find-and-send-a-clip-) | | [17. The day report](#17-the-day-report-) |
-| [6. Look at a trip](#6-look-at-a-trip---) | | [18. Start with the car](#18-start-with-the-car-) |
+| [6. Look at a trip](#6-look-at-a-trip---) | | [18. Let it film by itself](#18-let-it-film-by-itself-) |
 | [7. Change what is on screen](#7-change-what-is-on-screen-) | | [19. Report a problem](#19-report-a-problem-) |
 | [8. Drive with the camera off](#8-drive-with-the-camera-off-) | | |
 
@@ -40,28 +40,35 @@ flowchart LR
   MENU --> DASH
   MENU --> OBD
   MENU --> OFF
+  MENU --> NAV
   OFF --> MAP
   OFF --> NAV
-  OFF -->|Finish| SUM[Track summary]
+  OFF -->|Stop| SUM[Track summary]
 ```
 
-## 1. First start ✅
+## 1. First start 🧪
 
-1. Choose the language (English is preselected) and tap *Continue*.
-2. Allow camera, microphone and location; on Android also the gallery and notifications.
-3. *System status* opens once. Tap *Fix* next to anything that is not green (battery optimization, GPS, space), then *Continue*.
-4. The camera screen opens. **Nothing records until you press Record.**
+1. Choose the language (the phone's own is preselected) and tap *Continue*.
+2. Say which phone it is: *My everyday phone* or *An old phone, left in the car*. Each has its own steps and starting values.
+3. Tap *Allow*. Only the camera is required.
+4. Left in the car only: where to put the phone.
+5. *Fix* what can stop recording (battery optimization, GPS, space), then *Next*.
+6. Choose sound (off until you turn it on), when to switch to Parking, and the space for recordings.
+7. Left in the car only: connect Telegram, or *Skip*.
+8. *Record the test*: ten seconds, then the clip plays. *Looks good, done* opens the camera screen.
 
-More: [settings.md](settings.md#system-status).
+Leaving halfway is fine, it continues from the same step. Everything chosen here is also in *Settings*; *Settings → System → Run setup again* repeats it. **Recording starts when you drive off or press Record.**
+
+More: [settings.md](settings.md#phone-role-and-setup-).
 
 ## 2. Record a drive ✅
 
 1. Put the phone in its mount, in portrait or landscape.
-2. Press the red **Record** button. The clip loop and the trip start together.
+2. Drive off: recording starts by itself (*Auto-record*) 🧪. Or press the red **Record** button. The clip loop and the trip start together.
 3. Drive. Speed, the speed limit and signs show over the picture; you get beeps over the limit.
-4. Press Record again to stop. The *Trip summary* card appears; *See the full trip* opens the details.
+4. Press Record again to stop; for 5 s you can take it back with *Keep recording* 🧪. The *Trip summary* card appears; *See the full trip* opens the details.
 
-- If you stand still for 5 minutes while recording, the app switches to Parking by itself, and back when you drive off 🧪.
+- Standing still does not stop the recording: after 5 minutes only the trip is paused, and it continues when you drive off 🧪.
 - With another app in front or the screen off, Android keeps filming; iPhone keeps the trip but not the video 🧪.
 - Mode, camera and resolution are in the top bar (tap it first if it is collapsed).
 
@@ -82,7 +89,7 @@ More: [recording.md](recording.md#saving-clips-).
 
 ## 4. Park and leave the phone watching 🧪
 
-1. Press **P**, next to Record. The drive stops recording and the trip is paused.
+1. Press **P**, next to Record, or just leave the car: after 10 minutes standing still it switches by itself, if the app is on screen or the phone is plugged in (*Settings → Parking → Switches to Parking by itself*: 5, 10, 15 min or off). The drive stops recording and the trip is paused.
 2. Leave the phone in its mount, on a power bank or the car's USB. On iPhone keep the app on screen.
 3. The app records only when something happens. Alerts go to Telegram if it is [set up](#14-telegram-alerts---).
 4. When you come back, press **Resume driving** (the same button, green), or just drive off. Within 20 minutes it is the same trip, later a new one.
@@ -148,20 +155,21 @@ The speed limit map and the sign model are in the same list; they also download 
 ## 10. Offroad track 🧪
 
 1. *Quick access → Offroad mode*. The normal trip is set aside; the track starts by itself (if *Start the track automatically* is off, press *Track*).
-2. The level opens. On level ground, with the phone in its mount, press **Set to zero**. Without it there are no tilt angles and no rollover warning.
-3. Phone in a pocket? Switch *Phone in mount* off: track and backtrack still work.
+2. The level opens. On level ground, with the phone in its mount, press **Set to zero**. Without it there are no tilt angles and no rollover warning. When the level closes, the screen stays in that orientation until *Stop*.
+3. Phone in a pocket? Switch *Phone in mount* off: track and backtrack still work, and the screen can rotate.
 4. Once: tap the gauges to **choose your car** by make and model, or type it by hand, then colour and drive. It is drawn on both gauges, and the drive sets the *4x4 recommended* limit.
 5. The corner button of the compass switches between camera and map; the full-screen buttons enlarge them.
 6. **Peaks:** the mountain button by the compass (while the camera is in it, phone upright) opens the full-screen camera with names over the peaks. With the phone sideways, open the full-screen camera and use the mountain button there. The same button is on the full-screen 3D map, where the names sit on the horizon. If none show, the message on the camera says why; usually the navigation file is missing.
 7. *Obstacle* marks a boulder, ditch or ford at the car's position; you are told when you get near it again.
-8. *Finish* (or *Exit*) ends the track after a question. The summary opens: contour map, profile, climbs, tilt, PDF and GPX.
-9. Older tracks: *Tracks* on the same screen, or *Clips → Offroad*.
+8. **Staying overnight?** Press *Stop* and close the app. In the morning: Offroad → *Backtrack* → pick the track, nearest first. It leads from where you are. *Tent and car* saves where each of them is and takes you there.
+9. *Stop* (or *Exit*) ends the track after a question. The summary opens: contour map, profile, climbs, tilt, PDF and GPX.
+10. Older tracks: *Tracks* on the same screen, or *Clips → Offroad*. From there you can go back along a track, follow it again (*Follow it*) or import a GPX file.
 
-After *Finish* nothing records until you press Record. More: [offroad.md](offroad.md), [offroad-map.md](offroad-map.md).
+After *Stop* nothing records until you press Record. More: [offroad.md](offroad.md), [offroad-map.md](offroad-map.md).
 
 ## 11. Navigate to a place 🧪
 
-1. *Navigation* in *Quick access*, on the Offroad screen or on the full map. The first time, download the file (180 MB).
+1. *Navigation* in *Quick access*, in the *Menu*, on the Offroad screen or on the full map. The first time, download the file (180 MB).
 2. Search a place (*vf Leaota*, a street) or open *Marked trails*.
 3. Compare the options (by car, on foot, car then on foot); one is marked *Recommended*.
 4. *Start navigation*. Arrows show over the camera picture, the route on the map, and turns are spoken.
@@ -171,7 +179,7 @@ Romania only, without traffic. More: [navigation.md](navigation.md).
 
 ## 12. Find the way back 🧪
 
-1. In Day or Night: *Quick access → Show the way back*. In Offroad: *Backtrack*.
+1. In Day or Night: *Quick access → Show the way back*. In Offroad: *Backtrack*. After *Stop*: *Go back along this track* in the summary, or *Backtrack* → pick any saved track, from any place.
 2. Follow the big blue arrow over the camera, or the blue line on the map. Orange means you are off the track.
 3. It ends within 20 m of the start, or with *Stop the way back* / *Stop*.
 
@@ -222,13 +230,14 @@ More: [live.md](live.md#supervision-mode-).
 
 More: [driving.md](driving.md#daily-report-).
 
-## 18. Start with the car 🧪
+## 18. Let it film by itself 🧪
 
-1. *Settings → Parking and auto start*: when the charger connects, when the car's Bluetooth connects, or both. Pick the car from the list.
-2. Leave the app open; the camera cannot be started from the background.
-3. When power or Bluetooth goes, the app records a few more seconds and closes the clip.
+1. Open the app when you get in and put the phone on the charger. A closed app cannot start the camera. On Android, a phone left in the car can open the app by itself on the charger (*Settings → System → Opens by itself on the charger*).
+2. Drive. Recording starts when the car moves and goes on at lights, at the petrol station and without the charger, until it switches to Parking (flow 4).
+3. It stops when you press Stop, or at *Minimum battery* with the phone unplugged. If you drive off within 30 minutes of a stop, it resumes.
+4. *Settings → Recording* has what you may want to change: Auto-record, Auto-resume, quality, clip length, storage limit, minimum battery.
 
-More: [recording.md](recording.md#graceful-stop-and-auto-start).
+More: [recording.md](recording.md#starting-resuming-stopping-).
 
 ## 19. Report a problem 🧪
 

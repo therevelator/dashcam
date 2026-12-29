@@ -220,7 +220,7 @@ export class Prompter {
 // ---------------------------------------------------------------- locurile
 
 /** tipurile din tools/nav/places.py */
-export type PlaceKind = 'city' | 'town' | 'village' | 'hamlet' | 'peak' | 'hill' | 'pass' | 'lake' | 'refuge' | 'hut' | 'waterfall' | 'cave' | 'castle' | 'monastery' | 'view' | 'camp' | 'spring' | 'fuel' | 'hospital' | 'street'
+export type PlaceKind = 'city' | 'town' | 'village' | 'hamlet' | 'peak' | 'hill' | 'pass' | 'lake' | 'refuge' | 'hut' | 'waterfall' | 'cave' | 'castle' | 'monastery' | 'view' | 'camp' | 'spring' | 'fuel' | 'hospital' | 'street' | 'house'
 export interface Place extends LatLon {
   kind: PlaceKind
   /** gol la un refugiu sau izvor fără nume pe hartă */
@@ -228,11 +228,14 @@ export interface Place extends LatLon {
   /** m, dacă harta spune */
   ele: number | null
   area: string
+  /** la o stradă: unde îi stau numerele în textul lor (octet, lungime) */
+  houses?: [number, number]
 }
 
 export function readPlace(line: string): Place {
-  const [, name, kind, lat, lon, ele, area] = line.split('\t')
-  return { name, kind: kind as PlaceKind, lat: +lat, lon: +lon, ele: ele ? +ele : null, area }
+  const [, name, kind, lat, lon, ele, area, houses] = line.split('\t')
+  const [at, n] = houses ? houses.split(',').map(Number) : []
+  return { name, kind: kind as PlaceKind, lat: +lat, lon: +lon, ele: ele ? +ele : null, area, ...(n > 0 && { houses: [at, n] as [number, number] }) }
 }
 
 export const foldText = (s: string) =>
@@ -247,19 +250,128 @@ export const foldText = (s: string) =>
 const HINTS: Record<string, PlaceKind[]> = {
   vf: ['peak', 'hill'], varf: ['peak', 'hill'], varful: ['peak', 'hill'], muntele: ['peak', 'hill'], peak: ['peak', 'hill'],
   lac: ['lake'], lacul: ['lake'], lake: ['lake'], cabana: ['hut', 'refuge'], hut: ['hut', 'refuge'], refugiu: ['refuge', 'hut'], refugiul: ['refuge', 'hut'], refuge: ['refuge', 'hut'],
-  str: ['street'], strada: ['street'], street: ['street'], cascada: ['waterfall'], pestera: ['cave'], manastirea: ['monastery'], pasul: ['pass'],
+  cascada: ['waterfall'], pestera: ['cave'], manastirea: ['monastery'], pasul: ['pass'],
+}
+/** felul străzii, cum îl scrie lumea și cum e pe hartă */
+const STREET: Record<string, string> = {
+  str: 'strada', strada: 'strada', street: 'strada', bd: 'bulevardul', bdul: 'bulevardul', blvd: 'bulevardul', bulevard: 'bulevardul', bulevardul: 'bulevardul', // i18n-ignore: cuvinte de pe hartă
+  sos: 'soseaua', sosea: 'soseaua', soseaua: 'soseaua', calea: 'calea', aleea: 'aleea', pta: 'piata', piata: 'piata', splai: 'splaiul', splaiul: 'splaiul', // i18n-ignore: cuvinte de pe hartă
+  intr: 'intrarea', intrarea: 'intrarea', prel: 'prelungirea', prelungirea: 'prelungirea', // i18n-ignore: cuvinte de pe hartă
+}
+/** cuvinte din adresă care nu sunt scrise la fel pe hartă: ajută la ordine, dar nu resping un loc */
+const LOOSE = new Set(['jud', 'judet', 'judetul', 'com', 'comuna', 'sat', 'satul', 'oras', 'orasul', 'mun', 'municipiul', 'loc', 'localitatea', 'romania', 'sector', 'sectorul', 'bis', 'dr', 'doctor', 'gen', 'general', 'prof', 'profesor', 'ing', 'inginer']) // i18n-ignore: cuvinte de pe hartă
+const HOUSE = /^\d+[a-z]?$/
+/** anul din nume, ca „1 Decembrie 1918”, nu numărul casei */
+const YEAR = /^(18|19)\d\d$/
+
+interface Address {
+  /** felul locului, din cuvântul scris în față */
+  kinds?: PlaceKind[]
+  /** felul străzii, ca pe hartă */
+  street?: string
+  /** toate cuvintele, cu tot cu fel */
+  words: string[]
+  must: string[]
+  may: string[]
+}
+
+/** Desface ce s-a scris: „bd. Unirii nr. 10, bl. A3, București” = bulevardul, [unirii, bucuresti], [10]. */
+function readAddress(query: string): Address {
+  const words = foldText(query)
+    .replace(/\bb dul\b/g, 'bulevardul')
+    .replace(/\bp ta\b/g, 'piata')
+    .replace(/\bbucharest\b/g, 'bucuresti')
+    // blocul, scara, etajul, apartamentul nu sunt pe hartă
+    .replace(/(?<= )(bl|bloc|blocul|sc|scara|et|etaj|etajul|ap|apartament|apartamentul) ?(\d+[a-z]?|[a-z]\d*)(?= |$)/g, ' ')
+    .replace(/(?<= )(nr|numar|numarul) ?(?=\d)/g, ' ')
+    // „16 B” e tot un număr de casă
+    .replace(/(?<=\p{L}{3} +)(\d{1,4}) ([a-h])(?= |$)/gu, '$1$2')
+    .split(' ')
+    .filter(Boolean)
+  const kinds = words.length > 1 ? HINTS[words[0]] : undefined
+  const at = kinds || words.length < 2 ? -1 : words.findIndex((w) => Object.hasOwn(STREET, w))
+  const rest = words.filter((_, i) => i !== (kinds ? 0 : at))
+  const must: string[] = []
+  const may: string[] = []
+  // numărul casei vine după numele străzii; „13 Decembrie” începe cu el
+  let named = false
+  rest.forEach((w, i) => {
+    const sector = /^sector/.test(rest[i - 1] ?? '')
+    if (LOOSE.has(w) || (HOUSE.test(w) && !YEAR.test(w) && (named || sector))) may.push(w)
+    else {
+      must.push(w)
+      if (!HOUSE.test(w)) named = true
+    }
+  })
+  return { kinds: kinds ?? (at < 0 ? undefined : ['street']), street: at < 0 ? undefined : STREET[words[at]], words, must: must.length ? must : rest, may: must.length ? may : [] }
+}
+
+/** Numărul casei scris de om, dacă locul găsit e o stradă fără el în nume. */
+export function askedHouse(query: string, found: Place | undefined): string | null {
+  if (found?.kind !== 'street') return null
+  const { words } = readAddress(query)
+  const name = foldText(found.name).split(' ')
+  return words.find((w, i) => HOUSE.test(w) && !YEAR.test(w) && w.length < 6 && !/^sector/.test(words[i - 1] ?? '') && !name.includes(w)) ?? null
+}
+
+/** sectoarele sunt același oraș */
+const townOf = (p: Place) => (p.area.endsWith('București') ? 'București' : p.area) // i18n-ignore: cum scrie în fișier
+/** un număr vecin mai departe de atât nu mai ajută */
+const NEAR_HOUSE = 10
+
+/**
+ * Casa cerută, pe străzile găsite. `rows` = străzile și numerele lor („16B,12,-340;”, 1e-5 grade față de stradă).
+ * `exact` și `near` sunt din orașul primei străzi; `away` = același număr pe strada cu același nume din alt oraș.
+ */
+export function findHouse(rows: { p: Place; list: string }[], asked: string): { exact: Place[]; near: Place | null; away: Place[] } {
+  const want = asked.toUpperCase()
+  const n = parseInt(want, 10)
+  const exact: Place[] = []
+  const away: Place[] = []
+  let near: Place | null = null
+  let best = Infinity
+  for (const { p, list } of rows) {
+    const sameTown = townOf(rows[0].p) === townOf(p)
+    for (const h of list.split(';')) {
+      const [no, dLat, dLon] = h.split(',')
+      const d = Math.abs(parseInt(no, 10) - n)
+      if (!(d <= NEAR_HOUSE)) continue
+      const place = (): Place => ({ kind: 'house', name: `${p.name} ${no}`, lat: p.lat + +dLat / 1e5, lon: p.lon + +dLon / 1e5, ele: null, area: p.area })
+      if (no === want) {
+        ;(sameTown ? exact : away).push(place())
+        continue
+      }
+      // de cealaltă parte a străzii numerele pot fi decalate
+      const score = d * 2 + (d % 2 ? 3 : 0) + (no === String(n) ? 0 : 0.5)
+      if (sameTown && score < best) {
+        best = score
+        near = place()
+      }
+    }
+  }
+  return { exact, near, away }
 }
 
 /**
- * Caută în textul locurilor (un rând = un loc, primul câmp simplificat). Toate cuvintele trebuie să apară; un nume
- * care începe cu ce ai scris vine primul, apoi ordinea din fișier (cele importante sus), apoi distanța.
+ * Caută în textul locurilor (un rând = un loc, primul câmp simplificat). Cuvintele numelui și localitatea trebuie să
+ * apară; numărul casei, „județul” și altele ca ele doar urcă un loc în listă. Un nume care începe cu ce ai scris vine
+ * primul, apoi ordinea din fișier (cele importante sus), apoi distanța.
  */
 export function searchPlaces(data: string, query: string, from: LatLon | null, limit = 30): Place[] {
-  const words = foldText(query).split(' ').filter(Boolean)
-  if (!words.length || words.join('').length < 2) return []
-  const kinds = words.length > 1 ? HINTS[words[0]] : undefined
-  const rest = kinds ? words.slice(1) : words
-  const probe = rest.reduce((a, b) => (b.length > a.length ? b : a))
+  const q = readAddress(query)
+  if (q.words.join('').length < 2) return []
+  const hits = scan(data, q, from)
+  // numărul scris înaintea străzii: „100 Calea Victoriei”
+  const names = q.must.filter((w) => !HOUSE.test(w))
+  const found = hits.length || !names.length || names.length === q.must.length ? hits : scan(data, { ...q, must: names, may: [...q.may, ...q.must.filter((w) => HOUSE.test(w))] }, from)
+  return found
+    .sort((x, y) => x.score - y.score)
+    .slice(0, limit)
+    .map((h) => h.p)
+}
+
+function scan(data: string, { kinds, street, words, must, may }: Address, from: LatLon | null): { p: Place; score: number }[] {
+  const probe = must.reduce((a, b) => (b.length > a.length ? b : a))
   const hits: { p: Place; score: number }[] = []
   let pos = 0
   let order = 0
@@ -273,20 +385,32 @@ export function searchPlaces(data: string, query: string, from: LatLon | null, l
     const tab = data.indexOf('\t', a)
     // potrivirea trebuie să fie în primul câmp, la început de cuvânt
     const key = ` ${data.slice(a, tab)}`
-    if (!rest.every((w) => key.includes(` ${w}`))) continue
+    if (!must.every((w) => key.includes(` ${w}`))) continue
     const p = readPlace(data.slice(a, b))
-    const name = foldText(p.name)
     const typed = kinds?.includes(p.kind)
     if (kinds && !typed && !words.every((w) => key.includes(` ${w}`))) continue
-    const q = rest.join(' ')
-    const fit = name === q ? 0 : name.startsWith(q) ? 1 : rest.every((w) => ` ${name}`.includes(` ${w}`)) ? 2 : 3
+    const full = foldText(p.name)
+    // „Dr. Taberei” poate fi Drumul Taberei
+    const type = may.includes('dr') && full.startsWith('drumul ') ? 'drumul' : street // i18n-ignore
+    const sameType = !!type && full.startsWith(`${type} `)
+    const name = sameType ? full.slice(type.length + 1) : full
+    const inName = must.filter((w) => ` ${name}`.includes(` ${w}`))
+    const said = inName.join(' ')
+    const fit = !said ? 3 : name === said ? 0 : name.startsWith(said) ? 1 : 2
+    // „Republicii, Brașov” e întâi orașul, apoi județul; în București județul e chiar orașul
+    const [town, county] = p.area.split(', ').map((x) => ` ${foldText(x)}`)
+    const away = must.filter((w) => !inName.includes(w))
+    const area = away.length * 150 + (away.some((w) => !town.includes(` ${w}`) && county !== ' bucuresti') ? 200 : 0)
+    const extra = may.filter((w) => ` ${full} `.includes(` ${w} `)).length
+    // sectorul scris, dacă harta îl știe
+    const s = words.findIndex((w) => w.startsWith('sector')) + 1
+    const sector = s && ` ${key}`.includes(` sector ${words[s]} `) ? 150 : 0
+    const size = p.kind === 'city' ? 400 : p.kind === 'town' ? 200 : 0
     const km = from ? metres(from, p) / 1000 : 0
-    hits.push({ p, score: fit * 1000 + (typed ? -500 : 0) + Math.min(400, km) + (p.kind === 'street' ? 300 : 0) + order++ * 0.001 })
+    const wrongType = typed && street && !sameType ? (street === 'strada' ? 50 : 600) : 0
+    hits.push({ p, score: fit * 1000 + area + wrongType - extra * 500 - sector - size + (typed ? -500 : 0) + Math.min(400, km) + (p.kind === 'street' ? 300 : 0) + order++ * 0.001 })
   }
   return hits
-    .sort((x, y) => x.score - y.score)
-    .slice(0, limit)
-    .map((h) => h.p)
 }
 
 // ---------------------------------------------------------------- locurile peste imaginea camerei

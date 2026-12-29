@@ -6,6 +6,7 @@ import { RouteMap } from '../components/RouteMap'
 import { ClipDetails } from '../components/ClipDetails'
 import { DriverScoreView, JournalList } from '../components/Journal'
 import { TrailHistory } from '../components/offroad/History'
+import type { TrailPoint } from '../lib/offroadCore'
 import { Player } from '../components/Player'
 import { PotholeMap } from '../components/PotholeMap'
 import { colors, Header } from '../components/ui'
@@ -88,6 +89,8 @@ export function ClipsScreen({
   initialTab,
   openTrip,
   onTab,
+  onBacktrack,
+  onFollow,
 }: {
   onBack: () => void
   initialTab?: ClipsTab
@@ -95,6 +98,9 @@ export function ClipsScreen({
   openTrip?: number
   /** tabul ales, ca bara de navigare a tabletei să arate Călătorii sau Clipuri */
   onTab?: (tab: ClipsTab) => void
+  /** pornește întoarcerea sau urmarea unui traseu, pe ecranul Offroad */
+  onBacktrack?: (pts: readonly TrailPoint[]) => void
+  onFollow?: (pts: readonly TrailPoint[]) => void
 }) {
   useLang()
   const insets = useSafeAreaInsets()
@@ -196,7 +202,7 @@ export function ClipsScreen({
         <DriverScoreView onPlay={setPlaying} />
       ) : tab === 'offroad' && offroadPart === 'trails' ? (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 8 }}>
-          <TrailHistory />
+          <TrailHistory onBacktrack={onBacktrack} onFollow={onFollow} />
         </ScrollView>
       ) : saved == null ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.text} />
@@ -543,8 +549,8 @@ function ClearButton({ label, onPress }: { label: string; onPress: () => void })
 }
 
 /**
- * Detaliile clipului (viteze, altitudine, semne, numere). Butonul apare la orice clip: dacă lipsesc
- * datele, ecranul spune de ce și tot poți căuta numerele.
+ * Detaliile clipului (viteze, altitudine, semne). Butonul apare la orice clip: dacă lipsesc
+ * datele, ecranul spune de ce.
  */
 function DetailsButton({ uri, onOpen }: { uri: string; onOpen: (uri: string) => void }) {
   return (

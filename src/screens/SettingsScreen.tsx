@@ -3,7 +3,7 @@ import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useSta
 import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from 'expo-sensors'
 import { POTHOLE_THRESHOLDS } from '../lib/potholeDetector'
 import { Alert, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native'
-import { dualUnsupportedReason, getBluetoothAudioDevices, live } from '../../modules/dashcam-storage/src'
+import { dualUnsupportedReason, live } from '../../modules/dashcam-storage/src'
 import { liveKey, liveUrls, linkLines, publicLinks, resetLiveKey } from '../hooks/useLive'
 import { DETECTION_KIND } from '../hooks/useParkingDetector'
 import { testBeep } from '../hooks/useSpeedAlert'
@@ -11,7 +11,8 @@ import { thermalSteps } from '../hooks/useThermalGuard'
 import { selfTestSigns } from '../hooks/useSignRecognizer'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCameraDevices } from 'react-native-vision-camera'
-import { ChoiceRow, colors, FieldRow, Header, Row, SearchScope, Section, TextButton, ToggleRow, Unsearchable } from '../components/ui'
+import { ChoiceRow, colors, FieldRow, fold, Header, Row, SearchScope, Section, TextButton, ToggleRow, Unsearchable } from '../components/ui'
+import { RoleRows } from './SetupScreen'
 import type { ClipsTab } from './ClipsScreen'
 import { GAUGE_THEMES } from '../components/obd/Gauges'
 import { EvSlider } from '../components/ExposureControl'
@@ -39,6 +40,7 @@ import {
   type Mode,
   DECK_OBD_OPTIONS,
   type GaugeTheme,
+  AVIONICS_HUD_OPTIONS,
   TOP_BAR_OPTIONS,
   type SensorSettings,
   type TelegramEvent,
@@ -100,6 +102,8 @@ export type SettingsNav = {
   onOpenStatus: () => void
   onOpenObd?: () => void
   onOpenDrive?: () => void
+  /** căutarea de adrese și trasee, pe ecranul principal */
+  onOpenNav?: () => void
   onOpenOffroad?: () => void
   onOpenClips?: (tab: ClipsTab) => void
   /** App întreabă meniul la „înapoi” (butonul de sistem): true = l-a consumat meniul */
@@ -113,7 +117,7 @@ let lastPage: string | null = null
  * Meniul (hamburger) cu toate setările, pe zone și pagini. Portret: lista, apoi pagina cu „înapoi”.
  * Landscape și tabletă: lista în stânga, pagina în dreapta. Căutarea filtrează rândurile din toate paginile.
  */
-export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, onOpenOffroad, onOpenClips, backRef }: SettingsNav) {
+export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, onOpenNav, onOpenOffroad, onOpenClips, backRef }: SettingsNav) {
   useLang()
   const insets = useSafeAreaInsets()
   const { tablet, landscape, contentW } = useScreenLayout()
@@ -122,6 +126,8 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
   const sysIssues = useSysIssues()
+  const { modes, activeModeId } = useSettings()
+  const parking = !!modes.find((m) => m.id === activeModeId)?.isParking
 
   const open = (id: string | null) => {
     lastPage = id
@@ -146,9 +152,8 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
     {
       title: N_('Filmare'),
       pages: [
-        { id: 'video', title: N_('Video și imagine'), icon: 'videocam-outline', hint: N_('Moduri, cameră, calitate, expunere, stabilizare'), render: () => (<><ModesSection /><RecordingSection /><ExposureSection /><MountSection /><VideoAdvancedSection /></>) },
+        { id: 'rec', title: N_('Filmare'), icon: 'videocam-outline', hint: N_('Pornire și reluare automată, calitate, buclă, stocare, baterie'), render: () => <FilmingSection /> },
         { id: 'impact', title: N_('Impact și salvare'), icon: 'warning-outline', hint: N_('Sensibilitate, accident, atingeri pe imagine, secundele de după'), render: () => <ImpactSection /> },
-        { id: 'storage', title: N_('Stocare'), icon: 'server-outline', hint: N_('Cât loc, câte zile se păstrează, card SD, galerie'), render: () => (<><LoopSection /><StorageSection /><RetentionSection /></>) },
         { id: 'export', title: N_('Export și confidențialitate'), icon: 'lock-closed-outline', hint: N_('Overlay, blur pe numere, sunet, amprentele clipurilor'), render: () => (<><OverlaySection /><PlatesSection /><OutgoingSection /><IntegritySection /></>) },
       ],
     },
@@ -156,6 +161,8 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       title: N_('La volan'),
       pages: [
         { id: 'speed', title: N_('Viteză, limite și semne'), icon: 'speedometer-outline', hint: N_('Bip, toleranță, limita din hartă, recunoașterea semnelor'), render: () => (<><SpeedSection onDownloads={toDownloads} /><SignsSection onDownloads={toDownloads} /></>) },
+        // ca în Acces rapid: în Parcare ecranul camerei nu are navigație
+        ...(onOpenNav && !parking ? [{ id: 'nav', title: N_('Navigație'), icon: 'navigate-outline' as IconName, hint: N_('Caută o adresă sau un traseu marcat, fără internet'), go: onOpenNav }] : []),
         { id: 'trips', title: N_('Jurnal și scor'), icon: 'book-outline', hint: N_('Rezumat, frânare, gropi, oboseală, ce se notează'), render: () => <TripsSection /> },
         { id: 'offroad', title: N_('Offroad'), icon: 'compass-outline', hint: N_('Harta offline, telefonul în suport, avertizări, ce se vede pe ecran'), render: () => <OffroadSection onOpen={onOpenOffroad} onDownloads={toDownloads} /> },
         ...(onOpenDrive ? [{ id: 'dash', title: N_('Panou de bord'), icon: 'speedometer-outline' as IconName, hint: N_('Călătoria live, viteza, forța g, pe tot ecranul'), go: onOpenDrive }] : []),
@@ -164,7 +171,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
     {
       title: N_('Parcare'),
       pages: [
-        { id: 'parking', title: N_('Parcare și pornire automată'), icon: 'shield-checkmark-outline', hint: N_('Detecție, ore liniștite, încărcător, Bluetooth'), render: () => (<><ParkingSection /><AutoRecordSection /></>) },
+        { id: 'parking', title: N_('Parcare'), icon: 'shield-checkmark-outline', hint: N_('Pornire automată, detecție, alerte, ore liniștite'), render: () => <ParkingSection /> },
       ],
     },
     {
@@ -180,7 +187,8 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
       title: N_('Aplicație'),
       pages: [
         { id: 'screen', title: N_('Ecran și temă'), icon: 'color-palette-outline', hint: N_('Temă, cât se vede, orientare, luminozitate, camera oprită'), render: () => (<><ScreenSection /><BatterySection /><CameraOffSection /></>) },
-        { id: 'system', title: N_('Sistem'), icon: 'settings-outline', hint: N_('Limbă, unități, descărcări, căldură, camere, versiune'), render: () => (<><LanguageSection /><DownloadsSection /><ThermalSection /><OldAndroidSection /><CameraInfo /><PhoneSensorsSection /><AboutSection />{DEV_TOOLS && <DevSection />}</>) },
+        { id: 'system', title: N_('Sistem'), icon: 'settings-outline', hint: N_('Limbă, rolul telefonului, unități, descărcări, căldură, camere, versiune'), render: () => (<><LanguageSection /><Section title={tr('Telefonul ăsta')}><RoleRows /></Section><DownloadsSection /><ThermalSection /><OldAndroidSection /><CameraInfo /><PhoneSensorsSection /><AboutSection />{DEV_TOOLS && <DevSection />}</>) },
+        { id: 'advanced', title: N_('Filmare: avansat'), icon: 'options-outline', hint: N_('Merg singure; aici le schimbi: moduri, cameră, expunere, card SD, câte zile se păstrează'), render: () => (<><ModesSection /><RecordingSection /><ExposureSection /><MountSection /><VideoAdvancedSection /><LoopSection /><StorageSection /><RetentionSection /></>) },
         {
           id: 'status',
           title: N_('Stare sistem'),
@@ -255,32 +263,34 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
     </Pressable>
   )
 
+  const menuItem = (p: MenuPage, i: number) => {
+    const active = wide && shown?.id === p.id
+    const alarm = p.id === 'status' && sysIssues ? (sysIssues.bad ? colors.red : sysIssues.warn ? colors.orange : colors.green) : null
+    return (
+      <Pressable
+        key={p.id}
+        onPress={() => pick(p)}
+        style={({ pressed }) => [styles.item, i > 0 && styles.itemSep, active && styles.itemOn, pressed && { opacity: 0.7 }]}
+      >
+        <Ionicons name={p.icon} size={20} color={alarm ?? (active ? colors.text : colors.muted)} style={styles.itemIcon} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.itemTitle}>{tr(p.title)}</Text>
+          <Text style={[styles.itemHint, alarm && alarm !== colors.green ? { color: alarm } : null]} numberOfLines={wide ? 1 : 2}>
+            {tr(p.hint)}
+          </Text>
+        </View>
+        <Ionicons name={p.go ? 'open-outline' : 'chevron-forward'} size={16} color={colors.muted} />
+      </Pressable>
+    )
+  }
+
   const menuList = (
     <ScrollView contentContainerStyle={[styles.menu, { paddingBottom: insets.bottom + 40 }]}>
       {zones.map((z) => (
         <View key={z.title} style={styles.zone}>
           <Text style={styles.zoneTitle}>{tr(z.title)}</Text>
           <View style={styles.zoneCard}>
-            {z.pages.map((p, i) => {
-              const active = wide && shown?.id === p.id
-              const alarm = p.id === 'status' && sysIssues ? (sysIssues.bad ? colors.red : sysIssues.warn ? colors.orange : colors.green) : null
-              return (
-                <Pressable
-                  key={p.id}
-                  onPress={() => pick(p)}
-                  style={({ pressed }) => [styles.item, i > 0 && styles.itemSep, active && styles.itemOn, pressed && { opacity: 0.7 }]}
-                >
-                  <Ionicons name={p.icon} size={20} color={alarm ?? (active ? colors.text : colors.muted)} style={styles.itemIcon} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.itemTitle}>{tr(p.title)}</Text>
-                    <Text style={[styles.itemHint, alarm && alarm !== colors.green ? { color: alarm } : null]} numberOfLines={wide ? 1 : 2}>
-                      {tr(p.hint)}
-                    </Text>
-                  </View>
-                  <Ionicons name={p.go ? 'open-outline' : 'chevron-forward'} size={16} color={colors.muted} />
-                </Pressable>
-              )
-            })}
+            {z.pages.map(menuItem)}
           </View>
         </View>
       ))}
@@ -293,7 +303,11 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
     </ScrollView>
   )
 
-  // căutare: toate paginile, cu rândurile filtrate; o pagină fără rezultate dispare
+  /** paginile care deschid alt ecran n-au rânduri de filtrat: se caută după nume și descriere */
+  const q = fold(query.trim())
+  const screens = pages.filter((p) => p.go && [p.title, tr(p.title), p.hint, tr(p.hint)].some((x) => fold(x).includes(q)))
+
+  // căutare: ecranele potrivite, apoi toate paginile, cu rândurile filtrate; o pagină fără rezultate dispare
   if (searching)
     return (
       <View style={[styles.fill, { paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -309,6 +323,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
           <Text style={styles.searchHint}>{tr('Scrie cel puțin două litere: de ex. „buclă”, „Telegram”, „bitrate”, „temă”.')}</Text>
         ) : (
           <ScrollView contentContainerStyle={[styles.content, tablet && styles.readable, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
+            {screens.length > 0 && <View style={[styles.zoneCard, { marginBottom: 20 }]}>{screens.map(menuItem)}</View>}
             <SearchScope query={query}>
               {zones.map((z) =>
                 z.pages
@@ -365,6 +380,56 @@ function useSysIssues() {
     }
   }, [])
   return sysIssues
+}
+
+/** Tot ce trebuie știut ca să filmeze: restul merge singur (Filmare: avansat, pentru cine vrea altfel). */
+function FilmingSection() {
+  useLang()
+  const s = useSettings()
+  const a = s.autoRecord
+  const mode = s.modes.find((m) => m.id === s.activeModeId && !m.isParking) ?? s.modes.find((m) => !m.isParking)
+  const loopUsed = useMemo(() => listLoopClips().reduce((x, c) => x + c.size, 0), [])
+  const android = Platform.OS === 'android'
+  return (
+    <Section title={tr('Filmare')}>
+      <ToggleRow
+        label={tr('Auto-record')}
+        hint={
+          android
+            ? tr('Filmarea pornește singură când pleacă mașina. Aplicația trebuie să fie deschisă: Android nu lasă nicio aplicație închisă să pornească singură camera.')
+            : tr('Filmarea pornește singură când pleacă mașina, cu aplicația deschisă pe ecran.')
+        }
+        value={a.start}
+        onChange={(start) => updateSettings((x) => ({ ...x, autoRecord: { ...x.autoRecord, start } }))}
+      />
+      <ToggleRow
+        label={tr('Auto-resume')}
+        hint={
+          android
+            ? tr('După o oprire, filmarea reia singură la plecare, în cel mult 30 de minute, și cu altă aplicație deschisă sau cu ecranul stins.')
+            : tr('După o oprire, filmarea reia singură la plecare, în cel mult 30 de minute, cu aplicația deschisă pe ecran.')
+        }
+        value={a.resume}
+        onChange={(resume) => updateSettings((x) => ({ ...x, autoRecord: { ...x.autoRecord, resume } }))}
+      />
+      {mode && <QualityRow mode={mode} label={tr('Calitatea filmării')} />}
+      {mode && <LoopLengthRow mode={mode} label={tr('Durata unui clip din buclă')} />}
+      <ChoiceRow
+        label={tr('Limita de stocare')}
+        hint={tr('Folosit acum: {0}. Cele mai vechi clipuri se șterg automat.', { 0: formatBytes(loopUsed) })}
+        value={s.loopGb4k}
+        options={Array.from(new Set([8, 16, 32, 64, 128, s.loopGb4k])).sort((x, y) => x - y).map((v) => ({ value: v, label: `${v} GB` }))}
+        onChange={(v) => updateSettings((x) => ({ ...x, loopGb4k: v, loopGb1080: v }))}
+      />
+      <ChoiceRow
+        label={tr('Baterie minimă')}
+        hint={tr('Filmarea merge până apeși Oprește sau până scade bateria la atât, cu telefonul scos din priză. Sub prag nu pornește nici filmarea, nici un traseu Offroad.')}
+        value={s.minBatteryPct}
+        options={[5, 10, 15, 20].map((v) => ({ value: v, label: `${v}%` }))}
+        onChange={(minBatteryPct) => updateSettings((x) => ({ ...x, minBatteryPct }))}
+      />
+    </Section>
+  )
 }
 
 function ModesSection() {
@@ -438,22 +503,8 @@ function RecordingSection() {
 function LoopSection() {
   useLang()
   const s = useSettings()
-  const loopUsed = useMemo(() => listLoopClips().reduce((a, c) => a + c.size, 0), [])
   return (
     <Section title={tr('Cât loc ocupă')}>
-      <ChoiceRow
-        label={tr('Buclă la 4K (peste 1080p)')}
-        hint={tr('Folosit acum: {0}. Cele mai vechi clipuri se șterg automat.', { 0: formatBytes(loopUsed) })}
-        value={s.loopGb4k}
-        options={[16, 32, 64, 128].map((v) => ({ value: v, label: `${v} GB` }))}
-        onChange={(v) => updateSettings((x) => ({ ...x, loopGb4k: v }))}
-      />
-      <ChoiceRow
-        label={tr('Buclă la 1080p și mai jos')}
-        value={s.loopGb1080}
-        options={[4, 8, 16, 32].map((v) => ({ value: v, label: `${v} GB` }))}
-        onChange={(v) => updateSettings((x) => ({ ...x, loopGb1080: v }))}
-      />
       <ChoiceRow
         label={tr('Loc pentru clipurile din parcare')}
         hint={tr('Când nu mai încap, cele mai vechi se șterg singure. Clipurile din parcare salvate de tine (semnul de carte) rămân.')}
@@ -511,6 +562,15 @@ function ScreenSection() {
         options={UI_THEMES}
         onChange={(uiTheme) => updateSettings((x) => ({ ...x, uiTheme }))}
       />
+      {s.uiTheme === 'avionics' && !s.hudTextOnly && (
+        <ChoiceRow
+          label={tr('Overlay HUD verde')}
+          hint={tr('Orizontul și scara de tangaj, viteza, altitudinea și direcția, desenate peste imagine ca într-un avion. Fundalul rămâne transparent; alegi doar cât de tare se văd liniile.')}
+          value={s.avionicsHud}
+          options={AVIONICS_HUD_OPTIONS.map((o) => ({ value: o.value, label: tr(o.label) }))}
+          onChange={(avionicsHud) => updateSettings((x) => ({ ...x, avionicsHud }))}
+        />
+      )}
       <ChoiceRow
         label={tr('Cât se vede pe ecranul camerei')}
         hint={tr('Puțin: viteza, limita și zoom-ul · Tot: și forța g, coordonatele, busola · Doar text: fără panouri și cadrane · Ales de mine: pornești tu fiecare valoare. Puțin și Tot sunt HUD-urile Drive și Telemetry din Acces rapid.')}
@@ -712,6 +772,46 @@ function AboutSection() {
   )
 }
 
+function QualityRow({ mode, label }: { mode: Mode; label: string }) {
+  const devices = useCameraDevices()
+  const options = useMemo(() => listCameraOptions(devices), [devices])
+  const dualPair = useDualPair()
+  const isDual = mode.cameraKey === DUAL_KEY && !!dualPair
+  const device = isDual ? dualPair!.back : resolveCameraOption(options, mode.cameraKey)?.device
+  const supported = useMemo(() => supportedPresets(device), [device])
+  const nativeMax = device ? maxResolution(device, 'video') : undefined
+  return (
+    <ChoiceRow
+      label={label}
+      hint={
+        isDual
+          ? tr('În modul Spate + Față, camera din spate funcționează la maximum 1080p')
+          : nativeMax
+            ? tr('Maxima nativă a camerei: {0}. Opțiunile nesuportate nu se pot alege.', { 0: resolutionLabel(nativeMax) })
+            : undefined
+      }
+      value={mode.videoResolution}
+      options={[
+        ...RESOLUTION_PRESETS.filter((p) => supported.some((x) => x.key === p.key) && (!isDual || p.size.width <= 1080)).map((p) => ({ value: p.key as string, label: p.label })),
+        ...(isDual ? [] : [{ value: 'max', label: tr('Maximă nativă') }]),
+      ]}
+      onChange={(videoResolution) => updateMode(mode.id, { videoResolution })}
+    />
+  )
+}
+
+function LoopLengthRow({ mode, label }: { mode: Mode; label: string }) {
+  return (
+    <ChoiceRow
+      label={label}
+      hint={tr('Clipurile se suprapun cu o secundă, ca să nu lipsească nimic între ele')}
+      value={mode.segmentSec}
+      options={[60, 180, 300].map((v) => ({ value: v, label: `${v / 60} min` }))}
+      onChange={(segmentSec) => updateMode(mode.id, { segmentSec })}
+    />
+  )
+}
+
 function ModeEditor({ mode }: { mode: Mode }) {
   useLang()
   const devices = useCameraDevices()
@@ -719,9 +819,6 @@ function ModeEditor({ mode }: { mode: Mode }) {
   const dualPair = useDualPair()
   const isDual = mode.cameraKey === DUAL_KEY && !!dualPair
   const selected = resolveCameraOption(options, mode.cameraKey)
-  const resDevice = isDual ? dualPair!.back : selected?.device
-  const supported = useMemo(() => supportedPresets(resDevice), [resDevice])
-  const nativeMax = resDevice ? maxResolution(resDevice, 'video') : undefined
   const set = (patch: Partial<Mode>) => updateMode(mode.id, patch)
 
   return (
@@ -755,31 +852,9 @@ function ModeEditor({ mode }: { mode: Mode }) {
           {dualUnsupportedReason() ?? tr('Cere Android 11+ și hardware compatibil.')}{' '}{tr('Modurile care o aveau selectată folosesc camera din spate.')}
         </Text>
       )}
-      <ChoiceRow
-        label={tr('Rezoluție video')}
-        hint={
-          isDual
-            ? tr('În modul Spate + Față, camera din spate funcționează la maximum 1080p')
-            : nativeMax
-              ? tr('Maxima nativă a camerei: {0}. Opțiunile nesuportate nu se pot alege.', { 0: resolutionLabel(nativeMax) })
-              : undefined
-        }
-        value={mode.videoResolution}
-        options={[
-          ...RESOLUTION_PRESETS.filter(
-            (p) => supported.some((x) => x.key === p.key) && (!isDual || p.size.width <= 1080),
-          ).map((p) => ({ value: p.key as string, label: p.label })),
-          ...(isDual ? [] : [{ value: 'max', label: tr('Maximă nativă') }]),
-        ]}
-        onChange={(videoResolution) => set({ videoResolution })}
-      />
-      <ChoiceRow
-        label={tr('Lungime segment')}
-        value={mode.segmentSec}
-        hint={tr('Clipurile se suprapun cu o secundă, ca să nu lipsească nimic între ele')}
-        options={[60, 180, 300].map((v) => ({ value: v, label: `${v / 60} min` }))}
-        onChange={(segmentSec) => set({ segmentSec })}
-      />
+      {/* la condus se aleg din pagina Filmare */}
+      {mode.isParking && <QualityRow mode={mode} label={tr('Rezoluție video')} />}
+      {mode.isParking && <LoopLengthRow mode={mode} label={tr('Lungime segment')} />}
       <ChoiceRow
         label={tr('Luminozitate ecran')}
         value={mode.brightness}
@@ -949,9 +1024,6 @@ function TripsSection() {
           <>
             <ToggleRow label={tr('Traseul complet')} hint={tr('Punctele GPS (1/s), pentru hartă și GPX.')} value={j.route} onChange={(route) => setJ({ route })} />
             <ToggleRow label={tr('Temperatură și baterie')} value={j.temps} onChange={(temps) => setJ({ temps })} />
-            {s.plates.save && (
-              <ToggleRow label={tr('Numere de înmatriculare')} hint={tr('Din clipurile drumului, doar local.')} value={j.plates} onChange={(plates) => setJ({ plates })} />
-            )}
           </>
         )}
         <ToggleRow
@@ -1067,20 +1139,6 @@ function PlatesSection() {
         value={p.blurOutgoing !== false}
         onChange={(blurOutgoing) => set({ blurOutgoing })}
       />
-      <ToggleRow
-        label={tr('Salvează numerele găsite')}
-        hint={tr('Numerele din clip sunt citite local (OCR) și salvate lângă clip, cu momentul apariției. Rămân doar pe telefon și se văd la ⓘ lângă clip și în pachetul de probă. Sunt date personale: folosește-le doar pentru incidente.')}
-        value={p.save}
-        onChange={(save) => set({ save, autoOnSave: save ? p.autoOnSave : false })}
-      />
-      {p.save && (
-        <ToggleRow
-          label={tr('Caută automat la fiecare clip salvat')}
-          hint={tr('Altfel, folosește „Caută numere” din detaliile clipului. Căutarea automată durează aproximativ cât clipul și consumă baterie.')}
-          value={p.autoOnSave}
-          onChange={(autoOnSave) => set({ autoOnSave })}
-        />
-      )}
     </Section>
   )
 }
@@ -1323,7 +1381,15 @@ function SignsModelDownload() {
       <Row label={tr('Modelul de semne')} hint={`${tr('Pentru recunoașterea semnelor de circulație.')} ${statusText}`} />
       <View style={styles.modeActions}>
         {status.state === 'ready' ? (
-          <TextButton title={tr('Șterge modelul')} danger onPress={deleteSignsModel} />
+          <TextButton
+            title={tr('Șterge modelul')}
+            danger
+            onPress={() => {
+              // cu semnele pornite, aplicația l-ar descărca singură la loc
+              updateSettings((x) => ({ ...x, signs: { ...x.signs, enabled: false } }))
+              deleteSignsModel()
+            }}
+          />
         ) : (
           <TextButton title={status.state === 'downloading' ? tr('Se descarcă…') : tr('Descarcă modelul')} onPress={() => void downloadSignsModel()} />
         )}
@@ -1357,10 +1423,10 @@ function ParkingSection() {
   return (
     <Section title={tr('Parcare')}>
       <ChoiceRow
-        label={tr('Trece singur pe Parcare')}
-        hint={tr('La condus, după atâta timp pe loc (0 km/h). Când mașina pleacă din nou, ecranul se aprinde și filmează în modul de condus ales, Zi sau Noapte. La deschiderea aplicației nu pornește nimic singur.')}
+        label={tr('Trece singură pe Parcare')}
+        hint={tr('Cât se filmează la condus, dacă mașina stă pe loc atât. Doar cu aplicația pe ecran sau cu telefonul la încărcat: altfel poate e în buzunarul tău, iar filmarea continuă. Când mașina pleacă, se filmează din nou la condus. Oprită: doar din butonul Parcare.')}
         value={p.autoMin}
-        options={[...[3, 5, 10, 15].map((v) => ({ value: v, label: `${v} min` })), { value: 0, label: tr('Niciodată') }]}
+        options={([0, 5, 10, 15] as const).map((v) => ({ value: v, label: v ? tr('{v} min', { v }) : tr('Oprită') }))}
         onChange={(autoMin) => set({ autoMin })}
       />
       <ChoiceRow
@@ -1541,70 +1607,6 @@ function LiveSection() {
 
 const noOffroadParking = () => notify(tr('Din Offroad nu se intră în Parcare. Oprește întâi modul Offroad.'))
 
-function AutoRecordSection() {
-  useLang()
-  const s = useSettings()
-  const a = s.autoRecord
-  const set = (patch: Partial<typeof a>) => updateSettings((x) => ({ ...x, autoRecord: { ...x.autoRecord, ...patch } }))
-  const [devices, setDevices] = useState(() => getBluetoothAudioDevices())
-  const options = [
-    { value: '', label: tr('Orice Bluetooth audio') },
-    ...Array.from(new Set([...(a.btDevice ? [a.btDevice] : []), ...devices])).map((d) => ({ value: d, label: d })),
-  ]
-  return (
-    <Section title={tr('Pornire automată')}>
-      <ToggleRow
-        label={tr('Pornește la conectarea încărcătorului')}
-        value={a.onCharger}
-        onChange={(onCharger) => set({ onCharger })}
-      />
-      <ToggleRow
-        label={tr('Pornește când se conectează mașina (Bluetooth)')}
-        hint={tr('Merge cu sistemele audio ale mașinii (și CarPlay / Android Auto pe Bluetooth).')}
-        value={a.onBluetooth}
-        onChange={(onBluetooth) => set({ onBluetooth })}
-      />
-      {a.onBluetooth && (
-        <ChoiceRow
-          label={tr('Mașina mea')}
-          hint={
-            devices.length
-              ? tr('Conectat acum: {0}', { 0: devices.join(', ') })
-              : tr('Niciun dispozitiv Bluetooth audio conectat acum. Conectează-te la mașină și apasă Reîncarcă.')
-          }
-          value={a.btDevice}
-          options={options}
-          onChange={(btDevice) => set({ btDevice })}
-        />
-      )}
-      {a.onBluetooth && (
-        <View style={styles.modeActions}>
-          <TextButton title={tr('Reîncarcă lista')} onPress={() => setDevices(getBluetoothAudioDevices())} />
-        </View>
-      )}
-      <ToggleRow
-        label={tr('Oprește la deconectare')}
-        hint={tr('Oprire grațioasă: după ce scoți încărcătorul / se deconectează Bluetooth-ul, înregistrarea continuă câteva secunde, apoi segmentul se închide corect. Nu oprește niciodată în modul Parcare.')}
-        value={a.stopOnDisconnect}
-        onChange={(stopOnDisconnect) => set({ stopOnDisconnect })}
-      />
-      {a.stopOnDisconnect && (
-        <ChoiceRow
-          label={tr('Așteaptă înainte de oprire')}
-          hint={tr('Dacă alimentarea revine în acest interval (cablu mișcat, pornirea motorului), înregistrarea continuă fără nicio pauză, iar întreruperea apare în Jurnal.')}
-          value={a.graceSec}
-          options={[5, 10, 20, 30].map((v) => ({ value: v, label: `${v} s` }))}
-          onChange={(graceSec) => set({ graceSec })}
-        />
-      )}
-      <Row
-        label={tr('De știut')}
-        hint={tr('Aplicația trebuie să fie deschisă (poate sta cu ecranul întunecat): camera nu pornește din fundal. Widget-ul de pe ecranul principal o deschide și pornește înregistrarea dintr-o atingere.')}
-      />
-    </Section>
-  )
-}
-
 /**
  * Ecranul în timpul călătoriei (modurile de condus): aprins tot drumul, sau se stinge / scade
  * luminozitatea după o vreme fără atingere (ecran negru al modului + economisirea bateriei).
@@ -1712,7 +1714,8 @@ function StorageSection() {
   )
 }
 
-function TelegramSection() {
+/** legarea botului; o folosește și configurarea de la prima pornire */
+export function TelegramConnect() {
   useLang()
   const s = useSettings()
   const t = s.telegram
@@ -1744,7 +1747,6 @@ function TelegramSection() {
     }
   }
   return (
-    <>
       <Section title={tr('Conectare')}>
         <ToggleRow
           label={tr('Trimite alerte pe Telegram')}
@@ -1815,6 +1817,18 @@ function TelegramSection() {
         )}
         <TelegramQueueRow />
       </Section>
+  )
+}
+
+function TelegramSection() {
+  useLang()
+  const s = useSettings()
+  const t = s.telegram
+  const set = (patch: Partial<typeof t>) => updateSettings((x) => ({ ...x, telegram: { ...x.telegram, ...patch } }))
+  const say = (msg: string) => Alert.alert('Telegram', msg)
+  return (
+    <>
+      <TelegramConnect />
       <Section title={tr('Ce mesaje pleacă')}>
         <Row label={tr('Când')} hint={tr('Alertele pleacă doar în Parcare sau cu Supravegherea pornită. La condus pleacă numai un accident probabil, rezumatul călătoriei și al zilei; restul rămâne în Jurnal.')} />
         <ToggleRow label={tr('Trimite și clipul')} hint={tr('Maxim 50 MB pe clip (limita Telegram); peste, trimite doar mesajul. Trimite o copie de 15 s la 720p în jurul evenimentului (clipul întreg rămâne pe telefon).')} value={t.sendVideo} onChange={(sendVideo) => set({ sendVideo })} />
@@ -2052,7 +2066,7 @@ function ExposureSection() {
   )
 }
 
-/** ce schimbă puțini: stă pliat la capătul paginii Video și imagine */
+/** ce schimbă puțini: stă pliat la capătul paginii Filmare: avansat */
 function VideoAdvancedSection() {
   useLang()
   const s = useSettings()

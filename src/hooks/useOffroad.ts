@@ -12,7 +12,7 @@ export function useOffroadState() {
 /**
  * Partea de fundal a modului Offroad, în CameraScreen (mereu montat): traseul, întoarcerea,
  * obstacolele și avertizarea de răsturnare merg pe orice ecran al aplicației. Oprit = nu face nimic.
- * Întoarce true cât e un traseu în curs.
+ * Întoarce true cât se înregistrează un traseu; în pauza de tabără, nu.
  */
 export function useOffroad(gps: GpsFix | null, altitude: { current: { altitude: number | null } }, parking: boolean) {
   const o = useSettings().offroad

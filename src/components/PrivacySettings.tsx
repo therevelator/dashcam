@@ -7,7 +7,7 @@ import { t, useLang } from '../i18n'
 
 const set = (patch: Partial<PrivacySettings>) => updateSettings((x) => ({ ...x, privacy: { ...x.privacy, ...patch } }))
 
-/** Setări → Stocare: câte zile se păstrează datele. */
+/** Setări → Filmare: avansat: câte zile se păstrează datele. */
 export function RetentionSection() {
   useLang()
   const s = useSettings()
@@ -40,20 +40,6 @@ export function RetentionSection() {
         ]}
         onChange={(rawTelemetryDays) => set({ rawTelemetryDays })}
       />
-      {s.plates.save && (
-        <ChoiceRow
-          label={t('Numerele de înmatriculare citite')}
-          hint={t('Textul numerelor găsite în clipuri (date personale). Clipul rămâne; doar lista de numere se șterge.')}
-          value={p.platesDays}
-          options={[
-            { value: 1, label: days(1) },
-            { value: 7, label: days(7) },
-            { value: 30, label: days(30) },
-            { value: 0, label: t('Mereu') },
-          ]}
-          onChange={(platesDays) => set({ platesDays })}
-        />
-      )}
       <TextButton
         title={t('Curăță acum')}
         onPress={() => {

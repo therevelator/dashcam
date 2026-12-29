@@ -39,4 +39,4 @@ Bubble level over the camera; *Save level* stores the mounting angle. `sensors.h
 ## Export
 
 - *Clip details (ⓘ) → Telemetry CSV*.
-- Full data in the evidence pack (`date.csv`, `semne.csv`, `numere.csv`) and in Trips (CSV per second, PDF).
+- Full data in the evidence pack (`date.csv`, `semne.csv`) and in Trips (CSV per second, PDF).

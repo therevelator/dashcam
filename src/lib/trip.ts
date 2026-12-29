@@ -380,8 +380,8 @@ export function tripEvent(kind: 'impact' | 'brake' | 'accel' | 'turn' | 'pothole
   else cur.potholes = (cur.potholes ?? 0) + 1
 }
 
-/** Drumul normal în curs, pentru copia de siguranță (lib/tripRecovery.ts); null = niciunul sau Offroad. */
-export const tripSnapshot = () => (cur && !cur.offroad ? cur : null)
+/** Drumul în curs, normal sau Offroad, pentru copia de siguranță (lib/tripRecovery.ts); null = niciunul. */
+export const tripSnapshot = () => cur
 /** Pune la loc un drum rămas neîncheiat când aplicația a fost închisă, ca să poată fi salvat. */
 export function tripRestore(t: NonNullable<ReturnType<typeof tripSnapshot>>) {
   if (!cur) cur = t

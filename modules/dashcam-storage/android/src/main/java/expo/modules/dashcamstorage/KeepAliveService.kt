@@ -28,7 +28,7 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Cât filmăm, în Parcare sau pe un traseu Offroad, aplicația merge și cu altă aplicație în față sau cu
+ * Cât filmăm, în Parcare, pe un traseu Offroad sau cât așteptăm plecarea după o oprire, aplicația merge și cu altă aplicație în față sau cu
  * ecranul stins. Pornește doar cu aplicația pe ecran: Android nu dă camera unui serviciu pornit din fundal.
  *
  * Android oprește patru lucruri când aplicația iese de pe ecran; le ținem pe toate:
@@ -44,7 +44,7 @@ class KeepAliveService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == ACTION_QUIT) {
-      onQuit?.invoke()
+      onQuit?.invoke("quit")
       return START_NOT_STICKY
     }
     try {
@@ -92,7 +92,8 @@ class KeepAliveService : Service() {
 
   /** aplicația ștearsă din lista de aplicații recente = închisă: clipul și călătoria se încheie, apoi ne oprim */
   override fun onTaskRemoved(rootIntent: Intent?) {
-    onQuit?.invoke()
+    AutoOpen.closedByUser(this)
+    onQuit?.invoke("closed")
     main.postDelayed(closing, 20_000)
   }
 
@@ -131,8 +132,8 @@ class KeepAliveService : Service() {
     /** null = fără buton (traseul Offroad se încheie doar din aplicație) */
     private var stopLabel: String? = null
 
-    /** „Oprește” din notificare sau aplicația închisă din lista de recente */
-    @Volatile var onQuit: (() -> Unit)? = null
+    /** "quit" = „Oprește” din notificare, "closed" = aplicația închisă din lista de recente */
+    @Volatile var onQuit: ((String) -> Unit)? = null
 
     private var react = WeakReference<ReactContext>(null)
     private var taskId = 0

@@ -3,6 +3,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { listJournals, readJournal } from '../../lib/journal'
 import { deleteTrail, readTrail, shareTrail } from '../../lib/offroad'
+import type { TrailPoint } from '../../lib/offroadCore'
 import { trailSummary } from '../../lib/offroadReport'
 import { ALL_ORIENTATIONS } from '../../lib/orientations'
 import { useScreenLayout } from '../../hooks/useScreenLayout'
@@ -24,7 +25,7 @@ const EDGE_MS = 2 * 60_000
  * Rezumatul complet al unui traseu: relief, telemetrie, mașină, clipuri și export, ca la o călătorie.
  * Fără jurnal (oprit din Setări sau traseu sub un minut) rămân cifrele și relieful din GPX.
  */
-export function TrailReport({ start, end, fresh, onClose }: { start: number; end: number; /** abia încheiat */ fresh?: boolean; onClose: () => void }) {
+export function TrailReport({ start, end, fresh, onClose, onBack }: { start: number; end: number; /** abia încheiat */ fresh?: boolean; onClose: () => void; /** întoarcerea pe traseul ăsta */ onBack?: (pts: readonly TrailPoint[]) => void }) {
   useLang()
   const insets = useSafeAreaInsets()
   const { tablet, contentW } = useScreenLayout()
@@ -48,6 +49,12 @@ export function TrailReport({ start, end, fresh, onClose }: { start: number; end
     deleteTrail(start)
     onClose()
   }
+  const back = onBack && (
+    <Pressable accessibilityRole="button" style={({ pressed }) => [st.back, { marginBottom: insets.bottom + 10 }, pressed && { opacity: 0.6 }]} onPress={() => onBack(readTrail(start))}>
+      <Ionicons name="return-up-back" size={22} color="#10140f" />
+      <Text style={st.backText}>{tr('Întoarce-te pe traseu')}</Text>
+    </Pressable>
+  )
   const player = (
     <Modal visible={!!playing} animationType="fade" supportedOrientations={ALL_ORIENTATIONS} onRequestClose={() => setPlaying(null)}>
       {playing && <Player uri={playing} onClose={() => setPlaying(null)} />}
@@ -56,10 +63,13 @@ export function TrailReport({ start, end, fresh, onClose }: { start: number; end
   // un singur jurnal, de la un cap la altul, ca de obicei: direct tot ce s-a măsurat
   if (trips.length === 1 && trips[0].start - start < EDGE_MS && end - trips[0].end < EDGE_MS)
     return (
-      <>
-        <JournalDetail id={trips[0].id} onClose={onClose} onPlay={setPlaying} onDeleted={gone} />
+      <View style={st.fill}>
+        <View style={{ flex: 1 }}>
+          <JournalDetail id={trips[0].id} onClose={onClose} onPlay={setPlaying} onDeleted={gone} />
+        </View>
+        {back}
         {player}
-      </>
+      </View>
     )
   return (
     <View style={[st.fill, { paddingTop: insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -104,6 +114,7 @@ export function TrailReport({ start, end, fresh, onClose }: { start: number; end
           </>
         )}
       </ScrollView>
+      {!!s && back}
       <Modal visible={!!trip} animationType="slide" supportedOrientations={ALL_ORIENTATIONS} onRequestClose={() => setTrip(null)}>
         {trip && <JournalDetail id={trip} onClose={() => setTrip(null)} onPlay={setPlaying} onDeleted={() => (setTrip(null), setRev((r) => r + 1))} />}
       </Modal>
@@ -119,5 +130,7 @@ const st = StyleSheet.create({
   h1: { color: colors.text, fontSize: 18, fontWeight: '800', textTransform: 'capitalize' },
   muted: { color: colors.muted, fontSize: 13, marginTop: 2 },
   btn: { alignSelf: 'flex-start', marginTop: 12, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.chip },
+  back: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 52, marginHorizontal: 16, marginTop: 8, borderRadius: 12, backgroundColor: '#37d5ff' },
+  backText: { color: '#10140f', fontSize: 16, fontWeight: '800' },
   btnText: { color: colors.text, fontWeight: '700' },
 })

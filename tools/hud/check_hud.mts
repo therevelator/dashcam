@@ -2,6 +2,7 @@
 // Verifică locul alertei în modul doar text (în interiorul ecranului, lângă bara de butoane) și coada de alerte.
 // node --experimental-strip-types tools/hud/check_hud.mts
 import { ALERT_MAX_W, TEXT_RAIL, textAlertBox } from '../../src/components/hud/zones.ts'
+import { iphoneHole, topHole, wingsOf } from '../../src/components/hud/dials/wings.ts'
 import { dismiss, push, settle, visible } from '../../src/lib/hudAlerts.ts'
 
 let bad = 0
@@ -28,6 +29,24 @@ for (const [name, w, h, i] of screens) {
   const right = w - i.right - (portrait ? 0 : TEXT_RAIL)
   check(a.x >= i.left && a.x + a.w <= right && a.w >= 120 && a.w <= ALERT_MAX_W && a.y > i.top && a.y < h - i.bottom, `alerta · ${name}: ${Math.round(a.x)}+${Math.round(a.w)}`)
 }
+
+// ---- portret: pastilele de lângă decupajul camerei ----
+const holes = [
+  ['iPhone cu insulă 430', 430, 59, 1.1, iphoneHole(430, 59), 2, 2],
+  ['iPhone cu insulă 393', 393, 59, 1, iphoneHole(393, 59), 2, 2],
+  ['iPhone cu decupaj lat 390', 390, 47, 1, iphoneHole(390, 47), 1, 1],
+  ['Android, cameră în mijloc', 360, 32, 0.92, topHole([[164, 0, 32, 32]], 360, 32), 2, 2],
+  ['Android, cameră în stânga', 360, 32, 0.92, topHole([[14, 0, 34, 32]], 360, 32), 0, 4],
+  ['Android, cameră în dreapta', 360, 32, 0.92, topHole([[312, 0, 34, 32]], 360, 32), 4, 0],
+]
+for (const [name, w, top, u, hole, l, r] of holes) {
+  const g = wingsOf(hole, w, top, u)
+  const n = (x) => x?.pills.length ?? 0
+  const clear = g && (!g.left || g.left.x + g.left.w <= hole.x) && (!g.right || (g.right.x >= hole.x + hole.w && g.right.x + g.right.w < w))
+  check(!!clear && n(g.left) === l && n(g.right) === r && l + r + g.row.length === 4 && g.bottom >= hole.y + hole.h && g.bottom <= top + 8, `pastile · ${name}: ${l}+${r}, butoanele de la ${g?.bottom}`)
+}
+check(wingsOf(topHole([], 360, 24), 360, 24, 0.92) === null, 'fără decupaj pastilele rămân sub butoane')
+check(topHole([[0, 0, 360, 20]], 360, 20) === null, 'marginea curbată nu e decupaj')
 
 // ---- coada de alerte ----
 const A = (kind, at, ttlMs = 1000) => ({ id: kind + at, kind, short: kind, tone: 'neutral', ttlMs, at, shownMs: 0, shownSince: null })

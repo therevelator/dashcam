@@ -144,7 +144,22 @@ class DashcamStorageModule : Module() {
 
     OnCreate {
       context?.let { installShortcuts(it) }
-      KeepAliveService.onQuit = { sendEvent("onQuickAction", mapOf("action" to "quit")) }
+      KeepAliveService.onQuit = { sendEvent("onQuickAction", mapOf("action" to it)) }
+    }
+
+    // ---- deschiderea la încărcător, pe telefonul lăsat în mașină (AutoOpen) ----
+    OnActivityEntersForeground { context?.let { AutoOpen.shown(it) } }
+    OnActivityEntersBackground { AutoOpen.onTop = false }
+    OnActivityDestroys {
+      AutoOpen.hasScreen = false
+      AutoOpen.onTop = false
+    }
+    Function("setAutoOpen") { on: Boolean ->
+      context?.let {
+        // JavaScript-ul o cheamă doar cu aplicația pe ecran
+        if (appContext.currentActivity != null) AutoOpen.shown(it)
+        AutoOpen.set(it, on)
+      }
     }
 
     // ---- mersul în fundal (KeepAliveService) ----
@@ -302,29 +317,6 @@ class DashcamStorageModule : Module() {
           promise.reject("ERR_SHARE", e.message ?: e.javaClass.simpleName, e)
         }
       }
-    }
-
-    AsyncFunction("scanPlates") { input: String, jobId: String, promise: Promise ->
-      val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
-      jobs[jobId] = { cancelled.set(true) }
-      Thread({
-        try {
-          var last = -1.0
-          val found = PlateScanner.scan(input, { cancelled.get() }) { p ->
-            if (p - last >= 0.02 || p >= 1.0) {
-              last = p
-              progress(jobId, p)
-            }
-          }
-          promise.resolve(found)
-        } catch (e: InterruptedException) {
-          promise.reject("ERR_CANCELLED", L.tr("Anulat", "Cancelled"), e)
-        } catch (e: Throwable) {
-          promise.reject("ERR_SCAN", e.message ?: L.tr("Căutarea numerelor a eșuat", "Plate search failed"), e)
-        } finally {
-          jobs.remove(jobId)
-        }
-      }, "plate-scan").start()
     }
 
     /** Copie fără sunet, imaginea neatinsă (vezi VideoMute). */
@@ -508,6 +500,14 @@ class DashcamStorageModule : Module() {
         "autoFps" to LiveServer.autoFps(),
         "blur" to LivePlateBlur.status(),
       )
+    }
+
+    // decupajele ecranului [x, y, lățime, înălțime] în dp: în portret pastilele stau pe lângă cameră
+    Function("cutouts") {
+      val density = appContext.reactContext?.resources?.displayMetrics?.density ?: 1f
+      val cutout = if (Build.VERSION.SDK_INT >= 28) appContext.currentActivity?.window?.decorView?.rootWindowInsets?.displayCutout else null
+      if (Build.VERSION.SDK_INT < 28 || cutout == null) emptyList()
+      else cutout.boundingRects.map { listOf(it.left / density, it.top / density, it.width() / density, it.height() / density) }
     }
 
     // cât de fluid se desenează ecranul, cât rulează semnele; vezi UiFrames

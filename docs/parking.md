@@ -35,10 +35,10 @@ The phone stays in the car (on a power bank or the car's USB) with the app open,
 
 ## Park button 🧪
 
-- Parking starts by hand (the **P** button next to Record, drawn like the other buttons of each theme; under Record where the bar is vertical; the mode chooser, the widget) or **by itself after `parking.autoMin` minutes at 0 km/h** (default 5; 3, 5, 10, 15 or never) while a drive is being recorded. The pause counts from when the car stopped. It never starts when the app opens and never from Offroad.
+- Parking starts from the **P** button next to Record (drawn like the other buttons of each theme; under Record where the bar is vertical), the mode chooser or the widget, or **by itself** after the car stands still for `parking.autoMin` while a drive is recorded: 5, 10 (default) or 15 min, or off. By itself only with the app on screen or the phone plugged in: unplugged and out of sight it may be in a pocket, so the drive goes on recording, see [recording.md](recording.md#starting-resuming-stopping-). Plugged in later, it switches then. Suite `spare` in `tools/e2e/run.py`.
 - **P** stops the driving recording, pauses the trip and switches to Parking. From then on only parking events are recorded.
 - In Parking the same button turns green with a car: **Resume driving**, back to the last driving mode. Within `parking.resumeMin` (default 20 min) it is the same trip and the stop is a pause (left out of the average). Otherwise the trip ended when you stopped. Picking Parking from the mode chooser does not pause the trip.
-- Leaving is also automatic: at 10 km/h or more for 3 s, with GPS accuracy of 30 m or better (10 s right after entering Parking, until the car has been seen standing, because GPS speed lags when you press Parking as you stop), the screen lights up and the app records in the last driving mode (Day or Night by the sun when auto night is on). Code: `src/hooks/useParkingAuto.ts`, `src/lib/parkingAutoCore.ts`; check: `tools/parking/check_parking.mts`.
+- Leaving is also automatic: at 10 km/h or more for 3 s, with GPS accuracy of 30 m or better (10 s right after entering Parking, until the car has been seen standing, because GPS speed lags when you press Parking as you stop), or when the position moves 150 m away for 10 s, the screen lights up and the app records in the last driving mode (Day or Night by the sun when auto night is on). Code: `src/hooks/useParkingAuto.ts`, `src/lib/parkingAutoCore.ts`; check: `tools/parking/check_parking.mts`.
 - **Not from Offroad:** while Offroad mode is on, the button is hidden and every other way into Parking is refused with a message. The guard is in `updateSettings` (`withoutOffroadParking`).
 
 Code: `src/components/hud/ParkButton.tsx`, `goParking` in `src/screens/CameraScreen.tsx`.
@@ -46,12 +46,12 @@ Code: `src/components/hud/ParkButton.tsx`, `goParking` in `src/screens/CameraScr
 ## Clips 🧪
 
 - Everything filmed in Parking is named `PARCARE_…` and shown in *Clips → Parking* and in *All*.
-- They have their own space, `parking.maxGb` (*Settings → Storage → Space for parking clips*, default 5 GB). When they no longer fit, or free space drops under the minimum, the **oldest are deleted automatically**, hits included. The newest one is never deleted. Clips from older versions follow the same rule.
+- They have their own space, `parking.maxGb` (*Settings → Recording: advanced → Space for parking clips*, default 5 GB). When they no longer fit, or free space drops under the minimum, the **oldest are deleted automatically**, hits included. The newest one is never deleted. Clips from older versions follow the same rule.
 - The bookmark keeps a clip for good (green border); tapping it again gives the clip back to automatic deletion.
 - *Delete all* empties the section, kept clips included, after one confirmation.
 
 ## Limitations
 
-- Traffic signs and plate OCR are off in Parking.
+- Traffic signs are off in Parking.
 - Android 9 and older with detection: max 1080p.
 - iPhone: locked screen or another app = no surveillance (a Telegram message says so).

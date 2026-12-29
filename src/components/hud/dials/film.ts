@@ -1,15 +1,13 @@
 import { circle, type Drawing, edgeArc, edgeAt, type Grad, n, rad, type Rect, rrect, screws, type Shape, softSquare } from './shapes'
 
 /**
- * Bordul, banda de sus și consola pentru Time Machine (tablă zgâriată, șuruburi, afișaje cu leduri),
- * Starship (blocuri colorate pe fond bleumarin, cu coturi rotunjite) și Classic (bord negru de vinil, din
- * anii '80, cu grilă de aerisire și trei cadrane). Fără React, ca art.ts.
+ * Bordul și consola pentru Time Machine (tablă zgâriată, șuruburi, afișaje cu leduri; are și bandă sus) și Classic
+ * (bord negru de vinil, din anii '80, cu grilă de aerisire și trei cadrane). Fără React, ca art.ts.
  */
-export type FilmTheme = 'timemachine' | 'starship' | 'classic'
-export const isFilm = (t: string): t is FilmTheme => t === 'timemachine' || t === 'starship' || t === 'classic'
+export type FilmTheme = 'timemachine' | 'classic'
+export const isFilm = (t: string): t is FilmTheme => t === 'timemachine' || t === 'classic'
 
 export const METAL = { light: '#c4c7c5', plate: '#969a98', dark: '#6d7170', line: '#2b2e2d', screw: '#8d8468' }
-export const STAR = { navy: '#0d1626', panel: '#0a111e', purple: '#b99bd3', orange: '#f29c38', amber: '#f8b850', red: '#f4645f', blue: '#7ba9dc', text: '#10151f' }
 
 const PLATE: Grad['stops'] = [
   [0, '#aaadab'],
@@ -38,48 +36,17 @@ const sheet = (q: Rect, u: number): Shape[] => [
   scratches(q, u),
 ]
 
-/** dreptunghi cu fiecare colț rotunjit separat: stânga sus, dreapta sus, dreapta jos, stânga jos */
-const block = (x: number, y: number, w: number, h: number, [a, b, c, d]: readonly [number, number, number, number]) =>
-  `M${n(x + a)},${n(y)} H${n(x + w - b)} Q${n(x + w)},${n(y)} ${n(x + w)},${n(y + b)} V${n(y + h - c)} Q${n(x + w)},${n(y + h)} ${n(x + w - c)},${n(y + h)} H${n(x + d)} Q${n(x)},${n(y + h)} ${n(x)},${n(y + h - d)} V${n(y + a)} Q${n(x)},${n(y)} ${n(x + a)},${n(y)} Z`
-
 /** Banda din spatele pastilelor; `x0` = de unde începe conținutul (marginea sigură). */
-export function bandFilm(theme: FilmTheme, w: number, h: number, u: number, x0: number): Drawing {
-  if (theme === 'timemachine')
-    return {
-      shapes: [
-        { d: `M0,0 H${n(w)} V${n(h)} H0 Z`, fill: '@plate' },
-        scratches({ x: 0, y: 0, w, h }, u),
-        { d: `M0,${n(h)} H${n(w)}`, stroke: METAL.line, sw: 3.4 * u },
-        { d: `M0,${n(h - 2.4 * u)} H${n(w)}`, stroke: '#d8dbd9', sw: u, o: 0.6 },
-        ...screwed([[x0 + 5 * u, h - 8 * u], [w - 7 * u, h - 8 * u]], u),
-      ],
-      grads: [{ id: 'plate', kind: 'v', stops: PLATE }],
-    }
-  // cotul portocaliu din stânga coboară sub pastile și se continuă în liniile colorate
-  const y = h - 1 * u
-  const t = 8 * u
-  const stub = 34 * u
-  const a = x0 + 104 * u
-  const b = a + 84 * u
-  const c = b + 22 * u
-  const top = 24 * u
-  const q = 18 * u
-  const low = y + t + 3 * u
+export function bandFilm(w: number, h: number, u: number, x0: number): Drawing {
   return {
     shapes: [
-      { d: `M0,0 H${n(w)} V${n(low + 13 * u)} Q${n(w)},${n(low)} ${n(w - 13 * u)},${n(low)} H0 Z`, fill: STAR.navy },
-      { d: block(x0, 5 * u, stub, 16 * u, [3 * u, 0, 0, 0]), fill: STAR.amber },
-      { d: `M${n(x0)},${n(top)} H${n(x0 + stub)} V${n(y - 2 * u)} Q${n(x0 + stub)},${n(y)} ${n(x0 + stub + 2 * u)},${n(y)} H${n(a)} V${n(y + t)} H${n(x0 + q)} Q${n(x0)},${n(y + t)} ${n(x0)},${n(y + t - q)} Z`, fill: STAR.orange },
-      ...(c < w - 20 * u
-        ? [
-            { d: block(a + 3 * u, y, b - a - 3 * u, t, [0, 0, 0, 0]), fill: STAR.purple },
-            { d: `${block(b + 3 * u, y, c - b - 3 * u, t * 0.42, [0, 0, 0, 0])}`, fill: STAR.amber },
-            { d: `${block(b + 3 * u, y + t * 0.58, c - b - 3 * u, t * 0.42, [0, 0, 0, 0])}`, fill: STAR.purple },
-            { d: block(c + 3 * u, y + t * 0.3, w - c - 3 * u, t * 0.7, [0, 0, 0, 0]), fill: STAR.blue },
-          ]
-        : [{ d: block(a + 3 * u, y, w - a - 3 * u, t, [0, 0, 0, 0]), fill: STAR.purple }]),
+      { d: `M0,0 H${n(w)} V${n(h)} H0 Z`, fill: '@plate' },
+      scratches({ x: 0, y: 0, w, h }, u),
+      { d: `M0,${n(h)} H${n(w)}`, stroke: METAL.line, sw: 3.4 * u },
+      { d: `M0,${n(h - 2.4 * u)} H${n(w)}`, stroke: '#d8dbd9', sw: u, o: 0.6 },
+      ...screwed([[x0 + 5 * u, h - 8 * u], [w - 7 * u, h - 8 * u]], u),
     ],
-    grads: [],
+    grads: [{ id: 'plate', kind: 'v', stops: PLATE }],
   }
 }
 
@@ -94,8 +61,6 @@ interface Desk {
   mid: Rect
   info: Rect[]
   portrait: boolean
-  /** conturul bordului, bombat în jurul cadranelor */
-  base: (R: number) => string
 }
 
 export function dashFilm(theme: FilmTheme, p: Desk, u: number): Drawing {
@@ -131,143 +96,91 @@ export function dashFilm(theme: FilmTheme, p: Desk, u: number): Drawing {
     }
   }
 
-  if (theme === 'classic') {
-    const slot = y + 4 * u
-    // lamelele grilei de aerisire
-    let fins = ''
-    for (let x = 10 * u; x < w - 10 * u; x += 3.6 * u) fins += `M${n(x)},${n(slot + 1.5 * u)} V${n(slot + 7.5 * u)} `
-    const a = x1 - r
-    const b = mid.x + mid.w
-    // Carcasa ceasurilor Dacia e un trapez: lată sus, cu laturile înclinate spre interior, cu colțurile rotunjite.
-    // `m` = cât iese în afara ceasurilor, `q` = colțurile de sus, `d` = cât de bombată e muchia de sus
-    const wing = r * 0.5
-    const lid = (m: number, q: number, d = 0) => {
-      const [l, e, v] = [a - wing - m, b + wing + m, cy - r - m]
-      // punctul de pe latura înclinată, la distanța q sub colț
-      const lean = ((wing + m * 0.2) * q) / (2 * r + 2 * m)
-      return { from: `${n(l + lean)},${n(v + q)}`, d: `Q${n(l)},${n(v + q * 0.1)} ${n(l + q)},${n(v)} Q${n((l + e) / 2)},${n(v - 2 * d)} ${n(e - q)},${n(v)} Q${n(e)},${n(v + q * 0.1)} ${n(e - lean)},${n(v + q)}` }
-    }
-    const mouth = (m: number) => {
-      const top = lid(m, r * 0.5 + m)
-      const l = cy + r + m
-      const q = r * 0.26 + m * 0.6
-      const [bl, br] = [a - m * 0.8, b + m * 0.8]
-      const lean = (wing * q) / (2 * r)
-      return `M${top.from} ${top.d} L${n(br + lean)},${n(l - q)} Q${n(br)},${n(l)} ${n(br - q)},${n(l)} H${n(bl + q)} Q${n(bl)},${n(l)} ${n(bl - lean)},${n(l - q)} Z`
-    }
-    // cozorocul de vinil urmează carcasa, cu umeri mari, rotunzi
-    const over = p.portrait ? 13 * u : 17 * u
-    const brow = lid(over, r * 0.62 + over, 2 * u)
-    const seam = lid(over - 4.5 * u, r * 0.62 + over - 4.5 * u, 2 * u)
-    // în portret planșa continuă sub ceasuri, deci cozorocul se închide acolo
-    const foot = p.portrait ? cy + r + 13 * u : h
-    const cowl = `M${n(a - over * 0.8)},${n(foot)} L${brow.from} ${brow.d} L${n(b + over * 0.8)},${n(foot)} Z`
-    const [side] = info
-    const parts = side ? dashParts(side, u) : null
-    const shapes: Shape[] = [
-      { d: `M0,${n(y + 10 * u)} Q0,${n(y)} ${n(12 * u)},${n(y)} H${n(w - 12 * u)} Q${n(w)},${n(y)} ${n(w)},${n(y + 10 * u)} V${n(h)} H0 Z`, fill: '@vinyl' },
-      { d: `M${n(12 * u)},${n(y + 1)} H${n(w - 12 * u)}`, stroke: '#8b9097', sw: 1.2, o: 0.7 },
-      { d: rrect({ x: 7 * u, y: slot, w: w - 14 * u, h: 9 * u }, 2 * u), fill: '#0c0d0e' },
-      { d: fins, stroke: '#6b7076', sw: 1.5 * u },
-    ]
-    if (parts) {
-      const { panel, text, glove } = parts
-      shapes.push({ d: rrect(panel, 3 * u), fill: '#17181a', stroke: '#08090a', sw: 3 * u }, { d: rrect(panel, 3 * u), stroke: '#c9c8c2', sw: 1.2 * u })
-      // fereastra cu texte, ca afișajul unui radio
-      if (text) shapes.push({ d: rrect(text, 3 * u), fill: '#0b0c0d', stroke: '#3a3c3f', sw: 1 })
-      if (glove) {
-        const c = glove.x + glove.w / 2
-        const v = glove.y + glove.h * 0.4
-        shapes.push(
-          { d: rrect(glove, 4 * u), fill: '@glove', stroke: '#08090a', sw: 2 * u },
-          { d: `M${n(glove.x + 4 * u)},${n(glove.y + 1.6 * u)} H${n(glove.x + glove.w - 4 * u)}`, stroke: '#7d8288', sw: 1, o: 0.6 },
-          { d: rrect({ x: c - 13 * u, y: v - 8 * u, w: 26 * u, h: 16 * u }, 3 * u), fill: '#121315', stroke: '#45484c', sw: 1 },
-          { d: circle(c, v, 5 * u), fill: '#a9adb0', stroke: '#2a2c2f', sw: 1 },
-          { d: `M${n(c)},${n(v - 2.4 * u)} V${n(v + 2.4 * u)}`, stroke: '#1c1d1f', sw: 1.4 * u },
-        )
-      }
-    }
-    shapes.push(
-      { d: cowl, fill: '@cowl', stroke: '#0b0c0d', sw: 1.2 * u },
-      { d: `M${brow.from} ${brow.d}`, stroke: '#aab0b7', sw: 1.1 * u, o: 0.55 },
-      // cusătura și umbra de sub cozoroc
-      { d: `M${seam.from} ${seam.d}`, stroke: '#1a1b1d', sw: 0.9 * u, dash: `${n(3 * u)} ${n(2.2 * u)}`, o: 0.6 },
-      { d: mouth(8 * u), fill: '#090a0b', stroke: '#050506', sw: 1.6 * u },
-      // rama de plastic transparent, fumuriu
-      { d: mouth(6 * u), fill: '@rim', stroke: '#a7a9a5', sw: 0.8 * u },
-      { d: mouth(2.6 * u), fill: '@cluster', stroke: '#0a0b0c', sw: u },
-      // butoanele de metal dintre ceasuri
-      ...[(x1 + xs[1]) / 2, (xs[1] + mid.x + r) / 2].flatMap((x): Shape[] => [
-        { d: circle(x, cy + r * 0.8, r * 0.13), fill: '#8b8d8c', stroke: '#0b0c0d', sw: r * 0.03 },
-        { d: circle(x, cy + r * 0.8, r * 0.065), fill: '#17191b' },
-      ]),
-    )
-    return {
-      shapes,
-      grads: [
-        { id: 'vinyl', kind: 'v', stops: [[0, '#4a4e54'], [0.3, '#303338'], [1, '#17181b']] },
-        { id: 'cowl', kind: 'v', stops: [[0, '#747a82'], [0.1, '#50555b'], [0.3, '#2f3236'], [1, '#1b1c1f']] },
-        { id: 'glove', kind: 'v', stops: [[0, '#3a3e43'], [1, '#222427']] },
-        { id: 'rim', kind: 'v', stops: [[0, '#2b2d2e'], [0.5, '#4a4c4b'], [1, '#7d7f7b']] },
-        { id: 'cluster', kind: 'v', stops: [[0, '#0e1013'], [0.35, '#191c20'], [1, '#272b31']] },
-      ],
-    }
+  const slot = y + 4 * u
+  // lamelele grilei de aerisire
+  let fins = ''
+  for (let x = 10 * u; x < w - 10 * u; x += 3.6 * u) fins += `M${n(x)},${n(slot + 1.5 * u)} V${n(slot + 7.5 * u)} `
+  const a = x1 - r
+  const b = mid.x + mid.w
+  // Carcasa ceasurilor Dacia e un trapez: lată sus, cu laturile înclinate spre interior, cu colțurile rotunjite.
+  // `m` = cât iese în afara ceasurilor, `q` = colțurile de sus, `d` = cât de bombată e muchia de sus
+  const wing = r * 0.5
+  const lid = (m: number, q: number, d = 0) => {
+    const [l, e, v] = [a - wing - m, b + wing + m, cy - r - m]
+    // punctul de pe latura înclinată, la distanța q sub colț
+    const lean = ((wing + m * 0.2) * q) / (2 * r + 2 * m)
+    return { from: `${n(l + lean)},${n(v + q)}`, d: `Q${n(l)},${n(v + q * 0.1)} ${n(l + q)},${n(v)} Q${n((l + e) / 2)},${n(v - 2 * d)} ${n(e - q)},${n(v)} Q${n(e)},${n(v + q * 0.1)} ${n(e - lean)},${n(v + q)}` }
   }
-
-  const { navy, panel, purple, orange, amber, red, blue } = STAR
-  const R = r + 5 * u
-  const none = [0, 0, 0, 0] as const
-  const strip = 3.5 * u
+  const mouth = (m: number) => {
+    const top = lid(m, r * 0.5 + m)
+    const l = cy + r + m
+    const q = r * 0.26 + m * 0.6
+    const [bl, br] = [a - m * 0.8, b + m * 0.8]
+    const lean = (wing * q) / (2 * r)
+    return `M${top.from} ${top.d} L${n(br + lean)},${n(l - q)} Q${n(br)},${n(l)} ${n(br - q)},${n(l)} H${n(bl + q)} Q${n(bl)},${n(l)} ${n(bl - lean)},${n(l - q)} Z`
+  }
+  // cozorocul de vinil urmează carcasa, cu umeri mari, rotunzi
+  const over = p.portrait ? 13 * u : 17 * u
+  const brow = lid(over, r * 0.62 + over, 2 * u)
+  const seam = lid(over - 4.5 * u, r * 0.62 + over - 4.5 * u, 2 * u)
+  // în portret planșa continuă sub ceasuri, deci cozorocul se închide acolo
+  const foot = p.portrait ? cy + r + 13 * u : h
+  const cowl = `M${n(a - over * 0.8)},${n(foot)} L${brow.from} ${brow.d} L${n(b + over * 0.8)},${n(foot)} Z`
+  const [side] = info
+  const parts = side ? dashParts(side, u) : null
   const shapes: Shape[] = [
-    { d: p.base(R), fill: navy },
-    // imaginea are colțurile de jos rotunjite
-    { d: `M0,${n(y)} V${n(y - 12 * u)} Q0,${n(y)} ${n(12 * u)},${n(y)} Z M${n(w)},${n(y)} V${n(y - 12 * u)} Q${n(w)},${n(y)} ${n(w - 12 * u)},${n(y)} Z`, fill: navy },
-    { d: block(0, y, w, strip, none), fill: blue },
-    { d: block(Math.max(26 * u, x1 - r - 60 * u), y, 14 * u, strip, none), fill: orange },
-    { d: block(Math.min(w - 40 * u, x2 + r + 40 * u), y, 14 * u, strip, none), fill: orange },
+    { d: `M0,${n(y + 10 * u)} Q0,${n(y)} ${n(12 * u)},${n(y)} H${n(w - 12 * u)} Q${n(w)},${n(y)} ${n(w)},${n(y + 10 * u)} V${n(h)} H0 Z`, fill: '@vinyl' },
+    { d: `M${n(12 * u)},${n(y + 1)} H${n(w - 12 * u)}`, stroke: '#8b9097', sw: 1.2, o: 0.7 },
+    { d: rrect({ x: 7 * u, y: slot, w: w - 14 * u, h: 9 * u }, 2 * u), fill: '#0c0d0e' },
+    { d: fins, stroke: '#6b7076', sw: 1.5 * u },
   ]
-  // blocurile dintre cadrane și busolă; cadranele le mușcă rotund
-  const t = cy - r * 0.92
-  const H = r * 1.84
-  const a = mid.x - 3 * u
-  const b = mid.x + mid.w + 3 * u
-  const pile = (x: number, wide: number, parts: readonly (readonly [number, string])[]) => {
-    let at0 = t
-    for (const [f, fill] of parts) {
-      shapes.push({ d: block(x, at0, wide, H * f - 2.5 * u, none), fill })
-      at0 += H * f
+  if (parts) {
+    const { panel, text, glove } = parts
+    shapes.push({ d: rrect(panel, 3 * u), fill: '#17181a', stroke: '#08090a', sw: 3 * u }, { d: rrect(panel, 3 * u), stroke: '#c9c8c2', sw: 1.2 * u })
+    // fereastra cu texte, ca afișajul unui radio
+    if (text) shapes.push({ d: rrect(text, 3 * u), fill: '#0b0c0d', stroke: '#3a3c3f', sw: 1 })
+    if (glove) {
+      const c = glove.x + glove.w / 2
+      const v = glove.y + glove.h * 0.4
+      shapes.push(
+        { d: rrect(glove, 4 * u), fill: '@glove', stroke: '#08090a', sw: 2 * u },
+        { d: `M${n(glove.x + 4 * u)},${n(glove.y + 1.6 * u)} H${n(glove.x + glove.w - 4 * u)}`, stroke: '#7d8288', sw: 1, o: 0.6 },
+        { d: rrect({ x: c - 13 * u, y: v - 8 * u, w: 26 * u, h: 16 * u }, 3 * u), fill: '#121315', stroke: '#45484c', sw: 1 },
+        { d: circle(c, v, 5 * u), fill: '#a9adb0', stroke: '#2a2c2f', sw: 1 },
+        { d: `M${n(c)},${n(v - 2.4 * u)} V${n(v + 2.4 * u)}`, stroke: '#1c1d1f', sw: 1.4 * u },
+      )
     }
   }
-  pile(x1 + r * 0.3, a - x1 - r * 0.3, [[0.3, red], [0.2, blue], [0.22, amber], [0.28, orange]])
-  pile(b, x2 - r * 0.3 - b, [[0.24, blue], [0.48, orange], [0.28, blue]])
-  shapes.push({ d: xs.map((x) => circle(x, cy, R)).join(' '), fill: navy })
-  info.forEach((q, k) => {
-    const right = k > 0
-    const s = 11 * u
-    const top = q.y - 11 * u
-    const full = q.y + q.h - top
-    const x = right ? q.x + q.w + 2.5 * u : q.x - 2.5 * u - s
-    const c = 8 * u
-    // coloana dinspre margine și fâșia de deasupra
-    shapes.push(
-      { d: block(x, top, s, full * 0.3 - 2.5 * u, right ? [0, c, 0, 0] : [c, 0, 0, 0]), fill: purple },
-      { d: block(x, top + full * 0.3, s, full * 0.36 - 2.5 * u, none), fill: right ? blue : orange },
-      { d: block(x, top + full * 0.66, s, full * 0.34, right ? [0, 0, c, 0] : [0, 0, 0, c]), fill: red },
-      { d: block(right ? q.x + 24 * u : q.x, top, q.w - 24 * u, 9 * u, none), fill: right ? orange : purple },
-      { d: block(right ? q.x : q.x + q.w - 21.5 * u, top, 21.5 * u, 9 * u, none), fill: right ? blue : red },
-      { d: rrect(q, 5 * u), fill: panel },
-    )
-  })
-  // liniile de lângă busolă
-  const row = mid.h / 3
-  shapes.push({ d: [mid.y + row - 1 * u, mid.y + 2 * row + 1 * u].map((v) => `M${n(mid.x + 5 * u)},${n(v)} H${n(mid.x + mid.w - 5 * u)}`).join(' '), stroke: blue, sw: 1.6 * u })
-  return { shapes, grads: [] }
+  shapes.push(
+    { d: cowl, fill: '@cowl', stroke: '#0b0c0d', sw: 1.2 * u },
+    { d: `M${brow.from} ${brow.d}`, stroke: '#aab0b7', sw: 1.1 * u, o: 0.55 },
+    // cusătura și umbra de sub cozoroc
+    { d: `M${seam.from} ${seam.d}`, stroke: '#1a1b1d', sw: 0.9 * u, dash: `${n(3 * u)} ${n(2.2 * u)}`, o: 0.6 },
+    { d: mouth(8 * u), fill: '#090a0b', stroke: '#050506', sw: 1.6 * u },
+    // rama de plastic transparent, fumuriu
+    { d: mouth(6 * u), fill: '@rim', stroke: '#a7a9a5', sw: 0.8 * u },
+    { d: mouth(2.6 * u), fill: '@cluster', stroke: '#0a0b0c', sw: u },
+    // butoanele de metal dintre ceasuri
+    ...[(x1 + xs[1]) / 2, (xs[1] + mid.x + r) / 2].flatMap((x): Shape[] => [
+      { d: circle(x, cy + r * 0.8, r * 0.13), fill: '#8b8d8c', stroke: '#0b0c0d', sw: r * 0.03 },
+      { d: circle(x, cy + r * 0.8, r * 0.065), fill: '#17191b' },
+    ]),
+  )
+  return {
+    shapes,
+    grads: [
+      { id: 'vinyl', kind: 'v', stops: [[0, '#4a4e54'], [0.3, '#303338'], [1, '#17181b']] },
+      { id: 'cowl', kind: 'v', stops: [[0, '#747a82'], [0.1, '#50555b'], [0.3, '#2f3236'], [1, '#1b1c1f']] },
+      { id: 'glove', kind: 'v', stops: [[0, '#3a3e43'], [1, '#222427']] },
+      { id: 'rim', kind: 'v', stops: [[0, '#2b2d2e'], [0.5, '#4a4c4b'], [1, '#7d7f7b']] },
+      { id: 'cluster', kind: 'v', stops: [[0, '#0e1013'], [0.35, '#191c20'], [1, '#272b31']] },
+    ],
+  }
 }
 
 /** Fundalul consolei cu butoane; `at2(a, b)`: a de-a lungul ei, b de la marginea ecranului spre imagine. */
 export function railFilm(theme: FilmTheme, long: number, deep: number, at2: (a: number, b: number) => string, u: number, shade: (stops: Grad['stops']) => Grad[]): Drawing {
   const all = `M${at2(0, 0)} L${at2(long, 0)} L${at2(long, deep)} L${at2(0, deep)} Z`
-  if (theme === 'starship') return { shapes: [{ d: all, fill: STAR.navy }], grads: [] }
   if (theme === 'classic')
     return {
       shapes: [

@@ -18,7 +18,8 @@ Detailed docs for every feature of the app, one page per topic. The top-level [R
 | [live.md](live.md) | Live page (video + telemetry in a browser), tunnel, remote controls, full overlay with OBD, Supervision (*Monitoring*) mode |
 | [privacy.md](privacy.md) | Retention of personal data, signed SHA-256 hash chain and evidence manifest, what Live / Telegram send, blur limits |
 | [settings.md](settings.md) | Settings menu and search, main screen, quick panel, language, system status, widget and shortcuts, developer build |
-| [themes.md](themes.md) | The nine themes, text-only mode and the responsive layout |
+| [meniu-complet.md](meniu-complet.md) | In Romanian: every menu page, switch and button with its options, default and settings key, plus duplicates found in the code. Made for reworking the menu |
+| [themes.md](themes.md) | The eight themes, text-only mode and the responsive layout |
 | [tablet.md](tablet.md) | Phone and tablet mode: how it is chosen and what changes on each screen |
 | [privacy-security.md](privacy-security.md) | Technical: local processing, blur limits, where secrets are kept |
 | [schema.md](schema.md) | Technical: format of the telemetry, OBD and evidence files |
