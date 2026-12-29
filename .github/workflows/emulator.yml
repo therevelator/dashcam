@@ -8,6 +8,10 @@ on:
     branches: ['claude/**']
     paths: ['tools/e2e/**', '.github/workflows/emulator.yml']
   workflow_dispatch:
+    inputs:
+      suites:
+        description: 'Doar suitele astea, despărțite prin virgulă (gol = toate)'
+        default: ''
 
 concurrency:
   group: emulator-${{ github.ref }}
@@ -52,8 +56,49 @@ jobs:
           path: app-x86.apk
           retention-days: 7
 
+  # lista suitelor; la o rulare pornită de mână se pot alege doar cele care au picat
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      suites: ${{ steps.pick.outputs.suites }}
+    steps:
+      - id: pick
+        env:
+          ONLY: ${{ inputs.suites }}
+          ALL: |
+            - { api: 28, suite: old }
+            - { api: 28, suite: tls }
+            - { api: 34, suite: settings }
+            - { api: 34, suite: themes }
+            - { api: 34, suite: drive }
+            - { api: 34, suite: bg }
+            - { api: 34, suite: route }
+            - { api: 34, suite: auto }
+            - { api: 34, suite: guard }
+            - { api: 34, suite: spare }
+            - { api: 34, suite: offroad }
+            # Android 7 (api 24) lipsește: emulatorul lui se blochează la pornire pe GitHub (încercat de 3 ori)
+            # alt motor grafic: pe swiftshader numele străzilor de pe hartă nu se desenează
+            - { api: 34, suite: camoff, gpu: swangle_indirect }
+            - { api: 34, suite: way, gpu: swangle_indirect }
+            - { api: 34, suite: camp }
+            - { api: 34, suite: flow }
+            - { api: 34, suite: slope }
+            - { api: 34, suite: expo }
+            - { api: 34, suite: nav, gpu: swangle_indirect }
+            - { api: 34, suite: mini, gpu: swangle_indirect }
+            - { api: 34, suite: sights }
+            - { api: 34, suite: plates }
+            - { api: 34, suite: signs }
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, yaml
+          only = [x.strip() for x in os.environ['ONLY'].split(',') if x.strip()]
+          print('suites=' + json.dumps([x for x in yaml.safe_load(os.environ['ALL']) if not only or x['suite'] in only]))
+          PY
+
   test:
-    needs: apk
+    needs: [apk, plan]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -61,29 +106,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { api: 28, suite: old }
-          - { api: 28, suite: tls }
-          - { api: 34, suite: settings }
-          - { api: 34, suite: themes }
-          - { api: 34, suite: drive }
-          - { api: 34, suite: bg }
-          - { api: 34, suite: route }
-          - { api: 34, suite: auto }
-          - { api: 34, suite: offroad }
-          # Android 7 (api 24) lipsește: emulatorul lui se blochează la pornire pe GitHub (încercat de 3 ori)
-          # alt motor grafic: pe swiftshader numele străzilor de pe hartă nu se desenează
-          - { api: 34, suite: camoff, gpu: swangle_indirect }
-          - { api: 34, suite: way, gpu: swangle_indirect }
-          - { api: 34, suite: camp }
-          - { api: 34, suite: plates }
-          - { api: 34, suite: flow }
-          - { api: 34, suite: slope }
-          - { api: 34, suite: expo }
-          - { api: 34, suite: nav, gpu: swangle_indirect }
-          - { api: 34, suite: mini, gpu: swangle_indirect }
-          - { api: 34, suite: sights }
-          - { api: 34, suite: signs }
+        include: ${{ fromJSON(needs.plan.outputs.suites) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -95,7 +118,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: pip install uiautomator2 pillow
-      - if: matrix.suite == 'drive' || matrix.suite == 'bg'
+      - if: matrix.suite == 'drive' || matrix.suite == 'bg' || matrix.suite == 'guard'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - uses: reactivecircus/android-emulator-runner@v2
         with:

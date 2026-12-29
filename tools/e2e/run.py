@@ -6,20 +6,42 @@ from driver import App, FILES, PKG, adb, part, sh
 THEMES = ['slate', 'glass', 'carbon', 'neon', 'retro', 'military', 'timemachine', 'classic', 'avionics']
 
 
-def first_run(a):
+def setup(a, spare=False):
+    """configurarea de la prima pornire, pas cu pas, cu proba de filmare"""
     a.start(); a.wait('Choose your language', 40); a.shot('limba')
     a.tap('^Română$'); a.tap('^Continuă$')
-    # ferestrele de permisiuni vin la intervale neregulate pe un emulator lent: le închidem până rămâne camera
-    allow = r'(?i)^(while using the app|allow|allow all)$'
-    end, calm = time.time() + 150, 0
-    while time.time() < end and calm < 3:
-        if a.find(allow):
-            a.shot('permisiuni'); a.tap(allow, 1); calm = 0
-        elif a.find('^Stare sistem$'):
-            a.shot('stare-sistem'); a.scroll_to('^Continuă$'); a.tap('^Continuă$', 3); calm = 0
-        else:
-            calm = calm + 1 if a.find('^Pornește$') else 0
+    a.wait('^Ce telefon e ăsta\\?$', 20); a.shot('setup-rol'); a.tap('^Un telefon vechi, lăsat în mașină$' if spare else '^Telefonul meu de zi cu zi$')
+    a.check(bool(a.wait('^Permite$', 15)), 'configurarea: pasul cu permisiunile'); a.shot('setup-permisiuni'); a.tap('^Permite$', 2)
+    # ferestrele de permisiuni vin la intervale neregulate pe un emulator lent; după ultima se trece singur mai departe
+    allow, end = r'(?i)^(while using the app|allow|allow all)$', time.time() + 150
+    after = '^Unde îl pui$' if spare else '^Ce poate opri filmarea$'
+    while time.time() < end and not a.find(after):
+        if a.find(allow): a.tap(allow, 1)
         time.sleep(2)
+    a.check(bool(a.find(after)), 'cu toate permisiunile date se trece singur mai departe')
+    if spare:
+        a.shot('setup-locul'); a.scroll_to('^Mai departe$'); a.tap('^Mai departe$', 2)
+    # pasul se ține minte: ieșită la jumătate, aplicația revine aici
+    a.stop(); time.sleep(2); a.start(); a.check(bool(a.wait('^Ce poate opri filmarea$', 40)), 'închisă la jumătate, configurarea continuă de unde a rămas'); time.sleep(3)
+    a.shot('setup-sistem'); a.say(a.texts()); a.scroll_to('^Mai departe( oricum)?$'); a.tap('^Mai departe( oricum)?$', 2)
+    a.wait('^Cum vrei să filmeze$', 10); a.shot('setup-optiuni'); a.say(a.texts())
+    a.check(not any(m['recordAudio'] for m in a.settings()['modes']), 'sunetul pornește oprit și se întreabă'); a.scroll_to('^Mai departe$'); a.tap('^Mai departe$', 2)
+    if spare:
+        a.check(bool(a.wait('^Alerte pe telefonul tău$', 10)), 'telefonul din mașină are pasul cu alertele'); a.shot('setup-telegram'); a.scroll_to('^Sari peste$'); a.tap('^Sari peste$', 2)
+    a.check(bool(a.wait('^Filmează proba$', 15)), 'configurarea: proba'); time.sleep(6); a.tap('^Filmează proba$', 1); time.sleep(4); a.shot('setup-proba-merge')
+    a.check(bool(a.wait('^Se vede bine, gata$', 70)), 'proba de 10 secunde a filmat și se vede'); time.sleep(3); a.shot('setup-proba'); a.say('probă', a.clips()); a.say(a.texts())
+    a.check(any(x[1] > 100_000 for x in a.clips()), 'clipul probei e în buclă'); a.scroll_to('^Se vede bine, gata$'); a.tap('^Se vede bine, gata$', 3)
+    s = a.settings(); day = next(m for m in s['modes'] if m['id'] == 'zi')
+    a.check(s.get('setupDone') and s.get('role') == ('spare' if spare else 'main'), 'configurarea s-a terminat și rolul e ținut minte')
+    a.say({k: s.get(k) for k in ('role', 'loopGb4k', 'minBatteryPct', 'copyToGallery', 'autoOpen')}, day['videoResolution'], day['segmentSec'], s['parking'].get('autoMin'))
+    a.check(day['videoResolution'] == '1080p' and s['minBatteryPct'] == (10 if spare else 20) and bool(s.get('autoOpen')) == spare and s['parking']['autoMin'] == 10, 'valorile rolului sunt puse')
+    a.check(not json.loads(sh(f'cat {FILES}/trips.json 2>/dev/null') or '[]'), 'proba nu face o călătorie')
+    # clipul probei nu încurcă testele care numără clipurile
+    a.stop(); sh(f'rm -f {FILES}/loop/*'); a.start()
+
+
+def first_run(a, spare=False):
+    setup(a, spare)
     a.check(bool(a.wait('^Pornește$', 25)), 'ecranul camerei are butonul de înregistrare')
     time.sleep(6)
     a.shot('camera-prima-data'); a.say(a.texts())
@@ -30,6 +52,10 @@ def first_run(a):
     a.check(not lv.get('enabled') and not lv.get('tunnel') and not pk.get('liveLink'), 'la instalare nouă Live și linkul public sunt oprite')
     ar = a.settings().get('autoRecord', {}); a.check(ar.get('start') and ar.get('resume'), 'la instalare nouă Auto-record și Auto-resume sunt pornite')
     a.put(lambda s: None); a.wait('^Pornește$', 40); time.sleep(4)
+
+
+def first_run_spare(a):
+    first_run(a, True)
 
 
 def themes(a):
@@ -84,7 +110,7 @@ def settings_pages(a):
     w, h = a.d.window_size()
     for p in pages:
         # zona „Parcare” are același nume ca pagina ei: titlul zonei nu se apasă, așa că o caut după descriere
-        f = a.scroll_to('^Detecție, alerte, ore liniștite$' if p == 'Parcare' else f'^{re.escape(p)}$', 14)
+        f = a.scroll_to('^Pornire automată, detecție, alerte, ore liniștite$' if p == 'Parcare' else f'^{re.escape(p)}$', 14)
         if not a.check(bool(f), f'Setări: găsesc pagina {p}'):
             # pe emulatorul lent o glisare rapidă poate conta ca atingere și deschide altă pagină
             for _ in range(8): sh(f'input swipe {w//2} {int(h*.3)} {w//2} {int(h*.85)} 500')
@@ -316,7 +342,7 @@ def auto_drive(a):
     keep = lambda: 'KeepAliveService' in sh(f'dumpsys activity services {PKG}')
     close = lambda: a.find('^Rezumat călătorie$') and (sh('input tap 540 200'), time.sleep(2))
     sh(f'pm grant {PKG} android.permission.POST_NOTIFICATIONS'); sh('dumpsys battery reset'); a.gps.kmh = 0
-    a.put(lambda s: (s.update(autoRecord={'start': True, 'resume': True}, minBatteryPct=10), [m.update(segmentSec=20) for m in s['modes']]))
+    a.put(lambda s: (s.update(autoRecord={'start': True, 'resume': True}, minBatteryPct=10), s['parking'].update(autoMin=0), [m.update(segmentSec=20) for m in s['modes']]))
     a.wait('^Pornește$', 40); time.sleep(12); a.check(not grows(6), 'pe loc nu pornește nimic singur')
     # Auto-record
     a.gps.kmh = 50; a.check(bool(a.wait('^Oprește$', 25)) and grows(), 'la plecare filmarea pornește singură'); a.shot('auto-record'); time.sleep(60)
@@ -462,6 +488,57 @@ def plates_gone(a):
     time.sleep(4); a.back()
     if not a.find('^Blur numere$|' + chr(0xf575)): a.start(); time.sleep(4)
     got = blur(max, 'poza', 120); a.check(bool(got) and 'nu a mers' not in got, 'exportul unei poze cu blur se termină')
+
+
+def cut_impact(a):
+    """aplicația omorâtă la o clipă după lovitură: clipul e pe listă, la pornire ajunge în Impact, se redă, iar motivul e spus"""
+    prot = lambda: json.loads(sh(f'cat {FILES}/protected.json 2>/dev/null') or '[]')
+    a.put(lambda s: [m.update(segmentSec=60) for m in s['modes']]); a.wait('^Pornește$', 40); time.sleep(5); imp0 = {x[0] for x in a.clips('impact')}
+    a.gps.kmh = 50; a.tap('^Pornește$'); a.wait('^Oprește$', 30); time.sleep(35)
+    a.shock(); time.sleep(3); a.say('listă', prot()); a.check(len(prot()) >= 1, 'clipul e scris pe lista de păstrat din clipa loviturii')
+    pid = a.pid(); a.gps.kmh = 0; sh(f'kill -9 {pid}'); time.sleep(4); a.say('în buclă', a.clips()); a.start(); a.wait('^Pornește$', 40); a.shot('dupa-omorare')
+    a.check(bool(a.find('Filmarea s-a întrerupt la')), 'la pornire se spune că filmarea s-a întrerupt'); a.say([t for t in a.texts() if 'întrerupt' in t]); time.sleep(25)
+    got = [x for x in a.clips('impact') if x[0] not in imp0]; a.say('impact', got); a.check(len(got) >= 1, 'clipul loviturii a ajuns în Impact după repornire'); a.check(not prot(), 'lista e goală')
+    a.check(all(x[0].replace('.mp4', '.json') in sh(f'ls {FILES}/impact') for x in got), 'clipul are și traseul lui')
+    os.makedirs('/tmp/cut', exist_ok=True)
+    for n, _ in got:
+        adb('pull', f'{FILES}/impact/{n}', f'/tmp/cut/{n}'); v = packets(f'/tmp/cut/{n}', 'v'); a.say(n, 'cadre', len(v), v[-1:]); a.check(len(v) > 200, f'{n}: clipul întrerupt se poate reda')
+    a.tap('^Setări$'); a.scroll_to('^Stare sistem$', 14); a.tap('^Stare sistem$', 4); a.scroll_to('^Ultima întrerupere$', 8); a.shot('ultima-intrerupere'); a.check(bool(a.find('^Ultima întrerupere$')), 'Stare sistem arată ultima întrerupere'); a.put(lambda s: None); a.wait('^Pornește$', 40)
+
+
+def auto_park(a):
+    """pe loc, cu telefonul în suport: Parcare singură; la plecare iese și filmează; din buzunar rămâne pe condus"""
+    log = lambda: sh(f'cat {FILES}/debug/*.log'); mode = lambda: a.settings().get('activeModeId')
+    sh('dumpsys battery reset'); a.gps.kmh = 0; a.put(lambda s: (s.update(autoRecord={'start': True, 'resume': True}), s['parking'].update(autoMin=5), [m.update(segmentSec=20) for m in s['modes']])); a.wait('^Pornește$', 40); time.sleep(8)
+    a.gps.kmh = 50; a.check(bool(a.wait('^Oprește$', 30)), 'pleacă și filmează'); time.sleep(20)
+    a.gps.kmh = 0; time.sleep(240); a.check(mode() != 'parcare', 'la 4 minute pe loc încă filmează la condus'); time.sleep(85)
+    a.check(mode() == 'parcare', 'la 5 minute pe loc trece singură pe Parcare'); a.shot('parcare-singura'); a.check('trecere pe Parcare' in log(), 'trecerea e în jurnal')
+    n = {x[0] for x in a.clips()}; a.gps.kmh = 50; time.sleep(30); a.check(mode() in ('zi', 'noapte'), 'la plecare revine la condus'); a.check(bool({x[0] for x in a.clips()} - n) and bool(a.find('^Oprește$')), 'și filmează din nou'); a.shot('plecat-din-parcare')
+    # scos din priză și cu ecranul pe altceva: poate fi în buzunar
+    a.gps.kmh = 0; sh('dumpsys battery unplug'); sh('input keyevent 3'); time.sleep(325); a.check(mode() != 'parcare', 'scos din priză și cu altă aplicație pe ecran: nu trece pe Parcare')
+    sh('dumpsys battery reset'); time.sleep(20); a.check(mode() == 'parcare', 'pus la încărcat: trece și din fundal'); a.start(); time.sleep(5); a.put(lambda s: s.update(activeModeId='zi')); a.wait('^Pornește$', 40)
+
+
+def auto_open(a):
+    """telefonul lăsat în mașină: se deschide la curent, după omorâre și după repornire; închis de om rămâne închis"""
+    top = lambda: PKG in sh('dumpsys activity activities | grep -i topResumed'); ran = lambda: sh('dumpsys jobscheduler | grep -c 4203')
+    home = lambda: (sh('input keyevent 3'), time.sleep(3)); job = lambda: a.say(sh(f'cmd jobscheduler run -f {PKG} 4203'))
+    a.gps.kmh = 0; sh(f'appops set {PKG} SYSTEM_ALERT_WINDOW allow'); a.put(lambda s: s.update(autoOpen=True)); a.wait('^Pornește$', 40); time.sleep(5); a.say('lucrarea', ran())
+    sh('dumpsys battery unplug'); home(); time.sleep(3); a.check(not top(), 'fără curent stă închisă'); sh('dumpsys battery set ac 1'); time.sleep(10); a.check(top(), 'primește curent: se deschide'); a.shot('deschisa-la-curent')
+    home(); sh(f'kill -9 {a.pid()}'); time.sleep(3); job(); time.sleep(12); a.check(top(), 'omorâtă de sistem, la încărcat: se deschide'); a.wait('^Pornește$', 40); a.shot('deschisa-dupa-omorare')
+    home(); sh(f'kill -9 {a.pid()}'); time.sleep(3); sh(f'am broadcast -a android.intent.action.BOOT_COMPLETED -p {PKG}'); time.sleep(12); a.check(top(), 'telefonul repornit la încărcat: se deschide'); a.wait('^Pornește$', 40)
+    home(); tid = re.search(r'taskId=(\d+): ' + PKG.replace('.', r'\.'), sh('am stack list')); a.check(bool(tid), 'aplicația e în recente')
+    if tid: sh(f'am stack remove {tid.group(1)}'); time.sleep(8); job(); time.sleep(12); a.check(not top(), 'închisă de om din recente: nu se redeschide')
+    a.start(); a.wait('^Pornește$', 40); a.put(lambda s: s.update(autoOpen=False)); a.wait('^Pornește$', 40); time.sleep(3); home(); sh('dumpsys battery unplug'); time.sleep(2); sh('dumpsys battery set ac 1'); time.sleep(8); a.check(not top(), 'oprită din Setări: nu se mai deschide'); sh('dumpsys battery reset'); a.start(); a.wait('^Pornește$', 40)
+
+
+def role_change(a):
+    """rolul din Setări pune valorile lui, iar „Revino la setările dinainte” le aduce înapoi; configurarea se poate relua"""
+    keys = lambda: (lambda s: (s.get('role'), s['loopGb4k'], s['minBatteryPct'], next(m for m in s['modes'] if m['id'] == 'zi')['videoResolution']))(a.settings())
+    a.put(lambda s: (s.update(minBatteryPct=5, loopGb4k=64, loopGb1080=64), [m.update(videoResolution='720p') for m in s['modes']])); a.wait('^Pornește$', 40); time.sleep(4); was = keys()
+    a.tap('^Setări$'); a.scroll_to('^Sistem$', 14); a.tap('^Sistem$', 2); a.scroll_to('^Un telefon vechi, lăsat în mașină$', 8); a.tap('^Un telefon vechi, lăsat în mașină$', 2); a.shot('rol-schimbat'); a.say(keys())
+    a.check(keys()[0] == 'spare' and keys()[3] == '1080p', 'rolul nou pune valorile lui'); a.scroll_to('^Revino la setările dinainte$', 6); a.shot('rol-inapoi'); a.tap('^Revino la setările dinainte$', 2); a.check(keys() == was, 'înapoi la valorile dinainte'); a.say(keys(), was)
+    a.scroll_to('^Reia configurarea de la început$', 6); a.tap('^Reia configurarea de la început$', 3); a.check(bool(a.find('^Ce telefon e ăsta\\?$')), 'configurarea se poate relua'); a.shot('setup-reluat'); a.put(lambda s: s.update(setupDone=True)); a.check(bool(a.wait('^Pornește$', 40)), 'și ecranul principal e la loc')
 
 
 def clips_screen(a):
@@ -1007,6 +1084,8 @@ SUITES = {
     'auto': [first_run, auto_drive],
     'trip': [first_run, killed],
     'plates': [first_run, plates_gone],
+    'guard': [first_run, cut_impact, role_change],
+    'spare': [first_run_spare, auto_open, auto_park],
     'old': [first_run, quick, settings_pages, offroad, no_frames],
     'settings': [first_run, quick, settings_pages, menu_screens, stop_reason],
     'themes': [first_run, themes],

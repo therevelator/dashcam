@@ -62,7 +62,7 @@ LA VOLAN
   Offroad                         Mașina ta · Harta · Telefonul și avertizările · Ce se vede pe ecran
   Panou de bord ↗
 PARCARE
-  Parcare                         detecție, alerte, ore liniștite
+  Parcare                         pornire automată, detecție, alerte, ore liniștite
 CONEXIUNI
   OBD-II                          Adaptor · Mașina · Erori · Pe ecranul camerei
   Ecranul OBD ↗
@@ -70,7 +70,7 @@ CONEXIUNI
   Live și Supraveghere            Live · Supraveghere
 APLICAȚIE
   Ecran și temă                   Temă și ecran · Luminozitate și baterie · Când camera e oprită
-  Sistem                          Limbă și unități · Descărcări · Protecție termică · Informații · Despre
+  Sistem                          Limbă și unități · Telefonul ăsta · Descărcări · Protecție termică · Informații · Despre
   Filmare: avansat                Moduri · Calitate · Expunere · Telefonul în suport · Avansat ·
                                   Cât loc ocupă · Unde se scriu clipurile · Câte zile se păstrează
   Stare sistem ↗
@@ -301,7 +301,7 @@ Cod: `src/screens/DriveScreen.tsx`. Ecran de citit, fără setări proprii:
 
 | Setare | Ce face | Opțiuni | Implicit | Cheie |
 |---|---|---|---|---|
-| Pornește din butonul Parcare | Text: cât se filmează la condus, mașina oprită nu trece singură pe Parcare. Când pleacă din Parcare, se filmează din nou la condus | | | |
+| Trece singură pe Parcare | După cât timp pe loc, cât se filmează la condus. Doar cu aplicația pe ecran sau cu telefonul la încărcat. La plecare filmează din nou la condus | Oprită, 5, 10, 15 min | 10 min | `parking.autoMin` |
 | Butonul Parcare: drumul continuă dacă reiei în | Până când o pauză rămâne parte din același drum | 10, 20, 30, 45, 60 min | 20 min | `parking.resumeMin` |
 | Detecție persoană (iPhone) / mișcare (Android) | Filmează când apare ceva | | da | `parking.detection` |
 | Alertă când cineva stă lângă mașină de cel puțin | | 5, 8, 15, 30 s | 8 s | `parking.presenceSec` |
@@ -476,6 +476,15 @@ Cod: `src/screens/ObdScreen.tsx`.
 | Limbă | English, Română | engleză |
 | Unități | km/h, mph | km/h (`speedUnit`) |
 
+**Telefonul ăsta** (`src/screens/SetupScreen.tsx`, `src/lib/role.ts`)
+
+| Setare | Ce face | Opțiuni | Implicit | Cheie |
+|---|---|---|---|---|
+| Rolul telefonului | Pune deodată rezoluția, durata clipului, limita de stocare, bateria minimă, copia în galerie și deschiderea la încărcător | Telefonul meu de zi cu zi; Un telefon vechi, lăsat în mașină | se alege la prima pornire | `role` |
+| Revino la setările dinainte | Buton, doar după o schimbare de rol | | | `roleBefore` |
+| Se deschide singură la încărcător | Doar Android; cere „Afișare peste alte aplicații” | | da la telefonul din mașină | `autoOpen` |
+| Reia configurarea de la început | Buton: pașii de la prima pornire | | | `setupDone`, `setupStep` |
+
 **Descărcări** (`src/components/offroad/MapDownloads.tsx`)
 
 | Ce se descarcă | Comenzi | La ce folosește |
@@ -590,7 +599,7 @@ Ultimele trei secțiuni sunt despre stocare.
 
 #### 6.4 Stare sistem ↗
 
-Cod: `src/screens/SystemStatusScreen.tsx`, `src/lib/systemStatus.ts`. Verifică Camera, Microfonul, Locația, GPS-ul, Optimizarea bateriei, Economisirea de energie, Afișarea peste alte aplicații, Notificările, Spațiul liber și Cardul SD. Fiecare problemă are butonul „Rezolvă”. În meniu, intrarea își schimbă culoarea și textul când ceva nu e în regulă.
+Cod: `src/screens/SystemStatusScreen.tsx`, `src/lib/systemStatus.ts`. Verifică Camera, Microfonul, Locația, GPS-ul, Optimizarea bateriei, Economisirea de energie, Afișarea peste alte aplicații, Notificările, Spațiul liber, cât ocupă Impact și Salvate, Ultima întrerupere și Cardul SD. Fiecare problemă are butonul „Rezolvă”. În meniu, intrarea își schimbă culoarea și textul când ceva nu e în regulă.
 
 #### 6.5 Trimite logul
 

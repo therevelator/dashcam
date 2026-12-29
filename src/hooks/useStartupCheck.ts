@@ -1,14 +1,15 @@
 import * as Battery from 'expo-battery'
 import { Paths } from 'expo-file-system'
 import { useEffect, useState } from 'react'
-import { formatBytes, sdVolume } from '../lib/storage'
+import { isPlugged } from '../../modules/dashcam-storage/src'
+import { cutRun, exitText } from '../lib/lastRun'
+import { formatBytes, keptTooMuch, sdVolume } from '../lib/storage'
 import { getSettings } from '../lib/settings'
 import { checkSystem } from '../lib/systemStatus'
 import { t } from '../i18n'
 
 /** sub atât spațiu liber (peste minimul setat) avertizăm: abia încap câteva minute la rezoluție mare */
 const LOW_SPACE_EXTRA = 1.5 * 1024 ** 3
-const LOW_BATTERY = 0.2
 const SHOW_MS = 20_000
 
 /**
@@ -22,6 +23,17 @@ export function useStartupCheck(): [string[], () => void] {
     ;(async () => {
       const out: string[] = []
       const s = getSettings()
+      const cut = cutRun()
+      if (cut) {
+        const at = new Date(cut.at)
+        const when = `${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`
+        const why = exitText(cut.cause)
+        out.push(cut.work === 'parking' ? t('Parcarea s-a întrerupt la {when}: {why}.', { when, why }) : t('Filmarea s-a întrerupt la {when}: {why}.', { when, why }))
+      }
+      try {
+        const kept = keptTooMuch()
+        if (kept) out.push(t('Clipurile din Impact și Salvate ocupă {0}, peste jumătate din loc. Ele nu se șterg singure: păstrează în Clipuri doar ce îți trebuie.', { 0: formatBytes(kept) }))
+      } catch {}
       try {
         const sd = s.storageLocation === 'sd' ? sdVolume() : undefined
         const free = sd ? sd.freeBytes : Paths.availableDiskSpace
@@ -34,8 +46,8 @@ export function useStartupCheck(): [string[], () => void] {
       } catch {}
       try {
         const [level, state] = await Promise.all([Battery.getBatteryLevelAsync(), Battery.getBatteryStateAsync()])
-        const charging = state === Battery.BatteryState.CHARGING || state === Battery.BatteryState.FULL
-        if (level >= 0 && level < LOW_BATTERY && !charging) {
+        const charging = isPlugged() ?? (state === Battery.BatteryState.CHARGING || state === Battery.BatteryState.FULL)
+        if (level >= 0 && Math.round(level * 100) < Math.max(20, s.minBatteryPct + 5) && !charging) {
           out.push(t('Baterie {0}% și nu e la încărcat. Pune telefonul în priză.', { 0: Math.round(level * 100) }))
         }
       } catch {}

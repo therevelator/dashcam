@@ -1,4 +1,5 @@
 import type { CarColor } from './offroadCar'
+import type { Role, RoleValues } from './role'
 import type { MiniMapPos } from './miniPlace'
 import type { TileId, TileMode } from './offroadTiles'
 import type { ObdKey } from './obd/pids'
@@ -204,6 +205,17 @@ export interface AppSettings {
   hudPreset: HudPreset
   /** o dată: Live are „Când merge” separat pentru Parcare și condus */
   liveWhenMigrated?: boolean
+  /** telefonul de zi cu zi sau unul lăsat în mașină (vezi role.ts); lipsă = nealeasă */
+  role?: Role
+  /** valorile de dinainte de ultima alegere a rolului, pentru „Revino la setările dinainte” */
+  roleBefore?: { role?: Role; values: RoleValues }
+  /** Android: aplicația se deschide singură la încărcător sau după repornirea telefonului */
+  autoOpen?: boolean
+  /** configurarea de la prima pornire: terminată, și pasul la care a rămas */
+  setupDone?: boolean
+  setupStep?: string
+  /** sunetul a fost întrebat la configurare */
+  setupSound?: boolean
   /** o dată: o singură limită pentru buclă, la orice rezoluție */
   loopOneMigrated?: boolean
 }
@@ -518,6 +530,8 @@ export interface ParkingSettings {
   liveLink: boolean
   /** butonul Parcare: dacă reiei condusul în atâtea minute, călătoria continuă (oprirea e o pauză) */
   resumeMin: number
+  /** după atâtea minute pe loc trece singură pe Parcare; 0 = doar din buton */
+  autoMin: 0 | 5 | 10 | 15
   /** cât loc au clipurile din parcare; peste, cele mai vechi se șterg singure */
   maxGb: number
   /** migrarea la alertele „inteligente” (presenceSec 5 -> 8) s-a făcut */
@@ -719,6 +733,8 @@ export const defaultSettings = (): AppSettings => ({
   highResCodecs: false,
   videoBitrate: 'auto',
   permissionsAsked: false,
+  // scris de la început: altfel o configurare întreruptă ar părea o instalare veche
+  setupDone: false,
   storageLocation: 'internal',
   // pe iOS clipurile stau în aplicație (și în Fișiere → IronGate Drive); galeria e doar la cerere
   copyToGallery: Platform.OS !== 'ios',
@@ -773,6 +789,7 @@ export const defaultSettings = (): AppSettings => ({
     quietHours: { enabled: false, from: 23, to: 6 },
     liveLink: false,
     resumeMin: 20,
+    autoMin: 10,
     maxGb: 5,
     alertsV2: true,
   },
@@ -935,7 +952,8 @@ function unifyOld(merged: AppSettings, parsed: Partial<AppSettings>) {
   drop(merged.surveillance, 'video')
   drop(merged.live, 'fps', 'whileDriving')
   drop(merged.autoRecord, 'onCharger', 'onBluetooth', 'btDevice', 'stopOnDisconnect', 'graceSec')
-  drop(merged.parking, 'autoMin')
+  // versiunile vechi aveau alte valori (2, 3, 20 min)
+  if (![0, 5, 10, 15].includes(merged.parking.autoMin)) merged.parking.autoMin = 10
   // o singură limită pentru buclă: rămâne cea a rezoluției la care se filma
   if (!parsed.loopOneMigrated) {
     const res = merged.modes.find((m) => !m.isParking)?.videoResolution
@@ -994,6 +1012,10 @@ function load(): AppSettings {
     for (const k of ['relayUrl', 'relayId', 'relaySecret', 'relayVersion']) delete (merged.live as unknown as Record<string, unknown>)[k]
     merged.surveillance = { ...d.surveillance, ...(parsed.surveillance ?? {}) }
     unifyOld(merged, parsed)
+    // cine folosea deja aplicația nu trece prin configurare; o găsește în Setări → Sistem
+    merged.setupDone = parsed.setupDone ?? !!(parsed.permissionsAsked || parsed.systemStatusSeen)
+    // sunetul ales de el rămâne cum e și dacă reia configurarea
+    merged.setupSound = parsed.setupSound ?? merged.setupDone
     merged.zoom = { ...(parsed.zoom ?? {}) }
     // overlay-ul se alege acum la export: clipurile salvate rămân curate (o singură dată, la upgrade)
     // landscape-ul fix implicit bloca rotirea pe telefoanele noi (Note 8, Moto G04): trecem pe automat, o dată

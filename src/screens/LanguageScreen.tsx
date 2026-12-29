@@ -5,10 +5,19 @@ import { colors } from '../components/ui'
 import { type Lang, LANGS } from '../i18n'
 import { Text } from '../components/scaled'
 
-/** Prima pornire: alegerea limbii (engleza e preselectată). Se poate schimba oricând din Setări → Sistem. */
+/** limba telefonului, dacă o avem; altfel engleza */
+const phoneLang = (): Lang => {
+  try {
+    return /^ro\b/i.test(Intl.DateTimeFormat().resolvedOptions().locale) ? 'ro' : 'en'
+  } catch {
+    return 'en'
+  }
+}
+
+/** Prima pornire: alegerea limbii (cea a telefonului e preselectată). Se poate schimba oricând din Setări → Sistem. */
 export function LanguageScreen({ onDone }: { onDone: (lang: Lang) => void }) {
   const insets = useSafeAreaInsets()
-  const [sel, setSel] = useState<Lang>('en')
+  const [sel, setSel] = useState<Lang>(phoneLang)
   return (
     <View style={[styles.wrap, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }]}>
       <View style={styles.box}>

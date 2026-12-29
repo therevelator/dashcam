@@ -43,6 +43,9 @@ jobs:
           node --experimental-strip-types tools/secrets/check_secrets.mts
           node --experimental-strip-types tools/live-page/check_public_links.mts
           node --experimental-strip-types tools/parking/check_parking.mts
+          node --experimental-transform-types tools/storage/check_storage.mts
+          node --experimental-strip-types tools/storage/check_exit.mts
+          node --experimental-strip-types tools/storage/check_role.mts
           node --experimental-strip-types tools/signs-model/check_signs_load.mts
           node --experimental-strip-types tools/signs-model/check_signs_watch.mts
           node --experimental-strip-types tools/signs-model/check_sign_filter.mts
@@ -76,6 +79,21 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
       - run: mv android/app/build/outputs/apk/release/app-release.apk IronGateDrive.apk
+      # cheia proprie, doar dacă există secretele; fără ele rămâne cheia debug, ca până acum. Schimbarea cheii cere
+      # dezinstalarea versiunii vechi (vezi docs/build.md)
+      - name: Semnează cu cheia proprie
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then echo "::notice::APK semnat cu cheia debug"; exit 0; fi
+          trap 'rm -f /tmp/release.jks' EXIT
+          echo "$KEYSTORE" | base64 -d > /tmp/release.jks
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$signer" sign --ks /tmp/release.jks --ks-pass env:STORE_PASS --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS IronGateDrive.apk
+          "$signer" verify IronGateDrive.apk
       - name: Clasa căutată după nume a rămas în APK (altfel Live nu are imagine)
         run: |
           mkdir -p /tmp/dex && unzip -qo IronGateDrive.apk 'classes*.dex' -d /tmp/dex
