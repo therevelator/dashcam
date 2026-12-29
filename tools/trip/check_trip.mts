@@ -12,7 +12,7 @@ const { journalStart, journalEnd, readJournal, listJournals } = await import('..
 const { scoreJournal, summaryJournal } = await import('../../src/lib/score.ts')
 const { judgedLimit } = await import('../../src/lib/speedJudge.ts')
 const { harshCounts } = await import('../../src/lib/harshEvents.ts')
-const { routeProfile } = await import('../../src/lib/tripView.ts')
+const { routeProfile, signsSeen, tripJams } = await import('../../src/lib/tripView.ts')
 const { journalHtml, journalCsv } = await import('../../src/lib/tripReport.ts')
 
 let bad = 0
@@ -150,6 +150,27 @@ const bend = (g) => {
   return harshCounts(route.map((p, i) => [p[0], 0, i === 301 ? g : 0, 0, g]), route).turns
 }
 ok(bend(0.45) === 0 && bend(0.5) === 1, 'viraj strâns abia de la 0,47 g')
+
+// ---- pauza din Parcare (drumul din 29 dec: Note 8 și Z Fold 8) ----
+{
+  // bară la bară, parcat 7 min, iar bară la bară
+  const crawl = (s) => (s < 120 ? 50 : s < 300 ? 10 : s < 720 ? 0 : s < 900 ? 10 : 50)
+  const r = record(fixes(1000, crawl, { pos: 1, spd: 0.05 })).j
+  const p = { start: r.start + 300_000, end: r.start + 720_000 }
+  const withPause = { ...r, summary: { ...r.summary, pauses: [p] } }
+  const mins = (j) => tripJams(j).reduce((x, y) => x + y.to - y.from, 0) / 60_000
+  ok(tripJams(r).length === 1 && mins(r) > 12, 'fără pauză notată, statul lung rămâne în aglomerat', mins(r).toFixed(1))
+  ok(tripJams(withPause).length === 2, 'pauza din Parcare rupe aglomerația în două')
+  near(mins(withPause), 6, 1, 'în aglomerat fără cele 7 min de Parcare')
+  const tilt = (t) => ({ t: r.start + t, kind: 'impact', text: 'Parcare: mașina s-a înclinat 3,2°' })
+  // fără viteză GPS în jur, ca într-o parcare subterană
+  const blind = r.route.map((x) => (x[0] > 290_000 && x[0] < 730_000 ? [...x.slice(0, 3), -1, ...x.slice(4)] : x))
+  ok(part({ ...withPause, route: blind, events: [tilt(500_000)] }, 'impacts') === 100, 'o înclinare din Parcare nu scade scorul, nici fără GPS')
+  ok(scoreJournal({ ...withPause, events: [tilt(500_000)] }).components.find((x) => x.key === 'impacts').why.length === 0, 'și nici nu apare ca șoc')
+  ok(part({ ...r, route: blind, events: [tilt(500_000)] }, 'impacts') === 50, 'în mers, un șoc fără viteză cunoscută se numără ca înainte')
+  const dark = { ...r, summary: { ...r.summary, noVideo: true } }
+  ok(signsSeen(dark) === '—' && signsSeen(r) === '0', 'camera oprită: „—” la semne, nu 0')
+}
 
 // ---- viteza în scor ----
 const at60 = (extra = () => 0) => fixes(1200, (s) => Math.min(60, s * 3) + extra(s), { spd: 0.05 })

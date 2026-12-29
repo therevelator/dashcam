@@ -1026,6 +1026,8 @@ export function useSignRecognizer(
     totals.current = { n: 0, boxes: 0, hits: 0 }
     const t = setInterval(() => {
       const x = totals.current
+      // camera oprită: nu s-a căutat nimic, deci nu e nimic de raportat
+      if (holdRef.current && !x.n) return
       journalEvent(
         'sign',
         tr('Semne ({0}): {n} analize, {boxes} detecții, {hits} semne recunoscute în 10 min', { 0: src === 'frames' ? tr('cadre') : 'preview', n: x.n, boxes: x.boxes, hits: x.hits }),

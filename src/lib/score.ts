@@ -132,9 +132,12 @@ export function scoreJournal(j: Journal): DriverScore {
   rate('brakes', n.brakes, hc.brakes, hc.brakeAt, 4 * ((n.brakes ?? 0) + hc.severeBrakes), tr('frânări bruște'), 'brake', tr('0,5 g'))
   rate('accels', n.accels, hc.accels, hc.accelAt, 3 * (n.accels ?? 0), tr('accelerări bruște'), 'accel', tr('0,45 g'))
   rate('turns', n.turns, hc.turns, hc.turnAt, 3 * (n.turns ?? 0), tr('viraje strânse'), 'turn', tr('0,47 g lateral'))
-  const shocks = times(j, 'impact')
+  // ce simte telefonul cu mașina în Parcare (înclinări la urcare, uși, atingeri) nu e condus
+  const parked = (t: number) => !!s && (t > s.end || !!s.pauses?.some((p) => t >= p.start && t <= p.end))
+  const felt = times(j, 'impact')
+  const shocks = felt.filter((t) => !parked(t))
   const hits = shocks.filter((t) => shockSlowedCar(j.route ?? [], t - j.start) !== false)
-  const imp = shocks.length ? hits.length : (s?.impacts ?? 0)
+  const imp = felt.length ? hits.length : (s?.impacts ?? 0)
   const iw = imp ? [`${imp} ${imp === 1 ? tr('impact') : tr('impacturi')} (−${Math.min(100, imp * 50)})`] : []
   if (shocks.length > hits.length) iw.push(tr('{n} șocuri după care mașina a mers mai departe la fel: nu se scad', { n: shocks.length - hits.length }))
   add('impacts', clamp(100 - imp * 50), iw, hits)
@@ -183,7 +186,7 @@ export const summaryJournal = (t: TripSummary): Journal => ({
 })
 
 /** Crește când se schimbă ponderile sau regulile: scorurile din index se recalculează o dată. */
-export const SCORE_VERSION = 4
+export const SCORE_VERSION = 5
 
 setJournalScorer((j) => scoreJournal(j).total, SCORE_VERSION)
 

@@ -4,11 +4,11 @@ import { gColumns, gStats } from './gstats'
 import { type Journal, journalDuration } from './journal'
 import { loadMapTiles, type MapTiles, mapFrame } from './mapTiles'
 import { potholeLevel, POTHOLE_LABELS, potholesBetween, type Pothole } from './potholes'
-import { accelProfile, cleanRoute, findJams } from './routeStats'
+import { accelProfile, cleanRoute } from './routeStats'
 import type { ClipTrack } from './track'
 import { scoreJournal, scoreWord } from './score'
 import { formatDuration, tripAvg, tripObdLines } from './trip'
-import { JAM_COLOR, jamKmhLabel, jamText, mapLegendItems, MARK, POTHOLE_COLOR, routeProfile } from './tripView'
+import { JAM_COLOR, jamKmhLabel, jamText, mapLegendItems, MARK, POTHOLE_COLOR, routeProfile, signsSeen, tripJams } from './tripView'
 import { metricLabel, PID_BY_KEY } from './obd/pids'
 import type { ObdTripLog } from './obd/history'
 import { offroadSection } from './offroadReport'
@@ -99,7 +99,7 @@ export const routeTiles = (j: Pick<Journal, 'route'>): Promise<MapTiles | null> 
  * Traseul ca SVG, cu aceleași semne ca harta din aplicație: viteza pe culori, evenimentele,
  * porțiunile aglomerate, gropile și viteza maximă. `tiles` = harta de dedesubt (fără ele, doar traseul).
  */
-export function routeSvg(j: Pick<Journal, 'start' | 'route' | 'events' | 'offroad'>, holes: readonly Pothole[] = [], tiles: MapTiles | null = null): string {
+export function routeSvg(j: Pick<Journal, 'start' | 'route' | 'events' | 'offroad' | 'summary'>, holes: readonly Pothole[] = [], tiles: MapTiles | null = null): string {
   const w = MAP_W
   const h = MAP_H
   const r = cleanRoute(j.route ?? [])
@@ -130,7 +130,7 @@ export function routeSvg(j: Pick<Journal, 'start' | 'route' | 'events' | 'offroa
     const c = kmh < 30 ? '#34c759' : kmh < 50 ? '#8bd450' : kmh < 90 ? '#e0b000' : kmh < 130 ? '#ff9500' : '#ff3b30'
     segs.push(`<line x1="${X(a[2])}" y1="${Y(a[1])}" x2="${X(b[2])}" y2="${Y(b[1])}" stroke="${c}"/>`)
   }
-  const jams = (j.offroad ? [] : findJams(r)).map(
+  const jams = tripJams({ ...j, route: r }).map(
     (x) =>
       `<polyline points="${r
         .filter((p) => p[0] >= x.from && p[0] <= x.to)
@@ -388,8 +388,7 @@ export function journalHtml(j: Journal, mph: boolean, o: JournalReportOptions = 
   const route = j.route ?? []
   const tele = j.tele ?? []
   const g = gStats(tele)
-  // pe un drum forestier mersul încet nu e aglomerație
-  const jams = j.offroad ? [] : findJams(route)
+  const jams = tripJams(j)
   const prof = routeProfile(j)
   /** ultima trecere din drumul ăsta prin fiecare groapă */
   const passOf = (p: Pothole) => p.hits?.filter((x) => x[2] >= j.start && x[2] <= j.end).pop()
@@ -417,7 +416,7 @@ export function journalHtml(j: Journal, mph: boolean, o: JournalReportOptions = 
   stats.push(stat(tr('Forță g maximă'), j.gMax ? `${f2(j.gMax)} g` : '—'))
   if (!j.summaryOnly) stats.push(stat(tr('Opriri'), String(j.halts.length)))
   if (jams.length) stats.push(stat(tr('În aglomerat'), `${formatDuration(jams.reduce((a, x) => a + x.to - x.from, 0))} · ${jams.length}×`))
-  if (!j.offroad && !j.summaryOnly) stats.push(stat(tr('Semne văzute'), String(j.signs.length)))
+  if (!j.offroad && !j.summaryOnly) stats.push(stat(tr('Semne văzute'), signsSeen(j)))
   stats.push(stat(tr('Gropi'), String(holes.length)))
   const degrees = (j.temps ?? []).map((x) => x[1]).filter((x): x is number => x != null)
   if (degrees.length) stats.push(stat(tr('Temperatură'), `${Math.min(...degrees).toFixed(0)}–${Math.max(...degrees).toFixed(0)} °C`))

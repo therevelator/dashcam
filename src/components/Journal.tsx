@@ -27,8 +27,8 @@ import { type ClipTrack, trackPathFor } from '../lib/track'
 import { formatDuration, listTrips, tripAvg, tripPausesText, tripScore, type TripSummary } from '../lib/trip'
 import { journalCsv, journalHtml, routeTiles } from '../lib/tripReport'
 import { climbText, journalSummary, moments, terrainImage, terrainStats } from '../lib/offroadReport'
-import { cleanRoute, findJams, type Jam } from '../lib/routeStats'
-import { JAM_COLOR, jamKmhLabel, jamText, mapLegendItems, MARK, POTHOLE_COLOR, routeProfile } from '../lib/tripView'
+import { cleanRoute, type Jam } from '../lib/routeStats'
+import { JAM_COLOR, jamKmhLabel, jamText, mapLegendItems, MARK, POTHOLE_COLOR, routeProfile, signsSeen, tripJams } from '../lib/tripView'
 import { potholeLevel, POTHOLE_LABELS, potholesBetween } from '../lib/potholes'
 import { AccelChart } from './AccelChart'
 import { AttitudeSection } from './AttitudeSection'
@@ -344,7 +344,7 @@ export function JournalDetail({
   }, [id])
   const markers = useMemo(() => (j ? journalMarkers(j, settings.speedUnit === 'mph') : []), [j, settings.speedUnit])
   const prof = useMemo(() => (j ? routeProfile(j) : null), [j])
-  const jams = useMemo(() => (j?.route && !j.offroad ? findJams(j.route) : []), [j])
+  const jams = useMemo(() => (j ? tripJams(j) : []), [j])
   const jamSegs = useMemo(() => jamSegments(jams, j?.start ?? 0, settings.speedUnit === 'mph'), [jams, j, settings.speedUnit])
   const score = useMemo(() => (j && !j.offroad ? scoreJournal(j) : null), [j])
   const terrain = useMemo(() => (j?.offroad ? journalSummary(j) : null), [j])
@@ -452,7 +452,7 @@ export function JournalDetail({
         {jams.length > 0 && (
           <Stat label={tr('În aglomerat')} value={`${formatDuration(jams.reduce((a, x) => a + x.to - x.from, 0))} · ${jams.length}×`} />
         )}
-        {!j.offroad && <Stat label={tr('Semne văzute')} value={`${j.signs.length}`} />}
+        {!j.offroad && <Stat label={tr('Semne văzute')} value={signsSeen(j)} />}
         {tMax != null && <Stat label={tr('Temperatură')} value={`${tMin!.toFixed(0)}–${tMax.toFixed(0)} °C`} />}
         {batt.length > 0 && <Stat label={tr('Baterie')} value={`${batt[0][3]}% → ${batt[batt.length - 1][3]}%`} />}
         {j.longestStintMs > 0 && <Stat label={tr('Cel mai lung fără pauză')} value={formatDuration(j.longestStintMs)} />}
@@ -1239,7 +1239,7 @@ export function journalText(j: Journal, mph: boolean): string {
     for (const h of j.halts)
       out.push(`${clock(h.start)} – ${clock(h.end)}  ${journalDuration(h.end - h.start)}  ${gmaps(h.lat, h.lon)}`)
   }
-  const jams = j.route && !j.offroad ? findJams(j.route) : []
+  const jams = tripJams(j)
   if (jams.length) {
     out.push('')
     out.push(tr('PORȚIUNI AGLOMERATE'))

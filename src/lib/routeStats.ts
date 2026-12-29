@@ -58,9 +58,10 @@ export function pointSpeeds(r: readonly RoutePoint[]): number[] {
 /**
  * Porțiunile aglomerate: media pe ±30 s sub JAM_KMH, cel puțin 2 minute și 150 m parcurși.
  * Opririle lungi „curate” (parcat, benzinărie) nu intră: capetele stătute se taie și trebuie
- * să fi fost mers efectiv (stop-and-go), nu doar stat.
+ * să fi fost mers efectiv (stop-and-go), nu doar stat. `pauses` (ms de la start) = parcat între două
+ * porțiuni de mers: rupe aglomerația, altfel pauza de la magazin se aduna la ea.
  */
-export function findJams(r: readonly RoutePoint[]): Jam[] {
+export function findJams(r: readonly RoutePoint[], pauses: readonly { from: number; to: number }[] = []): Jam[] {
   const n = r.length
   if (n < 3) return []
   const v = pointSpeeds(r)
@@ -74,6 +75,7 @@ export function findJams(r: readonly RoutePoint[]): Jam[] {
   }
   // media pe fereastră în jurul fiecărui punct
   const slow = new Array<boolean>(n).fill(false)
+  const paused = r.map((p) => pauses.some((x) => T(p) >= x.from && T(p) <= x.to))
   let lo = 0
   let hi = 0
   for (let i = 0; i < n; i++) {
@@ -81,7 +83,7 @@ export function findJams(r: readonly RoutePoint[]): Jam[] {
     if (hi < i) hi = i
     while (hi + 1 < n && T(r[hi + 1]) - T(r[i]) <= WIN_MS) hi++
     const span = (T(r[hi]) - T(r[lo])) / 1000
-    if (span < 20) continue
+    if (span < 20 || paused[i]) continue
     slow[i] = (cd[hi] - cd[lo]) / span < JAM_KMH / 3.6
   }
   // rulări de puncte lente, rupte la găuri de GPS
@@ -101,7 +103,8 @@ export function findJams(r: readonly RoutePoint[]): Jam[] {
   for (const run of runs) {
     const last = merged[merged.length - 1]
     const noGap = last && !r.slice(last[1] + 1, run[0] + 1).some((p, k, arr) => k > 0 && T(p) - T(arr[k - 1]) > GAP_MS)
-    if (last && noGap && T(r[run[0]]) - T(r[last[1]]) <= MERGE_GAP_MS) last[1] = run[1]
+    const parked = last && pauses.some((x) => x.from < T(r[run[0]]) && x.to > T(r[last[1]]))
+    if (last && noGap && !parked && T(r[run[0]]) - T(r[last[1]]) <= MERGE_GAP_MS) last[1] = run[1]
     else merged.push([...run])
   }
   const out: Jam[] = []
