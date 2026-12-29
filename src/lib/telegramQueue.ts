@@ -62,6 +62,8 @@ interface Job {
   /** pin de locație separat după mesaj (alertele de impact / parcare) */
   pin: boolean
   silent: boolean
+  /** pleacă și cu alertele oprite (accidentul probabil, testele) */
+  force?: boolean
   /** buton „Vezi live” (doar linkuri https: Telegram respinge adrese locale în butoane) */
   liveUrl?: string
   video?: { path: string; trimToSec?: number; eventAt?: number }
@@ -216,6 +218,18 @@ export function telegramAllowed(event: TelegramEvent | 'alert', force = false) {
   return live.parking
 }
 
+/** Alertele Telegram sunt pornite, dar lipsește token-ul: merită spus, dar nu cu alertele oprite. */
+export function telegramTokenMissing() {
+  const s = getSettings()
+  return s.telegram.enabled && !s.alertsMuted && !s.telegram.token.trim()
+}
+
+/** Alertă pusă în coadă înainte să oprești alertele: nu mai pleacă (evenimentul e în Jurnal). */
+function mutedNow(j: Job) {
+  const s = getSettings()
+  return !!s.alertsMuted && !s.surveillance?.enabled && !j.force && !REPORTS.has(j.event)
+}
+
 const IMPORTANT: ReadonlySet<string> = new Set(['alert', 'parking', 'power', 'battery', 'recStopped', 'thermal', 'obd'])
 
 /** Vrea utilizatorul evenimentul ăsta pe Telegram? (alertele de impact / salvare au filtrul lor) */
@@ -248,6 +262,7 @@ export function alertAsync(text: string, videoPath?: string, opts: AlertClipOpti
       location: opts.location ?? null,
       pin: !!opts.location && (opts.pin ?? (event === 'alert' || event === 'parking')),
       silent: opts.silent ?? (t.silentInfo && !IMPORTANT.has(event)),
+      force: opts.force || undefined,
       liveUrl: opts.liveUrl && /^https:\/\//.test(opts.liveUrl) ? opts.liveUrl : undefined,
       video: videoPath && t.sendVideo ? { path: videoPath, trimToSec: opts.trimToSec, eventAt: opts.eventAt } : undefined,
       photoPath: opts.photoPath,
@@ -379,6 +394,13 @@ export function kick() {
           expired.forEach(dropTemp)
           jobs = jobs.filter((j) => now - j.createdAt <= MAX_AGE_MS)
           journalEvent('telegram', tr('{length} alerte Telegram expirate (fără internet peste 36 h)', { length: expired.length }), 1)
+          save()
+        }
+        const muted = jobs.filter(mutedNow)
+        if (muted.length) {
+          muted.forEach(dropTemp)
+          jobs = jobs.filter((j) => !muted.includes(j))
+          journalEvent('telegram', tr('{length} alerte Telegram netrimise: alertele sunt oprite', { length: muted.length }))
           save()
         }
         const j = jobs.find((x) => x.nextAt <= now)

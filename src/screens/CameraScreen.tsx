@@ -139,7 +139,7 @@ import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { savePhotoMeta } from '../lib/photoMeta'
 import { formatBytes, keepFile, noSpace, storageStatus, whenProcessed } from '../lib/storage'
 import { telegramReady } from '../lib/telegram'
-import { alertAsync, setTelegramLive, startTelegramQueue } from '../lib/telegramQueue'
+import { alertAsync, setTelegramLive, startTelegramQueue, telegramTokenMissing } from '../lib/telegramQueue'
 import { useTelegramWatch } from '../hooks/useTelegramWatch'
 import { useParkingAuto } from '../hooks/useParkingAuto'
 import { obdKick, obdRestart, obdStop, obdSummaryLine, setObdAlertHandler } from '../lib/obd/obd'
@@ -1188,7 +1188,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     // camera oprită: altfel pagina ar primi la nesfârșit ultima imagine, ca și cum ar fi de acum
     video: !camOff && (parking || settings.live.videoWhileDriving),
     foreground: appActive,
-    telegram: settings.live.telegramLocation || (surv && settings.surveillance.liveLocation),
+    telegram: (settings.live.telegramLocation && !settings.alertsMuted) || (surv && settings.surveillance.liveLocation),
     // de la prima treaptă termică (cald, 45 °C) video-ul Live merge la 1 cadru/s
     slow: thermal.level >= 1,
     frontView: isDual ? frontPreviewView : undefined,
@@ -1760,7 +1760,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       parkingNote(tr('Parcare: supraveghere activă ({what})', { what }))
       journalEvent('mode', tr('Parcare: supraveghere pornită ({what})', { what }))
       const t = getSettings().telegram
-      if (t.enabled && !t.token.trim()) {
+      if (telegramTokenMissing()) {
         // doar cu alertele Telegram pornite din Setări; oprite = nu avertizăm și nu scriem în Jurnal
         // setările sunt pe fiecare telefon; după ce există un token nu mai avertizăm (cerința lui Ionut)
         parkingNote(tr('Parcare: niciun token Telegram pe acest telefon, alertele nu pleacă. Setări → Telegram'), 'error')
@@ -1812,11 +1812,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     }
     if (driveStartLiveSent.current) return
     const t = getSettings().telegram
-    if (!telegramReady(t)) return
+    if (!telegramReady(t) || getSettings().alertsMuted) return
     let cancelled = false
     const started = Date.now()
     const sendDriveLive = () => {
-      if (cancelled || parkingRef.current || !isRecRef.current || driveStartLiveSent.current) return
+      if (cancelled || parkingRef.current || !isRecRef.current || driveStartLiveSent.current || getSettings().alertsMuted) return
       const url = publicLiveUrl()
       const waitMore = liveOnRef.current && getSettings().live.tunnel && (linksPendingRef.current || !publicLiveUrl()) && !tunnelErrRef.current
       if (waitMore && Date.now() - started < PARK_LINK_WAIT_MS) {

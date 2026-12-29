@@ -46,7 +46,7 @@ Code: `src/components/hud/ParkButton.tsx`, `goParking` in `src/screens/CameraScr
 ## Clips 🧪
 
 - Everything filmed in Parking is named `PARCARE_…` and shown in *Clips → Parking* and in *All*.
-- They have their own space, `parking.maxGb` (*Settings → Recording: advanced → Space for parking clips*, default 5 GB). When they no longer fit, or free space drops under the minimum, the **oldest are deleted automatically**, hits included. The newest one is never deleted. Clips from older versions follow the same rule.
+- They have their own space, `parking.maxGb` (*Settings → Storage → Space for parking clips*, default 5 GB). When they no longer fit, or free space drops under the minimum, the **oldest are deleted automatically**, hits included. The newest one is never deleted. Clips from older versions follow the same rule.
 - The bookmark keeps a clip for good (green border); tapping it again gives the clip back to automatic deletion.
 - *Delete all* empties the section, kept clips included, after one confirmation.
 
