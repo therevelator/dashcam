@@ -1,13 +1,16 @@
 """Locurile de căutat și traseele marcate, din același extras OpenStreetMap ca rutele.
 
-places.py <ro.osm.pbf> <places.tsv> <trails.tsv>      cere: pip install osmium shapely
+places.py <ro.osm.pbf> <places.tsv> <trails.tsv> <houses.tsv>      cere: pip install osmium shapely
 
-places.tsv: nume simplificat, nume, tip, lat, lon, altitudine, unde e. Cele importante primele.
+places.tsv: nume simplificat, nume, tip, lat, lon, altitudine, unde e, iar la străzi unde îi stau
+numerele în houses.tsv (octet, lungime). Cele importante primele.
+houses.tsv: un rând = o stradă; „16B,12,-340;” = numărul și cât e de la punctul străzii, în 1e-5 grade (lat, lon).
 trails.tsv: nume, semn (osmc:symbol), rețea, km, capete, unde e, linia (polyline cu 5 zecimale; bucățile despărțite de spațiu).
 Doar ce scrie în OpenStreetMap: ce lipsește rămâne gol.
 """
 import collections
 import math
+import re
 import sys
 import unicodedata
 
@@ -16,7 +19,7 @@ from shapely import STRtree, wkb
 from shapely.geometry import LineString, MultiLineString, Point
 from shapely.ops import linemerge
 
-PBF, OUT_PLACES, OUT_TRAILS = sys.argv[1:4]
+PBF, OUT_PLACES, OUT_TRAILS, OUT_HOUSES = sys.argv[1:5]
 KX = math.cos(math.radians(45.9))
 
 
@@ -27,6 +30,30 @@ def fold(s):
 
 def clean(s):
     return " ".join((s or "").split())
+
+
+TYPES = {"str": "strada", "bd": "bulevardul", "bdul": "bulevardul", "blvd": "bulevardul", "bulevard": "bulevardul", "sos": "soseaua", "sosea": "soseaua", "al": "aleea", "pta": "piata", "spl": "splaiul", "splai": "splaiul", "intr": "intrarea", "cal": "calea", "prel": "prelungirea"}
+KINDS = set(TYPES.values()) | {"drumul"}
+
+
+def street_key(s):
+    w = fold(s).replace("b dul ", "bulevardul ").replace("p ta ", "piata ").split()
+    return " ".join([TYPES.get(w[0], w[0]), *w[1:]]) if w else ""
+
+
+def bare(key):
+    a, _, b = key.partition(" ")
+    return b if a in KINDS and b else key
+
+
+def numbers(s):
+    """„16 b” -> 16B; „12-14” și „12;14” -> amândouă"""
+    out = []
+    for x in re.split(r"[;,\-–]", s):
+        m = re.match(r"\s*(?:nr\.?\s*)?(\d{1,4})\s*([A-Za-z]?)(?![A-Za-z])", x)
+        if m and int(m[1]):
+            out.append(str(int(m[1])) + m[2].upper())
+    return out
 
 
 def ele(t):
@@ -81,6 +108,7 @@ STREETS = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassifie
 
 places, streets, communes, counties, towns = [], collections.defaultdict(list), [], [], []
 rels, member_ways = [], {}
+houses = []  # (strada, numerele, lon, lat)
 wkbf = osmium.geom.WKBFactory()
 
 for r in osmium.FileProcessor(PBF, osmium.osm.RELATION):
@@ -99,6 +127,19 @@ for o in osmium.FileProcessor(PBF).with_locations().with_areas():
     t = o.tags
     if not len(t):
         continue
+    if t.get("addr:housenumber") and t.get("addr:street") and (not o.is_area() or not o.from_way()) and not o.is_relation():
+        at = None
+        if o.is_node():
+            at = (o.location.lon, o.location.lat)
+        elif o.is_way():
+            pts = [n for n in o.nodes if n.location.valid()]
+            at = pts and (sum(n.lon for n in pts) / len(pts), sum(n.lat for n in pts) / len(pts))
+        else:
+            ring = [n for r in o.outer_rings() for n in r if n.location.valid()]
+            at = ring and (sum(n.lon for n in ring) / len(ring), sum(n.lat for n in ring) / len(ring))
+        ns = numbers(t["addr:housenumber"])
+        if at and ns:
+            houses.append((t["addr:street"], ns, *at))
     if o.is_way():
         if t.get("highway") in STREETS and t.get("name"):
             pts = [n for n in o.nodes if n.location.valid()]
@@ -166,18 +207,57 @@ for k, name, x, y, e in places:
     # același loc desenat și ca punct, și ca suprafață
     rows.setdefault((k, fold(name), round(x * 200), round(y * 200)), (k, name, x, y, e))
 out = [(k, n, y, x, e, where(x, y)) for k, n, x, y, e in rows.values()]
+by_key, by_bare = collections.defaultdict(list), collections.defaultdict(list)  # punctele fiecărui nume de stradă
 for name, pts in streets.items():
     by = collections.defaultdict(list)
     for x, y in pts:
-        by[where(x, y, True)].append((x, y))
+        area = where(x, y, True)
+        by[area].append((x, y))
+        k = street_key(name)
+        by_key[k].append((x, y, name, area))
+        by_bare[bare(k)].append((x, y, name, area))
     for area, ps in by.items():
         mx, my = sum(p[0] for p in ps) / len(ps), sum(p[1] for p in ps) / len(ps)
         x, y = min(ps, key=lambda p: (p[0] - mx) ** 2 + (p[1] - my) ** 2)
         out.append(("street", name, y, x, "", area))
 out.sort(key=lambda r: (ORDER.index(r[0]), -int(r[4] or 0), r[1]))
+
+# fiecare număr merge la bucata cea mai apropiată a străzii lui
+name_trees = {}
+
+
+def street_of(name, x, y):
+    k = street_key(name)
+    for by, key, far in ((by_key, k, 2000), (by_bare, bare(k), 500)):
+        pts = by.get(key)
+        if not pts:
+            continue
+        if (far, key) not in name_trees:
+            name_trees[far, key] = STRtree([Point(p[0] * KX, p[1]) for p in pts])
+        j = name_trees[far, key].query_nearest(Point(x * KX, y), max_distance=far / 111200)
+        if len(j):
+            return pts[j[0]][2:]
+    return None
+
+
+of_street, lost = collections.defaultdict(dict), 0
+for name, ns, x, y in houses:
+    s = street_of(name, x, y)
+    lost += not s
+    for n in ns if s else ():
+        of_street[s].setdefault(n, (x, y))
+where_houses, at = {}, 0
+with open(OUT_HOUSES, "w", encoding="ascii", newline="\n") as f:
+    for k, n, la, lo, e, a in out:
+        got = of_street.get((n, a)) if k == "street" else None
+        if got:
+            row = "".join(f"{h},{round((y - round(la, 5)) * 1e5)},{round((x - round(lo, 5)) * 1e5)};" for h, (x, y) in sorted(got.items(), key=lambda i: (int(re.match(r"\d+", i[0])[0]), i[0])))
+            where_houses[n, a] = f"{at},{len(row)}"
+            f.write(row + "\n")
+            at += len(row) + 1
 with open(OUT_PLACES, "w", encoding="utf-8") as f:
     for k, n, la, lo, e, a in out:
-        f.write("\t".join((fold(f"{n} {a}"), n, k, f"{la:.5f}", f"{lo:.5f}", e, a)) + "\n")
+        f.write("\t".join((fold(f"{n} {a}"), n, k, f"{la:.5f}", f"{lo:.5f}", e, a, *([where_houses[n, a]] if k == "street" and (n, a) in where_houses else []))) + "\n")
 
 
 def poly5(pts):
@@ -220,6 +300,8 @@ with open(OUT_TRAILS, "w", encoding="utf-8") as f:
 count = collections.Counter(r[0] for r in out)
 for k in ORDER:
     print(k, count[k])
+n_houses = sum(map(len, of_street.values()))
+print("numere de casă", n_houses, "pe", len(where_houses), "străzi; fără stradă pe hartă", lost, "din", len(houses))
 print("refugii fără nume", sum(r[0] == "refuge" and not r[1] for r in out))
 print("vârfuri fără altitudine", sum(r[0] == "peak" and not r[4] for r in out))
 print("trasee", n_trails, "cu semn", symbols)

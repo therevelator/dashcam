@@ -1,10 +1,11 @@
 name: Rute offline
 
 # Face fișierul pentru navigația fără internet (România: rute, locuri de căutat, trasee marcate, din OpenStreetMap)
-# și îl publică în release-ul `nav-ro-v1`, de unde îl descarcă aplicația. Se reface singur o dată pe lună.
+# și, de pe main, îl publică în release-ul `nav-ro-v1`, de unde îl descarcă aplicația. Se reface singur o dată pe lună.
+# De pe un branch îl pune doar într-un release ciornă, de verificat.
 on:
   push:
-    branches: ['claude/**']
+    branches: [main, 'claude/**']
     paths:
       - 'tools/nav/**'
       - '.github/workflows/nav-data.yml'
@@ -13,7 +14,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: nav-data
+  group: nav-data-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -39,7 +40,18 @@ jobs:
           ls -la data
       - run: bash tools/nav/build.sh data/ro.osm.pbf out && ls -la out
       - run: python tools/nav/check_routes.py out/romania-nav.tar | tee -a out/stats.txt; exit ${PIPESTATUS[0]}
-      - uses: softprops/action-gh-release@v2
+      - if: github.ref != 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          tag_name: nav-test-${{ github.run_number }}
+          name: Rute offline, probă ${{ github.run_number }} (nu e o versiune)
+          files: |
+            out/romania-nav.tar
+            out/romania-nav.json
+            out/stats.txt
+      - if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
           target_commitish: ${{ github.sha }}
