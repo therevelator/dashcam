@@ -2,6 +2,7 @@ import { Accelerometer, Gyroscope } from 'expo-sensors'
 import { useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 
+import { GYRO_MS } from '../lib/attitude'
 import { ImpactDetector } from '../lib/impactDetector'
 import { PotholeDetector, POTHOLE_THRESHOLDS } from '../lib/potholeDetector'
 
@@ -103,14 +104,14 @@ export function useDrivingSensors(o: DrivingSensorOptions, cbs: DrivingSensorCal
 
     const subs: { remove: () => void }[] = []
     if (has.gyro && motionEvents) {
-      Gyroscope.setUpdateInterval(50)
+      Gyroscope.setUpdateInterval(GYRO_MS)
       subs.push(
         Gyroscope.addListener(({ x, y, z }) => {
           if (!primed) return
           const gl = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1
           // rotirea în jurul verticalei (semnul nu contează, ne trebuie doar mărimea)
           const w = (x * gx + y * gy + z * gz) / gl
-          yaw = yaw * 0.6 + w * 0.4
+          yaw += (w - yaw) * (GYRO_MS === 50 ? 0.4 : 0.1)
           gyroAt = Date.now()
         }),
       )

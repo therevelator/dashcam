@@ -3,10 +3,10 @@
  * față/spate (accelerare / frânare), stânga/dreapta (viraje) și sus/jos (gropi), oricum ar sta
  * telefonul în suport.
  *
- * - „sus” = gravitația, din filtru trece-jos pe accelerometru (sau nivelul salvat la calibrare);
+ * - „sus” = verticala din filtrul cu giroscop (attitudeCore.ts); fără ea, filtru trece-jos pe accelerometru;
  * - „înainte” se învață singur din GPS: când viteza crește / scade pe drum drept, accelerația
  *   orizontală măsurată arată înainte / înapoi. Câteva zeci de astfel de momente ajung;
- * - dacă telefonul e mutat în suport (gravitația se rotește peste ~12°), „înainte” se reînvață.
+ * - dacă telefonul e mutat în suport (gravitația se rotește peste ~20°), „înainte” se reînvață.
  *
  * Fără dependențe de React Native: se poate testa în Node.
  */
@@ -27,14 +27,19 @@ const norm = (a: Vec): Vec => {
 const perp = (a: Vec, u: Vec): Vec => sub(a, scale(u, dot(a, u)))
 export const angleDeg = (a: Vec, b: Vec) => (Math.acos(Math.max(-1, Math.min(1, dot(norm(a), norm(b))))) * 180) / Math.PI
 
+/** Forța orizontală (accelerare, frână, viraj) dintr-o probă, în g. `up` = verticala adevărată, unitate. */
+export const horizontal = (a: Vec, up: Vec): Vec => perp(a, up)
+
 /** probe GPS bune pentru învățare: viteză peste 3 m/s, variație peste 0,8 m/s², fără viraj */
 const LEARN_MIN_SPEED = 3
 const LEARN_MIN_DV = 0.8
 const LEARN_MAX_YAW = 4
 /** câte momente de accelerare / frânare trebuie până credem axa */
 export const LEARN_NEEDED = 12
-/** telefonul s-a mutat în suport */
-const MOVED_DEG = 12
+/** telefonul s-a mutat în suport; verticala vede acum și panta, iar o rampă ajunge la 10–15° și nu e o mutare */
+const MOVED_DEG = 20
+/** la salvarea nivelului mașina e pe drept: orice diferență mai mare e chiar o mutare */
+const RELEVEL_DEG = 12
 const MOVED_HOLD_MS = 5000
 
 export interface FrameState {
@@ -100,9 +105,15 @@ export class VehicleFrame {
     return Math.min(1, this.s.fwdN / LEARN_NEEDED)
   }
 
-  /** O probă de accelerometru în g (cu semnul deja corectat pe iOS). */
-  feed(a: Vec, now: number): VehicleG {
-    if (!this.g) {
+  /**
+   * O probă de accelerometru în g (cu semnul deja corectat pe iOS). `vertical` = verticala din filtrul cu giroscop:
+   * filtrul lent de aici înghite o parte dintr-o frână lungă și ia o pantă drept accelerare.
+   */
+  feed(a: Vec, now: number, vertical: Vec | null = null): VehicleG {
+    if (vertical) {
+      this.g = norm(vertical)
+      this.since ||= now
+    } else if (!this.g) {
       this.g = this.s.level ? scale(norm(this.s.level), len(a) || 1) : [...a]
       this.since = now
     } else {
@@ -184,7 +195,7 @@ export class VehicleFrame {
     if (now) this.g = [...now] as Vec
     const up = this.up
     if (!up || !this.g) return null
-    const keep = this.s.learnedUp && angleDeg(up, this.s.learnedUp) < MOVED_DEG
+    const keep = this.s.learnedUp && angleDeg(up, this.s.learnedUp) < RELEVEL_DEG
     this.s = keep ? { ...this.s, level: [...this.g] as Vec } : { ...emptyFrame(), level: [...this.g] as Vec }
     this.onChange?.(this.s)
     return this.g
@@ -194,5 +205,34 @@ export class VehicleFrame {
     this.s = emptyFrame()
     this.g = null
     this.onChange?.(this.s)
+  }
+}
+
+/** cât se netezește cifra de pe ecran: vibrația dispare, o frână bruscă se vede în sub o jumătate de secundă */
+const METER_TAU_MS = 200
+
+/** G-metrul de pe ecran. Netezește vectorul, nu mărimea lui: vibrația se anulează, nu se adună. */
+export class HorizontalMeter {
+  private h: Vec | null = null
+  private at = 0
+  private top = 0
+
+  feed(h: Vec, now: number) {
+    const dt = now - this.at
+    this.at = now
+    this.h = this.h && dt < 1000 ? add(this.h, scale(sub(h, this.h), 1 - Math.exp(-Math.max(0, dt) / METER_TAU_MS))) : h
+    this.top = Math.max(this.top, this.g)
+  }
+
+  /** forța de acum, g */
+  get g(): number {
+    return this.h ? len(this.h) : 0
+  }
+
+  /** cea mai mare de la ultima citire */
+  takePeak(): number {
+    const p = this.top
+    this.top = this.g
+    return p
   }
 }

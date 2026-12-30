@@ -168,12 +168,13 @@ export function useLive(o: Options): LiveStatus {
     if (!supported || !o.active) return
     const sign = Platform.OS === 'ios' ? -1 : 1
     let s: Vec | null = null
-    Accelerometer.setUpdateInterval(100)
+    // intervalul e global în expo-sensors: cu 100 aici, impactul, gropile și înclinarea primeau jumătate din probe
+    Accelerometer.setUpdateInterval(50)
     const sub = Accelerometer.addListener(({ x, y, z }) => {
       const a: Vec = [x * sign, y * sign, z * sign]
       if (!s) s = a
       // netezit (vibrațiile motorului)
-      s = [s[0] + (a[0] - s[0]) * 0.15, s[1] + (a[1] - s[1]) * 0.15, s[2] + (a[2] - s[2]) * 0.15]
+      s = [s[0] + (a[0] - s[0]) * 0.08, s[1] + (a[1] - s[1]) * 0.08, s[2] + (a[2] - s[2]) * 0.08]
       tiltRef.current = tilt(s)
     })
     return () => {

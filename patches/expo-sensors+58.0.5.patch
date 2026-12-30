@@ -11,6 +11,59 @@ index 4bface7..9d39034 100644
      if (isObserving) {
        sensorKernelServiceSubscription.stopObserving()
      }
+diff --git a/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/SensorSubscription.kt b/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/SensorSubscription.kt
+index 999fcae..5b1672f 100644
+--- a/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/SensorSubscription.kt
++++ b/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/SensorSubscription.kt
+@@ -19,7 +19,11 @@ class SensorSubscription(
+   private var mSensor: Sensor? = null
+   private val mSensorManager: SensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+   private val samplingPeriodUs: Int
+-    get() = if (hasHighSamplingRateSensorsPermission()) {
++    get() = if (sensorType == Sensor.TYPE_GYROSCOPE || sensorType == Sensor.TYPE_ACCELEROMETER) {
++      // DashCam: fără permisiunea HIGH_SAMPLING_RATE_SENSORS (Android 12+) se cerea ritmul NORMAL,
++      // vreo 5 probe pe secundă. 100 pe secundă nu cer permisiune
++      10_000
++    } else if (hasHighSamplingRateSensorsPermission()) {
+       SensorManager.SENSOR_DELAY_FASTEST
+     } else {
+       SensorManager.SENSOR_DELAY_NORMAL
+@@ -27,9 +31,26 @@ class SensorSubscription(
+ 
+   private var lastUpdate = 0L
+ 
++  // DashCam: giroscopul dă media probelor dintre două evenimente. O singură probă din vibrația suportului,
++  // adunată ca unghi, plimbă înclinarea cu zeci de grade
++  private val gyroSum = DoubleArray(3)
++  private var gyroCount = 0
++
+   override fun onSensorChanged(sensorEvent: SensorEvent) {
++    val isGyro = sensorType == Sensor.TYPE_GYROSCOPE
++    if (isGyro) {
++      for (i in 0..2) gyroSum[i] += sensorEvent.values[i].toDouble()
++      gyroCount++
++    }
+     val currentTime = System.currentTimeMillis()
+     if (currentTime - lastUpdate > updateInterval) {
++      if (isGyro) {
++        for (i in 0..2) {
++          sensorEvent.values[i] = (gyroSum[i] / gyroCount).toFloat()
++          gyroSum[i] = 0.0
++        }
++        gyroCount = 0
++      }
+       listener.onSensorChanged(sensorEvent)
+       lastUpdate = currentTime
+     }
+@@ -37,6 +58,8 @@ class SensorSubscription(
+ 
+   // Public API
+   fun startObserving() {
++    gyroSum.fill(0.0)
++    gyroCount = 0
+     if (mSensorManager.getDefaultSensor(sensorType).also { mSensor = it } != null) {
+       mSensorManager.registerListener(this, mSensor, samplingPeriodUs)
+     }
 diff --git a/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/modules/DeviceMotionModule.kt b/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/modules/DeviceMotionModule.kt
 index 033d076..1851e70 100644
 --- a/node_modules/expo-sensors/android/src/main/java/expo/modules/sensors/modules/DeviceMotionModule.kt
