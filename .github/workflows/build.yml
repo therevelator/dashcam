@@ -44,6 +44,7 @@ jobs:
           node --experimental-transform-types tools/storage/check_storage.mts
           node --experimental-strip-types tools/storage/check_exit.mts
           node --experimental-strip-types tools/storage/check_role.mts
+          node --experimental-strip-types tools/storage/check_codec.mts
           node --experimental-strip-types tools/signs-model/check_signs_load.mts
           node --experimental-strip-types tools/signs-model/check_signs_watch.mts
           node --experimental-strip-types tools/signs-model/check_sign_filter.mts

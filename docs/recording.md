@@ -76,10 +76,31 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 - **Rear + Front** (multi-cam): road full screen, cabin in a small window you can drag (`pipPos`, separate for portrait and landscape). Two clips (`…_FATA.mp4` for the front). Only on phones that support concurrent cameras; resolutions come from what the phone reports (`SCALER_MANDATORY_CONCURRENT_STREAM_COMBINATIONS`), with a safe fallback. If it is missing, the app says why.
 - If the app crashes on a chosen camera, the next start falls back to the default rear camera with a message (`src/lib/cameraBoot.ts`).
 
-## Resolution and bitrate
+## Resolution, codec and bitrate
 
 - 720p / 1080p / 2K / 4K / 8K or *Native max*; only what the camera supports is selectable.
-- Bitrate (`videoBitrate`): Auto / Economy / Standard / High / Max (0.05 / 0.09 / 0.14 / 0.22 bits per pixel, minimum 2 / 6 / 10 / 16 Mbps, cap 100 Mbps). Old Android above 1080p is capped at 35 Mbps. 🧪
+- **Quality** 🧪 (`videoQuality`, *Settings → Recording*): Low / Medium / High, the same at any resolution, 3 levels instead of the old five. **Advanced** on the same page: codec (`videoCodec`: H.265 by default, H.264, and AV1 only where the chip encodes it), 30 or 60 fps (`videoFps`), bitrate set by hand (`videoMbps`, 0 = by quality). Everything is decided in `src/lib/videoCodec.ts`, checked by `tools/storage/check_codec.mts`.
+- **Bitrate at 4K** (decimal MB and GB, with sound, calculated):
+
+  | 4K | Quality | H.265 Mbps | MB per 3 min | GB per hour | H.264 Mbps | MB per 3 min | GB per hour |
+  |---|---|---|---|---|---|---|---|
+  | 30 fps | Low | 8 | 181 | 3.6 | 13.6 | 307 | 6.1 |
+  | | Medium (default) | 10 | 226 | 4.5 | 17 | 384 | 7.7 |
+  | | High | 12 | 271 | 5.4 | 20.4 | 460 | 9.2 |
+  | 60 fps | Low | 14 | 316 | 6.3 | 23.8 | 537 | 10.7 |
+  | | Medium | 17 | 384 | 7.7 | 28.9 | 652 | 13.0 |
+  | | High | 20 | 451 | 9.0 | 34 | 766 | 15.3 |
+
+  30 days with an hour of driving a day at 4K30 H.265: 109 / 136 / 163 GB. H.264 gets 1.7 times the H.265 bitrate for about the same picture, AV1 0.75. Other resolutions scale with pixels to the power of 0.75: at 1080p30 H.265 2.8 / 3.5 / 4.2 Mbps. Rear + Front adds the second camera. *Storage limit* goes up to 256 / 512 / 1024 GB where they fit, and its hint says how many hours fit and what 30 days need.
+- **What the phone can do** (`planVideo`): `VideoEncoders.kt` reads `MediaCodecList` for hardware encoders only (below Android 10, where the system does not say, `OMX.google.*` and other software names are excluded) and tests each size at 30 and at 60 fps. Order: chosen codec, H.265, H.264 at the same size and frame rate; then the same at 30 fps; then the largest smaller resolution. If the list is empty, no codec is asked for and the phone picks it, at 30 fps.
+- **If the camera does not start with the codec**, or the recorder stays stuck twice, the next codec in the order is used, with a message. After 10 s of good recording the failed one is remembered (`codecsBroken`); picking a codec in Settings tries again. On iPhone a refused codec or bitrate falls back inside the recorder.
+- **60 fps** stays at 30 in Parking, with Rear + Front, on a hot phone, on Android 9 and older above 1080p, and on cameras that do not offer it. On Android the frame rate is a request: CameraX takes the closest range the camera supports with all the outputs in use.
+- **Clearer at night** 🧪 (`videoNightBoost`, on by default, under *Advanced*): clips that start while Night mode is on or the sun is more than 3° below the horizon get 50% more bitrate (`NIGHT_FACTOR`), so 4K30 H.265 is 12 / 15 / 18 Mbps and takes 50% more space for those hours. The front camera and a bitrate set by hand are not changed. The bitrate goes with each clip (`targetBitRate` in `RecorderSettings`, VisionCamera patch), so the recording does not stop: on iPhone every clip has its own writer; on Android `LoopRecording.kt` sends `PARAMETER_KEY_VIDEO_BITRATE` to the running encoder. CameraX has no call for that, so the encoder is reached by reflection (`Recorder.mVideoEncoder`, `EncoderImpl.mMediaCodec`); if that fails, the day bitrate stays.
+- **Encoder parameters.** Bitrate is variable (VBR) around the target: `AVVideoAverageBitRateKey` on iPhone, `setTargetVideoEncodingBitRate` on Android, where CameraX leaves the mode to the phone and has no option for it. A key frame every second on Android, fixed inside CameraX (and `LoopRecording.kt` relies on it); at most every 2 seconds on iPhone. Sound: AAC mono 64 kbps, or none (*Record sound*).
+- **After a crash or power loss** the Android file stays playable up to the last fragment. On iPhone the clip being written is lost, because the MP4 index is written at the end; finished clips are safe.
+- **Plates.** Motion blur comes from the exposure time, not from the bitrate, so no codec setting removes it; 60 fps limits the exposure to 1/60 s, which gives sharper frames in motion but darker ones at night. Blocks (macroblocking) come from too few bits: at night sensor noise uses them up, so High is the safer choice there.
+- The debug log (tag `codec`) says what was asked for, what the chip can do and, after the first clip, what was written: codec, size, measured fps and Mbps.
+- Android goes through `Recorder.Builder.setVideoMimeType`, iPhone through the writer settings, both from the `videoMimeType` option added in the VisionCamera patch. The container is MP4 for all.
 - Sign analysis runs at background priority (`LowPriority.hpp` in the fast-tflite patch) and at most ~10 camera frames per second are converted to RGB, so the encoder keeps its share of a slow processor. 🧪
 - Old Android (API < 29) at more than 1080p uses a lighter pipeline (photo 2160×2880, signs from preview, no stabilization) to avoid stutter.
 

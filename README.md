@@ -15,7 +15,7 @@ Dashcam app for Android and iPhone, shared code in React Native (Expo 58) + [Vis
 - ✅ **Loop recording** in 1, 3 or 5 minute clips; the oldest are deleted when the loop is full. 🧪 Clips overlap by one second, so nothing is lost between them.
 - ✅ **Saving a clip**: triple tap on the picture; double tap takes a screenshot. 🧪 The *Save clip* tile in *Quick access*. Also from the Android widget or a long press on the app icon.
 - 🧪 **Impact detection**: a hit from the front, back or side saves and locks the clip; potholes and hard braking do not.
-- ✅ **Cameras**: every lens of the phone, front camera, Rear + Front at the same time on phones that can. Up to 4K / 8K where the camera allows it, five bitrate levels.
+- ✅ **Cameras**: every lens of the phone, front camera, Rear + Front at the same time on phones that can. Up to 4K / 8K where the camera allows it, 30 or 60 fps, H.265 by default with H.264 as fallback, three quality levels.
 - 🧪 **Auto exposure** measured on the road, or your own value; zoom up to 3x; photos at full resolution.
 - 🧪 **Background**: Android keeps filming with another app open or the screen off; iPhone keeps the trip, not the video.
 - 🧪 **Camera off**: map, sensor dashboard or OBD dashboard instead of the picture; Record then keeps the trip without video.

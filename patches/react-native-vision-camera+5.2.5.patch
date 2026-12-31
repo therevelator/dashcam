@@ -197,7 +197,7 @@ index 7960056..643b9c8 100644
            // stabilizationMode={...}
            when (config.previewStabilizationMode) {
 diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridVideoOutput.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridVideoOutput.kt
-index c65d44f..dbff148 100644
+index c65d44f..1a485f0 100644
 --- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridVideoOutput.kt
 +++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridVideoOutput.kt
 @@ -26,12 +26,14 @@ import com.margelo.nitro.camera.extensions.converters.toSize
@@ -215,25 +215,35 @@ index c65d44f..dbff148 100644
  class HybridVideoOutput(
    private val options: VideoOutputOptions,
  ) : HybridCameraVideoOutputSpec(),
-@@ -49,6 +51,9 @@ class HybridVideoOutput(
+@@ -49,6 +51,12 @@ class HybridVideoOutput(
      get() = NitroModules.applicationContext ?: throw Error("No ApplicationContext!")
  
    private val videoOutput: Recorder
 +
 +  // [dashcam patch] one camera recording, several files (LoopRecording.kt)
-+  private val session = LoopSession()
++  private val session = LoopSession(::currentRecorder)
++
++  private fun currentRecorder(): Recorder = videoOutput
++
    private var videoCapture: VideoCapture<*>? = null
    private val videoCapabilitiesSource: Int
      get() {
-@@ -80,6 +85,7 @@ class HybridVideoOutput(
+@@ -78,8 +86,14 @@ class HybridVideoOutput(
+             // Set custom target bit-rate.
+             setTargetVideoEncodingBitRate(options.targetBitRate.toInt())
            }
++          // [dashcam patch] the codec chosen by the app, which checked that the chip can encode it
++          options.videoMimeType?.let { setVideoMimeType(it) }
++          // [dashcam patch] AAC 64 kbps mono: voices in the car need no more
++          setTargetAudioEncodingBitRate(64_000)
++          setTargetAudioChannelCount(1)
            // Set the capabilities source - this can unlock higher resolutions.
            setVideoCapabilitiesSource(videoCapabilitiesSource)
 +          setMuxerFactory(session.muxerFactory)
  
            // TODO: Maybe CameraX can implement an API that allows us to just pass
            //       a `Size` (or a `ResolutionSelector`), as this is what we already have.
-@@ -165,15 +171,8 @@ class HybridVideoOutput(
+@@ -165,15 +179,8 @@ class HybridVideoOutput(
                val location = settings.location as? NativeLocation ?: throw Error("Location is not of type `NativeLocation`!")
                setLocation(location.location)
              }
@@ -251,7 +261,7 @@ index c65d44f..dbff148 100644
            }.build()
        var pendingRecording = videoOutput.prepareRecording(context, fileOutputOptions)
        if (options.enableAudio == true) {
-@@ -184,7 +183,14 @@ class HybridVideoOutput(
+@@ -184,7 +191,15 @@ class HybridVideoOutput(
        }
  
        // Create Prepared Recorder
@@ -262,16 +272,17 @@ index c65d44f..dbff148 100644
 +        file,
 +        ((settings.maxDuration ?: 0.0) * 1_000_000.0).toLong(),
 +        (settings.maxFileSize ?: 0.0).toLong(),
++        (settings.targetBitRate ?: 0.0).toInt(),
 +        { outputOrientation },
 +      )
      }
    }
  }
 diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
-index 78cc48c..b75efb8 100644
+index 78cc48c..8fba842 100644
 --- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
 +++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/HybridVideoRecorder.kt
-@@ -1,30 +1,36 @@
+@@ -1,30 +1,38 @@
  package com.margelo.nitro.camera.hybrids.recording
  
  import androidx.camera.video.PendingRecording
@@ -297,6 +308,8 @@ index 78cc48c..b75efb8 100644
    private val file: File,
 +  private val maxDurationUs: Long,
 +  private val maxBytes: Long,
++  /** average video bit-rate from this file on; 0 = as it is */
++  private val bitRate: Int,
 +  /** how the phone is held now: files of one camera recording share it */
 +  private val rotation: () -> Any,
  ) : HybridRecorderSpec() {
@@ -319,7 +332,7 @@ index 78cc48c..b75efb8 100644
  
    override val filePath: String
      get() = file.absolutePath
-@@ -35,124 +41,65 @@ class HybridVideoRecorder(
+@@ -35,124 +43,65 @@ class HybridVideoRecorder(
      onRecordingPaused: (() -> Unit)?,
      onRecordingResumed: (() -> Unit)?,
    ): Promise<Unit> {
@@ -394,7 +407,7 @@ index 78cc48c..b75efb8 100644
 -            }
 -          }
 +      val s =
-+        LoopSink(file, maxDurationUs, maxBytes) { reason, error ->
++        LoopSink(file, maxDurationUs, maxBytes, bitRate) { reason, error ->
 +          if (reason != null) onRecordingFinished(file.absolutePath, reason) else onRecordingError(error ?: Error("Recording failed"))
          }
 +      // PendingRecording.start() throws (e.g. "Recorder is already recording" when the previous
@@ -482,21 +495,23 @@ index 78cc48c..b75efb8 100644
  }
 diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/LoopRecording.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/LoopRecording.kt
 new file mode 100644
-index 0000000..bf7e84f
+index 0000000..ac83a46
 --- /dev/null
 +++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/recording/LoopRecording.kt
-@@ -0,0 +1,540 @@
+@@ -0,0 +1,577 @@
 +package com.margelo.nitro.camera.hybrids.recording
 +
 +import android.annotation.SuppressLint
 +import android.media.MediaCodec
 +import android.media.MediaFormat
++import android.os.Bundle
 +import android.os.Handler
 +import android.os.Looper
 +import android.os.ParcelFileDescriptor
 +import android.os.SystemClock
 +import android.util.Log
 +import androidx.camera.video.PendingRecording
++import androidx.camera.video.Recorder
 +import androidx.camera.video.Recording
 +import androidx.camera.video.VideoRecordEvent
 +import androidx.camera.video.internal.muxer.Media3MuxerImpl
@@ -529,6 +544,8 @@ index 0000000..bf7e84f
 +  val file: File,
 +  val maxDurationUs: Long,
 +  val maxBytes: Long,
++  /** average video bit-rate from this file on; 0 = as it is */
++  val bitRate: Int,
 +  /** null reason = error */
 +  val onEnd: (RecordingFinishedReason?, Throwable?) -> Unit,
 +) {
@@ -861,10 +878,15 @@ index 0000000..bf7e84f
 +
 +/** The CameraX Recording shared by the recorders of one video output. Everything runs on [executor]. */
 +@SuppressLint("RestrictedApi")
-+internal class LoopSession {
++internal class LoopSession(
++  private val recorder: () -> Recorder,
++) {
 +  val executor = IdentifiableExecutor("com.margelo.nitro.recorder")
 +  private var recording: Recording? = null
 +  private var stopping = false
++
++  /** bit-rate the running encoder was last asked for */
++  private var bitRate = 0
 +  private var rotation: Any? = null
 +  private var muxer: LoopMuxer? = null
 +  private var first: LoopSink? = null
@@ -888,8 +910,34 @@ index 0000000..bf7e84f
 +            announce(s, null, e)
 +          }
 +        },
-+      ).also { muxer = it }
++      ).also {
++        muxer = it
++        // made when the encoder has given its first frame, so it is running
++        first?.let { s -> applyBitRate(s) }
++      }
 +    }
++
++  /**
++   * Changes the bit-rate of the running encoder, without a new camera recording. CameraX has no call for
++   * this, so its encoder is reached by field name. If that fails, the recording goes on as it was.
++   */
++  private fun applyBitRate(sink: LoopSink) {
++    if (sink.bitRate <= 0 || sink.bitRate == bitRate) return
++    try {
++      val encoder = field(recorder(), "mVideoEncoder") ?: return
++      val codec = field(encoder, "mMediaCodec") as MediaCodec
++      codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, sink.bitRate) })
++      bitRate = sink.bitRate
++      Log.i(TAG, "Video bit-rate is now ${sink.bitRate}")
++    } catch (e: Throwable) {
++      Log.w(TAG, "Cannot change the bit-rate while recording", e)
++    }
++  }
++
++  private fun field(
++    of: Any,
++    name: String,
++  ): Any? = of.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(of)
 +
 +  /** Starts the camera recording, or joins the running one. [onStarted] or an exception. */
 +  fun start(
@@ -920,11 +968,13 @@ index 0000000..bf7e84f
 +      if (m == null || turned) throw Error("Active recording already in progress!")
 +      m.open(sink)
 +      sinks.add(sink)
++      applyBitRate(sink)
 +      onStarted()
 +      return
 +    }
 +    first = sink
 +    muxer = null
++    bitRate = 0
 +    this.rotation = rotation
 +    var started = false
 +    recording =
@@ -1026,6 +1076,106 @@ index 0000000..bf7e84f
 +  /** null = nothing is recording */
 +  fun camera(): Recording? = recording
 +}
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/views/HybridPreviewView.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/views/HybridPreviewView.kt
+index dcbc15d..324dbb9 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/views/HybridPreviewView.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/views/HybridPreviewView.kt
+@@ -1,13 +1,20 @@
+ package com.margelo.nitro.camera.views
+ 
+ import android.graphics.Matrix
++import android.graphics.SurfaceTexture
+ import android.util.Log
+ import android.view.MotionEvent
++import android.view.Surface
+ import android.view.View
+ import androidx.annotation.UiThread
+ import androidx.camera.core.MeteringPointFactory
++import androidx.camera.core.Preview
++import androidx.camera.core.SurfaceRequest
+ import androidx.camera.view.PreviewView
++import androidx.core.content.ContextCompat
+ import androidx.lifecycle.Observer
++import com.facebook.react.bridge.LifecycleEventListener
++import com.facebook.react.common.LifecycleState
+ import com.facebook.react.uimanager.ThemedReactContext
+ import com.margelo.nitro.camera.HybridCameraPreviewOutputSpec
+ import com.margelo.nitro.camera.HybridGestureControllerSpec
+@@ -89,7 +96,48 @@ class HybridPreviewView(
+   private var cameraSpaceToViewPixelsMatrix: Matrix? = null
+   private val pixelRatio: Float
+ 
++  // [dashcam patch] The app can record with its window hidden (foreground service). When the session is
++  // reconfigured then (e.g. Parking -> driving), PreviewView creates a new TextureView, which only gets a
++  // surface once it is drawn, i.e. never: CameraX times out waiting for it and the camera does not open.
++  // Hand out an off-screen surface until the app is back, then ask for the real one.
++  private var usesHiddenSurface = false
++  private val surfaceProvider =
++    Preview.SurfaceProvider { request ->
++      val isHidden =
++        context.reactApplicationContext.lifecycleState != LifecycleState.RESUMED && previewView.windowVisibility != View.VISIBLE
++      usesHiddenSurface = isHidden
++      if (isHidden) provideHiddenSurface(request) else previewView.surfaceProvider.onSurfaceRequested(request)
++    }
++  private val hostListener =
++    object : LifecycleEventListener {
++      override fun onHostResume() {
++        if (!usesHiddenSurface) return
++        usesHiddenSurface = false
++        uiScope.launch {
++          previewOutput?.let { previewOutput -> connectPreviewOutput(previewOutput) }
++        }
++      }
++
++      override fun onHostPause() = Unit
++
++      override fun onHostDestroy() = Unit
++    }
++
++  @UiThread
++  private fun provideHiddenSurface(request: SurfaceRequest) {
++    Log.i(TAG, "PreviewView is not on screen, using a hidden surface.")
++    // never read from: like a TextureView that is not drawn, it drops old frames instead of blocking the camera
++    val texture = SurfaceTexture(0)
++    texture.setDefaultBufferSize(request.resolution.width, request.resolution.height)
++    val surface = Surface(texture)
++    request.provideSurface(surface, ContextCompat.getMainExecutor(context)) {
++      surface.release()
++      texture.release()
++    }
++  }
++
+   init {
++    context.addLifecycleEventListener(hostListener)
+     previewView.installHierarchyFitter()
+     previewView.previewStreamState.observeForever(this)
+     previewView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+@@ -102,6 +150,7 @@ class HybridPreviewView(
+ 
+   override fun dispose() {
+     super.dispose()
++    context.removeLifecycleEventListener(hostListener)
+     previewView.previewStreamState.removeObserver(this)
+   }
+ 
+@@ -169,7 +218,7 @@ class HybridPreviewView(
+     // 1. Downcast
+     val previewOutput = previewOutput as? NativePreviewOutput ?: throw Error("PreviewOutput is not of type `NativePreviewOutput`!")
+     // 2. Set surfaceProvider on UI Thread
+-    previewOutput.setSurfaceProvider(previewView.surfaceProvider)
++    previewOutput.setSurfaceProvider(surfaceProvider)
+   }
+ 
+   @UiThread
+@@ -177,7 +226,7 @@ class HybridPreviewView(
+     // 1. Downcast
+     val previewOutput = previewOutput as? NativePreviewOutput ?: throw Error("PreviewOutput is not of type `NativePreviewOutput`!")
+     // 2. Remove surfaceProvider on UI Thread
+-    previewOutput.removeSurfaceProvider(previewView.surfaceProvider)
++    previewOutput.removeSurfaceProvider(surfaceProvider)
+   }
+ 
+   override fun onChanged(value: PreviewView.StreamState) {
 diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift
 index 9f63db3..2af276e 100644
 --- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPreviewOutput.swift	
@@ -1072,10 +1222,18 @@ index 9f63db3..2af276e 100644
      }
    }
 diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift
-index ddf5895..593f722 100644
+index ddf5895..a0e3756 100644
 --- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift	
 +++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift	
-@@ -74,6 +74,9 @@ final class HybridCameraVideoFrameOutput: HybridCameraVideoOutputSpec, NativeCam
+@@ -38,7 +38,6 @@ final class HybridCameraVideoFrameOutput: HybridCameraVideoOutputSpec, NativeCam
+     return connection.inputStreamResolution
+   }
+ 
+-  // TODO: Support setting custom `targetBitRate`
+   init(options: VideoOutputOptions) {
+     self.output = AVCaptureVideoDataOutput()
+     self.delegate = FrameDelegate()
+@@ -74,6 +73,9 @@ final class HybridCameraVideoFrameOutput: HybridCameraVideoOutputSpec, NativeCam
      // set the delegate to append to the Recorder
      delegate.onFrame = { [weak self] buffer, timestamp, orientation, isMirrored in
        guard let self else { return }
@@ -1085,8 +1243,94 @@ index ddf5895..593f722 100644
        self.onFrame(buffer, type: .video)
      }
    }
+@@ -131,20 +133,13 @@ final class HybridCameraVideoFrameOutput: HybridCameraVideoOutputSpec, NativeCam
+         settings: settings,
+         delegate: self)
+       // 2. Initialize its video track immediately
+-      guard
+-        let videoSettings = self.output.recommendedVideoSettingsForAssetWriter(
+-          writingTo: self.fileType.toAVFileType())
+-      else {
+-        throw RuntimeError.error(
+-          withMessage: "Cannot initialize Recorder - no available video settings were found!")
+-      }
+-      try recorder.initializeVideoTrack(withSettings: videoSettings)
++      let codec = try self.initializeVideoTrack(
++        of: recorder, bitRate: settings.targetBitRate ?? self.options.targetBitRate)
+ 
+       // 3. Set video metadata
+       if #available(iOS 26.0, *) {
+         // 2.1.a. Set video timescale if available. This avoids audio/video sync-drift in super long videos.
+         recorder.setTimescale(self.output.recommendedMediaTimeScaleForAssetWriter)
+-        let codec = self.getCurrentVideoCodec()
+         if let metadata = self.output.recommendedMovieMetadata(
+           forVideoCodecType: codec, assetWriterOutputFileType: self.fileType.toAVFileType())
+         {
+@@ -189,6 +184,62 @@ final class HybridCameraVideoFrameOutput: HybridCameraVideoOutputSpec, NativeCam
+     }
+   }
+ 
++  /// [dashcam patch] Uses the codec and bit-rate asked for by the app. If this device refuses them, falls back
++  /// to what the system recommends, so a recording always starts. Returns the codec in use.
++  private func initializeVideoTrack(of recorder: HybridFrameRecorder, bitRate: Double?) throws
++    -> AVVideoCodecType
++  {
++    let fileType = self.fileType.toAVFileType()
++    if let codec = wantedVideoCodec(),
++      let settings = output.recommendedVideoSettings(
++        forVideoCodecType: codec, assetWriterOutputFileType: fileType) as? [String: Any]
++    {
++      do {
++        try recorder.initializeVideoTrack(withSettings: withCompression(settings, bitRate: bitRate))
++        return codec
++      } catch {
++        logger.error("Cannot record in \(codec.rawValue), using the recommended settings: \(error)")
++      }
++    }
++    guard let settings = output.recommendedVideoSettingsForAssetWriter(writingTo: fileType) else {
++      throw RuntimeError.error(
++        withMessage: "Cannot initialize Recorder - no available video settings were found!")
++    }
++    do {
++      try recorder.initializeVideoTrack(withSettings: withCompression(settings, bitRate: bitRate))
++    } catch {
++      try recorder.initializeVideoTrack(withSettings: settings)
++    }
++    return getCurrentVideoCodec()
++  }
++
++  private func wantedVideoCodec() -> AVVideoCodecType? {
++    let codec: AVVideoCodecType
++    switch options.videoMimeType {
++    case "video/hevc": codec = .hevc
++    case "video/avc": codec = .h264
++    default: return nil
++    }
++    let available = output.availableVideoCodecTypesForAssetWriter(
++      writingTo: fileType.toAVFileType())
++    return available.contains(codec) ? codec : nil
++  }
++
++  private func withCompression(_ settings: [String: Any], bitRate: Double?) -> [String: Any] {
++    guard let bitRate, bitRate > 0 else { return settings }
++    var settings = settings
++    var compression = settings[AVVideoCompressionPropertiesKey] as? [String: Any] ?? [:]
++    // a constant quality would win over the average bit-rate
++    compression.removeValue(forKey: AVVideoQualityKey)
++    // variable bit-rate around this average
++    compression[AVVideoAverageBitRateKey] = Int(bitRate)
++    // a key frame at least every 2 seconds, at any frame rate
++    compression.removeValue(forKey: AVVideoMaxKeyFrameIntervalKey)
++    compression[AVVideoMaxKeyFrameIntervalDurationKey] = 2
++    settings[AVVideoCompressionPropertiesKey] = compression
++    return settings
++  }
++
+   private func getCurrentVideoCodec() -> AVVideoCodecType {
+     if let codec = self.output.videoSettings[AVVideoCodecKey] as? AVVideoCodecType {
+       return codec
 diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift
-index 14eca90..801c135 100644
+index 14eca90..04e6cbb 100644
 --- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift	
 +++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift	
 @@ -46,7 +46,19 @@ final class HybridFrameRecorder: HybridRecorderSpec {
@@ -1110,9 +1354,23 @@ index 14eca90..801c135 100644
      self.assetWriter = try AVAssetWriter(outputURL: fileURL, fileType: fileType.toAVFileType())
      self.assetWriter.shouldOptimizeForNetworkUse = false
      self.queue = DispatchQueue(
+@@ -138,6 +150,13 @@ final class HybridFrameRecorder: HybridRecorderSpec {
+       throw RuntimeError.error(withMessage: "Tried to initialize Audio Track twice!")
+     }
+ 
++    // [dashcam patch] AAC 64 kbps mono: voices in the car need no more
++    let compact: [String: Any] = [
++      AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1,
++      AVEncoderBitRateKey: 64000,
++    ]
++    let settings =
++      assetWriter.canApply(outputSettings: compact, forMediaType: .audio) ? compact : settings
+     if let settings = settings {
+       logger.info("Initializing Audio AssetWriter with settings: \(settings)")
+     } else {
 diff --git a/node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift b/node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift
 new file mode 100644
-index 0000000..9bc2091
+index 0000000..bbf5557
 --- /dev/null
 +++ b/node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift
 @@ -0,0 +1,138 @@
@@ -1254,103 +1512,400 @@ index 0000000..9bc2091
 +    return converted
 +  }
 +}
-diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/views/HybridPreviewView.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/views/HybridPreviewView.kt
-index dcbc15d..324dbb9 100644
---- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/views/HybridPreviewView.kt
-+++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/views/HybridPreviewView.kt
-@@ -1,13 +1,20 @@
- package com.margelo.nitro.camera.views
+diff --git a/node_modules/react-native-vision-camera/lib/specs/outputs/CameraVideoOutput.nitro.d.ts b/node_modules/react-native-vision-camera/lib/specs/outputs/CameraVideoOutput.nitro.d.ts
+index c49a1b7..ef149ba 100644
+--- a/node_modules/react-native-vision-camera/lib/specs/outputs/CameraVideoOutput.nitro.d.ts
++++ b/node_modules/react-native-vision-camera/lib/specs/outputs/CameraVideoOutput.nitro.d.ts
+@@ -88,6 +88,8 @@ export interface VideoOutputOptions {
+      * @default undefined
+      */
+     targetBitRate?: number;
++    /** [dashcam patch] MIME type of the video codec: `video/hevc`, `video/av01` or `video/avc` */
++    videoMimeType?: string;
+     /**
+      * The container file type for recordings produced by this output.
+      *
+@@ -168,6 +170,7 @@ export interface RecorderSettings {
+      * @default undefined
+      */
+     maxFileSize?: number;
++    targetBitRate?: number;
+ }
+ /**
+  * A Video output allows recording videos (possibly with audio)
+diff --git a/node_modules/react-native-vision-camera/nitrogen/generated/android/c++/JRecorderSettings.hpp b/node_modules/react-native-vision-camera/nitrogen/generated/android/c++/JRecorderSettings.hpp
+index df4b036..396adfc 100644
+--- a/node_modules/react-native-vision-camera/nitrogen/generated/android/c++/JRecorderSettings.hpp
++++ b/node_modules/react-native-vision-camera/nitrogen/generated/android/c++/JRecorderSettings.hpp
+@@ -43,11 +43,14 @@ namespace margelo::nitro::camera {
+       jni::local_ref<jni::JDouble> maxDuration = this->getFieldValue(fieldMaxDuration);
+       static const auto fieldMaxFileSize = clazz->getField<jni::JDouble>("maxFileSize");
+       jni::local_ref<jni::JDouble> maxFileSize = this->getFieldValue(fieldMaxFileSize);
++      static const auto fieldTargetBitRate = clazz->getField<jni::JDouble>("targetBitRate");
++      jni::local_ref<jni::JDouble> targetBitRate = this->getFieldValue(fieldTargetBitRate);
+       return RecorderSettings(
+         location != nullptr ? std::make_optional(location->getJHybridLocationSpec()) : std::nullopt,
+         filePath != nullptr ? std::make_optional(filePath->toStdString()) : std::nullopt,
+         maxDuration != nullptr ? std::make_optional(maxDuration->value()) : std::nullopt,
+-        maxFileSize != nullptr ? std::make_optional(maxFileSize->value()) : std::nullopt
++        maxFileSize != nullptr ? std::make_optional(maxFileSize->value()) : std::nullopt,
++        targetBitRate != nullptr ? std::make_optional(targetBitRate->value()) : std::nullopt
+       );
+     }
  
- import android.graphics.Matrix
-+import android.graphics.SurfaceTexture
- import android.util.Log
- import android.view.MotionEvent
-+import android.view.Surface
- import android.view.View
- import androidx.annotation.UiThread
- import androidx.camera.core.MeteringPointFactory
-+import androidx.camera.core.Preview
-+import androidx.camera.core.SurfaceRequest
- import androidx.camera.view.PreviewView
-+import androidx.core.content.ContextCompat
- import androidx.lifecycle.Observer
-+import com.facebook.react.bridge.LifecycleEventListener
-+import com.facebook.react.common.LifecycleState
- import com.facebook.react.uimanager.ThemedReactContext
- import com.margelo.nitro.camera.HybridCameraPreviewOutputSpec
- import com.margelo.nitro.camera.HybridGestureControllerSpec
-@@ -89,7 +96,48 @@ class HybridPreviewView(
-   private var cameraSpaceToViewPixelsMatrix: Matrix? = null
-   private val pixelRatio: Float
+@@ -57,7 +60,7 @@ namespace margelo::nitro::camera {
+      */
+     [[maybe_unused]]
+     static jni::local_ref<JRecorderSettings::javaobject> fromCpp(const RecorderSettings& value) {
+-      using JSignature = JRecorderSettings(jni::alias_ref<JHybridLocationSpec::JavaPart>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>);
++      using JSignature = JRecorderSettings(jni::alias_ref<JHybridLocationSpec::JavaPart>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>);
+       static const auto clazz = javaClassStatic();
+       static const auto create = clazz->getStaticMethod<JSignature>("fromCpp");
+       return create(
+@@ -65,7 +68,8 @@ namespace margelo::nitro::camera {
+         value.location.has_value() ? std::dynamic_pointer_cast<JHybridLocationSpec>(value.location.value())->getJavaPart() : nullptr,
+         value.filePath.has_value() ? jni::make_jstring(value.filePath.value()) : nullptr,
+         value.maxDuration.has_value() ? jni::JDouble::valueOf(value.maxDuration.value()) : nullptr,
+-        value.maxFileSize.has_value() ? jni::JDouble::valueOf(value.maxFileSize.value()) : nullptr
++        value.maxFileSize.has_value() ? jni::JDouble::valueOf(value.maxFileSize.value()) : nullptr,
++        value.targetBitRate.has_value() ? jni::JDouble::valueOf(value.targetBitRate.value()) : nullptr
+       );
+     }
+   };
+diff --git a/node_modules/react-native-vision-camera/nitrogen/generated/android/c++/JVideoOutputOptions.hpp b/node_modules/react-native-vision-camera/nitrogen/generated/android/c++/JVideoOutputOptions.hpp
+index a930935..eaf42b9 100644
+--- a/node_modules/react-native-vision-camera/nitrogen/generated/android/c++/JVideoOutputOptions.hpp
++++ b/node_modules/react-native-vision-camera/nitrogen/generated/android/c++/JVideoOutputOptions.hpp
+@@ -45,6 +45,8 @@ namespace margelo::nitro::camera {
+       jni::local_ref<jni::JBoolean> enableHigherResolutionCodecs = this->getFieldValue(fieldEnableHigherResolutionCodecs);
+       static const auto fieldTargetBitRate = clazz->getField<jni::JDouble>("targetBitRate");
+       jni::local_ref<jni::JDouble> targetBitRate = this->getFieldValue(fieldTargetBitRate);
++      static const auto fieldVideoMimeType = clazz->getField<jni::JString>("videoMimeType");
++      jni::local_ref<jni::JString> videoMimeType = this->getFieldValue(fieldVideoMimeType);
+       static const auto fieldFileType = clazz->getField<JRecorderFileType>("fileType");
+       jni::local_ref<JRecorderFileType> fileType = this->getFieldValue(fieldFileType);
+       return VideoOutputOptions(
+@@ -53,6 +55,7 @@ namespace margelo::nitro::camera {
+         enablePersistentRecorder != nullptr ? std::make_optional(static_cast<bool>(enablePersistentRecorder->value())) : std::nullopt,
+         enableHigherResolutionCodecs != nullptr ? std::make_optional(static_cast<bool>(enableHigherResolutionCodecs->value())) : std::nullopt,
+         targetBitRate != nullptr ? std::make_optional(targetBitRate->value()) : std::nullopt,
++        videoMimeType != nullptr ? std::make_optional(videoMimeType->toStdString()) : std::nullopt,
+         fileType != nullptr ? std::make_optional(fileType->toCpp()) : std::nullopt
+       );
+     }
+@@ -63,7 +66,7 @@ namespace margelo::nitro::camera {
+      */
+     [[maybe_unused]]
+     static jni::local_ref<JVideoOutputOptions::javaobject> fromCpp(const VideoOutputOptions& value) {
+-      using JSignature = JVideoOutputOptions(jni::alias_ref<JSize>, jni::alias_ref<jni::JBoolean>, jni::alias_ref<jni::JBoolean>, jni::alias_ref<jni::JBoolean>, jni::alias_ref<jni::JDouble>, jni::alias_ref<JRecorderFileType>);
++      using JSignature = JVideoOutputOptions(jni::alias_ref<JSize>, jni::alias_ref<jni::JBoolean>, jni::alias_ref<jni::JBoolean>, jni::alias_ref<jni::JBoolean>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JString>, jni::alias_ref<JRecorderFileType>);
+       static const auto clazz = javaClassStatic();
+       static const auto create = clazz->getStaticMethod<JSignature>("fromCpp");
+       return create(
+@@ -73,6 +76,7 @@ namespace margelo::nitro::camera {
+         value.enablePersistentRecorder.has_value() ? jni::JBoolean::valueOf(value.enablePersistentRecorder.value()) : nullptr,
+         value.enableHigherResolutionCodecs.has_value() ? jni::JBoolean::valueOf(value.enableHigherResolutionCodecs.value()) : nullptr,
+         value.targetBitRate.has_value() ? jni::JDouble::valueOf(value.targetBitRate.value()) : nullptr,
++        value.videoMimeType.has_value() ? jni::make_jstring(value.videoMimeType.value()) : nullptr,
+         value.fileType.has_value() ? JRecorderFileType::fromCpp(value.fileType.value()) : nullptr
+       );
+     }
+diff --git a/node_modules/react-native-vision-camera/nitrogen/generated/android/kotlin/com/margelo/nitro/camera/RecorderSettings.kt b/node_modules/react-native-vision-camera/nitrogen/generated/android/kotlin/com/margelo/nitro/camera/RecorderSettings.kt
+index 090d27d..b2bbc11 100644
+--- a/node_modules/react-native-vision-camera/nitrogen/generated/android/kotlin/com/margelo/nitro/camera/RecorderSettings.kt
++++ b/node_modules/react-native-vision-camera/nitrogen/generated/android/kotlin/com/margelo/nitro/camera/RecorderSettings.kt
+@@ -29,7 +29,10 @@ data class RecorderSettings(
+   val maxDuration: Double?,
+   @DoNotStrip
+   @Keep
+-  val maxFileSize: Double?
++  val maxFileSize: Double?,
++  @DoNotStrip
++  @Keep
++  val targetBitRate: Double?
+ ) {
+   /* primary constructor */
  
-+  // [dashcam patch] The app can record with its window hidden (foreground service). When the session is
-+  // reconfigured then (e.g. Parking -> driving), PreviewView creates a new TextureView, which only gets a
-+  // surface once it is drawn, i.e. never: CameraX times out waiting for it and the camera does not open.
-+  // Hand out an off-screen surface until the app is back, then ask for the real one.
-+  private var usesHiddenSurface = false
-+  private val surfaceProvider =
-+    Preview.SurfaceProvider { request ->
-+      val isHidden =
-+        context.reactApplicationContext.lifecycleState != LifecycleState.RESUMED && previewView.windowVisibility != View.VISIBLE
-+      usesHiddenSurface = isHidden
-+      if (isHidden) provideHiddenSurface(request) else previewView.surfaceProvider.onSurfaceRequested(request)
-+    }
-+  private val hostListener =
-+    object : LifecycleEventListener {
-+      override fun onHostResume() {
-+        if (!usesHiddenSurface) return
-+        usesHiddenSurface = false
-+        uiScope.launch {
-+          previewOutput?.let { previewOutput -> connectPreviewOutput(previewOutput) }
-+        }
+@@ -40,6 +43,7 @@ data class RecorderSettings(
+       && Objects.deepEquals(this.filePath, other.filePath)
+       && Objects.deepEquals(this.maxDuration, other.maxDuration)
+       && Objects.deepEquals(this.maxFileSize, other.maxFileSize)
++      && Objects.deepEquals(this.targetBitRate, other.targetBitRate)
+   }
+ 
+   override fun hashCode(): Int {
+@@ -47,7 +51,8 @@ data class RecorderSettings(
+       location,
+       filePath,
+       maxDuration,
+-      maxFileSize
++      maxFileSize,
++      targetBitRate
+     ).contentDeepHashCode()
+   }
+ 
+@@ -59,8 +64,8 @@ data class RecorderSettings(
+     @Keep
+     @Suppress("unused")
+     @JvmStatic
+-    private fun fromCpp(location: HybridLocationSpec?, filePath: String?, maxDuration: Double?, maxFileSize: Double?): RecorderSettings {
+-      return RecorderSettings(location, filePath, maxDuration, maxFileSize)
++    private fun fromCpp(location: HybridLocationSpec?, filePath: String?, maxDuration: Double?, maxFileSize: Double?, targetBitRate: Double?): RecorderSettings {
++      return RecorderSettings(location, filePath, maxDuration, maxFileSize, targetBitRate)
+     }
+   }
+ }
+diff --git a/node_modules/react-native-vision-camera/nitrogen/generated/android/kotlin/com/margelo/nitro/camera/VideoOutputOptions.kt b/node_modules/react-native-vision-camera/nitrogen/generated/android/kotlin/com/margelo/nitro/camera/VideoOutputOptions.kt
+index d345be2..aa2f10b 100644
+--- a/node_modules/react-native-vision-camera/nitrogen/generated/android/kotlin/com/margelo/nitro/camera/VideoOutputOptions.kt
++++ b/node_modules/react-native-vision-camera/nitrogen/generated/android/kotlin/com/margelo/nitro/camera/VideoOutputOptions.kt
+@@ -35,6 +35,9 @@ data class VideoOutputOptions(
+   val targetBitRate: Double?,
+   @DoNotStrip
+   @Keep
++  val videoMimeType: String?,
++  @DoNotStrip
++  @Keep
+   val fileType: RecorderFileType?
+ ) {
+   /* primary constructor */
+@@ -47,6 +50,7 @@ data class VideoOutputOptions(
+       && Objects.deepEquals(this.enablePersistentRecorder, other.enablePersistentRecorder)
+       && Objects.deepEquals(this.enableHigherResolutionCodecs, other.enableHigherResolutionCodecs)
+       && Objects.deepEquals(this.targetBitRate, other.targetBitRate)
++      && Objects.deepEquals(this.videoMimeType, other.videoMimeType)
+       && Objects.deepEquals(this.fileType, other.fileType)
+   }
+ 
+@@ -57,6 +61,7 @@ data class VideoOutputOptions(
+       enablePersistentRecorder,
+       enableHigherResolutionCodecs,
+       targetBitRate,
++      videoMimeType,
+       fileType
+     ).contentDeepHashCode()
+   }
+@@ -69,8 +74,8 @@ data class VideoOutputOptions(
+     @Keep
+     @Suppress("unused")
+     @JvmStatic
+-    private fun fromCpp(targetResolution: Size, enableAudio: Boolean?, enablePersistentRecorder: Boolean?, enableHigherResolutionCodecs: Boolean?, targetBitRate: Double?, fileType: RecorderFileType?): VideoOutputOptions {
+-      return VideoOutputOptions(targetResolution, enableAudio, enablePersistentRecorder, enableHigherResolutionCodecs, targetBitRate, fileType)
++    private fun fromCpp(targetResolution: Size, enableAudio: Boolean?, enablePersistentRecorder: Boolean?, enableHigherResolutionCodecs: Boolean?, targetBitRate: Double?, videoMimeType: String?, fileType: RecorderFileType?): VideoOutputOptions {
++      return VideoOutputOptions(targetResolution, enableAudio, enablePersistentRecorder, enableHigherResolutionCodecs, targetBitRate, videoMimeType, fileType)
+     }
+   }
+ }
+diff --git a/node_modules/react-native-vision-camera/nitrogen/generated/ios/swift/RecorderSettings.swift b/node_modules/react-native-vision-camera/nitrogen/generated/ios/swift/RecorderSettings.swift
+index 342f89d..5c1a7b8 100644
+--- a/node_modules/react-native-vision-camera/nitrogen/generated/ios/swift/RecorderSettings.swift
++++ b/node_modules/react-native-vision-camera/nitrogen/generated/ios/swift/RecorderSettings.swift
+@@ -18,7 +18,7 @@ public extension RecorderSettings {
+   /**
+    * Create a new instance of `RecorderSettings`.
+    */
+-  init(location: (any HybridLocationSpec)?, filePath: String?, maxDuration: Double?, maxFileSize: Double?) {
++  init(location: (any HybridLocationSpec)?, filePath: String?, maxDuration: Double?, maxFileSize: Double?, targetBitRate: Double?) {
+     self.init({ () -> bridge.std__optional_std__shared_ptr_HybridLocationSpec__ in
+       if let __unwrappedValue = location {
+         return bridge.create_std__optional_std__shared_ptr_HybridLocationSpec__({ () -> bridge.std__shared_ptr_HybridLocationSpec_ in
+@@ -46,6 +46,12 @@ public extension RecorderSettings {
+       } else {
+         return .init()
+       }
++    }(), { () -> bridge.std__optional_double_ in
++      if let __unwrappedValue = targetBitRate {
++        return bridge.create_std__optional_double_(__unwrappedValue)
++      } else {
++        return .init()
 +      }
-+
-+      override fun onHostPause() = Unit
-+
-+      override fun onHostDestroy() = Unit
-+    }
-+
-+  @UiThread
-+  private fun provideHiddenSurface(request: SurfaceRequest) {
-+    Log.i(TAG, "PreviewView is not on screen, using a hidden surface.")
-+    // never read from: like a TextureView that is not drawn, it drops old frames instead of blocking the camera
-+    val texture = SurfaceTexture(0)
-+    texture.setDefaultBufferSize(request.resolution.width, request.resolution.height)
-+    val surface = Surface(texture)
-+    request.provideSurface(surface, ContextCompat.getMainExecutor(context)) {
-+      surface.release()
-+      texture.release()
-+    }
+     }())
+   }
+ 
+@@ -100,4 +106,16 @@ public extension RecorderSettings {
+       }
+     }()
+   }
++  
++  @inline(__always)
++  var targetBitRate: Double? {
++    return { () -> Double? in
++      if bridge.has_value_std__optional_double_(self.__targetBitRate) {
++        let __unwrapped = bridge.get_std__optional_double_(self.__targetBitRate)
++        return __unwrapped
++      } else {
++        return nil
++      }
++    }()
 +  }
+ }
+diff --git a/node_modules/react-native-vision-camera/nitrogen/generated/ios/swift/VideoOutputOptions.swift b/node_modules/react-native-vision-camera/nitrogen/generated/ios/swift/VideoOutputOptions.swift
+index 1f4adfb..afa6526 100644
+--- a/node_modules/react-native-vision-camera/nitrogen/generated/ios/swift/VideoOutputOptions.swift
++++ b/node_modules/react-native-vision-camera/nitrogen/generated/ios/swift/VideoOutputOptions.swift
+@@ -18,7 +18,7 @@ public extension VideoOutputOptions {
+   /**
+    * Create a new instance of `VideoOutputOptions`.
+    */
+-  init(targetResolution: Size, enableAudio: Bool?, enablePersistentRecorder: Bool?, enableHigherResolutionCodecs: Bool?, targetBitRate: Double?, fileType: RecorderFileType?) {
++  init(targetResolution: Size, enableAudio: Bool?, enablePersistentRecorder: Bool?, enableHigherResolutionCodecs: Bool?, targetBitRate: Double?, videoMimeType: String?, fileType: RecorderFileType?) {
+     self.init(targetResolution, { () -> bridge.std__optional_bool_ in
+       if let __unwrappedValue = enableAudio {
+         return bridge.create_std__optional_bool_(__unwrappedValue)
+@@ -43,6 +43,12 @@ public extension VideoOutputOptions {
+       } else {
+         return .init()
+       }
++    }(), { () -> bridge.std__optional_std__string_ in
++      if let __unwrappedValue = videoMimeType {
++        return bridge.create_std__optional_std__string_(std.string(__unwrappedValue))
++      } else {
++        return .init()
++      }
+     }(), { () -> bridge.std__optional_RecorderFileType_ in
+       if let __unwrappedValue = fileType {
+         return bridge.create_std__optional_RecorderFileType_(__unwrappedValue)
+@@ -105,6 +111,18 @@ public extension VideoOutputOptions {
+     }()
+   }
+   
++  @inline(__always)
++  var videoMimeType: String? {
++    return { () -> String? in
++      if bridge.has_value_std__optional_std__string_(self.__videoMimeType) {
++        let __unwrapped = bridge.get_std__optional_std__string_(self.__videoMimeType)
++        return String(__unwrapped)
++      } else {
++        return nil
++      }
++    }()
++  }
++  
+   @inline(__always)
+   var fileType: RecorderFileType? {
+     return self.__fileType.value
+diff --git a/node_modules/react-native-vision-camera/nitrogen/generated/shared/c++/RecorderSettings.hpp b/node_modules/react-native-vision-camera/nitrogen/generated/shared/c++/RecorderSettings.hpp
+index 184d295..75ddce6 100644
+--- a/node_modules/react-native-vision-camera/nitrogen/generated/shared/c++/RecorderSettings.hpp
++++ b/node_modules/react-native-vision-camera/nitrogen/generated/shared/c++/RecorderSettings.hpp
+@@ -47,10 +47,11 @@ namespace margelo::nitro::camera {
+     std::optional<std::string> filePath     SWIFT_PRIVATE;
+     std::optional<double> maxDuration     SWIFT_PRIVATE;
+     std::optional<double> maxFileSize     SWIFT_PRIVATE;
++    std::optional<double> targetBitRate     SWIFT_PRIVATE;
+ 
+   public:
+     RecorderSettings() = default;
+-    explicit RecorderSettings(std::optional<std::shared_ptr<HybridLocationSpec>> location, std::optional<std::string> filePath, std::optional<double> maxDuration, std::optional<double> maxFileSize): location(location), filePath(filePath), maxDuration(maxDuration), maxFileSize(maxFileSize) {}
++    explicit RecorderSettings(std::optional<std::shared_ptr<HybridLocationSpec>> location, std::optional<std::string> filePath, std::optional<double> maxDuration, std::optional<double> maxFileSize, std::optional<double> targetBitRate): location(location), filePath(filePath), maxDuration(maxDuration), maxFileSize(maxFileSize), targetBitRate(targetBitRate) {}
+ 
+   public:
+     friend bool operator==(const RecorderSettings& lhs, const RecorderSettings& rhs) = default;
+@@ -69,7 +70,8 @@ namespace margelo::nitro {
+         JSIConverter<std::optional<std::shared_ptr<margelo::nitro::camera::HybridLocationSpec>>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "location"))),
+         JSIConverter<std::optional<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "filePath"))),
+         JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "maxDuration"))),
+-        JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "maxFileSize")))
++        JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "maxFileSize"))),
++        JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "targetBitRate")))
+       );
+     }
+     static inline jsi::Value toJSI(jsi::Runtime& runtime, const margelo::nitro::camera::RecorderSettings& arg) {
+@@ -78,6 +80,7 @@ namespace margelo::nitro {
+       obj.setProperty(runtime, PropNameIDCache::get(runtime, "filePath"), JSIConverter<std::optional<std::string>>::toJSI(runtime, arg.filePath));
+       obj.setProperty(runtime, PropNameIDCache::get(runtime, "maxDuration"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.maxDuration));
+       obj.setProperty(runtime, PropNameIDCache::get(runtime, "maxFileSize"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.maxFileSize));
++      obj.setProperty(runtime, PropNameIDCache::get(runtime, "targetBitRate"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.targetBitRate));
+       return obj;
+     }
+     static inline bool canConvert(jsi::Runtime& runtime, const jsi::Value& value) {
+@@ -92,6 +95,7 @@ namespace margelo::nitro {
+       if (!JSIConverter<std::optional<std::string>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "filePath")))) return false;
+       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "maxDuration")))) return false;
+       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "maxFileSize")))) return false;
++      if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "targetBitRate")))) return false;
+       return true;
+     }
+   };
+diff --git a/node_modules/react-native-vision-camera/nitrogen/generated/shared/c++/VideoOutputOptions.hpp b/node_modules/react-native-vision-camera/nitrogen/generated/shared/c++/VideoOutputOptions.hpp
+index 87dc339..5822158 100644
+--- a/node_modules/react-native-vision-camera/nitrogen/generated/shared/c++/VideoOutputOptions.hpp
++++ b/node_modules/react-native-vision-camera/nitrogen/generated/shared/c++/VideoOutputOptions.hpp
+@@ -35,6 +35,7 @@ namespace margelo::nitro::camera { enum class RecorderFileType; }
+ 
+ #include "Size.hpp"
+ #include <optional>
++#include <string>
+ #include "RecorderFileType.hpp"
+ 
+ namespace margelo::nitro::camera {
+@@ -49,11 +50,12 @@ namespace margelo::nitro::camera {
+     std::optional<bool> enablePersistentRecorder     SWIFT_PRIVATE;
+     std::optional<bool> enableHigherResolutionCodecs     SWIFT_PRIVATE;
+     std::optional<double> targetBitRate     SWIFT_PRIVATE;
++    std::optional<std::string> videoMimeType     SWIFT_PRIVATE;
+     std::optional<RecorderFileType> fileType     SWIFT_PRIVATE;
+ 
+   public:
+     VideoOutputOptions() = default;
+-    explicit VideoOutputOptions(Size targetResolution, std::optional<bool> enableAudio, std::optional<bool> enablePersistentRecorder, std::optional<bool> enableHigherResolutionCodecs, std::optional<double> targetBitRate, std::optional<RecorderFileType> fileType): targetResolution(targetResolution), enableAudio(enableAudio), enablePersistentRecorder(enablePersistentRecorder), enableHigherResolutionCodecs(enableHigherResolutionCodecs), targetBitRate(targetBitRate), fileType(fileType) {}
++    explicit VideoOutputOptions(Size targetResolution, std::optional<bool> enableAudio, std::optional<bool> enablePersistentRecorder, std::optional<bool> enableHigherResolutionCodecs, std::optional<double> targetBitRate, std::optional<std::string> videoMimeType, std::optional<RecorderFileType> fileType): targetResolution(targetResolution), enableAudio(enableAudio), enablePersistentRecorder(enablePersistentRecorder), enableHigherResolutionCodecs(enableHigherResolutionCodecs), targetBitRate(targetBitRate), videoMimeType(videoMimeType), fileType(fileType) {}
+ 
+   public:
+     friend bool operator==(const VideoOutputOptions& lhs, const VideoOutputOptions& rhs) = default;
+@@ -74,6 +76,7 @@ namespace margelo::nitro {
+         JSIConverter<std::optional<bool>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "enablePersistentRecorder"))),
+         JSIConverter<std::optional<bool>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "enableHigherResolutionCodecs"))),
+         JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "targetBitRate"))),
++        JSIConverter<std::optional<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "videoMimeType"))),
+         JSIConverter<std::optional<margelo::nitro::camera::RecorderFileType>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "fileType")))
+       );
+     }
+@@ -84,6 +87,7 @@ namespace margelo::nitro {
+       obj.setProperty(runtime, PropNameIDCache::get(runtime, "enablePersistentRecorder"), JSIConverter<std::optional<bool>>::toJSI(runtime, arg.enablePersistentRecorder));
+       obj.setProperty(runtime, PropNameIDCache::get(runtime, "enableHigherResolutionCodecs"), JSIConverter<std::optional<bool>>::toJSI(runtime, arg.enableHigherResolutionCodecs));
+       obj.setProperty(runtime, PropNameIDCache::get(runtime, "targetBitRate"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.targetBitRate));
++      obj.setProperty(runtime, PropNameIDCache::get(runtime, "videoMimeType"), JSIConverter<std::optional<std::string>>::toJSI(runtime, arg.videoMimeType));
+       obj.setProperty(runtime, PropNameIDCache::get(runtime, "fileType"), JSIConverter<std::optional<margelo::nitro::camera::RecorderFileType>>::toJSI(runtime, arg.fileType));
+       return obj;
+     }
+@@ -100,6 +104,7 @@ namespace margelo::nitro {
+       if (!JSIConverter<std::optional<bool>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "enablePersistentRecorder")))) return false;
+       if (!JSIConverter<std::optional<bool>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "enableHigherResolutionCodecs")))) return false;
+       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "targetBitRate")))) return false;
++      if (!JSIConverter<std::optional<std::string>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "videoMimeType")))) return false;
+       if (!JSIConverter<std::optional<margelo::nitro::camera::RecorderFileType>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "fileType")))) return false;
+       return true;
+     }
+diff --git a/node_modules/react-native-vision-camera/src/specs/outputs/CameraVideoOutput.nitro.ts b/node_modules/react-native-vision-camera/src/specs/outputs/CameraVideoOutput.nitro.ts
+index 1894274..39faf72 100644
+--- a/node_modules/react-native-vision-camera/src/specs/outputs/CameraVideoOutput.nitro.ts
++++ b/node_modules/react-native-vision-camera/src/specs/outputs/CameraVideoOutput.nitro.ts
+@@ -98,6 +98,15 @@ export interface VideoOutputOptions {
+    */
+   targetBitRate?: number
+ 
++  /**
++   * [dashcam patch] MIME type of the video codec to record with: `video/hevc`, `video/av01` or `video/avc`.
++   * On Android the caller must check that the device has an encoder for it, otherwise the session
++   * fails to configure. On iOS a codec that is not available is ignored.
++   *
++   * @default undefined (chosen by the platform)
++   */
++  videoMimeType?: string
 +
-   init {
-+    context.addLifecycleEventListener(hostListener)
-     previewView.installHierarchyFitter()
-     previewView.previewStreamState.observeForever(this)
-     previewView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-@@ -102,6 +150,7 @@ class HybridPreviewView(
+   /**
+    * The container file type for recordings produced by this output.
+    *
+@@ -181,6 +190,11 @@ export interface RecorderSettings {
+    * @default undefined
+    */
+   maxFileSize?: number
++  /**
++   * [dashcam patch] Average video bit-rate from this file on, in bits per second. A running camera
++   * recording goes on without a gap.
++   */
++  targetBitRate?: number
+ }
  
-   override fun dispose() {
-     super.dispose()
-+    context.removeLifecycleEventListener(hostListener)
-     previewView.previewStreamState.removeObserver(this)
-   }
- 
-@@ -169,7 +218,7 @@ class HybridPreviewView(
-     // 1. Downcast
-     val previewOutput = previewOutput as? NativePreviewOutput ?: throw Error("PreviewOutput is not of type `NativePreviewOutput`!")
-     // 2. Set surfaceProvider on UI Thread
--    previewOutput.setSurfaceProvider(previewView.surfaceProvider)
-+    previewOutput.setSurfaceProvider(surfaceProvider)
-   }
- 
-   @UiThread
-@@ -177,7 +226,7 @@ class HybridPreviewView(
-     // 1. Downcast
-     val previewOutput = previewOutput as? NativePreviewOutput ?: throw Error("PreviewOutput is not of type `NativePreviewOutput`!")
-     // 2. Remove surfaceProvider on UI Thread
--    previewOutput.removeSurfaceProvider(previewView.surfaceProvider)
-+    previewOutput.removeSurfaceProvider(surfaceProvider)
-   }
- 
-   override fun onChanged(value: PreviewView.StreamState) {
+ /**

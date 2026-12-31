@@ -44,7 +44,7 @@ Documentul descrie ce există acum. Nu conține propuneri de restructurare, doar
 - Pe ecranul principal stau doar butoanele esențiale. Restul merge în meniu sau în Acces rapid.
 - Un singur loc pentru descărcări: Sistem → Descărcări.
 - Developer mode apare doar în versiunea de test, nu la utilizatorul final.
-- Filmarea merge singură: pe pagina Filmare stau doar cele cinci setări și bateria minimă. Unde se scriu clipurile și cât se păstrează sunt pe pagina Stocare, lângă ea (proprietarul a cerut-o înapoi pe 29 decembrie 2026), restul e la „Filmare: avansat”.
+- Filmarea merge singură: pe pagina Filmare stau setările de bază, bateria minimă și, pliat, „Avansat” cu codecul, cadrele și bitrate-ul (cerut de proprietar pe 31 decembrie 2026). Unde se scriu clipurile și cât se păstrează sunt pe pagina Stocare, lângă ea (proprietarul a cerut-o înapoi pe 29 decembrie 2026), restul e la „Filmare: avansat”.
 - Codul e comun pentru Android și iPhone.
 
 ## 2. Harta meniului, pe scurt
@@ -54,11 +54,11 @@ Documentul descrie ce există acum. Nu conține propuneri de restructurare, doar
   Călătorii ↗                     jurnal, scor, gropi
   Clipuri ↗                       Toate, Salvate, Impact, Parcare
 FILMARE
-  Filmare                         pornire și reluare automată, calitate, buclă, stocare, baterie
+  Filmare                         pornire și reluare automată, calitate, rezoluție, buclă, stocare, baterie · Avansat
   Impact și salvare               Impact · Salvare
   Stocare                         Unde se scriu clipurile · Cât loc ocupă · Câte zile se păstrează
   Export și confidențialitate     Overlay · Numere de înmatriculare · Ce iese de pe telefon · Integritatea clipurilor
-  Filmare: avansat                Moduri · Calitate · Expunere · Telefonul în suport · Avansat
+  Filmare: avansat                Moduri · Imagine · Expunere · Telefonul în suport · Avansat
 LA VOLAN
   Viteză, limite și semne         Viteză și limite · Semne de circulație
   Navigație ↗                     (ascunsă în Parcare)
@@ -101,10 +101,15 @@ Conținutul lor e în capitolul 6. „Înapoi” revine în meniu.
 |---|---|---|---|---|
 | Auto-record | Filmarea pornește singură când pleacă mașina, cu aplicația deschisă | | da | `autoRecord.start` |
 | Auto-resume | Reia filmarea la plecare, în cel mult 30 de minute de la oprire. Pe Android merge și cu altă aplicație în față sau cu ecranul stins | | da | `autoRecord.resume` |
-| Calitatea filmării | Rezoluția la condus (Zi și Noapte). Cu două camere, maximum 1080p | 720p, 1080p, 2K, 4K, 8K (doar cele suportate), Maximă nativă | maximă | `modes[].videoResolution` |
+| Calitatea filmării | Cât de mari și de clare ies clipurile, la orice rezoluție. La 4K cu H.265: 8, 10, 12 Mbps la 30 de cadre și 14, 17, 20 la 60 | Mică, Medie, Mare | Medie | `videoQuality` |
+| Rezoluție video | Rezoluția la condus (Zi și Noapte). Cu două camere, maximum 1080p | 720p, 1080p, 2K, 4K, 8K (doar cele suportate), Maximă nativă | maximă | `modes[].videoResolution` |
 | Durata unui clip din buclă | Clipurile se suprapun cu o secundă | 1, 3, 5 min | 3 min | `modes[].segmentSec` |
-| Limita de stocare | O singură limită, la orice rezoluție. Cele mai vechi clipuri se șterg singure | 4, 8, 16, 32, 64, 128 GB | 16 GB | `loopGb4k` = `loopGb1080` |
+| Limita de stocare | O singură limită, la orice rezoluție. Cele mai vechi clipuri se șterg singure | 4, 8, 16, 32, 64, 128 GB, plus 256, 512, 1024 pe telefoanele sau cardurile care le au | 16 GB | `loopGb4k` = `loopGb1080` |
 | Baterie minimă | Sub prag, fără încărcător, filmarea se oprește și nu pornește | 5, 10, 15, 20% | 10% | `minBatteryPct` |
+| Avansat → Codec video | H.265 ocupă mult mai puțin ca H.264. Dacă cipul nu îl face la rezoluția și cadrele alese, se trece singur pe H.264. AV1 apare doar pe telefoanele care îl fac în cip | H.265 (HEVC), H.264, AV1 | H.265 | `videoCodec` |
+| Avansat → Cadre pe secundă | 60 ocupă cam cu 70% mai mult. Parcarea, Spate + Față și telefonul fierbinte rămân la 30 | 30, 60 fps | 30 | `videoFps` |
+| Avansat → Bitrate pus de mână | Exact atât, la orice rezoluție și codec | După calitate, 6, 8, 10, 12, 16, 20, 30, 40, 50 Mbps | După calitate | `videoMbps` |
+| Avansat → Mai clar noaptea | Clipurile de noapte primesc cu 50% mai mulți biți și ocupă cu 50% mai mult. Filmarea nu se oprește la schimbare. Nu atinge bitrate-ul pus de mână | | da | `videoNightBoost` |
 
 #### 2.2 Impact și salvare
 
@@ -212,11 +217,10 @@ Conținutul lor e în capitolul 6. „Înapoi” revine în meniu.
 | Low light boost | Mai multă lumină când e întuneric, dacă telefonul poate | | nu | da | nu | `lowLightBoost` |
 | Înregistrează sunet | Microfonul | | da | da | nu | `recordAudio` |
 
-**Calitate**
+**Imagine**
 
 | Setare | Ce face | Opțiuni | Implicit | Cheie |
 |---|---|---|---|---|
-| Calitate video (bitrate) | Cât de mari și de clare ies fișierele. La 4K, treptele înseamnă aproximativ 12, 22, 35, 55 Mbps; la 1080p, 3, 6, 10, 16 | Auto, Economic, Standard, Ridicat, Maxim | Auto | `videoBitrate` |
 | Stabilizare video | Netezește tremuratul | | da (nu pe Android sub 10) | `sensors.stabilization` |
 | Poze la rezoluția maximă a senzorului | Pozele ies la maximul camerei | | da | `photoMaxResolution` |
 

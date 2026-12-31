@@ -10,7 +10,7 @@ Overlay elements (one list for clips and photos, checked in *Settings → Export
 
 ## Re-encoding for sharing 🧪
 
-All exports go through one native pipeline (`ShareFormat.kt` / `VideoStamper.kt`): H.264 + AAC, SDR (HDR is tone-mapped), output verified. This fixes the "unsupported format" problem with 4K HEVC/HDR originals.
+All exports go through one native pipeline (`ShareFormat.kt` / `VideoStamper.kt`): H.264 + AAC, SDR (HDR is tone-mapped), output verified. This fixes the "unsupported format" problem with 4K HEVC/HDR originals; AV1 originals take the same path. On iPhone a clip shared without overlay goes out as it was recorded (HEVC).
 
 ## Without sound 🧪
 

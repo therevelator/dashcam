@@ -23,11 +23,11 @@ What changes during a drive, without opening the menu. Everything is saved and i
 | Zone | Page | What is in it |
 |---|---|---|
 | Recordings | *Trips*, *Clips* | links to the [Recordings screen](recording.md#saving-clips-); back returns to the menu |
-| Recording | *Recording* 🧪 | Auto-record, Auto-resume, quality, clip length, storage limit, minimum battery. Nothing else is needed for filming |
+| Recording | *Recording* 🧪 | Auto-record, Auto-resume, quality (Low / Medium / High), resolution, clip length, storage limit, minimum battery; codec, 30 / 60 fps and manual bitrate, more bitrate at night folded under *Advanced*. Nothing else is needed for filming |
 | | *Impact and saving* | impact sensitivity (driving, Parking), accident detection, double / triple tap, seconds after the event |
 | | *Storage* 🧪 | internal memory or SD card, space for parking clips, minimum free space, gallery copy, how long data is kept |
 | | *Export and privacy* | overlay for clips and photos, plate blur, sound, clip fingerprints |
-| | *Recording: advanced* 🧪 | modes, automatic night mode, bitrate, stabilization, photos, exposure, horizon level, *Advanced* |
+| | *Recording: advanced* 🧪 | modes, automatic night mode, stabilization, photos, exposure, horizon level, *Advanced* |
 | At the wheel | *Speed, limits and signs* | alerts off, speed beep, one tolerance for map and signs, map limit, sign recognition |
 | | *Log and score* | trip log, trip summary, braking, acceleration, potholes, barometer, fatigue, car axis under *Advanced* |
 | | *Navigation* 🧪 | link to the place and trail search, on the camera screen; not shown in Parking |
