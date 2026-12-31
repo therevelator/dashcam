@@ -40,6 +40,8 @@ The Play Console account is ready: an organization account with another app rele
 - **Auto-resume** uses location for up to 30 minutes after the user stops recording, and is on from the start. Google wants location in a service to [end with the task the user started](https://support.google.com/googleplay/android-developer/answer/16558241). The notification shows it and it is declared above; if it is refused, turn it off by default in the Play version.
 - **Speed limits and signs** can be wrong; the store text says so.
 
+- **Licence of the plate-blur model**, not a Play rule but one to settle before a public release: `plates-model` is a YOLOv8n trained with Ultralytics, whose [licence](https://www.ultralytics.com/license) is AGPL-3.0 or paid for a closed app. The sign model v6 is YOLOX (Apache), but the app falls back to older YOLOv8n ones when v6 cannot be downloaded. Ways out: the paid licence, or training the plate detector again on YOLOX. Overland uses the same blur model.
+
 ## Permissions
 
 | Permission | Why |
