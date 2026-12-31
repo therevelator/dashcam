@@ -109,6 +109,7 @@ Conținutul lor e în capitolul 6. „Înapoi” revine în meniu.
 | Avansat → Codec video | H.265 ocupă mult mai puțin ca H.264. Dacă cipul nu îl face la rezoluția și cadrele alese, se trece singur pe H.264. AV1 apare doar pe telefoanele care îl fac în cip | H.265 (HEVC), H.264, AV1 | H.265 | `videoCodec` |
 | Avansat → Cadre pe secundă | 60 ocupă cam cu 70% mai mult. Parcarea, Spate + Față și telefonul fierbinte rămân la 30 | 30, 60 fps | 30 | `videoFps` |
 | Avansat → Bitrate pus de mână | Exact atât, la orice rezoluție și codec | După calitate, 6, 8, 10, 12, 16, 20, 30, 40, 50 Mbps | După calitate | `videoMbps` |
+| Avansat → Mai clar noaptea | Clipurile de noapte primesc cu 50% mai mulți biți și ocupă cu 50% mai mult. Filmarea nu se oprește la schimbare. Nu atinge bitrate-ul pus de mână | | da | `videoNightBoost` |
 
 #### 2.2 Impact și salvare
 

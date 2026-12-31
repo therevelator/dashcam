@@ -23,7 +23,7 @@ What changes during a drive, without opening the menu. Everything is saved and i
 | Zone | Page | What is in it |
 |---|---|---|
 | Recordings | *Trips*, *Clips* | links to the [Recordings screen](recording.md#saving-clips-); back returns to the menu |
-| Recording | *Recording* 🧪 | Auto-record, Auto-resume, quality (Low / Medium / High), resolution, clip length, storage limit, minimum battery; codec, 30 / 60 fps and manual bitrate folded under *Advanced*. Nothing else is needed for filming |
+| Recording | *Recording* 🧪 | Auto-record, Auto-resume, quality (Low / Medium / High), resolution, clip length, storage limit, minimum battery; codec, 30 / 60 fps and manual bitrate, more bitrate at night folded under *Advanced*. Nothing else is needed for filming |
 | | *Impact and saving* | impact sensitivity (driving, Parking), accident detection, double / triple tap, seconds after the event |
 | | *Storage* 🧪 | internal memory or SD card, space for parking clips, minimum free space, gallery copy, how long data is kept |
 | | *Export and privacy* | overlay for clips and photos, plate blur, sound, clip fingerprints |

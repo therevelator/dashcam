@@ -86,6 +86,8 @@ export interface AppSettings {
   videoFps: VideoFps
   /** bitrate pus de mână, în Mbps; 0 = după treapta de calitate */
   videoMbps: number
+  /** noaptea clipurile primesc cu 50% mai mulți biți, ca numerele să rămână citibile */
+  videoNightBoost: boolean
   /** codecuri cu care camera nu a pornit pe telefonul ăsta; se încearcă din nou când omul alege iar codecul */
   codecsBroken?: string[]
   /** am cerut deja permisiunile la prima pornire; după asta nu mai cerem nimic */
@@ -682,6 +684,7 @@ export const defaultSettings = (): AppSettings => ({
   videoCodec: 'hevc',
   videoFps: 30,
   videoMbps: 0,
+  videoNightBoost: true,
   permissionsAsked: false,
   // scris de la început: altfel o configurare întreruptă ar părea o instalare veche
   setupDone: false,

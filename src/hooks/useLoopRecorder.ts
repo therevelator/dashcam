@@ -24,6 +24,7 @@ interface Segment {
   /** momentul în care a pornit înregistrarea (pentru traseu și ștampilă) */
   startedAt: number
   configKey: string
+  bitRate?: number
 }
 
 interface Options {
@@ -47,6 +48,8 @@ interface Options {
   overlapSec?: number
   /** se schimbă când se schimbă camera/rezoluția: segmentul curent se închide și pornim altul */
   configKey: string
+  /** bitrate-ul clipurilor care încep de acum; schimbarea lui nu oprește filmarea */
+  bitRate?: number
   /** camera e pornită și configurată */
   ready: boolean
   segmentSec: number
@@ -109,7 +112,7 @@ const NOT_READY_MS = 20_000
 /** configurația al cărei clip a fost deja verificat */
 let codecLogged = ''
 /** ce a ieșit de fapt din encoder, o dată pe configurație: codecul cerut și cel scris pot fi diferite */
-function logCodec(path: string, ms: number, configKey: string) {
+function logCodec(path: string, ms: number, configKey: string, asked?: number) {
   if (codecLogged === configKey || ms < HEALTHY_SEGMENT_MS) return
   codecLogged = configKey
   try {
@@ -118,7 +121,7 @@ function logCodec(path: string, ms: number, configKey: string) {
     // cadrele reale: camera poate da mai puține decât i s-au cerut
     void frameStats(path)
       .catch(() => null)
-      .then((f) => debugLog('I', 'codec', `scris: ${p ? `${p.mime} ${p.width}×${p.height}${p.hdr ? ' HDR' : ''}` : '?'}, ${mbps.toFixed(1)} Mbps, ${f?.fps ? f.fps.toFixed(1) : '?'} fps`))
+      .then((f) => debugLog('I', 'codec', `scris: ${p ? `${p.mime} ${p.width}×${p.height}${p.hdr ? ' HDR' : ''}` : '?'}, ${mbps.toFixed(1)} Mbps (cerut ${asked ? (asked / 1e6).toFixed(1) : '?'}), ${f?.fps ? f.fps.toFixed(1) : '?'} fps`))
   } catch {}
 }
 
@@ -255,7 +258,7 @@ export function useLoopRecorder(opts: Options) {
       if (o.place !== 'parking') enforceParkingLimit()
       const path = newLoopFilePath('mp4', o.fileTag, o.place)
       // și crearea are limită: o promisiune fără răspuns ar ține `starting` pornit și nimic n-ar mai reporni
-      const recorder = await withTimeout(o.videoOutput.createRecorder({ filePath: path, maxDuration: o.segmentSec }), START_TIMEOUT_MS)
+      const recorder = await withTimeout(o.videoOutput.createRecorder({ filePath: path, maxDuration: o.segmentSec, targetBitRate: o.bitRate }), START_TIMEOUT_MS)
       const seg: Segment = {
         id: ++counter.current,
         recorder,
@@ -264,6 +267,7 @@ export function useLoopRecorder(opts: Options) {
         locked: Date.now() < lockUntil.current,
         startedAt: Date.now(),
         configKey: o.configKey,
+        bitRate: o.bitRate,
       }
       markActive(seg.path)
       markActive(seg.recPath)
@@ -352,7 +356,7 @@ export function useLoopRecorder(opts: Options) {
       if (seg.locked || isProtected(path)) void exportClip(path, seg.id === eventSegId.current)
       const ranMs = Date.now() - seg.startedAt
       debugLog('D', 'filmare', `segment ${seg.id} închis după ${Math.round(ranMs / 1000)} s`, path.split('/').pop())
-      logCodec(path, ranMs, seg.configKey)
+      logCodec(path, ranMs, `${seg.configKey}|${seg.bitRate ?? ''}`, seg.bitRate)
       const ours = stoppedByUs.current.delete(seg.id)
       if (ranMs >= HEALTHY_SEGMENT_MS) {
         failures.current = 0

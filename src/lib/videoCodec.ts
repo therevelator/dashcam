@@ -84,6 +84,11 @@ export function videoBitRate(q: VideoQuality, plan: VideoPlan, manualMbps = 0): 
   return Math.round(mbps * CODEC_FACTOR[plan.mime ?? 'video/avc'] * 1_000_000)
 }
 
+/** noaptea zgomotul senzorului mănâncă din biți, iar numerele se fac pătrățele */
+export const NIGHT_FACTOR = 1.5
+/** bitrate-ul clipurilor care încep noaptea; cel pus de mână rămâne exact */
+export const nightBitRate = (bps: number, manualMbps = 0) => (manualMbps > 0 ? bps : Math.round(bps * NIGHT_FACTOR))
+
 /** AAC mono; aceeași cifră e cerută în patch-ul VisionCamera */
 export const AUDIO_BPS = 64_000
 

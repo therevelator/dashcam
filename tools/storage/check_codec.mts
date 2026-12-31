@@ -1,7 +1,7 @@
 // @ts-nocheck (rulat doar cu Node, nu face parte din aplicație)
 // node --experimental-strip-types tools/storage/check_codec.mts
 import assert from 'node:assert/strict'
-import { AUDIO_BPS, gbPerHour, loopChoices, planVideo, videoBitRate } from '../../src/lib/videoCodec.ts'
+import { AUDIO_BPS, gbPerHour, loopChoices, planVideo, videoBitRate, nightBitRate } from '../../src/lib/videoCodec.ts'
 
 const UHD = { width: 2160, height: 3840 }
 const QHD = { width: 1440, height: 2560 }
@@ -37,6 +37,9 @@ assert.deepEqual(['low', 'medium', 'high'].map((q) => mbps(q, UHD, 30)), [8, 10,
 assert.deepEqual(['low', 'medium', 'high'].map((q) => mbps(q, UHD, 60)), [14, 17, 20])
 assert.deepEqual(['low', 'medium', 'high'].map((q) => mbps(q, FHD, 30)), [2.8, 3.5, 4.2])
 assert.equal(mbps('high', FHD, 60, 'video/avc', 40), 40, 'bitrate-ul pus de mână e luat exact')
+
+assert.equal(nightBitRate(10e6), 15e6)
+assert.equal(nightBitRate(12e6, 12), 12e6, 'noaptea, bitrate-ul pus de mână rămâne exact')
 
 assert.deepEqual(loopChoices([4, 128], 256e9, 128), [4, 128], 'telefon de 256 GB: bucla de 256 nu încape')
 assert.deepEqual(loopChoices([4, 128], 1000e9, 100), [4, 100, 128, 256, 512])

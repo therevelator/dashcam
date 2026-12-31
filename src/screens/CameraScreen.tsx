@@ -130,7 +130,7 @@ import { autoSaveLabel, HUD, num } from '../i18n/hud'
 import { armCameraBoot, clearCameraBoot, takeRecoveredCamera } from '../lib/cameraBoot'
 import { concurrentStreamLimit, dualUnsupportedReason, live, videoEncoders } from '../../modules/dashcam-storage/src'
 import { activeMode, getSettings, NIGHT_EXPOSURE, updateMode, updateSettings, useSettings } from '../lib/settings'
-import { CODEC_NAMES, planVideo, videoBitRate, type VideoMime } from '../lib/videoCodec'
+import { CODEC_NAMES, nightBitRate, planVideo, videoBitRate, type VideoMime } from '../lib/videoCodec'
 import { hasBurnedOverlay, overlayAvailable, overlayCopy } from '../lib/stamp'
 import { savePhotoMeta } from '../lib/photoMeta'
 import { formatBytes, keepFile, noSpace, storageStatus, whenProcessed } from '../lib/storage'
@@ -900,8 +900,11 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     logGap(since, why)
     if (!quiet) notify(tr('Se filmează din nou'))
   }, [])
+  // noaptea, mai mulți biți: se aplică de la clipul următor, fără să se oprească filmarea
+  const clipBps = settings.videoNightBoost && (nightMode || sunDark) ? nightBitRate(videoBps, settings.videoMbps) : videoBps
   const loop = useLoopRecorder({
     videoOutput,
+    bitRate: clipBps,
     fileTag: frontShot ? 'FATA' : undefined, // i18n-ignore: eticheta din numele fișierului
     configKey,
     ready,

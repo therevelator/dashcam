@@ -47,7 +47,7 @@ import {
   updateSettings,
   useSettings,
 } from '../lib/settings'
-import { CODEC_NAMES, gbPerHour, loopChoices, planVideo, videoBitRate, type VideoCodecChoice, type VideoFps, type VideoMime } from '../lib/videoCodec'
+import { CODEC_NAMES, gbPerHour, loopChoices, nightBitRate, planVideo, videoBitRate, type VideoCodecChoice, type VideoFps, type VideoMime } from '../lib/videoCodec'
 import { formatBytes, listLoopClips, requestGalleryPermission, sdProblem, sdVolume } from '../lib/storage'
 import { TelegramClient } from '../lib/telegramClient'
 import { clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
@@ -403,7 +403,7 @@ const drivingMode = (modes: Mode[], activeId: string) => modes.find((m) => m.id 
 function loopHint(gbh: number | null | undefined, loopGb: number): string {
   if (!gbh) return ''
   const h = loopGb / gbh
-  return ' ' + tr('La calitatea de acum, o oră de filmat ocupă cam {gb} GB, deci limita ține cam {h} ore. Pentru 30 de zile cu câte o oră de condus îți trebuie cam {need} GB.', {
+  return ' ' + tr('La calitatea de acum, o oră de filmat ocupă cam {gb} GB, deci limita ține cam {h} ore. Pentru 30 de zile cu câte o oră de condus îți trebuie cam {need} GB, iar noaptea cu până la jumătate mai mult.', {
     gb: num(gbh, 1),
     h: h < 10 ? num(h, 1) : Math.round(h),
     need: Math.ceil((gbh * 30) / 10) * 10,
@@ -523,6 +523,15 @@ function FilmingAdvanced() {
         value={s.videoMbps}
         options={[0, 6, 8, 10, 12, 16, 20, 30, 40, 50].map((v) => ({ value: v, label: v ? `${v} Mbps` : tr('După calitate') }))}
         onChange={(videoMbps) => updateSettings((x) => ({ ...x, videoMbps }))}
+      />
+      <ToggleRow
+        label={tr('Mai clar noaptea')}
+        hint={
+          tr('Pe întuneric imaginea are zgomot și numerele se fac pătrățele. Clipurile de noapte primesc singure cu 50% mai mulți biți, deci ocupă cu 50% mai mult. Se schimbă de la clipul următor, fără să se oprească filmarea. Bitrate-ul pus de mână rămâne exact.') +
+          (filming && s.videoNightBoost && !s.videoMbps ? ' ' + tr('Noaptea: {0} Mbps.', { 0: num(nightBitRate(filming.bps) / 1e6, 1) }) : '')
+        }
+        value={s.videoNightBoost}
+        onChange={(videoNightBoost) => updateSettings((x) => ({ ...x, videoNightBoost }))}
       />
     </Section>
   )
