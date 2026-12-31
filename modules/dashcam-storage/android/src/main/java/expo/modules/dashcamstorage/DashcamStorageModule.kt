@@ -400,7 +400,7 @@ class DashcamStorageModule : Module() {
       }
     }
 
-    /** Codecurile de filmat pe care le face cipul (nu software), cu latura mică maximă la 30 de cadre. */
+    /** Codecurile de filmat pe care le face cipul (nu software), cu latura mică maximă la 30 și la 60 de cadre. */
     Function("videoEncoders") { VideoEncoders.hardware() }
 
     /** Jurnalul sistemului pentru aplicația noastră (Android nu lasă citit altceva), inclusiv de la pornirea dinainte. */

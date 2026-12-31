@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule, type EventSubscription } from 'expo'
 import { Platform } from 'react-native'
 import { t } from '../../../src/i18n'
+import type { HwEncoder } from '../../../src/lib/videoCodec'
 
 export interface StorageVolume {
   /** calea absolută a folderului `loop` de pe volum */
@@ -89,7 +90,7 @@ interface NativeModule {
   lastBlurStats?(): string
   shareFile?(path: string, mimeType: string | null, title: string | null): Promise<boolean>
   probeVideo?(input: string): VideoProbe | null
-  videoEncoders?(): { mime: string; maxShortSide: number }[]
+  videoEncoders?(): HwEncoder[]
   frameStats?(input: string): Promise<FrameStats>
   debugNativeLog?(maxLines: number, level: string): Promise<string>
   exitReasons?(): string[]
@@ -265,7 +266,7 @@ export function probeVideo(input: string): VideoProbe | null {
 }
 
 /** Codecurile video pe care cipul le face singur (doar Android; altundeva sau pe build-uri vechi, listă goală). */
-export function videoEncoders(): { mime: string; maxShortSide: number }[] {
+export function videoEncoders(): HwEncoder[] {
   try {
     return native?.videoEncoders?.() ?? []
   } catch {

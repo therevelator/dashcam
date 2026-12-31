@@ -1,38 +1,53 @@
 // @ts-nocheck (rulat doar cu Node, nu face parte din aplicație)
 // node --experimental-strip-types tools/storage/check_codec.mts
 import assert from 'node:assert/strict'
-import { gbPerHour, loopChoices, pickCodec, videoBitRate } from '../../src/lib/videoCodec.ts'
+import { AUDIO_BPS, gbPerHour, loopChoices, planVideo, videoBitRate } from '../../src/lib/videoCodec.ts'
 
 const UHD = { width: 2160, height: 3840 }
+const QHD = { width: 1440, height: 2560 }
 const FHD = { width: 1080, height: 1920 }
-const hevc4k = { mime: 'video/hevc', maxShortSide: 2160 }
-const av1 = { mime: 'video/av01', maxShortSide: 2160 }
-const avc = { mime: 'video/avc', maxShortSide: 2160 }
-const env = (encoders, more = {}) => ({ ios: false, oldAndroid: false, encoders, ...more })
+const HD = { width: 720, height: 1280 }
+const SMALL = [HD, FHD, QHD, UHD]
+const enc = (mime, a, b = a) => ({ mime, maxShortSide: a, maxShortSide60: b })
+const env = (encoders, more = {}) => ({ ios: false, encoders, ...more })
+const plan = (choice, size, fps, e) => {
+  const p = planVideo(choice, size, fps, e, SMALL)
+  return [p.mime?.slice(6), p.fps, Math.min(p.size.width, p.size.height)]
+}
+const modern = env([enc('video/hevc', 2160), enc('video/avc', 2160)])
+assert.deepEqual(plan('hevc', UHD, 60, modern), ['hevc', 60, 2160])
+assert.deepEqual(plan('hevc', { width: 3840, height: 2160 }, 30, modern), ['hevc', 30, 2160], 'orientarea nu contează')
+assert.deepEqual(plan('h264', UHD, 30, modern), ['avc', 30, 2160])
+assert.deepEqual(plan('av1', UHD, 30, modern), ['hevc', 30, 2160], 'fără AV1 în cip')
+// Android 7 fără H.265, H.264 până la 1080p
+const old = env([enc('video/avc', 1080, 720)])
+assert.deepEqual(plan('hevc', FHD, 30, old), ['avc', 30, 1080])
+assert.deepEqual(plan('hevc', FHD, 60, old), ['avc', 30, 1080], '60 de cadre nu merg la 1080p: rămâne rezoluția')
+assert.deepEqual(plan('hevc', HD, 60, old), ['avc', 60, 720])
+assert.deepEqual(plan('hevc', UHD, 60, old), ['avc', 30, 1080], '4K nu merge: cea mai mare rezoluție din cip')
+assert.deepEqual(plan('hevc', UHD, 60, env([enc('video/hevc', 2160, 1080), enc('video/avc', 2160)])), ['avc', 60, 2160], 'H.265 fără 4K60: H.264 la ce s-a cerut')
+assert.deepEqual(plan('hevc', UHD, 30, env([])), [undefined, 30, 2160], 'nu știm nimic: alege telefonul')
+assert.deepEqual(plan('hevc', UHD, 30, { ...modern, broken: ['video/hevc'] }), ['avc', 30, 2160])
+assert.deepEqual(plan('hevc', UHD, 30, { ...modern, broken: ['video/hevc', 'video/avc'] }), [undefined, 30, 2160])
+assert.deepEqual(plan('h264', UHD, 30, { ...modern, hdr: true }), [undefined, 30, 2160], 'H.264 nu duce HDR')
+assert.deepEqual(plan('av1', UHD, 60, { ios: true, encoders: [] }), ['hevc', 60, 2160])
 
-assert.equal(pickCodec('auto', UHD, env([hevc4k, av1, avc])), 'video/hevc', 'Auto = HEVC, nu AV1')
-assert.equal(pickCodec('auto', UHD, env([avc])), undefined, 'fără HEVC în cip alege telefonul')
-assert.equal(pickCodec('auto', UHD, env([{ ...hevc4k, maxShortSide: 1080 }])), undefined, 'HEVC doar până la 1080p nu se cere la 4K')
-assert.equal(pickCodec('auto', { width: 3840, height: 2160 }, env([hevc4k])), 'video/hevc', 'orientarea mărimii nu contează')
-assert.equal(pickCodec('auto', UHD, env([hevc4k], { oldAndroid: true })), undefined, 'Android vechi: Auto ca înainte')
-assert.equal(pickCodec('hevc', UHD, env([hevc4k], { oldAndroid: true })), 'video/hevc', 'dar se poate cere')
-assert.equal(pickCodec('av1', UHD, env([hevc4k, av1])), 'video/av01')
-assert.equal(pickCodec('av1', UHD, env([hevc4k])), 'video/hevc', 'fără AV1 în cip coboară pe HEVC')
-assert.equal(pickCodec('auto', UHD, env([hevc4k], { broken: ['video/hevc'] })), undefined, 'codecul care nu a pornit nu se mai cere')
-assert.equal(pickCodec('h264', UHD, env([hevc4k, avc], { hdr: true })), undefined, 'H.264 nu duce HDR')
-assert.equal(pickCodec('auto', UHD, env([], { ios: true })), 'video/hevc')
-assert.equal(pickCodec('av1', UHD, env([], { ios: true })), 'video/hevc')
-
-const mbps = (...a) => Math.round((videoBitRate(...a) ?? 0) / 1e6)
-assert.deepEqual(['low', 'medium', 'high', 'max'].map((l) => mbps(l, UHD)), [12, 22, 35, 55], 'treptele vechi neschimbate')
-assert.deepEqual([mbps('auto', UHD, 'video/hevc'), mbps('auto', UHD, 'video/av01')], [22, 17])
-assert.equal(videoBitRate('auto', FHD, 'video/hevc'), undefined, 'Auto la 1080p rămâne al telefonului')
-assert.equal(videoBitRate('auto', UHD, 'video/avc'), undefined, 'Auto cu H.264 rămâne al telefonului')
-assert.equal(videoBitRate('auto', UHD), undefined)
+const mbps = (q, size, fps, mime = 'video/hevc', manual) => Math.round(videoBitRate(q, { mime, fps, size }, manual) / 1e5) / 10
+assert.deepEqual(['low', 'medium', 'high'].map((q) => mbps(q, UHD, 30)), [8, 10, 12])
+assert.deepEqual(['low', 'medium', 'high'].map((q) => mbps(q, UHD, 60)), [14, 17, 20])
+assert.deepEqual(['low', 'medium', 'high'].map((q) => mbps(q, FHD, 30)), [2.8, 3.5, 4.2])
+assert.equal(mbps('high', FHD, 60, 'video/avc', 40), 40, 'bitrate-ul pus de mână e luat exact')
 
 assert.deepEqual(loopChoices([4, 128], 256e9, 128), [4, 128], 'telefon de 256 GB: bucla de 256 nu încape')
 assert.deepEqual(loopChoices([4, 128], 1000e9, 100), [4, 100, 128, 256, 512])
 
-for (const [n, bps] of [['profil telefon 48 Mbps', 48e6], ['HEVC Standard', videoBitRate('medium', UHD)], ['AV1 Standard', videoBitRate('medium', UHD, 'video/av01')], ['HEVC Economic', videoBitRate('low', UHD)], ['AV1 Economic', videoBitRate('low', UHD, 'video/av01')]])
-  console.log(`4K ${n}: ${gbPerHour(bps).toFixed(1)} GB/oră; 30 de zile: ${[0.5, 1, 2, 24].map((h) => `${h} h/zi ${Math.round(gbPerHour(bps) * 30 * h)} GB`).join(', ')}`)
+console.log('4K | fps | codec | treaptă | Mbps | MB / 3 min | GB / oră | GB / 30 zile × 1 h (GB zecimali, cu sunet)')
+for (const fps of [30, 60])
+  for (const mime of ['video/hevc', 'video/avc'])
+    for (const q of ['low', 'medium', 'high']) {
+      const b = videoBitRate(q, { mime, fps, size: UHD }) + AUDIO_BPS
+      console.log(`4K | ${fps} | ${mime} | ${q} | ${mbps(q, UHD, fps, mime)} | ${Math.round((b * 180) / 8e6)} | ${((b * 3600) / 8e9).toFixed(1)} | ${Math.round((b * 3600 * 30) / 8e9)}`)
+    }
+for (const size of [FHD, QHD, { width: 4320, height: 7680 }]) console.log(size.width, [30, 60].map((f) => ['low', 'medium', 'high'].map((q) => mbps(q, size, f)).join(' / ')).join(' · '))
+assert.ok(gbPerHour(10e6) > 4.1 && gbPerHour(10e6) < 4.3)
 console.log('codecul filmării: OK')

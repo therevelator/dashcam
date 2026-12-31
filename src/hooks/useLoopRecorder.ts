@@ -115,7 +115,10 @@ function logCodec(path: string, ms: number, configKey: string) {
   try {
     const p = probeVideo(toPath(path))
     const mbps = ((new File(toUri(path)).size ?? 0) * 8) / ms / 1000
-    debugLog('I', 'codec', `scris: ${p ? `${p.mime} ${p.width}×${p.height}${p.hdr ? ' HDR' : ''}` : '?'}, ${mbps.toFixed(1)} Mbps`)
+    // cadrele reale: camera poate da mai puține decât i s-au cerut
+    void frameStats(path)
+      .catch(() => null)
+      .then((f) => debugLog('I', 'codec', `scris: ${p ? `${p.mime} ${p.width}×${p.height}${p.hdr ? ' HDR' : ''}` : '?'}, ${mbps.toFixed(1)} Mbps, ${f?.fps ? f.fps.toFixed(1) : '?'} fps`))
   } catch {}
 }
 

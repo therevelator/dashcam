@@ -8,7 +8,7 @@ import { deleteSecureValue, getSecureValue, setSecureValue } from '../../modules
 import { logSettingsChange } from './debugLog'
 import { IS_OLD_ANDROID } from './device'
 import { createVault, hasSecrets } from './secrets'
-import type { VideoBitrate, VideoCodecChoice } from './videoCodec'
+import type { VideoCodecChoice, VideoFps, VideoQuality } from './videoCodec'
 
 /** Expunerea la condus (cer luminos, drum întunecat) */
 export interface ExposureSettings {
@@ -78,10 +78,14 @@ export interface AppSettings {
   photoMaxResolution: boolean
   /** Android: permite codecuri care urcă peste profilele camcorder (8K etc.) */
   highResCodecs: boolean
-  /** calitatea (bitrate-ul) video: „auto” = cât alege telefonul; restul = biți/pixel, vezi videoBitRate() din videoCodec.ts */
-  videoBitrate: VideoBitrate
-  /** codecul filmării: Auto = HEVC dacă îl face cipul, altfel ce alege telefonul (vezi pickCodec) */
+  /** treapta de calitate a filmării, aceeași la orice rezoluție (vezi videoBitRate din videoCodec.ts) */
+  videoQuality: VideoQuality
+  /** codecul filmării; dacă cipul nu îl face, se coboară singur (vezi planVideo) */
   videoCodec: VideoCodecChoice
+  /** cadre pe secundă la condus; Parcarea, Spate + Față și telefonul fierbinte rămân la 30 */
+  videoFps: VideoFps
+  /** bitrate pus de mână, în Mbps; 0 = după treapta de calitate */
+  videoMbps: number
   /** codecuri cu care camera nu a pornit pe telefonul ăsta; se încearcă din nou când omul alege iar codecul */
   codecsBroken?: string[]
   /** am cerut deja permisiunile la prima pornire; după asta nu mai cerem nimic */
@@ -674,8 +678,10 @@ export const defaultSettings = (): AppSettings => ({
   speedUnit: 'kmh',
   photoMaxResolution: true,
   highResCodecs: false,
-  videoBitrate: 'auto',
-  videoCodec: 'auto',
+  videoQuality: 'medium',
+  videoCodec: 'hevc',
+  videoFps: 30,
+  videoMbps: 0,
   permissionsAsked: false,
   // scris de la început: altfel o configurare întreruptă ar părea o instalare veche
   setupDone: false,
@@ -899,6 +905,12 @@ function unifyOld(merged: AppSettings, parsed: Partial<AppSettings>) {
     merged.loopGb4k = merged.loopGb1080 = gb
     merged.loopOneMigrated = true
   }
+  // cele cinci trepte de bitrate au devenit trei
+  if (!parsed.videoQuality && old.videoBitrate !== undefined) {
+    const b = String(old.videoBitrate)
+    merged.videoQuality = b === 'low' ? 'low' : b === 'high' || b === 'max' ? 'high' : 'medium'
+  }
+  drop(merged, 'videoBitrate')
   // citirea numerelor de înmatriculare a fost scoasă; din plates rămâne doar blurul
   drop(merged.plates, 'save', 'autoOnSave')
   drop(merged.journal, 'plates')

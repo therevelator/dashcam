@@ -197,7 +197,7 @@ index 7960056..643b9c8 100644
            // stabilizationMode={...}
            when (config.previewStabilizationMode) {
 diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridVideoOutput.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridVideoOutput.kt
-index c65d44f..e1cedd5 100644
+index c65d44f..aca4b00 100644
 --- a/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridVideoOutput.kt
 +++ b/node_modules/react-native-vision-camera/android/src/main/java/com/margelo/nitro/camera/hybrids/outputs/HybridVideoOutput.kt
 @@ -26,12 +26,14 @@ import com.margelo.nitro.camera.extensions.converters.toSize
@@ -225,19 +225,22 @@ index c65d44f..e1cedd5 100644
    private var videoCapture: VideoCapture<*>? = null
    private val videoCapabilitiesSource: Int
      get() {
-@@ -78,8 +83,11 @@ class HybridVideoOutput(
+@@ -78,8 +83,14 @@ class HybridVideoOutput(
              // Set custom target bit-rate.
              setTargetVideoEncodingBitRate(options.targetBitRate.toInt())
            }
 +          // [dashcam patch] the codec chosen by the app, which checked that the chip can encode it
 +          options.videoMimeType?.let { setVideoMimeType(it) }
++          // [dashcam patch] AAC 64 kbps mono: voices in the car need no more
++          setTargetAudioEncodingBitRate(64_000)
++          setTargetAudioChannelCount(1)
            // Set the capabilities source - this can unlock higher resolutions.
            setVideoCapabilitiesSource(videoCapabilitiesSource)
 +          setMuxerFactory(session.muxerFactory)
  
            // TODO: Maybe CameraX can implement an API that allows us to just pass
            //       a `Size` (or a `ResolutionSelector`), as this is what we already have.
-@@ -165,15 +173,8 @@ class HybridVideoOutput(
+@@ -165,15 +176,8 @@ class HybridVideoOutput(
                val location = settings.location as? NativeLocation ?: throw Error("Location is not of type `NativeLocation`!")
                setLocation(location.location)
              }
@@ -255,7 +258,7 @@ index c65d44f..e1cedd5 100644
            }.build()
        var pendingRecording = videoOutput.prepareRecording(context, fileOutputOptions)
        if (options.enableAudio == true) {
-@@ -184,7 +185,14 @@ class HybridVideoOutput(
+@@ -184,7 +188,14 @@ class HybridVideoOutput(
        }
  
        // Create Prepared Recorder
@@ -1176,7 +1179,7 @@ index 9f63db3..2af276e 100644
      }
    }
 diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift
-index ddf5895..a77c03a 100644
+index ddf5895..3849e18 100644
 --- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift	
 +++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraVideoFrameOutput.swift	
 @@ -38,7 +38,6 @@ final class HybridCameraVideoFrameOutput: HybridCameraVideoOutputSpec, NativeCam
@@ -1219,7 +1222,7 @@ index ddf5895..a77c03a 100644
          if let metadata = self.output.recommendedMovieMetadata(
            forVideoCodecType: codec, assetWriterOutputFileType: self.fileType.toAVFileType())
          {
-@@ -189,6 +183,56 @@ final class HybridCameraVideoFrameOutput: HybridCameraVideoOutputSpec, NativeCam
+@@ -189,6 +183,60 @@ final class HybridCameraVideoFrameOutput: HybridCameraVideoOutputSpec, NativeCam
      }
    }
  
@@ -1232,7 +1235,7 @@ index ddf5895..a77c03a 100644
 +        forVideoCodecType: codec, assetWriterOutputFileType: fileType) as? [String: Any]
 +    {
 +      do {
-+        try recorder.initializeVideoTrack(withSettings: withTargetBitRate(settings))
++        try recorder.initializeVideoTrack(withSettings: withCompression(settings))
 +        return codec
 +      } catch {
 +        logger.error("Cannot record in \(codec.rawValue), using the recommended settings: \(error)")
@@ -1243,7 +1246,7 @@ index ddf5895..a77c03a 100644
 +        withMessage: "Cannot initialize Recorder - no available video settings were found!")
 +    }
 +    do {
-+      try recorder.initializeVideoTrack(withSettings: withTargetBitRate(settings))
++      try recorder.initializeVideoTrack(withSettings: withCompression(settings))
 +    } catch {
 +      try recorder.initializeVideoTrack(withSettings: settings)
 +    }
@@ -1262,13 +1265,17 @@ index ddf5895..a77c03a 100644
 +    return available.contains(codec) ? codec : nil
 +  }
 +
-+  private func withTargetBitRate(_ settings: [String: Any]) -> [String: Any] {
++  private func withCompression(_ settings: [String: Any]) -> [String: Any] {
 +    guard let bitRate = options.targetBitRate, bitRate > 0 else { return settings }
 +    var settings = settings
 +    var compression = settings[AVVideoCompressionPropertiesKey] as? [String: Any] ?? [:]
 +    // a constant quality would win over the average bit-rate
 +    compression.removeValue(forKey: AVVideoQualityKey)
++    // variable bit-rate around this average
 +    compression[AVVideoAverageBitRateKey] = Int(bitRate)
++    // a key frame at least every 2 seconds, at any frame rate
++    compression.removeValue(forKey: AVVideoMaxKeyFrameIntervalKey)
++    compression[AVVideoMaxKeyFrameIntervalDurationKey] = 2
 +    settings[AVVideoCompressionPropertiesKey] = compression
 +    return settings
 +  }
@@ -1277,7 +1284,7 @@ index ddf5895..a77c03a 100644
      if let codec = self.output.videoSettings[AVVideoCodecKey] as? AVVideoCodecType {
        return codec
 diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift
-index 14eca90..801c135 100644
+index 14eca90..04e6cbb 100644
 --- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift	
 +++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Recording/HybridFrameRecorder.swift	
 @@ -46,7 +46,19 @@ final class HybridFrameRecorder: HybridRecorderSpec {
@@ -1301,6 +1308,20 @@ index 14eca90..801c135 100644
      self.assetWriter = try AVAssetWriter(outputURL: fileURL, fileType: fileType.toAVFileType())
      self.assetWriter.shouldOptimizeForNetworkUse = false
      self.queue = DispatchQueue(
+@@ -138,6 +150,13 @@ final class HybridFrameRecorder: HybridRecorderSpec {
+       throw RuntimeError.error(withMessage: "Tried to initialize Audio Track twice!")
+     }
+ 
++    // [dashcam patch] AAC 64 kbps mono: voices in the car need no more
++    let compact: [String: Any] = [
++      AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1,
++      AVEncoderBitRateKey: 64000,
++    ]
++    let settings =
++      assetWriter.canApply(outputSettings: compact, forMediaType: .audio) ? compact : settings
+     if let settings = settings {
+       logger.info("Initializing Audio AssetWriter with settings: \(settings)")
+     } else {
 diff --git a/node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift b/node_modules/react-native-vision-camera/ios/Utils/LumaSampler.swift
 new file mode 100644
 index 0000000..bbf5557

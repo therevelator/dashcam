@@ -1,28 +1,34 @@
 /**
- * Codecul și bitrate-ul filmării. Fără React Native: rulează și în Node (tools/storage/check_codec.mts).
+ * Codecul, cadrele pe secundă și bitrate-ul filmării. Fără React Native: rulează și în Node
+ * (tools/storage/check_codec.mts).
  *
- * HEVC (H.265) ține aceeași imagine ca H.264 la cam jumătate din loc, AV1 cu încă ~25% mai puțin. Contează
- * doar ce poate cipul: un encoder software la 4K sacadează și încinge telefonul, deci nu se alege niciodată.
+ * Contează doar ce face cipul: un encoder software la 4K sacadează și încinge telefonul, deci nu se
+ * cere niciodată. HEVC (H.265) ține aceeași imagine ca H.264 la cam 60% din bitrate, AV1 la cam 45%.
  */
-export type VideoCodecChoice = 'auto' | 'hevc' | 'av1' | 'h264'
+export type VideoCodecChoice = 'hevc' | 'h264' | 'av1'
 export type VideoMime = 'video/hevc' | 'video/av01' | 'video/avc'
-export type VideoBitrate = 'auto' | 'low' | 'medium' | 'high' | 'max'
+export type VideoQuality = 'low' | 'medium' | 'high'
+export type VideoFps = 30 | 60
 
-/** un codec pe care cipul îl face singur, cu latura mică maximă la 30 de cadre (2160 = 4K) */
+/** un codec pe care cipul îl face singur, cu latura mică maximă la 30 și la 60 de cadre (2160 = 4K, 0 = deloc) */
 export interface HwEncoder {
   mime: string
   maxShortSide: number
+  maxShortSide60: number
 }
 type Size = { width: number; height: number }
 
-export const CODEC_NAMES: Record<VideoMime, string> = { 'video/hevc': 'HEVC', 'video/av01': 'AV1', 'video/avc': 'H.264' }
-const WANTED: Record<Exclude<VideoCodecChoice, 'auto'>, VideoMime> = { hevc: 'video/hevc', av1: 'video/av01', h264: 'video/avc' }
+export const CODEC_NAMES: Record<VideoMime, string> = { 'video/hevc': 'H.265', 'video/av01': 'AV1', 'video/avc': 'H.264' }
+/** codecul ales, apoi pe ce se coboară dacă cipul nu îl face la rezoluția și cadrele cerute */
+const CHAIN: Record<VideoCodecChoice, VideoMime[]> = {
+  hevc: ['video/hevc', 'video/avc'],
+  h264: ['video/avc'],
+  av1: ['video/av01', 'video/hevc', 'video/avc'],
+}
 
 export interface CodecEnv {
   ios: boolean
-  /** Android sub 10: Auto rămâne pe profilul camerei, ca până acum */
-  oldAndroid: boolean
-  /** de la modulul nativ, doar Android */
+  /** de la modulul nativ, doar Android; listă goală = nu știm */
   encoders: HwEncoder[]
   /** video HDR 10-bit: H.264 nu îl duce */
   hdr?: boolean
@@ -30,50 +36,59 @@ export interface CodecEnv {
   broken?: readonly string[]
 }
 
+export interface VideoPlan<S extends Size = Size> {
+  /** undefined = nu cerem niciun codec, alege telefonul */
+  mime: VideoMime | undefined
+  fps: VideoFps
+  size: S
+}
+
 const shortSide = (t: Size) => Math.min(t.width, t.height)
 
-/** Codecul cerut camerei; undefined = nu cerem nimic, alege telefonul (cum era înainte). */
-export function pickCodec(choice: VideoCodecChoice, t: Size, env: CodecEnv): VideoMime | undefined {
-  const ok = (mime: VideoMime) => {
-    if (env.broken?.includes(mime) || (mime === 'video/avc' && env.hdr)) return false
-    // toate iPhone-urile pe care merge aplicația au HEVC în cip; AV1 la filmare, niciunul
-    if (env.ios) return mime !== 'video/av01'
-    return env.encoders.some((e) => e.mime === mime && e.maxShortSide >= shortSide(t))
+/**
+ * Ce se cere camerei: întâi codecul ales, apoi H.264, la aceeași rezoluție și aceleași cadre; dacă nu
+ * merge niciunul, 30 de cadre; abia la urmă cea mai mare rezoluție din `smaller` pe care o duce cipul.
+ */
+export function planVideo<S extends Size>(choice: VideoCodecChoice, size: S, fps: VideoFps, env: CodecEnv, smaller: readonly S[] = []): VideoPlan<S> {
+  const chain = CHAIN[choice].filter((m) => !env.broken?.includes(m) && !(m === 'video/avc' && env.hdr))
+  // toate iPhone-urile pe care merge aplicația au H.265 și H.264 în cip; AV1 la filmare, niciunul
+  if (env.ios) return { mime: chain.find((m) => m !== 'video/av01'), fps, size }
+  const find = (t: Size, f: VideoFps) =>
+    chain.find((m) => env.encoders.some((e) => e.mime === m && (f === 60 ? e.maxShortSide60 : e.maxShortSide) >= shortSide(t)))
+  for (const f of fps === 60 ? ([60, 30] as const) : ([30] as const)) {
+    const mime = find(size, f)
+    if (mime) return { mime, fps: f, size }
   }
-  if (choice === 'auto') return !env.oldAndroid && ok('video/hevc') ? 'video/hevc' : undefined
-  const wanted = WANTED[choice]
-  if (ok(wanted)) return wanted
-  return choice === 'av1' && ok('video/hevc') ? 'video/hevc' : undefined
+  const fits = [...smaller].filter((t) => shortSide(t) < shortSide(size)).sort((a, b) => shortSide(b) - shortSide(a)).find((t) => find(t, 30))
+  if (fits) return { mime: find(fits, 30), fps: 30, size: fits }
+  return { mime: undefined, fps: 30, size }
 }
+
+/** H.265 la 4K, în Mbps, pentru 30 și 60 de cadre */
+export const QUALITY_4K: Record<VideoQuality, Record<VideoFps, number>> = {
+  low: { 30: 8, 60: 14 },
+  medium: { 30: 10, 60: 17 },
+  high: { 30: 12, 60: 20 },
+}
+const UHD_PIXELS = 3840 * 2160
+/** cât cere fiecare codec pentru aceeași imagine, față de H.265 */
+const CODEC_FACTOR: Record<VideoMime, number> = { 'video/hevc': 1, 'video/avc': 1.7, 'video/av01': 0.75 }
 
 /**
- * Biți/pixel + un minim, ca la 1080p să nu iasă prea puțin: 4K ≈ 12 / 22 / 35 / 55 Mbps,
- * 1080p ≈ 3 / 6 / 10 / 16 Mbps. Plafon 100 Mbps (encoderele de telefon nu duc mai mult).
+ * Bitrate-ul cerut. Aceeași treaptă la orice rezoluție: scade mai încet decât numărul de pixeli
+ * (puterea 0,75), fiindcă la rezoluții mici fiecare pixel poartă mai mult detaliu. `manualMbps` = exact atât.
  */
-// etichetele (label) se traduc la afișare cu t()
-export const BITRATE_LEVELS: Record<Exclude<VideoBitrate, 'auto'>, { bpp: number; minMbps: number; label: string }> = {
-  low: { bpp: 0.05, minMbps: 2, label: 'Economic' }, // i18n-ignore: tradus la afișare
-  medium: { bpp: 0.09, minMbps: 6, label: 'Standard' }, // i18n-ignore: tradus la afișare
-  high: { bpp: 0.14, minMbps: 10, label: 'Ridicat' }, // i18n-ignore: tradus la afișare
-  max: { bpp: 0.22, minMbps: 16, label: 'Maxim' }, // i18n-ignore: tradus la afișare
-}
-const AV1_SAVES = 0.75
-
-/**
- * Bitrate-ul cerut, la 30 fps; undefined = cât alege telefonul. Auto peste 1080p, cu HEVC sau AV1, e treapta
- * Standard: profilul telefonului e făcut pentru clipuri scurte (48 Mbps la 4K pe Note 8), nu pentru o buclă de o lună.
- */
-export function videoBitRate(level: VideoBitrate, t: Size, mime?: VideoMime): number | undefined {
-  const efficient = mime === 'video/hevc' || mime === 'video/av01'
-  if (level === 'auto' && !(efficient && shortSide(t) > 1080)) return undefined
-  const l = BITRATE_LEVELS[level === 'auto' ? 'medium' : level]
-  if (!l) return undefined
-  const bps = Math.min(100_000_000, Math.max(l.minMbps * 1_000_000, t.width * t.height * 30 * l.bpp))
-  return Math.round(mime === 'video/av01' ? bps * AV1_SAVES : bps)
+export function videoBitRate(q: VideoQuality, plan: VideoPlan, manualMbps = 0): number {
+  if (manualMbps > 0) return manualMbps * 1_000_000
+  const mbps = QUALITY_4K[q][plan.fps] * Math.pow((plan.size.width * plan.size.height) / UHD_PIXELS, 0.75)
+  return Math.round(mbps * CODEC_FACTOR[plan.mime ?? 'video/avc'] * 1_000_000)
 }
 
-/** GB (cum îi arată aplicația, 1024³) pentru o oră de filmat, cu tot cu sunet */
-export const gbPerHour = (bps: number) => ((bps + 128_000) * 3600) / 8 / 1024 ** 3
+/** AAC mono; aceeași cifră e cerută în patch-ul VisionCamera */
+export const AUDIO_BPS = 64_000
+
+/** GB (cum îi arată aplicația, 1024³) pentru o oră de filmat, cu sunet */
+export const gbPerHour = (bps: number) => ((bps + AUDIO_BPS) * 3600) / 8 / 1024 ** 3
 
 /** treptele limitei de stocare: cele mari doar dacă încap pe telefon sau pe card */
 export function loopChoices(base: number[], totalBytes: number, current: number): number[] {
