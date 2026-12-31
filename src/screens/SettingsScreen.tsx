@@ -1045,19 +1045,13 @@ function ThermalSection() {
           <ChoiceRow
             label={tr('Prima treaptă (cald)')}
             value={t.warmC}
-            options={[43, 45, 47, 50].map((c) => ({ value: c, label: `${c} °C` }))}
+            options={[45, 47, 50].map((c) => ({ value: c, label: `${c} °C` }))}
             onChange={(warmC) => set({ warmC })}
           />
         )}
       </Section>
       {t.enabled && (
         <Section title={tr('Protecție termică: avansat')} folded>
-          <ToggleRow
-            label={tr('Avertizare din timp')}
-            hint={tr('Urmărește cât de repede se încălzește telefonul. Dacă în acest ritm ajunge la {t1} °C în mai puțin de 10 minute, primești o avertizare.', { t1 })}
-            value={t.earlyWarning}
-            onChange={(earlyWarning) => set({ earlyWarning })}
-          />
           <ToggleRow
             label={tr('Semne: la 1/s când e cald, oprite când e fierbinte')}
             hint={tr('Recunoașterea semnelor este cea mai solicitantă funcție după înregistrare.')}

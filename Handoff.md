@@ -170,6 +170,10 @@ All the work that started on 2026-12-21 and is on `main`:
 
 ## Not tested on a phone
 
+Waiting on branch `claude/project-thread-9gookj`, not on `main`:
+
+- **Heat alert only from 45 °C** (asked for by the owner on 2026-12-31): the *phone is heating up* alert appeared at 29 °C because it guessed from the heating rate; it is gone, with its setting. At 45 °C on the battery sensor the app switches to 1080p by itself, as before, now with a red alert that says so. *First step* starts at 45 °C (43 moves to 45). An Android phone that does not report its temperature reacts only to the system's emergency state. To check on a phone: the alert and the switch to 1080p on a really hot phone, and back after cooling.
+
 From the latest pushes:
 
 - **Smaller 4K recording** (after build 159; asked for by the owner on 2026-12-31, so that 4K fits 30 days): quality Low / Medium / High at any resolution, under *Advanced* H.265 (default) / H.264 / AV1, 30 / 60 fps and a bitrate set by hand; 4K H.265 is 8 / 10 / 12 Mbps at 30 fps and 14 / 17 / 20 at 60. Night clips get 50% more bitrate by themselves (*Clearer at night*), from the next clip, without stopping. Automatic fallback to H.264, then 30 fps, then a smaller size. Sound is AAC mono 64 kbps. Bitrate levels work on iPhone for the first time; storage limit up to 1 TB. The old `videoBitrate` moves to `videoQuality` (Auto and Standard become Medium, Economy Low, High and Max High). Emulators have no hardware encoder, so no H.265, AV1 or 60 fps clip was recorded yet. To check on a phone: 4K starts at 30 and 60 fps, plates by day and at night on each level, that the Mbps written really rise at dusk (`cerut` and `scris:` in the log), no lost frames between clips, sound, export with overlay, Rear + Front, heat over a long drive, an Android 7 phone; the debug log line `codec … scris:` gives the real codec, fps and Mbps. Known and not fixed: on iPhone a crash loses the clip being written. See [docs/recording.md](docs/recording.md#resolution-codec-and-bitrate).

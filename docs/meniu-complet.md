@@ -529,10 +529,9 @@ Cod: `src/screens/ObdScreen.tsx`.
 | Setare | Ce face | Opțiuni | Implicit | Cheie |
 |---|---|---|---|---|
 | Protejează telefonul la căldură | | | da | `thermal.enabled` |
-| Prima treaptă (cald) | Doar Android. Următoarele trepte vin la +3, +7 și +10 °C | 43, 45, 47, 50 °C | 45 °C | `thermal.warmC` |
-| *Avansat (pliat):* Avertizare din timp | | | da | `thermal.earlyWarning` |
-| Semne: la 1/s când e cald, oprite când e fierbinte | | | da | `thermal.pauseSigns` |
-| Reduce sarcina | Coboară rezoluția și luminozitatea | | da | `thermal.lowerLoad` |
+| Prima treaptă (cald) | Doar Android. Următoarele trepte vin la +3, +7 și +10 °C | 45, 47, 50 °C | 45 °C | `thermal.warmC` |
+| *Avansat (pliat):* Semne: la 1/s când e cald, oprite când e fierbinte | | | da | `thermal.pauseSigns` |
+| Reduce sarcina | Coboară rezoluția la 1080p, cu alertă pe ecran, și luminozitatea | | da | `thermal.lowerLoad` |
 | Urgență: oprirea înregistrării | | | da | `thermal.stopAtCritical` |
 | Repornește după răcire | | | da | `thermal.resumeWhenCool` |
 

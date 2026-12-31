@@ -222,7 +222,8 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const mic = useMicrophonePermission()
   // protecție termică pe temperatura reală (useThermalGuard): cald (45 °C) -> max 1080p, semne la 1/s,
   // ecran 30%; fierbinte -> semne oprite, ecran la minim; critic -> alertă; urgență -> oprire, repornire după răcire
-  const thermal = useThermalGuard(settings.thermal)
+  const above1080 = useRef(false)
+  const thermal = useThermalGuard(settings.thermal, above1080)
   const thermalOn = settings.thermal.enabled && settings.thermal.lowerLoad
   // plafonul de 1080p se aplică abia după ce segmentul curent s-a închis (vezi „trecerea pe 1080p” mai jos)
   const [thermalHot, setThermalHot] = useState(false)
@@ -2020,6 +2021,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   const wantHot = thermalOn && thermal.level >= 1
   // plafonul schimbă ceva doar peste 1080p sau cu stabilizarea pornită; altfel nu oprim filmarea degeaba
   const hotMatters = Math.min(coldTarget.width, coldTarget.height) > 1080 || (settings.sensors.stabilization && !detect && !isDual)
+  above1080.current = Math.min(coldTarget.width, coldTarget.height) > 1080
   const hotSwitch = useRef<{ target: boolean; phase: 'stopping' | 'restart' } | null>(null)
   useEffect(() => {
     if (hotSwitch.current || wantHot === thermalHot) return

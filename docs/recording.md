@@ -165,16 +165,16 @@ If the app is killed during a drive (swiped away, dead battery, stopped by the s
 
 ## Thermal protection 🧪
 
-Based on battery temperature (iPhone: system thermal state). Steps relative to *First step* (43 / 45 / 47 / 50 °C, default 45):
+Based on battery temperature (iPhone: system thermal state). Steps relative to *First step* (45 / 47 / 50 °C, default 45; nothing is said or changed below 45):
 
 | Step | Default | What happens |
 |---|---|---|
-| Warm | 45 °C | max 1080p, no stabilization, signs 1/s, screen 30 %, Live 1 frame/s |
+| Warm | 45 °C | error alert on screen, max 1080p, no stabilization, signs 1/s, screen 30 %, Live 1 frame/s |
 | Hot | 48 °C | signs off, screen 15 %, Live without video |
 | Critical | 52 °C | Telegram warning |
 | Emergency | 55 °C | safe stop, restart below 50 °C |
 
-2 °C hysteresis. The system thermal status only matters at emergency and above 48 °C. Touching the screen cancels the dimming for 1 minute.
+2 °C hysteresis. The resolution comes back by itself after cooling. There is no early warning any more: it guessed from the heating rate and could appear at 29 °C (removed on 2026-12-31). The system thermal status only matters at emergency and above 48 °C. Touching the screen cancels the dimming for 1 minute.
 
 ## Screen and battery
 
