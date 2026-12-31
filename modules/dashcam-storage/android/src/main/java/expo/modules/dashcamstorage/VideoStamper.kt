@@ -293,8 +293,9 @@ class VideoStamper(
       .build()
 
     // ieșirea pleacă din telefon (export / Telegram): H.264 SDR, nu HEVC/HDR ca originalul 4K;
-    // H.264 cere ~1,4× bitrate-ul HEVC pentru aceeași calitate
-    val br = if (bitrate > 0) minOf(bitrate * 7 / 5, 60_000_000) else 0
+    // H.264 cere ~1,4× bitrate-ul HEVC pentru aceeași calitate, ~1,9× pe cel AV1
+    val av1 = try { probeVideo(input).mime == "video/av01" } catch (_: Exception) { false }
+    val br = if (bitrate > 0) minOf(if (av1) bitrate / 10 * 19 else bitrate * 7 / 5, 60_000_000) else 0
     ShareExport(context, input, output, br, buildItem = { item }, onDone = onDone).start()
   }
 }

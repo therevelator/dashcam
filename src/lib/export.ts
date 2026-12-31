@@ -60,10 +60,10 @@ export async function shareableVideo(uri: string): Promise<string> {
   const name = (src.split('/').pop() ?? 'clip').replace(/\.(mp4|mov)$/i, '')
   const out = new File(dir, `${name}_h264.mp4`)
   if (out.exists) out.delete()
-  // H.264 are nevoie de ~1,4× bitrate-ul HEVC; fără bitrate citit, ~12 Mbps la 1080p scalat cu pixelii
+  // H.264 are nevoie de ~1,4× bitrate-ul HEVC (~1,9× pe cel AV1); fără bitrate citit, ~12 Mbps la 1080p scalat cu pixelii
   const px = Math.max(1, p.width * p.height)
   const guess = Math.round((12_000_000 * px) / (1920 * 1080))
-  const bitrate = Math.min(60_000_000, Math.max(4_000_000, p.bitrate > 0 ? Math.round(p.bitrate * 1.4) : guess))
+  const bitrate = Math.min(60_000_000, Math.max(4_000_000, p.bitrate > 0 ? Math.round(p.bitrate * (p.mime === 'video/av01' ? 1.9 : 1.4)) : guess))
   try {
     await trimVideo(src, toPath(out.uri), 0, 0, 2160, bitrate)
   } catch (e) {

@@ -7,7 +7,7 @@ import { adoptRecording, type ClipPlace, enforceLoopLimit, enforceParkingLimit, 
 import { claimClip, isProtected, protectClip, releaseClip, unprotectClip } from '../lib/protect'
 import { writeTrack } from '../lib/track'
 import { devSegmentClosed } from '../lib/devMetrics'
-import { frameStats } from '../../modules/dashcam-storage/src'
+import { frameStats, probeVideo } from '../../modules/dashcam-storage/src'
 import { toPath, toUri } from '../lib/storage-paths'
 import { whenHashed } from '../lib/integrity'
 import { File } from 'expo-file-system'
@@ -23,6 +23,7 @@ interface Segment {
   locked: boolean
   /** momentul în care a pornit înregistrarea (pentru traseu și ștampilă) */
   startedAt: number
+  configKey: string
 }
 
 interface Options {
@@ -104,6 +105,19 @@ const TELL_STUCK_ROUNDS = 6
 const GUARD_MS = 2_000
 const SILENT_MS = 10_000
 const NOT_READY_MS = 20_000
+
+/** configurația al cărei clip a fost deja verificat */
+let codecLogged = ''
+/** ce a ieșit de fapt din encoder, o dată pe configurație: codecul cerut și cel scris pot fi diferite */
+function logCodec(path: string, ms: number, configKey: string) {
+  if (codecLogged === configKey || ms < HEALTHY_SEGMENT_MS) return
+  codecLogged = configKey
+  try {
+    const p = probeVideo(toPath(path))
+    const mbps = ((new File(toUri(path)).size ?? 0) * 8) / ms / 1000
+    debugLog('I', 'codec', `scris: ${p ? `${p.mime} ${p.width}×${p.height}${p.hdr ? ' HDR' : ''}` : '?'}, ${mbps.toFixed(1)} Mbps`)
+  } catch {}
+}
 
 const hasNoData = (path: string) => {
   try {
@@ -246,6 +260,7 @@ export function useLoopRecorder(opts: Options) {
         recPath: recorder.filePath || path,
         locked: Date.now() < lockUntil.current,
         startedAt: Date.now(),
+        configKey: o.configKey,
       }
       markActive(seg.path)
       markActive(seg.recPath)
@@ -334,6 +349,7 @@ export function useLoopRecorder(opts: Options) {
       if (seg.locked || isProtected(path)) void exportClip(path, seg.id === eventSegId.current)
       const ranMs = Date.now() - seg.startedAt
       debugLog('D', 'filmare', `segment ${seg.id} închis după ${Math.round(ranMs / 1000)} s`, path.split('/').pop())
+      logCodec(path, ranMs, seg.configKey)
       const ours = stoppedByUs.current.delete(seg.id)
       if (ranMs >= HEALTHY_SEGMENT_MS) {
         failures.current = 0

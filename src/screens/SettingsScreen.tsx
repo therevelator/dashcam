@@ -3,7 +3,7 @@ import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useSta
 import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from 'expo-sensors'
 import { POTHOLE_THRESHOLDS } from '../lib/potholeDetector'
 import { Alert, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native'
-import { dualUnsupportedReason, live } from '../../modules/dashcam-storage/src'
+import { dualUnsupportedReason, live, videoEncoders } from '../../modules/dashcam-storage/src'
 import { liveKey, liveUrls, linkLines, publicLinks, resetLiveKey } from '../hooks/useLive'
 import { DETECTION_KIND } from '../hooks/useParkingDetector'
 import { testBeep } from '../hooks/useSpeedAlert'
@@ -29,13 +29,13 @@ import {
   RESOLUTION_PRESETS,
   resolutionLabel,
   resolveCameraOption,
+  resolveVideoTarget,
   supportedPresets,
 } from '../lib/cameras'
 import {
   activeMode,
   applyHudPreset,
   isDayNight,
-  BITRATE_LEVELS,
   type Mode,
   DECK_OBD_OPTIONS,
   type GaugeTheme,
@@ -46,9 +46,8 @@ import {
   updateMode,
   updateSettings,
   useSettings,
-  type VideoBitrate,
-  videoBitRate,
 } from '../lib/settings'
+import { BITRATE_LEVELS, CODEC_NAMES, gbPerHour, type HwEncoder, loopChoices, pickCodec, type VideoBitrate, videoBitRate, type VideoCodecChoice, type VideoMime } from '../lib/videoCodec'
 import { formatBytes, listLoopClips, requestGalleryPermission, sdProblem, sdVolume } from '../lib/storage'
 import { TelegramClient } from '../lib/telegramClient'
 import { clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
@@ -379,12 +378,48 @@ function useSysIssues() {
   return sysIssues
 }
 
+/** Codecul cu care se filmează la condus, la rezoluția aleasă, și cât ocupă o oră (null = bitrate-ul îl alege telefonul). */
+function useFilming(mode: Mode | undefined, encoders: HwEncoder[]) {
+  const s = useSettings()
+  const devices = useCameraDevices()
+  const pair = useDualPair()
+  const isDual = mode?.cameraKey === DUAL_KEY && !!pair
+  const device = isDual ? pair!.back : resolveCameraOption(listCameraOptions(devices), mode?.cameraKey ?? '')?.device
+  if (!mode || !device) return null
+  const size = resolveVideoTarget(device, mode.videoResolution)
+  const mime = pickCodec(s.videoCodec, size, {
+    ios: Platform.OS === 'ios',
+    oldAndroid: IS_OLD_ANDROID,
+    encoders,
+    hdr: s.exposureCtl.hdrVideo,
+    broken: s.codecsBroken,
+  })
+  // cu două camere telefonul poate coborî rezoluția la pornire: nu dăm o cifră pe care n-o știm
+  const bps = isDual ? undefined : videoBitRate(s.videoBitrate, size, mime)
+  return { mime, gbh: bps ? gbPerHour(bps) : null }
+}
+const drivingMode = (modes: Mode[], activeId: string) => modes.find((m) => m.id === activeId && !m.isParking) ?? modes.find((m) => !m.isParking)
+
+/** cât ține bucla și cât loc cer 30 de zile, la o oră de condus pe zi */
+function loopHint(gbh: number | null | undefined, loopGb: number): string {
+  if (!gbh) return ''
+  const h = loopGb / gbh
+  return ' ' + tr('La calitatea de acum, o oră de filmat ocupă cam {gb} GB, deci limita ține cam {h} ore. Pentru 30 de zile cu câte o oră de condus îți trebuie cam {need} GB.', {
+    gb: num(gbh, 1),
+    h: h < 10 ? num(h, 1) : Math.round(h),
+    need: Math.ceil((gbh * 30) / 10) * 10,
+  })
+}
+
 /** Tot ce trebuie știut ca să filmeze: restul merge singur (Filmare: avansat, pentru cine vrea altfel). */
 function FilmingSection() {
   useLang()
   const s = useSettings()
   const a = s.autoRecord
-  const mode = s.modes.find((m) => m.id === s.activeModeId && !m.isParking) ?? s.modes.find((m) => !m.isParking)
+  const mode = drivingMode(s.modes, s.activeModeId)
+  const encoders = useMemo(() => videoEncoders(), [])
+  const filming = useFilming(mode, encoders)
+  const totalBytes = useMemo(() => Math.max(Paths.totalDiskSpace, s.storageLocation === 'sd' ? sdVolume()?.totalBytes ?? 0 : 0), [s.storageLocation])
   const loopUsed = useMemo(() => listLoopClips().reduce((x, c) => x + c.size, 0), [])
   const android = Platform.OS === 'android'
   return (
@@ -413,9 +448,9 @@ function FilmingSection() {
       {mode && <LoopLengthRow mode={mode} label={tr('Durata unui clip din buclă')} />}
       <ChoiceRow
         label={tr('Limita de stocare')}
-        hint={tr('Folosit acum: {0}. Cele mai vechi clipuri se șterg automat.', { 0: formatBytes(loopUsed) })}
+        hint={tr('Folosit acum: {0}. Cele mai vechi clipuri se șterg automat.', { 0: formatBytes(loopUsed) }) + loopHint(filming?.gbh, s.loopGb4k)}
         value={s.loopGb4k}
-        options={Array.from(new Set([4, 8, 16, 32, 64, 128, s.loopGb4k])).sort((x, y) => x - y).map((v) => ({ value: v, label: `${v} GB` }))}
+        options={loopChoices([4, 8, 16, 32, 64, 128], totalBytes, s.loopGb4k).map((v) => ({ value: v, label: `${v} GB` }))}
         onChange={(v) => updateSettings((x) => ({ ...x, loopGb4k: v, loopGb1080: v }))}
       />
       <ChoiceRow
@@ -465,14 +500,38 @@ function RecordingSection() {
   const s = useSettings()
   const n = s.sensors
   const set = setSensors
+  const android = Platform.OS === 'android'
+  const encoders = useMemo(() => videoEncoders(), [])
+  const filming = useFilming(drivingMode(s.modes, s.activeModeId), encoders)
+  const mime = filming?.mime
+  const has = (m: string) => encoders.some((e) => e.mime === m)
+  // ce nu face cipul nu apare; codecul ales rămâne în listă, ca să se vadă
+  const codecs: { value: VideoCodecChoice; label: string; detail: string }[] = [
+    { value: 'auto', label: tr('Auto'), detail: tr('recomandat') },
+    ...(!android || has('video/hevc') ? [{ value: 'hevc' as const, label: 'HEVC (H.265)', detail: tr('mult mai mic ca H.264') }] : []),
+    ...(has('video/av01') ? [{ value: 'av1' as const, label: 'AV1', detail: tr('cel mai mic') }] : []),
+    { value: 'h264', label: 'H.264', detail: tr('merge oriunde') },
+  ]
+  if (!codecs.some((c) => c.value === s.videoCodec)) codecs.push({ value: s.videoCodec, label: s.videoCodec.toUpperCase(), detail: tr('nu merge pe telefonul ăsta') })
   return (
     <Section title={tr('Calitate')}>
       <ChoiceRow
+        label={tr('Codec video')}
+        hint={
+          tr('HEVC ține aceeași imagine ca H.264 la cam jumătate din loc, iar AV1 cu încă un sfert mai puțin. Auto = HEVC dacă îl face cipul telefonului. Dacă nu pornește camera cu el, se revine singur la codecul telefonului. Ce trimiți din Android iese tot H.264. Schimbarea repornește înregistrarea.') +
+          (filming ? ' ' + tr('Acum: {0}.', { 0: mime ? CODEC_NAMES[mime] : tr('cum alege telefonul') }) : '') +
+          (s.codecsBroken?.length ? ' ' + tr('Nu a pornit pe telefonul ăsta: {0}. Alege-l din nou ca să mai încerci.', { 0: s.codecsBroken.map((m) => CODEC_NAMES[m as VideoMime] ?? m).join(', ') }) : '')
+        }
+        value={s.videoCodec}
+        options={codecs}
+        onChange={(videoCodec) => updateSettings((x) => ({ ...x, videoCodec, codecsBroken: undefined }))}
+      />
+      <ChoiceRow
         label={tr('Calitate video (bitrate)')}
-        hint={tr('Mai mare = imagine mai curată (numere, detalii în mișcare), dar clipuri mai mari și bucla ține mai puține minute. Auto = cât alege telefonul. Se aplică la următorul clip (înregistrarea repornește). Pe Android 9 și mai vechi, peste 1080p, plafonul rămâne 35 Mbps.')}
+        hint={tr('Mai mare = imagine mai curată (numere, detalii în mișcare), dar clipuri mai mari și bucla ține mai puține minute. Auto = cât alege telefonul, iar peste 1080p cu HEVC sau AV1, treapta Standard. Cu AV1 treptele sunt cu un sfert mai mici. Se aplică la următorul clip (înregistrarea repornește). Pe Android 9 și mai vechi, peste 1080p, plafonul rămâne 35 Mbps.')}
         value={s.videoBitrate}
         options={[
-          { value: 'auto' as const, label: tr('Auto'), detail: tr('telefonul') },
+          { value: 'auto' as const, label: tr('Auto'), detail: tr('recomandat') },
           ...(Object.keys(BITRATE_LEVELS) as Exclude<VideoBitrate, 'auto'>[]).map((k) => ({
             value: k,
             label: tr(BITRATE_LEVELS[k].label),

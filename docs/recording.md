@@ -76,10 +76,27 @@ The tap window is 250 / 350 / 500 ms (`tapWindowMs`). Known open issue: on some 
 - **Rear + Front** (multi-cam): road full screen, cabin in a small window you can drag (`pipPos`, separate for portrait and landscape). Two clips (`…_FATA.mp4` for the front). Only on phones that support concurrent cameras; resolutions come from what the phone reports (`SCALER_MANDATORY_CONCURRENT_STREAM_COMBINATIONS`), with a safe fallback. If it is missing, the app says why.
 - If the app crashes on a chosen camera, the next start falls back to the default rear camera with a message (`src/lib/cameraBoot.ts`).
 
-## Resolution and bitrate
+## Resolution, codec and bitrate
 
 - 720p / 1080p / 2K / 4K / 8K or *Native max*; only what the camera supports is selectable.
-- Bitrate (`videoBitrate`): Auto / Economy / Standard / High / Max (0.05 / 0.09 / 0.14 / 0.22 bits per pixel, minimum 2 / 6 / 10 / 16 Mbps, cap 100 Mbps). Old Android above 1080p is capped at 35 Mbps. 🧪
+- **Codec** 🧪 (`videoCodec`, *Settings → Recording: advanced → Video codec*): Auto / HEVC / AV1 / H.264, chosen in `pickCodec` (`src/lib/videoCodec.ts`, checked by `tools/storage/check_codec.mts`). The container is MP4 for all.
+  - **Auto** is HEVC when the phone's chip encodes it at the chosen resolution and 30 fps (`VideoEncoders.kt`; software encoders never count). Otherwise nothing is asked for and the phone decides, as before: CameraX takes the codec of the camera profile and H.264 when there is none. On Android 9 and older Auto also leaves it to the phone.
+  - **AV1** is listed only on phones that encode it in hardware (Android 14+; Pixel with Tensor G3 or newer at the time of writing). No iPhone records it.
+  - **If the camera does not start with the codec**, or the recorder stays stuck twice, recording goes on with the phone's codec, with a message. After 10 s of good recording the codec is remembered as not working (`codecsBroken`); picking a codec in Settings tries again. On iPhone a refused codec or bitrate falls back inside the recorder.
+  - The debug log (tag `codec`) says what was asked for, what the chip can do and, after the first clip, what was written: codec, size, measured Mbps.
+  - Android goes through `Recorder.Builder.setVideoMimeType`, iPhone through the writer settings, both from the `videoMimeType` option added in the VisionCamera patch.
+- **What 4K takes** (GB as the app shows them, 30 fps, with sound):
+
+  | 4K | Mbps | One hour | 30 days, 1 h a day | 30 days, 2 h a day |
+  |---|---|---|---|---|
+  | phone profile measured on a Note 8 | 48 | 20.2 GB | 605 GB | 1210 GB |
+  | HEVC Standard (Auto) | 22 | 9.4 GB | 283 GB | 566 GB |
+  | AV1 Standard | 17 | 7.1 GB | 213 GB | 426 GB |
+  | HEVC Economy | 12 | 5.3 GB | 158 GB | 316 GB |
+  | AV1 Economy | 9 | 4.0 GB | 119 GB | 238 GB |
+
+  Rear + Front adds the second camera. Filming 24 hours a day for 30 days at 4K would take several TB with any codec; Parking films only events. *Storage limit* goes up to 256 / 512 / 1024 GB on phones or cards that large, and its hint says how many hours fit and what 30 days need.
+- Bitrate (`videoBitrate`): Auto / Economy / Standard / High / Max (0.05 / 0.09 / 0.14 / 0.22 bits per pixel, minimum 2 / 6 / 10 / 16 Mbps, cap 100 Mbps). Auto is the phone's choice, except above 1080p with HEVC or AV1, where it is Standard. AV1 levels are a quarter lower. On iPhone the level had no effect until this change: the recorder ignored it. Old Android above 1080p is capped at 35 Mbps. 🧪
 - Sign analysis runs at background priority (`LowPriority.hpp` in the fast-tflite patch) and at most ~10 camera frames per second are converted to RGB, so the encoder keeps its share of a slow processor. 🧪
 - Old Android (API < 29) at more than 1080p uses a lighter pipeline (photo 2160×2880, signs from preview, no stabilization) to avoid stutter.
 

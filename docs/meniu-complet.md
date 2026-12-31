@@ -103,7 +103,7 @@ Conținutul lor e în capitolul 6. „Înapoi” revine în meniu.
 | Auto-resume | Reia filmarea la plecare, în cel mult 30 de minute de la oprire. Pe Android merge și cu altă aplicație în față sau cu ecranul stins | | da | `autoRecord.resume` |
 | Calitatea filmării | Rezoluția la condus (Zi și Noapte). Cu două camere, maximum 1080p | 720p, 1080p, 2K, 4K, 8K (doar cele suportate), Maximă nativă | maximă | `modes[].videoResolution` |
 | Durata unui clip din buclă | Clipurile se suprapun cu o secundă | 1, 3, 5 min | 3 min | `modes[].segmentSec` |
-| Limita de stocare | O singură limită, la orice rezoluție. Cele mai vechi clipuri se șterg singure | 4, 8, 16, 32, 64, 128 GB | 16 GB | `loopGb4k` = `loopGb1080` |
+| Limita de stocare | O singură limită, la orice rezoluție. Cele mai vechi clipuri se șterg singure | 4, 8, 16, 32, 64, 128 GB, plus 256, 512, 1024 pe telefoanele sau cardurile care le au | 16 GB | `loopGb4k` = `loopGb1080` |
 | Baterie minimă | Sub prag, fără încărcător, filmarea se oprește și nu pornește | 5, 10, 15, 20% | 10% | `minBatteryPct` |
 
 #### 2.2 Impact și salvare
@@ -216,7 +216,8 @@ Conținutul lor e în capitolul 6. „Înapoi” revine în meniu.
 
 | Setare | Ce face | Opțiuni | Implicit | Cheie |
 |---|---|---|---|---|
-| Calitate video (bitrate) | Cât de mari și de clare ies fișierele. La 4K, treptele înseamnă aproximativ 12, 22, 35, 55 Mbps; la 1080p, 3, 6, 10, 16 | Auto, Economic, Standard, Ridicat, Maxim | Auto | `videoBitrate` |
+| Codec video | Cât de bine se comprimă filmarea. Auto = HEVC dacă îl face cipul telefonului; AV1 apare doar pe telefoanele care îl fac în cip | Auto, HEVC (H.265), AV1, H.264 | Auto | `videoCodec` |
+| Calitate video (bitrate) | Cât de mari și de clare ies fișierele. La 4K, treptele înseamnă aproximativ 12, 22, 35, 55 Mbps (la AV1 cu un sfert mai puțin); la 1080p, 3, 6, 10, 16. Auto = cât alege telefonul, iar peste 1080p cu HEVC sau AV1, Standard | Auto, Economic, Standard, Ridicat, Maxim | Auto | `videoBitrate` |
 | Stabilizare video | Netezește tremuratul | | da (nu pe Android sub 10) | `sensors.stabilization` |
 | Poze la rezoluția maximă a senzorului | Pozele ies la maximul camerei | | da | `photoMaxResolution` |
 

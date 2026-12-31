@@ -75,6 +75,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 - **Leftovers of Offroad kept on purpose:** the phone folder `offroad-map`, release `offroad-map-ro-v1`, `tools/offroad-map`, `tools/offroad-relief` and their workflows (phones already have the file, and Overland downloads the same one); the `offroad` mark in the journal (`src/lib/journal.ts`), which keeps old Offroad tracks out of trips, score and the day report; clips named `OffRoad_`, which count as driving clips. Everything else about Offroad was removed at the owner's request: do not bring it back.
 - **Every `Modal` uses `ALL_ORIENTATIONS`**, otherwise iOS crashes in locked landscape.
 - **`LumaSampler.swift` and `LumaRequest.swift` talk through notifications** (`DashcamLumaWant`, `DashcamLuma`), because the two native modules do not see each other. Rename both sides together.
+- **The codec reaches the recorder through a field we added to a generated bridge** (`videoMimeType` in `VideoOutputOptions`, five files under `nitrogen/generated` in the VisionCamera patch). When upgrading VisionCamera, add it again in all of them. From CameraX 1.8 a codec without a hardware encoder stops the camera from binding.
 - **Exposure is in EV on both platforms** only because of `ExposureEv.kt` in the VisionCamera patch. When upgrading VisionCamera, check that Android still converts EV to the CameraX index.
 - **After regenerating a patch, compare it with the old one.** Edit `patches/` by hand or check that every older file is still in it: an outdated `node_modules` silently drops fixes (it once lost the iPhone light measurement).
 - **Two recorders at once on Android** work only through `LoopRecording.kt` in the VisionCamera patch, which plugs its own muxer into CameraX's `Recorder` (a library-internal interface). When upgrading CameraX or VisionCamera, check that it still compiles and run the `joints` step in `tools/e2e/run.py`.
@@ -167,6 +168,10 @@ All the work that started on 2026-12-21 and is on `main`:
 - **CI:** check scripts for pitch and roll, the map and the route, secrets, the Live page and the public Live links; a check for `PreviewView` in the APK.
 
 ## Not tested on a phone
+
+Waiting on branch `claude/project-thread-9gookj`, not on `main`:
+
+- **HEVC / AV1 recording** (asked for by the owner on 2026-12-31, so that 4K fits 30 days): *Video codec* in *Recording: advanced*, Auto = HEVC when the chip has it, *Auto* bitrate above 1080p is now 22 Mbps instead of the phone's own, bitrate levels work on iPhone for the first time, storage limit up to 1 TB with an estimate for 30 days, fallback to the phone's codec. Emulators have no hardware encoder, so no HEVC or AV1 clip was recorded yet. To check on a phone: that recording starts at 4K, no lost frames between clips, export with overlay, Rear + Front, heat over a long drive; the debug log line `codec … scris:` gives the real codec and Mbps. See [docs/recording.md](docs/recording.md#resolution-codec-and-bitrate).
 
 From the latest pushes:
 

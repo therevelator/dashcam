@@ -1,4 +1,5 @@
 import * as Location from 'expo-location'
+import { Paths } from 'expo-file-system'
 import * as MediaLibrary from 'expo-media-library'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
@@ -13,6 +14,7 @@ import { PROBE_SEC, runProbe } from '../lib/probe'
 import { applyRole, type Role, roleValues, undoRole } from '../lib/role'
 import { getSettings, updateSettings, useSettings } from '../lib/settings'
 import { storageStatus } from '../lib/storage'
+import { loopChoices } from '../lib/videoCodec'
 import { checkSystem, type SystemCheck } from '../lib/systemStatus'
 import { TelegramConnect } from './SettingsScreen'
 
@@ -352,7 +354,7 @@ function OptionsStep({ next }: { next: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const setSound = (recordAudio: boolean) => updateSettings((x) => ({ ...x, setupSound: true, modes: x.modes.map((m) => ({ ...m, recordAudio })) }))
-  const loops = Array.from(new Set([8, 16, 32, 64, 128, s.loopGb4k])).sort((a, b) => a - b)
+  const loops = loopChoices([8, 16, 32, 64, 128], Paths.totalDiskSpace, s.loopGb4k)
   return (
     <>
       <Head title={t('Cum vrei să filmeze')}>{t('Filmarea pornește singură când pleci. Restul e deja pus, potrivit pentru telefonul ales.')}</Head>

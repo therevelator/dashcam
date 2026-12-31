@@ -27,7 +27,7 @@ What changes during a drive, without opening the menu. Everything is saved and i
 | | *Impact and saving* | impact sensitivity (driving, Parking), accident detection, double / triple tap, seconds after the event |
 | | *Storage* 🧪 | internal memory or SD card, space for parking clips, minimum free space, gallery copy, how long data is kept |
 | | *Export and privacy* | overlay for clips and photos, plate blur, sound, clip fingerprints |
-| | *Recording: advanced* 🧪 | modes, automatic night mode, bitrate, stabilization, photos, exposure, horizon level, *Advanced* |
+| | *Recording: advanced* 🧪 | modes, automatic night mode, codec, bitrate, stabilization, photos, exposure, horizon level, *Advanced* |
 | At the wheel | *Speed, limits and signs* | alerts off, speed beep, one tolerance for map and signs, map limit, sign recognition |
 | | *Log and score* | trip log, trip summary, braking, acceleration, potholes, barometer, fatigue, car axis under *Advanced* |
 | | *Navigation* 🧪 | link to the place and trail search, on the camera screen; not shown in Parking |
