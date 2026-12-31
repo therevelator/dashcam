@@ -292,11 +292,18 @@ async function getAlbum(): Promise<Album | null> {
   return albumPromise
 }
 
+/**
+ * De la Android 11 aplicația scrie în galerie și își vede propriile fișiere fără nicio permisiune. Accesul la
+ * pozele omului (READ_MEDIA_*) nu se cere: nu ne trebuie, iar Google Play îl dă doar aplicațiilor de tip galerie.
+ */
+export const galleryNeedsPermission = Platform.OS === 'ios' || Number(Platform.Version) < 30
+
 /** Galeria telefonului e doar o copie opțională: fără permisiune o sărim în tăcere. */
-async function hasGalleryPermission() {
+export async function hasGalleryPermission(): Promise<boolean> {
+  if (!galleryNeedsPermission) return true
   try {
     // iOS: albumul IronGate Drive cere acces complet la Poze, nu doar „adăugare”
-    return (await getPermissionsAsync(Platform.OS === 'android')).granted
+    return (await getPermissionsAsync(false)).granted
   } catch {
     return false
   }
@@ -304,8 +311,9 @@ async function hasGalleryPermission() {
 
 /** Cere accesul la galerie (când pornești copia din Setări). */
 export async function requestGalleryPermission(): Promise<boolean> {
+  if (!galleryNeedsPermission) return true
   try {
-    return (await requestPermissionsAsync(Platform.OS === 'android')).granted
+    return (await requestPermissionsAsync(false)).granted
   } catch {
     return false
   }

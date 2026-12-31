@@ -132,6 +132,43 @@ jobs:
           path: IronGateDrive-test.apk
           retention-days: 14
 
+  # Google Play: AAB cu id-ul din magazin (app.config.js) și fără modul Supraveghere. Se face și fără cheie, ca să vedem
+  # că merge; Play îl primește doar semnat cu cheia de încărcare (docs/play-store.md). Nu intră în release-ul public.
+  play:
+    needs: typecheck
+    runs-on: ubuntu-latest
+    env:
+      EXPO_PUBLIC_PLAY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - name: Build AAB (și APK, din care se citește manifestul)
+        working-directory: android
+        run: ./gradlew bundleRelease assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+      - name: Permisiuni, id, versiune și pagini de 16 KB, ca la Google Play
+        run: bash tools/play/check_aab.sh android/app/build/outputs/bundle/release/app-release.aab android/app/build/outputs/apk/release/app-release.apk
+      - name: Semnează AAB-ul cu cheia de încărcare
+        env:
+          KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+        run: bash tools/play/sign_aab.sh android/app/build/outputs/bundle/release/app-release.aab IronGateDrive-play
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IronGateDrive-play
+          path: IronGateDrive-play*.aab
+          if-no-files-found: error
+
   ios:
     needs: typecheck
     runs-on: macos-latest

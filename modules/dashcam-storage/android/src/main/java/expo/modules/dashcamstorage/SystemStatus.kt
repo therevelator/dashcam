@@ -46,8 +46,8 @@ object SystemStatus {
     val pkg = Uri.parse("package:${ctx.packageName}")
     val candidates: List<Intent> = when (kind) {
       "battery" -> listOf(
-        // dialogul direct „Permiteți să ruleze în fundal?”; unele ROM-uri îl ascund, atunci lista
-        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg),
+        // lista telefonului, nu dialogul direct: acela cere o permisiune pe care Google Play o dă doar
+        // aplicațiilor care nu pot merge altfel, iar noi avem serviciul de prim-plan
         Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg),
       )
