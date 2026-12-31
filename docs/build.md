@@ -26,6 +26,7 @@ On every push to `main`:
 | `typecheck` | TypeScript + i18n check (warning only) |
 | `android` | `IronGateDrive.apk`: release, installs directly; signed with the Expo debug key, or with your own key if the secrets below exist |
 | `android-test` | `IronGateDrive-test.apk` with developer mode, artifact only (14 days) |
+| `play` | `IronGateDrive-play.aab` for Google Play, id `ie.irongate.drive`, artifact only; see [play-store.md](play-store.md) |
 | `ios` | `IronGateDrive-unsigned.ipa` |
 | `release` | GitHub release `build-N` with the APK and IPA |
 

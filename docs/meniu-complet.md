@@ -625,7 +625,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 - Apăsare lungă pe pictograma aplicației: Start / Stop, Salvează clipul, Mod Parcare.
 - Bara de navigare (`src/components/NavFrame.tsx`): Cameră, Condus, OBD, Călătorii, Clipuri, Setări. Pe telefon apare doar pe Panoul de bord și pe Ecranul OBD, pe tabletă pe aproape toate ecranele.
 
-**La prima pornire:** limba, apoi permisiunile (cameră, microfon, galerie, locație, notificări), apoi Stare sistem o singură dată.
+**La prima pornire:** limba, apoi permisiunile (cameră, microfon, galeria doar până la Android 10, locație, notificări), apoi Stare sistem o singură dată.
 
 ## 6. Ecranul Înregistrări
 

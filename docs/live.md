@@ -9,7 +9,7 @@ Watch the car's camera and telemetry in any browser. Android only for video (iPh
 - `LiveServer.kt` serves a page (`LivePage.kt`, Drive theme), an MJPEG stream (`/stream`) and the state (`/state`) on the phone. The link carries a random key that becomes a cookie.
 - **Video transport** 🧪: the page reads `/stream?sid=…` itself (fetch, not `<img>`), so it notices a dead link after 5 s and resumes by itself. It reports the last frame it displayed (`got` on `/state`, plus `/ack` in between) and the phone never keeps more on the way than the network delivers, so the image does not fall behind. On a weak network the phone lowers the image size (`scale`) and the frame rate (`autoFps`), then raises them again. A proxy that buffers the stream falls back to single pictures (`/snap.jpg`) for a minute. A hidden page stops the video.
 - The line under the video shows image width and frames/s. *The camera gives no image now* means the network is fine but the camera screen is not open on the car phone.
-- Frames come from the preview (rear, or front on request) and are only produced while someone is watching. `LivePreviewFrames` paces them natively, not from JS; the UI thread only reads the texture (at most a quarter of its time, with a smaller image when the read is slow). 🧪 There is no sign on the car phone that someone is watching.
+- Frames come from the preview (rear, or front on request) and are only produced while someone is watching. `LivePreviewFrames` paces them natively, not from JS; the UI thread only reads the texture (at most a quarter of its time, with a smaller image when the read is slow). The camera screen shows how many are watching.
 - A foreground service (`LiveForegroundService.kt`) keeps the server and the tunnel alive when you leave the app. Video only while the screen shows the app, even when recording goes on in the background. 🧪
 - In Parking the Live link is in every Telegram message (see [parking.md](parking.md)). At the start of a drive, with Live on, one silent message has the link and the location; later link changes while driving are not sent.
 - Other cars' plates are pixelated in the frames before they leave the phone (Android 10+, 🧪), see [overlay-export.md](overlay-export.md#plate-blur-).
@@ -39,6 +39,8 @@ The Cloudflare relay (fixed link) was removed on 2026-12-23, because it was too 
 `/state` also carries the whole app overlay: speed colour vs. limit, the limit circle, the last recognised sign, every fresh OBD value (`obd`, label / value / unit / warning level), engine problems (stop / service), altitude, phone temperature and the trip max. While someone watches, OBD reads **all** of the car's values (like the OBD screen), then goes back to the minimum. There is an *Overlay* button on the video, plus the OBD cards under it.
 
 ## Supervision mode 🧪
+
+Not in the Google Play version, which has no *Monitoring* ([why](play-store.md#risks-at-review)).
 
 *Settings → Live and Monitoring → Monitoring* (`settings.surveillance`; the English app calls it *Monitoring*, the Romanian one *Supraveghere*), for when someone else drives the car. The camera screen shows a discreet 👁 *Monitoring* badge (under the Alerts button), so the driver knows.
 
