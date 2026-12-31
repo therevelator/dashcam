@@ -308,8 +308,6 @@ export interface ThermalSettings {
    * +7 (critic), +10 (urgență), vezi thermalSteps()
    */
   warmC: number
-  /** avertizare din timp: estimează când ajunge la „sever” și spune înainte */
-  earlyWarning: boolean
 }
 
 /** Funcțiile din senzorii telefonului; fiecare se oprește singură dacă senzorul lipsește. */
@@ -772,7 +770,6 @@ export const defaultSettings = (): AppSettings => ({
     stopAtCritical: true,
     resumeWhenCool: true,
     warmC: 45,
-    earlyWarning: true,
   },
   journal: { enabled: true, route: true, temps: true, keepDays: 90 },
   privacy: { rawTelemetryDays: 30, integrity: true, muteExports: false, liveObd: true, liveTelemetry: true },
@@ -991,6 +988,9 @@ function load(): AppSettings {
       delete (merged.thermal as unknown as Record<string, unknown>).criticalC
       merged.thermalMigrated = true
     }
+    // sub 45 °C telefonul e doar călduț: nici alertă, nici 1080p; avertizarea „din timp” (după ritm) a fost scoasă
+    if (merged.thermal.warmC < d.thermal.warmC) merged.thermal = { ...merged.thermal, warmC: d.thermal.warmC }
+    delete (merged.thermal as unknown as Record<string, unknown>).earlyWarning
     // presetul HUD a apărut după: cine avea deja aplicația rămâne pe ce își alesese (Custom),
     // cu toate widgeturile OBD
     if (parsed.hudPreset == null) {

@@ -41,7 +41,6 @@ Bubble level over the camera; *Save level* stores the mounting angle. `sensors.h
 - Potholes with sensitivity, possible accident detection.
 - Barometer (levelled against GPS) and compass, shown as a pill.
 - Light sensor for exposure (replaced by the sky guard when that has data).
-- Thermal early warning: estimated time to the hot step.
 
 ## Export
 
