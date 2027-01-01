@@ -30,7 +30,7 @@ The Play Console account is ready: an organization account with another app rele
    In GitHub, *Settings → Secrets and variables → Actions* of each repository, add `PLAY_UPLOAD_KEYSTORE_BASE64`, `PLAY_UPLOAD_KEYSTORE_PASSWORD` and `PLAY_UPLOAD_KEY_ALIAS` (`upload`). The next run gives a signed `IronGateDrive-play.aab`. Without them the file is called `…-NESEMNAT.aab` and Play refuses it. Google keeps the real app key (Play App Signing); a lost upload key can be reset.
 2. **Record the four videos** for the foreground services, see below.
 3. **Create the app** in Play Console, fill the forms with the answers below, upload to *Internal testing* first and try that version on a phone.
-4. **Privacy policy**: `irongate.ie/dashcam/privacy-policy` is published, but two things have to be corrected before the first upload: it does not mention Google ML Kit, and the gallery permission is no longer asked from Android 11 on.
+4. **Privacy policy**: `irongate.ie/dashcam/privacy-policy` is published and covers Google ML Kit and the gallery. Nothing to do, only paste the address.
 
 ## Risks at review
 
@@ -40,7 +40,7 @@ The Play Console account is ready: an organization account with another app rele
 - **Auto-resume** uses location for up to 30 minutes after the user stops recording, and is on from the start. Google wants location in a service to [end with the task the user started](https://support.google.com/googleplay/android-developer/answer/16558241). The notification shows it and it is declared above; if it is refused, turn it off by default in the Play version.
 - **Speed limits and signs** can be wrong; the store text says so.
 
-- **Licence of the plate-blur model**, not a Play rule but one to settle before a public release: `plates-model` is a YOLOv8n trained with Ultralytics, whose [licence](https://www.ultralytics.com/license) is AGPL-3.0 or paid for a closed app. The sign model v6 is YOLOX (Apache), but the app falls back to older YOLOv8n ones when v6 cannot be downloaded. The owner decided on 2027-01-01 to train the plate detector again on YOLOX; it is separate work and has to land before the public release. Overland uses the same blur model.
+- **Model licences are settled:** both detectors, signs and plates, are YOLOX (Apache 2.0) since build 176, and the app no longer downloads the older AGPL ones. See [build.md](build.md#model-licences).
 
 ## Permissions
 
