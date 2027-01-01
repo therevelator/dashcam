@@ -16,7 +16,7 @@ IronGate Drive (DashCam) in the store: what is done, what the owner does, and th
 
 **The Play version sits next to the GitHub APK** on the same phone, as a second app with the same name, because the id is different. Clips, trips and settings do not move from one to the other. Do not let both film at the same time: they compete for the camera.
 
-What differs in the Play version (`EXPO_PUBLIC_PLAY=1`, `PLAY` in `src/lib/device.ts`): the id, and no *Monitoring* mode. Everything else is the same code.
+What differs in the Play version (`EXPO_PUBLIC_PLAY=1`, read in `app.config.js`): only the id. Everything else is the same code.
 
 ## What only the owner can do
 
@@ -34,13 +34,13 @@ The Play Console account is ready: an organization account with another app rele
 
 ## Risks at review
 
-- **Monitoring mode is not in the Play version.** It sends the position, speed and driving alerts of someone else who drives the car. Google allows that [only in apps made exclusively for parents or for companies](https://support.google.com/googleplay/android-developer/answer/9888380), and forbids following another adult even with their consent. Do not describe the app as a way to follow a driver, in the store or on the site page the store links to.
+- **Watching is only for the parked car.** The old *Monitoring* mode was removed from the app on 2027-01-01, in both versions: it sent the position, speed and driving alerts of someone else who drove the car. Google allows that [only in apps made exclusively for parents or for companies](https://support.google.com/googleplay/android-developer/answer/9888380), and forbids following another adult even with their consent. Do not describe the app as a way to follow a driver, in the store or on the site page the store links to.
 - **Live stays**: the owner shares their own car. It is off until turned on, has a permanent notification, and the camera screen shows how many are watching. If the reviewer still calls it monitoring, the answer is that the person holding the phone starts it, sees it and stops it.
 - **Display over other apps** (`SYSTEM_ALERT_WINDOW`) and **start with the phone**: only for *Opens by itself on the charger*, off on an everyday phone. There is no form for it, and the user turns it on in the phone's settings. If it is refused, take them and `AutoOpen.kt` out, as Overland did.
 - **Auto-resume** uses location for up to 30 minutes after the user stops recording, and is on from the start. Google wants location in a service to [end with the task the user started](https://support.google.com/googleplay/android-developer/answer/16558241). The notification shows it and it is declared above; if it is refused, turn it off by default in the Play version.
 - **Speed limits and signs** can be wrong; the store text says so.
 
-- **Licence of the plate-blur model**, not a Play rule but one to settle before a public release: `plates-model` is a YOLOv8n trained with Ultralytics, whose [licence](https://www.ultralytics.com/license) is AGPL-3.0 or paid for a closed app. The sign model v6 is YOLOX (Apache), but the app falls back to older YOLOv8n ones when v6 cannot be downloaded. Ways out: the paid licence, or training the plate detector again on YOLOX. Overland uses the same blur model.
+- **Licence of the plate-blur model**, not a Play rule but one to settle before a public release: `plates-model` is a YOLOv8n trained with Ultralytics, whose [licence](https://www.ultralytics.com/license) is AGPL-3.0 or paid for a closed app. The sign model v6 is YOLOX (Apache), but the app falls back to older YOLOv8n ones when v6 cannot be downloaded. The owner decided on 2027-01-01 to train the plate detector again on YOLOX; it is separate work and has to land before the public release. Overland uses the same blur model.
 
 ## Permissions
 

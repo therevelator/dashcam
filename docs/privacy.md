@@ -2,7 +2,7 @@
 
 > **Separated on 2026-12-29** from commit `ea17877`: this page is about IronGate Drive (DashCam). Everything Offroad is in [IronGate Overland](https://github.com/therevelator/offroad). [What went where](../README.md#separation-dashcam--overland).
 
-How long data is kept is in *Settings → Storage*, what leaves the phone and the fingerprints in *Export and privacy*, what a Live viewer sees in *Live and Monitoring* (`src/components/PrivacySettings.tsx`, `settings.privacy`). Built from the proposal in `privacy-security.md` (PR #6). Not legal advice.
+How long data is kept is in *Settings → Storage*, what leaves the phone and the fingerprints in *Export and privacy*, what a Live viewer sees in *Live* (`src/components/PrivacySettings.tsx`, `settings.privacy`). Built from the proposal in `privacy-security.md` (PR #6). Not legal advice.
 
 ## Retention 🧪
 

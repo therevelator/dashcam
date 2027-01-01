@@ -53,7 +53,6 @@ import { TelegramClient } from '../lib/telegramClient'
 import { clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
 import { queueDailySummary } from '../hooks/useTelegramWatch'
 import { ObdSection } from '../components/ObdSettings'
-import { SurveillanceSection } from '../components/SurveillanceSettings'
 import { IntegritySection, LivePrivacyRows, OutgoingSection, RetentionSection } from '../components/PrivacySettings'
 import { MapDownloads } from '../components/map/MapDownloads'
 import { Paths } from 'expo-file-system'
@@ -64,7 +63,7 @@ import { useObd } from '../lib/obd/obd'
 import { metricLabel, METRICS, type ObdKey } from '../lib/obd/pids'
 import { APP_VERSION } from '../lib/appVersion'
 import { sendDebugLog } from '../lib/debugLogSend'
-import { androidVersionLabel, DEV_TOOLS, IS_OLD_ANDROID, PLAY, SIGNS_SUPPORTED } from '../lib/device'
+import { androidVersionLabel, DEV_TOOLS, IS_OLD_ANDROID, SIGNS_SUPPORTED } from '../lib/device'
 import { useDevErrors, useDevMetrics } from '../lib/devMetrics'
 import { type FrameStatus, frameStatus, onFrameStatus, requestHorizon, vehicleFrame } from '../lib/telemetry'
 import { deleteSpeedMap, downloadSpeedMap, formatBuilt, type LastMatch, lookupRoad, setLastMatch, useLastMatch, useSpeedMapStatus } from '../lib/speedMap'
@@ -174,7 +173,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
         { id: 'obd', title: N_('OBD-II'), icon: 'hardware-chip-outline', hint: N_('Adaptorul, erorile motorului, valorile de pe ecran'), render: () => (<><ObdSection onOpenObd={onOpenObd} /><ObdLayoutSection /></>) },
         ...(onOpenObd ? [{ id: 'obdscreen', title: N_('Ecranul OBD'), icon: 'stats-chart-outline' as IconName, hint: N_('Grafice live, alegerea valorilor de pe ecranul camerei'), go: onOpenObd }] : []),
         { id: 'telegram', title: N_('Telegram'), icon: 'paper-plane-outline', hint: N_('Conectarea botului, ce mesaje pleacă'), render: () => <TelegramSection /> },
-        { id: 'live', title: PLAY ? N_('Live') : N_('Live și Supraveghere'), icon: 'radio-outline', hint: PLAY ? N_('Linkul, când merge, cine vede') : N_('Linkul, când merge, cine vede, mașina dată altcuiva'), render: () => (<><LiveSection />{!PLAY && <SurveillanceSection />}</>) },
+        { id: 'live', title: N_('Live'), icon: 'radio-outline', hint: N_('Linkul, când merge, cine vede'), render: () => <LiveSection /> },
       ],
     },
     {
@@ -1620,7 +1619,7 @@ function LiveSection() {
     <Section title={tr('Live (video, hartă, viteză)')}>
       <Row
         label={tr('Când merge')}
-        hint={PLAY ? tr('Telefonul servește o pagină cu harta, viteza și imaginea camerei, cât e aplicația deschisă. Video se trimite doar cât se uită cineva (640 px, mai rar cu telefonul încins). Linkul are o cheie secretă; nu-l da mai departe.') : tr('Telefonul servește o pagină cu harta, viteza și imaginea camerei, cât e aplicația deschisă. Video se trimite doar cât se uită cineva (640 px, mai rar cu telefonul încins). Linkul are o cheie secretă; nu-l da mai departe. Cu Supravegherea pornită (mai jos), merge mereu.')}
+        hint={tr('Telefonul servește o pagină cu harta, viteza și imaginea camerei, cât e aplicația deschisă. Video se trimite doar cât se uită cineva (640 px, mai rar cu telefonul încins). Linkul are o cheie secretă; nu-l da mai departe.')}
       />
       <ToggleRow
         label={tr('Live în Parcare')}
@@ -1659,7 +1658,7 @@ function LiveSection() {
             ? urls.length
               ? `${urls.join('\n')}${pub?.enabled && pub.pending ? tr('\nLink public: {0}', { 0: pub.error ? tr('eroare ({error}), reîncearcă singur', { error: pub.error }) : tr('se conectează…') }) : ''}`
               : tr('Telefonul nu are nicio rețea (Wi-Fi / hotspot).')
-            : l.enabled || s.parking.liveLink || s.surveillance.enabled
+            : l.enabled || s.parking.liveLink
               ? tr('Pornește singur când e nevoie. Linkul vine pe Telegram.')
               : tr('Nimeni nu poate vedea camera până nu pornești Live.')
         }
@@ -1914,7 +1913,7 @@ function TelegramSection() {
     <>
       <TelegramConnect />
       <Section title={tr('Ce mesaje pleacă')}>
-        <Row label={tr('Când')} hint={PLAY ? tr('Alertele pleacă doar în Parcare. La condus pleacă numai un accident probabil, rezumatul călătoriei și al zilei; restul rămâne în Jurnal.') : tr('Alertele pleacă doar în Parcare sau cu Supravegherea pornită. La condus pleacă numai un accident probabil, rezumatul călătoriei și al zilei; restul rămâne în Jurnal.')} />
+        <Row label={tr('Când')} hint={tr('Alertele pleacă doar în Parcare. La condus pleacă numai un accident probabil, rezumatul călătoriei și al zilei; restul rămâne în Jurnal.')} />
         <ToggleRow label={tr('Trimite și clipul')} hint={tr('Maxim 50 MB pe clip (limita Telegram); peste, trimite doar mesajul. Trimite o copie de 15 s la 720p în jurul evenimentului (clipul întreg rămâne pe telefon).')} value={t.sendVideo} onChange={(sendVideo) => set({ sendVideo })} />
         {TELEGRAM_EVENTS.map(([key, label, hint]) => (
           <ToggleRow

@@ -18,7 +18,7 @@ export function askWhoSees(on: () => void) {
   }
   Alert.alert(
     tr('Cine poate vedea?'),
-    tr('Doar pe același Wi-Fi: imaginea nu iese din rețeaua ta.\n\nDe oriunde: primești un link care merge pe orice telefon. Imaginea trece prin Serveo, un serviciu gratuit, iar oricine are linkul vede camera și poziția mașinii.\n\nPoți schimba oricând din Setări → Live și Supraveghere.'),
+    tr('Doar pe același Wi-Fi: imaginea nu iese din rețeaua ta.\n\nDe oriunde: primești un link care merge pe orice telefon. Imaginea trece prin Serveo, un serviciu gratuit, iar oricine are linkul vede camera și poziția mașinii.\n\nPoți schimba oricând din Setări → Live.'),
     [
       { text: tr('Anulează'), style: 'cancel' },
       { text: tr('Același Wi-Fi'), onPress: pick(false) },

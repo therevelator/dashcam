@@ -35,7 +35,7 @@ What changes during a drive, without opening the menu. Everything is saved and i
 | Parking | *Parking* | switching by itself after standing still, detection, alerts, quiet hours |
 | Connections | *OBD-II*, *OBD screen* | adapter, errors, values on the camera screen; link to the OBD screen |
 | | *Telegram* | connecting the bot, which messages go out |
-| | *Live and Monitoring* | when Live runs, who can watch, what they see, someone else driving |
+| | *Live* | when Live runs, who can watch, what they see |
 | App | *Screen and theme* | theme, how much shows, top bar, orientation, brightness, camera off |
 | | *System* | language, phone role and setup 🧪, units, *Downloads*, heat, cameras, sensors, about |
 | | *System status*, *Send log* | links |

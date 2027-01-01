@@ -147,9 +147,3 @@ export function getDeviceCapabilities(opts?: {
  * În APK-ul public variabila lipsește, deci Developer mode nu există deloc (nici ascuns).
  */
 export const DEV_TOOLS = process.env.EXPO_PUBLIC_DEV_TOOLS === '1'
-
-/**
- * Versiunea pentru Google Play (CI: IronGateDrive-play.aab, EXPO_PUBLIC_PLAY=1). Fără modul Supraveghere: Play interzice
- * urmărirea altui adult, chiar cu acordul lui (docs/play-store.md). APK-ul din GitHub îl are.
- */
-export const PLAY = process.env.EXPO_PUBLIC_PLAY === '1'

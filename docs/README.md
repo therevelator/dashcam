@@ -16,7 +16,7 @@ Detailed docs for every feature of the app, one page per topic. The top-level [R
 | [telemetry.md](telemetry.md) | g-meter, vehicle axis learning, horizon level, extra sensors, telemetry CSV |
 | [overlay-export.md](overlay-export.md) | Overlay at export, plate blur, evidence pack, photo stamp, screenshots, sharing |
 | [telegram.md](telegram.md) | Telegram bot setup, which events are sent and when, offline queue |
-| [live.md](live.md) | Live page (video + telemetry in a browser), tunnel, remote controls, full overlay with OBD, Supervision (*Monitoring*) mode |
+| [live.md](live.md) | Live page (video + telemetry in a browser), tunnel, remote controls, full overlay with OBD |
 | [privacy.md](privacy.md) | Retention of personal data, signed SHA-256 hash chain and evidence manifest, what Live / Telegram send, blur limits |
 | [settings.md](settings.md) | Settings menu and search, main screen, quick panel, language, system status, widget and shortcuts, developer build |
 | [meniu-complet.md](meniu-complet.md) | In Romanian: every menu page, switch and button with its options, default and settings key, plus duplicates found in the code. Made for reworking the menu |

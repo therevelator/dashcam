@@ -57,7 +57,6 @@ Offroad driving (tracks, way back, inclinometer) is a separate app, [IronGate Ov
 - 🧪 **Evidence pack** ([docs](docs/privacy.md)): clips, PDF report, data and signed SHA-256 hashes that show whether a file was changed.
 - ✅ / 🧪 **Telegram** ([docs](docs/telegram.md)): parking alerts with place, clip and Live link, trip and day summaries; they wait when there is no internet.
 - ✅ / 🧪 **Live** ([docs](docs/live.md), Android): picture, map and car data in any browser, on the same Wi-Fi or from anywhere. Off until you turn it on.
-- 🧪 **Monitoring** ([docs](docs/live.md#supervision-mode-)) for when someone else drives: speed, zone and harsh driving alerts, plus a report.
 
 ### Screen and settings ([settings](docs/settings.md), [themes](docs/themes.md), [tablet](docs/tablet.md))
 
@@ -82,9 +81,9 @@ The short version. Every step, with the exact names on screen, is in [docs/user-
 | [Navigate](docs/user-flows.md#10-navigate-to-a-place-) | [download the file](docs/user-flows.md#9-download-the-maps-) → *Quick access → Navigation* → search → option → *Start navigation* |
 | [Connect the car](docs/user-flows.md#11-connect-the-car-over-obd-) | adapter in, ignition on → *Settings → OBD-II* → search → pick |
 | [Get alerts on Telegram](docs/user-flows.md#12-telegram-alerts---) | `@BotFather` token → *Connect* → *Start* in the bot |
-| [Watch from a browser](docs/user-flows.md#13-watch-the-car-live-) | *Settings → Live and Monitoring* → who can watch → *Send link* |
+| [Watch from a browser](docs/user-flows.md#13-watch-the-car-live-) | *Settings → Live* → who can watch → *Send link* |
 
-Also there: [Monitoring](docs/user-flows.md#14-someone-else-drives-), [the day report](docs/user-flows.md#15-the-day-report-), [letting it film by itself](docs/user-flows.md#16-let-it-film-by-itself-), [reporting a problem](docs/user-flows.md#17-report-a-problem-).
+Also there: [the day report](docs/user-flows.md#14-the-day-report-), [letting it film by itself](docs/user-flows.md#15-let-it-film-by-itself-), [reporting a problem](docs/user-flows.md#16-report-a-problem-).
 
 ## Separation: DashCam / Overland
 

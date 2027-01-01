@@ -133,7 +133,6 @@ export interface DeckData {
   resumeLeftMin: number | null
   muted: boolean
   agitated: boolean
-  surveillance: boolean
   onPark: () => void
   onResume: () => void
   onToggleAlerts: () => void

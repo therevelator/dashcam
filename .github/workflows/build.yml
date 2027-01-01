@@ -132,7 +132,7 @@ jobs:
           path: IronGateDrive-test.apk
           retention-days: 14
 
-  # Google Play: AAB cu id-ul din magazin (app.config.js) și fără modul Supraveghere. Se face și fără cheie, ca să vedem
+  # Google Play: AAB cu id-ul din magazin (app.config.js). Se face și fără cheie, ca să vedem
   # că merge; Play îl primește doar semnat cu cheia de încărcare (docs/play-store.md). Nu intră în release-ul public.
   play:
     needs: typecheck

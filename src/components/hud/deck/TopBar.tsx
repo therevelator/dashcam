@@ -95,12 +95,6 @@ export function TopBar({ p, skin: base, u, brief, bar, wing, away }: { p: HudPro
           {text(d.resumeLeftMin != null ? `${t('Reia condusul')} · ${d.resumeLeftMin} min` : t('Reia condusul'), '#fff')}
         </Pill>
       )}
-      {d?.surveillance && (
-        <Pill skin={skin} u={u}>
-          {icon('eye', '#9fd0ff')}
-          {full && text(t('Supraveghere'))}
-        </Pill>
-      )}
       {d?.agitated && !d.parking && (
         <Pill skin={skin} u={u}>
           <Dot size={7 * u} color={BAD} />

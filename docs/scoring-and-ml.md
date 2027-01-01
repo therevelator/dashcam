@@ -23,7 +23,7 @@ For the score and the trip figures, counted after the trip from telemetry (or GP
 - **Hard Braking**: longitudinal `<= -0.50 g`, counted only when GPS speed drops too, at `0.30 g` or more (ignored `< 7 km/h`). `0.60 g` and up costs double.
 - **Hard Acceleration**: longitudinal `>= +0.45 g`, confirmed by a GPS speed rise.
 - **Sharp Cornering (Lateral G)**: `|lat_g| >= 0.47 g`, confirmed by the GPS heading.
-- The live detectors (journal entries, *Monitoring* alerts) keep their own lower thresholds (acceleration `0.3 g`, turns `0.4 g`, braking per `useHardBrake`). They count in the score only when nothing was recorded; braking also when there is only GPS.
+- The live detectors (journal entries) keep their own lower thresholds (acceleration `0.3 g`, turns `0.4 g`, braking per `useHardBrake`). They count in the score only when nothing was recorded; braking also when there is only GPS.
 - **Impact Detection (`src/lib/impactDetector.ts`)**: High-rate accelerometer peak + duration + delta-V classification (`low` / `medium` / `high`).
 
 ## 4. Pothole Detection & False-Positive Filtering (`src/lib/potholeDetector.ts`)

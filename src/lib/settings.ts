@@ -155,8 +155,6 @@ export interface AppSettings {
   nav: { voice: boolean }
   exposureCtl: ExposureSettings
   live: LiveSettings
-  /** Mod Supraveghere (mașina dată altcuiva): Live + alerte Telegram și la condus, cu semn pe ecran */
-  surveillance: SurveillanceSettings
   /** Developer mode (doar build-ul de test, DEV_TOOLS): panoul cu cifre peste cameră */
   devOverlay: boolean
   /** la export: „Cu overlay” pornit (ultima alegere, ținută minte); lipsă = pornit */
@@ -407,31 +405,6 @@ export interface LiveSettings {
   sentUrl?: string
 }
 
-/**
- * Mod Supraveghere: pentru când mașina e dată altcuiva (care știe: semn discret pe ecran).
- * Doar în acest mod pleacă pe Telegram și alerte la condus (altfel doar în Parcare).
- */
-export interface SurveillanceSettings {
-  enabled: boolean
-  /** alertă la depășirea vitezei (km/h; 0 = oprit) */
-  speedKmh: number
-  /** câte secunde peste prag până la alertă (fără alarme la o depășire de o clipă) */
-  speedHoldSec: number
-  /** zona permisă (geofence): centru + rază în km; lat null = nesetată */
-  zoneOn: boolean
-  zoneLat: number | null
-  zoneLon: number | null
-  zoneKm: number
-  /** frânări / accelerări bruște, viraje strânse */
-  harsh: boolean
-  /** impacturi (și „posibil accident”) */
-  impact: boolean
-  /** raport la sfârșitul drumului: traseu, scor, viteză maximă, opriri (+ PDF) */
-  report: boolean
-  /** poziția live pe hartă în Telegram, cu viteza */
-  liveLocation: boolean
-}
-
 /** Limita de viteză din harta descărcată (OpenStreetMap), după poziția GPS: fără cameră, merge și noaptea. */
 export interface SpeedMapSettings {
   enabled: boolean
@@ -509,7 +482,6 @@ export type TelegramEvent =
   | 'recStopped'
   | 'thermal'
   | 'storage'
-  | 'gpsLost'
   | 'power'
   | 'battery'
   | 'engine'
@@ -705,7 +677,6 @@ export const defaultSettings = (): AppSettings => ({
       recStopped: true,
       thermal: true,
       storage: true,
-      gpsLost: true,
       power: true,
       battery: true,
       engine: true,
@@ -775,19 +746,6 @@ export const defaultSettings = (): AppSettings => ({
   privacy: { rawTelemetryDays: 30, integrity: true, muteExports: false, liveObd: true, liveTelemetry: true },
   // la o instalare nouă nu pleacă nimic din telefon până nu cere omul (vezi liveAsk)
   live: { enabled: false, videoWhileDriving: true, port: 8080, key: '', telegramLocation: true, tunnel: false },
-  surveillance: {
-    enabled: false,
-    speedKmh: 0,
-    speedHoldSec: 10,
-    zoneOn: false,
-    zoneLat: null,
-    zoneLon: null,
-    zoneKm: 30,
-    harsh: true,
-    impact: true,
-    report: true,
-    liveLocation: true,
-  },
   exposureCtl: { comp: null, roadMetering: true, skyGuard: true, hdrVideo: false },
   sensors: {
     motionEvents: true,
@@ -891,9 +849,9 @@ function unifyOld(merged: AppSettings, parsed: Partial<AppSettings>) {
     if (merged.live.enabled) merged.parking.liveLink = true
     merged.liveWhenMigrated = true
   }
-  // video la condus are un singur comutator; cu Supravegherea pornită rămâne cum era
-  if (merged.surveillance.enabled && old.surveillance?.video === true) merged.live.videoWhileDriving = true
-  drop(merged.surveillance, 'video')
+  // modul Supraveghere pentru mașina dată altcuiva a fost scos (1 ian 2027): se supraveghează doar mașina parcată
+  drop(merged, 'surveillance')
+  drop(merged.telegram.events, 'gpsLost')
   drop(merged.live, 'fps', 'whileDriving')
   drop(merged.autoRecord, 'onCharger', 'onBluetooth', 'btDevice', 'stopOnDisconnect', 'graceSec')
   // versiunile vechi aveau alte valori (2, 3, 20 min)
@@ -963,7 +921,6 @@ function load(): AppSettings {
     merged.live = { ...d.live, ...LIVE_BEFORE, ...(parsed.live ?? {}) }
     // linkul fix prin Cloudflare a fost scos: ce a rămas din el nu se mai păstrează
     for (const k of ['relayUrl', 'relayId', 'relaySecret', 'relayVersion']) delete (merged.live as unknown as Record<string, unknown>)[k]
-    merged.surveillance = { ...d.surveillance, ...(parsed.surveillance ?? {}) }
     unifyOld(merged, parsed)
     // cine folosea deja aplicația nu trece prin configurare; o găsește în Setări → Sistem
     merged.setupDone = parsed.setupDone ?? !!(parsed.permissionsAsked || parsed.systemStatusSeen)

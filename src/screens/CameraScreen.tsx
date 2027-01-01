@@ -31,8 +31,6 @@ import { compassText, useOrientationSensors } from '../hooks/useOrientationSenso
 import { useParkingMotion } from '../hooks/useParkingMotion'
 import { linkLines, markLiveLinkSent, useLive, useLiveLinkNotice } from '../hooks/useLive'
 import type { PublicLink } from '../lib/publicLinks'
-import { useSurveillance } from '../hooks/useSurveillance'
-import { sendSurveillanceReport } from '../lib/surveillanceReport'
 import { engineIssues } from '../lib/obd/engineHealth'
 import type { GpsFix } from '../hooks/useLocation'
 import { addPothole, potholeLevel, POTHOLE_LABELS } from '../lib/potholes'
@@ -770,8 +768,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     if (!reason.startsWith('Impact')) return false
     // accidentul probabil pleacă mereu; gropile și frânele bruște din mers nu
     if (isAccidentReason(reason)) return true
-    if (parkingRef.current) return st.telegram.events.parking !== false
-    return st.surveillance.enabled && st.surveillance.impact
+    return !!parkingRef.current && st.telegram.events.parking !== false
   }, [])
   // Ultima poziție bună: fix-ul live dispare după 5 s fără semnal (ex. parcat sub acoperiș), iar
   // alertele de parcare plecau atunci fără locație.
@@ -1192,8 +1189,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // serverul și tunelul rămân active cât e pornit Live-ul, chiar dacă aplicația trece în fundal
   // (serviciu de prim-plan): linkul nu moare când ieși din aplicație. Video doar cu ecranul pe app.
   // se alege separat pentru Parcare (linkul intră în alerte) și pentru condus
-  const surv = settings.surveillance.enabled
-  const liveOn = (parking ? settings.parking.liveLink : settings.live.enabled) || surv
+  const liveOn = parking ? settings.parking.liveLink : settings.live.enabled
   /** restul overlay-ului pentru pagina Live (completat mai jos, unde se calculează limita etc.) */
   const liveExtraRef = useRef<object>({})
   const liveStatus = useLive({
@@ -1201,7 +1197,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
     // camera oprită: altfel pagina ar primi la nesfârșit ultima imagine, ca și cum ar fi de acum
     video: !camOff && (parking || settings.live.videoWhileDriving),
     foreground: appActive,
-    telegram: (settings.live.telegramLocation && !settings.alertsMuted) || (surv && settings.surveillance.liveLocation),
+    telegram: settings.live.telegramLocation && !settings.alertsMuted,
     // de la prima treaptă termică (cald, 45 °C) video-ul Live merge la 1 cadru/s
     slow: thermal.level >= 1,
     frontView: isDual ? frontPreviewView : undefined,
@@ -1247,8 +1243,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   liveLinksRef.current = liveStatus.links
   localLinkRef.current = liveStatus.urls[0] ?? null
   linksPendingRef.current = liveStatus.pending
-  // Supraveghere: viteză peste prag, ieșire din zonă, evenimente bruște (Telegram și la condus)
-  useSurveillance({ enabled: surv, gps, parking, liveUrl: publicLiveUrl })
   liveOnRef.current = liveOn
   tunnelErrRef.current = liveStatus.linkError
   // busolă (magnetometru) și altitudine / pantă (barometru), dacă telefonul le are
@@ -1493,10 +1487,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       if (s && j) setTripScore(s, scoreJournal(j).total)
       if (s && endAt == null && tripSummaryOn.current) setTrip(s)
       // rezumatul pleacă și pe Telegram, sub comutatorul general de alerte
-      const sv = getSettings().surveillance
-      // Supraveghere: raportul complet (traseu, scor, opriri, PDF) în locul rezumatului scurt
-      if (j && sv.enabled && sv.report && telegramReady()) void sendSurveillanceReport(j, getSettings().speedUnit === 'mph')
-      else if (s && telegramReady()) alertAsync(tripTelegramText(s, getSettings().speedUnit === 'mph'), undefined, { event: 'trip', plain: true })
+      if (s && telegramReady()) alertAsync(tripTelegramText(s, getSettings().speedUnit === 'mph'), undefined, { event: 'trip', plain: true })
     }
     if (longStop !== false && !parking) {
       if (tripActive()) close(tr('mașina stă de {0} min', { 0: Math.round((Date.now() - longStop) / 60_000) }), longStop)
@@ -2122,7 +2113,7 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
   // rotunjit ca pe afișaj: „50” la limita 50 rămâne alb
   const speedKmh = speed != null ? Math.round(speed * 3.6) : null
   const speedTint = speedKmh != null && colorLimit > 0 && speedKmh > colorLimit ? speedColor(speedKmh, colorLimit) : undefined
-  // overlay-ul complet pe pagina Live: limita, semnul, culoarea vitezei, motorul, căldura, Supravegherea
+  // overlay-ul complet pe pagina Live: limita, semnul, culoarea vitezei, motorul, căldura
   {
     const sg = signs.active ? signs.current : null
     const issues = engineIssues()
@@ -2134,7 +2125,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
       sign: sg && !sg.limit ? tr(sg.label) : null,
       engine: worst ? { sev: worst.severity, text: tr(worst.title) + (worst.value ? ` (${worst.value})` : ''), n: issues.length } : null,
       tempC: thermal.tempC != null ? Math.round(thermal.tempC) : null,
-      surv,
       muted: settings.alertsMuted,
     }
   }
@@ -2802,7 +2792,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
               resumeLeftMin={resumeLeftMin != null && resumeLeftMin > 0 ? resumeLeftMin : null}
               muted={settings.alertsMuted}
               agitated={agitated}
-              surveillance={surv}
               onResume={() => (touch(), resumeDriving())}
               onToggleAlerts={() => (touch(), toggleAlerts())}
               style={{ position: 'relative' }}
@@ -2846,7 +2835,6 @@ export function CameraScreen({ visible, onOpenSettings, onOpenTrip, onOpenDrive,
           resumeLeftMin: resumeLeftMin != null && resumeLeftMin > 0 ? resumeLeftMin : null,
           muted: settings.alertsMuted,
           agitated,
-          surveillance: surv,
           onPark: () => (touch(), goParking()),
           onResume: () => (touch(), resumeDriving()),
           onToggleAlerts: () => (touch(), toggleAlerts()),
