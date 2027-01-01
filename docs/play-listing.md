@@ -23,7 +23,7 @@ Turn your phone into a dash cam: loop video, parking mode, GPS trips, reports.
 ```
 Your phone already has a good camera and a GPS. IronGate Drive makes them a dash cam: it films the road in a loop, keeps the clip when you are hit, and shows your speed on the screen.
 
-Put the phone in its mount, open the app and drive off. Recording starts by itself. When the space you set is full, the oldest clips make room for new ones.
+Your everyday phone will do, or an old phone left in the car. Put it in its mount, open the app and drive off. Recording starts by itself. When the space you set is full, the oldest clips make room for new ones.
 
 WHEN SOMETHING HAPPENS
 • An impact saves and locks the clip, with the moments before it.
@@ -110,7 +110,7 @@ CÂND SE ÎNTÂMPLĂ CEVA
 CAMERĂ DE BORD
 • Până la 4K, dacă poate camera telefonului.
 • Filmează și cu altă aplicație deschisă sau cu ecranul stins.
-• Drumul și interiorul deodată, pe telefoanele care pot folosi ambele camere.
+• Față-spate: drumul și interiorul deodată, pe telefoanele care pot folosi ambele camere.
 • O lasă mai moale când se încinge telefonul.
 
 MOD PARCARE
@@ -159,12 +159,12 @@ Ai găsit o problemă? Scrie-ne la contact@irongate.ie și spune-ne ce telefon a
 
 ## Keywords
 
-Google Play has **no keyword field**. It reads the name, the short description and the full description, so the words below are already in the sentences. Do not add them as a list: [repeated or unrelated keywords](https://support.google.com/googleplay/android-developer/answer/9898842) can get a listing refused. They were chosen from what the app does and from the names of other apps, not from search volumes; after the launch look at *Grow users → Store performance → Search terms* and adjust.
+Google Play has **no keyword field**. It reads the name, the short description and the full description, so the words below are already in the sentences. Do not add them as a list: [repeated or unrelated keywords](https://support.google.com/googleplay/android-developer/answer/9898842) can get a listing refused. They were checked on 2027-01-01 against Google's search suggestions (Romania and the UK), which show what people type but not how often, and not Play's own search; after the launch look at *Grow users → Store performance → Search terms* and adjust.
 
 | | In the name | In the short description | In the text |
 |---|---|---|---|
-| English | dash cam, GPS | phone, loop video, parking mode, trips | dash cam recording, road and cabin, 4K, impact, evidence, speed limits, offline map, OBD-II, driver score |
-| Română | cameră de bord | cameră auto, filmare în buclă, mod parcare, limite de viteză | navigație offline, semne de circulație, raport, scor de șofer, adaptor OBD-II |
+| English | dash cam, GPS | phone, loop video, parking mode, trips | old phone, dash cam recording, road and cabin, 4K, impact, evidence, speed limits, offline map, OBD-II, driver score |
+| Română | cameră de bord | cameră auto, filmare în buclă, mod parcare, limite de viteză | față-spate, navigație offline, semne de circulație, raport, scor de șofer, adaptor OBD-II |
 
 - **Category:** Auto & Vehicles. **Tags:** pick from the list in *Store settings* the ones about dash cams, car and video recording.
 - **Do not write** in any text or picture: a price, *free*, *sale*, *best*, *no. 1*, *award*, names of other apps or of car makers, quotes from users without a name.
