@@ -261,8 +261,8 @@ Older features still unconfirmed include OBD-II with a real adapter, plate blur 
 
 ## Open items
 
-- **Google Play:** CI also builds an AAB with the id `ie.irongate.drive` (`EXPO_PUBLIC_PLAY=1`), signed when the `PLAY_UPLOAD_*` secrets exist. Unused permissions are blocked in `app.json` and must not come back. The owner still has the upload key, the check and upload of the four videos, and the forms: [docs/play-store.md](docs/play-store.md#what-only-the-owner-can-do).
-- **Monitoring while driving is gone** (build 178, decided by the owner on 2027-01-01: watching is only for Parking), from both versions: the mode, its alerts, badge, trip report and the Telegram *GPS lost* message, which only it could send. *Settings → Live and Monitoring* is now *Settings → Live*. irongate.ie (pages and the settings guide) must drop it too. See [docs/live.md](docs/live.md#watching-is-for-the-parked-car).
+- **Google Play:** CI also builds an AAB with the id `ie.irongate.drive` (`EXPO_PUBLIC_PLAY=1`), signed when the `PLAY_UPLOAD_*` secrets exist. Unused permissions are blocked in `app.json` and must not come back. The owner still has the upload key, the upload of the four videos to YouTube, and the forms: [docs/play-store.md](docs/play-store.md#what-only-the-owner-can-do).
+- **Monitoring while driving is gone** (build 178, decided by the owner on 2027-01-01: watching is only for Parking), from both versions: the mode, its alerts, badge, trip report and the Telegram *GPS lost* message, which only it could send. *Settings → Live and Monitoring* is now *Settings → Live*. See [docs/live.md](docs/live.md#watching-is-for-the-parked-car).
 - **Phone test** of everything above, by the owner.
 - **Temporary branch `signs-data`:** training of model v4 is over, so the owner can delete it. Never merge it.
 - **Single time base and sensor hub:** branch `claude/project-thread-livk3g`, not merged. Do not take its secrets or settings changes; `main` already has a newer version.
