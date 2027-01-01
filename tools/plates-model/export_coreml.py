@@ -8,9 +8,12 @@ Intrare: imagine RGB S×S (letterbox gri 114), ieșire [1, 5, N] ca la TFLite. F
   python export_coreml.py <plate-detector.pt> <out> --size nano --imgsz 640
 """
 import argparse
+import gzip
+import io
 import json
 import shutil
 import sys
+import urllib.request
 from pathlib import Path
 
 import coremltools as ct
@@ -31,6 +34,29 @@ class FromImage(torch.nn.Module):
 
     def forward(self, x):
         return self.net(x.permute(0, 2, 3, 1))
+
+
+def compare(model, traced, s, photos=30):
+    """Core ML rulează doar pe Mac: pe poze de test cu numere, cutiile găsite trebuie să fie cele din torch."""
+    rows = [r for r in json.loads(gzip.open(Path(__file__).parent / 'openimages.json.gz').read())['val'] if r[4]][:photos]
+    box, score, found = 0.0, 0.0, 0
+    for split, name, *_ in rows:
+        with urllib.request.urlopen(f'https://open-images-dataset.s3.amazonaws.com/{split}/{name}.jpg', timeout=60) as f:
+            img = Image.open(io.BytesIO(f.read())).convert('RGB')
+        img.thumbnail((s, s), Image.BILINEAR)
+        sq = Image.new('RGB', (s, s), (114, 114, 114))
+        sq.paste(img, ((s - img.width) // 2, (s - img.height) // 2))
+        with torch.no_grad():
+            want = traced(torch.from_numpy(np.asarray(sq, np.float32)[None].transpose(0, 3, 1, 2) / 255)).numpy()[0]
+        got = model.predict({'image': sq})['boxes'][0]
+        keep = np.maximum(want[4], got[4]) >= 0.12  # pragul aplicației
+        if keep.any():
+            found += 1
+            box = max(box, float(np.abs(got[:4, keep] - want[:4, keep]).max()))
+            score = max(score, float(np.abs(got[4, keep] - want[4, keep]).max()))
+    print(f'Core ML față de torch, {found} poze cu cutii din {len(rows)}: cutie {box * s:.2f} px din {s}, scor {score:.4f}')
+    if found < len(rows) // 2 or box * s > 2 or score > 0.05:
+        sys.exit('Core ML nu dă aceleași rezultate ca modelul antrenat')
 
 
 def main():
@@ -70,15 +96,7 @@ def main():
         shutil.copy(f, a.out / asset)
         files.append({'path': rel, 'asset': asset, 'size': f.stat().st_size})
     if sys.platform == 'darwin':
-        # Core ML rulează doar pe Mac: aceeași imagine trebuie să dea aceleași cutii ca în torch
-        img = Image.fromarray(np.random.default_rng(0).integers(0, 255, (20, 20, 3), np.uint8)).resize((s, s), Image.BICUBIC)
-        with torch.no_grad():
-            want = traced(torch.from_numpy(np.asarray(img, np.float32)[None].transpose(0, 3, 1, 2) / 255)).numpy()
-        got = model.predict({'image': img})['boxes']
-        off = float(np.abs(got - want).max())
-        print(f'diferență maximă față de torch: {off:.5f}')
-        if got.shape != want.shape or off > 0.02:
-            sys.exit('Core ML nu dă aceleași rezultate ca modelul antrenat')
+        compare(model, traced, s)
     shutil.rmtree(pkg)
     manifest = {'version': 2, 'package': 'plate-detector.mlpackage', 'input': [s, s], 'files': files}
     (a.out / 'coreml-manifest.json').write_text(json.dumps(manifest, indent=1))
