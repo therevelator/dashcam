@@ -211,9 +211,6 @@ const REPORTS: ReadonlySet<string> = new Set(['trip', 'daily'])
 export function telegramAllowed(event: TelegramEvent | 'alert', force = false) {
   if (force || REPORTS.has(event)) return true
   const s = getSettings()
-  // Mod Supraveghere (mașina dată altcuiva): singura excepție de la „nimic la condus”. Butonul
-  // „Alerte oprite” de pe ecran nu oprește Telegramul aici (doar bipurile), altfel modul n-ar avea rost.
-  if (s.surveillance?.enabled) return true
   if (s.alertsMuted) return false
   return live.parking
 }
@@ -227,7 +224,7 @@ export function telegramTokenMissing() {
 /** Alertă pusă în coadă înainte să oprești alertele: nu mai pleacă (evenimentul e în Jurnal). */
 function mutedNow(j: Job) {
   const s = getSettings()
-  return !!s.alertsMuted && !s.surveillance?.enabled && !j.force && !REPORTS.has(j.event)
+  return !!s.alertsMuted && !j.force && !REPORTS.has(j.event)
 }
 
 const IMPORTANT: ReadonlySet<string> = new Set(['alert', 'parking', 'power', 'battery', 'recStopped', 'thermal', 'obd'])

@@ -9,7 +9,7 @@ Watch the car's camera and telemetry in any browser. Android only for video (iPh
 - `LiveServer.kt` serves a page (`LivePage.kt`, Drive theme), an MJPEG stream (`/stream`) and the state (`/state`) on the phone. The link carries a random key that becomes a cookie.
 - **Video transport** 🧪: the page reads `/stream?sid=…` itself (fetch, not `<img>`), so it notices a dead link after 5 s and resumes by itself. It reports the last frame it displayed (`got` on `/state`, plus `/ack` in between) and the phone never keeps more on the way than the network delivers, so the image does not fall behind. On a weak network the phone lowers the image size (`scale`) and the frame rate (`autoFps`), then raises them again. A proxy that buffers the stream falls back to single pictures (`/snap.jpg`) for a minute. A hidden page stops the video.
 - The line under the video shows image width and frames/s. *The camera gives no image now* means the network is fine but the camera screen is not open on the car phone.
-- Frames come from the preview (rear, or front on request) and are only produced while someone is watching. `LivePreviewFrames` paces them natively, not from JS; the UI thread only reads the texture (at most a quarter of its time, with a smaller image when the read is slow). 🧪 There is no sign on the car phone that someone is watching.
+- Frames come from the preview (rear, or front on request) and are only produced while someone is watching. `LivePreviewFrames` paces them natively, not from JS; the UI thread only reads the texture (at most a quarter of its time, with a smaller image when the read is slow). The camera screen shows how many are watching.
 - A foreground service (`LiveForegroundService.kt`) keeps the server and the tunnel alive when you leave the app. Video only while the screen shows the app, even when recording goes on in the background. 🧪
 - In Parking the Live link is in every Telegram message (see [parking.md](parking.md)). At the start of a drive, with Live on, one silent message has the link and the location; later link changes while driving are not sent.
 - Other cars' plates are pixelated in the frames before they leave the phone (Android 10+, 🧪), see [overlay-export.md](overlay-export.md#plate-blur-).
@@ -38,16 +38,6 @@ The Cloudflare relay (fixed link) was removed on 2026-12-23, because it was too 
 
 `/state` also carries the whole app overlay: speed colour vs. limit, the limit circle, the last recognised sign, every fresh OBD value (`obd`, label / value / unit / warning level), engine problems (stop / service), altitude, phone temperature and the trip max. While someone watches, OBD reads **all** of the car's values (like the OBD screen), then goes back to the minimum. There is an *Overlay* button on the video, plus the OBD cards under it.
 
-## Supervision mode 🧪
+## Watching is for the parked car
 
-*Settings → Live and Monitoring → Monitoring* (`settings.surveillance`; the English app calls it *Monitoring*, the Romanian one *Supraveghere*), for when someone else drives the car. The camera screen shows a discreet 👁 *Monitoring* badge (under the Alerts button), so the driver knows.
-
-While it is on:
-- Live is always active (public link). Video while driving follows the Live switch *Video while driving too* (`live.videoWhileDriving`).
-- Telegram is allowed while driving (besides it, only a probable accident passes `telegramAllowed()`). The *Alerts off* button only mutes the beeps here.
-- Live position on a Telegram map with speed (`liveLocation`).
-- Alerts: speed above a threshold for N seconds (`speedKmh`, `speedHoldSec`, then a silent "episode over, max X"), leaving the zone (`zoneOn`, centre = current position, radius `zoneKm`, 2 fixes outside, back under 90%), harsh braking / acceleration / turns (`harsh`, from sensors or GPS, at most one alert per minute, the rest batched), impact / possible accident (`impact`, with clip and Live link), GPS lost / back (`telegram.events.gpsLost`).
-- End-of-trip report (`report`): route (Google Maps link with up to 10 points), score, top and average speed, stops with time, duration and map link, events, plus the trip PDF. It replaces the short trip summary.
-- Messages when the mode is turned on / off.
-
-Code: `src/hooks/useSurveillance.ts`, `src/lib/surveillance.ts` (logic, testable in Node), `src/lib/surveillanceReport.ts`, `src/components/SurveillanceSettings.tsx`. On iPhone there is no Live page; alerts, map and report work. Not tested on a phone.
+The app watches the car only in [Parking](parking.md): detection, Telegram alerts and *Live in Parking*. The former *Monitoring* mode (speed, zone and harsh driving alerts plus a trip report about someone else driving) was removed on 2027-01-01 by the owner's decision, from both the GitHub APK and the [Play version](play-store.md#risks-at-review). `unifyOld()` in `src/lib/settings.ts` drops its saved settings; who had it on keeps Live only as set under *Live while driving* and *Live in Parking*.

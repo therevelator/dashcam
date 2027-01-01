@@ -11,10 +11,10 @@ What to press, in order, for the main things the app does. Names are the ones in
 | [1. First start](#1-first-start-) | [9. Download the maps](#9-download-the-maps-) | [11. Connect the car over OBD](#11-connect-the-car-over-obd-) |
 | [2. Record a drive](#2-record-a-drive-) | [10. Navigate to a place](#10-navigate-to-a-place-) | [12. Telegram alerts](#12-telegram-alerts---) |
 | [3. Save a clip](#3-save-a-clip-) | | [13. Watch the car live](#13-watch-the-car-live-) |
-| [4. Park and leave the phone watching](#4-park-and-leave-the-phone-watching-) | | [14. Someone else drives](#14-someone-else-drives-) |
-| [5. Find and send a clip](#5-find-and-send-a-clip-) | | [15. The day report](#15-the-day-report-) |
-| [6. Look at a trip](#6-look-at-a-trip---) | | [16. Let it film by itself](#16-let-it-film-by-itself-) |
-| [7. Change what is on screen](#7-change-what-is-on-screen-) | | [17. Report a problem](#17-report-a-problem-) |
+| [4. Park and leave the phone watching](#4-park-and-leave-the-phone-watching-) | | [14. The day report](#14-the-day-report-) |
+| [5. Find and send a clip](#5-find-and-send-a-clip-) | | [15. Let it film by itself](#15-let-it-film-by-itself-) |
+| [6. Look at a trip](#6-look-at-a-trip---) | | [16. Report a problem](#16-report-a-problem-) |
+| [7. Change what is on screen](#7-change-what-is-on-screen-) | | |
 | [8. Drive with the camera off](#8-drive-with-the-camera-off-) | | |
 
 ## Screens
@@ -182,30 +182,21 @@ Alerts go out in Parking. While driving, a probable accident always goes out, pl
 
 Video is Android only.
 
-1. *Settings → Live and Monitoring*: turn on *Live in Parking*, *Live while driving* or both, and choose who can watch: *Same Wi-Fi* or *From anywhere*.
+1. *Settings → Live*: turn on *Live in Parking*, *Live while driving* or both, and choose who can watch: *Same Wi-Fi* or *From anywhere*.
 2. *Send link*, or open the link that arrives on Telegram.
 3. In the browser: picture, map, speed, camera, zoom and quality. The car phone shows how many are watching.
 4. *New key* makes the links sent so far stop working.
 
 While driving the page has video only with *Video while driving too* on (the default). More: [live.md](live.md).
 
-## 14. Someone else drives 🧪
-
-1. Set up [Telegram](#12-telegram-alerts---) first.
-2. *Settings → Live and Monitoring → Monitoring mode*. **Tell the driver**: a badge on the camera screen says it too.
-3. Choose the alerts: speed, leaving a zone, harsh driving, impact.
-4. You get the position on a map, the alerts and an end-of-trip report on Telegram, plus the Live link on Android.
-
-More: [live.md](live.md#supervision-mode-).
-
-## 15. The day report 🧪
+## 14. The day report 🧪
 
 1. *Menu → Trips → Day report*: pick the day, then the PDF or *ZIP with clips*.
 2. To get it by itself every day, set *Daily summary time* in *Settings → Telegram*.
 
 More: [driving.md](driving.md#daily-report-).
 
-## 16. Let it film by itself 🧪
+## 15. Let it film by itself 🧪
 
 1. Open the app when you get in and put the phone on the charger. A closed app cannot start the camera. On Android, a phone left in the car can open the app by itself on the charger (*Settings → System → Opens by itself on the charger*).
 2. Drive. Recording starts when the car moves and goes on at lights, at the petrol station and without the charger, until it switches to Parking (flow 4).
@@ -214,7 +205,7 @@ More: [driving.md](driving.md#daily-report-).
 
 More: [recording.md](recording.md#starting-resuming-stopping-).
 
-## 17. Report a problem 🧪
+## 16. Report a problem 🧪
 
 1. *Settings → System status* first: most problems show there, with a *Fix* button.
 2. *Settings → Send log* opens an e-mail draft with what the app did in the last 7 days. Nothing is sent until you send it.

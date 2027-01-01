@@ -241,7 +241,7 @@ export function useLive(o: Options): LiveStatus {
         // nativul spune și dacă detectorul a cedat între timp
         blur: live.info()?.blur ?? blurStatus.current,
         ...(ref.current.extra?.() ?? {}),
-        // minimizare (Setări → Live și Supraveghere): cine are linkul vede doar ce ai lăsat
+        // minimizare (Setări → Live): cine are linkul vede doar ce ai lăsat
         ...(priv?.liveObd === false ? { obd: [], engine: null } : {}),
         ...(priv?.liveTelemetry === false ? { g: null, tilt: null, trip: null } : {}),
       })

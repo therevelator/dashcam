@@ -15,7 +15,6 @@ export function QuickActions({
   resumeLeftMin,
   muted,
   agitated,
-  surveillance,
   onResume,
   onToggleAlerts,
   style,
@@ -25,8 +24,6 @@ export function QuickActions({
   resumeLeftMin: number | null
   muted: boolean
   agitated: boolean
-  /** Mod Supraveghere pornit: semn discret (cine conduce trebuie să știe) */
-  surveillance?: boolean
   onResume: () => void
   onToggleAlerts: () => void
   style: ViewStyle
@@ -43,12 +40,6 @@ export function QuickActions({
         tone={muted ? 'warn' : undefined}
         onPress={onToggleAlerts}
       />
-      {surveillance && (
-        <View style={s.agit} pointerEvents="none">
-          <Ionicons name="eye" size={12} color="#9fd0ff" />
-          <Text style={[s.agitText, { color: '#cfe6ff' }]}>{t('Supraveghere')}</Text>
-        </View>
-      )}
       {agitated && !parking && (
         <View style={s.agit} pointerEvents="none">
           <View style={s.agitDot} />

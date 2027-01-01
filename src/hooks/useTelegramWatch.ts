@@ -129,16 +129,12 @@ export function useTelegramWatch(o: {
     return () => clearTimeout(t)
   }, [])
 
-  // ---- GPS pierdut în timp ce înregistrăm la condus ----
+  // ---- GPS pierdut în timp ce înregistrăm la condus (doar în Jurnal: la condus nu pleacă alerte) ----
   const gpsLostAt = useRef<number | null>(null)
   const gpsAlerted = useRef(false)
   const hasFix = !!o.gps
   useEffect(() => {
     if (hasFix) {
-      if (gpsAlerted.current && gpsLostAt.current) {
-        const min = Math.round((Date.now() - gpsLostAt.current) / 60000)
-        alertAsync(tr('📡 GPS revenit\nFără semnal {min} min', { min }), undefined, { event: 'gpsLost' })
-      }
       gpsLostAt.current = null
       gpsAlerted.current = false
       return
@@ -156,9 +152,6 @@ export function useTelegramWatch(o: {
       if (Date.now() - gpsLostAt.current > GPS_LOST_MS) {
         gpsAlerted.current = true
         journalEvent('info', tr('GPS pierdut de peste 3 minute'), 1)
-        alertAsync(tr('📡 GPS pierdut\nPoziția lipsește de peste 3 minute: clipurile nu au viteză și traseu până la revenirea semnalului.'), undefined, {
-          event: 'gpsLost',
-        })
       }
     }, 15_000)
     return () => clearInterval(id)

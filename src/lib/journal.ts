@@ -175,26 +175,9 @@ export function journalStart(mode?: string) {
   journalEvent('start', tr('Pornire înregistrare{0}', { 0: mode ? ` (${tr(mode)})` : '' }))
 }
 
-type JournalListener = (kind: JournalKind, text: string, sev: 0 | 1 | 2) => void
-const journalListeners = new Set<JournalListener>()
-/** Ascultă evenimentele (ex. modul Supraveghere: frânări / accelerări / viraje bruște, din orice sursă). */
-export function onJournalEvent(l: JournalListener) {
-  journalListeners.add(l)
-  return () => {
-    journalListeners.delete(l)
-  }
-}
-
 /** Un eveniment cu ora și locul de acum. */
 export function journalEvent(kind: JournalKind, text: string, sev: 0 | 1 | 2 = 0) {
   debugLog(sev === 2 ? 'E' : sev === 1 ? 'W' : 'I', `jurnal/${kind}`, text)
-  journalListeners.forEach((l) => {
-    try {
-      l(kind, text, sev)
-    } catch (e) {
-      console.warn('Jurnal: ascultător', e)
-    }
-  })
   if (!enabled()) return
   const s = lastSample()
   const t = Date.now()

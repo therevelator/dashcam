@@ -48,12 +48,11 @@ import {
   useSettings,
 } from '../lib/settings'
 import { CODEC_NAMES, gbPerHour, loopChoices, nightBitRate, planVideo, videoBitRate, type VideoCodecChoice, type VideoFps, type VideoMime } from '../lib/videoCodec'
-import { formatBytes, listLoopClips, requestGalleryPermission, sdProblem, sdVolume } from '../lib/storage'
+import { formatBytes, galleryNeedsPermission, listLoopClips, requestGalleryPermission, sdProblem, sdVolume } from '../lib/storage'
 import { TelegramClient } from '../lib/telegramClient'
 import { clearTelegramQueue, flushTelegramQueue, onTelegramQueue, telegramQueueStatus } from '../lib/telegramQueue'
 import { queueDailySummary } from '../hooks/useTelegramWatch'
 import { ObdSection } from '../components/ObdSettings'
-import { SurveillanceSection } from '../components/SurveillanceSettings'
 import { IntegritySection, LivePrivacyRows, OutgoingSection, RetentionSection } from '../components/PrivacySettings'
 import { MapDownloads } from '../components/map/MapDownloads'
 import { Paths } from 'expo-file-system'
@@ -72,7 +71,7 @@ import { ROAD_CLASS_RO } from '../lib/speedMapCore'
 import * as Location from 'expo-location'
 import { checkSystem, countBad } from '../lib/systemStatus'
 import { deleteSignsModel, downloadSignsModel, MODEL_VERSION, signsModelSize, useSignsModelStatus } from '../lib/signs'
-import { locale, N_, t as tr, useLang, LANGS } from '../i18n'
+import { lang, locale, N_, t as tr, useLang, LANGS } from '../i18n'
 import { Ionicons, Text, TextInput } from '../components/scaled'
 import { useScreenLayout } from '../hooks/useScreenLayout'
 
@@ -174,7 +173,7 @@ export function SettingsScreen({ onBack, onOpenStatus, onOpenObd, onOpenDrive, o
         { id: 'obd', title: N_('OBD-II'), icon: 'hardware-chip-outline', hint: N_('Adaptorul, erorile motorului, valorile de pe ecran'), render: () => (<><ObdSection onOpenObd={onOpenObd} /><ObdLayoutSection /></>) },
         ...(onOpenObd ? [{ id: 'obdscreen', title: N_('Ecranul OBD'), icon: 'stats-chart-outline' as IconName, hint: N_('Grafice live, alegerea valorilor de pe ecranul camerei'), go: onOpenObd }] : []),
         { id: 'telegram', title: N_('Telegram'), icon: 'paper-plane-outline', hint: N_('Conectarea botului, ce mesaje pleacă'), render: () => <TelegramSection /> },
-        { id: 'live', title: N_('Live și Supraveghere'), icon: 'radio-outline', hint: N_('Linkul, când merge, cine vede, mașina dată altcuiva'), render: () => (<><LiveSection /><SurveillanceSection /></>) },
+        { id: 'live', title: N_('Live'), icon: 'radio-outline', hint: N_('Linkul, când merge, cine vede'), render: () => <LiveSection /> },
       ],
     },
     {
@@ -855,7 +854,7 @@ function AboutSection() {
     <Section title={tr('Despre')}>
       <Row label={tr('Versiune')} hint={`IronGate Drive ${APP_VERSION}`} />
       <Row label={tr('Sistem')} hint={Platform.OS === 'android' ? androidVersionLabel() : `iOS ${Platform.Version}`} />
-      <Pressable onPress={() => Linking.openURL('https://irongate.ie/dashcam/privacy-policy').catch(() => {})}>
+      <Pressable onPress={() => Linking.openURL(lang() === 'ro' ? 'https://irongate.ie/dashcam/ro/privacy-policy' : 'https://irongate.ie/dashcam/privacy-policy').catch(() => {})}>
         <Row label={tr('Politica de confidențialitate')} hint="irongate.ie" />
       </Pressable>
     </Section>
@@ -1620,7 +1619,7 @@ function LiveSection() {
     <Section title={tr('Live (video, hartă, viteză)')}>
       <Row
         label={tr('Când merge')}
-        hint={tr('Telefonul servește o pagină cu harta, viteza și imaginea camerei, cât e aplicația deschisă. Video se trimite doar cât se uită cineva (640 px, mai rar cu telefonul încins). Linkul are o cheie secretă; nu-l da mai departe. Cu Supravegherea pornită (mai jos), merge mereu.')}
+        hint={tr('Telefonul servește o pagină cu harta, viteza și imaginea camerei, cât e aplicația deschisă. Video se trimite doar cât se uită cineva (640 px, mai rar cu telefonul încins). Linkul are o cheie secretă; nu-l da mai departe.')}
       />
       <ToggleRow
         label={tr('Live în Parcare')}
@@ -1659,7 +1658,7 @@ function LiveSection() {
             ? urls.length
               ? `${urls.join('\n')}${pub?.enabled && pub.pending ? tr('\nLink public: {0}', { 0: pub.error ? tr('eroare ({error}), reîncearcă singur', { error: pub.error }) : tr('se conectează…') }) : ''}`
               : tr('Telefonul nu are nicio rețea (Wi-Fi / hotspot).')
-            : l.enabled || s.parking.liveLink || s.surveillance.enabled
+            : l.enabled || s.parking.liveLink
               ? tr('Pornește singur când e nevoie. Linkul vine pe Telegram.')
               : tr('Nimeni nu poate vedea camera până nu pornești Live.')
         }
@@ -1783,7 +1782,9 @@ function StorageSection() {
         hint={
           Platform.OS === 'ios'
             ? tr('Clipurile stau oricum în aplicație (Clipuri → Salvate) și în aplicația Fișiere → Pe iPhone → IronGate Drive. Pornește-o doar dacă vrei și o copie în Poze.')
-            : tr('Clipurile salvate stau oricum în aplicație (Clipuri → Salvate). Copia în galerie se face doar dacă accesul a fost permis la prima pornire.')
+            : galleryNeedsPermission
+              ? tr('Clipurile salvate stau oricum în aplicație (Clipuri → Salvate). Copia în galerie se face doar dacă accesul a fost permis la prima pornire.')
+              : tr('Clipurile salvate stau oricum în aplicație (Clipuri → Salvate).')
         }
         value={s.copyToGallery}
         onChange={(copyToGallery) => {
@@ -1912,7 +1913,7 @@ function TelegramSection() {
     <>
       <TelegramConnect />
       <Section title={tr('Ce mesaje pleacă')}>
-        <Row label={tr('Când')} hint={tr('Alertele pleacă doar în Parcare sau cu Supravegherea pornită. La condus pleacă numai un accident probabil, rezumatul călătoriei și al zilei; restul rămâne în Jurnal.')} />
+        <Row label={tr('Când')} hint={tr('Alertele pleacă doar în Parcare. La condus pleacă numai un accident probabil, rezumatul călătoriei și al zilei; restul rămâne în Jurnal.')} />
         <ToggleRow label={tr('Trimite și clipul')} hint={tr('Maxim 50 MB pe clip (limita Telegram); peste, trimite doar mesajul. Trimite o copie de 15 s la 720p în jurul evenimentului (clipul întreg rămâne pe telefon).')} value={t.sendVideo} onChange={(sendVideo) => set({ sendVideo })} />
         {TELEGRAM_EVENTS.map(([key, label, hint]) => (
           <ToggleRow

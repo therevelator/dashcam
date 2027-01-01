@@ -70,7 +70,7 @@ CONEXIUNI
   OBD-II                          Adaptor · Mașina · Erori · Pe ecranul camerei
   Ecranul OBD ↗
   Telegram                        Conectare · Ce mesaje pleacă · Avansat
-  Live și Supraveghere            Live · Supraveghere
+  Live                            Live
 APLICAȚIE
   Ecran și temă                   Temă și ecran · Luminozitate și baterie · Când camera e oprită
   Sistem                          Limbă și unități · Telefonul ăsta · Descărcări · Protecție termică · Informații · Despre
@@ -429,7 +429,7 @@ Cod: `src/screens/ObdScreen.tsx`.
 | Informările fără sunet | da | `telegram.silentInfo` |
 | Chat ID | completat la conectare | `telegram.chatId` |
 
-#### 5.4 Live și Supraveghere
+#### 5.4 Live
 
 **Live** (doar Android)
 
@@ -444,22 +444,6 @@ Cod: `src/screens/ObdScreen.tsx`.
 | Live: forța g, înclinarea și călătoria | | da | `privacy.liveTelemetry` |
 | Trimite linkul, Cheie nouă | Cheia nouă anulează linkurile vechi | | `live.key` |
 | Texte și stare | Când merge, Cine poate vedea, linkurile de acum | | |
-
-**Supraveghere** (mașina dată altcuiva; `src/components/SurveillanceSettings.tsx`)
-
-| Setare | Opțiuni | Implicit | Cheie |
-|---|---|---|---|
-| Mod Supraveghere | Pornirea cere confirmare | nu | `surveillance.enabled` |
-| Alertă la viteză peste | Oprit, 50…160 km/h | Oprit | `surveillance.speedKmh` |
-| Cât timp peste prag | 5, 10, 20, 30 s; doar cu prag ales | 10 s | `surveillance.speedHoldSec` |
-| Alertă la ieșirea din zonă | | nu | `surveillance.zoneOn` |
-| Raza zonei | 2…200 km | 30 km | `surveillance.zoneKm` |
-| Centrul zonei = poziția de acum | Buton | | `surveillance.zoneLat`, `zoneLon` |
-| Frânări, accelerări și viraje bruște | | da | `surveillance.harsh` |
-| Impact / posibil accident | | da | `surveillance.impact` |
-| Raport la final de drum | | da | `surveillance.report` |
-| Poziție live pe hartă în Telegram | | da | `surveillance.liveLocation` |
-| GPS pierdut / revenit | E o setare de Telegram afișată aici | da | `telegram.events.gpsLost` |
 
 ### ZONA 6: APLICAȚIE
 
@@ -605,7 +589,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 | OBD | Deschide Ecranul OBD |
 | Spațiu, Telegram | Doar afișare |
 
-**Mesaje care apar singure:** motivul lângă „OPRIT” (baterie mică, fără spațiu, camera nu răspunde), se salvează, starea parcării, Reia condusul, Supraveghere, condus mai agitat, fără GPS, „Semne active” sau de ce nu merg semnele (atingerea pornește diagnosticul), câți se uită pe Live, probleme OBD.
+**Mesaje care apar singure:** motivul lângă „OPRIT” (baterie mică, fără spațiu, camera nu răspunde), se salvează, starea parcării, Reia condusul, condus mai agitat, fără GPS, „Semne active” sau de ce nu merg semnele (atingerea pornește diagnosticul), câți se uită pe Live, probleme OBD.
 
 **Gesturi și elemente de pe imagine**
 
@@ -625,7 +609,7 @@ Cod: `src/components/QuickPanel.tsx`. În portret se deschide jos, în landscape
 - Apăsare lungă pe pictograma aplicației: Start / Stop, Salvează clipul, Mod Parcare.
 - Bara de navigare (`src/components/NavFrame.tsx`): Cameră, Condus, OBD, Călătorii, Clipuri, Setări. Pe telefon apare doar pe Panoul de bord și pe Ecranul OBD, pe tabletă pe aproape toate ecranele.
 
-**La prima pornire:** limba, apoi permisiunile (cameră, microfon, galerie, locație, notificări), apoi Stare sistem o singură dată.
+**La prima pornire:** limba, apoi permisiunile (cameră, microfon, galeria doar până la Android 10, locație, notificări), apoi Stare sistem o singură dată.
 
 ## 6. Ecranul Înregistrări
 
@@ -675,30 +659,28 @@ Cod: `src/components/map/MapScreen.tsx`, `src/components/map/MapDock.tsx`, `src/
 1. Alertele oprite: Setări, banda de sus și Acces rapid.
 2. Expunerea: „Compensare expunere” pe fiecare mod, plus rigla globală de pe aceeași pagină („Filmare: avansat”) și de pe ecranul principal.
 3. Aspectul și tema indicatoarelor OBD: în Setări și pe Ecranul OBD.
-4. Poziția live pe Telegram: două comutatoare diferite, la Live și la Supraveghere, pe aceeași pagină.
-5. Elementele de overlay: în Setări și în foaia „Trimite”.
-6. „Clipuri trimise fără sunet” în Setări și „Fără sunet” în foaia „Trimite”.
+4. Elementele de overlay: în Setări și în foaia „Trimite”.
+5. „Clipuri trimise fără sunet” în Setări și „Fără sunet” în foaia „Trimite”.
 
 **Nume diferite pentru același lucru**
 
-7. Ce se vede pe ecran: „Puțin, Tot, Doar text, Ales de mine” în Setări, dar „Drive, Telemetry, Custom” plus un rând separat „Afișaj HUD” în Acces rapid.
-8. „Banda de sus” are valorile „Permanent” și „Collapsed”, amestec de română și engleză.
+6. Ce se vede pe ecran: „Puțin, Tot, Doar text, Ales de mine” în Setări, dar „Drive, Telemetry, Custom” plus un rând separat „Afișaj HUD” în Acces rapid.
+7. „Banda de sus” are valorile „Permanent” și „Collapsed”, amestec de română și engleză.
 
 **Setări care stau departe de funcția lor**
 
-9. Sensibilitatea la impact e pe altă pagină decât editorul modului, deși e o proprietate a modului.
-10. Locul pentru clipurile din parcare e la Stocare, nu la Parcare.
-11. „GPS pierdut / revenit” e un mesaj Telegram, dar se vede doar la Supraveghere.
-12. „Live în Parcare” e o setare de parcare, pusă la Live.
-13. Limita din hartă, semnele, navigația și harta fără internet depind toate de Sistem → Descărcări, aflat în altă zonă.
-14. Valorile OBD de pe ecranul camerei: câte și cum arată se aleg în Setări, dar care anume doar pe Ecranul OBD.
+8. Sensibilitatea la impact e pe altă pagină decât editorul modului, deși e o proprietate a modului.
+9. Locul pentru clipurile din parcare e la Stocare, nu la Parcare.
+10. „Live în Parcare” e o setare de parcare, pusă la Live.
+11. Limita din hartă, semnele, navigația și harta fără internet depind toate de Sistem → Descărcări, aflat în altă zonă.
+12. Valorile OBD de pe ecranul camerei: câte și cum arată se aleg în Setări, dar care anume doar pe Ecranul OBD.
 
 **Pagini încărcate**
 
-15. „Filmare: avansat” are 5 secțiuni și un editor pentru fiecare din cele 3 moduri. Editorul modului Parcare are rezoluția și lungimea segmentului doar acolo, nu pe pagina Parcare.
-16. „Sistem” adună limba, descărcările, protecția termică, informații despre telefon și versiunea.
-17. „Parcare” are peste 10 rânduri și două texte explicative într-o singură secțiune.
+13. „Filmare: avansat” are 5 secțiuni și un editor pentru fiecare din cele 3 moduri. Editorul modului Parcare are rezoluția și lungimea segmentului doar acolo, nu pe pagina Parcare.
+14. „Sistem” adună limba, descărcările, protecția termică, informații despre telefon și versiunea.
+15. „Parcare” are peste 10 rânduri și două texte explicative într-o singură secțiune.
 
 **Căutarea**
 
-18. Nu găsește hărțile de descărcat, deși de ele depind mai multe funcții.
+16. Nu găsește hărțile de descărcat, deși de ele depind mai multe funcții.

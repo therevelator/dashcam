@@ -1,6 +1,5 @@
 import * as Location from 'expo-location'
 import { Paths } from 'expo-file-system'
-import * as MediaLibrary from 'expo-media-library'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, AppState, BackHandler, Linking, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
@@ -13,7 +12,7 @@ import { sendDebugLog } from '../lib/debugLogSend'
 import { PROBE_SEC, runProbe } from '../lib/probe'
 import { applyRole, type Role, roleValues, undoRole } from '../lib/role'
 import { getSettings, updateSettings, useSettings } from '../lib/settings'
-import { storageStatus } from '../lib/storage'
+import { galleryNeedsPermission, hasGalleryPermission, requestGalleryPermission, storageStatus } from '../lib/storage'
 import { loopChoices } from '../lib/videoCodec'
 import { checkSystem, type SystemCheck } from '../lib/systemStatus'
 import { TelegramConnect } from './SettingsScreen'
@@ -193,15 +192,15 @@ const PERMS: Perm[] = [
     granted: async () => VisionCamera.microphonePermissionStatus === 'authorized',
     ask: () => VisionCamera.requestMicrophonePermission(),
   },
-  // iPhone: accesul la Poze se cere abia când pornești copia
-  ...(android
+  // iPhone: accesul la Poze se cere abia când pornești copia; de la Android 11 nu e nevoie de niciunul
+  ...(android && galleryNeedsPermission
     ? [
         {
           id: 'gallery',
           title: N_('Poze și clipuri'),
           why: N_('Clipurile salvate de tine apar și în galeria telefonului.'),
-          granted: async () => !galleryWanted() || (await MediaLibrary.getPermissionsAsync()).granted,
-          ask: () => MediaLibrary.requestPermissionsAsync(),
+          granted: async () => !galleryWanted() || (await hasGalleryPermission()),
+          ask: requestGalleryPermission,
         },
       ]
     : []),

@@ -42,7 +42,7 @@ Code: `src/lib/background.ts`, `src/hooks/useBackground.ts`. Test: `bg` suite in
 - **Recordings screen** 🧪 (`ClipsScreen.tsx`) has two sections. *Trips*: drives, driver score, potholes. *Clips*: *All*, *Saved*, *Impact*, *Parking*.
 - *All* lists every file in chronological order, newest first: saved ones with a green border, impact ones with a red border, Parking included. *Saved* and *Impact* show only driving clips, *Parking* everything filmed there. Nothing is copied; the lists read the same files.
 - **Deleting:** *Delete all* touches only the clips of its own filter (*Impact* asks twice). *Delete…* in *All* touches only driving clips, never Parking, and says so; it asks whether to delete the unsaved ones or everything (asks twice). Parking clips have their own limit. `OffRoad_…` clips from older versions count as driving clips. The name decides the filter, so it survives moving to the SD card and saving. Clips filmed before this change stay where they were.
-- Copy to the phone gallery (album *IronGate Drive*) is optional. On iPhone it is off by default and the Photos permission is only asked when you turn it on. iPhone clips are also visible in *Files → On My iPhone → IronGate Drive*. 🧪 on iPhone
+- Copy to the phone gallery (album *IronGate Drive*) is optional. From Android 11 on it needs no permission, so none is asked. On iPhone it is off by default and the Photos permission is only asked when you turn it on. iPhone clips are also visible in *Files → On My iPhone → IronGate Drive*. 🧪 on iPhone
 
 ## Tap gestures ✅
 

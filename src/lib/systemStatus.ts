@@ -152,9 +152,13 @@ export async function checkSystem(): Promise<SystemCheck[]> {
       level: restricted || optimized ? 'bad' : 'ok',
       hint: restricted
         ? t('Informații aplicație → Baterie → Nerestricționat')
-        : samsung
-          ? t('Pe Samsung, și: Setări → Îngrijire dispozitiv → Baterie → Limite utilizare în fundal → IronGate Drive la „Aplicații care nu intră niciodată în repaus”.')
-          : undefined,
+        : [
+            optimized && t('În lista care se deschide alege „Toate aplicațiile”, caută IronGate Drive, apoi „Nu se optimizează”.'),
+            samsung &&
+              t('Pe Samsung, și: Setări → Îngrijire dispozitiv → Baterie → Limite utilizare în fundal → IronGate Drive la „Aplicații care nu intră niciodată în repaus”.'),
+          ]
+            .filter(Boolean)
+            .join('\n') || undefined,
       fix: restricted ? () => openAndroid('app') : optimized ? () => openAndroid('battery') : undefined,
     })
   }
