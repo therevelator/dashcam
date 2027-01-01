@@ -903,7 +903,7 @@ def signs(a):
 def play_videos(a):
     """filmulețele cerute de Google Play pentru serviciile din fundal (docs/play-store.md), în engleză, cu aplicația reală"""
     def rec(name, fn):
-        sh('pkill -INT screenrecord'); p = subprocess.Popen(['adb', 'shell', 'screenrecord --time-limit 100 --bit-rate 6000000 --size 720x1520 /data/local/tmp/p.mp4'])
+        sh('pkill -INT screenrecord'); p = subprocess.Popen(['adb', 'shell', 'screenrecord --time-limit 175 --bit-rate 6000000 --size 720x1520 /data/local/tmp/p.mp4'])
         t0 = time.time(); time.sleep(3)
         try: fn(t0)
         except Exception as e: a.check(False, f'{name}: {e!r}'); a.say(a.texts()[:60])
@@ -916,20 +916,25 @@ def play_videos(a):
     def hit(n): sh(f"input tap {(n['b'][0] + n['b'][2]) // 2} {(n['b'][1] + n['b'][3]) // 2}"); time.sleep(1)
     def stop(): a.tap('^Stop$'); a.tap('^Stop now$', 4); time.sleep(5)
     def fresh(**mode):
-        a.put(lambda s: (s.update(language='en'), [m.update(segmentSec=60, **mode) for m in s['modes']], s['live'].update(enabled=False, tunnel=False)))
+        a.put(lambda s: (s.update(language='en', devOverlay=False), [m.update(segmentSec=60, **mode) for m in s['modes']], s['live'].update(enabled=False, tunnel=False)))
         a.wait('^Start$', 40); time.sleep(6)
+        # ferestrele care acoperă imaginea se închid înainte de filmat
+        if a.find('^Close$'): a.tap('^Close$')
     def last(page, pat):
         a.tap('^Settings$'); a.scroll_to(f'^{page}$'); a.tap(f'^{page}$'); time.sleep(3); a.say(page, a.texts()[:40])
         n = [x for x in a.nodes() if re.search(pat, x['text'])]
-        if a.check(bool(n), f'{page}: primul rând'): hit(min(n, key=lambda x: x['b'][1])); time.sleep(8); a.shot(page)
-    sh(f'pm grant {PKG} android.permission.POST_NOTIFICATIONS')
+        if a.check(bool(n), f'{page}: primul rând'): hit(min(n, key=lambda x: x['b'][1])); time.sleep(9); a.shot(page)
+    sh(f'pm grant {PKG} android.permission.POST_NOTIFICATIONS; dumpsys deviceidle whitelist +{PKG}')
 
     def camera(t0):
-        a.tap('^Start$'); time.sleep(6); away(); a.start(); time.sleep(5); stop(); sh('input tap 540 300'); time.sleep(1.5); last('Clips', r'\d+([.,]\d+)? MB')
+        a.tap('^Start$'); time.sleep(6); away(); a.start(); time.sleep(5); stop(); sh('input tap 540 300'); time.sleep(1.5); last('Clips', r'MB · LOOP')
     def microphone(t0):
-        a.tap('^Quick access$'); a.tap('^Microphone$'); time.sleep(1.5); a.back(); a.tap('^Start$'); time.sleep(6); away(); a.start(); time.sleep(5); stop(); sh('input tap 540 300'); time.sleep(1.5); last('Clips', r'\d+([.,]\d+)? MB')
+        a.tap('^Quick access$'); time.sleep(2.5)
+        # același nume îl are și pictograma de pe bord, acoperită de panou: butonul e cel de sus
+        hit(min((n for n in a.nodes() if re.match('Microphone$', n['text'] or n['desc'])), key=lambda n: n['b'][1])); time.sleep(3); a.shot('microfon')
+        a.check(any(m['recordAudio'] for m in a.settings()['modes']), 'microfonul e pornit'); a.back(); a.tap('^Start$'); time.sleep(6); away(); a.start(); time.sleep(5); stop(); sh('input tap 540 300'); time.sleep(1.5); last('Clips', r'MB · LOOP')
     def location(t0):
-        a.tap('^Start$'); a.gps.kmh = 50; time.sleep(12); away(); a.start(); time.sleep(6); a.gps.kmh = 0; time.sleep(2); stop(); sh('input tap 540 300'); time.sleep(1.5); last('Trips', r'→|km.*min|min.*km')
+        a.tap('^Start$'); a.gps.kmh = 50; time.sleep(12); away(); a.start(); time.sleep(45); a.gps.kmh = 0; time.sleep(2); stop(); sh('input tap 540 300'); time.sleep(1.5); last('Trips', r'→|km.*min|min.*km')
     fresh(recordAudio=False); a.gps.kmh = 0; rec('camera', camera)
     fresh(recordAudio=False); rec('microphone', microphone)
     fresh(recordAudio=False); rec('location', location); a.gps.kmh = 0
@@ -937,22 +942,26 @@ def play_videos(a):
     # Live: telefonul și pagina deschisă pe „alt aparat” (Chromium pe calculator), lipite una lângă alta
     from playwright.sync_api import sync_playwright
     fresh(); cut = {}
+    def switch():
+        # comutatorul e în dreapta rândului; eticheta nu se apasă
+        n = a.scroll_to('^Live while driving'); w, _ = a.d.window_size(); y = (n['b'][1] + n['b'][3]) // 2; sh(f'input tap {int(w * .9)} {y}'); time.sleep(1)
     def live_video(t0):
         a.tap('^Settings$'); a.scroll_to('^Live$'); a.tap('^Live$'); time.sleep(2)
-        a.scroll_to('^Live while driving'); a.tap('^Live while driving'); a.tap('(?i)^Same Wi-Fi$'); time.sleep(3)
+        switch(); a.tap('(?i)^Same Wi-Fi$'); time.sleep(3)
         for _ in range(8):
             u = re.search(r'http://[\d.]+:(\d+)(/\S*)', '\n'.join(a.texts()))
             if u: break
             w, h = a.d.window_size(); sh(f'input swipe {w//2} {int(h*.75)} {w//2} {int(h*.45)} 600'); time.sleep(1)
         a.shot('live-setari'); assert u, 'linkul Live nu e pe ecran'
-        a.back(); a.back(); a.wait('^Start$', 15); time.sleep(2)
+        a.back(); a.back(); a.wait('^Start$', 15); time.sleep(3)
+        if a.find('^Close$'): a.tap('^Close$')
         adb('forward', 'tcp:18080', f'tcp:{u.group(1)}')
         with sync_playwright() as pw:
             b = pw.chromium.launch(); c = b.new_context(viewport={'width': 720, 'height': 1520}, record_video_dir='/tmp/pv', record_video_size={'width': 720, 'height': 1520})
             pg = c.new_page(); cut['web'] = time.time() - t0
             pg.goto(f'http://127.0.0.1:18080{u.group(2)}'); pg.wait_for_timeout(12000); pg.screenshot(path=f'{a.out}/live-web.png')
             a.shot('live-telefon'); shade(6)
-            a.tap('^Settings$'); a.scroll_to('^Live$'); a.tap('^Live$'); time.sleep(1.5); a.scroll_to('^Live while driving'); a.tap('^Live while driving'); time.sleep(4); a.shot('live-oprit'); pg.wait_for_timeout(3000)
+            a.tap('^Settings$'); a.scroll_to('^Live$'); a.tap('^Live$'); time.sleep(1.5); switch(); time.sleep(4); a.shot('live-oprit'); pg.wait_for_timeout(3000)
             v = pg.video; c.close(); cut['file'] = v.path(); b.close()
     rec('live-phone', live_video)
     if cut.get('file'):
