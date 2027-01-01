@@ -31,7 +31,7 @@ WHEN SOMETHING HAPPENS
 • Evidence pack: the clips, a PDF report, the route and the speed, signed on your phone, so that a later change to a file can be detected.
 • Choose at export what is written on the video. Number plates can be blurred before you share it.
 
-DASH CAM RECORDING
+DASHCAM RECORDING
 • Up to 4K, where the phone's camera allows it.
 • Keeps recording with another app open or the screen off.
 • Road and cabin at the same time, on phones that can use both cameras.
@@ -107,7 +107,7 @@ CÂND SE ÎNTÂMPLĂ CEVA
 • Pachet de probă: clipurile, un raport PDF, traseul și viteza, semnate pe telefonul tău, ca să se vadă dacă un fișier a fost modificat ulterior.
 • Alegi la export ce scrie pe filmare. Numerele de înmatriculare se pot blura înainte să trimiți clipul.
 
-CAMERĂ DE BORD
+DASHCAM PE TELEFON
 • Până la 4K, dacă poate camera telefonului.
 • Filmează și cu altă aplicație deschisă sau cu ecranul stins.
 • Față-spate: drumul și interiorul deodată, pe telefoanele care pot folosi ambele camere.
@@ -163,8 +163,8 @@ Google Play has **no keyword field**. It reads the name, the short description a
 
 | | In the name | In the short description | In the text |
 |---|---|---|---|
-| English | dash cam, GPS | phone, loop video, parking mode, trips | old phone, dash cam recording, road and cabin, 4K, impact, evidence, speed limits, offline map, OBD-II, driver score |
-| Română | cameră de bord | cameră auto, filmare în buclă, mod parcare, limite de viteză | față-spate, navigație offline, semne de circulație, raport, scor de șofer, adaptor OBD-II |
+| English | dash cam, GPS | phone, loop video, parking mode, trips | old phone, dashcam, road and cabin, 4K, impact, evidence, speed limits, offline map, OBD-II, driver score |
+| Română | cameră de bord | cameră auto, filmare în buclă, mod parcare, limite de viteză | dashcam, față-spate, navigație offline, semne de circulație, raport, scor de șofer, adaptor OBD-II |
 
 - **Category:** Auto & Vehicles. **Tags:** pick from the list in *Store settings* the ones about dash cams, car and video recording.
 - **Do not write** in any text or picture: a price, *free*, *sale*, *best*, *no. 1*, *award*, names of other apps or of car makers, quotes from users without a name.
