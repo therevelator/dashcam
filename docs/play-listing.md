@@ -21,7 +21,7 @@ Turn your phone into a dash cam: loop video, parking mode, GPS trips, reports.
 ### Full description
 
 ```
-Your phone already has a good camera and a GPS. IronGate Drive makes them a dash cam: it films the road in a loop, keeps the clip when you are hit, and shows your speed on the screen.
+Your phone already has a good camera and a GPS. IronGate Drive turns them into a dash cam and car camera: it films the road in a loop, keeps the clip when you are hit, and shows your speed on the screen.
 
 Your everyday phone will do, or an old phone left in the car. Put it in its mount, open the app and drive off. Recording starts by itself. When the space you set is full, the oldest clips make room for new ones.
 
@@ -32,10 +32,11 @@ WHEN SOMETHING HAPPENS
 • Choose at export what is written on the video. Number plates can be blurred before you share it.
 
 DASHCAM RECORDING
-• Up to 4K, where the phone's camera allows it.
-• Keeps recording with another app open or the screen off.
+• Records in the background: keep your navigation or music on the screen, or turn the screen off.
+• Watches the heat. When the battery gets hot, it lowers the video quality and the brightness before anything has to stop.
+• Up to 4K, where the phone's camera allows it, on the phone or on an SD card.
 • Road and cabin at the same time, on phones that can use both cameras.
-• Eases off when the phone gets hot.
+• Speed, date and place can be written on the video you export.
 
 PARKING MODE
 • Leave the phone in the car, on power. It records a hit, a tilt, or movement close to the car.
@@ -108,10 +109,11 @@ CÂND SE ÎNTÂMPLĂ CEVA
 • Alegi la export ce scrie pe filmare. Numerele de înmatriculare se pot blura înainte să trimiți clipul.
 
 DASHCAM PE TELEFON
-• Până la 4K, dacă poate camera telefonului.
-• Filmează și cu altă aplicație deschisă sau cu ecranul stins.
+• Filmează în fundal: ții navigația sau muzica pe ecran ori stingi ecranul.
+• E atentă la căldură. Când se încinge bateria, scade calitatea filmării și luminozitatea înainte să fie nevoie să se oprească.
+• Până la 4K, dacă poate camera telefonului, în telefon sau pe card SD.
+• Viteza, data și locul se pot scrie pe filmarea exportată.
 • Față-spate: drumul și interiorul deodată, pe telefoanele care pot folosi ambele camere.
-• O lasă mai moale când se încinge telefonul.
 
 MOD PARCARE
 • Lași telefonul în mașină, la curent. Înregistrează o lovitură, o înclinare sau mișcare aproape de mașină.
@@ -163,7 +165,7 @@ Google Play has **no keyword field**. It reads the name, the short description a
 
 | | In the name | In the short description | In the text |
 |---|---|---|---|
-| English | dash cam, GPS | phone, loop video, parking mode, trips | old phone, dashcam, road and cabin, 4K, impact, evidence, speed limits, offline map, OBD-II, driver score |
+| English | dash cam, GPS | phone, loop video, parking mode, trips | car camera, old phone, dashcam, background, SD card, road and cabin, 4K, impact, evidence, speed limits, offline map, OBD-II, driver score |
 | Română | cameră de bord | cameră auto, filmare în buclă, mod parcare, limite de viteză | dashcam, față-spate, navigație offline, semne de circulație, raport, scor de șofer, adaptor OBD-II |
 
 - **Category:** Auto & Vehicles. **Tags:** pick from the list in *Store settings* the ones about dash cams, car and video recording.
