@@ -37,7 +37,7 @@ class RgbFrame(val width: Int, val height: Int) {
 }
 
 /**
- * Detectorul de numere de înmatriculare (YOLOv8n, o clasă, TFLite) din release-ul plates-model-v1.
+ * Detectorul de numere de înmatriculare (YOLOX, o clasă, TFLite) din release-ul plates-model-v3.
  * Intrare [1,3,S,S] sau [1,S,S,3] float 0..1 (letterbox gri 114), ieșire [1,5,N] sau [1,N,5]
  * cu cx, cy, w, h (normalizate sau în pixeli ai pătratului) și scorul.
  * Rulează pe GPU dacă se poate, altfel pe CPU (XNNPACK, 4 fire), pe firul celui care îl creează.
@@ -47,7 +47,7 @@ class PlateModel(path: String) : Closeable {
   private val gpuDelegate: GpuDelegate?
   /** pe ce rulează: „GPU” sau „CPU” */
   val backend: String
-  /** intrarea modelului: lățime × înălțime (pătrat la v1, 960×544 la v2) */
+  /** intrarea modelului: lățime × înălțime (pătrat la modelul de acum) */
   val inW: Int
   val inH: Int
   /** latura mai mare a intrării (pentru bucăți și pentru mărimea cadrelor citite) */
@@ -68,8 +68,8 @@ class PlateModel(path: String) : Closeable {
   init {
     val file = File(path)
     if (!file.exists()) throw IllegalStateException(L.tr("Modelul de numere lipsește ($path)", "The plate model is missing ($path)"))
-    // Modelul INT8 (v2) merge cel mai repede pe CPU (XNNPACK, 4 fire): pe GPU s-ar decuantiza și ar
-    // concura cu re-encodarea, care folosește și ea GPU-ul. Modelul float (v1): GPU-ul (fp32, aceleași
+    // Modelul INT8 merge cel mai repede pe CPU (XNNPACK, 4 fire): pe GPU s-ar decuantiza și ar
+    // concura cu re-encodarea, care folosește și ea GPU-ul. Un model float: GPU-ul (fp32, aceleași
     // scoruri ca pe CPU) dacă telefonul e pe lista compatibilă și pornește; altfel CPU.
     val quantized = file.name.contains("int8")
     var gpu: GpuDelegate? = null
@@ -201,7 +201,7 @@ class PlateModel(path: String) : Closeable {
     val all = ArrayList<PlateDet>()
     all.addAll(detect(img, 0, 0, img.width, img.height, threshold))
     // bucăți de mărimea intrării modelului, la rezoluția imaginii (numerele mici, departe).
-    // Modelul lat (v2) pe un cadru 16:9 citit la lățimea lui nu are nevoie de ele.
+    // Un model lat pe un cadru 16:9 citit la lățimea lui nu are nevoie de ele.
     val w = img.width
     val h = img.height
     if (tiles && max(w.toFloat() / inW, h.toFloat() / inH) > 1.25f) {

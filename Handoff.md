@@ -20,7 +20,7 @@ Feature details live in [docs/](docs/README.md); this file does not repeat them.
 - **Before the split the history is shared**, and it is kept only in `therevelator/dashcam`: Overland starts with a single commit. For why something in Overland is the way it is, look there, up to `ea17877`.
 - **Copy of everything at that moment:** [`backup/dashcam-2026-12-29-ea17877.zip`](https://github.com/therevelator/dashcam/tree/main/backup), committed at 12:19 UTC. Do not delete it.
 - **From here on the code goes separate ways.** A fix in a shared part (map, navigation, storage, sensors, native modules) has to be carried to the other repository by hand.
-- **Still shared:** the map, navigation and blur files are published as releases of `therevelator/dashcam` and both apps download them from there.
+- **Still shared:** the map and navigation files are published as releases of `therevelator/dashcam` and both apps download them from there. The plate blur is only in the DashCam (owner, 2027-01-01).
 - **Offroad tracks recorded in builds up to 158** stay on the phone, but the DashCam no longer shows them from build 159 on. Export them as GPX before updating, then import them in Overland.
 
 ## Keep this file current
@@ -102,7 +102,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 
 ## Current state
 
-- The app uses sign model v4, published on 2026-12-22 as release `signs-model-v4`. On 1,128 validation photos it found 98% of the signs (v3: 73%) and read 95% right (v3: 65%); not confirmed on the road. New models take the next number, without gaps: see [docs/build.md](docs/build.md#newer-models).
+- The app uses sign model v6 (release `signs-model-v6`) and never loads an older one: v1 to v5 had a detector under AGPL. New models take the next number, without gaps: see [docs/build.md](docs/build.md#newer-models).
 - The owner has used build 118. For newer ones see [releases](https://github.com/therevelator/dashcam/releases) and the Actions tab.
 
 All the work that started on 2026-12-21 and is on `main`:
@@ -168,6 +168,8 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Offline navigation** 🧪 for Romania, by car and on foot, in Day and Night: search (peaks, lakes, streets), marked trails, a recommendation before the start, spoken turns, a new route when the car leaves the old one. Routes are computed on the phone by Valhalla (`modules/offline-nav/`) from a separate 180 MB download, release `nav-ro-v1`. See [docs/navigation.md](docs/navigation.md).
 - **Track drawn on the road** 🧪: on the map the track of the trip, the route and the car are drawn on the road when it is within 12 m; saved data stays as measured. See [docs/map.md](docs/map.md#the-track-on-the-road-).
 - **CI:** check scripts for pitch and roll, the map and the route, secrets, the Live page and the public Live links; a check for `PreviewView` in the APK.
+
+- **Plate detector on YOLOX** (branch `claude/project-thread-n66hw4`, decided by the owner on 2027-01-01): the old one was an AGPL network, not allowed in a closed app on Google Play. Retrained on Open Images V7 and UC3M-LP (both CC BY) by `plates-model.yml`. **Order matters:** first publish releases `plates-model-v3` and `plates-model-coreml-v2` (input `from_run`), then merge; the app asks for them by name. Publishing v3 sends it to every installed phone at the next start, so only with the owner's OK. Licences: [docs/build.md](docs/build.md). The old AGPL releases are still public; installed builds use them, deleting is the owner's decision.
 
 ## Not tested on a phone
 

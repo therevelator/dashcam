@@ -14,7 +14,9 @@ import sys
 from pathlib import Path
 
 import coremltools as ct
+import numpy as np
 import torch
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'signs-model'))
 from train_detector_yolox import SIZES, Detector, Export  # noqa: E402
@@ -67,6 +69,16 @@ def main():
         asset = 'pkg__' + rel.replace('/', '__')
         shutil.copy(f, a.out / asset)
         files.append({'path': rel, 'asset': asset, 'size': f.stat().st_size})
+    if sys.platform == 'darwin':
+        # Core ML rulează doar pe Mac: aceeași imagine trebuie să dea aceleași cutii ca în torch
+        img = Image.fromarray(np.random.default_rng(0).integers(0, 255, (20, 20, 3), np.uint8)).resize((s, s), Image.BICUBIC)
+        with torch.no_grad():
+            want = traced(torch.from_numpy(np.asarray(img, np.float32)[None].transpose(0, 3, 1, 2) / 255)).numpy()
+        got = model.predict({'image': img})['boxes']
+        off = float(np.abs(got - want).max())
+        print(f'diferență maximă față de torch: {off:.5f}')
+        if got.shape != want.shape or off > 0.02:
+            sys.exit('Core ML nu dă aceleași rezultate ca modelul antrenat')
     shutil.rmtree(pkg)
     manifest = {'version': 2, 'package': 'plate-detector.mlpackage', 'input': [s, s], 'files': files}
     (a.out / 'coreml-manifest.json').write_text(json.dumps(manifest, indent=1))

@@ -41,7 +41,7 @@ enum GPU {
   }()
 }
 
-/// Detectorul de numere (același YOLOv8n ca pe Android), convertit în Core ML: rulează pe Neural Engine / GPU.
+/// Detectorul de numere (același YOLOX ca pe Android), convertit în Core ML: rulează pe Neural Engine / GPU.
 /// Imaginea pentru detector e făcută pe GPU (Core Image pe Metal): rotită, micșorată, cu benzi gri 114.
 final class PlateCoreML {
   private let model: MLModel

@@ -1,6 +1,6 @@
-"""Detectorul pe YOLOX (Apache 2.0) în locul lui YOLOv8n (AGPL): o singură clasă („semn”), TFLite float32.
+"""Detectorul pe YOLOX (Apache 2.0): o singură clasă („semn”), TFLite float32.
 
-Intrările și ieșirile sunt cele din train_detector.py, deci aplicația nu se schimbă:
+Intrările și ieșirile pe care le știe aplicația:
 intrare [1, S, S, 3] float32 0..1 (RGB, letterbox gri 114), ieșire [1, 5, N]: cx, cy, w, h (0..1) și scorul.
 
 Rețeaua și funcția de cost vin din pachetul yolox 0.3.0 (PyPI), pus în PYTHONPATH; bucla de antrenare e

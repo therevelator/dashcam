@@ -44,19 +44,24 @@ They run separately and publish releases that the app downloads at runtime (noth
 
 | Workflow | Release | Used for |
 |---|---|---|
-| `signs-model.yml` | `signs-model-v1`, `signs-model-v2` | traffic signs (GTSRB + synthetic) |
-| `signs-model-mtsd.yml` (manual, secret `MTSD_URLS`) | `signs-model-v3` | 212 classes incl. Mapillary |
-| `signs-model-europe.yml` (manual) | `signs-model-v6` | Real photos (Panoramax, Roboflow Europe, GTSRB, GTSDB): new classifier and detector (YOLOX Nano or YOLOv8n, whichever reads more signs on road frames). The result stays as an artifact of the run; `from_run` publishes a run that passed. `classifier_run` + `detector_run` repeat only the check |
-| `plates-model.yml` | `plates-model-v1`, `plates-model-v2` | plate blur detector |
+| `signs-model-europe.yml` (manual) | `signs-model-v6` | Real photos (Panoramax, Roboflow Europe, GTSRB, GTSDB): new classifier and detector (YOLOX Nano, Apache 2.0). The result stays as an artifact of the run; `from_run` publishes a run that passed. `classifier_run` + `detector_run` repeat only the check |
+| `plates-model.yml` (manual) | `plates-model-v3`, `plates-model-coreml-v2` | Plate blur detector for Android and iPhone: YOLOX (Apache 2.0) trained on Open Images V7 and UC3M-LP, both CC BY. The result stays as an artifact of the run; `from_run` publishes a run that passed the comparison with the published model |
 | `speed-map.yml` (monthly) | `speed-map-ro-v1` | offline speed limits |
 
 Commits that only touch `tools/` should use `[skip ci]` so they do not retrain.
+
+### Model licences
+
+Both detectors are YOLOX (Megvii, Apache 2.0), started from its public COCO weights and trained with our own loop (`tools/signs-model/train_detector_yolox.py`). No AGPL code or weights are used any more.
+
+- **Plates:** [Open Images V7](https://storage.googleapis.com/openimages/web/factsfigures_v7.html) (boxes by Google, CC BY 4.0; photos CC BY 2.0, the author and page of each one in `tools/plates-model/openimages.json.gz`) and [UC3M-LP](https://zenodo.org/records/17152029) (Universidad Carlos III de Madrid, CC BY 4.0). The earlier set (`keremberke/license-plate-object-detection`) is not used: it mixes photos whose origin is not stated.
+- **Signs:** the sources are in the notes of each `signs-model-vN` release.
 
 ### Newer models
 
 🧪 At app start (and at most every 12 hours while it stays open) the app asks GitHub for the next release number of the sign model and, on Android once blur was used, of the plate model. If it exists, it is downloaded in the background and the old one works until then. No app update is needed. The speed map is not checked. To publish a new model:
 
-- use the **next number**, without gaps (`signs-model-v5`, `plates-model-v3`), and the same file names;
+- use the **next number**, without gaps (`signs-model-v7`, `plates-model-v4`), and the same file names;
 - set `"version"` in `signs-model.json` / `plates-model.json` to that number, or the app skips it;
 - if the model needs new app code (other inputs, other order of the classes), set `"format": 2`: apps that only know format 1 skip it.
 

@@ -25,18 +25,18 @@ Plates only (no faces). Plates are only hidden: the app does not read, list or s
 - Mosaic: 6 × 2 cells per plate box plus a small per-cell brightness jitter (the old 10 × 3 grid was about one cell per character, too weak). Boxes have a safety margin.
 
 ### Android
-- Detector: YOLOv8n INT8 from release `plates-model-v2` (falls back to v1, then to OCR without internet).
+- Detector: YOLOX (Apache 2.0) INT8 from release `plates-model-v3` or newer; OCR when it cannot be downloaded. The first two versions used a network under AGPL: the app no longer loads them and deletes them when the new one arrives.
 - Frames for the detector: the hardware decoder writes into a GL texture (`GpuFrames.kt`), the GPU rotates and downsizes it to the model width (960), only that small image is read back. The 4K frame never goes through the CPU. Falls back to the old CPU YUV→RGB path (`VideoFrames.kt`) if the device can't do it.
 - Offline tracker (`PlateTracker.kt`) fills gaps and extends tracks; mosaic in a Media3 `GlEffect` (`PlateBlurEffect.kt`) during re-encode, in parallel with the analysis. Output max 1080p (~16 Mbps).
 - Live (`LivePlateBlur.kt`): the frame is already small (GPU `TextureView.getBitmap(w, h)`). The detector runs on its own thread at up to ~8 Hz on the latest frame, never blocking the stream; a causal tracker (constant velocity, 25 % margin + speed × time since last detection, kept 0.7 s) moves the boxes in between. The Live page shows “🔒 Plates hidden”.
 - Android 9 and older (e.g. Note 8): no Live blur, the page says “Plates are not hidden on this phone”. Export and Telegram blur still run, slower. Android 7: OCR only (no model).
 
 ### iPhone
-- Detector: the same weights converted to Core ML (release `plates-model-coreml-v1`, workflow `plates-coreml.yml`), downloaded on first blur and compiled on the phone. Runs on the Neural Engine / GPU. Without it: Vision text recognition as before.
+- Detector: the same weights converted to Core ML (release `plates-model-coreml-v2`, workflow `plates-model.yml`), downloaded on first blur and compiled on the phone. Runs on the Neural Engine / GPU. Without it: Vision text recognition as before.
 - Two passes, all on GPU: `AVAssetReader` frames (IOSurface) → Core Image on Metal (rotate + letterbox to 640) → Core ML → offline tracker; then `AVAssetReader` → Core Image mosaic rendered straight into the encoder's buffers → `AVAssetWriter` (H.264, controlled bitrate, audio copied). Max 1080p.
 - No Live on iPhone.
 
-Not done yet (see the proposal in PR #6): review bar with low-confidence seconds, manual boxes, `anonymisation.json`, a model trained on EU/RO plates.
+Not done yet (see the proposal in PR #6): review bar with low-confidence seconds, manual boxes, `anonymisation.json`.
 
 ## Clip details (ⓘ)
 

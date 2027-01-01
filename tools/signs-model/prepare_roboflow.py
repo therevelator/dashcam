@@ -1,7 +1,7 @@
 """Setul Roboflow „Traffic Signs Detection Europe” (55 de clase, CC BY 4.0) -> aceleași ieșiri ca
 prepare_mtsd.py: decupaje pentru clasificator și poze cu o singură clasă pentru detector.
 
-  python prepare_roboflow.py <folderul dezarhivat (export „YOLOv8”)> <out>
+  python prepare_roboflow.py <folderul dezarhivat (export cu labels/*.txt)> <out>
 
 Ieșire: out/crops/<etichetă>/<n>.png, out/det/{images,labels}/{train,val}/rf_*, out/val.json
 (cutiile și clasele din validare, pentru evaluate.py).

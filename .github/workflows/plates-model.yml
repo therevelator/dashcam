@@ -1,14 +1,29 @@
 name: Model numere de înmatriculare
 
 # Antrenează detectorul local de numere (YOLOX, Apache 2.0, o clasă) folosit la „Blur numere” și îl compară
-# cu cel publicat. Rezultatul rămâne la rulare, ca artifact `plates-model`. Release-urile se publică doar cu
-# `from_run`, iar atunci telefoanele îl descarcă singure.
+# cu cel publicat. Trei pași, fiecare pornit de mână:
+#  1. fără id: antrenează Nano și Tiny (artifact `plates-nano`, `plates-tiny`, cu check.json)
+#  2. `train_run`: alege unul, verifică să nu acopere mai puțin decât cel publicat, face Core ML (artifact `plates-model`)
+#  3. `from_run` = rularea de la 2: publică release-urile, iar atunci telefoanele îl descarcă singure
 on:
   workflow_dispatch:
     inputs:
       hours:
         description: Ore de antrenare
         default: '4.6'
+      train_run:
+        description: Pregătește de publicat modelul unei antrenări terminate (id), fără altă antrenare
+        default: ''
+      size:
+        description: 'Cu train_run: ce rețea'
+        type: choice
+        options: [nano, tiny]
+        default: nano
+      kind:
+        description: 'Cu train_run: int8 sau float (aplicația îl ia sub același nume)'
+        type: choice
+        options: [int8, float]
+        default: int8
       from_run:
         description: Publică modelul verificat al unei rulări vechi (id), fără antrenare
         default: ''
@@ -61,7 +76,7 @@ jobs:
           gh release edit "$TAG" --draft=false
 
   train:
-    if: inputs.from_run == ''
+    if: inputs.from_run == '' && inputs.train_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 358
     strategy:
@@ -107,3 +122,41 @@ jobs:
           name: plates-${{ matrix.size }}
           path: out/
           if-no-files-found: ignore
+
+  # pe Mac, ca modelul Core ML să poată fi și rulat, nu doar convertit
+  finish:
+    if: inputs.train_run != '' && inputs.from_run == ''
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.train_run }}
+      SIZE: ${{ inputs.size }}
+      KIND: ${{ inputs.kind }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Modelul antrenat
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .path | grep -qx '.github/workflows/plates-model.yml'
+          gh run download "$RUN" -n "plates-$SIZE" -D trained
+          python tools/plates-model/pick.py trained out/android --kind "$KIND"
+      - name: Core ML
+        run: |
+          # torch mai nou nu mai are torch.jit.trace, de care are nevoie coremltools
+          pip install torch==2.5.1 torchvision==0.20.1 coremltools==8.3.0 'numpy<2' pillow loguru tabulate thop opencv-python-headless==4.10.0.84
+          curl -fL --retry 3 -o yolox.tar.gz "$YOLOX_URL"
+          echo "$YOLOX_SHA256  yolox.tar.gz" | shasum -a 256 -c -
+          mkdir -p yolox-src && tar xzf yolox.tar.gz -C yolox-src --strip-components 1
+          PYTHONPATH=yolox-src python tools/plates-model/export_coreml.py trained/plate-detector.pt out/ios --size "$SIZE" --imgsz "$(jq -r '.input[0]' out/android/plates-model.json)"
+          find out -type f -exec ls -l {} +
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plates-model
+          path: out/
