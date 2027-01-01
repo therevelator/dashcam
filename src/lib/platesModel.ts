@@ -5,31 +5,34 @@ import { t } from '../i18n'
 import { modelCheck, newestModelVersion } from './modelUpdates'
 
 /**
- * Detectorul de numere de înmatriculare pentru „Blur numere” (YOLOv8n, o clasă).
+ * Detectorul de numere de înmatriculare pentru „Blur numere” (YOLOX, Apache 2.0, o clasă).
  * Antrenat în CI (.github/workflows/plates-model.yml) și publicat în release-uri `plates-model-vN`.
  * Se descarcă singur la primul blur; după asta totul merge pe telefon, fără internet.
  *
- * v2: aceeași rețea ca v1, cuantizată INT8 (~3,5 MB, de câteva ori mai rapidă pe procesor, aceleași
- * numere găsite pe clipurile de test). Dacă v2 nu se poate lua, merge v1;
- * fără niciunul (fără internet), blur-ul cade pe varianta veche cu recunoaștere de text.
- * Versiunile publicate după v2 se găsesc la pornirea aplicației (checkPlatesModel).
+ * Folosim doar v3 și mai noi: v1 și v2 aveau o rețea cu altă licență (AGPL), nepotrivită aici. Ce a rămas
+ * din ele pe telefon nu se mai folosește și se șterge când vine modelul nou.
+ * Fără model (fără internet), blur-ul cade pe recunoașterea de text.
+ * Versiunile publicate după v3 se găsesc la pornirea aplicației (checkPlatesModel).
  */
+const MIN_VERSION = 3
 const base = (v: number) => `https://github.com/therevelator/dashcam/releases/download/plates-model-v${v}`
-const MODELS = [
-  { v: 2, url: `${base(2)}/plate-detector-int8.tflite`, file: 'plate-detector-v2-int8.tflite' },
-  { v: 1, url: `${base(1)}/plate-detector.tflite`, file: 'plate-detector.tflite' },
-]
 const dir = new Directory(Paths.document, 'plates-model')
 
 let pending: Promise<string | null> | null = null
 
 const intFile = (v: number) => `plate-detector-v${v}-int8.tflite`
 
-/** versiunea INT8 cea mai nouă de pe telefon; 0 = niciuna */
+/** versiunea din numele fișierului („plate-detector.tflite”, fără număr, e v1); 0 = alt fișier */
+const versionOf = (name: string) => {
+  const m = /^plate-detector(?:-v(\d+)-int8)?\.tflite$/.exec(name)
+  return m ? Number(m[1] ?? 1) : 0
+}
+
+/** versiunea cea mai nouă de pe telefon, chiar dacă nu o mai folosim; 0 = niciuna */
 function localVersion(): number {
   try {
     if (!dir.exists) return 0
-    return Math.max(0, ...dir.list().map((f) => (present(f.name) ? Number(/^plate-detector-v(\d+)-int8\.tflite$/.exec(f.name)?.[1] ?? 0) : 0)))
+    return Math.max(0, ...dir.list().map((f) => (present(f.name) ? versionOf(f.name) : 0)))
   } catch {
     return 0
   }
@@ -42,6 +45,13 @@ const present = (name: string) => {
   } catch {
     return null
   }
+}
+
+/** șterge modelele mai vechi decât `v` */
+function dropOlder(v: number) {
+  try {
+    for (const f of dir.list()) if (f instanceof File && versionOf(f.name) > 0 && versionOf(f.name) < v) f.delete()
+  } catch {}
 }
 
 async function download(url: string, name: string): Promise<string | null> {
@@ -63,12 +73,12 @@ async function download(url: string, name: string): Promise<string | null> {
 }
 
 /**
- * iPhone: același detector în Core ML (release plates-model-coreml-v1, făcut de .github/workflows/plates-coreml.yml).
+ * iPhone: același detector în Core ML (release plates-model-coreml-v2, făcut tot de .github/workflows/plates-model.yml).
  * Pachetul .mlpackage e un folder; în release fișierele lui sunt puse plat, cu lista în coreml-manifest.json.
  * Aici refacem folderul; nativul îl compilează o dată (lângă el, .mlmodelc).
  */
-const COREML_BASE = 'https://github.com/therevelator/dashcam/releases/download/plates-model-coreml-v1'
-const COREML_VERSION = 1
+const COREML_BASE = 'https://github.com/therevelator/dashcam/releases/download/plates-model-coreml-v2'
+const COREML_VERSION = 2
 interface CoreMlManifest {
   version: number
   package: string
@@ -115,6 +125,11 @@ async function downloadCoreMl(): Promise<string | null> {
       dl.moveSync(new File(dir, name))
     }
     new File(coremlDir, 'ready.json').writeSync(JSON.stringify(m))
+    // modelul vechi (v1) nu se mai folosește
+    try {
+      const old = new Directory(Paths.document, 'plates-model', 'coreml-v1')
+      if (old.exists) old.delete()
+    } catch {}
     return toPath(pkg.uri)
   } catch (e) {
     console.warn('Modelul Core ML pentru numere nu s-a descărcat; blur-ul merge cu recunoaștere de text', e)
@@ -141,21 +156,14 @@ export function ensurePlatesModel(): Promise<string | null> {
   }
   if (Platform.OS !== 'android') return Promise.resolve(null)
   const have = localVersion()
-  const newest = have ? present(intFile(have)) : null
+  const newest = have >= MIN_VERSION ? present(intFile(have)) : null
   if (newest) return Promise.resolve(newest)
   if (pending) return pending
   pending = (async () => {
     try {
-      const got = await download(MODELS[0].url, MODELS[0].file)
-      if (got) {
-        // v1 nu mai trebuie
-        try {
-          const old = new File(dir, MODELS[1].file)
-          if (old.exists) old.delete()
-        } catch {}
-        return got
-      }
-      return present(MODELS[1].file) ?? (await download(MODELS[1].url, MODELS[1].file))
+      const got = await download(`${base(MIN_VERSION)}/plate-detector-int8.tflite`, intFile(MIN_VERSION))
+      if (got) dropOlder(MIN_VERSION)
+      return got
     } finally {
       pending = null
     }
@@ -171,12 +179,9 @@ export const checkPlatesModel = modelCheck(async () => {
   if (Platform.OS !== 'android') return
   const have = localVersion()
   if (!have) return
-  const newest = await newestModelVersion(have, (v) => `${base(v)}/plates-model.json`)
-  if (newest <= have) return
-  // cel vechi rămâne pe disc: un blur în curs îl poate folosi; se șterge la următoarea actualizare
+  const newest = await newestModelVersion(Math.max(have, MIN_VERSION - 1), (v) => `${base(v)}/plates-model.json`)
+  if (newest <= have || newest < MIN_VERSION) return
+  // cel dinainte rămâne pe disc: un blur în curs îl poate folosi; se șterge la următoarea actualizare
   if (!(await download(`${base(newest)}/plate-detector-int8.tflite`, intFile(newest)))) throw new Error(t('descărcare eșuată'))
-  for (const f of dir.list()) {
-    const v = Number(/^plate-detector-v(\d+)-int8\.tflite$/.exec(f.name)?.[1] ?? 0)
-    if (f instanceof File && v > 0 && v < have) f.delete()
-  }
+  dropOlder(Math.max(have, MIN_VERSION))
 })

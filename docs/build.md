@@ -45,19 +45,35 @@ They run separately and publish releases that the app downloads at runtime (noth
 
 | Workflow | Release | Used for |
 |---|---|---|
-| `signs-model.yml` | `signs-model-v1`, `signs-model-v2` | traffic signs (GTSRB + synthetic) |
-| `signs-model-mtsd.yml` (manual, secret `MTSD_URLS`) | `signs-model-v3` | 212 classes incl. Mapillary |
-| `signs-model-europe.yml` (manual) | `signs-model-v6` | Real photos (Panoramax, Roboflow Europe, GTSRB, GTSDB): new classifier and detector (YOLOX Nano or YOLOv8n, whichever reads more signs on road frames). The result stays as an artifact of the run; `from_run` publishes a run that passed. `classifier_run` + `detector_run` repeat only the check |
-| `plates-model.yml` | `plates-model-v1`, `plates-model-v2` | plate blur detector |
+| `signs-model-europe.yml` (manual) | `signs-model-v6` | Real photos (Panoramax, Roboflow Europe, GTSRB, GTSDB): new classifier and detector (YOLOX Nano, Apache 2.0). The result stays as an artifact of the run; `from_run` publishes a run that passed. `classifier_run` + `detector_run` repeat only the check |
+| `plates-model.yml` (manual) | `plates-model-v3`, `plates-model-coreml-v2` | Plate blur detector for Android and iPhone: YOLOX (Apache 2.0) trained on Open Images V7 and UC3M-LP, both CC BY. Three manual steps: train, then `train_run` (picks a model that passed the comparison with the published one, makes the Core ML version and checks it on a Mac), then `from_run` (publishes) |
 | `speed-map.yml` (monthly) | `speed-map-ro-v1` | offline speed limits |
 
 Commits that only touch `tools/` should use `[skip ci]` so they do not retrain.
+
+### Model licences
+
+Both detectors are YOLOX (Megvii, Apache 2.0), started from its public COCO weights and trained with our own loop (`tools/signs-model/train_detector_yolox.py`). No AGPL code or weights are used any more.
+
+- **Plates:** [Open Images V7](https://storage.googleapis.com/openimages/web/factsfigures_v7.html) (boxes by Google, CC BY 4.0; photos CC BY 2.0, the author and page of each one in `tools/plates-model/openimages.json.gz`) and [UC3M-LP](https://zenodo.org/records/17152029) (Universidad Carlos III de Madrid, CC BY 4.0). The earlier set (`keremberke/license-plate-object-detection`) is not used: it mixes photos whose origin is not stated.
+
+  Nano 640 INT8 was picked (run 53067372096, 2027-01-01). On 969 photos kept out of training (1,439 plates at least 12 px wide), share of plates covered by the blur, with boxes on nothing per 100 photos in brackets:
+
+  | Model | Video (0.12) | Photo (0.25) | One pass, CI machine |
+  |---|---|---|---|
+  | Old, INT8 | 84.6% (79) | 81.5% (45) | 13.4 ms |
+  | **YOLOX Nano 640 INT8** (Android) | 92.4% (45) | 90.5% (24) | 8.9 ms |
+  | YOLOX Nano 640 float (weights used on iPhone) | 94.9% (40) | 94.1% (25) | 19.1 ms |
+  | YOLOX Tiny 512 INT8 | 95.2% (43) | 94.2% (26) | 15.2 ms, and 7 passes per frame instead of 5 |
+
+  A third of these plates are from UC3M-LP, a set the old model never saw in training, and the new one trained on other photos of it. On Open Images alone, video: 78.7% before, 88.8% now. Small plates (12 to 40 px): 49.8% before, 72.2% now, so some far away ones are still missed.
+- **Signs:** the sources are in the notes of each `signs-model-vN` release.
 
 ### Newer models
 
 🧪 At app start (and at most every 12 hours while it stays open) the app asks GitHub for the next release number of the sign model and, on Android once blur was used, of the plate model. If it exists, it is downloaded in the background and the old one works until then. No app update is needed. The speed map is not checked. To publish a new model:
 
-- use the **next number**, without gaps (`signs-model-v5`, `plates-model-v3`), and the same file names;
+- use the **next number**, without gaps (`signs-model-v7`, `plates-model-v4`), and the same file names;
 - set `"version"` in `signs-model.json` / `plates-model.json` to that number, or the app skips it;
 - if the model needs new app code (other inputs, other order of the classes), set `"format": 2`: apps that only know format 1 skip it.
 

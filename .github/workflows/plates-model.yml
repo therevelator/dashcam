@@ -1,29 +1,92 @@
 name: Model numere de înmatriculare
 
-# Antrenează detectorul local de numere (YOLOv8n, o clasă) folosit la „Blur numere” și îl
-# publică în release-ul `plates-model-v1`. Aplicația îl descarcă singură la primul blur.
+# Antrenează detectorul local de numere (YOLOX, Apache 2.0, o clasă) folosit la „Blur numere” și îl compară
+# cu cel publicat. Trei pași, fiecare pornit de mână:
+#  1. fără id: antrenează Nano și Tiny (artifact `plates-nano`, `plates-tiny`, cu check.json)
+#  2. `train_run`: alege unul, verifică să nu acopere mai puțin decât cel publicat, face Core ML (artifact `plates-model`)
+#  3. `from_run` = rularea de la 2: publică release-urile, iar atunci telefoanele îl descarcă singure
 on:
-  # doar la cerere: modelul e publicat, iar o schimbare în tools/plates-model nu cere reantrenare
   workflow_dispatch:
     inputs:
       hours:
         description: Ore de antrenare
-        default: '4'
+        default: '4.6'
+      train_run:
+        description: Pregătește de publicat modelul unei antrenări terminate (id), fără altă antrenare
+        default: ''
+      size:
+        description: 'Cu train_run: ce rețea'
+        type: choice
+        options: [nano, tiny]
+        default: nano
+      kind:
+        description: 'Cu train_run: int8 sau float (aplicația îl ia sub același nume)'
+        type: choice
+        options: [int8, float]
+        default: int8
+      from_run:
+        description: Publică modelul verificat al unei rulări vechi (id), fără antrenare
+        default: ''
 
 concurrency:
   group: plates-model
   cancel-in-progress: false
 
 env:
-  TAG: plates-model-v2
+  TAG: plates-model-v3
+  TAG_IOS: plates-model-coreml-v2
+  OLD: plates-model-v2
+  UC3M_URL: https://zenodo.org/records/17152029/files/UC3M-LP.zip?download=1
+  YOLOX_URL: https://files.pythonhosted.org/packages/f8/a1/08f57037146540133673aecca2c371064d567928beaebc69611e4c7745b0/yolox-0.3.0.tar.gz
+  YOLOX_SHA256: 1b8ee68846434408c40074f0806259fe3b9387181e562dbc435ea666533d8d08
+  YOLOX_WEIGHTS: https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0
 
 jobs:
-  train:
+  # publică exact fișierele unei rulări care a trecut verificarea; o antrenare nouă ar da alt model
+  release:
+    if: inputs.from_run != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 15
     permissions:
       contents: write
       actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.from_run }}
+    steps:
+      - name: Rularea a trecut verificarea?
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '"\(.path) \(.conclusion)"' | tee run.txt
+          grep -qx '.github/workflows/plates-model.yml success' run.txt
+      - name: Modelul
+        run: |
+          gh run download "$RUN" -n plates-model -D out
+          jq -e '.version == 3' out/android/plates-model.json
+          find out -type f -exec sha256sum {} +
+      - name: Publică
+        run: |
+          printf '%s\n' \
+            'Detectorul local de numere de înmatriculare pentru „Blur numere” (descărcat automat de aplicație). YOLOX (Apache 2.0), o clasă.' \
+            'Date: Open Images V7 (Google; cutiile CC BY 4.0, pozele CC BY 2.0, autorii în tools/plates-model/openimages.json.gz) și UC3M-LP (Universidad Carlos III de Madrid, CC BY 4.0, doi 10.1016/j.robot.2023.104608).' > note.md
+          # ciornă până urcă toate fișierele: telefoanele nu văd un model pe jumătate
+          gh release create "$TAG_IOS" --draft --prerelease --latest=false --target main --title 'Model numere Core ML (iPhone) v2' --notes-file note.md out/ios/*
+          gh release create "$TAG" --draft --prerelease --latest=false --target main --title 'Model numere de înmatriculare v3' --notes-file note.md out/android/*
+          gh release edit "$TAG_IOS" --draft=false
+          gh release edit "$TAG" --draft=false
+
+  train:
+    if: inputs.from_run == '' && inputs.train_run == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { size: nano, imgsz: 640 }
+          - { size: tiny, imgsz: 512 }
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,67 +94,69 @@ jobs:
           python-version: '3.13'
       - name: Dependențe (torch pe CPU)
         run: |
-          python -m pip install --upgrade pip
           pip install torch==2.14.1 torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install ultralytics==8.4.231 litert-torch==0.10.0 tensorflow==2.22.0 pillow pyarrow huggingface_hub
-      # tools/plates-model/from_run.txt = id-ul unei rulări cu greutățile deja antrenate: doar exportăm
-      - name: Greutăți dintr-o rulare anterioară
-        id: prev
-        run: |
-          if [ -s tools/plates-model/from_run.txt ]; then echo "run=$(tr -dc 0-9 < tools/plates-model/from_run.txt)" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/download-artifact@v4
-        if: steps.prev.outputs.run != ''
-        with:
-          name: plates-model-out
-          path: prev
-          run-id: ${{ steps.prev.outputs.run }}
-          github-token: ${{ github.token }}
-      # datele: pentru antrenare sau, la doar export, pentru calibrarea INT8 și validare
+          pip install litert-torch==0.12.0 ai-edge-litert==2.5.0 ai-edge-quantizer==0.5.0 pillow loguru tabulate thop opencv-python-headless
+          curl -fL --retry 3 -o yolox.tar.gz "$YOLOX_URL"
+          echo "$YOLOX_SHA256  yolox.tar.gz" | sha256sum -c -
+          mkdir -p yolox-src && tar xzf yolox.tar.gz -C yolox-src --strip-components 1
       - name: Date
-        run: python tools/plates-model/prepare_plates.py data/plates
-      - name: Antrenare + export
-        if: steps.prev.outputs.run == ''
-        run: python tools/plates-model/train_plates.py data/plates/data.yaml out --hours "${{ github.event.inputs.hours || '4' }}" --export-size 640 --int8
-      - name: Doar export
-        if: steps.prev.outputs.run != ''
-        run: python tools/plates-model/train_plates.py data/plates/data.yaml out --from-pt prev/plate-detector.pt --export-size 640 --int8
-      - name: Păstrează ce s-a antrenat
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: plates-model-out
-          path: |
-            out/*.tflite
-            out/*.pt
-            out/metrics.txt
-          if-no-files-found: ignore
-      - name: Descriere model
         run: |
-          cat > out/plates-model.json <<JSON
-          {
-            "version": 2,
-            "input": [640, 640],
-            "built": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-            "commit": "${GITHUB_SHA}",
-            "detector": "plate-detector.tflite",
-            "source": "keremberke/license-plate-object-detection (CC BY 4.0)"
-          }
-          JSON
-          ls -la out
-      - uses: softprops/action-gh-release@v2
+          curl -fL --retry 3 -o uc3m.zip "$UC3M_URL"
+          sha256sum uc3m.zip
+          unzip -q uc3m.zip -d uc3m && rm uc3m.zip
+          python tools/plates-model/prepare_plates.py data --uc3m uc3m
+          rm -rf uc3m
+      - name: Antrenare și export
+        run: |
+          curl -fL --retry 3 -o weights.pth "$YOLOX_WEIGHTS/yolox_${{ matrix.size }}.pth"
+          python tools/plates-model/train_plates.py data out --size ${{ matrix.size }} --imgsz ${{ matrix.imgsz }} --weights weights.pth --hours "${{ inputs.hours }}"
+        env:
+          PYTHONPATH: yolox-src
+      - name: Față de modelul publicat
+        run: |
+          for f in plate-detector.tflite plate-detector-int8.tflite; do curl -fsSL --retry 3 -o "old-$f" "https://github.com/${GITHUB_REPOSITORY}/releases/download/$OLD/$f"; done
+          python tools/plates-model/check_plates.py data out/check.json vechi=old-plate-detector-int8.tflite nou=out/plate-detector.tflite nou-int8=out/plate-detector-int8.tflite
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          tag_name: ${{ env.TAG }}
-          target_commitish: ${{ github.sha }}
-          name: Model numere de înmatriculare
-          body: |
-            Detectorul local de numere de înmatriculare pentru „Blur numere” (descărcat automat de aplicație).
-            YOLOv8n, o clasă, antrenat pe keremberke/license-plate-object-detection (CC BY 4.0).
-            v2: aceeași rețea ca v1, plus variantă INT8 (de ~2-3 ori mai rapidă pe procesor).
-          make_latest: false
-          prerelease: true
-          fail_on_unmatched_files: false
-          files: |
-            out/plate-detector.tflite
-            out/plate-detector-int8.tflite
-            out/plates-model.json
-            out/metrics.txt
+          name: plates-${{ matrix.size }}
+          path: out/
+          if-no-files-found: ignore
+
+  # pe Mac, ca modelul Core ML să poată fi și rulat, nu doar convertit
+  finish:
+    if: inputs.train_run != '' && inputs.from_run == ''
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.train_run }}
+      SIZE: ${{ inputs.size }}
+      KIND: ${{ inputs.kind }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Modelul antrenat
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .path | grep -qx '.github/workflows/plates-model.yml'
+          gh run download "$RUN" -n "plates-$SIZE" -D trained
+          python tools/plates-model/pick.py trained out/android --kind "$KIND"
+      - name: Core ML
+        run: |
+          # torch mai nou nu mai are torch.jit.trace, de care are nevoie coremltools
+          pip install torch==2.5.1 torchvision==0.20.1 coremltools==8.3.0 'numpy<2' pillow loguru tabulate thop opencv-python-headless==4.10.0.84
+          curl -fL --retry 3 -o yolox.tar.gz "$YOLOX_URL"
+          echo "$YOLOX_SHA256  yolox.tar.gz" | shasum -a 256 -c -
+          mkdir -p yolox-src && tar xzf yolox.tar.gz -C yolox-src --strip-components 1
+          PYTHONPATH=yolox-src python tools/plates-model/export_coreml.py trained/plate-detector.pt out/ios --size "$SIZE" --imgsz "$(jq -r '.input[0]' out/android/plates-model.json)"
+          find out -type f -exec ls -l {} +
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plates-model
+          path: out/

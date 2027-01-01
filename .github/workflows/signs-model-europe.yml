@@ -116,11 +116,6 @@ jobs:
     if: inputs.detector && inputs.from_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 358
-    strategy:
-      fail-fast: false
-      matrix:
-        # YOLOv8n continuă de la detectorul publicat; YOLOX Nano e arhitectura cu licență Apache
-        kind: [yolov8n, yolox]
     permissions:
       contents: write
       actions: read
@@ -139,13 +134,7 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core fonts-dejavu-extra fonts-liberation fonts-noto-color-emoji
           pip install torch==2.14.1 torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install litert-torch==0.10.0 tensorflow==2.22.0 pillow
-      - name: YOLOv8n, de unde a rămas detectorul publicat
-        if: matrix.kind == 'yolov8n'
-        run: |
-          pip install ultralytics==8.4.231
-          gh run download 50894649109 -R "$GITHUB_REPOSITORY" -n detector -D start
       - name: YOLOX
-        if: matrix.kind == 'yolox'
         run: |
           pip install loguru tabulate thop opencv-python-headless
           curl -fL --retry 3 -o yolox.tar.gz "$YOLOX_URL"
@@ -164,18 +153,14 @@ jobs:
           python tools/signs-model/prepare_frames.py tools/signs-model/frames-panoramax.json.gz data/yolo
           for s in train val; do for k in images labels; do cp europe/det/$k/$s/* data/yolo/$k/$s/; done; done
           ls data/yolo/images/train | wc -l
-      - name: Antrenare YOLOv8n
-        if: matrix.kind == 'yolov8n'
-        run: python tools/signs-model/train_detector.py data/yolo/data.yaml out --weights start/sign-detector.pt --epochs 60 --hours 4.4
       - name: Antrenare YOLOX
-        if: matrix.kind == 'yolox'
         run: python tools/signs-model/train_detector_yolox.py data/yolo out --size nano --imgsz 640 --weights weights.pth --hours 4.4
         env:
           PYTHONPATH: yolox-src
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: detector-${{ matrix.kind }}
+          name: detector-yolox
           path: |
             out/sign-detector.tflite
             out/sign-detector.pt
@@ -207,7 +192,7 @@ jobs:
           done
           gh run download "$CLASSIFIER_RUN" -R "$GITHUB_REPOSITORY" -n classifier -D art
           python3 tools/signs-model/describe.py art/classes-extra.json signs-model.json
-          for k in old yolov8n yolox; do
+          for k in old yolox; do
             mkdir -p "m-$k" && cp art/sign-classifier.tflite signs-model.json "m-$k/"
             if [ $k = old ]; then cp old/sign-detector.tflite m-old/; continue; fi
             gh run download "$DETECTOR_RUN" -R "$GITHUB_REPOSITORY" -n "detector-$k" -D "d-$k" && cp "d-$k/sign-detector.tflite" "m-$k/" || rm -rf "m-$k"

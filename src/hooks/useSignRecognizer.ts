@@ -590,7 +590,7 @@ export function useSignRecognizer(
     const outShape = models.det.outputs[0]?.shape ?? []
     const nchw = inShape[1] === 3
     const size = nchw ? inShape[2] : inShape[1]
-    // ieșirea YOLOv8: [1, 4 + clase, N] (canal-întâi) sau [1, N, 4 + clase]
+    // ieșirea detectorului: [1, 4 + clase, N] (canal-întâi) sau [1, N, 4 + clase]
     const chFirst = outShape[1] < outShape[2]
     const ch = chFirst ? outShape[1] : outShape[2]
     const n = chFirst ? outShape[2] : outShape[1]

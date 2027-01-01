@@ -10,16 +10,16 @@ import { modelCheck, newestModelVersion } from './modelUpdates'
 /**
  * Recunoașterea semnelor de circulație: modelul local și ce știm despre semne.
  *
- * Modelul are două părți, antrenate în CI (.github/workflows/signs-model.yml):
- * - detectorul (YOLOv8n, o clasă: „semn”) găsește semnele în cadru;
+ * Modelul are două părți, antrenate în CI (.github/workflows/signs-model-europe.yml):
+ * - detectorul (YOLOX Nano, Apache 2.0, o clasă: „semn”) găsește semnele în cadru;
  * - clasificatorul (CNN pe GTSRB) spune ce semn e, din decupajul de 32×32.
- * Nu stă în APK: se descarcă o singură dată din release-ul `signs-model-v1` când pornești
+ * Nu stă în APK: se descarcă o singură dată din release-ul `signs-model-vN` când pornești
  * funcția din Setări. După asta totul merge pe telefon, fără internet.
  */
 
 /** cea mai mică versiune dorită; ce e publicat după ea se găsește la pornire (checkSignsModel) */
-// v4 = antrenat pe setul Roboflow „Traffic Signs Detection Europe”; cât nu e publicat, se ia v3
-export const MODEL_VERSION = 4
+// v6 = YOLOX, pe poze reale. Cele dinainte aveau un detector cu altă licență (AGPL): nu se mai descarcă
+export const MODEL_VERSION = 6
 const releaseUrl = (v: number) => `https://github.com/therevelator/dashcam/releases/download/signs-model-v${v}`
 const FILES = ['sign-detector.tflite', 'sign-classifier.tflite', 'signs-model.json'] as const
 
@@ -259,7 +259,7 @@ export async function downloadSignsModel(quiet = false, newest = 0): Promise<boo
   const tmp = new Directory(Paths.cache, `signs-model-${Date.now()}`)
   try {
     tmp.create({ intermediates: true })
-    // versiunea nouă; dacă nu e publicată încă și n-avem niciun model, luăm v1 ca să meargă ceva
+    // de la cea mai nouă în jos, până la MODEL_VERSION
     // în fundal: doar versiuni mai noi decât cea de pe telefon
     const have = before.state === 'ready' ? before.version : 0
     const versions: number[] = []
@@ -267,7 +267,7 @@ export async function downloadSignsModel(quiet = false, newest = 0): Promise<boo
     const top =
       newest ||
       (await newestModelVersion(MODEL_VERSION, (v) => `${releaseUrl(v)}/signs-model.json`).catch(() => MODEL_VERSION))
-    for (let v = top; v >= 1; v--) if (!quiet || v > have) versions.push(v)
+    for (let v = top; v >= MODEL_VERSION; v--) if (!quiet || v > have) versions.push(v)
     let lastErr: unknown = null
     for (const v of versions) {
       try {
@@ -342,8 +342,8 @@ export const checkSignsModel = modelCheck(async () => {
   }
   if (status.updating) return
   const have = status.version
-  const newest = await newestModelVersion(have, (v) => `${releaseUrl(v)}/signs-model.json`)
-  if (newest <= have) return
+  const newest = await newestModelVersion(Math.max(have, MODEL_VERSION - 1), (v) => `${releaseUrl(v)}/signs-model.json`)
+  if (newest <= have || newest < MODEL_VERSION) return
   if (!(await downloadSignsModel(true, newest))) throw new Error(t('descărcare eșuată'))
   notify(t('Model nou de semne: v{version}', { version: localModelVersion() }))
 })

@@ -3,7 +3,7 @@
 Read this first, whichever AI you are. It says what the app is, where things stand and how the owner wants the work done.
 Feature details live in [docs/](docs/README.md); this file does not repeat them.
 
-**Last updated:** 2026-12-31. Covers the push for build 171: sensors read at the right rate on Android 12+, roll and pitch that no longer drift, a g-force dial that shows the horizontal force. Before it, builds 164 (smaller 4K recording) and 168 (heat alert only from 45 °C), and build 159: the split in two apps, with everything Offroad gone to IronGate Overland, a full-screen map in the dashcam theme with compass and *Navigation* button, no Telegram while alerts are muted, *Storage* page back in the menu, trip reports and score without what happens in Parking, Avionics dial texts on one line.
+**Last updated:** 2027-01-01. Plate blur on YOLOX, without any AGPL model. Before it, build 171: sensors read at the right rate on Android 12+, roll and pitch that no longer drift, a g-force dial that shows the horizontal force. Before it, builds 164 (smaller 4K recording) and 168 (heat alert only from 45 °C), and build 159: the split in two apps, with everything Offroad gone to IronGate Overland, a full-screen map in the dashcam theme with compass and *Navigation* button, no Telegram while alerts are muted, *Storage* page back in the menu, trip reports and score without what happens in Parking, Avionics dial texts on one line.
 
 ## Separation: DashCam / Overland
 
@@ -20,7 +20,7 @@ Feature details live in [docs/](docs/README.md); this file does not repeat them.
 - **Before the split the history is shared**, and it is kept only in `therevelator/dashcam`: Overland starts with a single commit. For why something in Overland is the way it is, look there, up to `ea17877`.
 - **Copy of everything at that moment:** [`backup/dashcam-2026-12-29-ea17877.zip`](https://github.com/therevelator/dashcam/tree/main/backup), committed at 12:19 UTC. Do not delete it.
 - **From here on the code goes separate ways.** A fix in a shared part (map, navigation, storage, sensors, native modules) has to be carried to the other repository by hand.
-- **Still shared:** the map, navigation and blur files are published as releases of `therevelator/dashcam` and both apps download them from there.
+- **Still shared:** the map and navigation files are published as releases of `therevelator/dashcam` and both apps download them from there. The plate blur is only in the DashCam (owner, 2027-01-01).
 - **Offroad tracks recorded in builds up to 158** stay on the phone, but the DashCam no longer shows them from build 159 on. Export them as GPX before updating, then import them in Overland.
 
 ## Keep this file current
@@ -102,7 +102,7 @@ Stack: Expo SDK 58, React Native 0.88, VisionCamera 5, MapLibre (`@maplibre/mapl
 
 ## Current state
 
-- The app uses sign model v4, published on 2026-12-22 as release `signs-model-v4`. On 1,128 validation photos it found 98% of the signs (v3: 73%) and read 95% right (v3: 65%); not confirmed on the road. New models take the next number, without gaps: see [docs/build.md](docs/build.md#newer-models).
+- The app uses sign model v6 (release `signs-model-v6`) and never loads an older one: v1 to v5 had a detector under AGPL. New models take the next number, without gaps: see [docs/build.md](docs/build.md#newer-models).
 - The owner has used build 118. For newer ones see [releases](https://github.com/therevelator/dashcam/releases) and the Actions tab.
 
 All the work that started on 2026-12-21 and is on `main`:
@@ -168,6 +168,8 @@ All the work that started on 2026-12-21 and is on `main`:
 - **Offline navigation** 🧪 for Romania, by car and on foot, in Day and Night: search (peaks, lakes, streets), marked trails, a recommendation before the start, spoken turns, a new route when the car leaves the old one. Routes are computed on the phone by Valhalla (`modules/offline-nav/`) from a separate 180 MB download, release `nav-ro-v1`. See [docs/navigation.md](docs/navigation.md).
 - **Track drawn on the road** 🧪: on the map the track of the trip, the route and the car are drawn on the road when it is within 12 m; saved data stays as measured. See [docs/map.md](docs/map.md#the-track-on-the-road-).
 - **CI:** check scripts for pitch and roll, the map and the route, secrets, the Live page and the public Live links; a check for `PreviewView` in the APK.
+
+- **Plate detector on YOLOX** (on `main` since 2027-01-01, decided by the owner): the old one was an AGPL network, not allowed in a closed app on Google Play. Retrained on Open Images V7 and UC3M-LP (both CC BY) by `plates-model.yml`: Nano 640 INT8 covers 92.4% of the plates in the test photos (old: 84.6%), with fewer false boxes and a shorter pass; not tried on a phone. Releases `plates-model-v3` and `plates-model-coreml-v2` were published on 2027-01-01 with the owner's approval, exactly the artifact of run 53102265533; installed phones download v3 by themselves. Licences: [docs/build.md](docs/build.md). The old AGPL releases are still public; installed builds use them, deleting is the owner's decision.
 
 ## Not tested on a phone
 
@@ -279,6 +281,7 @@ Do not start these unless the owner asks:
 
 | Date | Up to commit | Build | What changed |
 |---|---|---|---|
+| 2027-01-01 | `aeffb2e` + Handoff | 176 | **Plate blur on YOLOX Nano** (Apache 2.0), the old AGPL models are no longer loaded, for plates or for signs; releases `plates-model-v3` and `plates-model-coreml-v2` published before it. Not tried on a phone |
 | 2026-12-31 | `fc76e25` + Handoff | 171 | **Roll, pitch, g-meter**, the same repair as in Overland: 100 sensor readings per second on Android 12+ (it gave about 5), averaged gyro, at most 12 s without the accelerometer, horizontal force on the dial. Live no longer halves the accelerometer rate; a phone moved in its mount is noticed from 20° |
 | 2026-12-31 | `c0c95d7` | 168 | Heat alert only from 45 °C on the battery sensor, with an announced switch to 1080p |
 | 2026-12-31 | `c50b513` | 164 | Smaller 4K recording: quality Low / Medium / High, H.265 by default, 30 / 60 fps, 50% more bitrate at night |
@@ -288,4 +291,3 @@ Do not start these unless the owner asks:
 | 2026-12-29 | `64b5da4` | 158 | **Navigation**: search understands full addresses (*bd. … nr. 10, sector 6, București*), leads to the house number when OpenStreetMap has it, else to the nearest one, and says so; an unreadable navigation file is an error, not *nothing found*. **This push also republishes the navigation file**, with house numbers; `nav-data.yml` now publishes only from `main`. **Avionics**, the ninth theme: panel of an old aircraft and a transparent green overlay that can be turned off (`avionicsHud`). **Reading plates removed**, blur kept; numbers saved by old versions are deleted at the first start. **Signs**: no false pass on the picture on the screen when coming back, *Signs active* pill, the model download resumes by itself. **Phone role and setup**: the app asks if it is the everyday phone or an old one left in the car and sets itself accordingly, with a test recording; Parking starts by itself after 5, 10 or 15 minutes of standing; the clip of an impact is kept even if the app dies; reasons for stopped recording; opening on the charger; every setting stays in the menu. Pushed at the owner's request before the last emulator runs ended: the corrected interrupted setup, the new Avionics pictures and some suites that failed earlier are not confirmed. The page on irongate.ie must show nine themes and drop plate reading |
 | 2026-12-28 | `54856fe` | 157 | An orange pill next to *STOPPED* that stays as long as the problem does: *Low battery*, *No space*, *Camera not responding*. Menu search also finds the entries that open another screen. *Navigation* in the menu, under *At the wheel*, on the camera and Offroad screens, not in Parking. The way into and out of Offroad stays as it is, by the owner's decision. New [docs/meniu-complet.md](docs/meniu-complet.md): the full menu, in Romanian. The settings guide on irongate.ie must add *Navigation* |
 | 2026-12-28 | `b6aa6d7` | 156 | Offroad: *Finish* is now *Stop*; way back on any saved track, from anywhere on it, also after an app restart; the phone counts as in the mount at every entry and the screen does not rotate until *Stop*; turning the camera on starts recording; places for tent and car, follow a track, GPX import; no drift kilometres while standing, filming stops after 10 min of standing. The page on irongate.ie must say *Stop* and mention the way back on saved tracks |
-| 2026-12-28 | `8b83ec4` | 155 | Recording starts when the car moves, goes on while it stands, resumes after a stop and recovers by itself when the recorder or camera gets stuck; it stops only from Stop (5 s to take it back), at the minimum battery or when the phone overheats. No automatic switch to Parking. Gaps and who stopped the recording are in the Timeline. New *Recording* page with six settings, the rest in *Recording: advanced*. The page on irongate.ie must be changed: *Video and image* and *Storage* are gone, *Parking and auto start* is *Parking*, start by charger or Bluetooth is gone, *Minimum battery*, *Auto-record* and *Auto-resume* are new |

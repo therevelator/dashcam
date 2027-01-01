@@ -4,8 +4,8 @@
 
 ## 100% Local Processing
 
-- **Blur**: Plate detection (plates only, no faces) (`plates-model-v2` INT8 YOLOv8n) runs locally via LiteRT (Android) / Core ML (iOS).
-- **TSR**: Traffic sign recognition runs locally (`signs-model-v4` or newer + offline OSM `speed-map`).
+- **Blur**: Plate detection (plates only, no faces) (`plates-model-v3` or newer, YOLOX INT8) runs locally via LiteRT (Android) / Core ML (iOS).
+- **TSR**: Traffic sign recognition runs locally (`signs-model-v6` or newer + offline OSM `speed-map`).
 - **Telemetry & Scoring**: Sensor fusion, pothole detection, and driver scoring run exclusively on-device (`src/lib/vehicleFrame.ts`, `src/lib/score.ts`).
 - **Zero Cloud Backend**: No video frames, GPS tracks, or personal data are ever uploaded to developer servers (€0 server cost).
 
