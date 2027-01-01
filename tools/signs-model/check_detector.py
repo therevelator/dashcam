@@ -1,6 +1,6 @@
 """Compară doar detectoarele, pe validarea setului Roboflow: câte semne găsește fiecare, câte cutii pune
-unde nu e nimic și cât durează o poză. Pe câteva praguri, fiindcă scorurile YOLOX nu se întind la fel ca
-cele YOLOv8, iar aplicația are pragul fix 0,35. Iese cu eroare dacă detectorul nou pierde semne.
+unde nu e nimic și cât durează o poză. Pe câteva praguri, fiindcă două rețele nu dau
+aceleași scoruri, iar aplicația are pragul fix 0,35. Iese cu eroare dacă detectorul nou pierde semne.
 
   python check_detector.py <val.json> <folder poze> <detector vechi.tflite> <detector nou.tflite> [rezultat.json]
 """

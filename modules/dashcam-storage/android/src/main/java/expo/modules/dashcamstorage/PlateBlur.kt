@@ -375,7 +375,7 @@ class VideoPlateBlur(
       backend = m.backend
       lastMethod = ""
       val bitrate = try { probeVideo(input).bitrate } catch (_: Exception) { 0 }
-      // modelul lat (v2) vede cadrul la lățimea lui (960): citim cadrele direct la mărimea asta
+      // un model lat vede cadrul la lățimea lui: citim cadrele direct la mărimea asta
       val longSide = if (m.wide) m.inW else 1280
       val fps = VideoFrames.probeFps(input)
       val stride = if (fast) 3 else 1
@@ -398,7 +398,7 @@ class VideoPlateBlur(
       fun onFrame(tUs: Long, frame: RgbFrame?): Boolean {
         if (cancelled || encodeError != null) throw InterruptedException(L.tr("Anulat", "Cancelled"))
         if (frame != null) {
-          // v1 (pătrat): bucăți la rezoluție întreagă la fiecare al doilea cadru; v2 nu are nevoie
+          // model pătrat: bucăți la rezoluție întreagă la fiecare al doilea cadru; unul lat nu are nevoie
           val dets = m.detectFrame(frame, tiles = !fast && idx % 2 == 0, threshold = 0.12f)
           tracker.add(idx, dets)
         }
@@ -417,7 +417,7 @@ class VideoPlateBlur(
       // calea rapidă: decodare direct în textură, micșorare pe GPU, doar imaginea mică ajunge pe CPU
       var method = ""
       try {
-        // detectorul pe delegatul GPU (modelul float v1) își ține propriul context GL pe firul ăsta:
+        // detectorul pe delegatul GPU (un model float) își ține propriul context GL pe firul ăsta:
         // atunci nu-l înlocuim cu al nostru, mergem pe calea veche
         if (m.backend == "GPU") throw IllegalStateException("GPU detector")
         val g = GpuFrames(input, longSide)

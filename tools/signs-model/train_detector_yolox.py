@@ -1,6 +1,6 @@
-"""Detectorul pe YOLOX (Apache 2.0) în locul lui YOLOv8n (AGPL): o singură clasă („semn”), TFLite float32.
+"""Detectorul pe YOLOX (Apache 2.0): o singură clasă („semn”), TFLite float32.
 
-Intrările și ieșirile sunt cele din train_detector.py, deci aplicația nu se schimbă:
+Intrările și ieșirile pe care le știe aplicația:
 intrare [1, S, S, 3] float32 0..1 (RGB, letterbox gri 114), ieșire [1, 5, N]: cx, cy, w, h (0..1) și scorul.
 
 Rețeaua și funcția de cost vin din pachetul yolox 0.3.0 (PyPI), pus în PYTHONPATH; bucla de antrenare e
@@ -90,9 +90,9 @@ def read_labels(txt: Path):
 class Signs(Dataset):
     """Pozele de antrenare, cu mozaic / zoom / oglindire / culoare. Cutiile ies ca [0, cx, cy, w, h] în px."""
 
-    def __init__(self, root: Path, size: int, mosaic: float):
+    def __init__(self, root: Path, size: int, mosaic: float, zoom=(0.5, 1.5)):
         self.files = sorted((root / 'images' / 'train').glob('*.jpg'))
-        self.root, self.size, self.mosaic = root, size, mosaic
+        self.root, self.size, self.mosaic, self.zoom = root, size, mosaic, zoom
 
     def __len__(self):
         return len(self.files)
@@ -120,7 +120,7 @@ class Signs(Dataset):
             cx, cy = (int(rnd.uniform(0.3, 0.7) * S) for _ in range(2))
             parts = [(i, 0, 0)] + [(rnd.randrange(len(self)), a, b) for a, b in ((1, 0), (0, 1), (1, 1))]
             for j, right, down in parts:
-                im, b = self.read(j, S * rnd.uniform(0.5, 1.5))
+                im, b = self.read(j, S * rnd.uniform(*self.zoom))
                 area = (cx if right else 0, cy if down else 0, S if right else cx, S if down else cy)
                 # bucata din poză care intră în sfertul ei, aleasă la întâmplare
                 x = area[0] - rnd.randint(0, max(0, im.width - (area[2] - area[0])))
@@ -160,7 +160,7 @@ class Signs(Dataset):
 
 
 def train(det: Detector, a) -> Detector:
-    data = Signs(a.data, a.imgsz, a.mosaic)
+    data = Signs(a.data, a.imgsz, a.mosaic, getattr(a, 'zoom', (0.5, 1.5)))
     loader = DataLoader(data, a.batch, shuffle=True, num_workers=a.workers, drop_last=True)
     decay, rest = [], []
     for name, p in det.named_parameters():
@@ -204,7 +204,7 @@ def train(det: Detector, a) -> Detector:
         epoch += 1
         if seen:
             print(f'epoca {epoch}: cost {total / seen:.3f}, {time.time() - t0:.0f} s, {min(done, 1):.0%} din antrenare', flush=True)
-            torch.save(ema.state_dict(), a.out / 'sign-detector.pt')
+            torch.save(ema.state_dict(), a.out / getattr(a, 'weights_name', 'sign-detector.pt'))
     return ema
 
 

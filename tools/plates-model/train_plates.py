@@ -1,85 +1,101 @@
-"""Detectorul de numere: YOLOv8n cu o clasă, exportat în TFLite (float16 și float32).
+"""Detectorul de numere: YOLOX (Apache 2.0), o singură clasă, exportat pentru Android (TFLite) și iPhone (Core ML).
 
-Ieșire: out/plate-detector.tflite (float16) — intrare [1, 3, S, S] float32 0..1 (RGB,
-letterbox gri 114), ieșire [1, 5, N]: cx, cy, w, h (normalizate) și scorul.
-Antrenarea are o limită de timp (runner-ul GitHub merge doar pe CPU).
+Rețeaua, antrenarea și exportul sunt cele de la semne (tools/signs-model/train_detector_yolox.py).
+Ieșire în out/: plate-detector.pt, plate-detector.tflite (float32) și plate-detector-int8.tflite. Ambele TFLite au
+intrare [1, S, S, 3] float 0..1 (RGB, letterbox gri 114) și ieșire [1, 5, N]: cx, cy, w, h (0..1) și scorul.
+
+  python train_plates.py <date> <out> --weights yolox_nano.pth --hours 4.8
+  python train_plates.py <date> <out> --from-pt plate-detector.pt      # doar export
 """
 import argparse
-import shutil
+import sys
 from pathlib import Path
 
-from ultralytics import YOLO
+import numpy as np
+import torch
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'signs-model'))
+from train_detector_yolox import SIZES, Detector, Export, train  # noqa: E402
+
+
+def sample(path: Path, size: int) -> np.ndarray:
+    """O poză ca în aplicație: letterbox gri, 0..1."""
+    img = Image.open(path).convert('RGB')
+    img.thumbnail((size, size), Image.BILINEAR)
+    sq = Image.new('RGB', (size, size), (114, 114, 114))
+    sq.paste(img, ((size - img.width) // 2, (size - img.height) // 2))
+    return np.asarray(sq, np.float32)[None] / 255
+
+
+# rețeaua pe INT8; ultimele convoluții și decodarea cutiilor rămân în float, altfel poziția s-ar rotunji la ~2,5 px
+NET = r'^(?!.*(Conv2d_2;|YOLOXHead_head;|Export;|serving_default_output)).*$'
+NET_OPS = ('CONV_2D', 'DEPTHWISE_CONV_2D', 'LOGISTIC', 'MUL', 'ADD', 'CONCATENATION', 'PAD', 'MAX_POOL_2D', 'RESIZE_NEAREST_NEIGHBOR', 'STRIDED_SLICE')
+
+
+def to_int8(src: Path, dst: Path, images: list, size: int):
+    """Varianta INT8 (intrare și ieșire tot float), calibrată pe pozele date."""
+    from ai_edge_quantizer import qtyping, quantizer
+
+    q = quantizer.Quantizer(str(src))
+    for op in NET_OPS:
+        q.add_static_config(NET, qtyping.TFLOperationName[op], activation_num_bits=8, weight_num_bits=8)
+    from ai_edge_litert.interpreter import Interpreter
+
+    sig = Interpreter(str(src)).get_signature_list()
+    key = next(iter(sig))
+    name = sig[key]['inputs'][0]
+    stats = q.calibrate({key: [{name: sample(p, size)} for p in images]})
+    q.quantize(stats).export_model(str(dst), overwrite=True)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('data', type=Path)
     ap.add_argument('out', type=Path)
-    ap.add_argument('--hours', type=float, default=4.0)
-    ap.add_argument('--imgsz', type=int, default=512)
-    # „640” = pătrat; „544,960” = dreptunghi H,W (cadrul 16:9 întreg, fără bucăți, fără gri irosit)
-    ap.add_argument('--export-size', type=str, default='640')
-    ap.add_argument('--int8', action='store_true', help='și o variantă INT8 (calibrare pe data)')
-    ap.add_argument('--from-pt', type=Path, default=None, help='doar export, din greutăți deja antrenate')
+    ap.add_argument('--size', choices=SIZES, default='nano')
+    ap.add_argument('--imgsz', type=int, default=640)
+    ap.add_argument('--weights', type=Path, help='greutățile COCO din YOLOX')
+    ap.add_argument('--from-pt', type=Path, help='doar export, din greutăți deja antrenate')
+    ap.add_argument('--epochs', type=int, default=100)
+    ap.add_argument('--hours', type=float, default=4.8)
+    ap.add_argument('--batch', type=int, default=16)
+    ap.add_argument('--workers', type=int, default=2)
+    ap.add_argument('--mosaic', type=float, default=0.5)
     a = ap.parse_args()
-    if a.from_pt:
-        export(a, a.from_pt)
-        return
-
-    model = YOLO('yolov8n.pt')
-    model.train(
-        data=str(a.data),
-        imgsz=a.imgsz,
-        epochs=60,
-        time=a.hours,
-        batch=16,
-        device='cpu',
-        workers=4,
-        single_cls=True,
-        patience=15,
-        project=str((a.out / 'runs').resolve()),
-        name='plates',
-        exist_ok=True,
-        plots=False,
-        # pe dashcam numerele sunt mici și departe: micșorăm mult pozele, fără rotații mari
-        scale=0.7,
-        degrees=3,
-        fliplr=0.0,
-    )
-    export(a, Path(model.trainer.best))
-
-
-def export(a, best_pt: Path):
+    # pe drum numerele sunt mici și departe: pozele se micșorează mai mult decât la semne
+    a.zoom = (0.35, 1.4)
+    a.weights_name = 'plate-detector.pt'
     a.out.mkdir(parents=True, exist_ok=True)
-    if best_pt.resolve() != (a.out / 'plate-detector.pt').resolve():
-        shutil.copy(best_pt, a.out / 'plate-detector.pt')
-    size = [int(v) for v in a.export_size.split(',')]
-    imgsz = size[0] if len(size) == 1 else size
-    best = YOLO(str(best_pt))
+    torch.manual_seed(1)
 
-    def one(name, **kw):
-        exported = Path(best.export(format='tflite', imgsz=imgsz, **kw))
-        folder = exported if exported.is_dir() else exported.parent
-        cands = sorted(folder.rglob('*.tflite')) if not exported.is_file() else [exported]
-        want = 'int8' if kw.get('int8') else 'float32'
-        pick = next((c for c in cands if want in c.name and 'full_integer' not in c.name), cands[0] if cands else None)
-        print('export:', name, exported, cands, '->', pick)
-        shutil.copy(pick, a.out / name)
+    det = Detector(a.size)
+    if a.from_pt:
+        det.load_state_dict(torch.load(a.from_pt, map_location='cpu', weights_only=True))
+        det.eval()
+    else:
+        det.load_coco(a.weights)
+        det = train(det, a)
+    det.net.head.use_l1 = False
 
-    # float32 (exportul litert din ultralytics 8.4 nu mai face FP16)
-    one('plate-detector.tflite')
-    if a.int8 and a.data.exists():
-        try:
-            # INT8 cu intrare/ieșire float (aceeași interfață), calibrat pe pozele de validare
-            one('plate-detector-int8.tflite', int8=True, data=str(a.data), fraction=0.3)
-        except Exception as e:  # noqa: BLE001
-            print('INT8 a eșuat:', e)
-    if not a.data.exists():
-        return
-    vs = max(size)
-    metrics = best.val(data=str(a.data), imgsz=vs, device='cpu', plots=False)
-    print(f'plates mAP50={metrics.box.map50:.3f} mAP50-95={metrics.box.map:.3f}')
-    (a.out / 'metrics.txt').write_text(f'mAP50={metrics.box.map50:.3f}\nmAP50-95={metrics.box.map:.3f}\nexport={a.export_size}\n')
+    import litert_torch
+
+    model = Export(det, a.imgsz).eval()
+    val = sorted((a.data / 'images' / 'train').glob('*.jpg'))
+    calib = val[:: max(1, len(val) // 120)]
+    x = torch.from_numpy(sample(calib[0], a.imgsz))
+    with torch.no_grad():
+        want = model(x).numpy()
+    lite = litert_torch.convert(model, (x,))
+    f32 = a.out / 'plate-detector.tflite'
+    lite.export(str(f32))
+    off = float(np.abs(lite(x) - want).max())
+    print(f'export: ieșire {want.shape}, diferență maximă față de torch {off:.5f}')
+    if off > 0.01:
+        raise SystemExit('exportul nu dă aceleași rezultate ca modelul antrenat')
+    to_int8(f32, a.out / 'plate-detector-int8.tflite', calib, a.imgsz)
+    for p in sorted(a.out.glob('*.tflite')):
+        print(p.name, p.stat().st_size)
 
 
 if __name__ == '__main__':
