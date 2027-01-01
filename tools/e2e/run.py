@@ -929,7 +929,10 @@ def play_videos(a):
     def camera(t0):
         a.tap('^Start$'); time.sleep(6); away(); a.start(); time.sleep(5); stop(); sh('input tap 540 300'); time.sleep(1.5); last('Clips', r'MB · LOOP')
     def microphone(t0):
-        a.tap('^Quick access$'); time.sleep(2.5); a.tap('^Microphone$'); time.sleep(1.5); a.back(); a.tap('^Start$'); time.sleep(6); away(); a.start(); time.sleep(5); stop(); sh('input tap 540 300'); time.sleep(1.5); last('Clips', r'MB · LOOP')
+        a.tap('^Quick access$'); time.sleep(2.5)
+        # același nume îl are și pictograma de pe bord, acoperită de panou: butonul e cel de sus
+        hit(min((n for n in a.nodes() if re.match('Microphone$', n['text'] or n['desc'])), key=lambda n: n['b'][1])); time.sleep(3); a.shot('microfon')
+        a.check(any(m['recordAudio'] for m in a.settings()['modes']), 'microfonul e pornit'); a.back(); a.tap('^Start$'); time.sleep(6); away(); a.start(); time.sleep(5); stop(); sh('input tap 540 300'); time.sleep(1.5); last('Clips', r'MB · LOOP')
     def location(t0):
         a.tap('^Start$'); a.gps.kmh = 50; time.sleep(12); away(); a.start(); time.sleep(45); a.gps.kmh = 0; time.sleep(2); stop(); sh('input tap 540 300'); time.sleep(1.5); last('Trips', r'→|km.*min|min.*km')
     fresh(recordAudio=False); a.gps.kmh = 0; rec('camera', camera)
@@ -950,7 +953,8 @@ def play_videos(a):
             if u: break
             w, h = a.d.window_size(); sh(f'input swipe {w//2} {int(h*.75)} {w//2} {int(h*.45)} 600'); time.sleep(1)
         a.shot('live-setari'); assert u, 'linkul Live nu e pe ecran'
-        a.back(); a.back(); a.wait('^Start$', 15); time.sleep(2)
+        a.back(); a.back(); a.wait('^Start$', 15); time.sleep(3)
+        if a.find('^Close$'): a.tap('^Close$')
         adb('forward', 'tcp:18080', f'tcp:{u.group(1)}')
         with sync_playwright() as pw:
             b = pw.chromium.launch(); c = b.new_context(viewport={'width': 720, 'height': 1520}, record_video_dir='/tmp/pv', record_video_size={'width': 720, 'height': 1520})
