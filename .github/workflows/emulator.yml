@@ -120,7 +120,7 @@ jobs:
       - if: matrix.suite == 'drive' || matrix.suite == 'bg' || matrix.suite == 'guard' || matrix.suite == 'play'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - if: matrix.suite == 'play'
-        run: pip install playwright && playwright install --with-deps chromium
+        run: pip install playwright && playwright install --with-deps chromium && python3 tools/play/road.py /tmp/drum.mp4
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -130,7 +130,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           disk-size: 8G
-          emulator-options: -no-window -gpu ${{ matrix.gpu || 'swiftshader_indirect' }} -noaudio -no-boot-anim -camera-back virtualscene -camera-front emulated
+          emulator-options: -no-window -gpu ${{ matrix.gpu || 'swiftshader_indirect' }} -noaudio -no-boot-anim -camera-back ${{ matrix.suite == 'play' && 'videofile:/tmp/drum.mp4' || 'virtualscene' }} -camera-front emulated
           disable-animations: true
           script: python3 tools/e2e/run.py ${{ matrix.suite }} app-x86.apk out
       - if: always()
