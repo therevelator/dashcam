@@ -25,7 +25,8 @@ Detailed docs for every feature of the app, one page per topic. The top-level [R
 | [privacy-security.md](privacy-security.md) | Technical: local processing, blur limits, where secrets are kept |
 | [schema.md](schema.md) | Technical: format of the telemetry, OBD and evidence files |
 | [scoring-and-ml.md](scoring-and-ml.md) | Technical: car axis, harsh driving, potholes, score |
-| [play-store.md](play-store.md) | Google Play: signing, permissions, forms, store texts, what the owner does |
+| [play-store.md](play-store.md) | Google Play: signing, permissions, forms, what the owner does |
+| [play-listing.md](play-listing.md) | Google Play: name, descriptions, release notes and keywords, English and Romanian |
 | [build.md](build.md) | Building and installing on Android and iPhone, CI, model workflows, patches, known limitations |
 
 ## Status markers
